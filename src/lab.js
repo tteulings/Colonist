@@ -11,15 +11,15 @@
 // The game runs in two iframes in lab mode (index.html?lab=view draws the board, ?lab=sim plays the
 // headless games in short chunks so the page stays responsive). Lab mode never writes the saved game.
 
-import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml } from "./ai-tree.js?v=200";
-import { masterRequest, masterAvailable, MASTER_BUDGET, budgetFor, labGameRequest, labGameCancel } from "./master.js?v=200";
-import { BOT_PROFILES, profileMini, levelFrame } from "./bot-profiles.js?v=200";
-import { drawSeats, seatKeys, aggregate, verdict, compareRuns } from "./lab-stats.js?v=200";
-import { byStrength } from "./bot-stats.js?v=200";
+import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml } from "./ai-tree.js?v=201";
+import { masterRequest, masterAvailable, MASTER_BUDGET, budgetFor, labGameRequest, labGameCancel } from "./master.js?v=201";
+import { BOT_PROFILES, profileMini, levelFrame } from "./bot-profiles.js?v=201";
+import { drawSeats, seatKeys, aggregate, verdict, compareRuns } from "./lab-stats.js?v=201";
+import { byStrength } from "./bot-stats.js?v=201";
 import { botIds, byLevel, isSearchBot } from "./bots/registry.js"; // step 4: the one list of bots
 /** Step 4: games of the sim frame played by the bot host (src/bots/index.js) instead of the old loop. Opt-in: localStorage colonist.labHost = "1". Same games, same records (tests/lab197.js). */
 const labHost = async () => { try { return localStorage.getItem("colonist.labHost") === "1" ? await import("./bots/index.js") : null; } catch (_) { return null; } };
-import { labStore, recordOn, replayScript, entryOf, clearStore, reviewGame } from "./lab-games.js?v=200";
+import { labStore, recordOn, replayScript, entryOf, clearStore, reviewGame } from "./lab-games.js?v=201";
 
 const $ = (s) => document.querySelector(s);
 const KEY = "colonist.lab";
@@ -31,14 +31,14 @@ const TOOLS = [["pan", "Move"], ["settlement", "Town"], ["city", "City"], ["road
 const MAPS = [["random", "Random"], ["balanced", "Balanced"], ["beginner", "Beginner"], ["seed", "Seed"], ["game", "My game"]]; // the board layout (+ a seed, or your running game)
 // v1.99.8 every game mode of the app: Type, Map (the shape), Players, Board layout, Dice. The app's rules: Seafarers and the map shapes are 3-4 player maps.
 const TYPES = [["classic", "Classic"], ["rush", "Rush"]];
-const SHAPES = [["island", "Island"], ["seafarers", "Seafarers"], ["lake", "Lake"], ["isthmus", "Isthmus"], ["shape", "Random shape"]];
+const SHAPES = [["island", "Island"], ["seafarers", "Seafarers"], ["lake", "Lake"], ["isthmus", "Isthmus"], ["shape", "Random shape"], ["randsea", "Random Seafarers"]];
 const SHAPE_NAME = Object.fromEntries(SHAPES);
 const LAYOUTS = [["random", "Random"], ["balanced", "Balanced"], ["beginner", "Beginner"]];
 const DICES = [["random", "Random"], ["balanced", "Balanced"], ["deck", "Event deck"]];
 const PLAYERS = [["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"]];
 const fewMap = (shape) => shape !== "island"; // Seafarers, Lake, Isthmus, Random shape: 3-4 players
 const fewWhy = (shape) => `${SHAPE_NAME[shape]} is a 3–4 player map.`;
-const beginnerWhy = (shape, n) => (n >= 5 ? "There is no official 5–6 player starter layout, so you get a balanced island." : shape === "lake" || shape === "isthmus" || shape === "shape" ? "There is no official starter layout for this map, so you get a balanced board." : "");
+const beginnerWhy = (shape, n) => (n >= 5 ? "There is no official 5–6 player starter layout, so you get a balanced island." : shape === "lake" || shape === "isthmus" || shape === "shape" || shape === "randsea" ? "There is no official starter layout for this map, so you get a balanced board." : "");
 const RUSH_AN = "Rush has no turns, so there is no position to step through here. Play it in Tournament.";
 /** One line for a run's game mode: "Rush · Lake · Balanced · Event deck · 4 players". Runs from before v1.99.8 have only the layout. */
 const cfgText = (c) => [c.mode === "rush" ? "Rush" : "", SHAPE_NAME[c.shape || "island"], (LAYOUTS.find((x) => x[0] === c.tboard) || LAYOUTS[0])[1], c.dice && c.dice !== "random" ? (DICES.find((x) => x[0] === c.dice) || [])[1] : "", c.nSeats ? `${c.nSeats} players` : ""].filter(Boolean).join(" · ");

@@ -13,7 +13,10 @@ export const MAP_BOARDS = ["lake", "isthmus", "shape"];
 export const isMapBoard = (b) => MAP_BOARDS.includes(b);
 export const MAP_MAX_BOTS = 3; // 2-4 players, like Seafarers: the 5-6 player extension has its own, bigger island
 export const MAP_HEX_COUNT = 19;
-export const mapName = (b) => ({ lake: "Lake", isthmus: "Isthmus", shape: "Random shape" }[b] || "");
+// v2.0.1 Random Seafarers: board "randsea" is a Seafarers game on a seeded archipelago (src/seafarers/randsea.js); it is not a map board (isMapBoard) but a sea board (isSeaBoard)
+export const RAND_SEA = "randsea";
+export const isSeaBoard = (b) => b === "seafarers" || b === RAND_SEA;
+export const mapName = (b) => ({ lake: "Lake", isthmus: "Isthmus", shape: "Random shape", randsea: "Random" }[b] || "");
 
 const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const key = (q, r) => `${q},${r}`;

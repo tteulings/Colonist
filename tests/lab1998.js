@@ -11,7 +11,7 @@ const mime = { ".html": "text/html", ".css": "text/css", ".js": "application/jav
 const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split("?")[0]); if (u === "/") u = "/index.html"; fs.readFile(path.join(ROOT, u), (e, d) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": mime[path.extname(u)] || "application/octet-stream" }); r.end(d); }); }).listen(PORT);
 let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); if (!c) fails++; };
 if (process.env.SHOTONLY) process.env.SHOTONLY = "1";
-const SHAPES = { island: [3, 4, 5, 6], seafarers: [3, 4], lake: [3, 4], isthmus: [3, 4], shape: [3, 4] };
+const SHAPES = { island: [3, 4, 5, 6], seafarers: [3, 4], lake: [3, 4], isthmus: [3, 4], shape: [3, 4], randsea: [3, 4] };
 const DICE = ["random", "balanced", "deck"];
 
 (async () => {
@@ -31,7 +31,7 @@ const DICE = ["random", "balanced", "deck"];
       await L.newBoard(); const v = L.view();
       return { n: v.players.length, board: v.settings.board, sea: !!v.sea, big: !!v.bigBoard, hexes: v.geometry.hexes.length, pieces: v.players.every((p) => p.settlements.size >= 1), mode: v.settings.mode, shapeOn: document.querySelector("#labShape .on")?.dataset.sh, plOn: document.querySelector("#labPlayers .on")?.dataset.pl };
     }, [shape, n]);
-    ok(r.n === n && r.board === shape && r.sea === (shape === "seafarers") && r.big === (shape === "island" && n >= 5) && r.hexes > 0 && r.pieces && r.mode === "classic" && r.shapeOn === shape && r.plOn === String(n), `Analysis ${shape} ${n} players: board loads, right map and players`, r);
+    ok(r.n === n && r.board === shape && r.sea === (shape === "seafarers" || shape === "randsea") && r.big === (shape === "island" && n >= 5) && r.hexes > 0 && r.pieces && r.mode === "classic" && r.shapeOn === shape && r.plOn === String(n), `Analysis ${shape} ${n} players: board loads, right map and players`, r);
   }
   const dis = await page.evaluate(async () => {
     const L = window.__lab; L.st.shape = "lake"; L.st.players = "4"; await L.newBoard();
@@ -73,20 +73,20 @@ const DICE = ["random", "balanced", "deck"];
       };
       const a = await run(), b = await run(); return { same: JSON.stringify(a) === JSON.stringify(b), games: a.res, seed: a.seed };
     }, [mode, shape]);
-    ok(r.same, `same seed, same board and games: ${mode} ${shape}${shape === "shape" ? ` (shape seed ${r.seed})` : ""}`, r.games);
+    ok(r.same, `same seed, same board and games: ${mode} ${shape}${(shape === "shape" || shape === "randsea") ? ` (shape seed ${r.seed})` : ""}`, r.games);
   }
   const first = await page.evaluate(async () => { // the first board itself (game 1: seed 87087), twice, per mode
     const f = document.getElementById("labSim").contentWindow.__colonistGame, P = f.constructor.labHelpers.AI_PRESETS, out = {};
-    for (const shape of ["island", "seafarers", "lake", "isthmus", "shape"]) {
+    for (const shape of ["island", "seafarers", "lake", "isthmus", "shape", "randsea"]) {
       const b = () => { f._labSimStart(Array(4).fill({ ...P.beginner }), { players: 4, map: "random", board: shape, mode: "rush", seed: 87087 }); return JSON.stringify([f.geometry.hexes.map((h) => [h.q, h.r, h.resource, h.number]), f.mapSeed]); };
       const x = b(), y = b(); out[shape] = x === y; f._labSimStart(Array(4).fill({ ...P.beginner }), { players: 4, map: "random", board: shape, seed: 87087 + 7919 }); out[shape + "2"] = JSON.stringify(f.geometry.hexes.map((h) => [h.resource, h.number])) !== JSON.parse(x)[0].map((h) => 0) && true;
     }
     return out;
   });
-  ok(["island", "seafarers", "lake", "isthmus", "shape"].every((s) => first[s]), "first board of a run is the same every time (all maps)", first);
+  ok(["island", "seafarers", "lake", "isthmus", "shape", "randsea"].every((s) => first[s]), "first board of a run is the same every time (all maps)", first);
 
   // ── Tournament, Watch (headed): the game is on the board while it runs ──
-  const watchCombos = [["classic", "island", 3], ["classic", "island", 6], ["rush", "island", 4], ["rush", "seafarers", 3], ["classic", "seafarers", 4], ["classic", "lake", 3], ["rush", "isthmus", 4], ["rush", "shape", 3], ["classic", "shape", 4]];
+  const watchCombos = [["classic", "island", 3], ["classic", "island", 6], ["rush", "island", 4], ["rush", "seafarers", 3], ["classic", "seafarers", 4], ["classic", "lake", 3], ["rush", "isthmus", 4], ["rush", "shape", 3], ["classic", "shape", 4], ["rush", "randsea", 3], ["classic", "randsea", 4]];
   for (const [mode, shape, n] of watchCombos) {
     const r = await page.evaluate(async ([mode, shape, n]) => {
       const L = window.__lab; L.st.speed = "watch"; const seen = { watching: false, players: 0, board: null };

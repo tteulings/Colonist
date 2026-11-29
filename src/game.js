@@ -7,7 +7,7 @@ import { TERRAIN_NAME, DEV_NAME, CARD_TEXT, harbourBadges, harbourScale, harbour
 import { Onboarding, introSeen } from "./themes/onboarding.js";
 import { Home, GameMenu, openNewGame } from "./shell.js"; // v1.99 the shell: Play tab, tab bar, New game sheet, Pause sheet
 import { SoundEngine } from "./sound.js";
-import { mapLayout, isMapBoard, assignMapTiles, assignMapPorts, randomShapeHexes, newShapeSeed } from "./maps.js"; // v1.99.3 Lake, Isthmus, Random shape
+import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, randomShapeHexes, newShapeSeed } from "./maps.js"; // v1.99.3 Lake, Isthmus, Random shape
 import { isBigTable, bigAxialHexes, BIG_CENTER_SHIFT, BIG_BANK_SIZE, BIG_RUSH_INTERVAL, assignBigTiles, assignBigPorts, createBigDevDeck, SbpMixin } from "./six.js";
 import { SixUiMixin } from "./six-ui.js";
 import { HotseatMixin } from "./hotseat.js";
@@ -47,7 +47,8 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=200"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=201"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
 import { RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_SIZE, DICE_WAYS as DICE_WEIGHT, DEV_CARD_TYPES, DEV_DECK, deckList } from "./core/constants.js"; // (COSTS / PIECE_LIMITS carry the Seafarers ship: it is only looked up when this.sea)
@@ -306,9 +307,9 @@ function normalizeSettings(raw) {
   s.friendlyRobber = !!s.friendlyRobber;
   if (!["random", "balanced", "deck"].includes(s.dice)) s.dice = "random";
   if (!["random", "balanced", "beginner"].includes(s.map)) s.map = "random";
-  s.board = s.board === "seafarers" || isMapBoard(s.board) ? s.board : "island"; // ⚓ + v1.99.3 "lake" | "isthmus" | "shape"
+  s.board = isSeaBoard(s.board) || isMapBoard(s.board) ? s.board : "island"; // v2.0.1 + "randsea" // ⚓ + v1.99.3 "lake" | "isthmus" | "shape"
   // Seafarers (Heading for New Shores) is a 3-4 player scenario: at most 3 bots there
-  s.numBots = clamp(Math.round(Number(s.numBots)) || 3, 1, s.board === "seafarers" || isMapBoard(s.board) ? 3 : PLAYER_CONFIG.length - 1);
+  s.numBots = clamp(Math.round(Number(s.numBots)) || 3, 1, isSeaBoard(s.board) || isMapBoard(s.board) ? 3 : PLAYER_CONFIG.length - 1);
   // v0.93: 5 / 8 / 15 s (older 10 → 8, 20 / 30 → 15); the old 15 s default moves to the new 8 s default once
   const ri = Number(s.rushInterval);
   if (!(Number(s.rushPace) >= 93) && ri === 15) s.rushInterval = DEFAULT_SETTINGS.rushInterval;
@@ -546,7 +547,7 @@ function createBoardGeometry(canvasWidth, canvasHeight, layout = null, big = fal
       edges: edgeIds,
       resource: null,
       number: null,
-      ...(axial.kind ? { kind: axial.kind, key: axial.key, island: { L: 0, W: 1, S: 2, E: 3 }[axial.kind] ?? null } : {}), // ⚓
+      ...(axial.kind ? { kind: axial.kind, key: axial.key, island: axial.island !== undefined ? axial.island : { L: 0, W: 1, S: 2, E: 3 }[axial.kind] ?? null } : {}), // ⚓
       ...(axial.lake ? { lake: true } : {}), ...(axial.neck ? { neck: true } : {}), // v1.99.3 map boards: the lake is the desert drawn as water, the neck is the isthmus's desert
     });
   }
@@ -1064,7 +1065,7 @@ class ColonistFullGame {
   _savedSummary() {
     if (!this._homeSave || this.winner || !this.players?.length) return null;
     return {
-      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · Seafarers" : ""), // ⚓
+      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : ""), // ⚓
       turn: this.turn || 1,
       players: this.players.map((p) => ({ name: p.name, seat: p.id, vp: p.isHuman && !this.hotseat ? p.victoryPoints : (p.publicVictoryPoints ?? p.victoryPoints) })),
     };
@@ -1480,6 +1481,7 @@ class ColonistFullGame {
     // 5–6 players: the 30-hex island, 24 cards of each resource, 34 development cards (src/six.js)
     this.bigBoard = !this.sea && !isMapBoard(this.settings.board) && isBigTable(this.settings.numBots + 1);
     this.mapShape = null; this.mapSeed = null;
+    if (this.settings.board === "randsea") { this.mapSeed = this._seaSeedOverride ?? newShapeSeed(); this._seaSeedOverride = null; this.mapShape = randSeaMap(this.mapSeed).cells; } // (_seaSeedOverride: tests pick the seed) // v2.0.1 a new archipelago every game (seeded; the save keeps the seed and the layout)
     if (this.settings.board === "shape") { this.mapSeed = newShapeSeed(); this.mapShape = randomShapeHexes(this.mapSeed); } // a new land every game; the saved game keeps the hex list
     this.geometry = this._newGeometry();
     this.robberHexId = this.sea ? this._seaAssignBoard(this.settings.map, createBoardGeometry, assignTiles)
@@ -2883,7 +2885,7 @@ class ColonistFullGame {
       e.n += n.structure === "city" ? 2 : 1; e.city = e.city || n.structure === "city";
       by.set(n.owner, e);
     });
-    const title = hex.resource === "sea" ? "Sea" : hex.lake ? "Lake" : `${TERRAIN_NAME[hex.resource] || hex.resource}${hex.number ? ` · ${hex.number}` : ""}`;
+    const title = hex.resource === "sea" ? "Sea" + (this._seaStyle?.() ? " · " + this.seaLabel().split(" · ")[1] : "") : hex.lake ? "Lake" : `${TERRAIN_NAME[hex.resource] || hex.resource}${hex.number ? ` · ${hex.number}` : ""}`;
     let pays;
     if (hex.resource === "sea") pays = "";
     else if (hex.resource === "desert" || !hex.number) pays = `<div class="hc-row hc-none">Pays nobody</div>`;
@@ -7359,7 +7361,7 @@ class ColonistFullGame {
   serializeState() {
     return {
       hexes: this.geometry.hexes.map(h => ({ resource: h.resource, number: h.number })),
-      ...(this.mapShape ? { shape: this.mapShape.map(c => ({ q: c.q, r: c.r })), shapeSeed: this.mapSeed } : {}), // v1.99.3 Random shape: the land itself
+      ...(this.mapShape ? { shape: this.settings.board === "randsea" ? randSeaSave(this.mapShape) : this.mapShape.map(c => ({ q: c.q, r: c.r })), shapeSeed: this.mapSeed } : {}), // v1.99.3 Random shape: the land itself
       ports: this.ports.map(p => ({ edgeId: p.edgeId, type: p.type, nodes: p.nodes })),
       robberHexId: this.robberHexId,
       nodes: this.geometry.nodes
@@ -7516,9 +7518,9 @@ class ColonistFullGame {
     this.rush = null;
 
     // Rebuild geometry (deterministic layout); 30 tiles = the 5–6 player island, ⚓ or the Seafarers board
-    this.mapShape = this.settings.board === "shape" && Array.isArray(data.shape) ? data.shape.map((c) => ({ q: c.q, r: c.r })) : null; // v1.99.3 a random shape comes back from the save
+    this.mapShape = this.settings.board === "randsea" && Array.isArray(data.shape) ? data.shape.map((c) => ({ q: c.q, r: c.r, i: c.i, ...(c.p ? { p: 1 } : {}) })) : this.settings.board === "shape" && Array.isArray(data.shape) ? data.shape.map((c) => ({ q: c.q, r: c.r })) : null; // v1.99.3 a random shape comes back from the save
     this.mapSeed = this.mapShape ? data.shapeSeed ?? null : null;
-    if (this.settings.board === "shape" && !this.mapShape) { this.clearStorage(); return false; }
+    if ((this.settings.board === "shape" || this.settings.board === "randsea") && !this.mapShape) { this.clearStorage(); return false; }
     this.bigBoard = data.hexes?.length === 30 && !this._seaLayout() && !this._mapBoard();
     this.bankSize = this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE;
     this.sbp = null;
@@ -9017,7 +9019,7 @@ class ColonistFullGame {
     });
     this.scoreboard.innerHTML = rows.join("");
     const goal = this.scoreboard.parentElement?.querySelector("h2 .sub");
-    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · Seafarers" : ""}`; // ⚓ 14 at sea
+    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : ""}`; // ⚓ 14 at sea
     if (this.playerStrip) {
       // 5–6 players: six compact chips in one row (src/six-ui.js)
       this.playerStrip.innerHTML = chips.join("");
