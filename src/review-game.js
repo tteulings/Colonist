@@ -7,7 +7,7 @@
 //   · your win chance after each decision, marked strong / could be sharper / missed chance
 //   · a tappable turn strip and a list of your turns; Show on board for a marked decision
 //   · the missed-chance lines on the end screen then come from the Master's check (verified)
-import { esc, IC, cmpHtml, whyHtml, aimHtml } from "./review-ui.js";
+import { esc, IC, cmpHtml, whyHtml, aimHtml, morph, morphKids } from "./review-ui.js";
 import { oicon } from "./ui-icons.js";
 import { isNL } from "./i18n.js";
 import { reviewModel, REVIEW_MODELS, modelOfId } from "./review/evaluate.js";
@@ -258,7 +258,7 @@ export const ReviewGameMixin = {
       }
       const h = this._rvChipHtml(info, compact);
       if (!chip || chip.dataset.done) { chip?.remove(); const t = document.createElement("div"); t.innerHTML = h; chip = t.firstElementChild; (compact ? host.querySelector(".rv-i") : null) ? host.insertBefore(chip, host.querySelector(".rv-i")) : host.appendChild(chip); chip.addEventListener("click", (e) => { e.stopPropagation(); this._rvChipToggle(root, host); }); chip.__h = h; }
-      else if (chip.__h !== h) { const t = document.createElement("div"); t.innerHTML = h; const n = t.firstElementChild; chip.className = n.className; chip.innerHTML = n.innerHTML; chip.setAttribute("aria-label", n.getAttribute("aria-label")); chip.title = n.title; chip.__h = h; }
+      else if (chip.__h !== h) { const t = document.createElement("div"); t.innerHTML = h; const n = t.firstElementChild; morph(chip, n); chip.__h = h; } // in place: the ring keeps turning
       if (pop) { chip.setAttribute("aria-expanded", "true"); this._rvChipPop(root, pop); }
     });
   },
@@ -266,7 +266,10 @@ export const ReviewGameMixin = {
     const h = this._rvFlowHtml();
     if (!h) { pop.remove(); return; }
     if (pop.__h === h) return;
-    pop.__h = h; pop.innerHTML = h;
+    const had = pop.__h != null; pop.__h = h;
+    const tmp = document.createElement("div"); tmp.innerHTML = h;
+    if (had && morphKids(pop, tmp)) return; // patched in place (the numbers move, the Stop button stays)
+    pop.innerHTML = h;
     this._rvBindTable(pop);
   },
   _rvChipToggle(root, host) {
@@ -293,7 +296,20 @@ export const ReviewGameMixin = {
     const h = t.classList.contains("rsc") ? this._rvScoreHtml() : this._rvTableHtml(cur, luckFor); // v1.48 the end screen's scorecard or the review's table
     if (t.__h === h) return;
     const tmp = document.createElement("div"); tmp.innerHTML = h; const n = tmp.firstElementChild;
-    if (n) { n.__h = h; t.replaceWith(n); this._rvBindTable(n); }
+    if (!n) return;
+    // v2.0.x a progress tick patches the live card in place (numbers, pill text, ring): nothing is rebuilt, no animation restarts, no flicker. A headline that really changes
+    // (quick estimate -> refined) fades in once, its height held so nothing jumps. Only a change that adds or drops a button/link (a row folding open) swaps the card.
+    if (t.classList.contains("rsc") && t.tagName === n.tagName) {
+      const v0 = t.querySelector(".px-vl"), tx = v0?.textContent, hh = v0?.offsetHeight, fresh = [];
+      if (morph(t, n, (y) => fresh.push(y))) {
+        fresh.forEach((y) => { const par = y.parentNode, nx = y.nextSibling, w = document.createElement("div"); w.appendChild(y); this._rvBindTable(w); par.insertBefore(y, nx); });
+        t.__h = h;
+        const v1 = t.querySelector(".px-vl");
+        if (v1 && v0 === v1 && tx !== v1.textContent) { v1.style.minHeight = `${hh}px`; v1.classList.remove("px-swap"); void v1.offsetWidth; v1.classList.add("px-swap"); setTimeout(() => { v1.classList.remove("px-swap"); v1.style.minHeight = ""; }, 400); }
+        return;
+      }
+    }
+    n.__h = h; t.replaceWith(n); this._rvBindTable(n);
   },
   _rvBindReview(box) {
     box.querySelectorAll("[data-rvreview]").forEach((b) => b.addEventListener("click", () => this._rvOpenReview(+b.dataset.rvreview)));
@@ -554,7 +570,12 @@ export const ReviewGameMixin = {
     const have = lines.some(Boolean);
     const grid = [0, 0.5, 1].map((p) => `<line x1="${x0}" x2="${x1}" y1="${Y(p).toFixed(1)}" y2="${Y(p).toFixed(1)}" class="g"/><text x="${x0 - 4}" y="${(Y(p) + 3).toFixed(1)}" text-anchor="end">${p * 100}%</text>`).join("");
     const sep = M >= 1 ? `<line x1="${(x0 + f * w + gap / 2).toFixed(1)}" x2="${(x0 + f * w + gap / 2).toFixed(1)}" y1="${top}" y2="${bot}" class="sep"/><text x="${x0}" y="${H - 2}">set-up</text>` : `<text x="${x0}" y="${H - 2}">start</text>`;
-    c.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Win chance of every player, set-up and every ${this._stTurnWord?.() || "turn"}">${grid}${have ? lines.filter((l, i) => this.players[i].id !== me).join("") + lines.filter((l, i) => this.players[i].id === me).join("") : ""}${sep}<text x="${x1}" y="${H - 2}" text-anchor="end">${this.isRush?.() ? "roll" : "turn"} ${this.isRush?.() ? (this.rush?.rollNo ?? st.N) : this.turn}</text></svg>${have ? "" : `<p class="rsw-wait" role="status">Working out the win chance…</p>`}`;
+    const html = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Win chance of every player, set-up and every ${this._stTurnWord?.() || "turn"}">${grid}${have ? lines.filter((l, i) => this.players[i].id !== me).join("") + lines.filter((l, i) => this.players[i].id === me).join("") : ""}${sep}<text x="${x1}" y="${H - 2}" text-anchor="end">${this.isRush?.() ? "roll" : "turn"} ${this.isRush?.() ? (this.rush?.rollNo ?? st.N) : this.turn}</text></svg>${have ? "" : `<p class="rsw-wait" role="status">Working out the win chance…</p>`}`;
+    // v2.0.x a new set of numbers moves the lines in place (no svg rebuilt, so nothing blinks while the estimate comes in)
+    if (c.__h === html) return; c.__h = html;
+    const tmp = document.createElement("div"); tmp.innerHTML = html;
+    if (c.firstElementChild?.tagName === "svg" && tmp.firstElementChild?.tagName === "svg" && morph(c.firstElementChild, tmp.firstElementChild)) return;
+    c.innerHTML = html;
   },
   /** Draw the win chance card and keep it current while the numbers come in (a worker, a few seconds). */
   _rvWinBind(root) {
