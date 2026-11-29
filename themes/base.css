@@ -555,6 +555,7 @@ html[data-motion="reduced"] .board-wrap .sea::after { animation: none; }
 .rush-next7::before { content: none; }
 .rush-offers { left: var(--gut, 10px); right: var(--gut, 10px); bottom: calc(var(--fan-h) + 4px); }
 .rush-offers .rush-offer:not(:last-child) { display: none; }
+.rush-offers.yield { visibility: hidden; pointer-events: none; } /* v2.00.6 the robber / steal picker is open: the offer card waits (and cannot be tapped through) */
 .rush-offers[data-more]:not([data-more=""])::before { content: attr(data-more); position: absolute; right: 8px; top: -11px; z-index: 1; font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: var(--badge); color: var(--badge-ink); }
 /* Rush: the 7-pause panel */
 .rush-seven { position: fixed; inset: 0; z-index: 45; display: flex; align-items: flex-end; background: var(--scrim); animation: fadeIn 200ms ease; }
@@ -1431,6 +1432,11 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
   .app .tray:is([data-mode="robber"], [data-mode="victims"]) .steal-h { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; min-height: 24px; padding: 0 4px;
     font-family: var(--font-display); font-weight: var(--display-weight, 800); font-size: 16px; color: var(--heading); }
   .app .tray .steal-h .ic { font-size: 20px; flex: none; }
+  /* v2.00.6 Rush: the time left for the robber / steal choice, written in place by _updateTrayCountdown */
+  .app .tray .steal-h .steal-t { flex: none; font-family: var(--font-body); font-size: 12px; font-weight: 800; line-height: 1; padding: 4px 8px; border-radius: 999px; font-variant-numeric: tabular-nums;
+    color: var(--ink-soft); background: color-mix(in srgb, var(--ink, #222) 9%, transparent); }
+  .app .tray .steal-h .steal-t[hidden] { display: none; }
+  .app .tray .steal-h .steal-t.low { color: #fff; background: var(--danger, #c0392b); }
   .app .tray .steal-h > span { white-space: nowrap; flex: none; }
   /* v0.82: the tile line wraps to (at most) two lines instead of ending in "…" on a 360 px phone */
   .app .tray .steal-h small { font-family: var(--font-body); font-size: 11.5px; font-weight: 650; line-height: 1.25; color: var(--ink-soft); margin-left: auto; min-width: 0; text-align: right;
