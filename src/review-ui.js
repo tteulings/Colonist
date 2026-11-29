@@ -11,6 +11,34 @@ import { tileOf } from "./review/luck.js";
 const R5 = [["wood", "Lumber"], ["brick", "Brick"], ["sheep", "Wool"], ["wheat", "Grain"], ["ore", "Ore"]];
 const TERM_COLOR = { vp: "#C0548A", prod: "#6E9A2A", win: "#E0A82E", eta: "#8A8F94", block: "#5B6B8C", leader: "#D9714E", own: "#8A8F94", steal: "#C99A2E", sets: "#C99A2E", build: "#3C75C6" };
 export const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+/** v2.0.x end screen: patch a live element to match fresh HTML IN PLACE (attributes, text, deeper changes), so a progress tick that only moves a number
+ *  does not rebuild the cards (no restarted animations, no re-decoded avatars, no flicker). A change that would insert or drop something with a listener
+ *  (button, link, details) cannot be patched (its handlers are bound by the caller): morphKids returns false and the caller replaces the card as before. */
+const BINDS = "button, a, details, input, [data-rvfs], [data-rsx], [data-rvtab], [data-rvostop], [data-rvogo], [data-rvlkstop], [data-rvlkgo], [data-rvshow], [data-rvreview]";
+const OWN = "[data-rabox], .rsw-c"; // filled and redrawn by their own code (the review-again row, the win chance lines): the morph leaves their insides alone
+const bindy = (n) => n.nodeType === 1 && (n.matches(BINDS) || !!n.querySelector(BINDS));
+const dataSig = (e) => (e.matches(BINDS) ? [...e.attributes].map((q) => q.name).filter((q) => q.startsWith("data-")).sort().join() : ""); // which handler an element carries
+function morphAttrs(a, b) {
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value && !(name === "open" && a.tagName === "DETAILS")) a.setAttribute(name, value);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === "open" && a.tagName === "DETAILS")) a.removeAttribute(name);
+}
+/** onNew(el): called for each element that was put in and carries listeners (the caller binds it); without it such a change returns false (replace the whole thing) */
+export function morphKids(a, b, onNew = null) {
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  let ok = true;
+  for (let i = 0; i < Math.max(ac.length, bc.length); i += 1) {
+    const x = ac[i], y = bc[i];
+    if (x && y && x.nodeType === y.nodeType && (x.nodeType !== 1 || (x.tagName === y.tagName && dataSig(x) === dataSig(y)))) {
+      if (x.nodeType === 1) { morphAttrs(x, y); if (!x.matches(OWN) && !morphKids(x, y, onNew)) ok = false; } else if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue;
+    } else {
+      if ((x && bindy(x) && !onNew) || (y && bindy(y) && !onNew)) ok = false;
+      if (y && onNew && bindy(y)) onNew(y);
+      if (x && y) x.replaceWith(y); else if (y) a.appendChild(y); else x.remove();
+    }
+  }
+  return ok;
+}
+export function morph(a, b, onNew = null) { morphAttrs(a, b); return morphKids(a, b, onNew); }
 const f2 = (v) => (v == null || !Number.isFinite(v) ? "–" : (Math.abs(v) < 0.005 ? 0 : v).toFixed(2));
 export const IC = {
   info: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`,
@@ -109,8 +137,21 @@ export const ReviewUiMixin = {
     if (!ov || !ov.isConnected) return;
     let box = ov.querySelector("[data-rvbox]");
     if (!box) return;
-    box.innerHTML = this._rvBlockHtml();
+    // v2.0.x a phase of the review ends: the cards that stay (scorecard, win chance) are patched in place, only what really changed is put in (and bound); nothing flashes
+    const html = this._rvBlockHtml();
+    if (box.firstElementChild) {
+      const tmp = document.createElement("div"); tmp.innerHTML = html;
+      const fresh = []; morphKids(box, tmp, (y) => fresh.push(y));
+      ov.querySelector(".gs-rank")?.classList.toggle("rsc-off", !!box.querySelector(".rsc"));
+      fresh.forEach((y) => { const par = y.parentNode, nx = y.nextSibling, w = document.createElement("div"); w.appendChild(y); this._rvBindBox(w, ov); par.insertBefore(y, nx); });
+      this._rvChipSync?.();
+      return;
+    }
+    box.innerHTML = html;
     ov.querySelector(".gs-rank")?.classList.toggle("rsc-off", !!box.querySelector(".rsc")); // v1.48 the scorecard has the ranking: the podium would say it twice
+    this._rvBindBox(box, ov);
+  },
+  _rvBindBox(box, ov) {
     box.querySelectorAll("[data-rvshow]").forEach((b) => b.addEventListener("click", () => { const [pid, k] = b.dataset.rvshow.split(":").map(Number); this._rvShow(pid, k); }));
     this._rvBindReview?.(box);
     this._raBind?.(box);
