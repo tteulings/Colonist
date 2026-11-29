@@ -1579,6 +1579,8 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 .cm-info { width: 28px; height: 28px; margin: -4px 0 -4px 2px; padding: 0; border-radius: 50%; border: 1.5px solid var(--ink-soft); background: none; color: var(--ink-soft); font: italic 700 13px/1 var(--font-body, serif); cursor: pointer; }
 .cm-info[aria-expanded="true"] { background: var(--ink-soft); color: var(--panel); }
 .cm-seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+.cm-seg.um-seg { grid-template-columns: repeat(2, 1fr); }
+.undo-toast .ut-btn .ut-n { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: rgba(255,255,255,.28); font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 .cm-seg button { min-height: 44px; padding: 8px 4px; border-radius: 8px; font-size: var(--fs-m); font-weight: 650; color: var(--ink-soft); }
 .cm-seg button.on { background: var(--panel); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
 .st-note.cm-line, .st-note.cm-more { margin: 8px 0 0; }

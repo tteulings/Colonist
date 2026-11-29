@@ -286,6 +286,7 @@ export const SeaGame = {
   _seaCommitMove(player, from, to) {
     const logLen = this.logEntries.length;
     const lr = this.longestRoadHolder;
+    const always = this._undoAlways(), ev = always && this.stats && !this._replay ? (this._stSync(), this.stats.ev.length) : null; // Undo always: the statistics log goes back too
     if (!this.sea.moveShip(player, from, to)) { this._seaCancelMove(); return; }
     this.sea.moveSel = null;
     this.pendingAction = null;
@@ -295,7 +296,8 @@ export const SeaGame = {
     this.placementAnims.push({ ...pos, type: "road", startTime: Date.now() });
     if (this.rush) this._rushAfterAction(player);
     else { this.recomputeScores(); this.checkForWinner(player); this.saveToStorage(); this.render(); }
-    if (!this.winner) this._setUndo({ kind: "moveShip", from, to, pid: player.id, lr, logs: this.logEntries.slice(logLen), icon: "ship", label: "Ship moved", noun: "", dock: true }, 5000); // v0.81: expires after 5 s
+    if (this.winner) this._dropUndo();
+    else this._setUndo({ kind: "moveShip", from, to, pid: player.id, lr, ev, logs: this.logEntries.slice(logLen), icon: "ship", label: "Ship moved", noun: "", dock: !always }, always ? 0 : 5000); // v0.81: expires after 5 s (Undo always: no limit, the Undo pill, End turn stays)
     this.render();
   },
 
@@ -305,6 +307,7 @@ export const SeaGame = {
     this.longestRoadHolder = u.lr;
     if (u.logs?.length) this.logEntries = this.logEntries.filter((e) => !u.logs.includes(e));
     this.recomputeScores();
+    this._undoStats(u);
   },
 
   // ── island bonus ─────────────────────────────────────────────────────
