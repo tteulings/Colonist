@@ -3,7 +3,7 @@
 const { chromium } = require("playwright"); const path = require("path");
 const port = +(require.main === module ? process.argv[2] : process.env.PORT) || 9301, SHOTS = process.env.SHOTS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0;
 const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); if (!c) fails++; };
-async function open(b, w, h, { lang = "en", pal = "day", live = "on" } = {}) {
+async function open(b, w, h, { lang = "en", pal = "day", live = "chips" } = {}) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: lang === "nl" ? "nl-NL" : "en-US", colorScheme: pal === "night" ? "dark" : "light" });
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   await page.addInitScript(([l, p, lv]) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; localStorage.clear(); for (const [k, v] of Object.entries({ colonist_sound: "off", colonist_lang: l, "colonist.palette": p, "colonist.paletteAuto": "off", "colonist.intro": "done", "colonist.welcomed": "1", colonist_live_win: lv, colonist_live_refine: "off" })) localStorage.setItem(k, v); }, [lang, pal, live]);
@@ -22,7 +22,7 @@ const metrics = (G) => G(() => { const r = (s) => { const e = document.querySele
   const over = chips.filter((c) => c.scrollWidth > c.clientWidth + 1 || c.getBoundingClientRect().right > innerWidth + 0.5 || c.getBoundingClientRect().left < -0.5).length;
   return { board: r("#boardWrap"), bar: r("#liveBar"), strip: r("#playerStrip"), pct: [...document.querySelectorAll(".pchip .lb-pct")].map((e) => e.textContent.trim()), over, docOver: document.documentElement.scrollWidth > innerWidth + 1,
     pctOver: [...document.querySelectorAll(".pchip .lb-pct")].filter((e) => { const a = e.getBoundingClientRect(), c = e.closest(".pchip").getBoundingClientRect(); return a.right > c.right + 0.5 || a.left < c.left - 0.5 || a.bottom > c.bottom + 0.5; }).length }; });
-module.exports = { open, start, metrics, ok, sleep };
+module.exports = { open, start, metrics, ok, sleep, fails: () => fails };
 // before (v1.99.8, main b86d734): the bar row (#liveBar, 15 px) sat under the ticker: board height with the setting on
 const BEFORE = { 360: 574, 412: 717 };
 const waitPct = (page, n) => page.waitForFunction((n) => document.querySelectorAll(".pstrip .pchip .lb-pct").length === n, n, { timeout: 15000 });
@@ -57,7 +57,7 @@ if (require.main === module) (async () => {
     const off = await metrics(G);
     ok(off.pct.length === 0, `${tag}: setting off: no numbers`);
     ok(off.board.h === on.board.h && off.strip.h === on.strip.h, `${tag}: the numbers add no height (board ${on.board.h} on / ${off.board.h} off)`);
-    await G(() => localStorage.setItem("colonist_live_win", "on")); await G(() => window.dispatchEvent(new CustomEvent("livewin-change", { detail: true })));
+    await G(() => localStorage.setItem("colonist_live_win", "chips")); await G(() => window.dispatchEvent(new CustomEvent("livewin-change", { detail: true })));
     await waitPct(page, n); ok(true, `${tag}: setting back on: the numbers return`);
     if (SHOTS && n === 6) { await G(() => { const g = window.__colonistGame; g.players.forEach((p) => { p.knightsPlayed = 3; p.longestRoadLength = 5; }); g.render(); }); await sleep(300); await page.screenshot({ path: path.join(SHOTS, `live-${w}x${h}-${w === 360 ? "nl-light" : "en-night"}-6p.png`) }); }
     ok(!A.errs.length, `${tag}: no page errors`, A.errs.slice(0, 2));
