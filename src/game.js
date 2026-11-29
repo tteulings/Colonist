@@ -11260,6 +11260,7 @@ class ColonistFullGame {
 
   /** 🌊 Seafarers camera: the main island (largest land cluster) plus every piece on the board, with one hex of margin. */
   _seaFocusBox() {
+    if (this.settings?.board === "randsea") return null; // v2.0.6 Random Seafarers opens on the WHOLE map (islands lie anywhere: a crop on the home island cut the outer ones off at the screen edge)
     const g = this.geometry, hs = g.hexSize, land = g.hexes.filter((h) => h.resource !== "sea");
     if (!land.length) return null;
     const seen = new Set(); let best = [];
