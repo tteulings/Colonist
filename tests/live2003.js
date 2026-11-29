@@ -54,7 +54,7 @@ const setMode = async (G, m) => { await G((m) => { localStorage.setItem("colonis
     }
     // migration
     const mig = await G(async () => { const m = await import("/src/live-bar.js"); const o = {}; for (const v of ["on", "off", "bar", "chips", null, "junk"]) { if (v === null) localStorage.removeItem("colonist_live_win"); else localStorage.setItem("colonist_live_win", v); o[String(v)] = m.liveWinMode(); } return o; });
-    ok(mig.on === "bar" && mig.off === "off" && mig.bar === "bar" && mig.chips === "chips" && mig.null === "bar" && mig.junk === "bar", `${tag}: migration on->Bar, off->Off, unset->Bar`, mig);
+    ok(mig.on === "bar" && mig.off === "off" && mig.bar === "bar" && mig.chips === "chips" && mig.null === "off" && mig.junk === "off", `${tag}: migration on->Bar, off->Off, unset->Off`, mig);
     ok(!A.errs.length, `${tag}: no page errors`, A.errs.slice(0, 2));
     await A.ctx.close();
   }
