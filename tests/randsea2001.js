@@ -159,7 +159,7 @@ async function browser() {
   await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(600);
 
   // ── a real game (one per style) ──
-  for (const style of ["home", "sister", "many", "far"]) {
+  for (const style of (process.env.STY ? [process.env.STY] : ["home", "sister", "many", "far"])) {
     const seed = await G(async ({ style }) => { const R = await import("./src/seafarers/randsea.js"); for (let s = 21; s < 999; s += 1) if (R.randSeaStyle(s) === style) return s; }, { style });
     await G(() => { const g = window.__colonistGame; g.goHome(); }); await sleep(300);
     await G((s) => { const g = window.__colonistGame; g._seaSeedOverride = s; g.startNewGame({ mode: "classic", board: "randsea", numBots: 3, winPoints: 5 }); }, seed);
@@ -182,7 +182,7 @@ async function browser() {
         if (cont) await page.locator("[data-home=continue]").tap();
         await sleep(800);
         const back = await G(() => { const g = window.__colonistGame; const s = g.serializeState(); return { hexes: s.hexes, ports: s.ports, shape: s.shape, seed: s.shapeSeed, pirate: s.sea.pirateHexId, board: s.settings.board }; });
-        ok(same(back, saved), `${style}: after a reload the same tiles, numbers, harbours, pirate, islands and seed`);
+        ok(same(back, saved), `${style}: after a reload the same tiles, numbers, harbours, pirate, islands and seed`, same(back, saved) ? "" : { differs: Object.keys(saved).filter((k) => !same(saved[k], back[k])), pirate: [saved.pirate, back.pirate] });
         await G(T.humanStepFn);
         continue;
       }

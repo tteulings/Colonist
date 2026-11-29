@@ -49,7 +49,7 @@ function humanStepFn() {
     }
     if (g.setupPhase) {
       if (g.setupAction === "settlement") { g._commitSetup(cur, { type: "settlement", id: g.getBestInitialSettlementNode(cur) }); return "setup-s"; }
-      if (g.setupAction === "road") { const e = g.geometry.edges.find((x) => x.owner == null && x.nodes.includes(g.lastSetupNodeId)); g._commitSetup(cur, { type: "road", id: e.id }); return "setup-r"; }
+      if (g.setupAction === "road") { for (const e of g.geometry.edges.filter((x) => x.owner == null && x.nodes.includes(g.lastSetupNodeId))) { g._commitSetup(cur, { type: "road", id: e.id }); if (g.setupAction !== "road") break; } /* (v2.0.6: a Seafarers corner on the coast also touches an open-sea edge that takes no road: try the next edge) */ return "setup-r"; }
       return "wait";
     }
     if (g.phase === "pre_roll") { if (g.rollDiceBtn?.disabled) return "wait"; g.handleHumanRoll(); return "roll"; }

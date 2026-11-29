@@ -47,7 +47,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=207"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=208"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
@@ -11399,6 +11399,7 @@ class ColonistFullGame {
 
   /** 🌊 Seafarers camera: the main island (largest land cluster) plus every piece on the board, with one hex of margin. */
   _seaFocusBox() {
+    if (this.settings?.board === "randsea") return null; // v2.0.6 Random Seafarers opens on the WHOLE map (islands lie anywhere: a crop on the home island cut the outer ones off at the screen edge)
     const g = this.geometry, hs = g.hexSize, land = g.hexes.filter((h) => h.resource !== "sea");
     if (!land.length) return null;
     const seen = new Set(); let best = [];
