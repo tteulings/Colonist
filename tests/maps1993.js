@@ -94,9 +94,9 @@ async function browser() {
   const G = (f, a) => page.evaluate(f, a);
   const shot = async (f) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); } };
   // ── Home and the sheet ──
-  ok(await G(() => document.querySelectorAll(".hm-quick .hm-map").length) === 5, "Home: five map cards");
+  ok(await G(() => document.querySelectorAll(".hm-quick .hm-map").length) === 6, "Home: six map cards");
   const names = await G(() => [...document.querySelectorAll(".hm-quick .hm-map b")].map((e) => e.textContent));
-  ok(same(names, ["Island", "Seafarers", "Lake", "Isthmus", "Random shape"]), "Home: map names (EN)", names);
+  ok(same(names, ["Island", "Seafarers", "Lake", "Isthmus", "Random shape", "Random Seafarers"]), "Home: map names (EN)", names);
   ok(await G(() => [...document.querySelectorAll(".hm-quick .hm-map")].every((c) => c.querySelector("svg path, svg polygon"))), "Home: every card has a thumbnail");
   for (const m of ["lake", "isthmus", "shape", "seafarers", "island"]) {
     await page.locator(`[data-q="board:${m}"]`).tap(); await sleep(150);
@@ -112,7 +112,7 @@ async function browser() {
   await page.locator(`[data-q="players:4"]`).tap(); await page.locator(`[data-q="board:island"]`).tap(); await sleep(150);
   await shot("home-en-night.png");
   await page.locator("[data-home=adjust]").tap(); await sleep(500);
-  ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 5 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 5, "Sheet: five cards with a subtitle");
+  ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 6 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 6, "Sheet: six cards with a subtitle");
   await page.locator('[data-set="board:lake"]').tap(); await sleep(200);
   ok(await G(() => /Lake is a 3–4 player map/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the 3-4 player note for a map");
   ok(await G(() => JSON.parse(localStorage.getItem("colonist_last_settings")).board) === "lake", "Sheet: Lake saved");

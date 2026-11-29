@@ -21,6 +21,7 @@
 //       edges of the pirate's hex, and no ship there may be moved away.
 //  p.8 Scenario 1: set-up on the main island only; robber starts in the desert, the pirate on its sea hex;
 //       first settlement on each small island = 2 special VP (each player, each island); 14 VP wins.
+import { randSeaIslandName } from "./randsea.js";
 import { ISLAND_NAMES, WIN_POINTS, SHIP_LIMIT, SHIP_COST } from "./scenario.js";
 
 import { RESOURCES as RES } from "../core/constants.js";
@@ -67,7 +68,7 @@ export class Seafarers {
     for (const h of this.geo.nodes[nodeId].adjacentHexes) { const i = this.geo.hexes[h].island; if (i != null) return i; }
     return null;
   }
-  islandName(id) { return ISLAND_NAMES[id] || "an island"; }
+  islandName(id) { return this.g.settings?.board === "randsea" ? randSeaIslandName(this.g.mapSeed || 0, id) : ISLAND_NAMES[id] || "an island"; }
 
   // ── pieces ───────────────────────────────────────────────────────────
   shipsLeft(player) { return SHIP_LIMIT - (player.ships?.size || 0); }

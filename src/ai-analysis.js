@@ -965,7 +965,7 @@ export const LabMixin = {
 
   _labSettings(o) {
     const H = this.constructor.labHelpers;
-    // v1.99.8: the lab plays every mode the app has: o.mode "classic" | "rush", o.board = the map ("island" | "seafarers" | "lake" | "isthmus" | "shape"),
+    // v1.99.8: the lab plays every mode the app has: o.mode "classic" | "rush", o.board = the map ("island" | "seafarers" | "lake" | "isthmus" | "shape" | "randsea"),
     // o.map = the layout ("random" | "balanced" | "beginner"), o.dice, o.players (2-6; normalizeSettings keeps Seafarers and the map shapes at 4 at most)
     return H.normalizeSettings({ ...H.DEFAULT_SETTINGS, mode: o.mode === "rush" ? "rush" : "classic", dice: o.dice || "random", map: o.map || "random", numBots: (o.players || 4) - 1,
       board: o.board || (o.sea ? "seafarers" : "island"), botStyleMode: "all", allPreset: "intermediate", allStrategy: { ...H.AI_PRESETS.intermediate } });

@@ -5,6 +5,9 @@ import { layoutHexes, mainCenter, ISLAND_TILES, PIRATE_START, SHIP_COST } from "
 import { icon, cardSvg } from "../themes/manager.js";
 import { drawSpec } from "../themes/board-renderer.js";
 import { drawChoiceIcon } from "./render.js";
+import { isSeaBoard } from "../maps.js";
+import { randSeaLayout, randSeaStyle, SEA_STYLE_NAME, randSeaIslandName } from "./randsea.js";
+import { mulberry32 } from "../maps.js";
 
 import { RESOURCES as RES, COSTS_SEA } from "../core/constants.js";
 const LBL = { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" };
@@ -13,7 +16,24 @@ const COST = { road: COSTS_SEA.road, ship: COSTS_SEA.ship, settlement: COSTS_SEA
 
 export const SeaGame = {
   /** Board layout for createBoardGeometry (null in a normal game). */
-  _seaLayout(settings = this.settings) { return settings?.board === "seafarers" ? layoutHexes() : null; },
+  _seaLayout(settings = this.settings) { return settings?.board === "seafarers" ? layoutHexes() : settings?.board === "randsea" && this.mapShape ? randSeaLayout(this.mapShape) : null; },
+
+  /** v2.0.1 Random Seafarers: the tiles, the robber (desert) and the pirate come from the seeded map (this.mapShape), nothing is drawn here. */
+  _seaAssignRand() {
+    const byQR = new Map(this.geometry.hexes.map((h) => [`${h.q},${h.r}`, h]));
+    let robber = 0;
+    this.mapShape.forEach((c) => {
+      const h = byQR.get(`${c.q},${c.r}`);
+      if (c.i < 0) { h.resource = "sea"; h.number = null; if (c.p) this.sea.pirateHexId = h.id; return; }
+      h.resource = c.res; h.number = c.n ?? null;
+      if (h.resource === "desert") robber = h.id;
+    });
+    return robber;
+  },
+  /** The style of this game's archipelago ("home" | "sister" | "many" | "far"), null on the fixed map. */
+  _seaStyle() { return this.settings?.board === "randsea" && this.mapSeed != null ? randSeaStyle(this.mapSeed) : null; },
+  /** "Seafarers" or, on a random map, "Seafarers · Many isles". */
+  seaLabel() { const st = this._seaStyle(); return "Seafarers" + (st ? " · " + SEA_STYLE_NAME[st] : ""); },
 
   /**
    * New Seafarers board: the main island gets a basic 19-hex board in the chosen map mode (random /
@@ -22,6 +42,7 @@ export const SeaGame = {
    * Returns the robber hex (the desert). `mk` / `assign` are game.js's createBoardGeometry / assignTiles.
    */
   _seaAssignBoard(mapMode, mk, assign) {
+    if (this.settings?.board === "randsea") return this._seaAssignRand();
     const geo = this.geometry;
     const byQR = new Map(geo.hexes.map((h) => [`${h.q},${h.r}`, h]));
     const tmp = mk(1000, 1000);
@@ -58,6 +79,7 @@ export const SeaGame = {
 
   /** 9 harbours (5 × 2:1, 4 × 3:1) spread round the main island's coast (rulebook p. 8). */
   _seaPorts() {
+    if (this.settings?.board === "randsea") return this._seaPortsRand();
     const geo = this.geometry, H = geo.hexes;
     const main = (id) => H[id].island === 0;
     const coast = geo.edges.filter((e) => e.hexIds.filter(main).length === 1 && e.hexIds.every((id) => main(id) || H[id].resource === "sea"));
@@ -73,8 +95,33 @@ export const SeaGame = {
     });
   },
 
+  /** v2.0.1 harbours of a random archipelago: nine spread evenly round the home land's coast (every home island gets its share), seeded like the map. */
+  _seaPortsRand() {
+    const geo = this.geometry, H = geo.hexes, rand = mulberry32(((this.mapSeed || 1) ^ 0x9e3779b9) >>> 0);
+    const main = (id) => H[id].island === 0;
+    const coast = geo.edges.filter((e) => e.hexIds.filter(main).length === 1 && e.hexIds.every((id) => main(id) || H[id].resource === "sea"));
+    const comp = new Map(); let nComp = 0; // home islands: connected groups of home hexes
+    H.filter((h) => h.island === 0).forEach((h) => { if (comp.has(h.id)) return; const st = [h.id]; comp.set(h.id, nComp); while (st.length) { const i = st.pop(); H[i].edges.forEach((eid) => geo.edges[eid].hexIds.forEach((j) => { if (main(j) && !comp.has(j)) { comp.set(j, nComp); st.push(j); } })); } nComp += 1; });
+    const cen = Array.from({ length: nComp }, (_, c) => { const hs = H.filter((h) => comp.get(h.id) === c); return { n: hs.length, x: hs.reduce((a, h) => a + h.center.x, 0) / hs.length, y: hs.reduce((a, h) => a + h.center.y, 0) / hs.length }; });
+    coast.forEach((e) => { const c = comp.get(e.hexIds.find(main)), a = geo.nodes[e.nodes[0]], b = geo.nodes[e.nodes[1]]; e._c = c; e._angle = Math.atan2((a.y + b.y) / 2 - cen[c].y, (a.x + b.x) / 2 - cen[c].x); });
+    coast.sort((a, b) => cen[b._c].n - cen[a._c].n || a._c - b._c || a._angle - b._angle);
+    const step = coast.length / 9, off = Math.floor(rand() * Math.floor(step));
+    const types = ["any", "any", "any", "any", "wood", "brick", "sheep", "wheat", "ore"];
+    for (let i = types.length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [types[i], types[j]] = [types[j], types[i]]; }
+    const used = new Set(), picks = [];
+    for (let i = 0; i < 9; i += 1) { // an edge that shares no corner with a harbour already placed
+      let k = Math.floor(off + i * step);
+      for (let t = 0; t < coast.length && coast[k % coast.length].nodes.some((n) => used.has(n)); t += 1) k += 1;
+      const e = coast[k % coast.length]; e.nodes.forEach((n) => used.add(n)); picks.push(e);
+    }
+    return picks.map((e, i) => {
+      e.nodes.forEach((n) => geo.nodes[n].ports.push(types[i]));
+      return { edgeId: e.id, type: types[i], nodes: e.nodes };
+    });
+  },
+
   _seaNew(saved = null) {
-    this.sea = this.settings?.board === "seafarers" ? new Seafarers(this, saved) : null;
+    this.sea = isSeaBoard(this.settings?.board) ? new Seafarers(this, saved) : null;
     document.documentElement.dataset.map = this.sea ? "seafarers" : "island";
   },
 

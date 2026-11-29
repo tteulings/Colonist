@@ -11,6 +11,7 @@ import { toast } from "./toast.js";
 import { reviewAvailable } from "./master.js";
 import { isNL } from "./i18n.js";
 import { mapThumb } from "./map-thumbs.js";
+import { isSeaBoard } from "./maps.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const store = {
@@ -124,7 +125,7 @@ export function reviewEntryHtml(game) {
 // ── the quick picks (Home card and New game sheet share these, so both always agree) ──
 /** Map picker: small cards, thumbnail on top and the name below (Home and the New game sheet; the sheet adds the one-line subtitle). Every map but the classic Island is for 2-4 players:
  *  with 5-6 they are disabled and the reason sits on the thumbnail. `attrs(id)` gives the data attributes of a card (Home: data-q, sheet: data-set). */
-export const MAPS = [["island", "Island", "One big island"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"]];
+export const MAPS = [["island", "Island", "One big island"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
 export const mapCardsHtml = (board, players, attrs) => {
   const bigT = players > SEA_MAX_BOTS + 1;
   const card = ([id, name, sub]) => { const on = board === id, off = id !== "island" && bigT;
@@ -222,7 +223,7 @@ export class Home {
   summaryParts(last) {
     const lvl = last.botStyleMode === "each" ? "Mixed levels" : (this.game.shellLevelLabel?.(last.allPreset) || "Medium");
     const people = 1 + (last.mode === "rush" ? 0 : last.humans.slice(0, last.numBots).filter(Boolean).length);
-    const pts = last.board === "seafarers" ? 14 : last.winPoints;
+    const pts = isSeaBoard(last.board) ? 14 : last.winPoints;
     return [lvl, `${pts} pt`, explainOn(this.game) ? "Explain on" : "Explain off",
       people > 1 ? `${people} people` : "", last.friendlyRobber ? "Friendly robber" : "",
       last.dice && last.dice !== "random" ? `${last.dice === "deck" ? "event deck" : last.dice} dice` : "",
@@ -399,7 +400,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
   const P = D.PLAYER_CONFIG;
   const levelName = (k) => D.AI_PRESET_INFO[k]?.label || "Custom";
   const allKeys = () => D.byStrength(Object.keys(D.AI_PRESETS));
-  const sea = () => d.board === "seafarers";
+  const sea = () => isSeaBoard(d.board);
   const few = () => d.board !== "island"; // a 2-4 player map
   const maxBots = () => (few() ? SEA_MAX_BOTS : P.length - 1);
   const botSeats = () => Array.from({ length: d.numBots }, (_, i) => i + 1).filter((id) => !(d.mode !== "rush" && d.humans[id - 1]));
@@ -488,7 +489,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
           <p class="sh-help">${{ random: "Two independent dice, every roll a fresh throw.", balanced: "Real dice odds, but long streaks and droughts are smoothed out.", deck: "All 36 dice results drawn from a deck, reshuffled when empty." }[d.dice]}</p></section>
         <section class="sh-sec"><h3 class="sh-lab">Board layout</h3>
           ${seg("map", [["random", "Random"], ["balanced", "Balanced"], ["beginner", "Beginner (fixed)"]], d.map, "Board layout")}
-          <p class="sh-help">${D.isBigTable(d.numBots + 1) && d.map === "beginner" ? "There is no official 5–6 player starter layout, so you get a balanced island." : d.map === "beginner" && ["lake", "isthmus", "shape"].includes(d.board) ? "There is no official starter layout for this map, so you get a balanced board." : { random: "Tiles and numbers shuffled freely.", balanced: "No adjacent 6/8 or equal numbers, every resource on fair numbers.", beginner: "The official fixed starter layout." }[d.map]}</p></section>
+          <p class="sh-help">${D.isBigTable(d.numBots + 1) && d.map === "beginner" ? "There is no official 5–6 player starter layout, so you get a balanced island." : d.map === "beginner" && ["lake", "isthmus", "shape", "randsea"].includes(d.board) ? "There is no official starter layout for this map, so you get a balanced board." : { random: "Tiles and numbers shuffled freely.", balanced: "No adjacent 6/8 or equal numbers, every resource on fair numbers.", beginner: "The official fixed starter layout." }[d.map]}</p></section>
         <section class="sh-sec"><div class="sh-row sh-row-sw"><span class="sh-row-t"><b>Friendly robber</b><small>Can't block or rob players with 2 points or fewer</small></span>${sw("friendly", d.friendlyRobber, "Friendly robber")}</div></section>
         <section class="sh-sec"><h3 class="sh-lab">Discard limit</h3>
           ${stepper("discardLimit", limit, rush ? D.RUSH_DISCARD_LIMIT : 7, 12, "Discard limit")}
