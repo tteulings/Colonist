@@ -4,20 +4,21 @@ import { esc } from "./review-ui.js";
 import { summarize, modelOfId } from "./review/evaluate.js";
 import { modelOf } from "./post-model.js";
 import { f, scoreHtml, overviewTab, infoSheet, numbersSheet } from "./post-ui.js";
-import { movesTab, strategyTab, luckTab, playerTab } from "./post-tabs.js";
+import { movesTab, startTab, strategyTab, luckTab, playerTab } from "./post-tabs.js";
 import { installPostHist } from "./post-hist.js";
 
-const TABS = [["overview", "Overview"], ["moves", "Moves"], ["strategy", "Strategy"], ["luck", "Luck"]];
+const TABS = [["overview", "Overview"], ["start", "Start"], ["moves", "Moves"], ["strategy", "Strategy"], ["luck", "Luck"]];
 export function installPost(Cls) {
   const P = Cls.prototype;
   P._rvScoreHtml = function () { return scoreHtml(this); };
   P._rvTabsBar = function (on) {
     const T = [...TABS]; if (this._aiAvail?.()) T.push(["ai", "AI · beta"]);
-    return `<div class="rv-tabs px-tabs${T.length > 4 ? " t5" : ""}" role="tablist" aria-label="Game review">${T.map(([k, l]) => `<button type="button" role="tab" class="${k === on ? "on" : ""}" aria-selected="${k === on}" data-rvt="${k}">${l}</button>`).join("")}</div>`;
+    return `<div class="rv-tabs px-tabs${T.length > 4 ? " t5" : ""}${T.length > 5 ? " t6" : ""}" role="tablist" aria-label="Game review">${T.map(([k, l]) => `<button type="button" role="tab" class="${k === on ? "on" : ""}" aria-selected="${k === on}" data-rvt="${k}">${l}</button>`).join("")}</div>`;
   };
   P._rvTabOverview = function (ds, rv, prov) { return overviewTab(this, ds, rv, prov); };
   P._rvTabMoves = function (ds, res, rv) { return movesTab(this, ds, res, rv); };
   P._rvTabLuck = function (ds) { return luckTab(this, ds); };
+  P._rvTabStart = function (ds, rv) { return startTab(this, ds, rv); };
   P._rvTabStrategy = function (ds, rv) { return strategyTab(this, ds, rv); };
   P._rvTabPlayer = function (ds, rv, prov) { return playerTab(this, ds, rv, prov); };
   P._rvShowInfo = function () { this._rvInfoOpen = false; infoSheet(this, "error"); };
@@ -27,16 +28,16 @@ export function installPost(Cls) {
     if (this._rvMid) return this._rvOverviewMid(ds, res, rv);
     const el = this._rvEl, pid = this._rvPid, prov = !this._rvReviewComplete(pid);
     if (this._rvTab === "win") this._rvTab = "overview";
-    const tab = (this._rvTab = ["overview", "moves", "strategy", "luck", "player", ...(this._aiAvail?.() ? ["ai"] : [])].includes(this._rvTab) ? this._rvTab : "overview");
+    const tab = (this._rvTab = ["overview", "start", "moves", "strategy", "luck", "player", ...(this._aiAvail?.() ? ["ai"] : [])].includes(this._rvTab) ? this._rvTab : "overview");
     this._rvWinOff2?.(); this._rvWinOff2 = null;
     this._rvT = this._rvTotals(ds);
-    const part = { overview: () => this._rvTabOverview(ds, rv, prov), moves: () => this._rvTabMoves(ds, res, rv), strategy: () => this._rvTabStrategy(ds, rv), luck: () => this._rvTabLuck(ds), player: () => this._rvTabPlayer(ds, rv, prov), ai: () => this._rvTabAi(ds, rv, prov) }[tab]();
-    const scroll = this._rvTabDrawn === `${pid}|${tab}` ? el.querySelector(".rv-scroll")?.scrollTop || 0 : 0;
+    const part = { overview: () => this._rvTabOverview(ds, rv, prov), start: () => this._rvTabStart(ds, rv), moves: () => this._rvTabMoves(ds, res, rv), strategy: () => this._rvTabStrategy(ds, rv), luck: () => this._rvTabLuck(ds), player: () => this._rvTabPlayer(ds, rv, prov), ai: () => this._rvTabAi(ds, rv, prov) }[tab]();
+    const sMap = (el._pxScr ||= {}), cur = el.querySelector(".rv-scroll")?.scrollTop || 0; if (this._rvTabDrawn) sMap[this._rvTabDrawn] = cur; const scroll = this._rvTabDrawn === `${pid}|${tab}` ? cur : (tab === "moves" || tab === "start" ? sMap[`${pid}|${tab}`] || 0 : 0);
     this._rvTabDrawn = `${pid}|${tab}`;
     el.className = "rv rs tm px";
     const pop0 = el.querySelector(".rv-pop"), sh = el.querySelector(".px-sheet");
-    const label = { overview: "Overview", moves: "Moves", strategy: "Strategy", luck: "Luck", ai: "AI coach" }[tab];
-    el.innerHTML = `${tab === "player" ? part.bar : this._rvBar(`${(() => { let mm = null; try { mm = modelOf(this, pid); } catch (_) { mm = null; } return mm ? mm.F.ph("{n} of {n2} decisions scored", { n: ["scored"], n2: ["decisions"] }) : `${ds.length} decisions`; })()} · ${prov ? "provisional" : ({ quick: "Quick model, rough", deep: "Deep model" })[modelOfId(rv.engId)] || "deep Monte Carlo"}`, label)}${tab === "player" ? "" : this._rvTabsBar(tab)}
+    const label = { overview: "Overview", start: "Start", moves: "Moves", strategy: "Strategy", luck: "Luck", ai: "AI coach" }[tab];
+    el.innerHTML = `${tab === "player" ? part.bar : this._rvBar(`${(() => { let mm = null; try { mm = modelOf(this, pid); } catch (_) { mm = null; } return mm ? mm.F.ph("{n} of {n2} decisions scored", { n: ["scored"], n2: ["decisions"] }) : `${ds.length} decisions`; })()} · ${prov ? "provisional" : ({ quick: "Quick model, rough", standard: "Standard model", deep: "Deep model" })[modelOfId(rv.engId)] || "Standard model"}`, label)}${tab === "player" ? "" : this._rvTabsBar(tab)}
       <div class="rv-scroll">${part.html}${tab === "overview" || tab === "ai" ? (this._rcBox?.(tab === "ai") || "") + (this._raBox?.() || "") : ""}</div>${part.foot || ""}`;
     el.querySelector(".rv-scroll").scrollTop = scroll;
     if (pop0) el.appendChild(pop0);

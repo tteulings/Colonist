@@ -974,7 +974,7 @@ export const ReviewGameMixin = {
     this._rvTabDrawn = `${pid}|${tab}`;
     el.className = "rv rs tm";
     const pop0 = el.querySelector(".rv-pop"); // an open progress card stays open through the redraw
-    el.innerHTML = `${tab === "player" ? part.bar : this._rvBar(`${ds.length} decisions · ${prov ? "provisional" : ({ quick: "Quick model, rough", deep: "Deep model" })[modelOfId(rv.engId)] || "deep Monte Carlo"}`, { overview: "Overview", win: "Win chance", luck: "Luck", moves: "Moves", ai: "AI coach" }[tab])}${tab === "player" ? "" : this._rvTabsBar(tab)}
+    el.innerHTML = `${tab === "player" ? part.bar : this._rvBar(`${ds.length} decisions · ${prov ? "provisional" : ({ quick: "Quick model, rough", standard: "Standard model", deep: "Deep model" })[modelOfId(rv.engId)] || "Standard model"}`, { overview: "Overview", win: "Win chance", luck: "Luck", moves: "Moves", ai: "AI coach" }[tab])}${tab === "player" ? "" : this._rvTabsBar(tab)}
       <div class="rv-scroll">${part.html}${tab === "overview" ? (this._rcBox?.() || "") + (this._raBox?.() || "") : ""}</div>${part.foot || ""}`;
     el.querySelector(".rv-scroll").scrollTop = scroll;
     if (pop0) el.appendChild(pop0);
@@ -1408,7 +1408,7 @@ export const ReviewGameMixin = {
     const first = imp.length ? imp[0].i : ds[0]?.i;
     const scroll = el.querySelector(".rv-scroll")?.scrollTop || 0;
     el.className = "rv rs tm";
-    el.innerHTML = `${this._rvBar(mid ? "Your moves so far" : `${ds.length} decisions · ${prov ? "provisional" : ({ quick: "Quick model, rough", deep: "Deep model" })[modelOfId(rv.engId)] || "deep Monte Carlo"}`)}
+    el.innerHTML = `${this._rvBar(mid ? "Your moves so far" : `${ds.length} decisions · ${prov ? "provisional" : ({ quick: "Quick model, rough", standard: "Standard model", deep: "Deep model" })[modelOfId(rv.engId)] || "Standard model"}`)}
       <div class="rv-scroll">
         ${this._rvProgHtml(pid)}
         ${mid ? `<section class="rv-card rv-midnote"><p><b>Up to turn ${rv.upto ?? this.turn}</b></p><button type="button" class="rv-btn pri" data-rvback-game>Back to the game</button></section>` : ""}
@@ -1479,7 +1479,7 @@ export const ReviewGameMixin = {
         ${noA ? "" : aimHtml(x, who, (v) => `${Math.round(v * 100)}%`)}
         ${this._lkSplitHtml(d, ds, sg)}`}
         ${d.k === "setup" ? "" : this._tvHtml(d, ds, this._tvKeep)}
-        ${d.k === "setup" ? `<div class="rs-strip" role="tablist" aria-label="Your decisions">${strip}</div><div class="rs-nav"><button type="button" class="rv-btn" data-rvnav="-1" ${k ? "" : "disabled"} aria-label="Previous decision">${IC.prev}Previous</button><button type="button" class="rv-btn rs-ov" data-rvallmoves>${mid ? "Overview" : "All moves"}</button><button type="button" class="rv-btn pri" data-rvnav="1" ${k < list.length - 1 ? "" : "disabled"} aria-label="Next decision">Next${IC.next}</button></div>` : `${this._tvCardsHtml(d, ds)}<button type="button" class="rv-btn tv-all" data-rvallmoves>${mid ? "Overview" : "All moves"}</button>`}`;
+        ${d.k === "setup" ? `<div class="rs-strip" role="tablist" aria-label="Your decisions">${strip}</div><div class="rs-nav"><button type="button" class="rv-btn" data-rvnav="-1" ${k ? "" : "disabled"} aria-label="Previous decision">${IC.prev}Previous</button><button type="button" class="rv-btn rs-ov" data-rvallmoves>${mid ? "Overview" : "All moves"}</button><button type="button" class="rv-btn pri" data-rvnav="1" ${k < list.length - 1 ? "" : "disabled"} aria-label="Next decision">Next${IC.next}</button></div>` : `${this._rvQ === "walk" ? `<div class="rs-nav"><button type="button" class="rv-btn" data-rvnav="-1" ${k ? "" : "disabled"} aria-label="Previous decision">${IC.prev}Previous</button><button type="button" class="rv-btn pri" data-rvnav="1" ${k < list.length - 1 ? "" : "disabled"} aria-label="Next decision">Next${IC.next}</button></div>` : ""}${this._tvCardsHtml(d, ds)}<button type="button" class="rv-btn tv-all" data-rvallmoves>${mid ? "Overview" : "All moves"}</button>`}`;
     const evalHtml = `<b>${pct(shown[me] / (shown.reduce((a, c) => a + c, 0) || 1))}</b>${this._rvStack(shown)}`;
     const wcHtml = this._rvLegend(shown);
     const bindCard = (root) => {
@@ -1516,7 +1516,7 @@ export const ReviewGameMixin = {
     el.querySelector(".rs-wc")?.addEventListener("click", (e) => e.currentTarget.classList.toggle("open")); // v1.67 the legend is small chips; a tap shows the names
     el.querySelector("[data-rvpbp]")?.addEventListener("click", () => this._rvPbpOpen(d, ds));
     let x0 = null;
-    [el.querySelector(".rs-stage"), el.querySelector(".rs-card")].forEach((n) => { if (!n) return; n.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true }); n.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (!this._rvPbp && Math.abs(dx) > 50) { if (d.k === "setup") { const nx = list[k + (dx < 0 ? 1 : -1)]; if (nx) this._rvDrawReview(nx.i); } else this._tvStep(dx < 0 ? 1 : -1, d, ds); } }, { passive: true }); });
+    [el.querySelector(".rs-stage"), el.querySelector(".rs-card")].forEach((n) => { if (!n) return; n.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true }); n.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (!this._rvPbp && Math.abs(dx) > 50) { if (d.k === "setup" || this._rvQ === "walk") { const nx = list[k + (dx < 0 ? 1 : -1)]; if (nx) this._rvDrawReview(nx.i); } else this._tvStep(dx < 0 ? 1 : -1, d, ds); } }, { passive: true }); });
     if (!mid) { this._rvBoard(d, show); try { gameOdds(this); } catch (_) { /* the play-by-play's win chance warms up (worker, cached per game) */ } }
     if (this._rvPbp && !mid) this._rvPbpGo(d, ds, this._rvPbp.j); // back from A/B toggle etc. while playing by play
     this._rfKick?.(d);
