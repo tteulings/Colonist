@@ -288,6 +288,7 @@ function discardLimitFor(s) {
 }
 const UNDO_MS = 8000; // a placement can be taken back for this long (builds that were not confirmed first)
 const CONFIRM_MODES = ["always", "unsure", "never"];
+const UNDO_MODES = ["timed", "always"]; // Settings > Game > Undo: 8 seconds (default) | Always (until something new happens)
 const CONFIRM_TAP_GUARD_MS = 380; // a 2nd tap this soon on a picked spot is a double tap, never a confirm
 const ROBBER_SETTLE_MS = 2800; // one victim (or none): the robber move resolves by itself after this
 const SHORT_DEV = { knight: "Knight", roadBuilding: "Roads", yearOfPlenty: "Plenty", monopoly: "Monopoly" };
@@ -941,9 +942,13 @@ class ColonistFullGame {
       const m = localStorage.getItem("colonist.confirmMode"), old = localStorage.getItem("colonist.confirmPlacements");
       this.confirmMode = CONFIRM_MODES.includes(m) ? m : old === "on" ? "always" : old === "off" ? "unsure" : null;
     } catch (_) {}
+    // Settings > Game > Undo: "timed" (8 s, the default; nothing stored) | "always" (every build of this turn, last first, until something new happens)
+    this.undoMode = "timed";
+    try { if (localStorage.getItem("colonist.undoMode") === "always") this.undoMode = "always"; } catch (_) {}
     this._cbAt = 0;
     this._renderConfirmSetting();
     this.undoState = null; // the last placement that can still be taken back (see undoLast)
+    this.undoStack = [];   // "Undo always": the placements before it, oldest first (undoState is the newest)
     this.trayMode = null;  // phones: "build" | "cards" while that tray replaces the dock buttons
     this.devPick = null;   // Year of Plenty / Monopoly picks in the dock: { type, count, picks, limits }
 
@@ -1864,6 +1869,7 @@ class ColonistFullGame {
     this.confirmBuild = null;
     { const p = this.getBuildPosition(cb); if (p) this._lastBuild = { t: performance.now(), x: p.x, y: p.y }; }
     if (cb.type === "settlement" && this.setupAction === "settlement") {
+      const ev = this._undoAlways() && this.stats && !this._replay ? (this._stSync(), this.stats.ev.length) : null; // Undo always: the statistics log goes back with it
       if (!this.placeSettlement(player, cb.id, true)) return;
       this.emit({ type: "built", seat: player.id, piece: "settlement", at: cb.id, how: "setup", log: false });
       this.lastSetupNodeId = cb.id;
@@ -1872,7 +1878,7 @@ class ColonistFullGame {
       const logLen = this.logEntries.length;
       this.emit({ type: "note", key: "placeRoad" });
       // Undo stays offered until the road is placed (no time limit)
-      this._setUndo({ kind: "setup", id: cb.id, pid: player.id, icon: "settlement", label: "Settlement placed", noun: "", logLen }, 0);
+      this._setUndo({ kind: "setup", id: cb.id, pid: player.id, icon: "settlement", label: "Settlement placed", noun: "", logLen, ev }, 0);
       this.render();
       return;
     }
@@ -2027,6 +2033,7 @@ class ColonistFullGame {
   // all two-dice outcomes reshuffled when 12 cards remain, and a repeat of the previous total is
   // redrawn once with 30% probability) or "deck" (36-card event deck, reshuffled when empty).
   rollDice() {
+    if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
     const mode = this.settings?.dice || "random";
     let d1;
     let d2;
@@ -2150,7 +2157,7 @@ class ColonistFullGame {
     if ((this._robberInProgress() || this._seaHumanBlocked()) /* ⚓ gold pick */) return; // Cannot override robber placement / discard
     if (["road", "settlement", "city", "ship"].includes(action) && !this.api.tools(player.id)[action].ok) return; // pieces left, cards (the engine's tools(): ⚓ ships only in Seafarers)
     if (this.freeRoadsRemaining > 0 && action !== "road" && action !== "ship") return; // Road Building: place the free roads (or ships) first
-    this._dropUndo();
+    this._keepUndo();
     if (this.sea) this.sea.moveSel = null; // ⚓
     this.pendingAction = this.pendingAction === action ? null : action;
     this.confirmBuild = null;
@@ -2544,7 +2551,9 @@ class ColonistFullGame {
   _commitBuild(player, cb) {
     const before = { pa: this.pendingAction, tray: this.trayMode, free: this.freeRoadsRemaining,
       lr: this.longestRoadHolder, la: this.largestArmyHolder, logLen: this.logEntries.length };
-    this._dropUndo();
+    const always = this._undoAlways();
+    this._keepUndo();
+    if (always) Object.assign(before, this._undoSnap(player), { sOrder: [...player.settlements] }); // the public card tracker and the statistics log, to put back exactly
     this._autoPick = false;
     let built = false;
     let paid = null;
@@ -2601,7 +2610,7 @@ class ColonistFullGame {
     else { this.pendingAction = null; this.canvas.style.cursor = "grab"; }
     this.trayMode = null;
     if (this.devPlayed?.type === "roadBuilding") this.devPlayed = null; // the card took effect
-    const undo = { kind: "build", type: cb.type, id: cb.id, pid: player.id, paid, ...before, isle, dock: !!isle, // ⚓ a new island: Undo / OK in the dock
+    const undo = { kind: "build", type: cb.type, id: cb.id, pid: player.id, paid, ...before, isle, dock: !!isle && !always, // ⚓ a new island: Undo / OK in the dock (Undo always: the Undo pill, End turn stays)
       icon: cb.type, noun: cb.type === "settlement" ? "" : cb.type, label: { road: before.free ? "Free road placed" : "Road built", ship: before.free ? "Free ship placed" : "Ship built", settlement: isle ? "+2 points · New island" : "Settlement built", city: "City built" }[cb.type] };
     if (this.rush) {
       this._rushAfterAction(player);
@@ -2613,7 +2622,9 @@ class ColonistFullGame {
       this.render();
     }
     undo.logs = this.logEntries.slice(before.logLen);
-    if (!this.winner && this._confirmLevel() !== "always") this._setUndo(undo);
+    if (this.winner) this._dropUndo();
+    else if (always) this._setUndo(undo, 0); // no time limit: until a roll, a card, a trade, a steal or End turn
+    else if (this._confirmLevel() !== "always") this._setUndo(undo);
     return true;
   }
 
@@ -3825,6 +3836,7 @@ class ColonistFullGame {
   }
 
   stealFromVictim(currentPlayer, victimId) {
+    if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
     this._doSteal(currentPlayer, victimId);
   }
 
@@ -4291,6 +4303,7 @@ class ColonistFullGame {
   _resStr(hand) { return resourceString(hand); } // the log wording of a hand ("1 Lumber, 2 Ore"), for the Action API's deal lines
 
   _swapCards(a, aGives, b, bGives) {
+    if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
     RESOURCES.forEach((r) => {
       a.resources[r] += (bGives[r] || 0) - (aGives[r] || 0);
       b.resources[r] += (aGives[r] || 0) - (bGives[r] || 0);
@@ -4734,6 +4747,7 @@ class ColonistFullGame {
   }
 
   performBankTrade(player, give, get) {
+    if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
     if (this.phase === "sbp") return false; // Special Building Phase: no maritime trade either
     const rate = this.getPlayerTradeRate(player, give);
     if (give === get || player.resources[give] < rate || this.bank[get] < 1) return false;
@@ -4746,6 +4760,7 @@ class ColonistFullGame {
   }
 
   buyDevelopmentCard(player) {
+    if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
     if (!this.devDeck.length) {
       this.emit({ type: "note", key: "deckEmpty" });
       return false;
@@ -4818,6 +4833,7 @@ class ColonistFullGame {
   }
 
   playDevelopmentCard(player, type) {
+    if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
     if (!this.canPlayDevelopmentCard(player, type)) return false;
     player.devCards[type] -= 1;
     if (this.isRush()) player.rushDevPlayed = true;
@@ -6356,6 +6372,7 @@ class ColonistFullGame {
   }
 
   endTurn() {
+    if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
     window.setTimeout(() => this._palCalmTick(), 0); // v1.04 proposal: Auto · time of day switches between turns
     if (this.winner) return;
     const player = this.currentPlayer;
@@ -10481,11 +10498,64 @@ class ColonistFullGame {
       <small class="st-note cm-more" hidden>Always: a tap shows the spot, Confirm builds it. When unsure: builds at once, but asks when a tap could mean two things (corner or road, road or ship; Seafarers coast corners). Never: every tap builds; Undo for 8 s.</small>`;
     host.querySelectorAll("[data-cm]").forEach((b) => b.addEventListener("click", () => this._setConfirmMode(b.dataset.cm)));
     host.querySelector("[data-cm-info]").addEventListener("click", (e) => { const m = host.querySelector(".cm-more"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); });
+    this._renderUndoSetting();
   }
+
+  /** v2.01 Settings > Game > Undo: 8 seconds (the default) or Always. Always = every placement of this turn can be taken back, last first,
+   *  until something happens that shows hidden or random information or involves another player (see _undoBarrier). Not in Rush (bots and
+   *  the clock act at the same time) and not in a 5-6 player build window; there the 8 seconds stay. */
+  _undoAlways() { return this.undoMode === "always" && !this.rush && !this.sbp; }
+
+  _setUndoMode(mode) {
+    if (!UNDO_MODES.includes(mode)) return;
+    this.undoMode = mode;
+    try { if (mode === "always") localStorage.setItem("colonist.undoMode", mode); else localStorage.removeItem("colonist.undoMode"); } catch (_) {}
+    this._dropUndo();
+    this._renderUndoSetting();
+    this.render();
+  }
+
+  /** Settings > Game: the 2-way "Undo" row (short line each, like Confirm builds). */
+  _renderUndoSetting() {
+    const host = document.querySelector("#undoModeRow");
+    if (!host) return;
+    const cur = this.undoMode;
+    const LINES = { timed: "Take a build back for 8 seconds.", always: "Take builds back, last first, until you roll, trade, buy a card or end your turn." };
+    host.innerHTML = `<div class="cm-h"><b id="umLbl">Undo</b></div>
+      <div class="seg cm-seg um-seg" role="radiogroup" aria-labelledby="umLbl">${UNDO_MODES.map((m) => `<button type="button" role="radio" data-um="${m}" aria-checked="${cur === m}" class="${cur === m ? "on" : ""}">${{ timed: "8 seconds", always: "Always" }[m]}</button>`).join("")}</div>
+      <small class="st-note cm-line um-line">${LINES[cur]}</small>`;
+    host.querySelectorAll("[data-um]").forEach((b) => b.addEventListener("click", () => this._setUndoMode(b.dataset.um)));
+  }
+
+  /** What Undo must put back besides the pieces: the public card tracker of the builder and the statistics log (Undo always only). */
+  _undoSnap(player) {
+    const t = this._aiTrk(), snap = { trk: { est: { ...t.est[player.id] }, lb: { ...this._aiLb(player.id) } } };
+    if (this.stats && !this._replay) { this._stSync(); snap.ev = this.stats.ev.length; }
+    return snap;
+  }
+
+  /** The statistics log forgets an undone placement (Undo always): its events go, the board snapshot follows the board. */
+  _undoStats(u) {
+    if (u.ev == null || !this.stats || this._replay) return;
+    this.stats.ev.length = Math.min(this.stats.ev.length, u.ev);
+    this._stBase = this._stSnap();
+    this.stats.vp[this.stats.steps.length] = this.players.map((q) => q.victoryPoints);
+  }
+
+  /** Benign UI moves (opening the Build tray, picking a piece): the 8 s Undo goes, an Undo-always stack stays. */
+  _keepUndo() { if (!this._undoAlways()) this._dropUndo(); }
+
+  /** Something that shows hidden or random information, or involves another player (roll, card bought or played, steal, trade, discard, End turn):
+   *  nothing before it can be taken back any more. Only acts in Undo always (the 8 s Undo keeps its old call sites). */
+  _undoBarrier() { if (this.undoState || this.undoStack?.length) this._dropUndo(); }
 
   /** Offer to take back the last placement (ms = 0: until something else happens). */
   _setUndo(u, ms = UNDO_MS) {
     if (this._undoTimer) { window.clearTimeout(this._undoTimer); this._timers.delete(this._undoTimer); this._undoTimer = null; }
+    const prev = this.undoState, stackable = (x) => x && (x.kind === "build" || x.kind === "moveShip");
+    // Undo always: a build or ship move goes on top of the ones before it (same player, same turn); anything else replaces them
+    if (this._undoAlways() && ms === 0 && stackable(u) && stackable(prev) && prev.pid === u.pid) this.undoStack.push(prev);
+    else this.undoStack = [];
     this.undoState = u;
     u.ms = ms;
     this.requestBoardDraw?.(); // the ring on the built piece
@@ -10498,6 +10568,7 @@ class ColonistFullGame {
 
   _dropUndo() {
     if (this._undoTimer) { window.clearTimeout(this._undoTimer); this._timers?.delete(this._undoTimer); this._undoTimer = null; }
+    if (this.undoStack?.length) this.undoStack = [];
     if (!this.undoState) return;
     this.undoState = null;
     this._renderUndo();
@@ -10523,7 +10594,7 @@ class ColonistFullGame {
     el.hidden = false;
     el.classList.toggle("timed", !!u.ms);
     el.style.setProperty("--undo-ms", `${u.ms || 0}ms`);
-    el.innerHTML = `${icon(u.icon || "check")}<span class="ut">${u.label}</span><button type="button" class="btn primary ut-btn" data-undo aria-label="Undo: ${u.label}">${icon("undo")}Undo${u.noun ? ` ${u.noun}` : ""}</button><span class="ut-time" aria-hidden="true"><i></i></span>`;
+    el.innerHTML = `${icon(u.icon || "check")}<span class="ut">${u.label}</span><button type="button" class="btn primary ut-btn" data-undo aria-label="Undo: ${u.label}${this.undoStack?.length ? ` (${this.undoStack.length + 1})` : ""}">${icon("undo")}Undo${u.noun ? ` ${u.noun}` : ""}${this.undoStack?.length ? `<small class="ut-n" aria-hidden="true">${this.undoStack.length + 1}</small>` : ""}</button><span class="ut-time" aria-hidden="true"><i></i></span>`;
     if (home?.classList.contains("tkrow")) home.style.setProperty("--ut-w", `${Math.ceil(el.getBoundingClientRect().width || 112)}px`); // v1.89 the ticker text stops before the pill
   }
 
@@ -10531,6 +10602,7 @@ class ColonistFullGame {
   undoLast() {
     const u = this.undoState;
     if (!u) return;
+    const rest = this.undoStack; // Undo always: the placements before this one (a failed undo drops them all: the board is not as expected)
     this._dropUndo();
     const p = this.players[u.pid];
     const g = this.geometry;
@@ -10543,6 +10615,7 @@ class ColonistFullGame {
       this.setupAction = "settlement";
       this.lastSetupNodeId = null;
       this.logEntries.length = Math.min(this.logEntries.length, u.logLen);
+      this._undoStats(u);
     } else if (u.kind === "build") {
       if (u.paid && !hasResources(this.bank, u.paid)) return;
       if (u.type === "ship") { // ⚓
@@ -10559,7 +10632,8 @@ class ColonistFullGame {
       } else {
         const n = g.nodes[u.id];
         if (n.owner !== p.id || n.structure !== "city") return;
-        n.structure = "settlement"; p.cities.delete(u.id); p.settlements.add(u.id);
+        n.structure = "settlement"; p.cities.delete(u.id);
+        if (u.sOrder) { p.settlements.clear(); u.sOrder.forEach((id) => p.settlements.add(id)); } else p.settlements.add(u.id); // (the set keeps its order: the saved game is exactly as before)
       }
       if (u.paid) {
         RESOURCES.forEach((r) => { this.bank[r] -= u.paid[r] || 0; p.resources[r] += u.paid[r] || 0; });
@@ -10575,6 +10649,8 @@ class ColonistFullGame {
       this.largestArmyHolder = u.la;
       dropLogs(u.logs);
       this.recomputeScores();
+      if (u.trk) { const t = this._aiTrk(); t.est[p.id] = { ...u.trk.est }; t.lb[p.id] = { ...u.trk.lb }; } // the tracker forgets the build: exactly as before it
+      this._undoStats(u); // and so does the statistics log
     } else if (u.kind === "moveShip") { // ⚓
       this._seaUndoMove(u);
     } else if (u.kind === "gold") { // ⚓ v0.86: the last gold pick, taken back as a whole
@@ -10586,6 +10662,13 @@ class ColonistFullGame {
       dropLogs(u.logs);
       this.devPick = { type: "yearOfPlenty", count: u.picks.length, picks: [] };
       this.recomputeScores();
+    }
+    if (rest.length && this._undoAlways()) { // the one before comes up next
+      this.undoStack = rest;
+      const next = this.undoStack.pop();
+      this.undoState = next;
+      this.requestBoardDraw?.();
+      this._renderUndo();
     }
     this.sfx.click();
     this.saveToStorage();
@@ -10668,7 +10751,7 @@ class ColonistFullGame {
     if (!open) { this.closeTray(); return; }
     const player = this.currentPlayer;
     if (!player?.isHuman || this.winner || !this._buildPhase() || (this._robberInProgress() || this._seaHumanBlocked()) /* ⚓ gold pick */ || this.devPick) return;
-    this._dropUndo();
+    this._keepUndo();
     this.hideTradePanel();
     this.trayMode = "build";
     this.confirmBuild = null;
