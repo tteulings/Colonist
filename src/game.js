@@ -47,7 +47,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=205"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=207"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
@@ -259,6 +259,7 @@ const DEFAULT_SETTINGS = {
 const RUSH_INTERVALS = [5, 8, 15];
 const RUSH_DISCARD_SECONDS = 20;
 const RUSH_ROBBER_SECONDS = 30;
+const RUSH_ROBBER_PICK_SECONDS = 20; // v2.00.6 the human has picked a tile / is choosing whom to rob: the 7 clock is topped up to this (never cut short by the 30 s that started with the 7)
 const RUSH_CHOICE_MAX_MS = 45000; // v1.95: a dev card's sub-choice (Monopoly / Year of Plenty pick, free roads, Knight's robber) holds the Rush table this long at most
 const RUSH_OFFER_MS = 6000;     // a bot's offer to you stays up this long (Rush game clock; v0.93: 10 → 6 s)
 const RUSH_OFFER_FADE_MS = 700; // v0.93: the last stretch of an offer: the card fades out before it is auto-declined
@@ -271,6 +272,9 @@ const TRADE_LINE = /\btraded\b/; // "Blaauw traded 1 Wool with Groenewoud for 1 
 const RUSH_OFFER_ROOM = 66;     // v0.93 phones: the board keeps this room above the hand for the whole Rush game (offers never resize it)
 // v0.96 phone board fit (see _phoneFrame)
 const LIVE_KEY = "colonist.live"; // v0.96 (sessionStorage): this tab is in a live game, so a reload resumes it
+const TAP_REACH_PX = 22;       // v2.0.1: a tap reaches the nearest legal corner / road within 22 css px (a 44 px target) at every zoom
+const TAP_SLOP_PX = 10;        // a finger that stays within this many css px of where it landed is a tap, not a pan
+const TAP_AIM_MAX_MS = 1500;   // v2.0.1: a slow, careful tap on a legal spot still builds (was: the hold callout took it after 450 ms)
 const HEX_HOLD_MS = 450;        // v0.96: press and hold a hex this long for its "who it pays" callout
 const BOARD_MARGIN = 12;        // css px of breathing room between the land (with its harbour pills) and the HUD, the hand, the screen edges
 const BANK_LOW = 5;             // v1.01: a hand card's bank label turns amber at this stock or less (red at 0)
@@ -2355,6 +2359,7 @@ class ColonistFullGame {
         victim: victims.length === 1 ? victims[0] : this.confirmPlacements ? this._defaultRobberVictim(hexId, player) : null };
       if (!this.confirmPlacements && victims.length <= 1) this._startRobberTimer();
       else this._cancelRobberTimer();
+      this._rushPickExtend(); // v2.00.6 choosing in Rush: the clock gets room for the tile and the victim
       this.sfx.click();
       this.render();
       return;
@@ -2526,7 +2531,7 @@ class ColonistFullGame {
       const [a, b] = this.geometry.edges[edge].nodes.map((id) => this.geometry.nodes[id]);
       const L = Math.hypot(b.x - a.x, b.y - a.y) || this.geometry.hexSize;
       const dn = Math.hypot(x - n.x, y - n.y);
-      if (dn <= Math.max(0.36 * L, 14 / k)) edge = null;
+      if (dn <= Math.max(0.36 * L, Math.min(14 / k, 0.3 * L))) edge = null; // v2.0.1: at fit on a 5-6 player board an edge is ~30 px: a 14 px corner zone left the road 1 px
       else {
         const t = 0.3, ax = a.x + (b.x - a.x) * t, ay = a.y + (b.y - a.y) * t, bx = b.x - (b.x - a.x) * t, by = b.y - (b.y - a.y) * t;
         const ds = distancePointToSegment(x, y, ax, ay, bx, by);
@@ -2652,6 +2657,7 @@ class ColonistFullGame {
     } else {
       // Multiple victims — show selection panel
       this.robberVictimOptions = victims;
+      if (!this._rvNoRec) this._rushPickExtend();
       this.showVictimPanel(player, victims);
     }
     if (this._rvNoRec) return; // the Rush auto move saves and renders afterwards, as v1.96 did
@@ -2772,11 +2778,13 @@ class ColonistFullGame {
         ts.startX = ts.lastX = p.x;
         ts.startY = ts.lastY = p.y;
         ts.startTime = event.timeStamp; // event time: a busy main thread must not turn a tap into a long press
+        ts.startCX = event.touches[0].clientX; ts.startCY = event.touches[0].clientY;
+        ts.aim = this._aimsLegalSpot(p.x, p.y); // v2.0.1: a finger resting on a legal spot is placing, not asking about the hex
         ts.samples = [{ t: ts.startTime, x: p.x, y: p.y }];
         // v0.96: hold a hex still for HEX_HOLD_MS: who it pays (a tap, a drag or a pinch cancels the hold)
         clearTimeout(ts.holdTimer);
         ts.holdTimer = window.setTimeout(() => {
-          if (ts.mode !== "tap" || !this.showHexCallout(ts.startX, ts.startY)) return;
+          if (ts.mode !== "tap" || ts.aim || !this.showHexCallout(ts.startX, ts.startY)) return;
           ts.mode = "hold";
           try { navigator.vibrate?.(12); } catch (_) { /* no haptics */ }
         }, HEX_HOLD_MS);
@@ -2803,7 +2811,7 @@ class ColonistFullGame {
       }
       if (event.touches.length !== 1) return;
       const p = pt(event.touches[0]);
-      if (ts.mode === "tap" && Math.hypot(p.x - ts.startX, p.y - ts.startY) > 10) {
+      if (ts.mode === "tap" && Math.hypot(p.x - ts.startX, p.y - ts.startY) > TAP_SLOP_PX) {
         ts.mode = "pan";
         this._setViewMoving(true);
       }
@@ -2840,10 +2848,11 @@ class ColonistFullGame {
         return;
       }
       if (mode === "pan" || mode === "pinch") { this._setViewMoving(false); return; }
-      if (mode !== "tap" || cancelled || event.timeStamp - ts.startTime > 600) return;
+      if (mode !== "tap" || cancelled || event.timeStamp - ts.startTime > (ts.aim ? TAP_AIM_MAX_MS : 600)) return;
       if (ts.stopTap) { ts.stopTap = false; ts.lastTapTime = 0; return; } // it only stopped the board moving
       const touch = event.changedTouches[0];
-      const p = pt(touch);
+      // v2.0.1: a tap lands where the finger first came down (it never left the slop): the lift point drifts a few px
+      const p = pt({ clientX: ts.startCX ?? touch.clientX, clientY: ts.startCY ?? touch.clientY });
       const now = event.timeStamp;
       // While placing (setup, build/robber mode, or a ✓ is showing) a quick second tap is a
       // selection/confirmation, never a double-tap zoom
@@ -2860,7 +2869,7 @@ class ColonistFullGame {
       // Hover targets come from the tap point itself (never from an earlier drag)
       const world = this.screenToWorld(p.x, p.y);
       this.updateHoverTargets(world.x, world.y);
-      this.handleBoardClick({ clientX: touch.clientX, clientY: touch.clientY });
+      this.handleBoardClick({ clientX: ts.startCX ?? touch.clientX, clientY: ts.startCY ?? touch.clientY });
       this.hoverNodeId = this.hoverEdgeId = this.hoverHexId = null;
       this.hoverTooltip = "";
       this.renderStatusAndControls();
@@ -2873,6 +2882,24 @@ class ColonistFullGame {
     // v0.96: desktop — right-click a hex for the same callout; any other press closes it
     this.canvas.addEventListener("contextmenu", (event) => { event.preventDefault(); const p = this.getCanvasPoint(event); this.showHexCallout(p.x, p.y); });
     document.addEventListener("pointerdown", (event) => { if (event.button === 0 && event.pointerType === "mouse") this.hideHexCallout(); }, true);
+  }
+
+  /** v2.0.1 Is (x, y) (canvas css px) on a legal spot of the action in progress (set-up piece, build, robber)? Read-only. */
+  _aimsLegalSpot(x, y) {
+    try {
+      const player = this.setupPhase ? this.players[this.setupQueue[this.setupStep]] : this.currentPlayer;
+      if (!player?.isHuman || this.winner) return false;
+      const w = this.screenToWorld(x, y);
+      if (this.setupPhase) {
+        const spots = this.api.spots(player.id);
+        if (this.setupAction === "settlement") return this.findNodeAt(w.x, w.y, (id) => spots.settlement.has(id)) != null;
+        if (this.setupAction === "road") return this.sea ? !!this._seaSetupEdgeAt(player, w.x, w.y) : this.findEdgeAt(w.x, w.y, (id) => spots.road.has(id)) != null;
+        return false;
+      }
+      if (this.pendingAction === "robber") { const id = this.findHexAt(w.x, w.y); return id != null && this.api.robberHexes(player.id).has(id); }
+      if (!this.pendingAction || !this._buildPhase()) return false;
+      return !!this._buildTargetAt(player, w.x, w.y);
+    } catch (_) { return false; }
   }
 
   /** v0.96 long-press (phones) / right-click (desktop) on a hex: a small callout above it — what the hex is, who it
@@ -3376,7 +3403,7 @@ class ColonistFullGame {
    *  than the corner zone of _buildTargetAt when zoomed in); `accept` limits it to legal spots. */
   findNodeAt(x, y, accept = null) {
     let bestId = null;
-    const hitRadius = Math.max(22 / (this.view.scale || 1), this.geometry.hexSize * 0.38);
+    const hitRadius = Math.max(TAP_REACH_PX / (this.view.scale || 1), this.geometry.hexSize * 0.38);
     let bestDist = hitRadius;
     this.geometry.nodes.forEach((node) => {
       if (accept && !accept(node.id)) return;
@@ -3389,10 +3416,10 @@ class ColonistFullGame {
     return bestId;
   }
 
-  /** Nearest edge within ≥ 16 CSS px; `accept` limits it to legal spots. */
+  /** Nearest edge within a finger-sized radius (v2.0.1: ≥ 22 CSS px like corners, was 16: a 44 px target); `accept` limits it to legal spots. */
   findEdgeAt(x, y, accept = null) {
     let bestId = null;
-    const hitRadius = Math.max(16 / (this.view.scale || 1), this.geometry.hexSize * 0.18);
+    const hitRadius = Math.max(TAP_REACH_PX / (this.view.scale || 1), this.geometry.hexSize * 0.18);
     let bestDist = hitRadius;
     this.geometry.edges.forEach((edge) => {
       if (accept && !accept(edge.id)) return;
@@ -6601,10 +6628,11 @@ class ColonistFullGame {
     }
     const choice = this._rushChoiceOpen();
     if (!choice) r.choiceMs = 0;
+    const held = this._trayIsHeld(); // v2.00.6 a finger on a victim button holds the robber clock (as a finger on an offer holds its clock)
     if (choice) {
       // v1.95: the table waits while you make the choice a development card asks for (dice, bots and offers stand still),
       // for at most RUSH_CHOICE_MAX_MS; then the card is given back (or the robber placed for you) and the game goes on
-      r.choiceMs = (r.choiceMs || 0) + dt;
+      if (!held) r.choiceMs = (r.choiceMs || 0) + dt;
       if (r.choiceMs >= RUSH_CHOICE_MAX_MS) this._rushChoiceExpire();
     } else if (!r.paused) {
       r.clockMs += dt;
@@ -6617,9 +6645,10 @@ class ColonistFullGame {
         return;
       }
     } else if (r.seven && Number.isFinite(r.seven.leftMs)) {
-      r.seven.leftMs -= dt;
+      if (!held) r.seven.leftMs -= dt;
       if (r.seven.leftMs <= 0) this._rushSevenTimeout();
     }
+    this._updateTrayCountdown();
     // v0.93: a finger on the open card holds its clock (reading it never runs it out)
     if (this._offerHeld && r.offers[0]?.armed && !r.paused) r.offers[0].expiresAt += dt;
     // only the open card's clock runs (offers waiting behind it start theirs when they come up)
@@ -6640,6 +6669,76 @@ class ColonistFullGame {
     if (!r || !me || r.paused || this.winner || this.setupPhase || this.autoplayInterval) return false;
     if (r.choiceMs >= RUSH_CHOICE_MAX_MS) return false;
     return !!(this.devPick || this.freeRoadsRemaining > 0 || (this.devPlayed && (this.pendingAction === "robber" || this.robberVictimOptions?.length)));
+  }
+
+  /**
+   * v2.00.6 The human has picked a tile for the robber, or is choosing whom to rob: the clock never runs out under their finger.
+   * The 7's robber clock (30 s from the 7) is topped up to RUSH_ROBBER_PICK_SECONDS; a Knight's choice hold gets the same room.
+   * Only a top-up: a longer clock is left alone, and nothing here can end the wait earlier.
+   */
+  _rushPickExtend() {
+    const r = this.rush;
+    if (!r) return;
+    const keep = RUSH_ROBBER_PICK_SECONDS * 1000;
+    if (r.seven?.stage === "robber" && Number.isFinite(r.seven.leftMs) && this._isInteractive(this.players[r.seven.moverId])) r.seven.leftMs = Math.max(r.seven.leftMs, keep);
+    else if (this._rushChoiceOpen() && (r.choiceMs || 0) > RUSH_CHOICE_MAX_MS - keep) r.choiceMs = RUSH_CHOICE_MAX_MS - keep;
+    this._updateTrayCountdown();
+  }
+
+  /** Milliseconds the human has left for the robber / steal choice in Rush, or null (classic, a bot's 7, nothing to choose). */
+  _robberLeftMs() {
+    const r = this.rush;
+    if (!r || this.winner) return null;
+    if (r.seven?.stage === "robber" && this._isInteractive(this.players[r.seven.moverId]) && Number.isFinite(r.seven.leftMs)) return Math.max(0, r.seven.leftMs);
+    if (!r.paused && this._rushChoiceOpen()) return Math.max(0, RUSH_CHOICE_MAX_MS - (r.choiceMs || 0));
+    return null;
+  }
+
+  /** The tray's own countdown (0:23) is written in place: the tray is never rebuilt for a clock tick. */
+  _updateTrayCountdown() {
+    const t = document.querySelector("#dockPicker .steal-t");
+    if (!t) return;
+    const ms = this._robberLeftMs();
+    const txt = ms == null ? "" : `0:${String(Math.min(59, Math.ceil(ms / 1000))).padStart(2, "0")}`;
+    if (t.textContent !== txt) t.textContent = txt;
+    t.hidden = ms == null;
+    t.classList.toggle("low", ms != null && ms <= 5000);
+  }
+
+  _trayIsHeld() { return !!this._trayDown && performance.now() - this._trayDown.t < 8000; }
+
+  /** v2.00.6 Victim buttons act on pointerup (matched by the player they name, not by the DOM node): a tap whose button was redrawn
+   *  between finger-down and finger-up still counts, and the click that follows is ignored. */
+  _victimKeyAt(x, y, fallback) {
+    const el = (Number.isFinite(x) && Number.isFinite(y) && document.elementFromPoint(x, y)) || fallback;
+    const b = el?.closest?.("[data-victim],[data-steal]");
+    return b ? (b.dataset.victim != null ? "v" : "s") + (b.dataset.victim ?? b.dataset.steal) : null;
+  }
+
+  _trayPtrDown(e) {
+    const key = this._victimKeyAt(e.clientX, e.clientY, e.target);
+    this._trayDown = key ? { key, x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  }
+
+  _trayPtrUp(e) {
+    const d = this._trayDown;
+    this._trayEndHold();
+    if (!d || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return; // a drag, not a tap
+    const key = this._victimKeyAt(e.clientX, e.clientY, e.target);
+    if (key !== d.key) return;
+    const b = document.querySelector(`#dockPicker [data-${key[0] === "v" ? "victim" : "steal"}="${key.slice(1)}"]`);
+    if (!b || b.disabled) return;
+    this._trayPtrAt = performance.now();
+    this._onTrayClick({ target: b });
+  }
+
+  _trayPtrEnd() { this._trayEndHold(); }
+
+  _trayEndHold() {
+    if (!this._trayDown) return;
+    this._trayDown = null;
+    if (this._trayPending) { this._trayPending = false; this._renderTray(); } // a redraw that waited for the finger to lift
   }
 
   /** The choice took too long: the card goes back to the hand (nothing happened yet), else what is left is settled for you. */
@@ -7085,6 +7184,9 @@ class ColonistFullGame {
     const waiting = queue.slice(1);
     const human = pit?.to || this._me();
     const collapsed = !!this.rush && !!this._offersCollapsed && queue.length > 0; // v0.93: folded into a small "offers" pill
+    // v2.00.6 while the robber / steal picker is open the offer card waits (its clock stands still in a 7 anyway): it sat on the lower third of the victim buttons
+    const yielding = !!this.rush && this._offersYield();
+    el.classList.toggle("yield", yielding);
     const key = queue.map((o) => o.id).join(",") + this.theme?.id + "|" + collapsed + "|" + (human ? human.id + ":" + RESOURCES.map((r) => human.resources[r]).join(",") : "");
     if (key === this._lastOffersKey) return;
     this._lastOffersKey = key;
@@ -7161,6 +7263,10 @@ class ColonistFullGame {
   }
 
   /** Phones: while an offer is up the board's fit area ends above it, so the card never covers tiles. */
+  _offersYield() {
+    return !!this.robberVictimOptions?.length || (this.pendingAction === "robber" && this.confirmBuild?.type === "robber" && this._stealVictims(this.confirmBuild.id, this.currentPlayer).length > 1);
+  }
+
   _setOfferRoom() {
     if (!this.app) return;
     const card = this.rushOffersEl?.querySelector(".rush-offer:last-child");
@@ -10223,7 +10329,14 @@ class ColonistFullGame {
     $("#tickerText")?.addEventListener("click", () => this.toggleLog(true));
     $("#journalClose")?.addEventListener("click", () => this.toggleLog(false));
     $("#mBuildBtn")?.addEventListener("click", () => this.openBuildTray());
-    $("#dockPicker")?.addEventListener("click", (e) => this._onTrayClick(e));
+    $("#dockPicker")?.addEventListener("click", (e) => {
+      // v2.00.6 a victim button already handled on pointerup (see _trayPtrUp) must not act twice on the click that follows
+      if (this._trayPtrAt && performance.now() - this._trayPtrAt < 700 && e.target.closest?.("[data-victim],[data-steal]")) { this._trayPtrAt = 0; return; }
+      this._onTrayClick(e);
+    });
+    $("#dockPicker")?.addEventListener("pointerdown", (e) => this._trayPtrDown(e));
+    $("#dockPicker")?.addEventListener("pointerup", (e) => this._trayPtrUp(e));
+    $("#dockPicker")?.addEventListener("pointercancel", () => this._trayPtrEnd());
     $("#buildSheetClose")?.addEventListener("click", () => this.toggleBuildSheet(false));
     $("#mCardsBtn")?.addEventListener("click", (e) => { e.stopPropagation(); this.openCardsTray(); });
     $("#mBuyBtn")?.addEventListener("click", (e) => this._onBuyBtn(e));
@@ -10962,7 +11075,7 @@ class ColonistFullGame {
     if (seaTray) return seaTray;
     if (this.robberVictimOptions?.length) {
       return { mode: "victims", hint: "Steal from…",
-        html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><small>1 random card</small></div>` + this._victimGrid(this.robberVictimOptions.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
+        html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>1 random card</small></div>` + this._victimGrid(this.robberVictimOptions.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
           return tbtn(`data-steal="${id}" aria-label="${vi.aria}"`, vi.html, `victim pc-${id}`); })) };
     }
     if (this.pendingAction === "robber" && cb?.type === "robber") {
@@ -10976,7 +11089,7 @@ class ColonistFullGame {
       const lead = pir ? pir.hint : `Robber on ${where} · ${blocks}${own}`, sub = pir ? pir.sub : `${where} · ${blocks}`;
       if (vic.length > 1 && (!cb.victim || this.confirmPlacements)) {
         return { mode: "robber", hint: "Steal from…",
-          html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><small>${pir ? lead : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
+          html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>${pir ? lead : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
             return tbtn(`data-victim="${id}" aria-pressed="${cb.victim === id}" aria-label="${vi.aria}"`, vi.html, `victim pc-${id}${cb.victim === id ? " sel" : ""}`); }))
             + (this.confirmPlacements ? tbtn(`data-rob-now ${cb.victim != null ? "" : "disabled"}`, `${icon("check")}<span>Place</span>`, "primary") : "")
             + close("data-rob-undo", "Pick another tile") };
@@ -11180,11 +11293,33 @@ class ColonistFullGame {
     el.hidden = !v;
     el.dataset.mode = v?.mode || "";
     const key = v ? v.mode + "|" + (v.key || "") + "|" + v.html : "";
-    if (el.__key !== key) { el.__key = key; el.innerHTML = v ? v.html : ""; }
+    if (el.__key !== key) {
+      // v2.00.6 the steal pickers are updated in place (names, card counts, tile line), never rebuilt for a change that is not about the choice,
+      // and not at all while a finger is down on a victim button
+      const steal = v && (v.mode === "victims" || v.mode === "robber") && el.dataset.mode === v.mode && el.querySelector(".victim");
+      if (steal && this._trayIsHeld()) this._trayPending = true;
+      else if (steal && this._patchTray(el, v.html)) el.__key = key;
+      else { el.__key = key; el.innerHTML = v ? v.html : ""; }
+    }
+    this._updateTrayCountdown();
     // v2.00 the robber pickers sit above the hand fan (css); the board is fitted into the room above them
     const up = v && (v.mode === "victims" || v.mode === "robber") && el.querySelector(".victim") && this.isMobileLayout && !this.isLandscapePhone ? Math.round(el.getBoundingClientRect().height + 8 + 16) : 0;
     if (Math.abs(up - (this._trayUp || 0)) > 2) { this._trayUp = up; if (this.geometry && !this._userZoomed) { this.fitCanvasToContainer?.(); this.fitView(); this.requestBoardDraw?.(); } }
     return v;
+  }
+
+  /** Copy what changed inside the picker's buttons / header onto the buttons that are already there. False when the buttons themselves differ. */
+  _patchTray(el, html) {
+    const t = document.createElement("template"); t.innerHTML = html;
+    const olds = [...el.querySelectorAll("button")], news = [...t.content.querySelectorAll("button")];
+    if (olds.length !== news.length) return false;
+    const sig = (b) => { const c = b.cloneNode(false); c.removeAttribute("aria-label"); return c.outerHTML; };
+    if (olds.some((b, i) => sig(b) !== sig(news[i]))) return false;
+    const oh = el.querySelector(".steal-h"), nh = t.content.querySelector(".steal-h");
+    if (!!oh !== !!nh) return false;
+    olds.forEach((b, i) => { if (b.innerHTML !== news[i].innerHTML) b.innerHTML = news[i].innerHTML; if (b.getAttribute("aria-label") !== news[i].getAttribute("aria-label")) b.setAttribute("aria-label", news[i].getAttribute("aria-label") || ""); });
+    if (oh) { const ns = nh.querySelector("small"), os = oh.querySelector("small"); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML; }
+    return true;
   }
 
   _onTrayClick(e) {
@@ -11204,14 +11339,18 @@ class ColonistFullGame {
     if ("discardSuggest" in d) { this._discardSuggest(); return; }
     if (d.steal != null) {
       const vid = Number(d.steal);
-      if (!this.robberVictimOptions?.includes(vid)) return;
+      if (!this.robberVictimOptions?.includes(vid)) { this.render(); return; }
       this._applySteal(cur, vid);
       return;
     }
     const cb = this.confirmBuild?.type === "robber" ? this.confirmBuild : null;
     if (d.victim != null && cb) {
       const id = Number(d.victim);
-      if (!this._stealVictims(cb.id, cur).includes(id)) return;
+      if (!this._stealVictims(cb.id, cur).includes(id)) { // v2.00.6 the list changed under the finger (the cards are gone): say so, show the list as it is now
+        this._flashPrompt(`${this.players[id]?.name || "That player"} has nothing to steal any more`, 2600);
+        this.render();
+        return;
+      }
       if (this.confirmPlacements) { cb.victim = id; this.sfx.click(); this.render(); }
       else this._applyRobber(cur, cb.id, id);
       return;
