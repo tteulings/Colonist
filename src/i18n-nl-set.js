@@ -1,5 +1,6 @@
 // v1.87 Dutch: Settings, About, updates, Menu extras, Names sheet.
 export const NL_SET = [
+  ["Bar", "Balk"], ["On players", "Bij spelers"], ["A thin bar under the players, or a number on each player. Quick model, a rough guide.", "Een dunne balk onder de spelers, of een getal bij elke speler. Snel model, een ruwe indicatie."], ["Quick model, then refined by simulating games. Not a promise.", "Snel model, daarna verfijnd door spellen te simuleren. Geen belofte."],
   ["Game", "Spel"], ["Look & feel", "Uiterlijk"], ["Language", "Taal"], ["Menus, the game, reviews and the AI recap.", "Menu's, het spel, reviews en de AI-samenvatting."], ["Auto", "Auto"],
   ["Review automatically after a game", "Na een spel automatisch beoordelen"], ["Checks your moves in the background.", "Controleert je zetten op de achtergrond."], ["Review model", "Reviewmodel"], ["Quick is rough; Deep takes almost 3x as long.", "Snel is ruw; Diep duurt bijna 3x zo lang."],
   ["Quick", "Snel"], ["Standard", "Standaard"], ["Deep", "Diep"], ["Text size", "Tekstgrootte"], ["Compact is the default. Larger sizes scale the whole app.", "Compact is de standaard. Grotere maten schalen de hele app."], ["Compact", "Compact"], ["Normal", "Normaal"], ["Large", "Groot"],
