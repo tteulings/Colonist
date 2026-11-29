@@ -271,6 +271,9 @@ const TRADE_LINE = /\btraded\b/; // "Blaauw traded 1 Wool with Groenewoud for 1 
 const RUSH_OFFER_ROOM = 66;     // v0.93 phones: the board keeps this room above the hand for the whole Rush game (offers never resize it)
 // v0.96 phone board fit (see _phoneFrame)
 const LIVE_KEY = "colonist.live"; // v0.96 (sessionStorage): this tab is in a live game, so a reload resumes it
+const TAP_REACH_PX = 22;       // v2.0.1: a tap reaches the nearest legal corner / road within 22 css px (a 44 px target) at every zoom
+const TAP_SLOP_PX = 10;        // a finger that stays within this many css px of where it landed is a tap, not a pan
+const TAP_AIM_MAX_MS = 1500;   // v2.0.1: a slow, careful tap on a legal spot still builds (was: the hold callout took it after 450 ms)
 const HEX_HOLD_MS = 450;        // v0.96: press and hold a hex this long for its "who it pays" callout
 const BOARD_MARGIN = 12;        // css px of breathing room between the land (with its harbour pills) and the HUD, the hand, the screen edges
 const BANK_LOW = 5;             // v1.01: a hand card's bank label turns amber at this stock or less (red at 0)
@@ -2526,7 +2529,7 @@ class ColonistFullGame {
       const [a, b] = this.geometry.edges[edge].nodes.map((id) => this.geometry.nodes[id]);
       const L = Math.hypot(b.x - a.x, b.y - a.y) || this.geometry.hexSize;
       const dn = Math.hypot(x - n.x, y - n.y);
-      if (dn <= Math.max(0.36 * L, 14 / k)) edge = null;
+      if (dn <= Math.max(0.36 * L, Math.min(14 / k, 0.3 * L))) edge = null; // v2.0.1: at fit on a 5-6 player board an edge is ~30 px: a 14 px corner zone left the road 1 px
       else {
         const t = 0.3, ax = a.x + (b.x - a.x) * t, ay = a.y + (b.y - a.y) * t, bx = b.x - (b.x - a.x) * t, by = b.y - (b.y - a.y) * t;
         const ds = distancePointToSegment(x, y, ax, ay, bx, by);
@@ -2772,11 +2775,13 @@ class ColonistFullGame {
         ts.startX = ts.lastX = p.x;
         ts.startY = ts.lastY = p.y;
         ts.startTime = event.timeStamp; // event time: a busy main thread must not turn a tap into a long press
+        ts.startCX = event.touches[0].clientX; ts.startCY = event.touches[0].clientY;
+        ts.aim = this._aimsLegalSpot(p.x, p.y); // v2.0.1: a finger resting on a legal spot is placing, not asking about the hex
         ts.samples = [{ t: ts.startTime, x: p.x, y: p.y }];
         // v0.96: hold a hex still for HEX_HOLD_MS: who it pays (a tap, a drag or a pinch cancels the hold)
         clearTimeout(ts.holdTimer);
         ts.holdTimer = window.setTimeout(() => {
-          if (ts.mode !== "tap" || !this.showHexCallout(ts.startX, ts.startY)) return;
+          if (ts.mode !== "tap" || ts.aim || !this.showHexCallout(ts.startX, ts.startY)) return;
           ts.mode = "hold";
           try { navigator.vibrate?.(12); } catch (_) { /* no haptics */ }
         }, HEX_HOLD_MS);
@@ -2803,7 +2808,7 @@ class ColonistFullGame {
       }
       if (event.touches.length !== 1) return;
       const p = pt(event.touches[0]);
-      if (ts.mode === "tap" && Math.hypot(p.x - ts.startX, p.y - ts.startY) > 10) {
+      if (ts.mode === "tap" && Math.hypot(p.x - ts.startX, p.y - ts.startY) > TAP_SLOP_PX) {
         ts.mode = "pan";
         this._setViewMoving(true);
       }
@@ -2840,10 +2845,11 @@ class ColonistFullGame {
         return;
       }
       if (mode === "pan" || mode === "pinch") { this._setViewMoving(false); return; }
-      if (mode !== "tap" || cancelled || event.timeStamp - ts.startTime > 600) return;
+      if (mode !== "tap" || cancelled || event.timeStamp - ts.startTime > (ts.aim ? TAP_AIM_MAX_MS : 600)) return;
       if (ts.stopTap) { ts.stopTap = false; ts.lastTapTime = 0; return; } // it only stopped the board moving
       const touch = event.changedTouches[0];
-      const p = pt(touch);
+      // v2.0.1: a tap lands where the finger first came down (it never left the slop): the lift point drifts a few px
+      const p = pt({ clientX: ts.startCX ?? touch.clientX, clientY: ts.startCY ?? touch.clientY });
       const now = event.timeStamp;
       // While placing (setup, build/robber mode, or a ✓ is showing) a quick second tap is a
       // selection/confirmation, never a double-tap zoom
@@ -2860,7 +2866,7 @@ class ColonistFullGame {
       // Hover targets come from the tap point itself (never from an earlier drag)
       const world = this.screenToWorld(p.x, p.y);
       this.updateHoverTargets(world.x, world.y);
-      this.handleBoardClick({ clientX: touch.clientX, clientY: touch.clientY });
+      this.handleBoardClick({ clientX: ts.startCX ?? touch.clientX, clientY: ts.startCY ?? touch.clientY });
       this.hoverNodeId = this.hoverEdgeId = this.hoverHexId = null;
       this.hoverTooltip = "";
       this.renderStatusAndControls();
@@ -2873,6 +2879,24 @@ class ColonistFullGame {
     // v0.96: desktop — right-click a hex for the same callout; any other press closes it
     this.canvas.addEventListener("contextmenu", (event) => { event.preventDefault(); const p = this.getCanvasPoint(event); this.showHexCallout(p.x, p.y); });
     document.addEventListener("pointerdown", (event) => { if (event.button === 0 && event.pointerType === "mouse") this.hideHexCallout(); }, true);
+  }
+
+  /** v2.0.1 Is (x, y) (canvas css px) on a legal spot of the action in progress (set-up piece, build, robber)? Read-only. */
+  _aimsLegalSpot(x, y) {
+    try {
+      const player = this.setupPhase ? this.players[this.setupQueue[this.setupStep]] : this.currentPlayer;
+      if (!player?.isHuman || this.winner) return false;
+      const w = this.screenToWorld(x, y);
+      if (this.setupPhase) {
+        const spots = this.api.spots(player.id);
+        if (this.setupAction === "settlement") return this.findNodeAt(w.x, w.y, (id) => spots.settlement.has(id)) != null;
+        if (this.setupAction === "road") return this.sea ? !!this._seaSetupEdgeAt(player, w.x, w.y) : this.findEdgeAt(w.x, w.y, (id) => spots.road.has(id)) != null;
+        return false;
+      }
+      if (this.pendingAction === "robber") { const id = this.findHexAt(w.x, w.y); return id != null && this.api.robberHexes(player.id).has(id); }
+      if (!this.pendingAction || !this._buildPhase()) return false;
+      return !!this._buildTargetAt(player, w.x, w.y);
+    } catch (_) { return false; }
   }
 
   /** v0.96 long-press (phones) / right-click (desktop) on a hex: a small callout above it — what the hex is, who it
@@ -3376,7 +3400,7 @@ class ColonistFullGame {
    *  than the corner zone of _buildTargetAt when zoomed in); `accept` limits it to legal spots. */
   findNodeAt(x, y, accept = null) {
     let bestId = null;
-    const hitRadius = Math.max(22 / (this.view.scale || 1), this.geometry.hexSize * 0.38);
+    const hitRadius = Math.max(TAP_REACH_PX / (this.view.scale || 1), this.geometry.hexSize * 0.38);
     let bestDist = hitRadius;
     this.geometry.nodes.forEach((node) => {
       if (accept && !accept(node.id)) return;
@@ -3389,10 +3413,10 @@ class ColonistFullGame {
     return bestId;
   }
 
-  /** Nearest edge within ≥ 16 CSS px; `accept` limits it to legal spots. */
+  /** Nearest edge within a finger-sized radius (v2.0.1: ≥ 22 CSS px like corners, was 16: a 44 px target); `accept` limits it to legal spots. */
   findEdgeAt(x, y, accept = null) {
     let bestId = null;
-    const hitRadius = Math.max(16 / (this.view.scale || 1), this.geometry.hexSize * 0.18);
+    const hitRadius = Math.max(TAP_REACH_PX / (this.view.scale || 1), this.geometry.hexSize * 0.18);
     let bestDist = hitRadius;
     this.geometry.edges.forEach((edge) => {
       if (accept && !accept(edge.id)) return;
