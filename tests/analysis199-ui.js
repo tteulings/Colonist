@@ -74,7 +74,7 @@ const nums = () => {
         ok(/[+−]\d+%/.test(h) || /zonder|without/.test(h), `${k}: headline names measured swings`, h);
         ok(!/inkomen|income|gemiddeld|average|punten in|points in/i.test(h), `${k}: headline has no income / tempo claims`, h);
         const whole = await G(() => document.body.innerText.replace(/\s+/g, " ")), hh = h.replace(/\s+/g, " ").trim(); ok(hh.length < 8 || whole.split(hh).length === 2, `${k}: the headline appears once on the screen`);
-        const cn = await G(() => document.querySelector(".px-cn")?.innerText || ""); ok(/(Accuracy|Precisie) \d+/.test(cn) && /\d+%/.test(cn), `${k}: one line ties Accuracy, real errors and moves cost`, cn);
+        const cn = await G(() => document.querySelector(".px-cn")?.innerText || ""); ok(/(Accuracy|Precisie) \d+/.test(cn) && /(\d+ (real errors?|echte fouten?)|no real errors|geen echte fouten|echte fout)/i.test(cn) && !/\+ moves|zetten \d/.test(cn), `${k}: one line ties Accuracy and real errors (no sum of per-move losses)`, cn);
         ok(await G(() => !!document.querySelector(".px-wf .px-wfr.oth")), `${k}: "Others" is a visible waterfall row`);
         { const wf = await G(() => { const v = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, " ").trim() : ""; }; return { fair: v(".px-wfr.fair .wcv"), start: v(".px-wfr.start .px-d"), moves: v(".px-wfr.moves .px-d"), luck: v(".px-wfr.luck .px-d"), oth: v(".px-wfr.oth .px-d"), aft: v(".px-wfr.aft .px-d"), end: v(".px-wfr.end .wcv") }; });
           const nv = (t) => (t ? num(t) : 0); ok(wf.fair && wf.end && nv(wf.fair) + nv(wf.start) + nv(wf.moves) + nv(wf.luck) + nv(wf.oth) + nv(wf.aft) === nv(wf.end), `${k}: Fair share + Start + Moves + Luck + Others + After the last move = End`, wf); }
@@ -83,7 +83,7 @@ const nums = () => {
           HL[short] = [...(/(?:turns?|beurt(?:en)?)\s+(\d+)(?:\s+(?:and|en)\s+(\d+))?/gi.exec(hr.txt) || []).slice(1).filter(Boolean).map(Number)]; }
         const adv = await G(() => document.querySelector(".px-l2c .px-adv")?.innerText || ""), mm = /(\d+)% → (\d+)% \(\+(\d+)%\)/.exec(adv);
         if (adv) ok(mm && +mm[2] - +mm[1] === +mm[3], `${k}: start advice from-to matches its difference`, adv);
-        ok((await G(() => document.querySelectorAll(".px-l2c .px-dk").length)) === 1, `${k}: dots explained once on the start card`);
+        ok((await G(() => document.querySelectorAll(".px-l2c .px-sw").length)) >= 1, `${k}: the Overview has a Start widget (one row per pick)`);
         const rest = await G(() => document.querySelector(".px-wfr.oth .sb")?.innerText || ""); ok(/\S/.test(rest), `${k}: "Others" says what it is`, rest);
         const tl = await G(() => [...document.querySelectorAll(".px-t3")].map((b) => b.innerText.replace(/\s+/g, " "))); ok(tl.length === 3, `${k}: three tiles`, tl);
       }
@@ -99,8 +99,30 @@ const nums = () => {
         ok(rows.length > 0, `${k}: scorecard rows`);
         let marks = 0; rowsL.forEach(({ label, cells }) => { const v = cells.map(num), hi = Math.max(...v), lo = Math.min(...v), neutral = /^(Bank trades|Player trades|Ruilen met de bank|Ruilen met spelers)/.test(label.trim()); cells.forEach((c, i) => { const up = c.includes("▲"), dn = c.includes("▼"); marks += up + dn; ok(hi === lo || neutral ? !up && !dn : up === (v[i] === hi) && dn === (v[i] === lo), `${k}: scorecard cell ${c} marks the row's highest / lowest`, cells.join(" ")); }); });
         ok(marks > 0, `${k}: ▲▼ are in the scorecard cells`, marks);
-        ok((await G(() => document.querySelectorAll(".px-l2 .px-dk").length)) === 1, `${k}: dots explained once in Strategy`);
+        ok((await G(() => document.querySelectorAll(".px-l2 .px-dk").length)) === 0, `${k}: Strategy no longer carries the start content`);
         const mc = await G(() => [...document.querySelectorAll(".px-mr:not(.hd) b:nth-child(3)")].length); void mc;
+      }
+      // v2.0.1 clarity: Start tab, Your moves card, walk-through
+      if (tab !== "history" && tab !== "luck") {
+      const PUNCT = /^[\s:;,.·–—\-|/()]+$/;
+      const lone = await G(() => { const r = document.querySelector(".rv-scroll"); const out = []; r.querySelectorAll("p, span, div, small").forEach((e) => { if (e.children.length === 0 && e.innerText && e.innerText.trim() && /^[\s:;,.·|]+$/.test(e.innerText)) out.push(e.className || e.tagName); }); return out; });
+      ok(!lone.length, `${k}: no element that is only punctuation`, lone.slice(0, 3));
+      const fm = await G(() => { const o = {}; document.querySelectorAll(".rv-scroll [data-fact]").forEach((e) => { const kf = e.getAttribute("data-fact"); if (kf && !/\s/.test(kf) && !(kf in o)) o[kf] = e.innerText.replace(/\s+/g, " ").trim(); }); return o; });
+      const SEEN = (tabChecks.seen ||= {}); const gk = `${tag} ${short}`; const prev = (SEEN[gk] ||= {});
+      if (tab === "overview") { const wm = await G(() => { const o = {}; document.querySelectorAll(".px-sw [data-fact], .px-ym [data-fact]").forEach((e) => { const kf = e.getAttribute("data-fact"); if (kf && !/\s/.test(kf)) o[kf] = e.innerText.replace(/\s+/g, " ").trim(); }); return o; }); Object.assign(prev, wm);
+        const tot = await G(() => [...document.querySelectorAll(".rv-scroll p, .rv-scroll span")].map((e) => e.innerText).filter((t) => /(Moves in total|Zetten totaal)/.test(t) && !/Per move|Per zet/.test(t)));
+        ok(tot.every((t) => { const mm = /[−-]\s*(\d+)%/.exec(t); return !mm || +mm[1] <= 100; }), `${k}: no sum line over 100%`, tot.slice(0, 2));
+        ok((await G(() => document.querySelectorAll(".px-ym").length)) === 1, `${k}: the Your moves card is on the Overview`);
+        ok(!(await G(() => /Moves in total .*start .*\+ moves/.test(document.querySelector(".px-verdict")?.innerText.replace(/\s+/g, " ") || ""))), `${k}: the verdict card shows no sum of per-move losses`); }
+      else { const bad = Object.keys(prev).filter((kf) => kf in fm && (fm[kf].match(/[−-]?\d+%/g) || []).join() !== (prev[kf].match(/[−-]?\d+%/g) || []).join() && !/lead/.test(kf)); ok(!bad.length, `${k}: numbers equal the Overview's (same data-fact, same text)`, bad.slice(0, 3).map((kf) => `${kf}: ${prev[kf]} vs ${fm[kf]}`)); }
+      if (tab === "start") {
+        const S = await G(() => ({ chips: [...document.querySelectorAll(".px-pickc .rv-gt > span")].map((e) => e.innerText.replace(/\s+/g, " ").trim()), cards: [...document.querySelectorAll(".px-pickc")].map((c) => ({ txt: c.innerText, pcts: [...c.querySelectorAll(".px-n, .px-ph, .px-d")].filter((e) => /%/.test(e.innerText)).length, sent: c.querySelector(".px-vs")?.innerText.replace(/\s+/g, " ") || "", head: !!c.querySelector(".px-slh"), you: c.querySelectorAll(".px-sl.me .px-you").length })), dk: document.querySelectorAll(".px-l2 .px-dk").length, ic: document.querySelectorAll(".px-sl .px-tile.ic img").length, lab: [...document.querySelectorAll(".px-tile.ic")].every((t) => /\d/.test(t.getAttribute("aria-label") || "")) }));
+        ok(S.cards.length >= 1, `${k}: a card per start pick`, S.cards.length);
+        ok(S.chips.every((c) => /^(Good pick|Goede keuze|(Not the best spot|Niet de beste plek) · [−-]\d+% (win chance|winkans))$/.test(c)), `${k}: both picks use the same verdict pattern`, S.chips);
+        ok(S.cards.every((c) => /win chance|winkans/i.test(c.txt) && /win chance|winkans/i.test(c.sent) && c.head && c.you <= 1), `${k}: every % has a win-chance label (sentence and column header), one You tag`);
+        ok(S.dk === 1, `${k}: the dots key and the why-line are shown once`, S.dk);
+        ok(S.lab && (S.ic === 0 || S.ic > 0), `${k}: resource tiles are named for screen readers`);
+      }
       }
       if (tab === "moves") {
         const nz = await G(() => document.querySelectorAll(".px-mv .px-pm").length), rows = await G(() => document.querySelectorAll(".px-mv").length);
@@ -128,7 +150,7 @@ const nums = () => {
       await G((id) => window.__colonistGame._histSheet(id), id); await sleep(500);
       await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1500);
       const T = {};
-      for (const tab of ["overview", "moves", "strategy", "luck"]) { await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(600); if (tab === "overview") await page.waitForSelector(".px-verdict", { timeout: 20000 }); T[tab] = await check(`${short} ${tab}`, `${tab}`); await tabChecks(tab, short); }
+      for (const tab of ["overview", "start", "moves", "strategy", "luck"]) { await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(600); if (tab === "overview") await page.waitForSelector(".px-verdict", { timeout: 20000 }); T[tab] = await check(`${short} ${tab}`, `${tab}`); await tabChecks(tab, short); }
       // folds open, sheets
       await G(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await sleep(400);
       await page.evaluate(() => document.querySelectorAll("[data-pxtog]").forEach((b) => b.click())); await sleep(300); await check(`${short} overview unfolded`, null);
@@ -164,9 +186,21 @@ const nums = () => {
     await G(() => { window.__pxRoot = ".px-end"; }); await check("end screen", "end"); await page.evaluate(() => document.querySelector("[data-rsx]")?.click()); await sleep(400); await check("end screen row open", "end-open");
     // ONE number per fact: every screen that shows luck / cost / accuracy of a seat shows the same value; the three pillars add up to the cost
     const keys = Object.keys(FACTS), shownScreens = (k) => [...new Set(Object.values(FACTS[k]).flatMap((x) => [...x]))];
-    for (const k of keys) { const vals = Object.keys(FACTS[k]); const sc = shownScreens(k); if (/\|(luck|movesTotal|startCost|moveCost|acc|errors|pick1\.win|pick1\.best|pick1\.dots|pick1\.bestDots):/.test(k)) ok(vals.length === 1 && (sc.length >= 2 || !/:0$/.test(k) || /\|errors:/.test(k)), `${tag} fact ${k}: one value on every screen`, vals.length === 1 ? sc.join(", ") : Object.entries(FACTS[k]).map(([v, x]) => `${v}: ${[...x].join("/")}`).join(" | ")); }
-    for (const k of keys.filter((x) => /\|(pick1\.win|pick1\.best|pick1\.dots|pick1\.bestDots):0$/.test(x))) { const sc = shownScreens(k); ok(/overview/.test(sc.join()) && /strategy/.test(sc.join()) && /bekijk bord/.test(sc.join()), `${tag} fact ${k}: shown on Overview, Strategy and Bekijk bord`, sc.join(", ")); }
+    for (const k of keys) { const vals = Object.keys(FACTS[k]); const sc = shownScreens(k); if (/\|(luck|movesTotal|startCost|moveCost|acc|errors|pick1\.win|pick1\.best|pick1\.dots|pick1\.bestDots):/.test(k)) ok(vals.length === 1 && (sc.length >= 2 || !/:0$/.test(k) || /\|(errors|pick1\.dots|pick1\.bestDots):/.test(k)), `${tag} fact ${k}: one value on every screen`, vals.length === 1 ? sc.join(", ") : Object.entries(FACTS[k]).map(([v, x]) => `${v}: ${[...x].join("/")}`).join(" | ")); }
+    for (const k of keys.filter((x) => /\|(pick1\.win|pick1\.best):0$/.test(x))) { const sc = shownScreens(k); ok(/overview/.test(sc.join()) && /start/.test(sc.join()) && /bekijk bord/.test(sc.join()), `${tag} fact ${k}: shown on Overview, Strategy and Bekijk bord`, sc.join(", ")); }
     for (const k of keys.filter((x) => /\|movesTotal:/.test(x))) { const [g0, rest] = k.split("|"), seat = rest.split(":")[1], v = (n) => { const o = FACTS[`${g0}|${n}:${seat}`]; return o ? +Object.keys(o)[0] : null; }; const pe = v("errCost"), ps = v("startCost"), po = v("otherCost"), c = +Object.keys(FACTS[k])[0]; if (pe != null && ps != null && po != null) ok(pe + ps + po === c, `${tag} ${g0}: real errors ${pe} + start ${ps} + other ${po} = moves in total ${c}`); }
+    for (const mm of metas) { // the walk-through, last: stepping through decisions may refine them (a real feature), which would change numbers the screens above compare
+      curGame = mm.id.slice(-4); const k = `${tag} ${curGame} moves`;
+      await G(() => window.__colonistGame.histOpen()); await sleep(600); await G((id) => window.__colonistGame._histSheet(id), mm.id); await sleep(400);
+      await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1200);
+      await G(() => { const g = window.__colonistGame; g._rvTab = "moves"; g._rvDrawReview(); }); await sleep(600);
+        const ids = await G(() => [...document.querySelectorAll(".px-walk [data-rvj]")].map((b) => +b.dataset.rvj));
+        ok(ids.length > 0 && ids.every((v, i) => i === 0 || v > ids[i - 1]), `${k}: the walk-through lists every decision in turn order`, ids.length);
+        await G(() => document.querySelector(".px-walk [data-rvj]").click()); await sleep(500);
+        const seen = []; for (let n = 0; n < ids.length + 2; n++) { const cur = await G(() => +(window.__colonistGame._rvStep ?? -1)); seen.push(cur); const more = await G(() => { const b = document.querySelector("[data-rvnav='1']"); if (!b || b.disabled) return false; b.click(); return true; }); if (!more) break; await sleep(250); }
+        ok(seen.length === ids.length && seen.every((v, i) => v === ids[i]), `${k}: Previous/Next walks all decisions in order`, { rows: ids.length, stepped: seen.length });
+      await G(() => { const g = window.__colonistGame; g._rvStep = null; g._rvDrawReview(); }); await sleep(200); await G(() => document.querySelector("[data-rvclose]")?.click()); await sleep(300);
+    }
     ok(!errors.length, `${tag}: no console errors`, errors.slice(0, 3));
     await ctx.close();
   }
