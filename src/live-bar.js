@@ -10,10 +10,14 @@ import { gbmProbs } from "./master/leaf-gbm.js";
 import { t } from "./i18n.js";
 
 const KEY = "colonist_live_win";
-export const liveWinOn = () => { try { return localStorage.getItem(KEY) === "on"; } catch (_) { return false; } };
-export function setLiveWin(on) {
-  try { localStorage.setItem(KEY, on ? "on" : "off"); } catch (_) {}
-  window.dispatchEvent(new CustomEvent("livewin-change", { detail: on }));
+/** v2.0.3 three ways to show it: "off", "bar" (a thin bar under the ticker) or "chips" (a % on each player chip).
+ *  Stored "on" (the old switch) means "bar"; never chosen means "bar"; stored "off" stays "off". */
+export const liveWinMode = () => { try { const v = localStorage.getItem(KEY); return v === "off" ? "off" : v === "chips" ? "chips" : "bar"; } catch (_) { return "bar"; } };
+export const liveWinOn = () => liveWinMode() !== "off";
+export function setLiveWin(mode) {
+  const m = mode === true ? "bar" : mode === false ? "off" : (mode === "chips" || mode === "off") ? mode : "bar";
+  try { localStorage.setItem(KEY, m); } catch (_) {}
+  window.dispatchEvent(new CustomEvent("livewin-change", { detail: m }));
 }
 const RKEY = "colonist_live_refine";
 /** "Keep refining" (default on whenever the live bar is on). */
@@ -22,6 +26,7 @@ export function setLiveRefine(on) {
   try { localStorage.setItem(RKEY, on ? "on" : "off"); } catch (_) {}
   window.dispatchEvent(new CustomEvent("livewin-change", { detail: liveWinOn() }));
 }
+const NOTE = "Quick model, then refined by simulating games. Not a promise.";
 export const LIVE_MC = { cap: 400, batch: 10, depth: 20 };
 
 export const LiveBarMixin = {
@@ -29,10 +34,10 @@ export const LiveBarMixin = {
   _lbTick() {
     if (!this._lbInit) {
       this._lbInit = true;
-      window.addEventListener("livewin-change", () => { this._lbKey = null; this._lbTick(); });
+      window.addEventListener("livewin-change", () => { this._lbKey = null; this._lbApply(); this._lbTick(); });
     }
     const on = liveWinOn() && !this.hotseat && this.players?.length && this.geometry;
-    if (!on) { this._lbStop(); if (this._lbW || document.querySelector(".lb-pct")) this._lbClear(); return; }
+    if (!on) { this._lbStop(); if (this._lbW || document.querySelector(".lb-pct, #liveBar")) this._lbClear(); return; }
     const P = this.players;
     if (this._lbPl !== P) { this._lbPl = P; this._lbW = null; } // a new game: the old numbers are not shown
     const key = [this.turn, this.phase, this.currentPlayerIndex, this.setupPhase ? 1 : 0, this.winner ? 1 : 0, this.robberHexId,
@@ -72,7 +77,7 @@ export const LiveBarMixin = {
     if (key !== this._lbKey || !this._lbCanDeep()) return;
     if (!this._lbWorker) {
       try {
-        const w = new Worker(new URL("./master/worker.js?v=203", import.meta.url), { type: "module" });
+        const w = new Worker(new URL("./master/worker.js?v=204", import.meta.url), { type: "module" });
         w.addEventListener("message", (e) => {
           const m = e.data;
           if (m.type === "live" && m.job === this._lbJob) { this._lbN = m.n; this._lbDraw(m.p, m.n); const s = (window.__lbStats ||= { n: 0, ms: 0, max: 0, last: null }); s.deep = { n: m.n, p: m.p }; }
@@ -114,7 +119,7 @@ export const LiveBarMixin = {
   },
   /** The win chance of seat i as { pct, title } (null while off or not yet known). */
   _lbOf(i) {
-    if (!liveWinOn() || !this._lbW || this.hotseat || !Number.isFinite(this._lbW[i])) return null;
+    if (liveWinMode() !== "chips" || !this._lbW || this.hotseat || !Number.isFinite(this._lbW[i])) return null;
     const pct = Math.round(this._lbW[i] * 100) + "%", note = this._lbSumNote();
     return { pct, title: `${t("Win chance")} ${pct} (${this._lbModel()})${note ? ". " + note : ""}` };
   },
@@ -128,10 +133,64 @@ export const LiveBarMixin = {
     this._lbW = null;
     document.querySelectorAll(".lb-pct").forEach((e) => e.remove());
     document.querySelectorAll("[data-lb-base]").forEach((c) => { c.setAttribute("aria-label", c.dataset.lbBase); delete c.dataset.lbBase; });
+    if (this._lbEl) this._lbEl.hidden = true;
+  },
+  /** The setting changed: show the right form from the numbers already known, no re-render, no new evaluation. */
+  _lbApply() {
+    const m = liveWinMode();
+    if (m !== "chips") {
+      document.querySelectorAll(".lb-pct").forEach((e) => e.remove());
+      document.querySelectorAll("[data-lb-base]").forEach((c) => { c.setAttribute("aria-label", c.dataset.lbBase); delete c.dataset.lbBase; });
+    }
+    if (m !== "bar" && this._lbEl) this._lbEl.hidden = true;
+    if (m === "off") { this._lbW = null; window.__lbPct = []; return; }
+    if (this._lbW) this._lbDraw(this._lbW, this._lbNn || 0);
+  },
+  /** v2.0.3 the bar: one thin row under the ticker (~10 px). Segments in the player colours, in seat order; a % only inside a segment wide enough. */
+  _lbEnsure() {
+    if (this._lbEl && this._lbEl.isConnected) return this._lbEl;
+    const host = document.querySelector("#mtop");
+    if (!host) return null;
+    const el = document.createElement("div");
+    el.id = "liveBar"; el.className = "livebar"; el.hidden = true; el.setAttribute("role", "img");
+    el.innerHTML = `<div class="lb-row"><div class="lb-track"></div><span class="lb-depth"></span></div><div class="lb-note" hidden>${t(NOTE)}</div>`;
+    el.addEventListener("click", () => {
+      const n = el.querySelector(".lb-note"); n.hidden = !n.hidden;
+      clearTimeout(this._lbNoteT); if (!n.hidden) this._lbNoteT = setTimeout(() => { n.hidden = true; }, 4000);
+    });
+    host.insertAdjacentElement("afterend", el);
+    return (this._lbEl = el);
+  },
+  _lbDrawBar(w, n) {
+    const el = this._lbEnsure();
+    if (!el) return;
+    const P = this.players, track = el.querySelector(".lb-track");
+    el.querySelector(".lb-depth").textContent = n ? `${n}×` : t("quick");
+    el.querySelector(".lb-depth").title = this._lbModel(n);
+    const me = P.findIndex((p) => p.isHuman);
+    if (track.children.length !== P.length || this._lbBarPl !== P) {
+      this._lbBarPl = P;
+      track.innerHTML = P.map((p, i) => `<i class="lb-seg${i === me ? " me" : ""}" style="background:${p.color}"><b></b></i>`).join("");
+    }
+    const pct = w.map((x) => Math.round(x * 100));
+    P.forEach((p, i) => {
+      const seg = track.children[i];
+      if (!seg) return;
+      seg.style.flexGrow = String(Math.max(w[i], 0.002));
+      seg.firstChild.textContent = w[i] >= 0.13 ? pct[i] + "%" : ""; // a label only where the segment is wide enough to read it
+      seg.title = `${i === me ? t("You") : p.name} ${pct[i]}%`;
+    });
+    const note = this._lbSumNote(w);
+    el.setAttribute("aria-label", `${t("Win chance")} (${this._lbModel(n)}): ` + P.map((p, i) => `${i === me ? t("You") : p.name} ${pct[i]}%`).join(", ") + (note ? ". " + note : ""));
+    el.hidden = false;
   },
   _lbDraw(w, n = 0) {
     if (!w || !w.length || w.length !== this.players?.length || w.some((x) => !Number.isFinite(x))) { this._lbClear(); return; }
     this._lbW = w; this._lbNn = n;
+    const mode = liveWinMode();
+    if (mode === "off") return;
+    if (mode === "bar") { this._lbDrawBar(w, n); window.__lbPct = this.players.map((_, i) => Math.round(w[i] * 100) + "%"); return; }
+    if (this._lbEl) this._lbEl.hidden = true;
     // the live elements are updated in place (fixed-width tabular numbers; a short fade marks a change, no movement)
     document.querySelectorAll(".pstrip .pchip[data-seat], #scoreboard .prow[data-seat]").forEach((c) => {
       const i = Number(c.dataset.seat), o = this._lbOf(i);
