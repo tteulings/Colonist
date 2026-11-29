@@ -36,6 +36,11 @@ body.sh-tabs-on .home.sh-home { bottom: calc(var(--sh-bar-h) + env(safe-area-ins
   .home.sh-home, .hs-scroll, .hs { scrollbar-width: none; }
   .home.sh-home::-webkit-scrollbar, .hs-scroll::-webkit-scrollbar, .hs::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
+/* v2.0.x the same for the post-game scrollers: the end screen (its scroller already ends above the Replay / Rematch bar), the review screens and their sheets */
+@media (pointer: coarse), (max-width: 700px) {
+  .gs-scroll, .rv-scroll, .rv-info .rv-card, .px-sheet .rv-card, .rs-sheet-in, .rs.step, .rs.step .rs-card, .ap-sheet, .lg-sc, .rv-pop, .ls-slot .gs-card { scrollbar-width: none; }
+  .gs-scroll::-webkit-scrollbar, .rv-scroll::-webkit-scrollbar, .rv-info .rv-card::-webkit-scrollbar, .px-sheet .rv-card::-webkit-scrollbar, .rs-sheet-in::-webkit-scrollbar, .rs.step::-webkit-scrollbar, .rs.step .rs-card::-webkit-scrollbar, .ap-sheet::-webkit-scrollbar, .lg-sc::-webkit-scrollbar, .rv-pop::-webkit-scrollbar, .ls-slot .gs-card::-webkit-scrollbar { display: none; width: 0; height: 0; }
+}
 .home.sh-home .hm-col { justify-content: flex-start; gap: 12px; min-height: 0; max-width: 460px; display: flex; flex-direction: column; }
 .home.sh-home .hm-brand.sh-brand { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; padding: 0 56px 4px 0; min-height: 52px; }
 /* v1.99.8: the header (logo, Katan; the gear is fixed over its right end) stays put like the Review and Bots headers, on an opaque band, so no card scrolls under the gear */

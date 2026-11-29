@@ -303,3 +303,11 @@
 .rv-tabs.t6 button { font-size: 11.5px; letter-spacing: -.45px; padding: 0 1px; }
 .px-card .px-vs { display: block; } .px-card .px-vs .mx { display: inline-flex; flex-wrap: nowrap; vertical-align: middle; } .px-card .px-vs .px-n { display: inline; }
 .px-sl, .px-slh { padding: 0 6px; }
+/* v2.0.x the running Accuracy pill: spinner and "43/59" share one centre line with the label (no baseline drop next to the inline-block ring) */
+.px-chip > b:has(> .rv-ring) { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.px-chip.wait > b { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 4.8em; } /* the waiting / running pill keeps its width while the count moves (no layout shift) */
+.px-chip .rv-ring { flex: none; width: 14px; height: 14px; -webkit-mask: radial-gradient(circle, transparent 4px, #000 5px); mask: radial-gradient(circle, transparent 4px, #000 5px); }
+/* v2.0.x a headline that really changes (quick estimate -> refined) fades in once instead of jumping */
+@keyframes px-swapin { from { opacity: 0; } to { opacity: 1; } }
+.px-vl.px-swap { animation: px-swapin .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .px-vl.px-swap { animation: none; } }

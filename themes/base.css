@@ -555,6 +555,7 @@ html[data-motion="reduced"] .board-wrap .sea::after { animation: none; }
 .rush-next7::before { content: none; }
 .rush-offers { left: var(--gut, 10px); right: var(--gut, 10px); bottom: calc(var(--fan-h) + 4px); }
 .rush-offers .rush-offer:not(:last-child) { display: none; }
+.rush-offers.yield { visibility: hidden; pointer-events: none; } /* v2.00.6 the robber / steal picker is open: the offer card waits (and cannot be tapped through) */
 .rush-offers[data-more]:not([data-more=""])::before { content: attr(data-more); position: absolute; right: 8px; top: -11px; z-index: 1; font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: var(--badge); color: var(--badge-ink); }
 /* Rush: the 7-pause panel */
 .rush-seven { position: fixed; inset: 0; z-index: 45; display: flex; align-items: flex-end; background: var(--scrim); animation: fadeIn 200ms ease; }
@@ -1431,6 +1432,11 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
   .app .tray:is([data-mode="robber"], [data-mode="victims"]) .steal-h { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; min-height: 24px; padding: 0 4px;
     font-family: var(--font-display); font-weight: var(--display-weight, 800); font-size: 16px; color: var(--heading); }
   .app .tray .steal-h .ic { font-size: 20px; flex: none; }
+  /* v2.00.6 Rush: the time left for the robber / steal choice, written in place by _updateTrayCountdown */
+  .app .tray .steal-h .steal-t { flex: none; font-family: var(--font-body); font-size: 12px; font-weight: 800; line-height: 1; padding: 4px 8px; border-radius: 999px; font-variant-numeric: tabular-nums;
+    color: var(--ink-soft); background: color-mix(in srgb, var(--ink, #222) 9%, transparent); }
+  .app .tray .steal-h .steal-t[hidden] { display: none; }
+  .app .tray .steal-h .steal-t.low { color: #fff; background: var(--danger, #c0392b); }
   .app .tray .steal-h > span { white-space: nowrap; flex: none; }
   /* v0.82: the tile line wraps to (at most) two lines instead of ending in "…" on a 360 px phone */
   .app .tray .steal-h small { font-family: var(--font-body); font-size: 11.5px; font-weight: 650; line-height: 1.25; color: var(--ink-soft); margin-left: auto; min-width: 0; text-align: right;
@@ -1579,6 +1585,8 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 .cm-info { width: 28px; height: 28px; margin: -4px 0 -4px 2px; padding: 0; border-radius: 50%; border: 1.5px solid var(--ink-soft); background: none; color: var(--ink-soft); font: italic 700 13px/1 var(--font-body, serif); cursor: pointer; }
 .cm-info[aria-expanded="true"] { background: var(--ink-soft); color: var(--panel); }
 .cm-seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+.cm-seg.um-seg { grid-template-columns: repeat(2, 1fr); }
+.undo-toast .ut-btn .ut-n { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: rgba(255,255,255,.28); font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 .cm-seg button { min-height: 44px; padding: 8px 4px; border-radius: 8px; font-size: var(--fs-m); font-weight: 650; color: var(--ink-soft); }
 .cm-seg button.on { background: var(--panel); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
 .st-note.cm-line, .st-note.cm-more { margin: 8px 0 0; }
@@ -2670,6 +2678,19 @@ html[data-motion="reduced"] .rush-offer.rush { transition: none; }
 .mn-speed em { grid-column: 2; justify-self: end; font-style: normal; font-size: var(--fs-s); font-weight: 650; color: var(--ink-soft); }
 
 /* v1.99.9 live win chance (src/live-bar.js): a small number on each player chip (no separate bar row) */
+/* v2.0.3 the bar choice: one thin row (~10 px) under the ticker; segments in the player colours */
+.livebar { flex: none; position: relative; z-index: 6; padding: 0 10px; height: 10px; box-sizing: border-box; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.livebar[hidden] { display: none; }
+.lb-row { display: flex; align-items: center; gap: 5px; height: 10px; }
+.lb-track { flex: 1 1 auto; display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: rgba(0,0,0,.12); }
+.lb-seg { display: block; flex: 1 1 0; min-width: 0; transition: flex-grow .6s ease; position: relative; text-align: center; font: 800 8px/10px var(--font-body, system-ui, sans-serif); color: #fff; text-shadow: 0 0 2px rgba(0,0,0,.75); font-style: normal; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lb-seg b { font-weight: 800; }
+.lb-seg.me { box-shadow: inset 0 -2px 0 #fff; }
+.lb-depth { flex: none; text-align: right; font: 600 8px/10px var(--font-body, system-ui, sans-serif); letter-spacing: .02em; color: var(--ink-soft, #667); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lb-note { position: absolute; left: 10px; right: 10px; top: 100%; z-index: 20; padding: 4px 8px; border-radius: 8px; background: rgba(20,20,20,.92); color: #fff; font-size: 11px; line-height: 1.3; }
+.lb-note[hidden] { display: none; }
+@media (min-width: 901px) and (min-height: 501px) { .livebar { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); width: min(380px, 36vw); padding: 0; } }
+@media (prefers-reduced-motion: reduce) { .lb-seg { transition: none; } }
 .pchip .row { position: relative; }
 .lb-pct { font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .pchip .lb-pct { position: absolute; z-index: 3; left: 0; bottom: -3px; min-width: var(--av, 28px); box-sizing: border-box; text-align: center; font: 800 10px/11px var(--font-body); letter-spacing: -.02em; color: var(--ink);
