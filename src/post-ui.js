@@ -137,7 +137,7 @@ export function headVariants(m) {
   const join = (own, lk) => {
     if (!lk) return `${own}.`;
     if (won) return `${own}: ${lk}.`;
-    if (L?.k === "own" && L.good) return `${own}, ${atr(lg, "hd.despite")} ${lk}.`;
+    if (L?.k === "own" && L.good) { const ev = L.ev && lk === luckClause(0), yy = L.ev && L.ev.actor === m.pid && you ? "" : seatName(L?.ev?.actor); return `${own}, ${atr(lg, "hd.despite")} ${ev ? atr(lg, yy ? "hd.lk.ev.g" : "hd.lk.ev.g.you", { y: yy, n: tg("hl.ev.n"), t: L.ev.T, d: tg("hl.ev.d") }) : lk}.`; }
     return o.k === "clean" ? `${own}: ${lk}.` : `${own} ${atr(lg, "and")} ${lk}.`;
   };
   const out = [join(ownClause(true), luckClause(0)), join(ownClause(true), luckClause(1)), join(ownClause(false), luckClause(0)), join(ownClause(false), luckClause(1)), join(ownClause(false), "")];
@@ -170,7 +170,7 @@ export function connectLine(m) {
   const errs = atr(lg, c === 0 ? "c.err0" : c === 1 ? "c.err1" : "c.errn", { n: X.n("errors") }), few = (X.v("scored") ?? 99) < 5;
   const P = { acc, errs, tot: X.n("movesTotal"), cap: X.has("capNote") ? X.n("capNote") : X.n("fair"), st: X.n("startCost"), mv: X.n("moveCost"), x };
   if (few) return `<p class="px-l" data-i18n-skip>${atr(lg, "c.few", { n: X.n("scored") })}</p>`;
-  return `<p class="px-l" data-i18n-skip>${atr(lg, "c.a", P)}</p><p class="px-l" data-i18n-skip>${atr(lg, m.you ? "c.b" : "c.b.3", P)}</p>`;
+  void P.tot; return `<p class="px-l" data-i18n-skip>${atr(lg, "c.a", P)}</p>`; // (no "moves in total" sum here: the per-move losses overlap, so their sum can pass what the win chance ever was; the Moves tab keeps its capped line)
 }
 /** the ± margin of a move (its own uncertainty) as a small muted tag, "" when the review has none */
 export const pm = (X, i) => (X.has(`mv.${i}.margin`) ? `<small class="px-pm" title="margin">${X.n(`mv.${i}.margin`)}</small>` : "");
@@ -183,7 +183,7 @@ function verdictCard(g, m) {
   // too few scored moves: no "0 real errors" tiles (they read as praise); only the start picks, when they were scored
   const t3 = thin ? (picks.length ? `<div class="px-t3s one">${startTile}</div>` : "") : `<div class="px-t3s">${tile("errors", "errors", "Real error", "Real errors", "errCost", "clear gaps only")}${startTile}${tile("other", "otherN", "Other move", "Other moves", "otherCost", "close calls and small ones")}</div>`;
   const errChips = m.errs.slice(0, 4).map((d) => `<button type="button" class="px-cc" data-rvj="${d.i}" data-rvq="imp">${f("Turn {n}", { n: d.t })} ${X.d(`mv.${d.i}.cost`)}</button>`).join("");
-  const startChips = picks.map((p) => `<button type="button" class="px-cc" data-pxtab="strategy">${f("Pick {n}", { n: p.n })} ${X.d(`pick${p.n}.cost`)}</button>`).join("");
+  const startChips = picks.map((p) => `<button type="button" class="px-cc" data-pxtab="start">${f("Pick {n}", { n: p.n })} ${X.d(`pick${p.n}.cost`)}</button>`).join("");
   const bodies = `<div class="px-pb" data-pxpb="errors" hidden><p class="px-l">${X.v("errors") ? X.ph("{n} clear mistakes or missed chances, the same ones as in the list below.", { n: ["errors"] }) : "No clear mistake in this game."}</p><div class="px-ccs">${errChips}</div></div>
     <div class="px-pb" data-pxpb="start" hidden><p class="px-l">${startChips ? "What your two start spots cost against the best spots." : "No start picks were checked."}</p><div class="px-ccs">${startChips}</div></div>
     <div class="px-pb" data-pxpb="other" hidden><p class="px-l">${X.ph("{n} small differences, each too small to call an error.", { n: ["smallDiff"] })}</p><button type="button" class="px-link" data-pxtab="moves">Open the Moves tab${IC.chev}</button></div>`;
@@ -193,7 +193,10 @@ function swingLabel(g, m, x) {
   const X = m.F, st = g._st, step = st?.steps?.[x.S - 1], actor = x.actor, nm = (q) => (q === m.pid && m.you ? "You" : g.players[q]?.isHuman ? humanNm(g.players[q].name, q, false) : esc(g.players[q]?.name || "Someone")), bk = buildKindAt(st, x.S, actor);
   if (bk === "city") return f("{x} built a city", { x: nm(actor) });
   if (bk === "settlement") return f("{x} built a settlement", { x: nm(actor) });
-  if (step && Math.abs(x.a - x.b) >= Math.abs(x.e - x.a)) return X.ph("{x} rolled {n}", { x: nm(step[1] >= 0 ? step[1] : m.pid), n: [`mom.${x.S}.roll`] });
+  // name the part that actually moved the chance: the roll, the actor's own turn, or what happened after it (never a roll whose effect is 0)
+  const dv = Math.abs(X.v(`mom.${x.S}.dice`) ?? 0), mv = Math.abs(X.v(`mom.${x.S}.move`) ?? 0), rs = Math.abs(X.v(`mom.${x.S}.rest`) ?? 0);
+  if (step && step[2] != null && dv > 0 && dv >= mv && dv >= rs) return X.ph("{x} rolled {n}", { x: nm(step[1] >= 0 ? step[1] : m.pid), n: [`mom.${x.S}.roll`] });
+  if (rs > mv && rs > dv) return "What the others did";
   return f("{x} played the turn", { x: nm(actor ?? m.pid) });
 }
 function timelineCard(g, m) {
@@ -256,11 +259,13 @@ export function startAdvice(m, p) {
   return `<p class="px-adv"><span>${X.ph(m.you ? "Take {x}: {a} → {b} ({g})." : "Better pick: {x}, {a} → {b} ({g}).", { x, a: [`pick${nn}.win`], b: [`pick${nn}.best`], g: [`pick${nn}.gain`] })}</span></p>${fewer && m.you ? `<p class="px-fn px-adv2"><span>${X.ph("Fewer dots ({a} against {b}), but {x} added.", { a: [`pick${nn}.bestDots`], b: [`pick${nn}.dots`], x })}</span></p>` : ""}`;
 }
 export const DOT_KEY = "Tile numbers are dice numbers. Dots = how often that number rolls (more dots, more income).";
+/** the Overview's Start widget: one line per start pick (verdict + the two win chances), a tap opens the Start tab */
 function lesson2c(g, m) {
-  const X = m.F, s = m.start, p = s?.picks?.[0]; if (!p) return "";
-  const top = p.shortlist?.[0], bd = m.board, tref = top ? X.slRef(1, 0, p) : null;
-  const row = (lab, node, dots, win) => `<div class="px-br"><small>${lab}</small><span class="tl">${spotTiles(bd, node) || ""}</span><span class="dt">${dots && X.has(dots) ? X.ph("{n} dots", { n: [dots] }) : ""}</span><b>${X.n(win)}</b></div>`;
-  return `<section class="rv-card px-card px-l2c">${lh("", "This board", s.plan ? esc(PLAN_NAME[s.plan]) : "")}${row("PICK 1", p.node, "pick1.dots", "pick1.win")}${top ? row("BEST SPOT", top.node, tref.dots, tref.win) : ""}<p class="px-fn px-dk">${DOT_KEY}</p>${startAdvice(m, p)}<button type="button" class="px-btn wide" data-pxtab="strategy">Start review in Strategy</button></section>`;
+  const X = m.F, s = m.start; if (!s?.picks?.length) return "";
+  const rows = s.picks.map((p) => { const top = p.shortlist?.[0], onTop = !!top?.played, good = p.followed || onTop, chip = good ? `<span class="px-ok">Good pick</span>` : `<span class="px-no">${X.ph("Not the best spot · −{d} win chance", { d: [`pick${p.n}.cost`, { abs: true }] })}</span>`;
+    const lg = isNL() ? "nl" : "en", nums = !top || onTop ? atr(lg, "s2.w", { a: X.n(`pick${p.n}.win`) }) : atr(lg, "s2.wb", { a: X.n(`pick${p.n}.win`), b: X.n(X.slRef(p.n, 0, p).win) });
+    return `<button type="button" class="px-sw" data-pxtab="start"><b>${f("Start pick {n}", { n: p.n })}</b>${chip}<small data-i18n-skip>${nums}</small>${IC.chev}</button>`; }).join("");
+  return `<section class="rv-card px-card px-l2c">${lh("", "Start", s.plan ? esc(PLAN_NAME[s.plan]) : "")}${rows}</section>`;
 }
 /** a rule chip: "No ore" | "8 of 10 points" (the numbers are facts) */
 export function chipText(m, r, c, j) {
@@ -317,7 +322,7 @@ export function overviewTab(g, ds, rv, prov) {
   const pid = g._rvPid, r = ready(g, pid);
   if (!r.m) return { html: progressCard(g, pid) };
   const m = r.m;
-  return { html: `${verdictCard(g, m)}${timelineCard(g, m)}${lesson1(g, m)}${lesson2c(g, m)}${isThin(m) ? hooks.thin?.(g, m) || "" : ""}${lesson3c(g, m)}${m.you ? takeCard(g, m) : ""}${waterfallCard(g, m)}`, bind: (el) => bindPost(g, el, m) };
+  return { html: `${verdictCard(g, m)}${hooks.moves?.(g, m) || ""}${timelineCard(g, m)}${lesson1(g, m)}${lesson2c(g, m)}${isThin(m) ? hooks.thin?.(g, m) || "" : ""}${lesson3c(g, m)}${m.you ? takeCard(g, m) : ""}${waterfallCard(g, m)}`, bind: (el) => bindPost(g, el, m) };
 }
 
 
