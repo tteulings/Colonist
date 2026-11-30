@@ -7,6 +7,8 @@
 //   · your win chance after each decision, marked strong / could be sharper / missed chance
 //   · a tappable turn strip and a list of your turns; Show on board for a marked decision
 //   · the missed-chance lines on the end screen then come from the Master's check (verified)
+import { decisionMap } from "./post-map.js";
+import { qualityOf } from "./review/coach-rules.js";
 import { esc, IC, cmpHtml, whyHtml, aimHtml, morph, morphKids } from "./review-ui.js";
 import { oicon } from "./ui-icons.js";
 import { isNL } from "./i18n.js";
@@ -1456,7 +1458,8 @@ export const ReviewGameMixin = {
     if (this._rvPbp && this._rvLiveFlag) return; // the play-by-play stays as it is while a check runs
     const imp = this._rvImp(ds);
     if (this._rvQ === "imp" && !imp.some((q) => q.i === d.i)) this._rvQ = "all";
-    const list = this._rvQ === "imp" ? imp : ds, k = list.findIndex((q) => q.i === d.i);
+    if (/^q:/.test(this._rvQ || "") && qualityOf(d) !== this._rvQ.slice(2)) this._rvQ = "all"; // (a move outside the filter: the whole list)
+    const qf = /^q:/.test(this._rvQ || ""), list = this._rvQ === "imp" ? imp : qf ? ds.filter((q) => qualityOf(q) === this._rvQ.slice(2)) : ds, k = list.findIndex((q) => q.i === d.i);
     const show = this._rvAB = this._rvAB || "both", me = this._rvPid;
     const noA = d.same;
     const shown = show === "A" && !noA ? d.bseats : d.seats, sg = (v) => `${sgn(v * 100)}%`;
@@ -1476,10 +1479,11 @@ export const ReviewGameMixin = {
         ${noA || d.cls === "close" ? "" : whyHtml(x.why)}
         ${this._exBox(d)}
         <div class="rs-ab${noA ? " one" : ""}">${A}${B}</div>
+        ${decisionMap(this, d, { did: this._rvIsYou(me) ? "You did" : "Played", better: "Better", live: false, you: me })}
         ${noA ? "" : aimHtml(x, who, (v) => `${Math.round(v * 100)}%`)}
         ${this._lkSplitHtml(d, ds, sg)}`}
         ${d.k === "setup" ? "" : this._tvHtml(d, ds, this._tvKeep)}
-        ${d.k === "setup" ? `<div class="rs-strip" role="tablist" aria-label="Your decisions">${strip}</div><div class="rs-nav"><button type="button" class="rv-btn" data-rvnav="-1" ${k ? "" : "disabled"} aria-label="Previous decision">${IC.prev}Previous</button><button type="button" class="rv-btn rs-ov" data-rvallmoves>${mid ? "Overview" : "All moves"}</button><button type="button" class="rv-btn pri" data-rvnav="1" ${k < list.length - 1 ? "" : "disabled"} aria-label="Next decision">Next${IC.next}</button></div>` : `${this._rvQ === "walk" ? `<div class="rs-nav"><button type="button" class="rv-btn" data-rvnav="-1" ${k ? "" : "disabled"} aria-label="Previous decision">${IC.prev}Previous</button><button type="button" class="rv-btn pri" data-rvnav="1" ${k < list.length - 1 ? "" : "disabled"} aria-label="Next decision">Next${IC.next}</button></div>` : ""}${this._tvCardsHtml(d, ds)}<button type="button" class="rv-btn tv-all" data-rvallmoves>${mid ? "Overview" : "All moves"}</button>`}`;
+        ${d.k === "setup" ? `<div class="rs-strip" role="tablist" aria-label="Your decisions">${strip}</div><div class="rs-nav"><button type="button" class="rv-btn" data-rvnav="-1" ${k ? "" : "disabled"} aria-label="Previous decision">${IC.prev}Previous</button><button type="button" class="rv-btn rs-ov" data-rvallmoves>${mid ? "Overview" : "All moves"}</button><button type="button" class="rv-btn pri" data-rvnav="1" ${k < list.length - 1 ? "" : "disabled"} aria-label="Next decision">Next${IC.next}</button></div>` : `${this._rvQ === "walk" || qf ? `<div class="rs-nav"><button type="button" class="rv-btn" data-rvnav="-1" ${k ? "" : "disabled"} aria-label="Previous decision">${IC.prev}Previous</button><button type="button" class="rv-btn pri" data-rvnav="1" ${k < list.length - 1 ? "" : "disabled"} aria-label="Next decision">Next${IC.next}</button></div>` : ""}${this._tvCardsHtml(d, ds)}<button type="button" class="rv-btn tv-all" data-rvallmoves>${mid ? "Overview" : "All moves"}</button>`}`;
     const evalHtml = `<b>${pct(shown[me] / (shown.reduce((a, c) => a + c, 0) || 1))}</b>${this._rvStack(shown)}`;
     const wcHtml = this._rvLegend(shown);
     const bindCard = (root) => {
