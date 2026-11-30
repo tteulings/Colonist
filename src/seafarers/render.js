@@ -329,9 +329,10 @@ export function drawPirateAndChips(R, ctx, now, reduced, devK, drawSpec) {
     const to = R.hexArt(g.geometry.hexes[sea.pirateHexId]);
     let pos = to;
     const an = R._pirate;
-    if (!an || an.to !== sea.pirateHexId) R._pirate = { from: an ? an.to : sea.pirateHexId, to: sea.pirateHexId, start: now, gen: g.gameGen };
+    const same = an && an.gen === g.gameGen; // v2.0.11 a NEW game starts the pirate where it stands (the old game's hex id may not even exist on the new board: the frame threw)
+    if (!same || an.to !== sea.pirateHexId) R._pirate = { from: same ? an.to : sea.pirateHexId, to: sea.pirateHexId, start: now, gen: g.gameGen };
     const A = R._pirate;
-    if (A.from !== A.to && !reduced && A.gen === g.gameGen) {
+    if (A.from !== A.to && !reduced && A.gen === g.gameGen && g.geometry.hexes[A.from]) {
       const t = clamp01((now - A.start) / 1100);
       if (t < 1) {
         const fr = R.hexArt(g.geometry.hexes[A.from]);
