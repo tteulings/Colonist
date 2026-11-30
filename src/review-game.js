@@ -496,7 +496,8 @@ export const ReviewGameMixin = {
     const open = this._rsOpen != null && this.players[this._rsOpen] ? this._rsOpen : null;
     const rows = ranked.map((p, k) => {
       const s = this._rvSeat(p.id), lv = p.isHuman ? null : this._rvLevel(p), nm = this._rvNm(p.id);
-      const acc = s.sum?.acc != null ? `<b class="rt-acc${s.done ? "" : " prov"}">${s.done ? "" : "~"}${s.sum.acc}</b>`
+      const ac0 = s.sum?.acc == null || !s.done ? "" : s.sum.acc >= 80 ? "pos" : s.sum.acc < 60 ? "neg" : "", acx = !ac0 ? "" : this._rvIsYou(p.id) ? ` ${ac0}` : ` ${ac0} pc-${p.id} opp`; // v2.0.13 accuracy gets a colour like luck: green / red for you, the player's own colour for the others
+      const acc = s.sum?.acc != null ? `<b class="rt-acc${s.done ? "" : " prov"}${acx}">${s.done ? "" : "~"}${s.sum.acc}</b>`
         : s.st === "run" ? `<span class="rt-st rt-now"><i class="rv-ring" style="--p:${Math.round((100 * s.running.j) / Math.max(1, s.running.n))}%" aria-hidden="true"></i>${s.running.j}/${s.running.n}</span>`
         : `<span class="rt-st">${{ queued: p.isHuman ? "queued" : "–", stopped: "stopped", idle: p.isHuman ? "not checked" : "–", norec: "n/a", none: "–", prov: "–", done: "–", quick: "–" }[s.st] || "–"}</span>`;
       const d = !L || L.na ? null : L.all?.[p.id], t = d ? tileOf({ me: d }) : null, top = d ? topText(d.top) : "";
@@ -576,7 +577,7 @@ export const ReviewGameMixin = {
     // v2.0.x a new set of numbers moves the lines in place (no svg rebuilt, so nothing blinks while the estimate comes in)
     if (c.__h === html) return; c.__h = html;
     const tmp = document.createElement("div"); tmp.innerHTML = html;
-    if (c.firstElementChild?.tagName === "svg" && tmp.firstElementChild?.tagName === "svg" && morph(c.firstElementChild, tmp.firstElementChild)) return;
+    if (c.firstElementChild?.tagName === "svg" && tmp.firstElementChild?.tagName === "svg" && morph(c.firstElementChild, tmp.firstElementChild)) { const w = c.querySelector(":scope > .rsw-wait"); if (have) w?.remove(); else if (!w) c.insertAdjacentHTML("beforeend", `<p class="rsw-wait" role="status">Working out the win chance…</p>`); return; } // v2.0.13 the "working out" note leaves once the lines are in (the svg morph kept it)
     c.innerHTML = html;
   },
   /** Draw the win chance card and keep it current while the numbers come in (a worker, a few seconds). */
