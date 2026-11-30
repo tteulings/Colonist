@@ -10,7 +10,8 @@ import { isNL } from "./i18n.js";
 import * as MGR from "./themes/manager.js"; // namespace: charOf may be missing in a stale cached manager.js
 import { tr as atr } from "./review/analysis-text.js";
 import { seOf } from "./review/score.js";
-import { errorSnippet } from "./post-snippet.js";
+import { decisionMap } from "./post-map.js";
+import { QUALITY, qualityOf } from "./review/coach-rules.js";
 import { stdGeo } from "./lessons-geo.js";
 import { RES_COLOR } from "./resources.js";
 import { modelOf, tableOf, hideCache, soloPid, SRC_PARTS, FAMILIES, FAMILY, kindOf, bestKindOf, buildKindAt, PHASES } from "./post-model.js";
@@ -174,20 +175,63 @@ export function connectLine(m) {
 }
 /** the ± margin of a move (its own uncertainty) as a small muted tag, "" when the review has none */
 export const pm = (X, i) => (X.has(`mv.${i}.margin`) ? `<small class="px-pm" title="margin">${X.n(`mv.${i}.margin`)}</small>` : "");
+// ── v2.1 the quality icons (round badge + glyph: the colour is never the only signal) and the per-player table ──
+const QGLYPH = {
+  best: `<path d="M12 5.4l1.9 4.1 4.5.6-3.3 3.1.9 4.4L12 15.3 8 17.6l.9-4.4-3.3-3.1 4.5-.6z" fill="currentColor"/>`,
+  great: `<path d="M7.2 12.2l4.8-4.3 4.8 4.3M7.2 16.8l4.8-4.3 4.8 4.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  good: `<path d="M7.4 12.6l3.1 3.1 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  close: `<path d="M6.6 10.4q2.7-2.4 5.4 0t5.4 0M6.6 15q2.7-2.4 5.4 0t5.4 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
+  weak: `<path d="M7.6 10.2l4.4 4.4 4.4-4.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  mistake: `<path d="M12 6.8v6M12 16.7v.1" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>`,
+  blunder: `<path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>`,
+};
+export const qiIcon = (k, s = 22) => (QGLYPH[k] ? `<i class="qi q-${k}" style="--s:${s}px"><svg viewBox="0 0 24 24" aria-hidden="true">${QGLYPH[k]}</svg></i>` : "");
+export const QLABEL = { best: ["Best", "Beste"], great: ["Great", "Geweldig"], good: ["Good", "Goed"], close: ["Close", "Nipt"], weak: ["Weaker", "Zwakker"], mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"] };
+export const qLabel = (k) => QLABEL[k]?.[isNL() ? 1 : 0] || k;
+const CROWN = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5L2 5l3.6 3L8 3.6 10.4 8 14 5l-.5 6.5z M3 13h10" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>`;
+/** Move quality: one column per reviewed player (you first), the seven quality rows, Accuracy and Moves scored. Every number is a fact (q.<row>:<seat>, acc:<seat>, q.n:<seat>). Tapping a row filters the Moves list to that quality for you. */
+export function qualityCard(g, m) {
+  if (isThin(m) || !m.tab?.seats) return "";
+  const X = m.F, nl = isNL(), seats = m.tab.seats.filter((s) => X.has(`q.n:${s.id}`) || X.has(`acc:${s.id}`)).sort((a, b) => (b.id === m.pid) - (a.id === m.pid) || a.id - b.id);
+  if (!seats.some((s) => s.id === m.pid) || !X.has(`q.n:${m.pid}`)) return "";
+  const n = seats.length, stk = n >= 5, you = (s) => s.id === m.pid;
+  const nm = (s) => (you(s) ? (m.you ? (nl ? "Jij" : "You") : esc(s.name)) : esc(s.p.short || s.name));
+  const head = seats.map((s) => `<th class="hd${you(s) ? " you" : ""} pc-${s.id}" scope="col">${g._av(s.p, "qt-av")}${s.won ? `<span class="wn" title="${nl ? "Winnaar" : "Winner"}">${CROWN}</span>` : ""}<span class="nm" data-i18n-skip>${nm(s)}</span></th>`).join("");
+  const cell = (s, k) => { const ref = `q.${k}:${s.id}`; if (!X.has(ref)) return `<td class="${you(s) ? "you pc-" + s.id : ""} z"><b>–</b></td>`; const v = X.v(ref); return `<td class="${you(s) ? `you pc-${s.id}` : ""}${v === 0 ? " z" : ""}${(k === "mistake" || k === "blunder") && v ? " bad" : ""}">${v === 0 ? `<b aria-label="0">·</b>` : `<b>${X.n(ref)}</b>`}</td>`; };
+  const mine = (k) => X.v(`q.${k}:${m.pid}`) || 0;
+  const rows = QUALITY.map((k) => { const can = m.you && mine(k) > 0; return `<tr data-q="${k}"><th class="lab" scope="row">${can ? `<button type="button" class="qt-r" data-pxq="${k}" aria-label="${esc(qLabel(k))}: ${nl ? "toon mijn zetten" : "show my moves"}">` : `<span class="qt-r">`}${qiIcon(k, 22)}<span data-i18n-skip>${qLabel(k)}</span>${can ? "</button>" : "</span>"}</th>${seats.map((s) => cell(s, k)).join("")}</tr>`; }).join("");
+  const acc = `<tr><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}">${X.has(`acc:${s.id}`) ? `<b>${X.n(`acc:${s.id}`)}</b>` : "<b>–</b>"}</td>`).join("")}</tr>`;
+  const sc = `<tr class="mv"><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Beoordeelde zetten" : "Moves scored"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}">${X.has(`q.n:${s.id}`) ? X.n(`q.n:${s.id}`) : "–"}</td>`).join("")}</tr>`;
+  const colW = 56, lw = 104;
+  const tb = `<table class="qt${stk ? " stk" : ""}" ${stk ? `style="width:${lw + colW * n}px;--lw:${lw}px"` : ""}>${stk ? `<colgroup><col style="width:${lw}px">${seats.map(() => `<col style="width:${colW}px">`).join("")}</colgroup>` : ""}<thead><tr><th class="lab"></th>${head}</tr></thead><tbody>${rows}</tbody><tfoot>${acc}${sc}</tfoot></table>`;
+  const hint = stk ? `<p class="qt-hint"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M10 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Swipe sideways for the other players</p>` : "";
+  const reviewed = seats.some((s) => !you(s)) ? "" : `<p class="px-fn">Only your own moves were checked in this game.</p>`;
+  const forced = X.v("oneOption") > 0 ? ` · ${X.ph("{n} forced moves not counted", { n: ["oneOption"] })}` : "";
+  return `<section class="rv-card px-card px-qt"><div class="rv-gt"><b>Move quality</b><small>all players, this game only</small></div><div class="qt-w"><div class="qt-sc">${tb}</div>${stk ? `<span class="qt-fade"></span>` : ""}</div>${hint}${reviewed}<p class="px-fn"><span>Only within this game. Trades are only counted, not judged.</span>${forced}</p></section>`;
+}
+/** the compact verdict: who won, the one-sentence reason, the Accuracy ring */
 function verdictCard(g, m) {
-  const X = m.F, pid = m.pid, picks = m.start?.picks || [];
-  const hl = `<p class="px-hl2">${verdictSpans(m)}</p>${estChip(g, m)}`;
-  const accLine = `<div class="px-cn">${connectLine(m)}</div>`;
-  const tile = (k, nref, one, many, vref, cap) => `<button type="button" class="px-t3" data-pxpil="${k}" aria-expanded="false"><small>${pl(X, nref, `{n} ${one}`, `{n} ${many}`)}</small>${X.d(vref)}<span>${cap}</span></button>`;
-  const thin = isThin(m), startTile = tile("start", "startN", "Start pick", "Start picks", "startCost", "start spots checked");
-  // too few scored moves: no "0 real errors" tiles (they read as praise); only the start picks, when they were scored
-  const t3 = thin ? (picks.length ? `<div class="px-t3s one">${startTile}</div>` : "") : `<div class="px-t3s">${tile("errors", "errors", "Real error", "Real errors", "errCost", "clear gaps only")}${startTile}${tile("other", "otherN", "Other move", "Other moves", "otherCost", "close calls and small ones")}</div>`;
+  const X = m.F, pid = m.pid, thin = isThin(m), nl = isNL();
+  const accRef = `acc:${pid}`, ring = !thin && X.has(accRef) ? `<div class="px-cn mk-ringc"><div class="mk-ring" style="--p:${Math.max(0, Math.min(100, X.v(accRef)))}" role="img" aria-label="${nl ? "Precisie" : "Accuracy"} ${X.t(accRef)}"><div><b>${X.n(accRef)}</b><small data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</small></div></div></div>` : "";
+  const hl = `<p class="px-hl2">${verdictSpans(m, ring && m.you ? Math.round(HEAD_BUDGET * 0.72) : HEAD_BUDGET)}</p>${estChip(g, m)}`;
+  // on somebody else's page the sentence names a bot and runs full width under the result line; the ring sits beside the result line only
+  void pid; return `<section class="rv-card px-card px-verdict" data-pxv>${m.you ? `<div class="mk-v"><div><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hl}</div>${ring}</div>` : `<div class="mk-v"><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${ring}</div>${hl}`}</section>`;
+}
+/** Where the win chance went: three segments (real errors, start picks, other moves), tappable; no sum */
+function costCard(g, m) {
+  if (isThin(m)) { const picks = m.start?.picks || []; if (!picks.length) return ""; }
+  const X = m.F, picks = m.start?.picks || [], thin = isThin(m);
+  const tile = (k, cls, nref, one, many, vref, cap) => `<button type="button" class="px-t3 ${cls}" data-pxpil="${k}" aria-expanded="false"><small>${pl(X, nref, `{n} ${one}`, `{n} ${many}`)}</small>${X.d(vref)}<span>${cap}</span></button>`;
+  const startTile = tile("start", "s", "startN", "Start pick", "Start picks", "startCost", "start spots checked");
+  const seg = (ref, c) => `<i class="${c}" style="flex:${Math.max(0.0001, Math.abs(X.v(ref) ?? 0))} 1 0"></i>`;
+  const bar = thin ? "" : `<div class="mk-bar" aria-hidden="true">${seg("errCost", "e")}${seg("startCost", "s")}${seg("otherCost", "o")}</div>`;
+  const t3 = thin ? `<div class="px-t3s one">${startTile}</div>` : `<div class="px-t3s">${tile("errors", "e", "errors", "Real error", "Real errors", "errCost", "clear gaps only")}${startTile}${tile("other", "o", "otherN", "Other move", "Other moves", "otherCost", "close calls and small ones")}</div>`;
   const errChips = m.errs.slice(0, 4).map((d) => `<button type="button" class="px-cc" data-rvj="${d.i}" data-rvq="imp">${f("Turn {n}", { n: d.t })} ${X.d(`mv.${d.i}.cost`)}</button>`).join("");
   const startChips = picks.map((p) => `<button type="button" class="px-cc" data-pxtab="start">${f("Pick {n}", { n: p.n })} ${X.d(`pick${p.n}.cost`)}</button>`).join("");
   const bodies = `<div class="px-pb" data-pxpb="errors" hidden><p class="px-l">${X.v("errors") ? X.ph("{n} clear mistakes or missed chances, the same ones as in the list below.", { n: ["errors"] }) : "No clear mistake in this game."}</p><div class="px-ccs">${errChips}</div></div>
     <div class="px-pb" data-pxpb="start" hidden><p class="px-l">${startChips ? "What your two start spots cost against the best spots." : "No start picks were checked."}</p><div class="px-ccs">${startChips}</div></div>
     <div class="px-pb" data-pxpb="other" hidden><p class="px-l">${X.ph("{n} small differences, each too small to call an error.", { n: ["smallDiff"] })}</p><button type="button" class="px-link" data-pxtab="moves">Open the Moves tab${IC.chev}</button></div>`;
-  void pid; return `<section class="rv-card px-card px-verdict" data-pxv><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hl}${accLine}${t3}${bodies}</section>`;
+  return `<section class="rv-card px-card px-cost"><div class="rv-gt"><b>${m.you ? "Where your win chance went" : f("Where {x}’s win chance went", { x: esc(m.me.name) })}</b></div>${bar}${t3}${bodies}</section>`;
 }
 function swingLabel(g, m, x) {
   const X = m.F, st = g._st, step = st?.steps?.[x.S - 1], actor = x.actor, nm = (q) => (q === m.pid && m.you ? "You" : g.players[q]?.isHuman ? humanNm(g.players[q].name, q, false) : esc(g.players[q]?.name || "Someone")), bk = buildKindAt(st, x.S, actor);
@@ -225,7 +269,7 @@ function timelineCard(g, m) {
 const noiseLine = (X, e) => (X.has(`mv.${e.i}.margin`) ? `<p class="px-fn"><span>${X.ph("This choice cost {g} against the better move, margin {s}", { g: [`mv.${e.i}.cost`, { abs: true }], s: [`mv.${e.i}.margin`] })}</span></p>` : "");
 function errorCard(g, m, e) {
   const X = m.F, DID = m.you ? "You did" : "Played", bd = m.board, N = (v) => `<span data-i18n-skip>${esc(moveFull(v || "", isNL() ? "nl" : "en") || (isNL() ? "Zet" : "Move"))}</span>`;
-  const crops = errorSnippet(bd, e, DID); // v1.99.2: also when the played move has no spot (End turn) or another kind of spot than the better one
+  const crops = decisionMap(g, e.d, { did: DID, better: "Better", live: false, you: m.pid }); // v2.1 the whole board before the move, what was played and the better move marked
   const bars = `<div class="px-wb"><small>Win chance after this move</small><div class="r"><span>${DID}</span><i class="px-bar me pc-${m.pid}" style="--w:${X.v(`mv.${e.i}.B`)}%"></i><b>${X.n(`mv.${e.i}.B`)}</b></div><div class="r"><span>Better (A)</span><i class="px-bar a pc-${m.pid}" style="--w:${X.v(`mv.${e.i}.A`)}%"></i><b>${X.n(`mv.${e.i}.A`)}</b></div></div>`;
   const lg = isNL() ? "nl" : "en", yw = m.you ? undefined : humanNm(m.tab.seats.find((s) => s.you)?.name, m.tab.seats.findIndex((s) => s.you), true), whyT = e.why ? whyLine(e.why, lg, yw, true) : null, chipT = whyChips(e.chips, lg, 3, yw).filter((c) => !whyT || !whyT.toLowerCase().includes(c.toLowerCase()));
   const why = whyT ? `<p class="px-l"><b>Why:</b> <span data-i18n-skip data-explain>${esc(whyT)}</span></p>` : "";
@@ -321,8 +365,8 @@ function waterfallCard(g, m) {
 export function overviewTab(g, ds, rv, prov) {
   const pid = g._rvPid, r = ready(g, pid);
   if (!r.m) return { html: progressCard(g, pid) };
-  const m = r.m;
-  return { html: `${verdictCard(g, m)}${hooks.moves?.(g, m) || ""}${timelineCard(g, m)}${lesson1(g, m)}${lesson2c(g, m)}${isThin(m) ? hooks.thin?.(g, m) || "" : ""}${lesson3c(g, m)}${m.you ? takeCard(g, m) : ""}${waterfallCard(g, m)}`, bind: (el) => bindPost(g, el, m) };
+  const m = r.m; g._pxQual = null;
+  return { html: `${verdictCard(g, m)}${qualityCard(g, m)}${costCard(g, m)}${hooks.moves?.(g, m) || ""}${timelineCard(g, m)}${lesson1(g, m)}${lesson2c(g, m)}${isThin(m) ? hooks.thin?.(g, m) || "" : ""}${lesson3c(g, m)}${m.you ? takeCard(g, m) : ""}${waterfallCard(g, m)}`, bind: (el) => bindPost(g, el, m) };
 }
 
 
@@ -385,6 +429,8 @@ export function bindPost(g, el, m) {
   el.querySelectorAll("[data-pxpil]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.pxpil, on = b.getAttribute("aria-expanded") !== "true"; el.querySelectorAll("[data-pxpil]").forEach((x) => x.setAttribute("aria-expanded", "false")); el.querySelectorAll("[data-pxpb]").forEach((x) => { x.hidden = true; }); b.setAttribute("aria-expanded", String(on)); if (on) el.querySelector(`[data-pxpb="${k}"]`).hidden = false; }));
   el.querySelectorAll("[data-pxinfo]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); infoSheet(g, b.dataset.pxinfo); }));
   el.querySelectorAll("[data-pxnum]").forEach((b) => b.addEventListener("click", () => numbersSheet(g)));
+  el.querySelectorAll("[data-pxq]").forEach((b) => b.addEventListener("click", () => { g._pxQual = b.dataset.pxq; g._rvTab = "moves"; g._rvDrawReview(); }));
+  el.querySelectorAll("[data-pxqclear]").forEach((b) => b.addEventListener("click", () => { g._pxQual = null; g._rvDrawReview(); }));
   el.querySelectorAll("[data-pxtab]").forEach((b) => b.addEventListener("click", () => { g._rvTab = b.dataset.pxtab; g._rvDrawReview(); }));
   el.querySelectorAll("[data-pxstop]").forEach((b) => b.addEventListener("click", () => { g._pxBoard?.(+b.dataset.pxstop); }));
   el.querySelectorAll("[data-pxboard]").forEach((b) => b.addEventListener("click", () => g._pxBoard?.(null)));

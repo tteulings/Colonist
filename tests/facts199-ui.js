@@ -21,7 +21,7 @@ if (process.env.QUICK) sel = sel.filter((g, i) => g.fixture || i < 5); if (proce
 
 // ── the explicit ALLOW list: numbers that are labels, not measurements ──
 //   selectors: rank in a list, lesson badge, timeline pins, board stop buttons, dice numbers on board tiles, chart axis ticks, the 0/50/100 scale, tab labels ("5 players"), the pick number badge
-const ALLOW_SEL = [".rk", ".px-nb", ".pin", ".px-dash", ".px-tile", ".px-stops", ".px-sk", ".px-tl text", ".px-sc text", ".px-scat", ".px-scale", ".bpg-tabs", ".px-seg", ".px-bd", ".ltr", ".pn", ".px-mdots", ".px-tk > i", ".px-ln", ".rv-tabs", ".px-door", ".hs-bar", ".px-pips", ".px-leg", ".px-cls", ".px-av", ".rt-av", "[data-i18n-av]", ".px-bt", ".px-crops"];
+const ALLOW_SEL = [".px-map", ".px-rn", ".rk", ".px-nb", ".pin", ".px-dash", ".px-tile", ".px-stops", ".px-sk", ".px-tl text", ".px-sc text", ".px-scat", ".px-scale", ".bpg-tabs", ".px-seg", ".px-bd", ".ltr", ".pn", ".px-mdots", ".px-tk > i", ".px-ln", ".rv-tabs", ".px-door", ".hs-bar", ".px-pips", ".px-leg", ".px-cls", ".px-av", ".rt-av", "[data-i18n-av]", ".px-bt", ".px-crops"];
 //   text patterns (EN + NL): turn numbers inside labels, pick numbers, version, dates, the "T14" chart label
 const ALLOW_RE = [
   /\b(?:turns?|beurten|beurt)\s+\d+(?:\s*(?:[–-]|and|en)\s*\d+)?/gi, /\b[TB]\d+\b/g, /(?:pick|keuze)\s+\d+/gi, /\b(?:version|versie)\s+\d+/gi, /\bv\d+(?:\.\d+)+\b/g,

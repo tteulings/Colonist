@@ -5,4 +5,15 @@ export const NL_201 = [
   ["Home island", "Thuiseiland"], ["Sister isles", "Zusje-eilanden"], ["Many isles", "Veel eilandjes"], ["Far shores", "Verre kusten"],
   ["Gull Isle", "Meeuweneiland"], ["Reed Isle", "Rietereiland"], ["Cove Isle", "Baaieneiland"], ["Tern Isle", "Sterneneiland"], ["Salt Isle", "Zouteiland"], ["Kelp Isle", "Wiereneiland"], ["Dune Isle", "Duineneiland"],
   ["Fog Isle", "Misteiland"], ["Lark Isle", "Leeuwerikeneiland"], ["Moss Isle", "Mosseneiland"], ["Pearl Isle", "Pareleiland"], ["Drift Isle", "Drijfeiland"], ["Heron Isle", "Reigereiland"], ["the home island", "het thuiseiland"],
+  // v2.1 the whole-board mini map of the review (Start tab, walk-through, error cards)
+  ["The numbers match the rows below. Tap a row or a spot to highlight it.", "De nummers horen bij de rijen hieronder. Tik op een rij of een plek om die te markeren."],
+  ["The board before this move", "Het bord vóór deze zet"], ["Start pick {n}: the board with your pick and the best spot", "Startkeuze {n}: het bord met jouw keuze en de beste plek"],
+  // v2.1 the Overview: Move quality table, compact verdict, where the win chance went
+  ["Move quality", "Zetkwaliteit"], ["all players, this game only", "alle spelers, alleen dit spel"], ["Swipe sideways for the other players", "Veeg opzij voor de andere spelers"],
+  ["Only your own moves were checked in this game.", "Alleen je eigen zetten zijn in dit spel gecheckt."], ["Only within this game. Trades are only counted, not judged.", "Alleen binnen dit spel. Ruilen wordt alleen geteld, niet beoordeeld."],
+  ["{n} forced moves not counted", "{n} gedwongen zetten niet geteld"], ["Where your win chance went", "Waar je winkans bleef"], ["Where {x}’s win chance went", "Waar de winkans van {x} bleef"],
+  ["Showing {n} moves", "{n} zetten getoond"], ["Show all moves", "Toon alle zetten"], ["Top 5 spots for this pick", "Top 5 plekken voor deze keuze"], ["tap a row: it lights up on the board", "tik op een rij: de plek licht op op het bord"],
+  ["Compare your spot and the best spot", "Vergelijk jouw plek en de beste plek"], ["Your pick", "Jouw keuze"], ["Best spot", "Beste plek"], ["Other candidates", "Andere kandidaten"], ["Already placed", "Al neergezet"],
+  ["Pick {n}", "Keuze {n}"], ["win chance", "winkans"], ["How the start is checked", "Hoe de start wordt gecheckt"],
+  ["{n} pips", "{n} stippen"],
 ];

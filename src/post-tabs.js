@@ -5,6 +5,9 @@ import { isNL } from "./i18n.js";
 import { tr as atr } from "./review/analysis-text.js";
 import { moveTerse, spotText } from "./post-text.js";
 import { stdGeo } from "./lessons-geo.js";
+import { boardMap, bindMap, startRoad, piecesAt } from "./post-map.js";
+import { qiIcon, qLabel } from "./post-ui.js";
+import { qualityOf } from "./review/coach-rules.js";
 import { resIcon, cropSvg } from "./lessons-view.js";
 import { RES_COLOR } from "./resources.js";
 import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin } from "./post-ui.js";
@@ -34,7 +37,7 @@ export const mvText = (g, d) => {
   return parts.map((x) => (nl ? `<span data-i18n-skip>${esc(x)}</span>` : `<span>${esc(x)}</span>`)).join(" → ");
 };
 const low1 = (x) => x.charAt(0).toLowerCase() + x.slice(1);
-const mvRow = (g, m, d, q = "all", word = "") => `<button type="button" class="px-mv" data-rvj="${d.i}" data-rvq="${q}" data-fam="${m.F.data.kind?.[d.i] || ""}"><span class="t">${when(g, d)}</span><span class="x"><span class="mt">${mvText(g, d)}</span><small><i class="px-cls c-${rowCls(m.F, d)}">${word || rowWord(m.F, d)}</i></small></span><span class="px-dp">${m.F.d(`mv.${d.i}.cost`)}${pm(m.F, d.i)}</span>${IC.chev}</button>`;
+const mvRow = (g, m, d, q = "all", word = "") => `<button type="button" class="px-mv" data-rvj="${d.i}" data-rvq="${q}" data-fam="${m.F.data.kind?.[d.i] || ""}"><span class="t">${qiIcon(qualityOf(d), 18)}${when(g, d)}</span><span class="x"><span class="mt">${mvText(g, d)}</span><small><i class="px-cls c-${rowCls(m.F, d)}">${word || rowWord(m.F, d)}</i></small></span><span class="px-dp">${m.F.d(`mv.${d.i}.cost`)}${pm(m.F, d.i)}</span>${IC.chev}</button>`;
 
 // ───────────────────────── Moves ─────────────────────────
 export function movesTab(g, ds, res, rv) {
@@ -51,10 +54,12 @@ export function movesTab(g, ds, res, rv) {
   const missCard = `<section class="rv-card px-card"><div class="rv-gt"><b>${m.errs.length ? "Real errors" : "Smallest losses"}</b><small>${m.errs.length ? "biggest first" : "no clear error"}</small></div><p class="px-fn">± = the move’s own margin: a gap under twice that is not an error.</p>${miss.length ? miss.map((d) => mvRow(g, m, d, "imp")).join("") : `<p class="px-l">No move cost win chance.</p>`}${rest.length ? fold("rest", restHead, rest.map((d) => mvRow(g, m, d)).join("")) : ""}</section>`;
   // "Best moves": the lead over the NEXT option (a lead, never a win chance); a move that wins the game is marked instead of given a lead
   const lead = (o) => (o.d.B >= 99 ? `<span class="px-lead win"><b>Winning move</b></span>` : X.lead(`lead.${o.d.i}`));
-  const best = m.bestRows.length ? `<section class="rv-card px-card"><div class="rv-gt"><b>Best moves</b><small>lead = how much win chance the best move had over the next-best option</small></div>${m.bestRows.map((o) => `<button type="button" class="px-mv" data-rvj="${o.d.i}" data-rvq="all"><span class="t">${when(g, o.d)}</span><span class="x"><span class="mt">${mvText(g, o.d)}</span><small><i class="px-cls c-${o.d.cls}">${CLS_NAME[o.d.cls]}</i></small></span><span class="px-dp">${lead(o)}</span>${IC.chev}</button>`).join("")}</section>` : "";
+  const best = m.bestRows.length ? `<section class="rv-card px-card"><div class="rv-gt"><b>Best moves</b><small>lead = how much win chance the best move had over the next-best option</small></div>${m.bestRows.map((o) => `<button type="button" class="px-mv" data-rvj="${o.d.i}" data-rvq="all"><span class="t">${qiIcon(qualityOf(o.d), 18)}${when(g, o.d)}</span><span class="x"><span class="mt">${mvText(g, o.d)}</span><small><i class="px-cls c-${o.d.cls}">${CLS_NAME[o.d.cls]}</i></small></span><span class="px-dp">${lead(o)}</span>${IC.chev}</button>`).join("")}</section>` : "";
   // every decision in turn order, one row each; a forced move is a thin muted line, so the timeline is complete. A tap opens the step-through (Previous / Next / swipe) over ALL of them.
   const walk = m.ds.length ? `<section class="rv-card px-card px-walk"><div class="rv-gt"><b>All moves in order</b><small>tap one to step through</small></div>${[...m.ds].sort((a, b) => a.i - b.i).map((d) => (d.cls === "triv" || (d.k !== "setup" && !inScope(d)) ? `<button type="button" class="px-mv thin" data-rvj="${d.i}" data-rvq="walk"><span class="t">${when(g, d)}</span><span class="x"><small>forced, not counted</small></span>${IC.chev}</button>` : mvRow(g, m, d, "walk", d.k === "setup" ? (d.gp <= 2 ? "Good pick" : "Not the best spot") : ""))).join("")}</section>` : "";
-  return { html: `${head}${go}${missCard}${best}${walk}`, bind: (el) => bindPost(g, el, m) };
+  const Q = g._pxQual, qd = Q ? [...m.ds].filter((d) => qualityOf(d) === Q).sort((a, b) => a.i - b.i) : [];
+  const qf = Q && qd.length ? `<section class="rv-card px-card px-qfc"><div class="px-qf">${qiIcon(Q, 24)}<b data-i18n-skip>${esc(qLabel(Q))}</b><span class="px-fn">${f("Showing {n} moves", { n: qd.length })}</span><button type="button" class="px-link" data-pxqclear>Show all moves</button></div>${qd.map((d) => mvRow(g, m, d, `q:${Q}`)).join("")}</section>` : "";
+  return { html: `${qf}${head}${go}${missCard}${best}${walk}`, bind: (el) => bindPost(g, el, m) };
 }
 
 // ───────────────────────── Strategy ─────────────────────────
@@ -62,27 +67,56 @@ const spotMix = (X, pre, s) => (s ? RES_KEY.filter((r) => s.dots?.[r] > 0).map((
 /** the tiles of a spot WITH the resource on each (icon + the name for screen readers): "Lumber 8" */
 const tilesIc = (board, node) => { try { if (!board || node == null) return ""; const geo = stdGeo(); return geo.nodes[node].hx.map((h) => board[h]).filter((b) => b && b.num).map((b) => `<i class="px-tile ic" role="img" aria-label="${esc(rname(b.res))} ${b.num}" style="background:${RES_COLOR[b.res] || "#999"}">${resIcon(b.res)}<span>${b.num}</span></i>`).join(""); } catch (_) { return ""; } };
 const spotView = (m, pre, node, spot, label) => tilesIc(m.board, node) || spotMix(m.F, pre, spot) || (label ? `<span data-i18n-skip>${esc(spotText(label) || "")}</span>` : "");
-/** one start pick: the verdict in one sentence, the chip, the two spots on the board, what to take, and the best-spots list (every number a fact) */
-function pickCard(g, m, p) {
+/** the key a start candidate has on the map and in its list row: "you" (the pick), "best" (the top spot when it is not the pick), else c<k> */
+const mapKey = (c, k) => (c.played ? "you" : k === 0 ? "best" : `c${k}`);
+/** the whole board before this start pick: your pick (and its road), the best spot, the other listed spots as numbered dots (the numbers of the rows) */
+function startMap(g, m, p, sl, top0, onTop) {
+  try {
+    const mk = [], num = (key) => { const k = sl.findIndex((c, j) => mapKey(c, j) === key); return k < 0 ? null : k + 1; };
+    sl.forEach((c, k) => { if (c.node == null || c.played || k === 0 || k >= 5) return; mk.push({ key: mapKey(c, k), role: "cand", f: { node: c.node }, n: k + 1, aria: `${k + 1}` }); });
+    if (top0 && !onTop && top0.node != null) mk.push({ key: "best", role: "best", f: { node: top0.node }, n: 1, label: "Best" });
+    if (p.node != null) mk.push({ key: "you", role: "you", f: { node: p.node }, n: num("you"), label: "You", road: startRoad(g, p.i) });
+    const h = boardMap(g, { i: p.i, markers: mk, you: m.pid, id: `start${p.n}`, label: f("Start pick {n}: the board with your pick and the best spot", { n: p.n }) });
+    if (!h) return "";
+    const P = piecesAt(g, p.i), seats = [...new Set([...P.own.values(), ...P.edges].map((x) => x[0]))].filter((q) => q !== m.pid).sort((a, b) => a - b);
+    const lg = `<div class="bd-legend px-maplg"><span><i class="bd-dot" style="--c:var(--p${m.pid})"></i>Your pick</span>${top0 && !onTop ? `<span><i class="bd-dot" style="--c:#F0B45C"></i>Best spot</span>` : ""}<span><i class="bd-n">3</i>Other candidates</span>${seats.length ? `<span class="pl">${seats.map((q) => g._av(g.players[q], "qt-av")).join("")}Already placed</span>` : ""}</div>`;
+    return `${h}${lg}`;
+  } catch (_) { return ""; }
+}
+/** the two zoom insets of "Compare": your spot and the best spot, each with its win chance, dots and resources (all numbers are facts) */
+function compareHtml(g, m, p, sl, top0, onTop) {
+  const X = m.F, nn = p.n, nl = isNL(); if (!top0 || onTop || p.node == null || top0.node == null) return "";
+  const num = (key) => { const k = sl.findIndex((c, j) => mapKey(c, j) === key); return k < 0 ? null : k + 1; };
+  const inset = (role, node, label, key, ref, dref, spotLabel, col) => {
+    const mp = boardMap(g, { i: p.i, markers: [{ key, role, f: { node }, label: null, n: num(key) }], you: m.pid, id: `z${nn}${key}`, zoom: true, live: false, label });
+    return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span>${num(key) ? `<span data-i18n-skip> · #${num(key)}</span>` : ""}</b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
+  };
+  const rb = X.slRef(nn, 0, p);
+  const body = `<div class="bd-cmp">${inset("you", p.node, "Your pick", "you", `pick${nn}.win`, p.spot ? `pick${nn}.dots` : null, p.label, "var(--p" + m.pid + ")")}${inset("best", top0.node, "Best spot", "best", rb.win, top0.spot ? rb.dots : null, top0.label, "#F0B45C")}</div>`;
+  return fold(`cmp${nn}`, `<span>Compare your spot and the best spot</span>`, body, { cls: "px-cmp" });
+}
+/** one start pick (shown when its tab of the switch is on): the verdict, the whole board, the legend, the top 5 spots (a tap lights the spot), "Compare", what to take (every number a fact) */
+function pickCard(g, m, p, on) {
   const X = m.F, lg = isNL() ? "nl" : "en", nn = p.n, sl = p.shortlist || [], top0 = sl[0], onTop = !!top0?.played;
-  const rows = sl.map((c, k) => { const rf = X.slRef(nn, k, p), tag = c.played ? `<em class="px-you">You</em>` : k === 0 ? `<em class="px-bst">Best</em>` : ""; return `<div class="px-sl${c.played ? " me" : ""}"><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b>${X.n(rf.win)}</b></div>`; }).join("");
+  const shown = sl.map((c, k) => [c, k]).filter(([c, k]) => k < 5 || c.played);
+  const rows = shown.map(([c, k]) => { const rf = X.slRef(nn, k, p), tag = c.played ? `<em class="px-you">You</em>` : k === 0 ? `<em class="px-bst">Best</em>` : ""; return `<button type="button" class="px-sl${c.played ? " me" : ""}${k === 0 && !c.played ? " bst" : ""}${c.node != null ? " sel" : ""}" data-pmr="${mapKey(c, k)}" aria-pressed="false"><i class="px-rn" aria-hidden="true">${k + 1}</i><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b>${X.n(rf.win)}</b></button>`; }).join("");
   const P = { n: nn, x: esc(m.me.name), y: `<span class="mx">${spotView(m, `pick${nn}`, p.node, p.spot, p.label)}</span>`, a: X.n(`pick${nn}.win`) };
   if (top0 && !onTop) { P.b = `<span class="mx">${spotView(m, `sl${nn}.0`, top0.node, top0.spot, top0.label)}</span>`; P.c = X.n(X.slRef(nn, 0, p).win); }
   const key = !top0 ? "s2.alone" : onTop ? "s2.top" : "s2.you", sent = atr(lg, m.you || key === "s2.alone" ? key : `${key}.3`, P);
-  const good = p.followed || onTop, chip = good ? `<span class="px-ok">Good pick</span>` : `<span class="px-no">${X.ph("Not the best spot · −{d} win chance", { d: [`pick${nn}.cost`, { abs: true }] })}</span>`;
-  const fig = (node, color, cap) => { if (!m.board || node == null) return ""; try { return `<figure>${cropSvg(m.board, ["n", node], { w: 120, color, label: "" })}<figcaption>${cap}</figcaption></figure>`; } catch (_) { return ""; } };
-  const crops = fig(p.node, "#B45A3C", "Your spot") + (top0 && !onTop ? fig(top0.node, "#2F7D6B", "Best spot") : "");
-  return `<section class="rv-card px-card px-pickc" data-pick="${nn}"><div class="rv-gt"><b>${f("Start pick {n}", { n: nn })}</b>${chip}</div><p class="px-vs" data-i18n-skip>${sent}</p>${crops ? `<div class="px-crops${crops.split("<figure>").length > 2 ? "" : " one"}">${crops}</div>` : ""}${startAdvice(m, p)}${rows ? `<div class="px-sls"><b class="px-slt">${f("Best spots for start pick {n}", { n: nn })}</b><div class="px-slh"><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Win chance</b></div>${rows}</div>` : ""}</section>`;
+  const map = startMap(g, m, p, sl, top0, onTop);
+  return `<section class="rv-card px-card px-pickc bd-card" data-pick="${nn}" data-pmcard${on ? "" : " hidden"}><p class="px-vs" data-i18n-skip>${sent}</p>${map}${rows ? `<div class="px-sls"><b class="px-slt">Top 5 spots for this pick</b><p class="px-fn">tap a row: it lights up on the board</p><div class="px-slh"><span></span><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Win chance</b></div>${rows}</div>` : ""}${compareHtml(g, m, p, sl, top0, onTop)}${startAdvice(m, p)}</section>`;
 }
 function startCards(g, m) {
   const S = m.start; if (!S?.picks?.length) return "";
-  const plan = S.plan ? `<span class="px-plan">${esc(PLAN_NAME[S.plan] || "")}</span>` : "";
-  return `<section class="rv-card px-card px-l2"><div class="rv-gt"><b>Start</b>${plan}</div><p class="px-fn px-dk">${DOT_KEY}</p><p class="px-fn px-dk2">Win chance also counts the resource mix and room to expand, not only dots.</p>${S.board ? "" : `<p class="px-fn">No board picture for this kind of game.</p>`}</section>${S.picks.map((p) => pickCard(g, m, p)).join("")}`;
+  const X = m.F, plan = S.plan ? `<span class="px-plan">${esc(PLAN_NAME[S.plan] || "")}</span>` : "";
+  const sel = S.picks.some((p) => p.n === g._pxPick) ? g._pxPick : (S.picks.slice().sort((a, b) => (b.gp ?? 0) - (a.gp ?? 0))[0] || S.picks[0]).n;
+  const seg = `<div class="bd-seg" role="tablist" aria-label="Start pick">${S.picks.map((p) => { const good = p.followed || p.shortlist?.[0]?.played; return `<button type="button" role="tab" class="${p.n === sel ? "on" : ""}" aria-selected="${p.n === sel}" data-pxpick="${p.n}"><b>${f("Pick {n}", { n: p.n })}</b> ${good ? `<span class="px-ok">Good pick</span>` : `<span class="px-no">${X.d(`pick${p.n}.cost`)}</span>`}</button>`; }).join("")}</div>`;
+  return `<section class="rv-card px-card px-l2"><div class="rv-gt"><b>Start</b>${plan}</div><p class="px-fn px-dk">${DOT_KEY}</p><p class="px-fn px-dk2">Win chance also counts the resource mix and room to expand, not only dots.</p>${seg}</section>${S.picks.map((p) => pickCard(g, m, p, p.n === sel)).join("")}`;
 }
 export function startTab(g, ds, rv) {
   const r = ready(g, g._rvPid); if (!r.m) return { html: progressCard(g, g._rvPid) };
   const m = r.m, body = startCards(g, m);
-  return { html: body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`, bind: (el) => bindPost(g, el, m) };
+  return { html: body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`, bind: (el) => { bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
 }
 /** Strategy keeps one line that points to the Start tab (the start content lives there only) */
 function startLink(g, m) { return m.start?.picks?.length ? `<button type="button" class="rv-card px-card px-tz" data-pxtab="start"><b>Start</b><span>Your start picks, the best spots and the board are on the Start tab.</span>${IC.chev}</button>` : ""; }
@@ -92,9 +126,9 @@ hooks.moves = (g, m) => {
   const best = (m.bestRows || []).slice(0, 3), worst = (X.data.miss || []).slice(0, 3);
   const lead = (o) => (o.d.B >= 99 ? `<span class="px-lead win"><b>Winning move</b></span>` : X.lead(`lead.${o.d.i}`));
   const tiles = [["strong", "fam.strong", "Strong moves"], ["close", "fam.close", "Close calls"], ["costly", "fam.could", "Could be better"], ["err", "fam.err", "Real errors"]].map(([k, ref, l]) => `<div class="px-fam f-${k}${k === "err" && !X.v("fam.err") ? " z" : ""}"><b>${X.n(ref)}</b><span>${l}</span></div>`).join("");
-  const bl = best.map((o) => `<button type="button" class="px-mv" data-rvj="${o.d.i}" data-rvq="all"><span class="t">${when(g, o.d)}</span><span class="x"><span class="mt">${mvText(g, o.d)}</span><small><i class="px-cls c-${o.d.cls}">${CLS_NAME[o.d.cls]}</i></small></span><span class="px-dp">${lead(o)}</span>${IC.chev}</button>`).join("");
+  const bl = best.map((o) => `<button type="button" class="px-mv" data-rvj="${o.d.i}" data-rvq="all"><span class="t">${qiIcon(qualityOf(o.d), 18)}${when(g, o.d)}</span><span class="x"><span class="mt">${mvText(g, o.d)}</span><small><i class="px-cls c-${o.d.cls}">${CLS_NAME[o.d.cls]}</i></small></span><span class="px-dp">${lead(o)}</span>${IC.chev}</button>`).join("");
   const wl = worst.map((d) => mvRow(g, m, d, "imp")).join("");
-  return `<section class="rv-card px-card px-ym"><div class="rv-gt"><b>${whose(m)} moves</b><small>${X.ph("{n} of {n2} decisions scored", { n: ["scored"], n2: ["decisions"] })}</small></div><div class="px-fams">${tiles}</div>${bl ? `<div class="px-ymh"><b>Best moves</b><small>lead = how much win chance the best move had over the next-best option</small></div>${bl}` : ""}${wl ? `<div class="px-ymh"><b>Worst moves</b><small>win chance given up, biggest first</small></div>${wl}` : ""}<button type="button" class="px-link" data-pxtab="moves">All moves in order${IC.chev}</button></section>`;
+  return `<section class="rv-card px-card px-ym"><div class="rv-gt"><b>${whose(m)} moves</b><small>${X.ph("{n} of {n2} decisions scored", { n: ["scored"], n2: ["decisions"] })}</small></div>${bl ? `<div class="px-ymh"><b>Best moves</b><small>lead = how much win chance the best move had over the next-best option</small></div>${bl}` : ""}${wl ? `<div class="px-ymh"><b>Worst moves</b><small>win chance given up, biggest first</small></div>${wl}` : ""}<button type="button" class="px-link" data-pxtab="moves">All moves in order${IC.chev}</button></section>`;
 };
 function lesson3(g, m) {
   const X = m.F, rules = m.lesson3 || [];

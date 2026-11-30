@@ -133,6 +133,8 @@ export function tableFacts(S, g, tab, A) {
       P("moveCost", q, "wcDelta", -c.moves, "fact.moveCost", "decisions"); P("movesTotal", q, "wcDelta", -c.total, "fact.movesTotal", "decisions");
       P("errors", q, "count", bs.errors, "fact.errors", "decisions");
       // ONE kind per decision (coach-rules kindOfDecision): the tiles, the list, the Numbers sheet and the history sheet all count these
+      // v2.1 the quality rows per seat (coach-rules qualityOf): "q.<row>:<seat>" and their sum "q.n:<seat>" (= that seat's scored decisions = fam.strong + close + could + err + out + start)
+      if (bs.quality) { let tot = 0; Object.entries(bs.quality).forEach(([k, v]) => { P(`q.${k}`, q, "count", v, "fact.q", "decisions"); tot += v; }); P("q.n", q, "count", tot, "fact.q", "decisions"); }
       if (bs.kinds) { const K = bs.kinds; ["strong", "close", "could", "err", "out", "start"].forEach((k) => P(`fam.${k}`, q, "count", K[k], "fact.fam", "decisions")); ["strong", "close", "could"].forEach((k) => P(`num.cls.${k}`, q, "count", K[k], `num.cls.${k}`, "decisions")); }
     }
     const bf = A?.facts?.[q]; if (bf) ["settlement", "city", "road", "cards", "bank", "player"].forEach((k) => P(`num.${k === "settlement" ? "settlements" : k === "city" ? "cities" : k === "road" ? "roads" : k}`, q, "count", bf[k], `num.${k}`, "stats")), P("num.firstCity", q, "turn", bf.firstCity, "num.firstCity", "stats");
