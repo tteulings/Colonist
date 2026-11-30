@@ -12,7 +12,7 @@ import { R5, incomeAt } from "./ai-mech.js";
 import { PIPS } from "../core/constants.js";
 import { stdGeo, boardOf } from "../lessons-geo.js";
 import { rawOf, kindOf } from "../lessons-row.js";
-import { PHASES, THRESHOLDS, phaseLimits, turnsOfGame, pointsLog, pointsAfter, pointsBefore, bestKindOf, isClearError, firedRules, kindOfDecision, tallyKinds } from "./coach-rules.js";
+import { PHASES, THRESHOLDS, phaseLimits, turnsOfGame, pointsLog, pointsAfter, pointsBefore, bestKindOf, isClearError, firedRules, kindOfDecision, tallyKinds, tallyQuality } from "./coach-rules.js";
 import { tr } from "./analysis-text.js";
 
 const rnd = Math.round, sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -321,7 +321,7 @@ export function analyseGame(input) {
     const er0 = realErrors(ds, { all }), rawSum = (l) => l.reduce((a, d) => a + d.gp, 0), errIds = new Set(er0.errors.map((d) => d.i));
     // raw = the review's own gaps, whole percent, NOT scaled: start (all set-up picks), errors (clear errors after the start), other (every other scored move), cap (the best win chance ever held: all the moves after the start together cannot cost more)
     const raw = { start: rawSum(ds.filter((d) => d.k === "setup")), errors: rawSum(ds.filter((d) => d.k !== "setup" && errIds.has(d.i))), other: rawSum(ds.filter((d) => d.k !== "setup" && !errIds.has(d.i))), cap: totals(ds).cap };
-    return { seat: q, errors: er0.counts.errors, acc: sm?.acc ?? null, nScored: sm?.n ?? 0, cls: clsCounts(ds), kinds: tallyKinds(ds), cost: sp.total, lost: sm?.lost ?? null, all, forced, split: { errors: sp.errors, start: sp.start, other: sp.other }, raw };
+    return { seat: q, errors: er0.counts.errors, acc: sm?.acc ?? null, nScored: sm?.n ?? 0, cls: clsCounts(ds), kinds: tallyKinds(ds), quality: tallyQuality(ds), cost: sp.total, lost: sm?.lost ?? null, all, forced, split: { errors: sp.errors, start: sp.start, other: sp.other }, raw };
   });
   a.model = { fmt: reviews[me]?.fmt ?? null, engine: rv?.rk || meta?.rk || null };
   const rev = reviews[me];

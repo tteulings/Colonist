@@ -1,5 +1,5 @@
 // End screen while the review runs: no flicker.  node tests/endflicker2004.js PORT   (server: node tests/serve.mjs ROOT PORT; env SHOTS=dir, BASE=1 only prints the numbers)
-//   a past game cut back to 30% of its review is opened as its end screen and the review is started; for ~5 s we count what the progress ticks do:
+//   a past game cut back to 10% of its review is opened as its end screen and the review is started; while it is still running we count what the progress ticks do:
 //   node replacements inside the cards (.px-end, the player rows, the result text), layout shifts (CLS), the scrollbar width, and the pill alignment.
 const { chromium } = require("playwright"); const fs = require("fs"), path = require("path");
 const port = +process.argv[2] || 9411, FIX = path.join(__dirname, "fixtures", "post199"), SHOTS = process.env.SHOTS, BASE = !!process.env.BASE, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"
   for (const [w, h] of [[412, 923], [360, 780]]) {
     const tag = `${w}x${h}`;
     const j = JSON.parse(fs.readFileSync(path.join(FIX, "r1.json"), "utf8")), { meta, format, v, calib, ...rec } = j, me = meta.me ?? 0;
-    const rv = rec.rv.reviews[me], cut = Math.floor(rv.results.length * 0.3);
+    const rv = rec.rv.reviews[me], cut = Math.floor(rv.results.length * 0.1); // 10%: ~40 decisions remain, so the review keeps running well past the window (it takes ~4 s; the end-of-review transition is not measured)
     rv.results = rv.results.slice(0, cut).map((x) => (x.skip ? x : { ...x, eng: "m100", leaf: "fit" })); rv.done = false; delete rv.engId; meta.prov = true; meta.acc = null; delete meta.lr;
     Object.keys(rec.rv.reviews).forEach((k) => { if (+k !== me) delete rec.rv.reviews[k]; });
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: "en-US" });
@@ -32,12 +32,19 @@ let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"
     await page.evaluate(() => window.__colonistGame._rvFlowGo());
     await page.waitForFunction(() => document.querySelector(".px-row.me .px-chip .rv-ring"), null, { timeout: 15000 }).catch(() => {}); await sleep(300);
     await page.evaluate(() => { const S = window.__fl; S.rep = 0; S.repCards = 0; S.ticks = 0; S.patches = 0; S.changes = 0; S.cls = 0; S.shifts = []; S.log = []; });
-    const frames = []; const t0 = Date.now(); let k = 0;
-    while (Date.now() - t0 < 3000 || ((await page.evaluate(() => window.__fl.changes)) < 8 && Date.now() - t0 < 45000)) { // at least 3 s, until the progress has changed the card 8 times (a slow machine takes longer)
+    // Only the running phase is measured: every frame snapshots the counters and the pill while the running pill is still there, and the window ends at the
+    // first frame without it (the review finished: running pill -> final value, "quick estimate" note dropped, once - that is not a tick).
+    await page.evaluate(() => { window.__pillNow = () => { const chip = document.querySelector(".px-row.me .px-chip.wait"); if (!chip) return null; const cy = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+      const sm = chip.querySelector("small"), bb = chip.querySelector("b"), ring = bb.querySelector(".rv-ring"), tn = [...bb.childNodes].filter((n) => n.nodeType === 3).pop(); let tcy = null; if (tn) { const rg = document.createRange(); rg.selectNodeContents(tn); const r = rg.getBoundingClientRect(); tcy = r.top + r.height / 2; }
+      return { label: +cy(sm).toFixed(1), num: tcy && +tcy.toFixed(1), ring: ring && +cy(ring).toFixed(1), b: +cy(bb).toFixed(1), txt: chip.textContent }; }; });
+    const frames = []; const t0 = Date.now(); let k = 0, good = null, finished = false;
+    while (Date.now() - t0 < 1500 || ((good?.changes ?? 0) < 8 && Date.now() - t0 < 45000)) { // at least 1.5 s, until the progress has changed the card 8 times (a slow machine takes longer)
+      const g = await page.evaluate(() => { const S = window.__fl, p = window.__pillNow(); return p ? { ...S, log: S.log.slice(), shifts: S.shifts.slice(), pill: p } : null; });
+      if (!g) { finished = true; break; } good = g;
       if (SHOTS && k % 25 === 0) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${tag}-${String(k).padStart(3, "0")}.png`) }); }
       frames.push(await page.evaluate(() => { const c = document.querySelector("[data-rvchip]"), p = document.querySelector(".px-me .px-chip.wait, .px-row.me .px-chip"); return { chip: c?.textContent || "", pill: [...document.querySelectorAll(".px-row.me .px-chip")].map((e) => e.textContent).join("|"), card: !!document.querySelector(".px-end") }; })); k++; await sleep(50);
     }
-    const S = await page.evaluate(() => window.__fl);
+    const S = good || (await page.evaluate(() => window.__fl));
     const distinct = new Set(frames.map((f) => f.pill + "#" + f.chip)).size;
     console.log(tag, JSON.stringify({ ticks: S.ticks, changes: S.changes, ms: Date.now() - t0, patches: S.patches, rep: S.rep, repCards: S.repCards, cls: +S.cls.toFixed(4), shifts: S.shifts.slice(0, 6), src: S.src, distinctStates: distinct, sample: S.log.slice(0, 4) }));
     // layout facts
@@ -46,13 +53,12 @@ let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"
       const scs = [ov, ...ov.querySelectorAll("*")].filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1);
       out.sb = scs.map((e) => ({ c: String(e.className).slice(0, 24), w: e.offsetWidth - e.clientWidth - (e.offsetWidth - e.clientWidth <= 4 ? e.offsetWidth - e.clientWidth : 0), css: getComputedStyle(e).scrollbarWidth, ps: getComputedStyle(e, "::-webkit-scrollbar").display, bottom: Math.round(e.getBoundingClientRect().bottom) }));
       const foot = document.querySelector(".gs-foot")?.getBoundingClientRect(); out.footTop = foot && Math.round(foot.top);
-      const chip = document.querySelector(".px-row.me .px-chip.wait"), cy = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
-      if (chip) { const sm = chip.querySelector("small"), bb = chip.querySelector("b"), ring = bb.querySelector(".rv-ring"); const rg = document.createRange(); const tn = [...bb.childNodes].filter((n) => n.nodeType === 3).pop(); let tcy = null; if (tn) { rg.selectNodeContents(tn); const r = rg.getBoundingClientRect(); tcy = r.top + r.height / 2; } out.pill = { label: +cy(sm).toFixed(1), num: tcy && +tcy.toFixed(1), ring: ring && +cy(ring).toFixed(1), b: +cy(bb).toFixed(1), txt: chip.textContent }; }
       return out;
     });
-    console.log(tag, JSON.stringify(L));
+    L.pill = good?.pill || null; console.log(tag, JSON.stringify(L), finished ? "(review finished inside the window)" : "");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${tag}-final.png`) });
     if (!BASE) {
+      ok(!!good && good.ticks >= 8, `[${tag}] the review was still running (running Accuracy pill present) for the whole measured window`, [good?.ticks, finished]);
       ok(S.changes >= 8, `[${tag}] the progress changed the card 8+ times during the window`, S.changes);
       ok(S.repCards === 0, `[${tag}] 0 node replacements in the cards while the review progresses`, [S.repCards, S.log.slice(0, 3)]);
       ok(S.cls < 0.00005, `[${tag}] CLS 0`, S.shifts);

@@ -167,6 +167,32 @@ export function tallyKinds(ds) {
   return n;
 }
 
+// ── v2.1 the QUALITY rows of the per-player table (Best / Great / Good / Close / Weaker / Mistake / Blunder): ONE place, built on the kinds above so the rows add up to the scored decisions
+//   Best, Great, Good  the legacy class of a move that cost nothing (kind strong)
+//   Close              kind close: a close call / better option, or a Best / Great / Good move that still cost win chance
+//   Weaker             kind could: every other weaker move that is not a clear error; also a set-up pick or an out-of-scope move that was a mistake / blunder / missed (they are counted elsewhere: Start picks, outside this analysis)
+//   Mistake            kind err (a REAL error: clear gap, in scope) of class could / mistake / missed (a missed chance is a mistake of omission)
+//   Blunder            kind err of class blunder
+// So Mistake + Blunder = the real errors of the screens ("Echte fout"), and the seven rows add up to the scored decisions (no triv).
+export const QUALITY = ["best", "great", "good", "close", "weak", "mistake", "blunder"];
+export function qualityOf(d) {
+  const k = kindOfDecision(d);
+  if (k === "triv") return null;
+  if (k === "err") return d.cls === "blunder" ? "blunder" : "mistake";
+  if (k === "strong") return d.cls;
+  if (k === "close") return "close";
+  if (k === "could") return "weak";
+  // start picks and out-of-scope moves: by their class, but never an "error" row
+  if (d.cls === "best" || d.cls === "great" || d.cls === "good") return d.gp > 0 ? "close" : d.cls;
+  if (d.cls === "close" || d.cls === "lean") return "close";
+  return "weak";
+}
+export function tallyQuality(ds) {
+  const n = Object.fromEntries(QUALITY.map((k) => [k, 0]));
+  (ds || []).forEach((d) => { const q = qualityOf(d); if (q) n[q] += 1; });
+  return n;
+}
+
 const missingAt = (raw, turn, me) => {
   if (!raw) return [];
   try { const dots = incomeAt(raw, Math.max(0, turn - 1), me).dots; return R5.filter((r) => !dots[r]); } catch (_) { return []; }

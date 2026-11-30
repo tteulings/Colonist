@@ -21,7 +21,7 @@ export const list = (a) => (a.length < 2 ? a[0] || "" : `${a.slice(0, -1).join("
 export const dots = (n) => pl(n, "dot", "dots", "stip", "stippen");
 
 // ── the crop ──
-const ICON = { wood: `<polygon points="5,0.6 8.6,6 1.4,6"/><rect x="4.2" y="6" width="1.6" height="3"/>`, brick: `<rect x="0.6" y="1.5" width="4" height="2.6"/><rect x="5.4" y="1.5" width="4" height="2.6"/><rect x="2.9" y="5.4" width="4.2" height="2.6"/>`, sheep: `<circle cx="4.2" cy="5" r="3"/><circle cx="7.6" cy="5.8" r="1.6"/>`, wheat: `<path d="M5 9V1.5M5 3.2L2.8 1.6M5 3.2L7.2 1.6M5 5.6L2.8 4M5 5.6L7.2 4M5 8L2.8 6.4M5 8L7.2 6.4" stroke="#fff" stroke-width="1.1" fill="none" stroke-linecap="round"/>`, ore: `<polygon points="0.5,9 3.6,2.5 5.6,6 7,4 9.5,9"/>` };
+export const ICON = { wood: `<polygon points="5,0.6 8.6,6 1.4,6"/><rect x="4.2" y="6" width="1.6" height="3"/>`, brick: `<rect x="0.6" y="1.5" width="4" height="2.6"/><rect x="5.4" y="1.5" width="4" height="2.6"/><rect x="2.9" y="5.4" width="4.2" height="2.6"/>`, sheep: `<circle cx="4.2" cy="5" r="3"/><circle cx="7.6" cy="5.8" r="1.6"/>`, wheat: `<path d="M5 9V1.5M5 3.2L2.8 1.6M5 3.2L7.2 1.6M5 5.6L2.8 4M5 5.6L7.2 4M5 8L2.8 6.4M5 8L7.2 6.4" stroke="#fff" stroke-width="1.1" fill="none" stroke-linecap="round"/>`, ore: `<polygon points="0.5,9 3.6,2.5 5.6,6 7,4 9.5,9"/>` };
 const SC = 30;
 /** hex ids of a spot: [kind, id] with kind n (settlement / city node), e (road edge), h (a hex: the robber and the six around it) */
 export function spotHexes(spec) {
