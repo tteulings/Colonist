@@ -340,9 +340,9 @@
 .qi.q-best { background: var(--q-best); } .qi.q-great { background: var(--q-great); } .qi.q-good { background: var(--q-good); } .qi.q-close { background: var(--q-close); } .qi.q-weak { background: var(--q-weak); } .qi.q-mistake { background: var(--q-mistake); } .qi.q-blunder { background: var(--q-blunder); }
 .px-ym .px-mv .t .qi { margin-right: 6px; }
 .mk-v { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; } .mk-v .px-hl2 { margin: 4px 0 0; }
-.mk-ring { --p: 65; position: relative; width: 66px; height: 66px; border-radius: 50%; background: conic-gradient(var(--primary) calc(var(--p) * 1%), color-mix(in srgb, var(--ink) 13%, transparent) 0); display: grid; place-items: center; flex: none; }
+.mk-ring { --p: 65; position: relative; width: 78px; height: 78px; border-radius: 50%; background: conic-gradient(var(--primary) calc(var(--p) * 1%), color-mix(in srgb, var(--ink) 13%, transparent) 0); display: grid; place-items: center; flex: none; }
 .mk-ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--sheet); } .mk-ring > div { position: relative; text-align: center; }
-.mk-ring b { display: block; font: 800 24px/1 var(--font-display); color: var(--heading); } .mk-ring small { display: block; font: 700 11.5px/1 var(--font-body); color: var(--ink-soft); margin-top: 1px; }
+.mk-ring b { display: block; font: 800 25px/1 var(--font-display); color: var(--heading); } .mk-ring small { display: block; font: 700 11.5px/1 var(--font-body); color: var(--ink-soft); margin-top: 1px; }
 .px-verdict .px-cn { margin: 0; padding: 0; border: 0; background: none; }
 .qt-w { position: relative; margin: 6px -4px 0; } .qt-sc { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 4px; } .qt-sc::-webkit-scrollbar { display: none; }
 .qt { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font: 600 13px/1.2 var(--font-body); color: var(--ink); }
