@@ -47,7 +47,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2010"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2011"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
@@ -283,6 +283,7 @@ const OFFER_ROOM = 74, OFFER_MAX_COST = 0.06;
 const PILL_MIN_FONT = 12.3;     // css px: a harbour pill's ratio ("2:1") never reads smaller than 12 px on a phone           // Rush: kept free of land above the hand's margin, where a trade offer card docks
 const LANDSCAPE_HEX_PX = 25, LANDSCAPE_MAX_ZOOM = 1.45, LANDSCAPE_ZOOM_BELOW = 20; // landscape phones: a land fitted under 20 css px per hex (Seafarers) opens zoomed in to about 25
 const LAND_BEACH_X = 0.98, LAND_BEACH_Y = 1.08; // a land hex with its beach, in hex radii from its centre
+const HAND_MOVERS = new Set(["stole", "discarded", "traded", "bankTraded", "goldTaken", "goldStruck", "devPlayed", "produced", "received"]); // v2.0.11 events after which some hand is not what the chips last showed
 const RUSH_DISCARD_LIMIT = 9;   // v0.93: Rush discards only above 9 cards on a 7 (Classic: settings.discardLimit, 7 by default)
 
 /** Cards you may hold on a 7 without discarding: the setting, at least 9 in Rush. */
@@ -1907,6 +1908,12 @@ class ColonistFullGame {
     }
   }
 
+  /** v2.0.11 One render soon (several card moves in a row share it): the chips and rows show the real hands while a bot is still in the middle of its turn. */
+  _softRender() {
+    if (this._softRT) return;
+    this._softRT = window.setTimeout(() => { this._softRT = null; if (this.geometry) this.render(); }, 60);
+  }
+
   /** Emit a game event (src/core/events.js): the log line, the sound, the animations and the card tracker are subscribers of it. */
   emit(ev) { return this.events.emit(ev); }
 
@@ -1955,6 +1962,7 @@ class ColonistFullGame {
     });
     bus.on("fx", (e) => {
       const fx = this.fx;
+      if (HAND_MOVERS.has(e.type)) this._softRender(); // v2.0.11 a bot's steal / Monopoly / trade / discard changes hands in the middle of its turn: the chips follow at once, not at the end of its move
       switch (e.type) {
         case "rolled": if (e.rush) fx?.diceRoll(e.d1, e.d2); break;
         case "built": if (e.how === "free") fx?.freeRoad?.(e.seat, e.at, e.i || 0, e.piece === "ship"); break;
