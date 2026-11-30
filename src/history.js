@@ -257,7 +257,15 @@ export const HistoryMixin = {
     });
   },
   /** What the review has so far (quick round: provisional; deep round done: final): accuracy, class counts, kinds of mistake. */
-  _histRev(rv, pid, prev = null, recs = this._rv?.recs) { return revMeta(recs, rv, pid, prev); },
+  _histRev(rv, pid, prev = null, recs = this._rv?.recs) {
+    const o = revMeta(recs, rv, pid, prev), lk = this._histLk?.(pid);
+    if (lk != null) o.lk = lk; else if (prev?.lk != null) o.lk = prev.lk; // v2.0.14 the win-chance luck of the user, once it is known (done, 90% of the rolls covered)
+    return o;
+  },
+  /** the user's luck in win chance as a fraction (4 decimals), or null while it is not known */
+  _histLk(pid) {
+    try { const LK = this._lkState?.(); if (!LK || LK.na || !LK.done || LK.cover < 0.9 || LK.tot?.[pid] == null || !isFinite(LK.tot[pid])) return null; return Math.round(LK.tot[pid] * 1e4) / 1e4; } catch (_) { return null; }
+  },
   /** The review moved on (a round step, stop, done): keep the entry up to date, at most once a second. */
   _histSoon() {
     if (!this.winner || this._replay || this.labMode) return;
