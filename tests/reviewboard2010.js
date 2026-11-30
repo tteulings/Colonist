@@ -80,7 +80,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
         const q = `${tag} pick ${p.n}`, sel = `.px-pickc[data-pick="${p.n}"]`;
         const D = await G(({ sel }) => {
           const c = document.querySelector(sel), mp = c?.querySelector(".px-map"); if (!mp) return null;
-          const mk = (r) => [...mp.querySelectorAll(`[data-pmk][data-role="${r}"]`)].map((e) => ({ at: e.dataset.at, n: e.dataset.n ? +e.dataset.n : null, road: e.dataset.road || null, label: e.querySelector(".lb text")?.textContent || null, key: e.dataset.pmk }));
+          const mk = (r) => [...mp.querySelectorAll(`[data-pmk][data-role="${r}"]`)].map((e) => ({ at: e.dataset.at, n: e.dataset.n ? +e.dataset.n : null, road: e.dataset.road || null, label: e.closest("svg").querySelector(`.lb[data-for="${e.dataset.pmk}"] text`)?.textContent || null, key: e.dataset.pmk }));
           const pcs = [...mp.querySelectorAll("svg > [data-piece]")].map((e) => ({ k: e.dataset.piece, node: e.dataset.node ? +e.dataset.node : null }));
           const txt = [...mp.querySelectorAll("svg text")].map((t) => { const sv = t.ownerSVGElement, k = sv.getBoundingClientRect().width / sv.viewBox.baseVal.width; return parseFloat(getComputedStyle(t).fontSize) * k; });
           const rows = [...c.querySelectorAll("[data-pmr]")].map((r) => ({ key: r.dataset.pmr, n: +r.querySelector(".px-rn").innerText, you: !!r.querySelector(".px-you") }));
@@ -128,7 +128,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
       const step = E.steps.find((s) => s.bf && at(s.bf) !== at(s.f)) || E.steps[0];
       if (step) {
         await G((i) => window.__colonistGame._rvDrawReview(i), step.i); await sleep(1500);
-        const S = await G(() => { const mp = document.querySelector(".rs-card .px-map"); if (!mp) return null; const mk = (r) => [...mp.querySelectorAll(`[data-pmk][data-role="${r}"]`)].map((e) => ({ at: e.dataset.at, label: e.querySelector(".lb text")?.textContent })); const pcs = mp.querySelectorAll("svg > [data-piece]").length; return { you: mk("you"), best: mk("best"), pcs, sw: document.documentElement.scrollWidth, vw: innerWidth, hexes: mp.querySelectorAll("svg [data-hex]").length }; });
+        const S = await G(() => { const mp = document.querySelector(".rs-card .px-map"); if (!mp) return null; const mk = (r) => [...mp.querySelectorAll(`[data-pmk][data-role="${r}"]`)].map((e) => ({ at: e.dataset.at, label: e.closest("svg").querySelector(`.lb[data-for="${e.dataset.pmk}"] text`)?.textContent })); const pcs = mp.querySelectorAll("svg > [data-piece]").length; return { you: mk("you"), best: mk("best"), pcs, sw: document.documentElement.scrollWidth, vw: innerWidth, hexes: mp.querySelectorAll("svg [data-hex]").length }; });
         ok(!!S, `${tag} walk-through ${step.i}: the card shows the whole board`);
         if (S) {
           ok(S.you.length === 1 && S.you[0].at === at(step.f), `${tag} walk-through: "what you did" is on the recorded spot`, [S.you, step.f]);

@@ -102,10 +102,10 @@ export function boardMap(g, o = {}) {
     } else if (isEdge) { const [a, b] = edgeEnds(f.edge); cx = (a[0] + b[0]) / 2; cy = (a[1] + b[1]) / 2; rr = 15;
       ghost = `<line x1="${f1(a[0] - cx)}" y1="${f1(a[1] - cy)}" x2="${f1(b[0] - cx)}" y2="${f1(b[1] - cy)}" stroke="#fff" stroke-width="${m.role === "cand" ? 8 : 11}" stroke-linecap="round"/><line x1="${f1(a[0] - cx)}" y1="${f1(a[1] - cy)}" x2="${f1(b[0] - cx)}" y2="${f1(b[1] - cy)}" stroke="${c}" stroke-width="${m.role === "cand" ? 4.6 : 7}" stroke-linecap="round"${m.ship ? ' stroke-dasharray="8 5"' : ""}/>`;
     } else { const h = geo.hexes[f.hex]; if (!h) return null; [cx, cy] = pt(h.center); rr = 22; ghost = `<g transform="translate(-15,-9)"><circle cx="0" cy="-5" r="4.6" fill="${c}" stroke="#fff" stroke-width="1.6"/><path d="M-7,8 Q-7,-1 0,-1 Q7,-1 7,8 Z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g>`; }
-    grow(cx, cy, rr + 4);
+    grow(cx, cy, Math.max(rr + 8, 22)); // the tap area (r 20) and the highlight ring stay inside the picture
     // the start pick's road (settlement markers with a road): drawn under the house
     let road = "";
-    if (m.road != null && geo.edges[m.road]) { const [a, b] = edgeEnds(m.road); road = `<line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(b[0])}" y2="${f1(b[1])}" stroke="#fff" stroke-width="10" stroke-linecap="round"/><line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(b[0])}" y2="${f1(b[1])}" stroke="${c}" stroke-width="6.2" stroke-linecap="round"/>`; }
+    if (m.road != null && geo.edges[m.road]) { const [a, b] = edgeEnds(m.road); const L = `x1="${f1(a[0] - cx)}" y1="${f1(a[1] - cy)}" x2="${f1(b[0] - cx)}" y2="${f1(b[1] - cy)}"`; road = `<line ${L} stroke="#fff" stroke-width="10" stroke-linecap="round"/><line ${L} stroke="${c}" stroke-width="6.2" stroke-linecap="round"/>`; }
     const ring = m.role === "cand" ? "" : `<circle class="rg" r="${rr}" fill="none" stroke="#fff" stroke-width="7"/><circle class="rg" r="${rr}" fill="none" stroke="${c}" stroke-width="3.6"${m.role === "you" ? "" : ' stroke-dasharray="none"'}/>`;
     // the label pill (You / Best / Better) or the number dot: where nothing else is
     let lab = "", num = "";
@@ -116,14 +116,14 @@ export function boardMap(g, o = {}) {
         const rc = rects(lx, ly, w, h); let sc = -extra * 0.8 - a * 0.05; toks.forEach((t) => { sc -= hit(rc, t) * 3; }); others.forEach((t) => { sc -= hit(rc, t) * 3; }); placed.forEach((p2) => { sc -= hit(rc, p2) * 6; }); if (rc.x0 < bx0 - 40 || rc.x1 > bx1 + 40) sc -= 60; if (rc.y0 < by0 - 14) sc -= 80;
         if (sc > best.sc) best = { sc, x: lx - cx, y: ly - cy, rc }; }
       placed.push(best.rc || rects(cx + best.x, cy + best.y, w, h)); grow(cx + best.x, cy + best.y, Math.max(w / 2, 10));
-      lab = `<g class="lb" transform="translate(${f1(best.x)},${f1(best.y)})"><rect x="${f1(-w / 2)}" y="-8.5" width="${f1(w)}" height="17" rx="8.5" fill="${m.role === "best" ? GOLD : "var(--px-ink, #1F2937)"}" stroke="#fff" stroke-width="1.6"/><text y="4.3" text-anchor="middle" font-size="11.5" font-weight="800" fill="${m.role === "best" ? "#3a2a08" : "#fff"}" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
+      lab = `<g class="lb" pointer-events="none" data-for="${key}" transform="translate(${f1(cx + best.x)},${f1(cy + best.y)})"><rect x="${f1(-w / 2)}" y="-8.5" width="${f1(w)}" height="17" rx="8.5" fill="${m.role === "best" ? GOLD : "var(--px-ink, #1F2937)"}" stroke="#fff" stroke-width="1.6"/><text y="4.3" text-anchor="middle" font-size="11.5" font-weight="800" fill="${m.role === "best" ? "#3a2a08" : "#fff"}" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
     }
     if (m.n != null) { const nx = m.role === "cand" ? 0 : rr * 0.72, ny = m.role === "cand" ? 0 : -rr * 0.72; num = m.role === "cand"
       ? `<g class="nm" transform="translate(0,0)"><circle r="9" fill="#1F2937" stroke="#fff" stroke-width="1.8"/><text y="4.2" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${m.n}</text></g>`
       : `<g class="nm" transform="translate(${f1(nx + 9)},${f1(ny - 6)})"><circle r="8.2" fill="#1F2937" stroke="#fff" stroke-width="1.6"/><text y="4.1" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${m.n}</text></g>`; }
     const live = o.live !== false, aria = esc(m.aria || [m.label, m.n != null ? `#${m.n}` : ""].filter(Boolean).join(" "));
     const body = m.role === "cand" ? `${ghost}${num}` : `${road}${ghost}${ring}${num}`;
-    return { svg: `<g class="mk ${m.role}" data-pmk="${key}" data-role="${m.role}" data-at="${f.edge != null ? "e" + f.edge : f.hex != null ? "h" + f.hex : "n" + (f.city ?? f.node)}"${m.road != null && geo.edges[m.road] ? ` data-road="e${m.road}"` : ""}${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(cx)},${f1(cy)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${rr + 7}" fill="none"/><circle class="hit" r="20" fill="transparent"/>${body}${lab ? lab : ""}</g>`, role: m.role, cx, cy };
+    return { svg: `<g class="mk ${m.role}" data-pmk="${key}" data-role="${m.role}" data-at="${f.edge != null ? "e" + f.edge : f.hex != null ? "h" + f.hex : "n" + (f.city ?? f.node)}"${m.road != null && geo.edges[m.road] ? ` data-road="e${m.road}"` : ""}${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(cx)},${f1(cy)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${rr + 7}" fill="none"/><circle class="hit" r="20" fill="transparent"/>${body}</g>`, lab, role: m.role, cx, cy };
   }).filter(Boolean);
   if (!mk.length) return "";
   mk.sort((a, b) => (a.role === "cand" ? 0 : a.role === "best" ? 1 : 2) - (b.role === "cand" ? 0 : b.role === "best" ? 1 : 2)); // candidates under, you on top
@@ -132,7 +132,7 @@ export function boardMap(g, o = {}) {
   if (o.zoom) { const z = mk.find((q) => q.role !== "cand") || mk[0], zw = R * 4.6, zh = R * 4.2; vx = z.cx - zw / 2; vy = z.cy - zh / 2; vw = zw; vh = zh; }
   const minPx = o.zoom ? 0 : Math.round(vw * KMIN), cxs = mk.filter((m) => m.role !== "cand").map((m) => m.cx);
   const focusX = cxs.length ? cxs.reduce((a, b) => a + b, 0) / cxs.length : vw / 2;
-  return `<div class="px-map${o.live === false ? " still" : ""}${o.zoom ? " zoom" : ""}" data-pmap="${esc(o.id || "")}"><div class="px-mapw" style="--mw:${minPx}px" data-fx="${f1((focusX - vx) / vw)}"><svg viewBox="${f1(vx)} ${f1(vy)} ${f1(vw)} ${f1(vh)}" role="img" aria-label="${esc(o.label || "Board")}" class="px-mapsvg">${seaHex}${hexSvg}${ports}${roads}${rob}${pcs}${mk.map((m) => m.svg).join("")}</svg></div></div>`;
+  return `<div class="px-map${o.live === false ? " still" : ""}${o.zoom ? " zoom" : ""}" data-pmap="${esc(o.id || "")}"><div class="px-mapw" style="--mw:${minPx}px" data-fx="${f1((focusX - vx) / vw)}"><svg viewBox="${f1(vx)} ${f1(vy)} ${f1(vw)} ${f1(vh)}" role="img" aria-label="${esc(o.label || "Board")}" class="px-mapsvg">${seaHex}${hexSvg}${ports}${roads}${rob}${pcs}${mk.map((m) => m.svg).join("")}${mk.map((m) => m.lab || "").join("")}</svg></div></div>`;
 }
 
 /** marker <-> row: a tap on a row (data-pmr="key") or a marker (data-pmk="key") sets .on on both, inside the same card (data-pmcard) */
