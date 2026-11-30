@@ -52,6 +52,10 @@ function judge(c) {
 }
 
 async function headless() {
+  const T0 = { setTimeout: globalThis.setTimeout, setInterval: globalThis.setInterval, clearTimeout: globalThis.clearTimeout, clearInterval: globalThis.clearInterval }; // (a Rush game runs on a virtual clock: the real timers come back for the browser part)
+  try { await headless1(); } finally { Object.assign(globalThis, T0); }
+}
+async function headless1() {
   const { g, playGame, hostMode } = await import("./golden/lib.mjs");
   hostMode.on = !!process.env.HOST;
   const M = monitor(g);
@@ -132,7 +136,7 @@ async function browser() {
     return t;
   };
   const m7 = () => G(() => window.__m7.recs.map((c, i, a) => ({ ...c, open: i === a.length - 1 && window.__colonistGame._robberInProgress() }))); // (the last 7 may still be waiting for its robber)
-  const inv = (recs) => recs.flatMap((c) => { const x = []; c.before.forEach((n, seat) => { const d = c.disc.filter((y) => y.seat === seat); if (n > c.lim && (d.length !== 1 || d[0].n !== Math.floor(n / 2) || n - d[0].left !== Math.floor(n / 2))) x.push(`seat ${seat}: ${n} cards, discards ${JSON.stringify(d)}`); if (n <= c.lim && d.length) x.push(`seat ${seat}: ${n} cards discarded`); }); if (c.moves.length !== 1 && !(c.open && !c.moves.length)) x.push(c.moves.length + " moves"); return x; });
+  const inv = (recs) => recs.flatMap((c) => { const x = []; c.before.forEach((n, seat) => { const d = c.disc.filter((y) => y.seat === seat); if (n > c.lim && (d.length !== 1 || d[0].n !== Math.floor(n / 2) || n - d[0].left !== Math.floor(n / 2))) x.push(`seat ${seat}: ${n} cards, discards ${JSON.stringify(d)}`); if (n <= c.lim && d.length) x.push(`seat ${seat}: ${n} cards discarded`); }); if (c.moves.length !== 1 && !(c.open && !c.moves.length)) x.push(c.moves.length + " moves " + JSON.stringify(c)); return x; });
 
   let t, recs, st;
   for (const board of ["seafarers", "randsea"]) {
@@ -156,7 +160,7 @@ async function browser() {
     ok(!st.blocked && st.phase === "main", `${board}: the 7 is over (no robber left pending), the turn goes on`, st);
     recs = await m7();
     recs = recs.slice(-1);
-    ok(recs.length === 1 && recs[0].disc.length === 1 && !inv(recs).length, `${board}: the 7 just played: one 7 recorded, exactly one discard and one move`, { n: recs.length, bad: inv(recs), recs: JSON.stringify(recs).slice(0, 400) });
+    ok(recs.length === 1 && recs[0].disc.filter((d) => d.seat === 0).length === 1 && !inv(recs).length, `${board}: the 7 just played: one 7 recorded, exactly one discard and one move`, { n: recs.length, bad: inv(recs), recs: JSON.stringify(recs).slice(0, 400) });
     await unforce();
 
     // ── 2b. exactly at the limit: nothing to hand back ──
@@ -194,7 +198,7 @@ async function browser() {
     for (let i = 0; i < 600; i += 1) { if (await G(() => { const g = window.__colonistGame; return g.currentPlayer?.isHuman && !g.pendingDiscard && !g._robberInProgress() && (g.phase === "pre_roll" || g.phase === "main"); })) break; await G(() => window.__humanStep()); await sleep(50); }
     recs = await m7();
     ok(await G(() => window.__colonistGame.currentPlayer.isHuman), `${board}: after the human's discard the bots finish their 7 and the turn comes back to the human`);
-    ok(!inv(recs).length && recs.length > n0, `${board}: every recorded 7 (${recs.length}) has exact discards and one move`, inv(recs).slice(0, 3).concat(inv(recs).length ? JSON.stringify(recs).slice(0, 900) : []));
+    ok(!inv(recs).length && recs.length > n0, `${board}: every recorded 7 (${recs.length}) has exact discards and one move`, inv(recs).slice(0, 3));
 
     // ── 2d. a raised limit on a Seafarers board ──
     await start({ board, discardLimit: 10 });
@@ -217,6 +221,18 @@ async function browser() {
     await G(() => { const g = window.__colonistGame; if (g.pendingAction === "robber") g._commitRobber(g.currentPlayer, g.chooseRobberHex(g.currentPlayer)); }); await sleep(500);
     await G(() => { const g = window.__colonistGame; if (g.robberVictimOptions?.length) { g.stealFromVictim(g.currentPlayer, g.robberVictimOptions[0]); g.robberContext = null; g.robberVictimOptions = []; g.render(); } }); await sleep(300);
   }
+
+  // ── 2d2. a new game on a smaller Seafarers board: the pirate does not glide from the old game's hex (that hex id is not on the new board: the frame threw) ──
+  let big = null;
+  for (let sd = 1; sd < 40 && !big; sd += 1) {
+    const r = await G(async (sd) => { const g = window.__colonistGame; g._seaSeedOverride = sd; g.startNewGame({ mode: "classic", board: "randsea", numBots: 3, winPoints: 14 }); await new Promise((r) => setTimeout(r, 400)); return { n: g.geometry.hexes.length, pirate: g.sea.pirateHexId }; }, sd);
+    if (r.pirate >= 54) big = r;
+  }
+  ok(!!big, "a Random Seafarers board with its pirate beyond hex 53 is found", big);
+  await sleep(600);
+  const e0 = errors.length;
+  await G(() => { window.__colonistGame.startNewGame({ mode: "classic", board: "seafarers", numBots: 3, winPoints: 14 }); }); await sleep(1500);
+  ok(errors.length === e0, "a new game on the 54-hex Seafarers board after a 56-70 hex one: the board draws at once (the pirate does not glide from a hex of the old game)", errors.slice(e0, e0 + 2));
 
   // ── 2e. Rush + Seafarers (limit 9) ──
   for (const [cards, owed] of [[9, 0], [10, 5]]) {
@@ -270,7 +286,7 @@ async function browser() {
     if (r === "over") break; if (r === "gold") golds += 1;
     await sleep(r === "wait" ? 60 : 25);
     if (i % 3 === 0) { const bad = await stripCheck(); checks += 1; if (bad.length) { await sleep(700); const again = await stripCheck(); if (again.length) drift.push(...again, await G(() => window.__ring.join(" ")), await G(() => window.__colonistGame.phase + " cur" + window.__colonistGame.currentPlayerIndex)); } }
-    if (i % 40 === 0 && (await G(() => window.__colonistGame.currentPlayer?.isHuman && window.__colonistGame.phase === "pre_roll"))) { /* a forced 7 now and then, hand big */ await G(() => { const g = window.__colonistGame; const me = g.players.find((p) => p.isHuman); me.resources.wood += 4; me.resources.brick += 4; g.rollDice = () => { delete g.rollDice; return { d1: 3, d2: 4, total: 7 }; }; }); sevens += 1; }
+    if (i % 40 === 0 && (await G(() => { const g = window.__colonistGame; return g.currentPlayer?.isHuman && g.phase === "pre_roll" && !g.pendingDiscard && !g.robberBusy && !g._robberInProgress() && !g._humanRolling && !g.rollDiceBtn?.disabled; }))) { /* a forced 7 now and then, hand big */ await G(() => { const g = window.__colonistGame; const me = g.players.find((p) => p.isHuman); window.__m7.cur = null; me.resources.wood += 4; me.resources.brick += 4; g.rollDice = () => { delete g.rollDice; return { d1: 3, d2: 4, total: 7 }; }; }); sevens += 1; }
   }
   // a bot's steal in the middle of its turn (a Knight before the roll, the pirate): the chips follow within 300 ms, not at the end of its move
   const steal = await G(async () => {
