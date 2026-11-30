@@ -46,13 +46,19 @@ function progress(g, all) {
   const tiles = `<div class="px-tiles"><div><b>${X.has("h.accAvg:-") ? X.n("h.accAvg:-") : "–"}</b><small>${rev.length ? pl(X, "h.nRev:-", `${accWord} over {n} game`, `${accWord} over {n} games`) : accWord}</small></div><div><b>${X.ph("{n}/{n2}", { n: ["h.won:-"], n2: ["h.fin:-"] })}</b><small>won</small></div><div><b>${X.has("h.per:-") ? X.n("h.per:-") : "–"}</b><small>marked moves per game</small></div></div>`;
   let chart = "";
   if (rev.length >= 1) {
-    const v = rev.slice(-12), W = 320, H = 110, x0 = 28, x1 = W - 8, top = 10, bot = H - 14, lo = Math.floor(Math.min(...v.map((m) => m.acc), 60) / 10) * 10, hi = Math.min(100, Math.ceil(Math.max(...v.map((m) => m.acc), 80) / 10) * 10);
+    const v = rev.slice(-12), W = 320, H1 = 110, x0 = 28, x1 = W - 8, top = 10, bot = H1 - 14, lo = Math.floor(Math.min(...v.map((m) => m.acc), 60) / 10) * 10, hi = Math.min(100, Math.ceil(Math.max(...v.map((m) => m.acc), 80) / 10) * 10);
     const XP = (i) => v.length < 2 ? (x0 + x1) / 2 : x0 + 6 + (i / (v.length - 1)) * (x1 - x0 - 12), Y = (a) => top + (1 - (a - lo) / (hi - lo)) * (bot - top);
     const sel = Math.min(g._pxHsel ?? v.length - 1, v.length - 1), s = v[sel];
     const grid = [lo, Math.round((lo + hi) / 2), hi].map((t) => `<line x1="${x0}" x2="${x1}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" class="g"/><text x="${x0 - 4}" y="${(Y(t) + 3.5).toFixed(1)}" text-anchor="end">${t}</text>`).join("");
     const line = v.map((m, i) => `${i ? "L" : "M"}${XP(i).toFixed(1)},${Y(m.acc).toFixed(1)}`).join("");
+    // Luck over the same games: bars around a zero line (win chance, % points), green above, red below
+    const has = v.some((m) => m.lk != null), H2 = 64, y0 = H1 + 6, yb = y0 + H2, yz = y0 + H2 / 2, ext = Math.max(10, Math.ceil(Math.max(...v.map((m) => Math.abs((m.lk ?? 0) * 100))) / 5) * 5), LY = (p) => yz - (p / ext) * (H2 / 2 - 4), bw = Math.min(16, ((x1 - x0) / Math.max(v.length, 1)) * 0.6);
+    const lkv = (m) => (m.lk == null ? null : Math.round(m.lk * 100));
+    const lgrid = has ? `<line x1="${x0}" x2="${x1}" y1="${yz}" y2="${yz}" class="g z"/><text x="${x0 - 4}" y="${(LY(ext) + 3.5).toFixed(1)}" text-anchor="end">+${ext}</text><text x="${x0 - 4}" y="${(yz + 3.5).toFixed(1)}" text-anchor="end">0</text><text x="${x0 - 4}" y="${(LY(-ext) + 3.5).toFixed(1)}" text-anchor="end">−${ext}</text>` : "";
+    const bars = has ? v.map((m, i) => { const p = m.lk == null ? null : m.lk * 100; if (p == null) return ""; const yy = LY(p), h = Math.max(1.5, Math.abs(yy - yz)); return `<rect data-pxlk="${i}" class="lb ${p >= 0 ? "up" : "dn"}${i === sel ? " on" : ""}" x="${(XP(i) - bw / 2).toFixed(1)}" y="${(p >= 0 ? yz - h : yz).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2"/>`; }).join("") : "";
+    const H = has ? yb + 4 : H1;
     const marks = v.map((m, i) => `<g data-pxmk="${i}" class="mk${i === sel ? " on" : ""}"><circle cx="${XP(i).toFixed(1)}" cy="${Y(m.acc).toFixed(1)}" r="${i === sel ? 7 : 5}" class="${m.result}"/><rect x="${(XP(i) - 14).toFixed(1)}" y="0" width="28" height="${H}" fill="transparent"/></g>`).join("");
-    chart = `<svg viewBox="0 0 ${W} ${H}" class="px-sc" role="img" aria-label="${esc(f("{x} of your last {n} reviewed games, oldest first", { x: accWord, n: v.length }))}">${grid}<path d="${line}" class="ln"/>${marks}</svg><p class="px-fn">${X.ph("Game {n}: {x} {y}", { n: ["h.selN:-"], x: accWord, y: ["h.selAcc:-"] })} · <span>${s.result === "won" ? "won" : "lost"}</span></p>`;
+    chart = `<svg viewBox="0 0 ${W} ${H}" class="px-sc" role="img" aria-label="${esc(f(has ? "{x} and luck of your last {n} reviewed games, oldest first" : "{x} of your last {n} reviewed games, oldest first", { x: accWord, n: v.length }))}">${grid}<path d="${line}" class="ln"/>${lgrid}${bars}${marks}</svg><p class="px-fn">${has && s.lk != null ? X.ph("Game {n}: {x} {y} · Luck {z}", { n: ["h.selN:-"], x: accWord, y: ["h.selAcc:-"], z: ["h.selLk:-"] }) : X.ph("Game {n}: {x} {y}", { n: ["h.selN:-"], x: accWord, y: ["h.selAcc:-"] })} · <span>${s.result === "won" ? "won" : "lost"}</span></p>`;
   }
   const mist = {}; let m2 = 0; rev.forEach((m) => Object.entries(m.mist || {}).forEach(([k, n]) => { mist[k] = (mist[k] || 0) + n; m2 += n; }));
   const top = Object.entries(mist).sort((a, b) => b[1] - a[1])[0];

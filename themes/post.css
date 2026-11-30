@@ -385,3 +385,5 @@
 .rv.step .rs-card .rs-nav .rv-btn { min-height: 48px; }
 .rv.step .rs-card .px-map { margin: 8px -4px; }
 .rs.step:has(.rs-card .px-map) .rs-stage { height: 30vh; min-height: 190px; }
+
+.px-sc .g.z { stroke: color-mix(in srgb, var(--ink) 30%, transparent); } .px-sc .lb { cursor: pointer; opacity: .75; } .px-sc .lb.up { fill: var(--px-up, var(--good, #3A7324)); } .px-sc .lb.dn { fill: var(--px-dn, var(--danger, #A8402C)); } .px-sc .lb.on { opacity: 1; }

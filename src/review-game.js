@@ -486,6 +486,7 @@ export const ReviewGameMixin = {
     if (!R?.recs?.length || this._rvMid || !this.players.some((p) => !p.isHuman)) return "";
     const LK = this._lkState();
     const L = this._rvLuck(this._rvPid ?? this.players.find((p) => p.isHuman)?.id ?? 0);
+    try { const hm = this._histView && this.hist?.metas.find((x) => x.id === this._histView.id); if (hm && hm.me != null && hm.lk == null && this._histLk(hm.me) != null) this._histSoon(); } catch (_) { /* best effort */ } // an old game gets its luck when its review is opened
     const w = this.winner;
     const ranked = w ? [w, ...this.players.filter((p) => p !== w).sort((a, b) => b.victoryPoints - a.victoryPoints)] : [...this.players];
     const src = st?.sources;

@@ -371,7 +371,7 @@ export function histProgress(rev, fin, sel, topKey) {
   const per = rev.map((m) => (m.k99 ? m.k99.err + m.k99.could : null)).filter((v) => v != null); // real errors + could be better: the v1.99 counts of the review
   S.put("h.per", "-", "count", per.length ? avg(per) : null, "fact.hPer", "history", 1);
   const v = rev.slice(-12), s = v[Math.min(sel ?? v.length - 1, v.length - 1)];
-  if (s) { S.put("h.selN", "-", "count", Math.min(sel ?? v.length - 1, v.length - 1) + 1, "fact.hSel", "history"); S.put("h.selAcc", "-", "acc", s.acc, "fact.hAcc", "history"); }
+  if (s) { S.put("h.selN", "-", "count", Math.min(sel ?? v.length - 1, v.length - 1) + 1, "fact.hSel", "history"); S.put("h.selAcc", "-", "acc", s.acc, "fact.hAcc", "history"); if (s.lk != null) S.put("h.selLk", "-", "wcDelta", s.lk * 100, "fact.hLk", "history"); }
   if (topKey) { const l = rev.slice(-10); S.put("h.mk", "-", "count", l.filter((m) => (m.mist?.[topKey] || 0)).length, "fact.hMk", "history"); S.put("h.mn", "-", "count", Math.min(10, rev.length), "fact.hMk", "history"); }
   setGlobal("hist", S); return S;
 }
