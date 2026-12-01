@@ -1,5 +1,7 @@
 # Katan PWA: bouwspecs Dagpuzzel
 
+> v2.0.16: the Daily puzzle tab and Home card are now a SHORT puzzle (one position, find the best move: `src/puzzle.js`, `src/puzzle-ui.js`, bank made by `tools/puzzles/gen.mjs` + `build.mjs`). The whole-game run described here stays as the "Daily challenge" (`Dagspel`), linked from the Daily puzzle tab; the "play one practice game first" gate is gone.
+
 Dit document beschrijft de Dagpuzzel (elke dag hetzelfde bord en dezelfde worpen voor iedereen, jij tegen Blaauw en Geelen) als build-klare specificatie: eerst een korte "Werking" (regels, score, dobbelsteenschema, code, deeltekst, opslag), daarna 26 schermen. Bronnen: `daily/spec.md` (v2), `daily/design.md`, de mocks `daily/*-v2.html` en screenshots `daily/shots-v2/`, aangevuld met de Dagpuzzel-tab van `home/dagtab-v2.html` (ontwerp van de home-ontwerper) en de run uit `game/mock/10-dagpuzzel-run.html`. Maten (px) zijn gemeten in de mocks op 360 breed; "(voorstel)" betekent niet in een mock. Alle getallen in de mocks zijn voorbeelddata. Er bestaat nog geen Dagpuzzel in de app: "Data" noemt waar een getal vandaan moet komen (nieuw `src/daily.js`, zie Werking) en welke bestaande code het hergebruikt. Iconen: huidige app (`src/ui-icons.js`) wint, zie "Iconen".
 
 ## Index

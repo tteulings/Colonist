@@ -46,7 +46,7 @@ const seatCol = (q) => `var(--p${q}, #888)`, seatLine = (q) => `var(--p${q}-line
 export function boardMap(g, o = {}) {
   const geo = g?.geometry; if (!geo?.hexes?.length || !geo.nodes?.length) return "";
   const markers = (o.markers || []).filter((m) => m && m.f && (m.f.node != null || m.f.city != null || m.f.edge != null || m.f.hex != null));
-  if (!markers.length) return "";
+  if (!markers.length && !o.always) return ""; // (o.always: the board on its own, v2.0.16 Daily puzzle)
   let P; try { P = piecesAt(g, o.i); } catch (_) { P = { own: new Map(), edges: [], robber: null, pirate: null }; }
   const land = geo.hexes.filter((h) => h.resource !== "sea" && !h.lake);
   if (!land.length) return "";
@@ -119,13 +119,13 @@ export function boardMap(g, o = {}) {
       lab = `<g class="lb" pointer-events="none" data-for="${key}" transform="translate(${f1(cx + best.x)},${f1(cy + best.y)})"><rect x="${f1(-w / 2)}" y="-8.5" width="${f1(w)}" height="17" rx="8.5" fill="${m.role === "best" ? GOLD : "var(--px-ink, #1F2937)"}" stroke="#fff" stroke-width="1.6"/><text y="4.3" text-anchor="middle" font-size="11.5" font-weight="800" fill="${m.role === "best" ? "#3a2a08" : "#fff"}" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
     }
     if (m.n != null) { const nx = m.role === "cand" ? 0 : rr * 0.72, ny = m.role === "cand" ? 0 : -rr * 0.72; num = m.role === "cand"
-      ? `<g class="nm" transform="translate(0,0)"><circle r="9" fill="#1F2937" stroke="#fff" stroke-width="1.8"/><text y="4.2" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${m.n}</text></g>`
+      ? `<g class="nm" transform="translate(${!isNode && !isEdge ? "15,-13" : "0,0"})"><circle r="9" fill="#1F2937" stroke="#fff" stroke-width="1.8"/><text y="4.2" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${m.n}</text></g>`
       : `<g class="nm" transform="translate(${f1(nx + 9)},${f1(ny - 6)})"><circle r="8.2" fill="#1F2937" stroke="#fff" stroke-width="1.6"/><text y="4.1" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${m.n}</text></g>`; }
     const live = o.live !== false, aria = esc(m.aria || [m.label, m.n != null ? `#${m.n}` : ""].filter(Boolean).join(" "));
     const body = m.role === "cand" ? `${ghost}${num}` : `${road}${ghost}${ring}${num}`;
     return { svg: `<g class="mk ${m.role}" data-pmk="${key}" data-role="${m.role}" data-at="${f.edge != null ? "e" + f.edge : f.hex != null ? "h" + f.hex : "n" + (f.city ?? f.node)}"${m.road != null && geo.edges[m.road] ? ` data-road="e${m.road}"` : ""}${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(cx)},${f1(cy)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${rr + 7}" fill="none"/><circle class="hit" r="20" fill="transparent"/>${body}</g>`, lab, role: m.role, cx, cy };
   }).filter(Boolean);
-  if (!mk.length) return "";
+  if (!mk.length && !o.always) return "";
   mk.sort((a, b) => (a.role === "cand" ? 0 : a.role === "best" ? 1 : 2) - (b.role === "cand" ? 0 : b.role === "best" ? 1 : 2)); // candidates under, you on top
 
   let vx = bx0 - PAD, vy = by0 - PAD, vw = bx1 - bx0 + 2 * PAD, vh = by1 - by0 + 2 * PAD;

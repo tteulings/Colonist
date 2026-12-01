@@ -51,6 +51,13 @@ Numbers are written in the language's style (Dutch decimal comma). A fact id ren
 | Precisie (the word) | Precisie | Accuracy | – | – | The only accuracy words. | – |
 | `lim.*`, `target`, `ph.<k>.from/to` | Grenzen | Limits | count / wc / turn | – | Constants the texts quote (error rule 6%, start limits, phase ranges, win target, number of turns), so even a rule's number is a fact. | `post-facts` |
 
+## Daily puzzle (v2.0.16, not a post-game screen, same words)
+
+The Daily puzzle (`Dagpuzzel`, `src/puzzle-ui.js`) is one position from a bot game, scored ahead of time by the review's Standard engine (`tools/puzzles/`). It uses the words above:
+the grade is the review class of the pick (`Best move` / `Beste zet`, `Good` / `Goed`, `Could be better` / `Kan beter`, `Mistake` / `Fout`, `Blunder`; limits of `score.js`, set-up with its own limits),
+the cost is a `wcDelta` (`−7% win chance against the best move` / `−7% winkans tegenover de beste zet`), the best pick shows its `lead` (`+12% lead over the next option` / `+12% voorsprong op de volgende optie`)
+and every option's win chance is a `wc` (whole percent). The whole-game daily run of v1.99.5 is now the `Daily challenge` / `Dagspel`.
+
 ## The waterfall (Overview) and the headline
 
 `fair + startCost + moveCost + luck + others = end`, exactly, in whole percent. Own steps (start picks, moves, luck) are tinted ▲▼ pills; `others` is hatched and muted.

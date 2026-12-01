@@ -93,12 +93,13 @@ async function fitCheck(browser, vw, vh, lang, theme) {
   await page.goto(URL); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(400);
   const G = (f, a) => page.evaluate(f, a);
   // v1.99.6 with a finished game (no gate) the Daily card is full while unplayed (Start may sit below the fold on the short phone) and one compact row once played (Start must be in view)
+  // v2.0.16 the Daily puzzle card on Home is one compact row in both states
   await G(async () => { const g = window.__colonistGame, H = g.hist; await H.open(); const m = { id: "seedgate", v: 1, start: Date.now() - 9e6, end: Date.now() - 6e6, mode: "classic", board: "island", n: 4, pts: 10, hot: false, me: 0, winner: 0, result: "won", turns: 30, ms: 3e6, star: false, seats: [{ name: "You", vp: 10, you: true }, { name: "A", vp: 5, prof: "intermediate" }] }; try { await H.put(m, {}); } catch (_) { H.metas.push(m); } H._sort(); g.home.render(); g.home.chrome.sync(); });
   await sleep(300);
   const fit = () => G(() => { const h = document.querySelector(".sh-home"); return { card: document.querySelector("[data-dl-card]")?.dataset.dlCard, page: h.scrollHeight > h.clientHeight + 1, startBottom: document.querySelector(".hm-start").getBoundingClientRect().bottom, tabTop: document.querySelector(".sh-tabs").getBoundingClientRect().top }; });
   let f = await fit();
   ok(f.card === "open" && (vh < 900 ? true : f.startBottom <= f.tabTop + 1), `[${tag}] games present, Daily open: full card${vh < 900 ? " (Start may be below the fold here)" : ", Start in view"}`, f);
-  await G(async () => { const D = await import("/src/daily.js"), day = D.dayIdOf(); D.saveDay(day, { day, w: 1, t: 17, p: [10, 7, 4], pc: [4, 2, 1], n: ["Blaauw", "Geelen"], bot: 19, ts: Date.now(), code: D.encode({ day, w: 1, t: 17, p: [10, 7, 4] }) }); window.__colonistGame.home.render(); });
+  await G(async () => { const P = await import("/src/puzzle.js"); P.answer(P.today(), { i: 0, c: 1, cls: "good", loss: 2 }); window.__colonistGame.home.render(); }); // v2.0.16 the Daily puzzle: today's answer
   await sleep(200); f = await fit();
   ok(f.card === "done" && f.startBottom <= f.tabTop + 1 && (vh < 900 || !f.page), `[${tag}] Daily played: compact row, New game's Start is in view`, f);
   await shot(page, `home-played-${vw}-${lang}-${theme}.png`);
