@@ -47,7 +47,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2014"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2015"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
@@ -11298,6 +11298,9 @@ class ColonistFullGame {
     if (!el) return null;
     const v = this._trayView();
     this.app?.classList.toggle("tray-open", !!v);
+    // v2.0.15 placing the robber / pirate: the hand strip lies over the bottom of the board (Seafarers frames reach under it) and took the
+    // tap meant for a legal hex there: while a tile is to be picked the strip lets touches through to the board (see styles.css .robber-pick)
+    this.app?.classList.toggle("robber-pick", this.pendingAction === "robber" && !this.pendingDiscard && !(this.robberVictimOptions?.length > 0));
     el.hidden = !v;
     el.dataset.mode = v?.mode || "";
     const key = v ? v.mode + "|" + (v.key || "") + "|" + v.html : "";
