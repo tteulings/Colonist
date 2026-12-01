@@ -11298,6 +11298,9 @@ class ColonistFullGame {
     if (!el) return null;
     const v = this._trayView();
     this.app?.classList.toggle("tray-open", !!v);
+    // v2.0.15 placing the robber / pirate: the hand strip lies over the bottom of the board (Seafarers frames reach under it) and took the
+    // tap meant for a legal hex there: while a tile is to be picked the strip lets touches through to the board (see styles.css .robber-pick)
+    this.app?.classList.toggle("robber-pick", this.pendingAction === "robber" && !this.pendingDiscard && !(this.robberVictimOptions?.length > 0));
     el.hidden = !v;
     el.dataset.mode = v?.mode || "";
     const key = v ? v.mode + "|" + (v.key || "") + "|" + v.html : "";

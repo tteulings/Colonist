@@ -57,7 +57,7 @@ const SEL = () => { const g = window.__colonistGame; return { ap: window.__appli
         const orig = await page.evaluate(() => { const g = window.__colonistGame; window.__applied.length = 0; g.confirmBuild = null; g._cancelRobberTimer?.(); g.robberVictimOptions = []; g.pendingAction = "robber"; g.render(); return g.robberHexId; });
         await sleep(120); // the dock / board may re-lay out after a render: aim at where the hex really is now
         const p = (await page.evaluate(PTS, id))[k];
-        if (!p.onCanvas) continue;
+        if (!p.onCanvas) { const el = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e && x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight ? (e.id || e.className || e.tagName).toString().slice(0, 40) : null; }, [p.x, p.y]); if (el && k === 0) bad.push({ id, k: "covered by", el }); continue; } // a legal hex whose centre is on screen must reach the board (the hand strip used to swallow the bottom row in Seafarers)
         await page.touchscreen.tap(p.x, p.y); await sleep(70);
         const s = await page.evaluate(SEL); n++;
         // a tap near a corner may belong to the neighbouring legal hex: only complain when nothing at all was chosen
