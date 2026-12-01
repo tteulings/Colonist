@@ -5,6 +5,8 @@ export const NL_201 = [
   ["Home island", "Thuiseiland"], ["Sister isles", "Zusje-eilanden"], ["Many isles", "Veel eilandjes"], ["Far shores", "Verre kusten"],
   ["Gull Isle", "Meeuweneiland"], ["Reed Isle", "Rietereiland"], ["Cove Isle", "Baaieneiland"], ["Tern Isle", "Sterneneiland"], ["Salt Isle", "Zouteiland"], ["Kelp Isle", "Wiereneiland"], ["Dune Isle", "Duineneiland"],
   ["Fog Isle", "Misteiland"], ["Lark Isle", "Leeuwerikeneiland"], ["Moss Isle", "Mosseneiland"], ["Pearl Isle", "Pareleiland"], ["Drift Isle", "Drijfeiland"], ["Heron Isle", "Reigereiland"], ["the home island", "het thuiseiland"],
+  // v2.0.16 the whole-game daily run is now the "Daily challenge" (the Daily puzzle is a short puzzle, written in both languages in src/puzzle-ui.js)
+  ["Daily challenge", "Dagspel"], ["Start the daily challenge", "Start het dagspel"], ["Daily challenge {x}, turn {n1} of {n2}", "Dagspel {x}, beurt {n1} van {n2}"], ["Daily puzzle, not solved yet", "Dagpuzzel, nog niet opgelost"],
   // v2.1 the whole-board mini map of the review (Start tab, walk-through, error cards)
   ["The numbers match the rows below. Tap a row or a spot to highlight it.", "De nummers horen bij de rijen hieronder. Tik op een rij of een plek om die te markeren."],
   ["The board before this move", "Het bord vóór deze zet"], ["Start pick {n}: the board with your pick and the best spot", "Startkeuze {n}: het bord met jouw keuze en de beste plek"],

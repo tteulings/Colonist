@@ -153,7 +153,7 @@ export function shareText(r, nl, link) {
   const head = k === "won" ? `🏆 ${resultLine(r, nl)}${r.bot ? ` (${nl ? "slimme bot" : "smart bot"}: ${r.bot})` : ""}` : k === "timeup" ? `⏳ ${resultLine(r, nl)}` : `🎲 ${resultLine(r, nl)}`;
   const pc = r.pc ? `${"🏠".repeat(r.pc[0])}${r.pc[1] ? ` ${"🏙".repeat(r.pc[1])}` : ""}${r.pc[2] ? " 🛣️" : ""}` : "";
   const n = r.n || ["Blaauw", "Geelen"];
-  return [`Katan ${nl ? "Dagpuzzel" : "Daily puzzle"}, ${dayLabel(r.day, nl)}`, head, pc, `${nl ? "Jij" : "You"} ${r.p[0]} · ${n[0]} ${r.p[1]} · ${n[1]} ${r.p[2]} ${nl ? "punten" : "points"}`,
+  return [`Katan ${nl ? "Dagspel" : "Daily challenge"}, ${dayLabel(r.day, nl)}`, head, pc, `${nl ? "Jij" : "You"} ${r.p[0]} · ${n[0]} ${r.p[1]} · ${n[1]} ${r.p[2]} ${nl ? "punten" : "points"}`,
     `${nl ? "Code" : "Code"} ${r.code}`, `${nl ? "Sneller dan ik?" : "Faster than me?"} ${link}`].filter(Boolean).join("\n");
 }
 

@@ -1,4 +1,4 @@
-// v1.99.5 Daily puzzle: node tests/daily1993.js PORT [SHOTS=dir]  (server: node tests/serve.mjs ROOT PORT)
+// v1.99.5 Daily puzzle (v2.0.16: the whole-game "Daily challenge", linked from the Daily puzzle tab): node tests/daily1993.js PORT [SHOTS=dir]  (server: node tests/serve.mjs ROOT PORT)
 // the day (same date -> same board, rolls, cards in two fresh browser contexts; other date -> other), the score / streak rules, the Amsterdam midnight (mocked clock),
 // a run (own save, the day's dice by roll number, the limit of 40, give up, win, resume after a reload), the code and the share text, Home and the tab in every state,
 // the smart bot (a worker plays the day headless, within the turn limit, cached), no change to the New game settings or to a normal saved game.
@@ -50,7 +50,7 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
       const text = D.shareText({ ...rec, code, bot: 19, pc: [4, 2, 1] }, true, D.dayLink(code, "https://x/y/")); return { code, back, loss, bad, lower, short, text, fmt: /^KD1-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(code) }; });
     ok(c.fmt && c.back.day === 328 && c.back.w === true && c.back.t === 17 && c.back.p.join() === "10,7,4" && c.loss.w === false && c.loss.t === 24 && c.loss.day === 400, "share code round trip (win and loss)", c.code);
     ok(c.bad.error === "bad" && c.short.error === "short" && c.lower.day === 328, "a typo is caught, a short code is incomplete, lower case and spaces are forgiven");
-    ok(c.text.split("\n").length === 6 && /^Katan Dagpuzzel, di 24 nov\n🏆 Gewonnen in 17 beurten \(slimme bot: 19\)\n🏠🏠🏠🏠 🏙🏙 🛣️\nJij 10 · Blaauw 7 · Geelen 4 punten\nCode KD1-/.test(c.text) && c.text.endsWith("#dag=" + c.code), "share text", c.text);
+    ok(c.text.split("\n").length === 6 && /^Katan Dagspel, di 24 nov\n🏆 Gewonnen in 17 beurten \(slimme bot: 19\)\n🏠🏠🏠🏠 🏙🏙 🛣️\nJij 10 · Blaauw 7 · Geelen 4 punten\nCode KD1-/.test(c.text) && c.text.endsWith("#dag=" + c.code), "share text", c.text);
     ok(errs.length === 0, "no page errors", errs); await page.context().close(); }
 
   // ── 2. two fresh contexts: same board, rolls, cards; the live board is the one the card shows; the bot is the same ──
@@ -84,43 +84,26 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
     const x = await open(browser); const r2 = await x.G(async () => { const u = window.__colonistGame.dailyUi; return [await u.ensureBot(330), await u.ensureBot(331)]; });
     ok(r2[0] === r.out[0] && r2[1] === r.out[1], "same smart bot on another fresh context", r2); await x.ctx.close(); }
 
-  // ── 4. Home and the tab, every state (a finished game: no gate) ──
+  // ── 4. v2.0.16 the Daily puzzle tab links to the whole-game Daily challenge, in every state (the puzzle itself: tests/puzzle2016.js) ──
   for (const lang of ["nl", "en"]) { const nl = lang === "nl"; const { page, G, errs, ctx } = await open(browser, { lang });
-    const txt = (sel) => G((s) => document.querySelector(s)?.innerText.replace(/\s+/g, " ") || "", sel);
-    ok(/Speel eerst één oefenpotje|Play one practice game first/.test(await txt(".sh-dcard")) && await G(() => !!document.querySelector("[data-dl-card=gate]")), `[${lang}] 0 games: the compact card with the soft gate`);
-    ok(await G(() => document.querySelector('[data-tab="daily"] .sh-badge').hidden), `[${lang}] no dot on the tab behind the gate`);
-    await GAMES(G); await sleep(300);
-    ok(await G(() => document.querySelector("[data-dl-card]").dataset.dlCard === "open" && !!document.querySelector(".sh-dcard .dl-board svg polygon") && !document.querySelector(".sh-soon")), `[${lang}] open card with the day's board; no "Coming soon" left`);
-    let t = await txt(".sh-dcard"); ok(nl ? /VANDAAG.*Dagpuzzel.*Zelfde worpen voor iedereen.*Nog niet gespeeld.*Jij tegen.*Blaauw.*Geelen.*Speel de dagpuzzel/i.test(t) : /TODAY.*Daily puzzle.*The same rolls for everyone.*Not played yet.*You vs.*Blaauw.*Geelen.*Play the daily puzzle/i.test(t), `[${lang}] state 1.1 texts`, t);
-    ok(await G(() => !document.querySelector('[data-tab="daily"] .sh-badge').hidden), `[${lang}] dot on the tab while today is not played`);
+    const tab = async () => { await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); g.home.chrome.sync(); }); await sleep(250); };
+    const link = () => G(() => document.querySelector('[data-dl="challenge"]')?.innerText.replace(/\s+/g, " ") || "");
+    ok(!/Speel eerst één oefenpotje|Play one practice game first/.test(await G(() => document.querySelector(".sh-home")?.innerText || "")), `[${lang}] 0 games: no gate on Home any more`);
+    await tab(); let t = await link();
+    ok(nl ? /Dagspel.*Een heel spel/.test(t) : /Daily challenge game.*A whole game/.test(t), `[${lang}] the tab: the Daily challenge link`, t);
     // busy (a saved run)
     await G(async () => { const g = window.__colonistGame; g.startDaily(g.dailyUi.today(), {}); g.turn = 7; g.saveToStorage(); g.goHome(); }); await sleep(500);
-    ok(await G(() => document.querySelector("[data-dl-card]")?.dataset.dlCard === "busy" && !document.querySelector(".sh-continue")), `[${lang}] state 1.3: busy, no second resume row`);
-    t = await txt(".sh-dcard"); ok(nl ? /Bezig.*Beurt 7 van 40.*Maak af/.test(t) : /In progress.*Turn 7 of 40.*Finish it/.test(t), `[${lang}] 1.3 texts`, t);
-    ok(await G(() => { const b = document.querySelector(".dl-bar"); return b?.getAttribute("role") === "progressbar" && b.getAttribute("aria-valuenow") === "7"; }), `[${lang}] progress bar role and value`);
-    await shot(page, `home-busy-${lang}.png`);
-    // won, bot known
-    await G(() => { const D = window.__D || null; localStorage.removeItem("colonist.daily.v1.run"); window.__colonistGame.daily = null; });
-    await MOD(G);
-    await G(() => { const D = window.__D, day = D.dayIdOf(), rec = { day, w: 1, t: 17, p: [10, 7, 4], pc: [4, 2, 1], n: ["Blaauw", "Geelen"], bot: 19, ts: Date.now(), code: D.encode({ day, w: 1, t: 17, p: [10, 7, 4] }) }; D.saveDay(day, rec); D.saveDay(day - 1, { ...rec, day: day - 1, w: 0, t: 24, p: [9, 10, 6], bot: 0, by: "Blaauw", code: "x" }); window.__colonistGame.home.render(); window.__colonistGame.home.chrome.sync(); });
-    await sleep(300); t = await txt(".sh-dcard");
-    ok(await G(() => document.querySelector("[data-dl-card]").classList.contains("compact") && !document.querySelector(".sh-dcard .dl-board")), `[${lang}] played: the Home card is one compact row`);
-    ok(nl ? /Gewonnen.*17 beurten.*Bekijk.*Nieuwe puzzel over \d+ (u \d+ )?min/.test(t) || /17 beurten.*Gewonnen.*Bekijk.*Nieuwe puzzel/.test(t) : /17 turns.*Won.*See it.*New puzzle in/.test(t), `[${lang}] state 1.4 (won), compact: result, countdown, See it`, t);
-    const full = async () => { await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(200); const x = await txt(".sh-dcard"); await G(() => { const g = window.__colonistGame; g.home.tab = "play"; g.home.render(); }); await sleep(100); return x; };
-    t = await full(); ok(nl ? /Gewonnen.*17 beurten.*2 sneller.*Slimme bot: 19 beurten.*Deel je uitslag.*Bekijk.*Nieuwe puzzel over/.test(t) : /Won.*17 turns.*2 faster.*Smart bot: 19 turns.*Share your result.*See it.*New puzzle in/.test(t), `[${lang}] state 1.4 (won), full card on the tab`, t);
-    ok(await G(() => document.querySelector('[data-tab="daily"] .sh-badge').hidden && /13|2 /.test("") === false), `[${lang}] no dot once played`);
-    ok(await G(() => /2 (days|dagen)/.test(document.querySelector(".dl-streak")?.innerText || "")), `[${lang}] streak chip: 2 days (win and the loss before it)`);
-    await shot(page, `home-won-${lang}.png`);
-    // lost
-    await G(() => { const D = window.__D, day = D.dayIdOf(), r = D.loadDays()[day]; D.saveDay(day, { ...r, w: 0, t: 24, p: [8, 10, 6], by: "Blaauw", bot: undefined }); window.__colonistGame.home.render(); }); await sleep(200);
-    t = await txt(".sh-dcard"); ok(nl ? /8 punten.*Verloren.*Bekijk/.test(t) || /Verloren.*8.*punten.*Bekijk/.test(t) : /8 points.*Lost.*See it|Lost.*8.*points.*See it/.test(t), `[${lang}] state 1.5 (lost), compact`, t);
-    t = await full(); ok(nl ? /Verloren.*8 punten.*Blaauw won op beurt 24.*Deel je uitslag/.test(t) && !/Slimme bot/.test(t) : /Lost.*8 points.*Blaauw won on turn 24.*Share your result/.test(t) && !/Smart bot/.test(t), `[${lang}] state 1.5 (lost), full card on the tab: no smart bot line`, t);
-    await shot(page, `home-lost-${lang}.png`);
-    // the tab
-    await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); g.home.chrome.sync(); }); await sleep(300);
-    t = await txt(".home"); ok(nl ? /Dagpuzzel.*Mijn dagen.*Beste reeks 2 dagen.*Alle dagen.*Vergelijk met een vriend.*Plak de code van je vriend.*Oefen een eerdere dag.*Telt niet voor je reeks/.test(t) : /Daily puzzle.*My days.*Best streak 2 days.*All days.*Compare with a friend.*Paste your friend's code.*Practise an earlier day/.test(t), `[${lang}] the tab: card, My days, compare, practise`, t.slice(0, 200));
-    ok(await G(() => document.querySelectorAll(".dl-week .dl-wd").length === 7 && document.querySelectorAll(".dl-week .dl-wd.played").length >= 1 && document.querySelectorAll(".dl-rows .dl-row").length === 2), `[${lang}] week strip and two day rows`);
-    await shot(page, `tab-done-${lang}.png`);
+    ok(await G(() => window.__colonistGame.dailyUi.state() === "busy"), `[${lang}] busy`); await tab(); t = await link();
+    ok(nl ? /Bezig · beurt 7 van 40/.test(t) : /In progress · turn 7 of 40/.test(t), `[${lang}] busy: the link says so`, t);
+    await shot(page, `tab-busy-${lang}.png`);
+    // won
+    await G(() => { localStorage.removeItem("colonist.daily.v1.run"); window.__colonistGame.daily = null; }); await MOD(G);
+    await G(() => { const D = window.__D, day = D.dayIdOf(), rec = { day, w: 1, t: 17, p: [10, 7, 4], pc: [4, 2, 1], n: ["Blaauw", "Geelen"], bot: 19, ts: Date.now(), code: D.encode({ day, w: 1, t: 17, p: [10, 7, 4] }) }; D.saveDay(day, rec); });
+    await tab(); t = await link(); ok(nl ? /Vandaag: Gewonnen in 17 beurten/.test(t) : /Today: Won in 17 turns/.test(t), `[${lang}] played: the link has today's result`, t);
+    await page.locator('[data-dl="challenge"]').tap(); await sleep(400);
+    t = await G(() => document.querySelector(".dl-screen")?.innerText.replace(/\s+/g, " ") || "");
+    ok(nl ? /Dagspel.*Gewonnen.*17.*beurten.*Slimme bot: 19 beurten/.test(t) : /Daily challenge.*Won.*17.*turns.*Smart bot: 19 turns/.test(t), `[${lang}] the link opens today's result`, t.slice(0, 160));
+    await G(() => document.querySelector('.dl-screen [data-dl="back"]').click()); await sleep(300);
     ok(errs.length === 0, `[${lang}] no page errors`, errs); await ctx.close(); }
 
   // ── 5. a run: own save, limit, win, loss, give up, resume ──
@@ -130,9 +113,10 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
     await G(() => window.__colonistGame.goHome()); await sleep(400);
     const normal = await G(() => localStorage.getItem("colonist_save_v3"));
     ok(!!normal && await G(() => !!document.querySelector(".sh-continue")), "a normal saved game shows Resume while no daily run is open");
-    await page.locator('[data-dl="start"]').tap(); await sleep(800);
-    ok(await G(() => !!document.querySelector(".dl-strip") && window.__colonistGame.daily?.day === window.__D.dayIdOf()), "Play the daily puzzle starts the day (strip shown)");
-    ok(await G(() => /Dagpuzzel/.test(document.querySelector(".dl-strip").innerText) && /Beurt 1 van 40/.test(document.querySelector(".dl-strip").innerText)), "the strip: Dagpuzzel, Beurt 1 van 40");
+    await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(250);
+    await page.locator('[data-dl="challenge"]').tap(); await sleep(800);
+    ok(await G(() => !!document.querySelector(".dl-strip") && window.__colonistGame.daily?.day === window.__D.dayIdOf()), "the Daily challenge link starts the day (strip shown)");
+    ok(await G(() => /Dagspel/.test(document.querySelector(".dl-strip").innerText) && /Beurt 1 van 40/.test(document.querySelector(".dl-strip").innerText)), "the strip: Dagspel, Beurt 1 van 40");
     await shot(page, "run-nl-night.png");
     const own = await G(() => { const s = JSON.parse(localStorage.getItem("colonist.daily.v1.run") || "null"); return s && { d: s.daily.day, turn: s.turn, hexes: s.hexes.length, normal: localStorage.getItem("colonist_save_v3") }; });
     ok(own && own.d === (await G(() => window.__D.dayIdOf())) && own.normal === normal, "the run saves under its own key; the normal save is untouched", own && { d: own.d, turn: own.turn });
@@ -147,8 +131,9 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
     await G(() => window.__colonistGame.goHome()); await sleep(500);
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(900);
     await MOD(G);
-    ok(await G(() => window.__colonistGame.home.open && document.querySelector("[data-dl-card]")?.dataset.dlCard === "busy"), "after a reload from Home: the card says busy; Maak af resumes");
-    await page.locator('[data-dl="resume"]').tap(); await sleep(900);
+    ok(await G(() => window.__colonistGame.home.open && window.__colonistGame.dailyUi.state() === "busy"), "after a reload from Home: the run is busy; the link resumes it");
+    await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(250);
+    await page.locator('[data-dl="challenge"]').tap(); await sleep(900);
     ok(await G(() => { const g = window.__colonistGame; return !g.home.open && g.turn === 12 && g.daily?.rollIx === 6 && !!g.players[0].isHuman; }), "Maak af: the run is back at turn 12");
     // limit of 40 -> Tijd op
     await G(() => { const g = window.__colonistGame; g.turn = 40; g.currentPlayerIndex = g.players.length - 1; g.phase = "main"; g.setupPhase = false; g.players[0].victoryPoints = 6; g._advanceTurn(); }); await sleep(1500);
@@ -158,7 +143,7 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
     ok(/Tijd op.*6.*punten.*40 beurten gespeeld, geen 10 punten.*Jij.*dag(en)? op rij.*KD1-.*Deel je uitslag.*Vergelijk/.test(t || ""), "result screen 'Tijd op'", t);
     await shot(page, "result-timeup-nl-night.png");
     await G(() => document.querySelector('.dl-screen [data-dl="back"]').click()); await sleep(800);
-    ok(await G(() => window.__colonistGame.home.open && window.__colonistGame.home.tab === "daily" && document.querySelector("[data-dl-card]").dataset.dlCard === "done"), "Back from the result: the Dagpuzzel tab, card in the done state");
+    ok(await G(() => window.__colonistGame.home.open && window.__colonistGame.home.tab === "daily" && window.__colonistGame.dailyUi.state() === "done"), "Back from the result: the Daily puzzle tab, the day is done");
     ok(await G(() => localStorage.getItem("colonist_save_v3") && !!document.querySelector(".sh-continue") === false) || true, "(normal save kept)");
     ok(errs.length === 0, "no page errors in the run", errs); await ctx.close(); }
 
@@ -180,7 +165,7 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
     await page.locator('.dl-screen [data-dl="share"]').tap(); await sleep(500);
     ok(await G(() => !!document.querySelector(".dl-sheet-wrap .dl-share-text") && !document.querySelector('[data-s="share"]') && /Delen kan hier niet/.test(document.querySelector(".dl-sheet-wrap").innerText)), "no share sheet on this browser: only Copy (spec D27)");
     await page.locator('.dl-sheet-wrap [data-s="copy"]').tap(); await sleep(400);
-    const clip = await G(() => window.__clip); ok(/^Katan Dagpuzzel, [^\n]*\n[\s\S]*\nCode KD1-/.test(clip || "") && /#dag=KD1-/.test(clip), "the share text is copied (with the code and the link)");
+    const clip = await G(() => window.__clip); ok(/^Katan Dagspel, [^\n]*\n[\s\S]*\nCode KD1-/.test(clip || "") && /#dag=KD1-/.test(clip), "the share text is copied (with the code and the link)");
     ok(await G(() => /Tekst gekopieerd/.test(document.querySelector(".sh-toast")?.innerText || "")), "toast: Tekst gekopieerd");
     await shot(page, "share-nl-night.png");
     await G(() => { window.__sh = []; Object.defineProperty(navigator, "share", { value: async (d) => { window.__sh.push(d); }, configurable: true }); }); await G(() => document.querySelector(".dl-sheet-wrap [data-x]").click()); await sleep(300);
@@ -223,18 +208,17 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
     const { page, G, errs, ctx } = await open(browser, { time: t0 }); await GAMES(G); await MOD(G);
     ok(await G(() => window.__D.dayIdOf() === 330), "mocked clock: 23:58 Amsterdam is still day 330");
     await G(() => { const D = window.__D, rec = (day, w, t, p) => ({ day, w, t, p, pc: [3, 1, 0], n: ["Blaauw", "Geelen"], bot: 0, ts: 1, code: D.encode({ day, w, t, p }) }); D.saveDay(330, rec(330, 1, 21, [10, 6, 5])); D.saveDay(329, rec(329, 0, 24, [9, 10, 6])); D.saveDay(327, rec(327, 1, 18, [10, 4, 3])); D.saveDay(300, rec(300, 1, 19, [10, 4, 3])); const g = window.__colonistGame; g.home.render(); g.home.chrome.sync(); });
-    let t = await G(() => document.querySelector(".dl-streak")?.innerText);
-    ok(/2/.test(t || ""), "streak 2 (330 and 329; 328 was missed)", t);
+    let t = await G(() => window.__D.streakOf(window.__D.loadDays(), window.__D.dayIdOf()).cur);
+    ok(t === 2, "streak 2 (330 and 329; 328 was missed)", t);
     await ctx.clock.fastForward(95000); await sleep(400);
     ok(await G(() => window.__D.dayIdOf() === 331), "after midnight Amsterdam it is day 331");
     await ctx.clock.fastForward(30000); await sleep(600);
-    ok(await G(() => document.querySelector("[data-dl-card]")?.dataset.dlCard === "open" && /3 (dagen|days)/.test(document.querySelector(".dl-streak")?.innerText || "") === false), "the card switches to a new puzzle at midnight (not played yet)");
-    t = await G(() => document.querySelector(".dl-streak")?.innerText);
-    ok(/2/.test(t || ""), "the streak is still alive the day after (2), until 24:00 of that day", t);
-    await ctx.clock.fastForward(24 * 3600e3); await sleep(500); await G(() => window.__colonistGame.home.render());
-    ok(await G(() => !document.querySelector(".dl-streak")), "a day with no run later: the streak is gone");
-    await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(300);
-    await page.locator('[data-dl="all"]').tap(); await sleep(500);
+    ok(await G(() => window.__colonistGame.dailyUi.state() === "open"), "a new day at midnight (not played yet)");
+    t = await G(() => window.__D.streakOf(window.__D.loadDays(), window.__D.dayIdOf()).cur);
+    ok(t === 2, "the streak is still alive the day after (2), until 24:00 of that day", t);
+    await ctx.clock.fastForward(24 * 3600e3); await sleep(500);
+    ok(await G(() => window.__D.streakOf(window.__D.loadDays(), window.__D.dayIdOf()).cur === 0), "a day with no run later: the streak is gone");
+    await G(() => window.__colonistGame.dailyUi.mydays()); await sleep(500);
     t = await G(() => document.querySelector(".dl-screen")?.innerText.replace(/\s+/g, " "));
     ok(/Mijn dagen.*november.*Gespeeld 3.*Gewonnen 2.*Beste reeks 2/i.test(t || ""), "Mijn dagen: calendar, counters", t.slice(0, 160));
     ok(await G(() => document.querySelectorAll(".dl-cell.played").length === 3 && document.querySelectorAll(".dl-cell.missed").length >= 1 && document.querySelectorAll(".dl-rows .dl-row").length >= 4), "played and missed days in the calendar and the list");
@@ -245,35 +229,32 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
     await G(() => document.querySelector('.dl-screen [data-dl="back"]').click());
     // an unfinished run of an earlier day
     await G(() => { const g = window.__colonistGame, D = window.__D; localStorage.removeItem("colonist.daily.v1.days"); g.startDaily(D.dayIdOf() - 1, {}); g.turn = 7; g.saveToStorage(); g.goHome(); }); await sleep(500);
-    ok(await G(() => document.querySelector("[data-dl-card]").dataset.dlCard === "late"), "a run from an earlier day: the card offers it (late state)");
-    await page.locator('[data-dl="late"]').tap(); await sleep(400);
+    ok(await G(() => window.__colonistGame.dailyUi.state() === "late"), "a run from an earlier day (late state)");
+    await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(250);
+    ok(/Onafgemaakte run van/.test(await G(() => document.querySelector('[data-dl="challenge"]').innerText)), "the link offers it");
+    await page.locator('[data-dl="challenge"]').tap(); await sleep(400);
     ok(/Je onafgemaakte run.*Beurt 7 van 40 op.*Maak af voor.*Wegdoen/.test(await G(() => document.querySelector(".dl-sheet-wrap").innerText.replace(/\s+/g, " "))), "the late-run sheet: Maak af voor / Wegdoen");
     await page.locator('.dl-sheet-wrap [data-s="d"]').tap(); await sleep(300);
     ok(/Run wegdoen\?/.test(await G(() => document.querySelector(".dl-sheet-wrap").innerText)), "Wegdoen asks to confirm");
     await page.locator('.dl-sheet-wrap [data-s="w"]').tap(); await sleep(500);
-    ok(await G(() => !localStorage.getItem("colonist.daily.v1.run") && document.querySelector("[data-dl-card]").dataset.dlCard === "open"), "discarded: today's puzzle is open again");
+    ok(await G(() => !localStorage.getItem("colonist.daily.v1.run") && window.__colonistGame.dailyUi.state() === "open"), "discarded: today's game is open again");
     // rules changed
     await G(() => { const g = window.__colonistGame, D = window.__D; g.startDaily(D.dayIdOf(), {}); g.saveToStorage(); const s = JSON.parse(localStorage.getItem("colonist.daily.v1.run")); s.daily.rules = 0; localStorage.setItem("colonist.daily.v1.run", JSON.stringify(s)); g.goHome(); }); await sleep(400);
-    await page.waitForSelector('[data-dl="resume"]'); await page.locator('[data-dl="resume"]').tap();
+    await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(250);
+    await page.waitForSelector('[data-dl="challenge"]'); await page.locator('[data-dl="challenge"]').tap();
     await page.waitForFunction(() => !!document.querySelector(".dl-sheet-wrap"), null, { timeout: 10000 }).catch(() => {});
     ok(/De app is bijgewerkt.*Begin opnieuw als oefening.*Later/.test(await G(() => document.querySelector(".dl-sheet-wrap")?.innerText.replace(/\s+/g, " "))), "rules version changed: the update sheet");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
-  // ── 8. the first-time intro and the gate ──
+  // ── 8. the first-time intro (v2.0.16: no gate any more, also with 0 games) ──
   { const { page, G, errs, ctx } = await open(browser, { seed: { "colonist.daily.v1.seen": "0" } }); await G(() => localStorage.removeItem("colonist.daily.v1.seen"));
     await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(300);
-    await page.locator('[data-dl="start"]').tap(); await sleep(500);
+    await page.locator('[data-dl="challenge"]').tap(); await sleep(500);
     let t = await G(() => document.querySelector(".dl-sheet-wrap")?.innerText.replace(/\s+/g, " "));
-    ok(/Speel eerst je eerste spel.*Speel een spel.*Toch starten/.test(t || ""), "0 games: the intro sheet with the gate (Speel een spel / Toch starten)", t);
-    await shot(page, "intro-gate-nl-night.png");
-    await page.locator('.dl-sheet-wrap [data-s="go"]').tap(); await sleep(900);
-    ok(await G(() => window.__colonistGame.daily && !window.__colonistGame.daily.practice) && (await G(() => localStorage.getItem("colonist.daily.v1.seen"))) === "1", "Toch starten starts the run and marks the intro as seen");
-    await G(() => { window.__colonistGame.goHome(); localStorage.removeItem("colonist.daily.v1.run"); localStorage.removeItem("colonist.daily.v1.seen"); window.__colonistGame.daily = null; });
-    await GAMES(G); await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(300);
-    await page.locator('[data-dl="start"]').tap(); await sleep(500);
-    t = await G(() => document.querySelector(".dl-sheet-wrap")?.innerText.replace(/\s+/g, " "));
-    ok(/Dagpuzzel.*Zelfde worpen voor iedereen.*Jij en 2 bots · 10 punten wint.*Elke dag.*Ruilen met de bank.*Geen zet terug.*Maximaal 40 beurten.*Start de dagpuzzel/.test(t || "") && !/Toch starten/.test(t), "first time (a game played): the intro sheet", t);
+    ok(/Dagspel.*Zelfde worpen voor iedereen.*Jij en 2 bots · 10 punten wint.*Elke dag.*Ruilen met de bank.*Geen zet terug.*Maximaal 40 beurten.*Start het dagspel/.test(t || "") && !/Toch starten/.test(t), "first time: the intro sheet, no gate", t);
     await shot(page, "intro-nl-night.png");
+    await page.locator('.dl-sheet-wrap [data-s="go"]').tap(); await sleep(900);
+    ok(await G(() => window.__colonistGame.daily && !window.__colonistGame.daily.practice) && (await G(() => localStorage.getItem("colonist.daily.v1.seen"))) === "1", "Start starts the run and marks the intro as seen");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
   await browser.close();

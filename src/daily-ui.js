@@ -7,6 +7,7 @@ import { avatarChar } from "./themes/manager.js";
 import { toast } from "./toast.js";
 import { isNL } from "./i18n.js";
 import * as D from "./daily.js";
+import { PuzzleUi } from "./puzzle-ui.js"; // v2.0.16 the Daily puzzle is a short puzzle now; this file keeps the whole-game "Daily challenge"
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const q = (s, r = document) => r.querySelector(s);
@@ -26,6 +27,7 @@ const TERRAIN = { wood: ["#5E9A55", "#457A42"], sheep: ["#B8D57A", "#97B95C"], w
 export class DailyUi {
   constructor(game) {
     this.game = game; this.screen = null; this.sheet = null; this.boards = new Map(); this.botJobs = new Map(); this.month = null; this.day0 = null;
+    this.pz = new PuzzleUi(game, this);
     if (typeof document === "undefined") return;
     this.timer = window.setInterval(() => this.tick(), 20000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) this.tick(); });
@@ -42,12 +44,13 @@ export class DailyUi {
     const t = this.today();
     if (this.day0 != null && t !== this.day0) { this.day0 = t; const h = this.game.home; if (h?.open && !this.screen && !this.sheet) { h.render(); h.chrome?.sync(); } }
     else document.querySelectorAll("[data-dl-count]").forEach((e) => { e.textContent = this.countdown(); });
+    this.pz.tick();
   }
   sync() { this.strip(); this.game.home?.chrome?.sync?.(); }
   /** The dot on the Dagpuzzel tab: today is not played (and not behind the first-game gate). */
-  badge() { const s = this.state(); return (s === "open" || s === "busy" || s === "late") && !this.gate(); }
-  gate() { const n = this.game.home?.opts?.historyCount?.(); return n === 0; }
-  hidesResume() { return D.stateOf(this.today(), this.days()) === "busy" || this.state() === "late"; }
+  badge() { return this.pz.badge(); } // v2.0.16 the dot: today's puzzle is not solved yet
+  gate() { return false; } // v2.0.16 no "play one practice game first": a puzzle is one tap and can't hurt
+  hidesResume() { return false; } // v2.0.16 the Home card is the puzzle now: a normal saved game keeps its Resume row (a Daily challenge run is resumed from the Daily puzzle tab)
 
   // ── the day's board as a small picture ──
   boardSvg(day, size = 84) {
@@ -72,7 +75,8 @@ export class DailyUi {
   }
 
   // ── the gold card ──
-  cardHtml(where = "play") {
+  cardHtml(where = "play") { this.day0 = this.today(); return this.pz.cardHtml(where); } // v2.0.16 the card is the puzzle's
+  gameCardHtml(where = "play") { // (v1.99.5 the whole-game card, kept for reference; the tab links to the Daily challenge game instead)
     const day = this.today(); this.day0 = day;
     const days = this.days(), st = D.stateOf(day, days), run = D.loadRunMeta(), head = (id) => `<div class="dl-top"><span class="dl-eyebrow">Today</span><span class="sh-chip dl-date" data-i18n-skip>${this.label(day)}</span>${this.streakChip()}</div><h2 id="${id}">Daily puzzle</h2>`;
     const id = `dlH-${where}`;
@@ -112,7 +116,8 @@ export class DailyUi {
     const line = D.resultLine(r, this.nl());
     return `<div class="dl-row"><button type="button" class="dl-row-main" data-dl="view" data-day="${day}"><span class="dl-row-t" data-i18n-skip><b>${this.label(day)}</b><small>${line}</small></span></button>${r.h ? `<button type="button" class="btn sm dl-rev" data-dl="review" data-day="${day}" data-nl="Review" aria-label="Review of ${this.label(day)}">Review</button>` : ""}</div>`;
   }
-  tabHtml() {
+  tabHtml() { return this.pz.tabHtml(); }
+  gameTabHtml() {
     const today = this.today(), days = this.days(), s = D.streakOf(days, today), recent = Object.keys(days).map(Number).sort((a, b) => b - a).slice(0, 3);
     return `<div class="hm-col sh-col">
       <header class="sh-title"><h1>Daily puzzle</h1></header>
@@ -130,6 +135,7 @@ export class DailyUi {
   // ── taps ──
   bind(root) {
     root.querySelectorAll("[data-dl]").forEach((b) => b.addEventListener("click", () => this.act(b.dataset.dl, b)));
+    this.pz.bind(root);
     const day = this.today(); if (D.stateOf(day, this.days()) === "done" && this.days()[day]?.w && this.days()[day].bot === undefined) this.ensureBot(day);
   }
   act(a, el) {
@@ -140,7 +146,17 @@ export class DailyUi {
     else if (a === "review") this.review(day); else if (a === "all") this.mydays();
     else if (a === "compare") this.compare(); else if (a === "practice") this.mydays({ practice: true });
     else if (a === "practice-today") this.start(this.today(), true);
+    else if (a === "challenge") this.challenge();
     this.game.sfx?.click?.();
+  }
+  /** v2.0.16 the link on the puzzle tab: the whole-game Daily challenge (a run in progress: back into it; played today: its result) */
+  challenge() {
+    const st = this.state();
+    if (st === "busy") return this.resume();
+    if (st === "late") return this.lateSheet();
+    if (st === "done") return this.result(this.today(), { from: "home" });
+    if (st === "practice") return this.start(this.today(), true);
+    return this.begin();
   }
   /** "Speel de dagpuzzel": the gate (no finished game yet), the intro (first time) or straight into the run. */
   begin() {
@@ -176,13 +192,13 @@ export class DailyUi {
   }
   closeSheet(quiet = false) { const s = this.sheet; if (!s) return; this.sheet = null; s.el.remove(); if (!quiet) s.onClose?.(); }
   /** Back (the Back gesture): the top layer closes. */
-  back() { if (this.sheet) this.closeSheet(); else if (this.screen) this.closeScreen(); }
+  back() { if (this.sheet) this.closeSheet(); else if (this.pz.screen) this.pz.close(); else if (this.screen) this.closeScreen(); }
 
   intro(gated) {
     const day = this.today(), tile = (ic, t) => `<span class="dl-tile">${ic}<b>${t}</b></span>`;
     const gate = gated ? `<div class="dl-msg"><span class="dl-msg-ic">${oicon("info")}</span><span><b>Play your first game first</b><small>That way you know the rules. The daily puzzle can't be undone.</small></span></div>` : "";
-    const foot = gated ? `<button type="button" class="btn primary block" data-s="game">${oicon("dice")}Play a game</button><button type="button" class="btn block" data-s="go">Start anyway</button>` : `<button type="button" class="btn primary block" data-s="go">Start the daily puzzle</button>`;
-    const el = this.openSheet({ id: "intro", title: "Daily puzzle", body: `<div class="dl-intro-top"><span class="dl-board">${this.boardSvg(day, 88)}</span><span class="dl-intro-tx"><b>The same rolls for everyone</b><small>You and 2 bots · 10 points wins</small></span></div>
+    const foot = gated ? `<button type="button" class="btn primary block" data-s="game">${oicon("dice")}Play a game</button><button type="button" class="btn block" data-s="go">Start anyway</button>` : `<button type="button" class="btn primary block" data-s="go">Start the daily challenge</button>`;
+    const el = this.openSheet({ id: "intro", title: "Daily challenge", body: `<div class="dl-intro-top"><span class="dl-board">${this.boardSvg(day, 88)}</span><span class="dl-intro-tx"><b>The same rolls for everyone</b><small>You and 2 bots · 10 points wins</small></span></div>
       <p class="dl-lead">Every day: the same board, the same rolls. Who wins in the fewest turns?</p>${gate}
       <div class="dl-tiles">${tile(oicon("harbor"), "Trade with the bank")}${tile(ICON.lock, "No undo")}${tile(oicon("clock"), "40 turns at most")}</div>`, foot });
     el.querySelector("[data-s=go]")?.addEventListener("click", () => this.start(this.today(), false));
@@ -298,7 +314,7 @@ export class DailyUi {
     const tiles = [0, 1, 2].map((i) => `<div class="dl-pt${i === 0 ? " me" : ""}">${avatarChar(look[i], "dl-av big")}<b>${r.p[i]}</b><small data-i18n-skip>${esc(names[i])}${!won && i > 0 && r.by === names[i] && D.kindOf(r) === "lost" ? ` ${oicon("trophy")}` : ""}</small></div>`).join("");
     const s = D.streakOf(this.days(), this.today());
     const chip = `<span class="sh-chip dl-status${won ? " won" : ""}">${won ? oicon("check") : k === "timeup" ? oicon("clock") : ""}${won ? "Won" : k === "timeup" ? "Time's up" : "Lost"}</span>`;
-    const html = `${this.head("Daily puzzle", `${this.label(day)}${practice ? " · " + (nl ? "oefening" : "practice") : ""}`, practice ? "" : this.streakChip())}
+    const html = `${this.head("Daily challenge", `${this.label(day)}${practice ? " · " + (nl ? "oefening" : "practice") : ""}`, practice ? "" : this.streakChip())}
       <section class="sh-card dl-result"><div class="dl-r-top">${chip}</div><div class="dl-r-hero" role="img" aria-label="${label}">${hero}</div>${botLine}
         <div class="dl-pts">${tiles}</div>
         ${practice ? `<p class="dl-note">Practising doesn't count for your result or your streak.</p>` : `<p class="dl-streak-line" aria-label="${s.cur} days in a row">${SUN}<span data-i18n-skip><b>${s.cur}</b> ${nl ? (s.cur === 1 ? "dag op rij" : "dagen op rij") : (s.cur === 1 ? "day in a row" : "days in a row")}</span></p>
@@ -328,7 +344,7 @@ export class DailyUi {
       let w = null, done = false;
       const end = (v) => { if (done) return; done = true; try { w?.terminate(); } catch (_) { /* gone */ } this.botJobs.delete(day); if (v !== undefined) { D.saveBot(day, v); D.patchDay(day, { bot: v }); } resolve(v); this.botDone(day); };
       try {
-        w = new Worker(new URL("./master/worker.js?v=2015", import.meta.url), { type: "module" });
+        w = new Worker(new URL("./master/worker.js?v=2016", import.meta.url), { type: "module" });
         w.onmessage = (e) => { const m = e.data; if (m.type === "daily" && m.day === day) end(m.turns ?? 0); else if (m.type === "error") end(undefined); else if (m.type === "ready") w.postMessage({ type: "daily", id: 1, day }); };
         w.onerror = () => end(undefined);
         window.setTimeout(() => end(undefined), 60000);
@@ -409,11 +425,11 @@ export class DailyUi {
     let el = q(".dl-strip");
     if (!d || g.home?.open || g.winner || g.onboardingHold) { if (el) { el.remove(); this._refit(); } document.body.classList.remove("dl-run"); return; }
     const n = Math.min(D.TURN_LIMIT, g.turn || 1), nl = this.nl();
-    const html = `<span class="dl-strip-ic" aria-hidden="true">${SUN}</span><b class="dl-strip-t" data-i18n-skip>${nl ? "Dagpuzzel" : "Daily puzzle"}${d.practice ? ` · ${nl ? "oefening" : "practice"}` : ""}</b><span class="dl-strip-d" data-i18n-skip>${this.label(d.day)}</span><span class="dl-strip-n" data-i18n-skip>${nl ? "Beurt" : "Turn"} ${n} ${nl ? "van" : "of"} ${D.TURN_LIMIT}</span><span class="dl-steps" aria-hidden="true">${Array.from({ length: D.TURN_LIMIT }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</span>`;
+    const html = `<span class="dl-strip-ic" aria-hidden="true">${SUN}</span><b class="dl-strip-t" data-i18n-skip>${nl ? "Dagspel" : "Daily challenge"}${d.practice ? ` · ${nl ? "oefening" : "practice"}` : ""}</b><span class="dl-strip-d" data-i18n-skip>${this.label(d.day)}</span><span class="dl-strip-n" data-i18n-skip>${nl ? "Beurt" : "Turn"} ${n} ${nl ? "van" : "of"} ${D.TURN_LIMIT}</span><span class="dl-steps" aria-hidden="true">${Array.from({ length: D.TURN_LIMIT }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</span>`;
     const host = q("#mtop"), ps = q("#playerStrip");
     if (!el) { el = document.createElement("div"); el.className = "dl-strip"; el.setAttribute("role", "status"); }
     if (host && ps && el.nextElementSibling !== ps) { host.insertBefore(el, ps); this._refit(); } else if (!el.isConnected) document.body.appendChild(el);
-    el.setAttribute("aria-label", `Daily puzzle ${this.label(d.day)}, turn ${n} of ${D.TURN_LIMIT}`);
+    el.setAttribute("aria-label", `Daily challenge ${this.label(d.day)}, turn ${n} of ${D.TURN_LIMIT}`);
     if (el.dataset.k !== html) { el.dataset.k = html; el.innerHTML = html; }
     document.body.classList.add("dl-run");
   }
