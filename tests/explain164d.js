@@ -5,8 +5,8 @@ const fs = require("fs"); const SH = "/tmp/claude-0/-home-user-Colonist/d9ceb834
   const ex = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
   await G(async (ex) => { localStorage.setItem("colonist_recap_lang", "en"); const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex);
   await G(() => window.__colonistGame.histOpen()); await sleep(1500);
-  await page.locator(`[data-hrow="${ex.meta.id}"]`).tap(); await sleep(900);
-  await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
+  await G((id) => window.__colonistGame.histView(id, "review"), ex.meta.id);
+  await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
   await page.locator("[data-rcgo]").first().tap(); await page.waitForFunction(() => document.querySelector(".rc-head") || document.querySelector(".rc-err"), null, { timeout: 90000 }); await sleep(800);
   const H = await G(() => document.querySelector(".rv-scroll").scrollHeight); console.log("scrollH", H, await G(() => document.querySelector(".rc-head, .rc-err")?.innerText));
   const y0 = await G(() => document.querySelector(".rc-lead").getBoundingClientRect().top - document.querySelector(".rv-scroll").getBoundingClientRect().top + document.querySelector(".rv-scroll").scrollTop);

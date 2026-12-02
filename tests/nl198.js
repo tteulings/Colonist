@@ -63,8 +63,8 @@ async function reviewRun(page, G, step) {
     await step("review-run-" + k, async () => {
       await G(() => { const g = window.__colonistGame; g.goHome(); }); await sleep(400);
       await G(() => window.__colonistGame.histOpen()); await sleep(1200);
-      await G((id) => document.querySelector(`[data-hrow="${id}"]`)?.click(), ids[k]); await sleep(900);
-      await G(() => document.querySelector("[data-sact=review]")?.click()); await sleep(2500);
+      await G((id) => window.__colonistGame.histView(id, "review"), ids[k]);
+      await sleep(2500);
       const tabs = await G(() => [...document.querySelectorAll(".rv-tabs [data-rvt]")].map((b) => b.dataset.rvt));
       for (const t of [...tabs, "overview"]) { await G((t) => document.querySelector(`.rv-tabs [data-rvt=${t}]`)?.click(), t); await sleep(1500); await G(() => document.querySelector("[data-rvchip]")?.click()); await sleep(600); }
       await G(() => document.querySelector("[data-rvfirst], [data-rvj]")?.click()); await sleep(2500);

@@ -82,6 +82,21 @@ Texts live in `src/leaderboard-text.js` ([en, nl]); the screens are data-i18n-sk
 | Leaderboard not reachable | Ranglijst niet bereikbaar | the API failed or the phone is offline; the puzzle works as always and the answer is sent later |
 | Remove me from the leaderboard | Haal mij van de ranglijst | deletes the nickname and every answer of this phone on the server |
 
+## Past games (Review tab, v2.0.24)
+
+A row unfolds to the final points and two buttons. There is no game sheet in between any more: the standings (with bot levels, points, Accuracy, Luck) are the Result card of the review's Overview.
+
+| EN | NL | definition |
+|---|---|---|
+| Open | Open | goes straight to the post-game review of that game (it starts or queues there when the game was not checked yet); a game that cannot be reviewed (pass & play without a person, no recording, no background review in this browser) opens on its end screen |
+| More for this game (⋯) | Meer voor dit spel | the button that opens the menu below (aria-label; the button shows ⋯) |
+| Game actions | Spelacties | the menu (aria-label) |
+| Replay | Terugkijken | the game again, move by move |
+| Stats | Cijfers | the end screen of that game (Result card, charts) |
+| Keep with a star / Unstar | Bewaar met een ster / Ster weg | a starred game is kept when old games are cleared; the row shows a small star |
+| Export file + size | Exporteer bestand + grootte | the game as a JSON file (`colonist-DATE-ID.json`), size in B / KB |
+| Delete → Delete for good? | Verwijder → Definitief verwijderen? | the first tap asks (3 seconds), the second removes the game |
+
 ## The waterfall (Overview) and the headline
 
 `fair + startCost + moveCost + luck + others = end`, exactly, in whole percent. Own steps (start picks, moves, luck) are tinted ▲▼ pills; `others` is hatched and muted.

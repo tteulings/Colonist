@@ -35,8 +35,8 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
     const ex = JSON.parse(fs.readFileSync(FILES[gi], "utf8"));
     await G(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex);
     await G(() => window.__colonistGame.histOpen()); await sleep(1500);
-    await page.locator(`[data-hrow="${ex.meta.id}"]`).tap(); await sleep(900);
-    await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
+    await G((id) => window.__colonistGame.histView(id, "review"), ex.meta.id);
+    await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
     await page.locator("[data-rvt=ai]").tap(); await sleep(2200);
     for (let w = 0; w < 240; w++) { if (!(await page.evaluate(() => !!window.__colonistGame._ldSettling?.()))) break; await sleep(500); } await sleep(1200); // v1.91 the page is drawn once its numbers are final
     const tag = `game${gi + 1}`;
@@ -118,8 +118,8 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
     await G((set) => { Object.entries(set).forEach(([k, v]) => (v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v))); }, set);
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 }); await sleep(800);
     await G(() => window.__colonistGame.histOpen()); await sleep(1500);
-    await page.locator(`[data-hrow="${EX0.meta.id}"]`).tap(); await sleep(900);
-    await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
+    await G((id) => window.__colonistGame.histView(id, "review"), EX0.meta.id);
+    await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
     await page.locator("[data-rvt=ai]").tap(); await sleep(2200);
     for (let w = 0; w < 240; w++) { if (!(await page.evaluate(() => !!window.__colonistGame._ldSettling?.()))) break; await sleep(500); } await sleep(1200); // v1.91 the page is drawn once its numbers are final
     if (await page.locator("[data-pgmore]").count()) { await page.locator("[data-pgmore]").tap(); await sleep(400); }

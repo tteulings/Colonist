@@ -387,3 +387,19 @@
 .rs.step:has(.rs-card .px-map) .rs-stage { height: 30vh; min-height: 190px; }
 
 .px-sc .g.z { stroke: color-mix(in srgb, var(--ink) 30%, transparent); } .px-sc .lb { cursor: pointer; opacity: .75; } .px-sc .lb.up { fill: var(--px-up, var(--good, #3A7324)); } .px-sc .lb.dn { fill: var(--px-dn, var(--danger, #A8402C)); } .px-sc .lb.on { opacity: 1; }
+/* v2.0.24 Past games: Open goes to the review; the ⋯ menu holds Replay, Stats, star, export, delete */
+.px-hbtn { display: flex; gap: 8px; } .px-hmore { min-width: 44px; padding: 0 10px; } .px-hmore svg { width: 20px; height: 20px; } .px-hmore.on { background: var(--chip); }
+.px-hstar { flex: none; display: inline-flex; color: #E0A21B; } .px-hstar .ic { width: 16px; height: 16px; }
+.px-hmenu { flex: 1 1 100%; min-width: 0; display: grid; margin-top: 2px; padding: 4px; border-radius: 12px; background: var(--px-soft, color-mix(in srgb, var(--ink) 6%, transparent)); }
+.px-hmenu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: 700 14.5px/1.2 var(--font-body); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.px-hmenu button span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; } .px-hmenu button small { flex: none; font: 650 12.5px/1 var(--font-body); color: var(--ink-soft); }
+.px-hmenu button .ic { flex: none; width: 18px; height: 18px; color: var(--ink-soft); } .px-hmenu button.on .ic { color: #E0A21B; }
+.px-hmenu button:hover, .px-hmenu button:focus-visible { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.px-hmenu button.del, .px-hmenu button.del .ic { color: var(--hs-lost, #C0392B); } .px-hmenu button.del.sure { font-weight: 900; text-decoration: underline; }
+/* v2.0.24 final standings under the review's verdict (was the podium of the Past games sheet) */
+.px-stand { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--px-soft); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.px-stand li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; }
+.px-stand .rt-av { --av: 28px; margin: 0; flex: none; } .px-stand .nm { flex: 1 1 auto; min-width: 0; } .px-stand .nm b { display: block; font: 750 14px/1.2 var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.px-stand .nm small { display: block; font: 600 12px/1.2 var(--font-body); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.px-stand .pt { flex: none; font: 800 16px/1 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; } .px-stand .wn { flex: none; display: inline-flex; color: #E0A21B; } .px-stand .wn svg { width: 16px; height: 16px; }
+.px-stand li.me .nm b { color: var(--primary); }

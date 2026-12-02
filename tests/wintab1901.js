@@ -31,8 +31,8 @@ const INDEP = () => {
     const ex = JSON.parse(fs.readFileSync(file, "utf8")), id = ex.meta.id, tag = id.slice(-12);
     await page.evaluate(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex);
     await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(1500);
-    await page.evaluate((i) => window.__colonistGame._histSheet(i), id); await sleep(900);
-    await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 });
+    await page.evaluate((i) => window.__colonistGame.histView(i, "review"), id); await sleep(900);
+    await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 });
     await page.evaluate(() => { window.__colonistGame._rvTab = "ai"; }); await page.locator(".rv .rv-tabs button", { hasText: /AI/ }).first().tap();
     let ready = false; for (let i = 0; i < 400 && !ready; i++) { ready = await page.evaluate(() => !!window.__colonistGame._ldReady?.()); if (!ready) await sleep(300); }
     let settled = false; for (let i = 0; i < 300 && !settled; i++) { settled = await page.evaluate(() => { const g = window.__colonistGame; return !!g._ldJob && !g._ldJob.busy; }); if (!settled) await sleep(400); } await sleep(500); // (the shown rounds are refined once, in the worker: the numbers settle, then every screen is compared)

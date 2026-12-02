@@ -23,8 +23,8 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
   // ── a real export ──
   await G(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex);
   await G(() => window.__colonistGame.histOpen()); await sleep(1500);
-  await G((id) => window.__colonistGame._histSheet(id), ex.meta.id); await sleep(900);
-  await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
+  await G((id) => window.__colonistGame.histView(id, "review"), ex.meta.id); await sleep(900);
+  await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
   const R = await G(async () => {
     const g = window.__colonistGame, S = await import("./src/review/score.js"), rv = g._rvOf(g._rvPid), out = { n: 0, bad: 0, fmt: rv.fmt, hasVc: rv.results.filter((x) => x.vc !== undefined).length, counts: {}, sevNotClear: 0, oldSame: 0 };
     rv.results.forEach((x) => { const c = S.clsOf(x); if (!c) return; out.n++; out.counts[c] = (out.counts[c] || 0) + 1; if (S.SEVERE.includes(c) && S.vcOf(x) !== "clear") out.sevNotClear++; });

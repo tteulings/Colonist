@@ -20,8 +20,8 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
     return r.fulfill({ status: m.status || 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(m.body) }); });
   await G(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex);
   await G(() => window.__colonistGame.histOpen()); await sleep(1500);
-  await G((id) => window.__colonistGame._histSheet(id), ex.meta.id); await sleep(900);
-  await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
+  await G((id) => window.__colonistGame.histView(id, "review"), ex.meta.id); await sleep(900);
+  await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
   // real review facts to build the mock from
   const F = await G(async () => {
     const g = window.__colonistGame, { aiSeries, wcChange, aiFacts } = await import("./src/review/ai-facts.js");
@@ -290,8 +290,8 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
   // cache: leave and reopen the review: no new call
   await G(() => window.__colonistGame._rvCloseReview?.(true)); await sleep(600);
   await G(() => window.__colonistGame.histOpen()); await sleep(1200);
-  await G((id) => window.__colonistGame._histSheet(id), ex.meta.id); await sleep(900);
-  await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2000);
+  await G((id) => window.__colonistGame.histView(id, "review"), ex.meta.id); await sleep(900);
+  await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2000);
   const n0 = calls.length;
   await page.locator("[data-rcai]").tap(); await sleep(2500);
   ok(calls.length === n0 && await G(() => document.querySelectorAll("[data-aic^=c]").length) === 9, "reopened game: cards from the saved review, no second call", [calls.length, n0]);

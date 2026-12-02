@@ -151,12 +151,9 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
         await G(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec });
         await G(() => window.__colonistGame.histOpen()); await sleep(500);
         if (gm.fixture) { await audit("history", ".hs", { optional: false }); await G(() => document.querySelector("[data-pxhg]")?.click()); await sleep(200); await audit("history row open", ".hs"); }
-        await G((id) => window.__colonistGame._histSheet(id), meta.id); await sleep(350);
-        // v1.99 r2 (finding 3): the game sheet says Real errors / Could be better / Close calls: read here, compared with the review's own tiles below (it fills itself in from the saved review)
-        let HK = null; for (let k = 0; k < 40; k += 1) { HK = await G(() => { const o = {}; document.querySelectorAll(".hs-sheet [data-hk]").forEach((e) => { o[e.dataset.hk] = e.textContent.trim(); }); return o; }); if (HK.err && HK.err !== "–") break; await sleep(250); }
-        ok(HK && /^\d+$/.test(HK.err || "") && /^\d+$/.test(HK.could || "") && /^\d+$/.test(HK.close || ""), `${lang} ${curGame} game sheet: Real errors / Could be better / Close calls are numbers`, HK);
-        { const sh = await G(() => document.querySelector(".hs-sheet")?.innerText || ""); ok(!/Marked moves|Gemarkeerde zetten|kon beter|nauwkeurig/i.test(sh), `${lang} ${curGame} game sheet: no legacy "marked moves" / "kon beter" / "nauwkeurigheid"`, sh.slice(0, 200)); }
-        await page.evaluate(() => document.querySelector("[data-sact=review]").click()); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 }); await sleep(1100);
+        // v2.0.24 the game sheet is gone: Open on the unfolded row goes straight to the review (one tap)
+        await G((id) => { const g = window.__colonistGame; g._pxHopen = id; g._pxHmenu = null; return g._histDraw(); }, meta.id); await sleep(250);
+        await page.evaluate((id) => document.querySelector(`[data-pxhopen="${id}"]`).click(), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 }); await sleep(1100);
         summary.games.add(gm.tag);
         for (const tab of ["overview", "moves", "strategy", "luck"]) {
           await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(550);
@@ -186,7 +183,6 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
           if (tab === "moves") { // finding 1: the tiles and the list are one source: each tile equals the number of list rows of its kind, and no row word contradicts a zero tile
             const t = await G(() => { const tiles = {}; document.querySelectorAll("[data-famtile]").forEach((e) => { tiles[e.dataset.famtile] = +e.querySelector("b").textContent.replace(/\D/g, ""); }); const rows = {}; document.querySelectorAll(".px-card:not(.px-walk) .px-mv[data-fam]").forEach((e) => { rows[e.dataset.fam] = (rows[e.dataset.fam] || 0) + 1; }); const words = [...document.querySelectorAll(".px-mv[data-fam] .px-cls")].map((e) => e.textContent.trim()); return { tiles, rows, words }; });
             ["strong", "close", "could", "err"].forEach((k) => ok((t.tiles[k] ?? -1) === (t.rows[k] || 0), `${lang} ${curGame} moves: tile "${k}" equals its list rows`, t));
-            if (HK && /^\d+$/.test(HK.err || "")) ok(+HK.err === t.tiles.err && +HK.could === t.tiles.could && +HK.close === t.tiles.close, `${lang} ${curGame} moves: the game sheet (errors ${HK.err}, could ${HK.could}, close ${HK.close}) reads the same counts as the tiles`, { HK, tiles: t.tiles });
             if (!t.tiles.could) ok(!t.words.some((w) => /^(Could be better|Kan beter|Kon beter)$/.test(w)), `${lang} ${curGame} moves: no "Could be better" row next to a 0 tile`, t.words);
             if (!t.tiles.close) ok(!t.words.some((w) => /^(Close call|Nipt verschil)$/.test(w)), `${lang} ${curGame} moves: no "Close call" row next to a 0 tile`, t.words);
           }
@@ -253,8 +249,8 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
         await page.evaluate(() => document.querySelector("[data-pxbx]")?.click()); await sleep(200);
         // the end screen
         if (gm.fixture) {
-          await G(() => window.__colonistGame._rvCloseReview?.(true)); await G(() => window.__colonistGame.histOpen()); await sleep(500); await G((id) => window.__colonistGame._histSheet(id), meta.id); await sleep(350);
-          await page.evaluate(() => document.querySelector("[data-sact=stats]")?.click()); await page.waitForSelector("[data-rvtable]", { timeout: 20000 }).catch(() => {}); await sleep(1200);
+          await G(() => window.__colonistGame._rvCloseReview?.(true)); await G(() => window.__colonistGame.histOpen()); await sleep(500); await G((id) => window.__colonistGame.histView(id, "stats"), meta.id); await sleep(350);
+          await page.waitForSelector("[data-rvtable]", { timeout: 20000 }).catch(() => {}); await sleep(1200);
           await audit("end screen", ".px-end", { optional: true });
           { // finding 8: equal points share a place and say so ("tied 3rd" / "gedeeld 3e"), as a fact; nobody else carries the tag
             const rk = await G(() => [...document.querySelectorAll(".px-row")].map((r) => ({ pts: +r.querySelector(".pts")?.textContent, rk: +r.querySelector(".rk")?.textContent, tie: r.querySelector(".px-tie")?.textContent.trim() || "", tieFact: r.querySelector(".px-tie [data-fact]")?.dataset.fact || "" })));

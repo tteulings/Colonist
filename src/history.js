@@ -16,7 +16,7 @@
 // off while `_histView` is set), the end screen (Stats) or the Replay or the Game review opens on it, and
 // "Past games" in the top-left puts your running game back (it stays in localStorage untouched).
 // Styles: themes/history.css.
-import { histCounts, histKinds } from "./post-facts.js";
+import { histCounts } from "./post-facts.js";
 import { isMapBoard, mapName, isSeaBoard } from "./maps.js"; // v1.99.3
 import { boardKind, randSeaStyle } from "./seafarers/randsea.js"; // v2.0.1
 import { decide } from "./review/score.js";
@@ -30,7 +30,7 @@ import * as MG from "./themes/manager.js"; // namespace: a stale manager.js with
 const seatAv = (m, i, cls, live) => (MG.avatarChar ? MG.avatarChar((m.look || [0, 1, 2, 3, 4, 5])[i] ?? i, cls, live) : live ? avatarLive(i, cls) : avatarSvg(i, cls));
 import { BOT_PROFILES, profileMini } from "./bot-profiles.js";
 import { profileOf } from "./bot-profile-ui.js";
-import { summarize, clsOf, ACC, REVIEW as RVCFG, FMT, rescoreReview, reviewStatus } from "./review/evaluate.js";
+import { summarize, clsOf, ACC, FMT, rescoreReview, reviewStatus } from "./review/evaluate.js";
 import { reviewAvailable } from "./master.js";
 import { packRecs, unpackRecs } from "./review/pack.js";
 import { Names, dispName } from "./names.js";
@@ -63,7 +63,6 @@ async function unpack(b) {
 }
 
 /** v1.87 the result tag of a past game is a word, not a letter: Won / Lost (Gewonnen / Verloren), Table for a pass & play game. */
-const resultWord = (r) => { const nl = recapLang() === "nl"; return r === "won" ? (nl ? "Gewonnen" : "Won") : r === "lost" ? (nl ? "Verloren" : "Lost") : (nl ? "Tafel" : "Table"); };
 export class HistoryStore {
   constructor(name = DB_NAME, limits = LIMITS) { this.name = name; this.lim = limits; this.db = null; this.mem = new Map(); this.mode = "idb"; this.metas = []; this.ready = null; this.full = false; this.pruned = 0; this.budget = limits.bytes; this.onChange = null;
     this.unavailable = false; this.queue = new Map(); this._failAt = 0; // v1.99.5: an open that failed is not a final answer (see open())
@@ -417,7 +416,7 @@ export const HistoryMixin = {
     this._histEl = el;
     this._histF = this._histF || { res: "all", mode: new Set(), rev: false, star: false };
     this._histChanged = () => { if (this._histEl === el) this._histDraw(); };
-    el.addEventListener("keydown", (e) => { if (e.key === "Escape") this.histClose(); });
+    el.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (this._pxHmenu && this._pxHmenuClose) this._pxHmenuClose(); else this.histClose(); });
     await this.hist.open();
     this._histDraw();
     this.histRescoreAll();
@@ -444,14 +443,13 @@ export const HistoryMixin = {
       // the v1.99 counts of the game sheet (real errors, could be better, close calls): a saved game gets them once, from its own review, with the same function the Moves tiles use
       for (const m of H.metas.filter((x) => x.rec && x.acc != null && !x.k99 && !x.hn?.length && x.me != null && x.id !== live)) {
         const rec = await H.get(m.id), rv = rec?.rv?.reviews?.[m.me] || (rec?.rv?.review?.pid === m.me ? rec.rv.review : null), k = rv?.results?.length ? kindsOfReview(rv) : null;
-        if (k) { await H.patch(m.id, { k99: k }); if (this._histSel === m.id) this._histSheet(m.id, true); }
+        if (k) await H.patch(m.id, { k99: k });
       }
     } catch (_) { /* best effort: the next open tries again */ }
     this._histRescoring = false;
   },
   histClose() {
-    this._histEl?.remove(); this._histEl = null; this._histSel = null; this._histChanged = null;
-    document.querySelector(".hs-sheet")?.remove();
+    this._histEl?.remove(); this._histEl = null; this._histChanged = null; this._pxHmenu = null; this._pxHdel = null;
   },
 
   async _histDraw() {
@@ -487,9 +485,8 @@ export const HistoryMixin = {
     el.querySelectorAll("[data-hreload]").forEach((b) => b.addEventListener("click", () => location.reload()));
     el.querySelector("[data-hplay]")?.addEventListener("click", () => { this.histClose(); this.goHome(); });
     el.querySelector("[data-hfree]")?.addEventListener("click", async () => { const old = H.metas.filter((m) => !m.star).sort((a, b) => a.end - b.end).slice(0, 10); for (const m of old) await H.remove(m.id, true); H.full = false; H.onChange?.(); });
-    el.querySelectorAll("[data-hrow]").forEach((b) => b.addEventListener("click", () => this._histSheet(b.dataset.hrow)));
+    el.querySelectorAll("[data-hrow]").forEach((b) => b.addEventListener("click", () => this._histOpenGame(b.dataset.hrow)));
     el.querySelectorAll("[data-hrstar]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._histStar(b.dataset.hrstar); }));
-    if (this._histSel) this._histSheet(this._histSel, true);
   },
   async _histStar(id) {
     const m = this.hist.metas.find((x) => x.id === id);
@@ -612,55 +609,15 @@ export const HistoryMixin = {
       <div class="hs-foot2"><span class="hs-bots">${this._histBots(m)}</span>${m.hot && m.hn?.length ? m.hn.map((h) => this._histAcc(h, h.name)).join("") : this._histAcc(m)}</div></div></li>`;
   },
 
-  _histSheet(id, again = false) {
+  /** v2.0.24 "Open" on a past game goes straight to its post-game review (it starts or queues there when it has not been checked yet);
+   *  a game that cannot be reviewed (pass & play without a person, no recording, no background review in this browser) opens on its end screen. */
+  _histOpenGame(id) {
     const m = this.hist.metas.find((x) => x.id === id);
-    if (!m) { this._histSel = null; document.querySelector(".hs-sheet")?.remove(); return; }
-    this._histSel = id;
-    document.querySelector(".hs-sheet")?.remove();
-    const sh = document.createElement("div");
-    sh.className = "hs-sheet tm-modal";
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "Game details");
-    const w = m.seats[m.winner];
-    const t = m.result === "won" ? "You won" : m.result === "lost" ? `${esc(dispName(w?.name))} won` : `${esc(dispName(w?.name))} won`;
-    const kind = boardKind(m);
-    const unit = m.mode === "rush" ? "rolls" : "turns";
-    const why = m.me == null && !(m.hot && m.hn?.length) ? "Pass & play games can’t be reviewed" : !m.rec ? "This game has no recording to review" : !reviewAvailable() ? "This browser can’t run the review in the background" : "";
-    const reviewable = !why;
-    const revLabel = m.acc != null && !m.prov ? ["Game review", `accuracy ${m.acc}${m.mid ? " · checked during the game" : ""} · tap to open`]
-      : m.acc != null ? ["Game review · provisional", `${m.rp ? `${m.rp[0]} of ${m.rp[1]} moves checked deeply · ` : ""}tap to continue`]
-      : ["Review this game", `deep Monte Carlo checks your moves · about ${Math.max(1, Math.round(((m.rd || 20) * RVCFG.sec) / 60))} min`];
-    const order = [...m.seats.keys()].sort((a, b) => (b === m.winner) - (a === m.winner) || m.seats[b].vp - m.seats[a].vp);
-    sh.innerHTML = `<div class="hs-card${again ? " again" : ""}"><div class="hs-grab"></div>
-      <div class="hs-head"><span class="hs-badge big ${m.result === "won" ? "won" : m.result === "lost" ? "lost" : "table"}">${resultWord(m.result)}</span><div><h4>${t}</h4><small>${when(m.end, true)}</small></div>
-        <button type="button" class="hs-star${m.star ? " on" : ""}" data-sstar aria-pressed="${!!m.star}" aria-label="${m.star ? "Unstar" : "Keep with a star"}">${STAR(m.star)}</button>
-        <button type="button" class="hs-x sm" data-sclose aria-label="Close">${icon("close")}</button></div>
-      <ol class="hs-pod">${order.map((i, k) => { const s = m.seats[i]; return `<li class="${i === m.winner ? "win" : ""}"><span class="pl">${k + 1}</span>${seatAv(m, i, i === m.winner ? "hs-av2 av-tap" : "hs-av2", i === m.winner)}<span class="nm">${esc(dispName(s.name))}${s.you && s.name !== "You" ? " <em>you</em>" : ""}${s.prof ? `<span class="hs-bot">${profileMini(s.prof, 16)}${s.custom ? "Custom" : esc(BOT_PROFILES[s.prof]?.label || "")}</span>` : ""}</span><b>${s.vp}</b></li>`; }).join("")}</ol>
-      <dl class="hs-facts"><div><dt>Mode</dt><dd>${kind}</dd></div><div><dt>Players</dt><dd>${m.n}</dd></div><div><dt>${m.mode === "rush" ? "Rolls" : "Turns"}</dt><dd>${m.turns}</dd></div><div><dt>Played</dt><dd>${dur(m.ms)}</dd></div>
-        <div><dt>Accuracy</dt><dd>${m.acc != null ? `${m.prov ? "~" : ""}${m.acc}${m.prov ? ` <small>provisional</small>` : m.mid ? ` <small>checked during the game</small>` : ""}` : "–"}</dd></div>
-        ${(() => { const K = histKinds(m), c = (k) => (m.k99 ? K.n(`h.k.${m.id}.${k}:-`) : "–"); return `<div><dt>Real errors</dt><dd data-hk="err">${c("err")}</dd></div><div><dt>Could be better</dt><dd data-hk="could">${c("could")}</dd></div><div><dt>Close calls</dt><dd data-hk="close">${c("close")}</dd></div>`; })()}</dl>
-      <div class="hs-acts">
-        <button type="button" class="hs-btn pri" data-sact="replay">${PLAY}Replay</button>
-        <button type="button" class="hs-btn" data-sact="stats">${BARS}Stats</button>
-        ${reviewable && m.hot && m.hn?.length ? m.hn.map((h) => `<button type="button" class="hs-btn wide" data-sact="review" data-spid="${h.pid}">${REVIEW}<span>Game review · ${esc(h.name)}<small>${h.acc != null ? `accuracy ${h.acc}${h.prov ? " · provisional" : ""} · tap to open` : "not checked yet · tap to start"}</small></span></button>`).join("")
-          : reviewable ? `<button type="button" class="hs-btn wide" data-sact="review">${REVIEW}<span>${revLabel[0]}<small>${revLabel[1]}</small></span></button>` : `<button type="button" class="hs-btn wide" disabled>${REVIEW}<span>Game review<small>${why}</small></span></button>`}
-      </div>
-      <div class="hs-more"><button type="button" class="hs-link" data-sexport>${DOWN}Export file</button><span class="hs-size">${kb(m.kb)}</span><button type="button" class="hs-link del" data-sdel>${TRASH}Delete</button></div>
-    </div>`;
-    document.body.appendChild(sh);
-    const close = () => { this._histSel = null; sh.remove(); };
-    sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
-    sh.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-    sh.querySelector("[data-sclose]").addEventListener("click", close);
-    sh.querySelector("[data-sstar]").addEventListener("click", () => this._histStar(m.id));
-    sh.querySelectorAll("[data-sact]").forEach((b) => b.addEventListener("click", () => { close(); this.histView(m.id, b.dataset.sact, b.dataset.spid != null ? +b.dataset.spid : null); }));
-    sh.querySelector("[data-sexport]").addEventListener("click", () => this.histExport(m.id));
-    const del = sh.querySelector("[data-sdel]");
-    del.addEventListener("click", () => {
-      if (!del.classList.contains("sure")) { del.classList.add("sure"); del.innerHTML = `${TRASH}Delete for good?`; window.setTimeout(() => { if (del.isConnected) { del.classList.remove("sure"); del.innerHTML = `${TRASH}Delete`; } }, 3000); return; }
-      close(); this.hist.remove(m.id);
-    });
-    sh.querySelector(".hs-btn.pri")?.focus({ preventScroll: true });
+    if (!m) return;
+    if (this._histReviewable(m)) return this.histView(id, "review", m.me == null && m.hot && m.hn?.length ? m.hn[0].pid : null);
+    return this.histView(id, "stats");
   },
+  _histReviewable(m) { return !!m && (m.me != null || !!(m.hot && m.hn?.length)) && !!m.rec && reviewAvailable(); },
 
   /** Export one game as a file (JSON; the same shape the store keeps, readable by a later import). */
   async histExport(id) {
@@ -701,7 +658,6 @@ const CHEV_L = `<svg viewBox="0 0 20 20" class="ic" aria-hidden="true"><path d="
 const STAR = (on) => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>`;
 const PLAY = `<svg viewBox="0 0 14 16" class="ic" aria-hidden="true"><path d="M1 1.2v13.6c0 .8.9 1.3 1.6.8l10.2-6.8c.6-.4.6-1.2 0-1.6L2.6.4C1.9-.1 1 .4 1 1.2z" fill="currentColor"/></svg>`;
 const BARS = `<svg viewBox="0 0 20 20" class="ic" aria-hidden="true"><path fill="currentColor" d="M3 11h3v6H3zM8.5 4h3v13h-3zM14 8h3v9h-3z"/></svg>`;
-const REVIEW = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 16l4.5 4.5M8.5 11.2l1.8 1.8 3.3-3.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const DOWN = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const TRASH = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const WARN = `<svg viewBox="0 0 24 24" class="ic hs-wi" aria-hidden="true"><path d="M12 3.5 22 20H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
@@ -709,7 +665,8 @@ const CHECK = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M
 export const HISTORY_ICON = oicon("history");
 
 function dur(ms) { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; }
-function kb(b) { return b < 1024 ? `${b} B` : `${num(b / 1024, b < 10240 ? 1 : 0)} KB`; }
+export const HIST_IC = { STAR, PLAY, BARS, DOWN, TRASH };
+export function kb(b) { return b < 1024 ? `${b} B` : `${num(b / 1024, b < 10240 ? 1 : 0)} KB`; }
 function when(ts, long = false) {
   const d = new Date(ts), n = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(n) - day(d)) / 864e5), hm = d.toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit", hour12: false });
