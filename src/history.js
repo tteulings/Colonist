@@ -382,7 +382,7 @@ export const HistoryMixin = {
   },
   /** Back to the list: the game you came from (a running game, or the end screen of the one just played) returns as it was. */
   async histExit() {
-    if (this._labBack) { location.href = "./lab.html"; return; } // lab-131: a lab game opened from the AI Lab goes back there
+    if (this._labBack) { location.href = "./lab.html#tournament"; return; } // lab-131: a lab game opened from the AI Lab goes back there (v2.0.22: to the Tournament page)
     const from = this._histView?.fromEnd;
     this._rpExit?.(true);
     this._rvCloseReview?.();
