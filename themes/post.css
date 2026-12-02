@@ -403,3 +403,9 @@
 .px-stand .nm small { display: block; font: 600 12px/1.2 var(--font-body); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .px-stand .pt { flex: none; font: 800 16px/1 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; } .px-stand .wn { flex: none; display: inline-flex; color: #E0A21B; } .px-stand .wn svg { width: 16px; height: 16px; }
 .px-stand li.me .nm b { color: var(--primary); }
+/* v2.0.25 the why-verdict (post-ui vdBlock): a short headline + one supporting line of facts; tinted by tone, full card width */
+.px-vd { --vdc: var(--ink-soft); margin: 10px 0 0; padding: 8px 10px 8px 12px; border-radius: 10px; border-left: 4px solid var(--vdc); background: color-mix(in srgb, var(--vdc) 10%, transparent); min-width: 0; }
+.px-vd.t-bad { --vdc: var(--danger, #A8402C); } .px-vd.t-good { --vdc: var(--good, #3A7324); }
+.px-vdh { display: block; font: 800 16px/1.25 var(--font-display, inherit); color: var(--heading, inherit); overflow-wrap: anywhere; }
+.px-vdl { margin: 2px 0 0; font: 600 13px/1.35 var(--font-body, inherit); color: var(--ink-soft, inherit); text-wrap: pretty; overflow-wrap: anywhere; } .px-vdl .px-n { color: var(--ink, inherit); font-weight: 750; white-space: nowrap; }
+.px-vd.ai { margin: 0 0 12px; }

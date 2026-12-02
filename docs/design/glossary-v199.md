@@ -104,6 +104,32 @@ Sub-lines (one checkable fact each): start picks (`pick 1 29% instead of 38%`), 
 
 The headline leads with the biggest OWN-controlled part (start picks, the biggest single miss, or the best move when it is worth 8% or more), names luck only when it is large (own luck 8% or more, or one other player's rolls 8% or more on the side of the result) and then with the roller's name, all in win chance. Every number in it is the same fact id as a row of the waterfall or a key moment.
 
+## The why-verdict (v2.0.25, Overview verdict card and the top of the AI tab)
+
+One short headline about WHY the game went this way, plus ONE line of facts (`na de start 9% winkans (eerlijk deel 25%) · geluk −14% · je zetten −3%`). Rule and thresholds: `src/review/verdict.js` (TH); tests: `tests/verdict2026.js`.
+
+| id (store) | NL label | EN label | unit | definition |
+|---|---|---|---|---|
+| `vd.after` | Winkans na de start | Win chance after the start | wc | The MEASURED win chance right after the set-up: board, seat and both start picks together (the first value of the round line). |
+| `vd.peak` | Hoogste winkans | Highest win chance | wc | The highest win chance held after the set-up (end of each round). |
+
+Start part = `vd.after − fair − lkSeat` (the seat order is already in `luck`, so it is not counted twice). Moves = `moveCost` (only the moves after the start; not judged with fewer than 5 scored moves). Luck = the Luck tab's `luck`. F = `fair`.
+
+| bucket | NL | EN | when (first match) |
+|---|---|---|---|
+| lost · hopeless | Kansloos vanaf het begin | No chance from the start | (after ≤ F/2 and peak ≤ F) or (after and peak ≤ 0.6 F), and F − after ≥ the moves' cost |
+| lost · badluck | Pech gehad / Dikke pech | Bad luck / Really bad luck | luck ≤ −10% and the biggest cost (≥ moves, ≥ start); blunt at ≤ −20% and ≥ twice the moves |
+| lost · moves | Verloren door je eigen zetten | Lost it with your moves | moves ≤ −10% and the biggest cost |
+| lost · close | Nipt: beslist aan het eind | Close game, decided at the end | your points ≥ target − 2 |
+| lost · outplayed | Afgetroefd: de winnaar speelde sterk | Outplayed: the winner played well | the winner's Precisie ≥ yours + 5 |
+| lost · start | Een lastige start | A hard start | start ≤ −F/3 |
+| lost · even | Geen één duidelijke oorzaak | No single clear cause | otherwise |
+| won · lucky | Geluk hielp mee / Dikke mazzel | Luck helped / Lucky win | luck ≥ +10% and ≥ the start part; blunt at ≥ +20% and ≥ twice the moves |
+| won · despite | Gewonnen ondanks pech / ondanks een zwakke start | Won despite bad luck / a weak start | luck ≤ −10% or start ≤ −F/3 (the bigger) |
+| won · strong | Gewonnen vanuit een sterke start | Won from a strong start | start ≥ F |
+| won · close | Nipt: beslist aan het eind | Close game, decided at the end | the runner-up has ≥ target − 1 points |
+| won · play / loose | Gewonnen door je spel / Gewonnen, al kostten je zetten veel | Won by your play / Won, though your moves cost a lot | moves > −15% / otherwise |
+
 ## Conflicts with earlier rules (flagged, not invented)
 
 1. `analysis-v199.md` "Ledger": "Set-up is the seat plus your two start spots". Since round 6 the seat order is part of Luck ("ONE luck number"), so Start picks are the picks only. This file follows round 6 (and the Variant C README).
