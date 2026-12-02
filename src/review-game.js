@@ -549,8 +549,16 @@ export const ReviewGameMixin = {
     return { steps: keys.map((S, i) => { const nx = by.get(keys[i + 1]); return { S, b: by.get(S).b, a: by.get(S).a, e: nx ? nx.b : res, roll: by.get(S).roll }; }) };
   },
   /** One player's line as [[step (fractional), value]]: from the look (before the first roll, then after each roll and at each turn's end) or the model's estimate. */
-  _rvLinePts(O, pid, look) {
+  _rvLinePts(O, pid, look, coarse = false) {
     const pts = [];
+    // v2.0.24 coarse (the end screen's "Win chance through the game"): one point per turn, the value at the end of the round, from the same source (the look, else the estimate).
+    // Before/after-the-roll points of every player-turn, 4-6 a round in a 304 px chart, read as spikes (tests/wcsmooth2025.js); the moment views keep the fine line.
+    if (coarse) {
+      const st = this._st, tOf = st.turnOf || [], N = st.N;
+      if (look) { pts.push([0, look.steps[0].b[pid]]); look.steps.forEach((x, k) => { const nx = look.steps[k + 1]; if (!nx || tOf[nx.S] !== tOf[x.S]) pts.push([x.S, x.e[pid]]); }); return { pts, look: true }; }
+      for (let s = 0; s <= N; s += 1) { if (s > 0 && s < N && tOf[s + 1] === tOf[s]) continue; const v = O.get(s); if (v) pts.push([s, v[pid]]); }
+      return { pts, look: false };
+    }
     if (look) { pts.push([0, look.steps[0].b[pid]]); look.steps.forEach((x) => { pts.push([x.S - 0.45, x.a[pid]]); pts.push([x.S, x.e[pid]]); }); return { pts, look: true }; }
     for (let s = 0; s <= this._st.N; s += 1) { const v = O.get(s); if (v) pts.push([s, v[pid]]); }
     return { pts, look: false };
@@ -568,7 +576,7 @@ export const ReviewGameMixin = {
     const lines = this.players.map((p) => {
       const pts = [];
       if (M >= 1) su.forEach((q, i) => { const v = (q.x ? q.x.p : q.p)?.[p.id]; if (v != null) pts.push([Xs(i), Y(v)]); });
-      this._rvLinePts(O, p.id, look).pts.forEach(([s, v]) => pts.push([Xt(s), Y(v)]));
+      this._rvLinePts(O, p.id, look, true).pts.forEach(([s, v]) => pts.push([Xt(s), Y(v)]));
       return pts.length > 1 ? `<path class="pc-${p.id}${p.id === me ? " me" : ""}" d="${pts.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)},${q[1].toFixed(1)}`).join("")}"/>` : "";
     });
     const have = lines.some(Boolean);

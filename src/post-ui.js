@@ -234,14 +234,17 @@ function costCard(g, m) {
   return `<section class="rv-card px-card px-cost"><div class="rv-gt"><b>${m.you ? "Where your win chance went" : f("Where {x}’s win chance went", { x: esc(m.me.name) })}</b></div>${bar}${t3}${bodies}</section>`;
 }
 function swingLabel(g, m, x) {
-  const X = m.F, st = g._st, step = st?.steps?.[x.S - 1], actor = x.actor, nm = (q) => (q === m.pid && m.you ? "You" : g.players[q]?.isHuman ? humanNm(g.players[q].name, q, false) : esc(g.players[q]?.name || "Someone")), bk = buildKindAt(st, x.S, actor);
-  if (bk === "city") return f("{x} built a city", { x: nm(actor) });
-  if (bk === "settlement") return f("{x} built a settlement", { x: nm(actor) });
+  const X = m.F, st = g._st, k = x.k || `mom.${x.S}`, actor = x.actor, nm = (q) => (q === m.pid && m.you ? "You" : g.players[q]?.isHuman ? humanNm(g.players[q].name, q, false) : esc(g.players[q]?.name || "Someone"));
   // name the part that actually moved the chance: the roll, the actor's own turn, or what happened after it (never a roll whose effect is 0)
-  const dv = Math.abs(X.v(`mom.${x.S}.dice`) ?? 0), mv = Math.abs(X.v(`mom.${x.S}.move`) ?? 0), rs = Math.abs(X.v(`mom.${x.S}.rest`) ?? 0);
-  if (step && step[2] != null && dv > 0 && dv >= mv && dv >= rs) return X.ph("{x} rolled {n}", { x: nm(step[1] >= 0 ? step[1] : m.pid), n: [`mom.${x.S}.roll`] });
+  const dv = Math.abs(X.v(`${k}.dice`) ?? 0), mv = Math.abs(X.v(`${k}.move`) ?? 0), rs = Math.abs(X.v(`${k}.rest`) ?? 0);
+  // v2.0.24 a round moment: this player's own build when the own move carried it, else the biggest roll of the round, else the others (the actor of the biggest step)
+  const bS = x.round ? (mv >= rs && mv >= dv ? (st?.steps || []).findIndex((s, i) => st.turnOf[i + 1] === x.T && s[1] === m.pid) + 1 : 0) : x.S, bA = x.round ? m.pid : actor, bk = bS > 0 ? buildKindAt(st, bS, bA) : null;
+  if (bk === "city") return f("{x} built a city", { x: nm(bA) });
+  if (bk === "settlement") return f("{x} built a settlement", { x: nm(bA) });
+  const rS = x.round ? x.rollS : x.S, step = rS != null ? st?.steps?.[rS - 1] : null;
+  if (step && step[2] != null && dv > 0 && dv >= mv && dv >= rs && X.has(`${k}.roll`)) return X.ph("{x} rolled {n}", { x: nm(step[1] >= 0 ? step[1] : m.pid), n: [`${k}.roll`] });
   if (rs > mv && rs > dv) return "What the others did";
-  return f("{x} played the turn", { x: nm(actor ?? m.pid) });
+  return f("{x} played the turn", { x: nm(x.round ? (mv > 0 ? m.pid : actor ?? m.pid) : actor ?? m.pid) });
 }
 function timelineCard(g, m) {
   const tl = m.timeline; if (!tl) return "";
@@ -254,13 +257,13 @@ function timelineCard(g, m) {
   const lines = order.map((q) => `<path class="pc-${q} ln${q === m.pid ? " me" : ""}" d="${line(q)}"/>`).join("");
   const mine = tl.lines[m.pid], yAt = (t) => { let v = mine[0]?.[1] ?? 0.25; for (const pt of mine) if (pt[0] <= t) v = pt[1]; return v; };
   const pinY = (p) => { let y = Y(yAt(p.T)); if (y > bot - 12) y = bot - 14; if (y < top + 12) y = top + 14; return y; };
-  const pins = tl.pins.map((p) => { const cy = pinY(p); return `<g class="pin ${X.v(`mom.${p.S}.d`) >= 0 ? "up" : "dn"}" data-pxstop="${p.T}"><circle cx="${X0(p.T).toFixed(1)}" cy="${cy.toFixed(1)}" r="10"/><text x="${X0(p.T).toFixed(1)}" y="${(cy + 4.5).toFixed(1)}" text-anchor="middle">${p.n}</text></g>`; }).join("");
+  const pins = tl.pins.map((p) => { const cy = pinY(p); return `<g class="pin ${X.v(`${p.k}.d`) >= 0 ? "up" : "dn"}" data-pxstop="${p.T}"><circle cx="${X0(p.T).toFixed(1)}" cy="${cy.toFixed(1)}" r="10"/><text x="${X0(p.T).toFixed(1)}" y="${(cy + 4.5).toFixed(1)}" text-anchor="middle">${p.n}</text></g>`; }).join("");
   const sPin = m.start?.picks?.length ? `<g class="pin s" data-pxstop="0"><circle cx="${x0 + 12}" cy="${Y(mine[0]?.[1] ?? 0.25).toFixed(1)}" r="10"/><text x="${x0 + 12}" y="${(Y(mine[0]?.[1] ?? 0.25) + 4.5).toFixed(1)}" text-anchor="middle">S</text></g>` : "";
   const svg = `<svg viewBox="0 0 ${W} ${H}" class="px-tl" role="img" aria-label="${esc(f("Win chance of every player through the game, you from {n} to {n2}", { n: X.t("tl.from"), n2: X.t("tl.to") }))}">${bands}${grid}${lines}${sPin}${pins}</svg>`;
   const caps = `<div class="px-bcap" style="margin-left:${((x0 / W) * 100).toFixed(1)}%;margin-right:${(((W - x1) / W) * 100).toFixed(1)}%">${tl.phases.map((p) => `<span style="flex:${p.to - p.from + 1} 1 0"><b>${esc(PHASE_NAME[p.k])}</b><small>${f("turns {n}–{n2}", { n: p.from, n2: p.to })}</small></span>`).join("")}</div>`;
   const leg = `<div class="px-lgd">${g.players.map((p) => `<span class="pc-${p.id}"><i></i>${p.id === m.pid && m.you ? "You" : p.isHuman && !m.you ? humanNm(p.name, p.id, false) : esc(p.short || p.name)}</span>`).join("")}</div>`;
-  const sp = (p) => `<small class="px-sp"><span>${X.ph("whole turn {x}", { x: [`mom.${p.S}.move`] })}</span> · <span>${X.ph("dice {x}", { x: [`mom.${p.S}.dice`] })}</span> · <span>${X.ph("rest {x}", { x: [`mom.${p.S}.rest`] })}</span></small>`;
-  const row = (p) => `<button type="button" class="px-km" data-pxstop="${p.T}"><span class="t">${p.n ? `<i class="pn">${p.n}</i> ` : ""}${f("Turn {n}", { n: p.T })}</span><span class="x"><span>${swingLabel(g, m, p)}</span>${sp(p)}</span>${X.d(`mom.${p.S}.d`)}</button>`;
+  const sp = (p) => `<small class="px-sp"><span>${X.ph("whole turn {x}", { x: [`${p.k}.move`] })}</span> · <span>${X.ph("dice {x}", { x: [`${p.k}.dice`] })}</span> · <span>${X.ph("rest {x}", { x: [`${p.k}.rest`] })}</span></small>`;
+  const row = (p) => `<button type="button" class="px-km" data-pxstop="${p.T}"><span class="t">${p.n ? `<i class="pn">${p.n}</i> ` : ""}${f("Turn {n}", { n: p.T })}</span><span class="x"><span>${swingLabel(g, m, p)}</span>${sp(p)}</span>${X.d(`${p.k}.d`)}</button>`;
   const shownT = new Set(tl.pins.map((p) => p.T)), restAll = (tl.all || []).filter((p) => !shownT.has(p.T));
   const more = restAll.length ? fold("allk", `<span>${X.ph("All {n} moments", { n: ["momN"] })}</span>`, restAll.map(row).join(""), { cls: "px-allk" }) : "";
   return `<section class="rv-card px-card px-time"><div class="rv-gt"><b>${m.you ? "Your win chance" : f("{x}’s win chance", { x: esc(m.me.name) })}</b><small>pins = biggest swings</small></div>${svg}${caps}${leg}<div class="px-kms">${tl.pins.map(row).join("")}</div>${more}<button type="button" class="px-link" data-pxboard>View board${IC.chev}</button></section>`;

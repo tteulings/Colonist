@@ -244,20 +244,42 @@ function tempoOf(g, st, tab, T) {
   return { phases, rows, max: Math.max(1, ...rows.flatMap((r) => r.gains)) };
 }
 // ── the win chance of every player through the game (one line each), the numbered key moments, the phase bands ──
+// v2.0.24 ONE POINT PER TURN. A "turn" is a round (every player rolls once), so the look's per-player-turn values (4-6 a round) used to be drawn at the SAME x: every round
+// became a vertical tick, and a value that dipped after one opponent's turn and came back after the next read as a spike (tests/wcsmooth2025.js: 12-18 player-rounds a game
+// with more than 10 points of up-and-down inside one round, most of it rolls the round evened out again). The line is now the value at the end of each round (one source: the
+// look, the ledger's values), and the pins are ROUND moments of that same line: a pin's number is exactly the line's change over that turn (rnd.<T>.*), split into this
+// player's own move, the dice of the round (the luck run's number for each roll, added up) and the rest. The step moments the headline names keep their own facts (mom.<S>.*).
+export function roundLine(g, look) {
+  const st = g._st; if (!look || !st) return null;
+  const lines = g.players.map(() => []), ends = [], first = look.steps[0];
+  g.players.forEach((p) => lines[p.id].push([0, first.b[p.id]]));
+  look.steps.forEach((x, k) => { const t = st.turnOf[x.S], nx = look.steps[k + 1]; if (nx && st.turnOf[nx.S] === t) return; ends.push({ T: t, S: x.S }); g.players.forEach((p) => lines[p.id].push([t, x.e[p.id]])); });
+  return { lines, ends };
+}
+function roundMoments(g, pid, look, RL) {
+  const st = g._st, sw = new Map(swingsFor(g, pid).map((x) => [x.S, x])), mine = RL.lines[pid], out = [];
+  RL.ends.forEach((en, k) => {
+    const T = en.T, steps = look.steps.filter((x) => st.turnOf[x.S] === T), b = r0(mine[k][1] * 100), e = r0(mine[k + 1][1] * 100), d = e - b;
+    let move = 0, dice = 0, rep = null, rollS = null, own = false;
+    steps.forEach((x) => { const s = sw.get(x.S); if (!s) return; dice += s.dice; if (s.actor === pid) { move += s.move; own = true; } if (!rep || Math.abs(s.d) > Math.abs(rep.d)) rep = s; if (s.roll != null && (rollS == null || Math.abs(s.dice) > Math.abs(sw.get(rollS).dice))) rollS = x.S; });
+    if (!rep) return;
+    out.push({ T, S: rep.S, k: `rnd.${T}`, round: true, d, b, e, move, dice, rest: d - dice - move, own, actor: rep.actor, rollS, roll: rollS != null ? sw.get(rollS).roll : null, seven: steps.some((x) => sw.get(x.S)?.seven) });
+  });
+  return out;
+}
 function timelineOf(g, pid, T, won, A) {
   let look = null; try { look = g._rvLook(); } catch (_) { look = null; }
   const st = g._st; if (!look || !st) return null;
-  const lines = g.players.map(() => []);
-  look.steps.forEach((x, k) => { if (k === 0) g.players.forEach((p) => lines[p.id].push([0, x.b[p.id]])); const t = st.turnOf[x.S]; g.players.forEach((p) => lines[p.id].push([t, x.e[p.id]])); });
-  // the swings of THIS player (see swingsFor), biggest first
-  const sw = swingsFor(g, pid).filter((x) => Math.abs(x.d) >= 1 && !x.seven).sort((p, q) => Math.abs(q.d) - Math.abs(p.d));
-  // every step named in the headline is a pin (and so a stop on Bekijk bord); the rest is filled with the biggest swings, 3 pins in all
-  const plan = headPlan(g, pid, won, A), sw0 = swingsFor(g, pid), forced = plan ? sw0.filter((x) => (plan.own?.k === "best" && plan.own.S === x.S) || (plan.luck?.k === "roller" && plan.luck.steps.includes(x.S))) : [];
-  const pins = forced.filter((x, i, a) => a.findIndex((q) => q.S === x.S) === i);
+  const RL = roundLine(g, look), lines = RL.lines;
+  // the rounds of THIS player, biggest change of the line first
+  const rm = roundMoments(g, pid, look, RL), sw = rm.filter((x) => Math.abs(x.d) >= 1).sort((p, q) => Math.abs(q.d) - Math.abs(p.d) || p.T - q.T);
+  // every turn named in the headline is a pin (and so a stop on Bekijk bord); the rest is filled with the biggest swings, 3 pins in all
+  const plan = headPlan(g, pid, won, A), sw0 = swingsFor(g, pid), forcedS = plan ? sw0.filter((x) => (plan.own?.k === "best" && plan.own.S === x.S) || (plan.luck?.k === "roller" && plan.luck.steps.includes(x.S))) : [];
+  const pins = []; forcedS.forEach((x) => { const r = rm.find((q) => q.T === x.T); if (r && !pins.includes(r)) pins.push(r); });
   sw.forEach((x) => { if (pins.length >= 3 || pins.some((q) => Math.abs(q.T - x.T) < 2)) return; pins.push(x); });
   pins.sort((a, b) => a.T - b.T);
-  const lastT = Math.max(T, ...lines[pid].map((q) => q[0])), mk = (x) => ({ T: x.T, S: x.S, d: x.d, actor: x.actor, move: x.actor === pid, b: x.b, a: x.a, e: x.e, dice: x.dice });
-  return { lines, pins: pins.map((x, k) => ({ n: k + 1, ...mk(x) })), all: sw.slice(0, 15).sort((a, b) => a.T - b.T).map(mk), T: lastT, phases: phaseLimits(lastT) };
+  const lastT = Math.max(T, ...lines[pid].map((q) => q[0])), mkS = (x) => ({ T: x.T, S: x.S, k: `mom.${x.S}`, d: x.d, actor: x.actor, move: x.actor === pid, b: x.b, a: x.a, e: x.e, dice: x.dice });
+  return { lines, pins: pins.map((x, k) => ({ n: k + 1, ...x })), all: sw.slice(0, 15).sort((a, b) => a.T - b.T), steps: forcedS.map(mkS), T: lastT, phases: phaseLimits(lastT) };
 }
 // ── measures: the player against the table ──
 function measuresOf(tab, pid) {
