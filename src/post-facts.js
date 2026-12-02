@@ -9,7 +9,8 @@
 import { isNL } from "./i18n.js";
 import { seOf } from "./review/score.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
-import { whyVerdict } from "./review/verdict.js";
+import { whyVerdict, TH as VTH, MOVE_THEMES } from "./review/verdict.js";
+import { measureThemes } from "./review/verdict-data.js";
 
 const r0 = Math.round;
 const KIND4 = ["strong", "close", "could", "err"];
@@ -250,16 +251,37 @@ export function buildFacts(g, m, tab) {
 }
 
 /** v2.0.25 the why-verdict (src/review/verdict.js): the measured win chance right after the set-up (vd.after: the first value of the round line), the highest one held after it (vd.peak),
- *  and the bucket the rule picks from the store's own facts (fair, luck, lkSeat, moveCost, pts, target, acc). S.data.vd = null when a base number is missing (no waterfall, no line). */
+ *  and the bucket the rule picks from the store's own facts (fair, luck, lkSeat, moveCost, pts, target, acc). S.data.vd = null when a base number is missing (no waterfall, no line).
+ *  v2.0.26 THEMES: the concrete themes' numbers (src/review/verdict-data.js measureThemes) go into the store too (vd.<theme>.*), only for the themes that fired; vd.refs[theme] maps each
+ *  placeholder of the theme's words to its fact. */
 function verdictFacts(S, g, m) {
   const me = m.pid, line = m.timeline?.lines?.[me]; S.data.vd = null;
   if (!line?.length || !S.has(`fair:${me}`) || !S.has(`moveCost:${me}`) || g.winner?.id == null) return;
   S.put("vd.after", me, "wc", r0(line[0][1] * 100), "fact.vdAfter", "win chance"); S.put("vd.peak", me, "wc", r0(Math.max(...line.map((q) => q[1])) * 100), "fact.vdPeak", "win chance");
   const w = g.winner.id, others = g.players.map((p) => p.id).filter((q) => q !== me), v = (r) => S.v(r);
   const thin = (S.v(`scored:${me}`) ?? 99) < 5; // (post-ui THIN: too few scored moves, the moves are not judged)
+  const cost = S.cost, scale = cost?.raw ? cost.moves / cost.raw : 1;
+  let mt = null; try { mt = measureThemes(g, m, { scale }); } catch (e) { mt = null; }
   const vd = whyVerdict({ thin, won: w === me, n: g.players.length, fair: v(`fair:${me}`), after: v(`vd.after:${me}`), peak: v(`vd.peak:${me}`), luck: v(`luck:${me}`), seat: v(`lkSeat:${me}`), moves: v(`moveCost:${me}`),
-    pts: v(`pts:${me}`), target: v("target:-"), second: others.length ? Math.max(...others.map((q) => v(`pts:${q}`) ?? 0)) : null, acc: thin ? null : v(`acc:${me}`), wacc: w === me ? null : v(`acc:${w}`) });
-  if (vd) { vd.winner = w; vd.hasLuck = S.has(`luck:${me}`); }
+    pts: v(`pts:${me}`), target: v("target:-"), second: others.length ? Math.max(...others.map((q) => v(`pts:${q}`) ?? 0)) : null, acc: thin ? null : v(`acc:${me}`), wacc: w === me ? null : v(`acc:${w}`), ...(mt || {}) });
+  if (vd) {
+    vd.winner = w; vd.hasLuck = S.has(`luck:${me}`); vd.refs = {}; vd.res = {};
+    const P = (id, unit, val, src) => (S.put(`vd.${id}`, me, unit, val, `fact.vd.${id.replace(/\..*$/, "")}`, src) ? `vd.${id}:${me}` : null);
+    const second = others.slice().sort((a, b) => (v(`pts:${b}`) ?? 0) - (v(`pts:${a}`) ?? 0))[0];
+    vd.themes.forEach((t) => {
+      const id = t.id, R = (vd.refs[id] = {});
+      if (MOVE_THEMES.includes(id)) { const x = mt.mv[id]; R.n = P(`${id}.n`, "count", x.n, "decisions"); R.cost = P(`${id}.cost`, "wcDelta", -x.cost, "decisions"); }
+      else if (id === "boxed") { R.n = P("boxed.n", "count", mt.box.n, "board"); R.T = P("boxed.T", "count", mt.box.T, "board"); R.r = P("boxed.r", "count", VTH.boxRoads, "constant"); }
+      else if (id === "ceiling") { R.max = P("ceiling.max", "pts", mt.ceil.max, "board"); R.target = P("ceiling.target", "pts", v("target:-"), "settings"); }
+      else if (id === "stuck") { R.n = P("stuck.n", "count", mt.stuck.n, "hand"); R.h = P("stuck.h", "count", VTH.stuckHand, "constant"); vd.res[id] = mt.stuck.res; }
+      else if (id === "discard") R.n = P("discard.n", "count", mt.disc.n, "stats");
+      else if (id === "robbed") { R.n = P("robbed.n", "count", mt.rob.n, "board"); R.next = P("robbed.next", "count", mt.rob.next, "board"); }
+      else if (id === "scarce") { R.n = P("scarce.n", "count", mt.scarce.n, "stats.prod"); R.T = P("scarce.T", "count", mt.scarce.T, "stats.prod"); R.other = P("scarce.other", "count", mt.scarce.other, "stats.prod"); vd.res[id] = mt.scarce.res; }
+      else if (id === "close" && w === me && second != null) R.second = `pts:${second}`;
+      else if (id === "turn") { R.t = P("turn.t", "turn", mt.top.t, "decisions"); R.cost = P("turn.cost", "wcDelta", -mt.top.cost, "decisions"); vd.kinds = { pk: mt.top.pk, bk: mt.top.bk }; }
+      else if (id === "cold") { mt.cold.nums.forEach((x, i) => { R[`num${i + 1}`] = P(`cold.num${i + 1}`, "count", x.num, "stats.dice"); }); R.obs = P("cold.obs", "count", mt.cold.obs, "stats.dice"); R.exp = P("cold.exp", "count", mt.cold.exp, "stats.dice"); }
+    });
+  }
   S.data.vd = vd;
 }
 

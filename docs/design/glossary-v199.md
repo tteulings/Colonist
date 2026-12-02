@@ -119,7 +119,7 @@ Start part = `vd.after − fair − lkSeat` (the seat order is already in `luck`
 |---|---|---|---|
 | lost · hopeless | Kansloos vanaf het begin | No chance from the start | (after ≤ F/2 and peak ≤ F) or (after and peak ≤ 0.6 F), and F − after ≥ the moves' cost |
 | lost · badluck | Pech gehad / Dikke pech | Bad luck / Really bad luck | luck ≤ −10% and the biggest cost (≥ moves, ≥ start); blunt at ≤ −20% and ≥ twice the moves |
-| lost · moves | Verloren door je eigen zetten | Lost it with your moves | moves ≤ −10% and the biggest cost |
+| lost · moves | Je zetten kostten het meest | Your moves cost the most | moves ≤ −10% and the biggest cost, and no concrete theme names them (v2.0.26: a concrete theme takes this headline) |
 | lost · close | Nipt: beslist aan het eind | Close game, decided at the end | your points ≥ target − 2 |
 | lost · outplayed | Afgetroefd: de winnaar speelde sterk | Outplayed: the winner played well | the winner's Precisie ≥ yours + 5 |
 | lost · start | Een lastige start | A hard start | start ≤ −F/3 |
@@ -129,6 +129,24 @@ Start part = `vd.after − fair − lkSeat` (the seat order is already in `luck`
 | won · strong | Gewonnen vanuit een sterke start | Won from a strong start | start ≥ F |
 | won · close | Nipt: beslist aan het eind | Close game, decided at the end | the runner-up has ≥ target − 1 points |
 | won · play / loose | Gewonnen door je spel / Gewonnen, al kostten je zetten veel | Won by your play / Won, though your moves cost a lot | moves > −15% / otherwise |
+
+### v2.0.26 themes
+
+Several themes can be true at once. The headline is the bucket above, except that a CONCRETE theme replaces "Your moves cost the most" (a move theme first) and "No single clear cause" (at score ≥ 6). Up to 3 other themes that fired are short lines under it (`.px-vdt`): the outcome themes above (badluck, start, close, outplayed, lucky, despite..., strong) and the concrete ones below. Rules, thresholds (`TH`) and the full catalogue: `src/review/verdict.js`; the measurements: `src/review/verdict-data.js`. A theme's numbers are facts `vd.<theme>.*`, put only when it fired.
+
+| theme | NL | EN | fires when | facts |
+|---|---|---|---|---|
+| city / settle / card / spend / road | Je miste steden / dorpen · Ontwikkelingskaarten bleven liggen · Te vroeg je beurt beëindigd · Wegen op de verkeerde plek | You missed cities / settlements · Development cards left unused · Ended turns too early · Roads in the wrong place | the review's weaker moves (kinds could / err) whose better move was a city / settlement / card / a trade or build instead of ending / another road: ≥ 2 moves (or one ≥ 8%) costing ≥ 5% together (scaled like `moveCost`) | `vd.<t>.n`, `vd.<t>.cost` |
+| boxed | Ingebouwd: geen ruimte meer | Built in: no room to grow | ≥ 5 turns and ≥ 30% of the game without a free settlement spot within 2 roads, a settlement still in stock | `vd.boxed.n`, `.T`, `.r` |
+| ceiling | Nooit genoeg punten binnen bereik | Never enough points in reach | lost; on every turn of the end phase buildings + free spots within 3 roads (as cities where pieces allow) + awards and point cards held < target | `vd.ceiling.max`, `.target` |
+| stuck | Vast: wachten op <grondstof> | Stuck waiting for <resource> | ≥ 6 turns and ≥ 50% of the game ending with 4+ cards and no new point, ≥ 2 more than any other player | `vd.stuck.n`, `.h` |
+| discard | Veel kaarten afgelegd | Many cards discarded | ≥ 10 cards discarded on sevens, ≥ 3 more than any other player | `vd.discard.n` |
+| robbed | Veel bestolen en geblokkeerd | Stolen and blocked a lot | ≥ 10 cards stolen or blocked on your tiles, ≥ 4 more than any other player | `vd.robbed.n`, `.next` |
+| scarce | Bijna geen <grondstof> | Hardly any <resource> | ≤ 2 cards of a resource in ≥ 12 turns, another player ≥ 8, and it is what your stuck turns waited for | `vd.scarce.n`, `.T`, `.other` |
+| turn (composed) | Beurt <t> kostte het meest | Turn <t> cost the most | one weaker move cost ≥ 8% and ≥ 40% of the moves; the line names what was played and what was better | `vd.turn.t`, `.cost` |
+| cold (composed) | Je <6 en 8> vielen bijna nooit | Your <6 and 8> hardly rolled | a number your buildings stood on at the end of the opening, ≥ 5 rolls expected, came ≤ 40% of that, and your luck ≤ −5% | `vd.cold.num1`, `.num2`, `.obs`, `.exp` |
+
+The catalogue is a set of examples: the COMPOSED themes are built for the game from its own numbers (the turn, the moves, the dice numbers), deterministically. The same themes (title with its numbers, role headline / also, composed or not) go to the AI recap and chat as `whyThemes` (post-model `vdThemesFor`); the Function's prompt (azure/recap-fn THEMES) may add at most one theme of its own, citing given facts only. The UI never waits for the model.
 
 ## Conflicts with earlier rules (flagged, not invented)
 

@@ -2,6 +2,7 @@
 // the facts of the review (src/review/recap-facts.js) and the language; no key is in the app. The text is kept in the saved
 // review (R.recap), so reopening the game does not ask again; "Regenerate" asks anew. Only online; not in a mid-game check.
 import { recapFacts } from "./review/recap-facts.js";
+import { vdThemesFor } from "./post-model.js";
 
 export const RECAP_URL = "https://katan-recap-fn.azurewebsites.net/api/recap";
 export const RECAP_LANG_KEY = "colonist_recap_lang";
@@ -137,7 +138,7 @@ export const ReviewRecapMixin = {
   async _rcRun() {
     const R = this._rv, pid = this._rvPid, lang = recapLang();
     if (!R || !this.winner || this._rcUi?.loading) return;
-    let f = null; try { f = recapFacts(this); } catch (_) { f = null; }
+    let f = null; try { f = recapFacts(this, { themes: vdThemesFor(this) }); } catch (_) { f = null; }
     this._rcUi = { pid, loading: !!f, err: f ? null : "none" };
     this._rcRefresh();
     if (!f) return;

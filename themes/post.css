@@ -408,4 +408,10 @@
 .px-vd.t-bad { --vdc: var(--danger, #A8402C); } .px-vd.t-good { --vdc: var(--good, #3A7324); }
 .px-vdh { display: block; font: 800 16px/1.25 var(--font-display, inherit); color: var(--heading, inherit); overflow-wrap: anywhere; }
 .px-vdl { margin: 2px 0 0; font: 600 13px/1.35 var(--font-body, inherit); color: var(--ink-soft, inherit); text-wrap: pretty; overflow-wrap: anywhere; } .px-vdl .px-n { color: var(--ink, inherit); font-weight: 750; white-space: nowrap; }
-.px-vd.ai { margin: 0 0 12px; }
+.px-vd.ai { margin: 0 0 12px; background: linear-gradient(color-mix(in srgb, var(--vdc) 10%, transparent), color-mix(in srgb, var(--vdc) 10%, transparent)), var(--sheet, #FBF7EE); box-shadow: var(--float-shadow, none); color: var(--ink); } /* v2.0.26 on the AI tab the block sits on the page, not on a card: give it the card sheet so its lines keep their contrast */
+/* v2.0.26 why-verdict themes: up to three more themes under the headline (title + its numbers, at most two lines each) */
+.px-vds { list-style: none; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid color-mix(in srgb, var(--vdc) 25%, transparent); display: grid; gap: 4px; }
+.px-vdt { --tdc: var(--ink-soft); position: relative; padding-left: 14px; font: 600 12.5px/1.35 var(--font-body, inherit); color: var(--ink-soft, inherit); text-wrap: pretty; overflow-wrap: anywhere; min-width: 0; }
+.px-vdt::before { content: ""; position: absolute; left: 2px; top: 0.5em; width: 7px; height: 7px; border-radius: 50%; background: var(--tdc); }
+.px-vdt.t-bad { --tdc: var(--danger, #A8402C); } .px-vdt.t-good { --tdc: var(--good, #3A7324); }
+.px-vdt b { color: var(--heading, inherit); font-weight: 800; } .px-vdt .px-n { color: var(--ink, inherit); font-weight: 750; white-space: nowrap; }

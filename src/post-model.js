@@ -11,6 +11,7 @@ import { analyseGame, luckSplit, headline as headlineParts } from "./review/anal
 import { tr as atr } from "./review/analysis-text.js";
 import { lang } from "./i18n.js";
 import { inScope } from "./review/coach-rules.js";
+import { themesForAI } from "./review/verdict.js";
 import { buildFacts, headPlan, register, buildKindAt, swings } from "./post-facts.js";
 
 export const ERR = ["mistake", "blunder", "missed"]; // a clear error (the review only gives these classes to clear gaps)
@@ -120,6 +121,8 @@ export function modelOf(g, pid) {
   cache[pid] = { key, m };
   return m;
 }
+/** v2.0.26 the why-verdict's themes of the reviewed seat as facts for the AI recap and chat (src/review/verdict.js themesForAI), or null. Never needed by the UI itself. */
+export function vdThemesFor(g, pid = g?._rvPid) { try { const m = modelOf(g, pid), S = m?.F; if (!S?.data?.vd) return null; const q = m.pid, base = Object.fromEntries([["luckPct", `luck:${q}`], ["movesPct", `moveCost:${q}`], ["afterStartPct", `vd.after:${q}`], ["fairSharePct", `fair:${q}`], ["points", `pts:${q}`]].map(([k, r]) => [k, S.v(r)]).filter(([, v]) => v != null)); return themesForAI(S.data.vd, (r) => S.v(r), base); } catch (_) { return null; } }
 // the review object is serialised when saved: keep the cache out of it
 export function hideCache(R) { if (R && !Object.getOwnPropertyDescriptor(R, "__pm")) Object.defineProperty(R, "__pm", { value: Object.create(null), enumerable: false, writable: true, configurable: true }); }
 
