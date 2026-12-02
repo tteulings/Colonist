@@ -11,8 +11,8 @@
 // The game runs in two iframes in lab mode (index.html?lab=view draws the board, ?lab=sim plays the
 // headless games in short chunks so the page stays responsive). Lab mode never writes the saved game.
 
-import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml } from "./ai-tree.js?v=2022";
-import { masterRequest, masterAvailable, MASTER_BUDGET, budgetFor, labGameRequest, labGameCancel } from "./master.js?v=2022";
+import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml, masterVerdict } from "./ai-tree.js?v=2022";
+import { masterRequest, masterAvailable, MASTER_BUDGET, budgetFor, labGameRequest, labGameCancel, reviewRequest } from "./master.js?v=2022";
 import { BOT_PROFILES, profileMini, levelFrame } from "./bot-profiles.js?v=2022";
 import { drawSeats, seatKeys, aggregate, verdict, compareRuns, diffSig, winnerYet, winCurve, standOut } from "./lab-stats.js?v=2022";
 import { loadRuns, saveRuns, addRun, sameLineup, fromOld, lineupSig } from "./lab-runs.js?v=2022"; // v2.0.22 the history of finished runs
@@ -201,7 +201,8 @@ function update() {
   const used = DIMS.map(([k, l]) => [l, r.dims?.[k] || 0]).filter(([, v]) => Math.abs(v) >= 0.005); // two decimals, like the score they add up to
   const unused = DIMS.map(([, l]) => l).filter((l) => !used.some(([u]) => u === l));
   const max = Math.max(0.5, ...used.map(([, v]) => Math.abs(v)));
-  out.innerHTML = `${late}<div class="lb-rhead"><i class="lb-dot" style="background:${p.color}"></i><b>${esc(p.name)} · ${esc(r.title)}</b><span class="lb-sc" title="${UNIT}">${r.fmt === "int" ? `${Math.round(r.score)} pips` : f2(r.score)}</span></div>
+  out.innerHTML = `${late}<div class="lb-rhead"><i class="lb-dot" style="background:${p.color}"></i><b>${esc(p.name)} · ${esc(r.title)}</b><span class="lb-sc" title="${UNIT}">${r.fmt === "int" ? `${Math.round(r.score)} dice dots` : `score ${f2(r.score)}`}</span></div>
+    <p class="lb-fine lb-scnote">${r.fmt === "int" ? "Dice dots: how often the spot's numbers are rolled (more is better)." : "Score: the bot's own rating of this move (about what it expects to gain per turn; higher is better). Not a win chance: Ask a bot shows win chances."}</p>
     ${used.length ? `<div class="lb-bars" title="${UNIT}${unused.length ? ` · not part of this score: ${unused.join(", ")}` : ""}">${used.map(([l, v]) => `<span class="lb-d"><span class="l">${l}</span><span class="bar${v < 0 ? " neg" : ""}"><i style="width:${Math.round((Math.abs(v) / max) * 100)}%;background:${v < 0 ? "" : p.color}"></i></span><span class="v">${f2(v)}</span></span>`).join("")}</div>` : ""}
     ${r.note ? `<p class="lb-note">${esc(r.note)}</p>` : ""}
     ${r.alts?.length ? `<div class="lb-alts" title="Next best (${UNIT})">${r.alts.map((a, i, all) => { const dup = all.filter((x) => x.label === a.label).length > 1 ? ` (${all.slice(0, i + 1).filter((x) => x.label === a.label).length})` : "";
@@ -1396,7 +1397,9 @@ async function firstPos() {
   } catch (e) { console.warn("lab first position", e); }
   if (sim.running) return null; // (the sample is played in the sim frame)
   const f = $("#labSim"); if (!f.src) f.src = "./index.html?lab=sim";
-  const S = await samplePositions(await waitEngine(f), recordOn);
+  const g = await waitEngine(f);
+  if (sim.running) return null;
+  const S = await samplePositions(g, recordOn);
   if (!S.length) return null;
   pos.cur = { ...S[0], title: posTitle(S[0]) };
   return pos.cur;
@@ -1578,10 +1581,121 @@ async function watchOne() {
   if (route0.page === "watch") renderWatchPage();
 }
 
-// Ask a bot: Phase 2
-const ask = { pos: null };
-function renderAskCard() { const el = $("#labAskCard"); if (el) el.hidden = true; }
-function renderAsk() { go("home"); }
+// ── v2.0.22 (Lab A) Ask a bot: a position from your own game (else a sample) on the board, a bot's pick in plain words, the win chance of
+// its pick against what you did, the top 3 options with their win chance (the Game review's own numbers when the game was reviewed, else
+// its quick check, run here: an estimate, labelled), what it is aiming for (the review's aims), and its decision tree folded away. ──
+const ASK_BOTS = ["master", "expert", "shark", "builder"];
+const ask = { pos: null, bot: "master", list: null, meta: null, res: new Map(), token: 0, more: false, out: null };
+const CHAT = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M10 9a2 2 0 1 1 2.5 1.9c-.4.2-.5.5-.5.9M12 14h.01"/></svg>`;
+const askBotOk = (k) => (isCb(k) ? !!cbOf(k) : !!H?.AI_PRESETS[k]);
+async function renderAskCard() {
+  const el = $("#labAskCard");
+  if (!el || !H) return;
+  const p = await firstPos();
+  if (!p) { el.hidden = true; return; }
+  if (!askBotOk(ask.bot)) ask.bot = "master";
+  const bot = nmOf(ask.bot);
+  el.hidden = false;
+  el.innerHTML = `<div class="lb-askt" data-i18n-skip><span class="lx-pill acc" style="justify-self:start">${tx("Ask a bot", "Vraag een bot")}</span><p class="lx-big">${esc(p.sample ? tx(`What would ${bot} do here?`, `Wat zou ${bot} hier doen?`) : tx(`What would ${bot} do in your last game?`, `Wat zou ${bot} doen in je laatste potje?`))}</p><span class="lx-mut">${esc(p.title)}</span></div>
+    <span class="lb-thumb" aria-hidden="true">${mapThumb("island")}</span>
+    <button type="button" class="lb-btn primary" data-ask>${CHAT}<span data-i18n-skip>${tx("Ask about this position", "Vraag naar deze stelling")}</span></button>`;
+  el.querySelector("[data-ask]").addEventListener("click", () => { ask.pos = p; go("ask"); });
+}
+/** The positions to pick from: your game's turns (most at stake first), or the sample's. */
+async function askList() {
+  const p = ask.pos;
+  if (!p) return [];
+  if (p.sample) return (await samplePositions(await waitEngine($("#labSim")), recordOn)).slice(0, 10).map((x) => ({ ...x, title: posTitle(x) }));
+  ask.meta = (pos.games || await myGames()).find((m) => m.id === p.gameId) || null;
+  return (await gamePositions(ask.meta || { id: p.gameId })).slice(0, 12).map((x) => ({ ...x, title: posTitle(x, ask.meta) }));
+}
+async function renderAsk() {
+  const top = $("#labAskTop"), body = $("#labAskBody");
+  if (!top || !H) return;
+  if (!ask.pos) ask.pos = await firstPos();
+  if (!ask.pos) { top.innerHTML = ""; body.innerHTML = `<div class="lb-card"><p class="lb-fine lb-askerr">${tx("No position to ask about yet: play a game first.", "Nog geen stelling om naar te vragen: speel eerst een potje.")}</p></div>`; setHead(); return; }
+  if (!askBotOk(ask.bot)) ask.bot = "master";
+  ask.list = await askList();
+  const games = ask.pos.sample ? [] : (pos.games || []).slice(0, 6);
+  const keys = ask.more ? [...PRESETS.filter((k) => H.AI_PRESETS[k]), ...CB.map((b) => `cb:${b.id}`)] : [...new Set([...ASK_BOTS, ask.bot])];
+  top.innerHTML = `<div class="lb-botpick" role="radiogroup" aria-label="${tx("Bot", "Bot")}" data-i18n-skip>${keys.map((k) => `<button type="button" role="radio" class="lb-bchip${k === ask.bot ? " on" : ""}" aria-checked="${k === ask.bot}" data-askbot="${esc(k)}">${emblem(k, 26)}<span${isCb(k) ? " data-nm" : ""}>${esc(nmOf(k))}</span></button>`).join("")}${ask.more ? "" : `<button type="button" class="lb-bchip ghost" id="askMore">${tx("More…", "Meer…")}</button>`}</div>
+    <details class="lb-look lb-askpick"><summary>${tx("Another turn or game", "Een andere beurt of potje")}</summary>
+      ${games.length > 1 ? `<div class="lb-askgames">${games.map((m) => `<button type="button" class="lb-bchip${m.id === ask.pos.gameId ? " on" : ""}" data-askgame="${esc(m.id)}">${esc(whenGame(m.end))} · ${m.turns} ${tx("turns", "beurten")}</button>`).join("")}</div>` : ""}
+      <div class="lb-askturns">${ask.list.map((x, i) => `<button type="button" class="lb-bchip${x.key === ask.pos.key ? " on" : ""}" data-askpos="${i}">${tx("Turn", "Beurt")} ${x.turn}${x.stake != null && i < 3 ? ` <small>· ${tx("a lot at stake", "veel op het spel")}</small>` : ""}</button>`).join("")}</div>
+      <p class="lb-fine">${ask.pos.sample ? tx("A sample game of four Hard bots: play a game of your own to ask about it.", "Een voorbeeldpotje van vier Moeilijk-bots: speel zelf een potje om ernaar te vragen.") : tx("Your turns, where the most was at stake first (once the game was reviewed).", "Je beurten, waar het meest op het spel stond eerst (als het potje is beoordeeld).")}</p>
+    </details>`;
+  top.querySelectorAll("[data-askbot]").forEach((b) => b.addEventListener("click", () => { ask.bot = b.dataset.askbot; ask.more = false; renderAsk(); }));
+  top.querySelector("#askMore")?.addEventListener("click", () => { ask.more = true; renderAsk(); });
+  top.querySelectorAll("[data-askpos]").forEach((b) => b.addEventListener("click", () => { ask.pos = ask.list[Number(b.dataset.askpos)]; renderAsk(); }));
+  top.querySelectorAll("[data-askgame]").forEach((b) => b.addEventListener("click", async () => { const m = games.find((x) => x.id === b.dataset.askgame); const L = m ? await gamePositions(m) : []; if (L.length) { ask.pos = { ...L[0], title: posTitle(L[0], m) }; renderAsk(); } }));
+  setHead();
+  await askAnswer();
+}
+const sameFocus = (a, b) => !!a && !!b && ["node", "city", "edge", "hex"].some((k) => a[k] != null && a[k] === b[k]);
+const normL = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+async function askAnswer() {
+  const body = $("#labAskBody"), p = ask.pos, key = ask.bot, token = ++ask.token;
+  if (!view || sim.watching) { body.innerHTML = `<div class="lb-card"><p class="lb-fine lb-askerr">${tx("The board is busy with a tournament game.", "Het bord is bezig met een toernooipotje.")}</p></div>`; return; }
+  showPos(p, "ask");
+  const pid = p.rec.pid, mode = modeOf(p.rec), strat = stratOf(key), Bot = nmOf(key);
+  body.innerHTML = `<div class="lb-card"><p class="lb-fine">${tx(`${Bot} is thinking…`, `${Bot} denkt na…`)}</p></div>`;
+  // 1. the bot's pick (a searching bot asks its worker; the others answer at once)
+  const r = view._labExplain(mode, pid, strat), d0 = view.analysis.lab;
+  let pick = { label: r?.tree?.action || r?.title || "", focus: d0?.pick && Object.values(d0.pick).some((v) => v != null) ? d0.pick : null, plan: r?.tree?.target && !String(r.tree.action).includes(r.tree.target) ? r.tree.target : null, note: r?.note || "" };
+  if (isSlow(strat) && masterAvailable()) {
+    const m = await masterRequest({ type: "decide", kind: mode === "build" ? "main" : mode, state: view.serializeState(), trk: p.rec.trk || null, turnSerial: p.rec.ts || 0, seat: pid, opts: { ...MASTER_BUDGET }, lab: true });
+    if (token !== ask.token) return;
+    if (m?.record) { try { const v = masterVerdict(m.record); pick = { label: v.master.label, focus: v.master.focus || m.record.cands?.[m.record.pick]?.focus || null, plan: null, note: v.same ? "" : v.why || "" }; } catch (_) { /* keep the Expert's step */ } }
+  }
+  // 2. the options and their win chance: the review's (your game was reviewed) or its quick check now (an estimate)
+  let res = p.res || ask.res.get(p.key), est = p.res ? "review" : "quick";
+  if (!res) {
+    body.innerHTML = `<div class="lb-card"><p class="lb-fine">${tx(`${Bot}: ${pick.label}. Checking the win chances (a few seconds)…`, `${Bot}: ${pick.label}. Winkansen worden berekend (een paar seconden)…`)}</p></div>`;
+    const m = await reviewRequest({ type: "evaluate", base: p.base, rec: p.rec, opts: { engine: "m100" } }, 90000);
+    if (token !== ask.token) return;
+    res = m?.result && m.result.cands?.length ? m.result : null;
+    if (res) ask.res.set(p.key, res);
+  }
+  if (token !== ask.token) return;
+  const cands = (res?.cands || []).filter((c) => c.win != null).map((c, k) => ({ ...c, k })).sort((a, b) => b.win - a.win);
+  const mine = cands.find((c) => c.k === 0) || null;
+  const hit = (c) => sameFocus(c.focus, pick.focus) || normL(c.label) === normL(pick.label) || (!pick.focus && !c.focus && normL(c.label).split(" ")[0] === normL(pick.label).split(" ")[0]);
+  const botC = cands.find(hit) || null;
+  const top3 = cands.slice(0, 3);
+  if (botC && !top3.includes(botC)) top3.push(botC);
+  // 3. the board: the options numbered, the bot's pick ringed
+  const badges = top3.map((c, i) => (c.focus ? { ...c.focus, text: String(i + 1), tone: c === botC ? undefined : "alt" } : null)).filter(Boolean);
+  if (badges.length || pick.focus) view._labOverlay({ badges, focus: pick.focus || botC?.focus || null }, pid);
+  // 4. the answer, in plain words
+  const W = (x) => `${Math.round(x * 100)}%`, dW = (a, b) => { const d = Math.round(b * 100) - Math.round(a * 100); return d > 0 ? `+${d}%` : d < 0 ? `−${-d}%` : "±0%"; };
+  const youDid = !p.sample;
+  const same = botC && mine && botC === mine;
+  const line = !botC ? tx("Its pick was not among the options the check compared, so there is no win chance for it.", "Die keuze zat niet bij de vergeleken opties, dus er is geen winkans voor.")
+    : same ? tx(`The same as ${youDid ? "you" : "the player"} did: win chance ${W(botC.win)}.`, `Hetzelfde als ${youDid ? "jij" : "de speler"} deed: winkans ${W(botC.win)}.`)
+      : mine ? tx(`win chance ${W(mine.win)} → ${W(botC.win)} (${dW(mine.win, botC.win)} against what ${youDid ? "you" : "the player"} did)`, `winkans ${W(mine.win)} → ${W(botC.win)} (${dW(mine.win, botC.win)} tegenover wat ${youDid ? "jij" : "de speler"} deed)`)
+        : tx(`win chance ${W(botC.win)}`, `winkans ${W(botC.win)}`);
+  const best = cands[0], why = res?.why?.head && best && botC === best ? res.why.head : "";
+  const say = !botC ? (pick.note || "") : Math.round(best.win * 100) === Math.round(botC.win * 100) && botC !== best ? tx("The other options score about the same here: a close call.", "De andere opties scoren hier ongeveer hetzelfde: een nipte keuze.") : botC === best ? tx("That is the strongest option the check found.", "Dat is de sterkste optie die de controle vond.")
+    : tx(`The check rates ${best.label} higher (${W(best.win)}): bots follow their own rules, they are not perfect.`, `De controle vindt ${best.label} beter (${W(best.win)}): bots volgen hun eigen regels, ze zijn niet perfect.`);
+  // 5. what it is aiming for: the review's aims (the futures after the move), else its own plan
+  const aim = res?.aim ? (botC === best ? res.aim.A : same ? res.aim.B : null) : null;
+  const SRCN = { s: tx("settlements", "dorpen"), c: tx("cities", "steden"), lr: tx("Longest road", "Langste handelsroute"), la: tx("Largest army", "Grootste riddermacht"), dv: tx("point cards", "puntenkaarten"), is: tx("new islands", "nieuwe eilanden") };
+  const steps = [[tx("Now", "Nu"), pick.label]];
+  if (pick.plan) steps.push([tx("Saving for", "Spaart voor"), pick.plan]);
+  if (aim?.nx) steps.push([tx("Then, usually", "Daarna meestal"), aim.nx[0], tx(`in ${aim.nx[1]} of ${aim.n} futures`, `in ${aim.nx[1]} van ${aim.n} toekomsten`)]);
+  if (aim?.src?.length) steps.push([tx("Points from", "Punten uit"), aim.src.map(([k, s2]) => `${SRCN[k] || k} ${s2}%`).join(" · ")]);
+  const t = r?.tree, treeRowsH = [];
+  if (t?.root) treeRows(t.root, 0, treeRowsH, 0);
+  ask.out = { pick, botC, top3, mine, res };
+  body.innerHTML = `<div class="lb-card lb-answer"><div class="lb-ahead">${emblem(key, 44)}<span><b>${esc(Bot)}: <span>${esc(pick.label || tx("nothing to do", "niets te doen"))}</span></b><small>${esc(line)}</small></span></div>${say ? `<p class="lx-quote"><span>${esc(say)}</span>${why && botC === best ? ` <span>${esc(why)}</span>` : ""}</p>` : ""}</div>
+    ${top3.length ? `<div class="lb-card"><div class="lt-head"><h2>${tx("Options it weighed", "Opties die het afwoog")}</h2><small>${tx("win chance after the move", "winkans na de zet")}</small></div>
+      ${top3.map((c, i) => `<div class="lb-opt3"><span class="lx-n${c === botC ? " gold" : ""}">${i + 1}</span><span class="grow"><b>${esc(c.label)}</b><small>${[c === botC ? tx(`${Bot}'s pick`, `keuze van ${Bot}`) : "", c === mine ? (youDid ? tx("what you did", "wat jij deed") : tx("what the player did", "wat de speler deed")) : ""].filter(Boolean).join(" · ")}</small><span class="lx-fill" style="--c:${c === botC ? "var(--gold)" : "color-mix(in srgb, var(--ink) 35%, transparent)"}"><i style="width:${Math.round(c.win * 100)}%"></i></span></span><b class="pc">${W(c.win)}</b></div>`).join("")}
+      <p class="lb-fine lb-est">${est === "review" ? tx("Win chances from your Game review of this game.", "Winkansen uit je terugblik op dit potje.") : tx("Win chances: an estimate by the Game review's quick check (160 futures per option), run now.", "Winkansen: een schatting met de snelle controle van de terugblik (160 toekomsten per optie), nu berekend.")}</p></div>`
+    : `<div class="lb-card"><p class="lb-fine lb-askerr">${tx("No win chances for this position (nothing to choose, or the check is not available here).", "Geen winkansen voor deze stelling (niets te kiezen, of de controle werkt hier niet).")}</p></div>`}
+    <div class="lb-card"><div class="lt-head"><h2>${tx("What it is aiming for", "Waar het op mikt")}</h2></div><div class="lb-aims">${steps.map(([h, v, s2], i) => `<div class="lb-aim${i === 0 ? " now" : ""}"><small>${esc(h)}</small><b>${esc(v)}</b>${s2 ? `<small>${esc(s2)}</small>` : ""}</div>`).join("")}</div>
+      ${treeRowsH.length ? `<details class="lb-asktree"><summary>${tx("How it calculated (tree)", "Hoe het rekende (boom)")}</summary><div class="lb-tree">${treeRowsH.join("")}</div></details>` : ""}</div>`;
+  setHead();
+}
 
 startLocalizer(); // v2.0.18 Dutch when the app is Dutch (the lab's own words through the app's tables)
 homeHref = $("#labBack").getAttribute("href") || "./index.html"; // (?from=bots: the Bots page)
@@ -1622,6 +1736,8 @@ route();
   $("#labDistinct").addEventListener("click", () => { st.distinct = !st.distinct; save(); renderTournamentSetup(); });
   $("#labPickClose").addEventListener("click", closePick);
   $("#labPick").addEventListener("click", (e) => { if (e.target === $("#labPick")) closePick(); });
+  $("#paneAnalysis").addEventListener("click", (e) => { const b = e.target.closest(".lb-ii"); if (b) { const t = document.getElementById(b.dataset.info); if (t) t.hidden = !t.hidden; } });
+  $("#labShowW").addEventListener("click", () => { const on = !document.body.classList.contains("lb-showw"); document.body.classList.toggle("lb-showw", on); $("#labShowW").setAttribute("aria-checked", String(on)); $("#labShowW").classList.toggle("on", on); });
   $("#paneTournament").addEventListener("click", (e) => { const b = e.target.closest(".lb-ii"); if (b) { const t = document.getElementById(b.dataset.info); if (t) t.hidden = !t.hidden; } });
   $("#labWatch").addEventListener("click", (e) => {
     if (e.target.closest("[data-full]")) { openFull(); return; }
@@ -1663,5 +1779,5 @@ route();
   // load the tournament engine while idle, so pressing Start never waits for it (it froze the page ~1 s)
   (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(preloadSim, { timeout: 4000 });
   route();
-  window.__lab = { ready: true, go, route0, renderHome, renderTourney, runsOf: () => runs, cbPreview, firstPos, pos, CB: () => CB, cb, ui, cbStartEdit, renderCB, renderRunCard, headline, stratOf, labelOf, full, openFull, closeFull, labStore, rev, steps, st, reach, selectSpot, findContested, ms, W: () => W, runTournament, runGames: (n, o = {}) => runTournament({ n, ...o }), newBoard, update, view: () => view, sim, runs: () => runs, tree, setPane, myBot, aggRows };
+  window.__lab = { ready: true, ask, renderAsk, go, route0, renderHome, renderTourney, runsOf: () => runs, cbPreview, firstPos, pos, CB: () => CB, cb, ui, cbStartEdit, renderCB, renderRunCard, headline, stratOf, labelOf, full, openFull, closeFull, labStore, rev, steps, st, reach, selectSpot, findContested, ms, W: () => W, runTournament, runGames: (n, o = {}) => runTournament({ n, ...o }), newBoard, update, view: () => view, sim, runs: () => runs, tree, setPane, myBot, aggRows };
 })();
