@@ -1,0 +1,184 @@
+// v2.0.19 DAILY PUZZLE on the REAL board: the game's own board renderer (src/themes/board-renderer.js: the illustrated tiles, number tokens,
+// harbours with boats, the real settlement / city / road pieces, the robber, the sea) draws the puzzle position into the puzzle card's canvas.
+// It is a second SvgBoardRenderer on a small game-shaped object built from the bank (the shared geometry + this puzzle's tiles, harbours and pieces),
+// so the live game is never touched. The board is fitted to its content (tiles + harbour pills and boats), taps go through the game's own
+// picking (findNodeAt / findEdgeAt / findHexAt with its finger-sized reach), and the option markers are a thin SVG layer on top (screen px).
+//   new PuzzleBoard(game, bank, p) · mount(wrap) · optionAt(clientX, clientY, cis) -> ci | null · marks(markers, sel) · screenOf(focus) · stop()
+import { SvgBoardRenderer } from "./themes/board-renderer.js";
+import { THEMES } from "./themes/manager.js";
+
+const RES = { w: "wood", b: "brick", s: "sheep", g: "wheat", o: "ore", d: "desert" };
+const GOLD = "#F0B45C";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const f1 = (v) => (+v).toFixed(1);
+const house = (col) => `<path d="M-9,7 V-1 L0,-9 L9,-1 V7 Z" fill="${col}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>`;
+const city = (col) => `<path d="M-11,8 V-2 H-3 V-8 L3,-13 L9,-8 V-2 H11 V8 Z" fill="${col}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>`;
+
+/** the position of puzzle p as a game-shaped object the board renderer can draw (geometry, ports, pieces, robber) */
+export function puzzleGame(bank, p) {
+  const G = bank.geo, codes = String(p.h || "").split(" ");
+  let li = 0;
+  const hexes = G.hexes.map((h, id) => {
+    const base = { id, center: { ...h.center }, corners: h.corners.map((c) => ({ ...c })) };
+    if (h.sea) return { ...base, resource: "sea", number: 0 };
+    const c = codes[li++] || "d";
+    return { ...base, resource: RES[c[0]] || "desert", number: +c.slice(1) || 0 };
+  });
+  const nodes = G.nodes.map((n, id) => ({ id, x: n.x, y: n.y, owner: null, structure: null, adjacentHexes: [], edgeIds: [], neighbors: [], ports: [] }));
+  const edges = G.edges.map((e, id) => ({ id, nodes: [...e.nodes], hexIds: [...(e.hexIds || [])], owner: null }));
+  edges.forEach((e) => e.nodes.forEach((n, j) => {
+    const nd = nodes[n]; nd.edgeIds.push(e.id);
+    const o = e.nodes[1 - j]; if (!nd.neighbors.includes(o)) nd.neighbors.push(o);
+    e.hexIds.forEach((h) => { if (!nd.adjacentHexes.includes(h)) nd.adjacentHexes.push(h); });
+  }));
+  hexes.forEach((h) => { h.nodes = []; h.edges = []; });
+  edges.forEach((e) => e.hexIds.forEach((h) => { if (!hexes[h]) return; hexes[h].edges.push(e.id); e.nodes.forEach((n) => { if (!hexes[h].nodes.includes(n)) hexes[h].nodes.push(n); }); }));
+  const xs = hexes.map((h) => h.center.x), ys = hexes.map((h) => h.center.y);
+  const geometry = { hexSize: G.hexSize, centerX: (Math.min(...xs) + Math.max(...xs)) / 2, centerY: (Math.min(...ys) + Math.max(...ys)) / 2, hexes, nodes, edges };
+  const ports = String(p.pt || "").split(" ").filter(Boolean).map((s) => { const m = /^(\d+)([a-z])$/.exec(s); return m ? { edgeId: +m[1], type: m[2] === "a" ? "any" : RES[m[2]] } : null; }).filter(Boolean);
+  const seats = Math.max(4, (p.vp || []).length);
+  (p.pc || []).forEach(([q, k, id]) => {
+    if (k === "r" || k === "h") { const e = edges[id]; if (e) { e.owner = q; if (k === "h") e.ship = true; } return; }
+    const n = nodes[id]; if (!n) return;
+    n.owner = q; n.structure = k === "c" ? "city" : "settlement";
+  });
+  return {
+    geometry, ports, sea: null, robberHexId: p.rb ?? null, players: Array.from({ length: seats }, (_, id) => ({ id })),
+    isMobileLayout: true, gameGen: 0, highlightRoll: null, settings: {}, winner: null, setupPhase: false, pendingAction: null, currentPlayer: null, confirmBuild: null,
+    view: { scale: 1, offsetX: 0, offsetY: 0 }, pixelRatio: 1, ctx: null, boardWidth: 1, boardHeight: 1, _fitScale: 1,
+    _legalPlacementSpots: () => null,
+  };
+}
+
+/** the box (world px) of everything the renderer draws: the land tiles and every harbour pill with its boat (r: the renderer, for its harbour layout) */
+function boxOf(g, r) {
+  const G = g.geometry, u = G.hexSize / 100, xs = [], ys = [];
+  G.hexes.forEach((h) => { if (h.resource === "sea") return; h.corners.forEach((c) => { xs.push(c.x); ys.push(c.y); }); });
+  let pd = []; try { pd = r.portData(); } catch (_) { /* no harbours */ }
+  pd.forEach(({ badge: q }) => [q, q.ship].forEach((b) => { if (!b) return; xs.push(G.centerX + (b.x - b.w / 2) * u, G.centerX + (b.x + b.w / 2) * u); ys.push(G.centerY + (b.y - b.h / 2) * u, G.centerY + (b.y + b.h / 2) * u); }));
+  const m = G.hexSize * 0.12; // the beach round the island
+  return { minX: Math.min(...xs) - m, maxX: Math.max(...xs) + m, minY: Math.min(...ys) - m, maxY: Math.max(...ys) + m };
+}
+
+export class PuzzleBoard {
+  constructor(game, bank, p) {
+    this.game = game;
+    this.g = puzzleGame(bank, p);
+    const T = game.theme?.canvasArt ? game.theme : THEMES.A; // (Classic draws with the legacy game canvas code: the puzzle uses the Sunny art then)
+    this.r = new SvgBoardRenderer(this.g, T);
+    this.raf = 0; this.wrap = null; this.ro = null;
+  }
+  /** draw into a fresh .pz-board element (a canvas + the marker layer), sized to its width; keeps drawing until the element leaves the page */
+  mount(wrap) {
+    this.wrap = wrap;
+    const cv = wrap.querySelector("canvas"), g = this.g;
+    const B = this.box || (this.box = boxOf(g, this.r)), pad = 6;
+    const w = Math.max(200, Math.round(wrap.clientWidth || 320)), h = Math.round((w - 2 * pad) * (B.maxY - B.minY) / (B.maxX - B.minX) + 2 * pad);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    wrap.style.height = `${h}px`;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    g.ctx = cv.getContext("2d"); g.boardWidth = w; g.boardHeight = h; g.pixelRatio = dpr;
+    const scale = Math.min((w - 2 * pad) / (B.maxX - B.minX), (h - 2 * pad) / (B.maxY - B.minY)); // fit to content, like the game's fit zoom: the whole board, harbours and boats included
+    g.view = { scale, offsetX: w / 2 - ((B.minX + B.maxX) / 2) * scale, offsetY: h / 2 - ((B.minY + B.maxY) / 2) * scale };
+    g._fitScale = g.view.scale;
+    const svg = wrap.querySelector("svg.pz-mk");
+    if (svg) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    this.w = w; this.h = h;
+    this.r.requestDraw();
+    this.loop();
+    if (!this.ro && typeof ResizeObserver === "function") {
+      let last = w;
+      this.ro = new ResizeObserver(() => { const nw = Math.round(this.wrap?.clientWidth || 0); if (nw && Math.abs(nw - last) > 2 && this.wrap?.isConnected) { last = nw; this.mount(this.wrap); this.onResize?.(); } });
+    }
+    if (this.ro) { this.ro.disconnect(); this.ro.observe(wrap); }
+  }
+  loop() {
+    if (this.raf) return;
+    const step = (now) => {
+      this.raf = 0;
+      if (!this.wrap?.isConnected) { this.ro?.disconnect(); return; }
+      try { this.r.frame(now); } catch (e) { console.warn("puzzle board", e); }
+      if (this.r.layer && this.wrap.dataset.baked !== "1") this.wrap.dataset.baked = "1";
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+  stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; this.ro?.disconnect(); this.wrap = null; }
+
+  /** world -> css px inside the board */
+  xy(p) { const V = this.g.view; return [p.x * V.scale + V.offsetX, p.y * V.scale + V.offsetY]; }
+  /** where an option's marker sits: { x, y, kind: node | edge | hex, a, b (edge ends) } (a road toward a spot: its road) */
+  screenOf(f) {
+    if (!f) return null;
+    const G = this.g.geometry;
+    if (f.edge != null && G.edges[f.edge]) {
+      const [a, b] = G.edges[f.edge].nodes.map((n) => this.xy(G.nodes[n]));
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, kind: "edge", a, b };
+    }
+    const nid = f.city ?? f.node;
+    if (nid != null && G.nodes[nid]) { const [x, y] = this.xy(G.nodes[nid]); return { x, y, kind: "node", city: f.city != null }; }
+    if (f.hex != null && G.hexes[f.hex]) { const [x, y] = this.xy(G.hexes[f.hex].center); return { x, y, kind: "hex", r: G.hexSize * this.g.view.scale }; }
+    return null;
+  }
+  /** the option under a tap (the game's own picking and reach), among the shown options cis (with their focus) */
+  optionAt(clientX, clientY, opts) {
+    const cv = this.wrap?.querySelector("canvas"); if (!cv) return null;
+    const rc = cv.getBoundingClientRect(), V = this.g.view;
+    const x = ((clientX - rc.left) / rc.width * this.w - V.offsetX) / V.scale, y = ((clientY - rc.top) / rc.height * this.h - V.offsetY) / V.scale;
+    const at = opts.map(({ ci, f }) => ({ ci, s: this.screenOf(f), f })).filter((o) => o.s);
+    const G = this.game, g = this.g;
+    const byNode = new Map(at.filter((o) => o.s.kind === "node").map((o) => [o.f.city ?? o.f.node, o.ci]));
+    const byEdge = new Map(at.filter((o) => o.s.kind === "edge").map((o) => [o.f.edge, o.ci]));
+    const byHex = new Map(at.filter((o) => o.s.kind === "hex").map((o) => [o.f.hex, o.ci]));
+    if (byNode.size && G.findNodeAt) { const id = G.findNodeAt.call(g, x, y, (i) => byNode.has(i)); if (id != null) return byNode.get(id); }
+    if (byEdge.size && G.findEdgeAt) { const id = G.findEdgeAt.call(g, x, y, (i) => byEdge.has(i)); if (id != null) return byEdge.get(id); }
+    if (byHex.size && G.findHexAt) { const id = G.findHexAt.call(g, x, y); if (id != null && byHex.has(id)) return byHex.get(id); }
+    return null;
+  }
+
+  /** the marker layer: [{ key, role: cand | best | you, f, n, label, aria }], live = tappable; sel = the selected key */
+  marks(markers, { live = true, you = "var(--p0, #c0392b)" } = {}) {
+    const items = [], placed = markers.map((m) => this.screenOf(m.f)).filter(Boolean).map((s) => { const r = s.kind === "hex" ? 14 : 12, y = s.kind === "hex" ? s.y - Math.min(Math.max(16, s.r * 0.62), 22) : s.y; return { x0: s.x - r, x1: s.x + r, y0: y - r, y1: y + r }; }); // (the spots and number dots: a pill never covers one)
+    const pill = (m, s, rr) => {
+      const w = 7.4 * String(m.label).length + 14, h = 19;
+      const tries = [[0, -(rr + 6 + h / 2)], [0, rr + 6 + h / 2], [rr + 6 + w / 2, 0], [-(rr + 6 + w / 2), 0]];
+      let best = null;
+      for (const [dx, dy] of tries) {
+        let x = s.x + dx; const y = s.y + dy;
+        x = Math.max(w / 2 + 2, Math.min(this.w - w / 2 - 2, x));
+        if (y - h / 2 < 1 || y + h / 2 > this.h - 1) continue;
+        const r = { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
+        if (placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) continue;
+        best = { x, y, r }; break;
+      }
+      if (!best) { const y = Math.max(h / 2 + 1, s.y - rr - 6 - h / 2); const x = Math.max(w / 2 + 2, Math.min(this.w - w / 2 - 2, s.x)); best = { x, y, r: { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 } }; }
+      placed.push(best.r);
+      const fill = m.role === "best" ? GOLD : "var(--pz-pill, #1F2937)", ink = m.role === "best" ? "#3a2a08" : "#fff";
+      return `<g class="lb" pointer-events="none" transform="translate(${f1(best.x)},${f1(best.y)})"><rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="${fill}" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="${ink}" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
+    };
+    const order = { cand: 0, best: 1, you: 2 };
+    [...markers].sort((a, b) => order[a.role] - order[b.role]).forEach((m) => {
+      const s = this.screenOf(m.f); if (!s) return;
+      const c = m.role === "best" ? GOLD : m.role === "you" ? you : "#1F2937";
+      let body = "", rr = 13;
+      if (s.kind === "edge") {
+        const L = `x1="${f1(s.a[0] - s.x)}" y1="${f1(s.a[1] - s.y)}" x2="${f1(s.b[0] - s.x)}" y2="${f1(s.b[1] - s.y)}"`;
+        if (m.role !== "cand") body += `<line ${L} stroke="#fff" stroke-width="10" stroke-linecap="round"/><line ${L} stroke="${c}" stroke-width="6" stroke-linecap="round"/>`;
+        rr = 15;
+      } else if (s.kind === "hex") {
+        rr = Math.max(16, s.r * 0.62);
+        if (m.role !== "cand") body += `<circle r="${f1(rr)}" fill="${c}" fill-opacity=".18"/>`;
+      } else if (m.role !== "cand") { body += s.city ? city(c) : house(c); rr = 17; }
+      if (m.role !== "cand") body += `<circle r="${f1(rr)}" fill="none" stroke="#fff" stroke-width="7"/><circle r="${f1(rr)}" fill="none" stroke="${c}" stroke-width="3.6"/>`;
+      // the number dot: on the spot (a corner, a road), above the number token on a tile; beside the ring for Best / You
+      let nx = 0, ny = s.kind === "hex" ? -Math.min(rr, 22) : 0;
+      if (m.role !== "cand") { nx = rr * 0.72 + 4; ny = -rr * 0.72 - 4; }
+      const num = m.n != null ? `<g class="nm" transform="translate(${f1(nx)},${f1(ny)})"><circle r="${m.role === "cand" ? 11 : 9}" fill="#1F2937" stroke="#fff" stroke-width="2"/><text y="4.4" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${m.n}</text></g>` : "";
+      const aria = esc(m.aria || [m.label, m.n != null ? `#${m.n}` : ""].filter(Boolean).join(" "));
+      const hit = live ? `<circle class="hit" r="22" cx="${f1(nx)}" cy="${f1(ny)}" fill="transparent"/>` : "";
+      items.push({ svg: `<g class="mk ${m.role}" data-pmk="${esc(m.key)}" data-role="${m.role}" data-at="${s.kind[0]}${m.f.edge ?? m.f.hex ?? m.f.city ?? m.f.node}"${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(s.x)},${f1(s.y)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${f1(rr + 6)}" cx="${f1(m.role === "cand" ? nx : 0)}" cy="${f1(m.role === "cand" ? ny : 0)}" fill="none"/>${hit}${body}${num}</g>`, lab: m.label && m.role !== "cand" ? [m, s, rr] : null });
+    });
+    const labs = items.filter((i) => i.lab).reverse().map((i) => pill(...i.lab)).join(""); // You first: its pill gets the best place
+    return items.map((i) => i.svg).join("") + labs;
+  }
+}
