@@ -189,3 +189,39 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-bar .btn { flex: none; min-width: 112px; }
 .sh-dcard[data-pz-card] .btn svg { width: 22px; height: 22px; flex: none; }
 .sh-dcard[data-pz-card] .btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* v2.0.17 the Daily puzzle leaderboard (src/leaderboard.js): the card on the tab, the line under the reveal, the nickname sheet, the Settings group */
+.plb-card { display: flex; flex-direction: column; gap: 10px; }
+.plb-card .sh-card-head { margin-bottom: 0; }
+.plb-card h2 { display: flex; align-items: center; gap: 8px; } .plb-card h2 .oi { width: 22px; height: 22px; color: var(--sh-teal-ink); flex: none; }
+.plb-rule, .plb-note, .plb-msg { margin: 0; font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
+.plb-msg { padding: 10px 0; font-size: 14px; }
+.plb-seg button { font-size: 13.5px; }
+.plb-body { display: flex; flex-direction: column; gap: 8px; min-height: 48px; }
+.plb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.plb-mine { border-top: 2px dashed var(--line, rgba(0,0,0,.15)); padding-top: 4px; }
+.plb-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); font: 600 14px/1.25 var(--font-body); color: var(--ink); }
+.plb-row:first-child { border-top: 0; }
+.plb-row.me { border-radius: 10px; border-top-color: transparent; background: var(--sh-teal-soft); box-shadow: inset 0 0 0 1.5px var(--sh-teal-ink); }
+.plb-row.me + .plb-row { border-top-color: transparent; }
+.plb-rank { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink-soft); text-align: right; }
+.plb-row:nth-child(-n+3) .plb-rank { color: var(--heading); }
+.plb-nick { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.plb-you { font-style: normal; font-weight: 700; font-size: 12px; color: var(--sh-teal-ink); }
+.plb-days { color: var(--ink-soft); font: 550 12px/1 var(--font-body); white-space: nowrap; }
+.plb-pts { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--heading); } .plb-pts small { font-weight: 600; color: var(--ink-soft); }
+.plb-err { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--chip, rgba(0,0,0,.05)); }
+.plb-err b { font: 750 15px/1.25 var(--font-body); color: var(--heading); } .plb-err small { font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
+.plb-err .btn { min-height: 44px; }
+.plb-line { margin: 0; font: 650 13.5px/1.35 var(--font-body); color: var(--sh-teal-ink); }
+.plb-line:empty { display: none; }
+.plb-sheet { z-index: 120; }
+.plb-sheet-card { display: flex; flex-direction: column; gap: 6px; background: var(--sheet, #FDFBF6); color: var(--ink); }
+.plb-sheet-p { font-size: 13.5px !important; line-height: 1.4; }
+.plb-lab { font: 700 13px/1.2 var(--font-body); margin-top: 4px; }
+.plb-in { min-height: 48px !important; font-size: 16px !important; }
+.plb-sheet-err { margin: 0; min-height: 1em; font: 650 13px/1.35 var(--font-body); color: var(--accent, #C0563A); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plb-sheet-err:empty { min-height: 0; }
+.plb-sheet-btns { display: flex; gap: 8px; align-items: center; } .plb-sheet-btns .nm-done { flex: 1; margin-top: 0; } .plb-sheet-btns .nm-b { min-height: 48px; padding: 0 18px; }
+.plb-set .sh-set-row { gap: 10px; } .plb-set .plb-set-nick { overflow-wrap: anywhere; }
+.plb-remove .sh-set-t b { color: var(--accent, #C0563A); }

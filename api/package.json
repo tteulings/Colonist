@@ -1,0 +1,17 @@
+{
+  "name": "katan-leaderboard-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Daily puzzle leaderboard: Azure Functions (Node 20, v4) on Azure Table Storage",
+  "main": "src/functions/*.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "grades": "node scripts/build-grades.mjs",
+    "check-grades": "node scripts/build-grades.mjs --check"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@azure/functions": "^4.5.0",
+    "@azure/data-tables": "^13.3.0"
+  }
+}
