@@ -17,8 +17,8 @@ let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"
     await page.addInitScript(() => { try { localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist_lang", "en"); localStorage.setItem("colonist.palette", "night"); localStorage.setItem("colonist.intro", "done"); } catch (_) {} });
     await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 }); await sleep(600);
     await page.evaluate(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec });
-    await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(600); await page.evaluate((id) => window.__colonistGame._histSheet(id), meta.id); await sleep(400);
-    await page.locator("[data-sact=stats]").tap(); await page.waitForSelector("[data-rvtable]", { timeout: 20000 }); await sleep(1200);
+    await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(600); await page.evaluate((id) => window.__colonistGame.histView(id, "stats"), meta.id); await sleep(400);
+    await page.waitForSelector("[data-rvtable]", { timeout: 20000 }); await sleep(1200);
     // instruments
     await page.evaluate(() => {
       const g = window.__colonistGame, ov = g._stOverlay, S = (window.__fl = { rep: 0, repCards: 0, ticks: 0, cls: 0, shifts: [], log: [] });

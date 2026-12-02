@@ -45,8 +45,8 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
   const ex = JSON.parse(fs.readFileSync(file, "utf8"));
   await G(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex);
   await G(() => window.__colonistGame.histOpen()); await sleep(1500);
-  await G((id) => window.__colonistGame._histSheet(id), ex.meta.id); await sleep(900);
-  await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
+  await G((id) => window.__colonistGame.histView(id, "review"), ex.meta.id); await sleep(900);
+  await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
   const R = await G(async () => {
     const g = window.__colonistGame, { aiToolRun, aiDecList, aiSeatOf } = await import("./src/review/ai-tools.js");
     // data-driven: the first decision of "You" the engine can explain. The app offers a reason run for any real choice with a better move, but the

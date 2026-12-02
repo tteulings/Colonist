@@ -69,8 +69,7 @@ async function walk(page, { shot, log = () => {} } = {}) {
   for (const f of EXPORTS) { const ex = JSON.parse(fs.readFileSync(f, "utf8")); await G(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex); }
   const ids = EXPORTS.map((f) => JSON.parse(fs.readFileSync(f, "utf8")).meta.id);
   await step("past-games", async () => { await G(() => window.__colonistGame.histOpen()); await sleep(1500); });
-  await step("game-sheet", async () => { await page.evaluate((i) => window.__colonistGame._histSheet(i), ids[0]); await sleep(900); });
-  await step("review-overview", async () => { await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500); });
+  await step("review-overview", async () => { await page.evaluate((i) => window.__colonistGame.histView(i, "review"), ids[0]); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500); });
   const tabs = await G(() => [...document.querySelectorAll(".rv-tabs [data-rvt]")].map((b) => b.dataset.rvt));
   for (const t of tabs) {
     if (t === "overview" || t === "ai") continue;

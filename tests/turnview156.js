@@ -9,8 +9,8 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
   const ex = JSON.parse(fs.readFileSync(file, "utf8"));
   await G(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex);
   await G(() => window.__colonistGame.histOpen()); await sleep(1500);
-  await page.locator(`[data-hrow="${ex.meta.id}"]`).tap(); await sleep(900);
-  await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
+  await G((id) => window.__colonistGame.histView(id, "review"), ex.meta.id);
+  await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500);
   const snap = () => G(() => { const e = document.querySelector(".rv"); return { step: !!e?.classList.contains("step"), rows: [...document.querySelectorAll(".tv-row")].map((r) => r.innerText.replace(/\s+/g, " ")), open: [...document.querySelectorAll(".tv-row.open")].length, ab: !!document.querySelector(".rs-ab"), cards: document.querySelectorAll(".tv-card").length, sel: document.querySelector(".tv-card.on")?.innerText.replace(/\s+/g, " ") || "", eff: document.querySelector(".tv-eff")?.innerText || "", sub: document.querySelector(".rs-bar small")?.innerText || "" }; });
   // the reviewed player's decision with the biggest gap (a "Biggest slip"), and the turn it belongs to
   const pick = await G(() => { const g = window.__colonistGame, rv = g._rvOf(g._rvPid), res = (rv?.results || []).filter((x) => !x.skip || x.skip === "trivial").sort((a, b) => a.i - b.i), ds = g._rvDecisions(res).filter((d) => d.x?.best && d.k !== "setup" && (g._rcTurnOf?.(d) ?? d.t) >= 2).sort((a, b) => b.gap - a.gap); const d = ds[0]; return d ? { i: d.i, turn: g._rcTurnOf?.(d) ?? d.t } : null; });

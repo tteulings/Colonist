@@ -215,7 +215,14 @@ function verdictCard(g, m) {
   const accRef = `acc:${pid}`, ring = !thin && X.has(accRef) ? `<div class="px-cn mk-ringc"><div class="mk-ring" style="--p:${Math.max(0, Math.min(100, X.v(accRef)))}" role="img" aria-label="${nl ? "Precisie" : "Accuracy"} ${X.t(accRef)}"><div><b>${X.n(accRef)}</b><small data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</small></div></div></div>` : "";
   const hl = `<p class="px-hl2">${verdictSpans(m, ring && m.you ? Math.round(HEAD_BUDGET * 0.72) : HEAD_BUDGET)}</p>${estChip(g, m)}`;
   // on somebody else's page the sentence names a bot and runs full width under the result line; the ring sits beside the result line only
-  void pid; return `<section class="rv-card px-card px-verdict" data-pxv>${m.you ? `<div class="mk-v"><div><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hl}</div>${ring}</div>` : `<div class="mk-v"><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${ring}</div>${hl}`}</section>`;
+  void pid; return `<section class="rv-card px-card px-verdict" data-pxv>${m.you ? `<div class="mk-v"><div><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hl}</div>${ring}</div>` : `<div class="mk-v"><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${ring}</div>${hl}`}${standings(g, m)}</section>`;
+}
+/** v2.0.24 the final standings under the verdict (the game sheet of Past games is gone: its podium lives here): every seat in finishing order, bot level, points */
+function standings(g, m) {
+  const X = m.F, tab = m.tab;
+  if (!tab?.order?.length || !tab.order.every((id) => X.has(`pts:${id}`))) return "";
+  const li = tab.order.map((id) => { const s = tab.seats[id], nm = s.you ? (m.you ? "You" : humanNm(s.name, id, false)) : esc(s.name); return `<li class="pc-${id}${s.won ? " win" : ""}${id === m.pid ? " me" : ""}">${g._av(s.p, "rt-av")}<span class="nm"><b>${nm}</b>${s.level ? `<small>${esc(s.level.label)}</small>` : ""}</span>${s.won ? `<span class="wn" title="Winner">${CROWN}</span>` : ""}<b class="pt">${X.n(`pts:${id}`)}</b></li>`; }).join("");
+  return `<ol class="px-stand" aria-label="Final standings">${li}</ol>`;
 }
 /** Where the win chance went: three segments (real errors, start picks, other moves), tappable; no sum */
 function costCard(g, m) {

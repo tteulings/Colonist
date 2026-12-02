@@ -28,8 +28,8 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
       await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
       const j = JSON.parse(fs.readFileSync(path.join(FX, fx + ".json"), "utf8")); const { meta, format, v, ...rec } = j;
       await page.evaluate(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec });
-      await page.evaluate((id) => window.__colonistGame._histSheet(id), meta.id); await sleep(500);
-      await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1200);
+      await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await sleep(500);
+      await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1200);
       const G = (fn, a) => page.evaluate(fn, a);
       const tab = async (t) => { await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, t); await sleep(700); };
       // ── what the store says (independent of the map code) ──
