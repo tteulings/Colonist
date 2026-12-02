@@ -70,15 +70,16 @@ const nums = () => {
     const tabChecks = async (tab, short) => {
       const k = `${tag} ${short} ${tab}`;
       if (tab === "overview") {
-        const h = await G(() => document.querySelector(".px-hl2")?.innerText || "");
-        ok(/[+−]\d+%/.test(h) || /zonder|without/.test(h), `${k}: headline names measured swings`, h);
+        const HSEL = (await G(() => !!document.querySelector(".px-vd .px-vdl"))) ? ".px-vd .px-vdl" : ".px-hl2"; // v2.0.26 the why-verdict is the headline on your own page
+        const h = await G((sel) => document.querySelector(sel)?.innerText || "", HSEL);
+        ok(/[+−]\d+%/.test(h) || /zonder|without/.test(h) || (HSEL !== ".px-hl2" && /\d+%|\d+ (pt|punt)/.test(h)), `${k}: headline names measured swings`, h);
         ok(!/inkomen|income|gemiddeld|average|punten in|points in/i.test(h), `${k}: headline has no income / tempo claims`, h);
         const whole = await G(() => document.body.innerText.replace(/\s+/g, " ")), hh = h.replace(/\s+/g, " ").trim(); ok(hh.length < 8 || whole.split(hh).length === 2, `${k}: the headline appears once on the screen`);
         const cn = await G(() => (document.querySelector(".px-cn")?.innerText || "").replace(/\s+/g, " ") + " | " + (document.querySelector(".px-t3.e")?.innerText || "").replace(/\s+/g, " ")); ok(/\d+ (Accuracy|Precisie)/.test(cn) && /(\d+ (real errors?|echte fouten?)|no real errors|geen echte fouten|echte fout)/i.test(cn) && !/\+ moves|zetten \d/.test(cn) && !(await G(() => /in total|in totaal/.test(document.querySelector(".px-cost")?.innerText || ""))), `${k}: the Accuracy ring and the real-errors tile (no sum of per-move losses, no "in total")`, cn);
         ok(await G(() => !!document.querySelector(".px-wf .px-wfr.oth")), `${k}: "Others" is a visible waterfall row`);
         { const wf = await G(() => { const v = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, " ").trim() : ""; }; return { fair: v(".px-wfr.fair .wcv"), start: v(".px-wfr.start .px-d"), moves: v(".px-wfr.moves .px-d"), luck: v(".px-wfr.luck .px-d"), oth: v(".px-wfr.oth .px-d"), aft: v(".px-wfr.aft .px-d"), end: v(".px-wfr.end .wcv") }; });
           const nv = (t) => (t ? num(t) : 0); ok(wf.fair && wf.end && nv(wf.fair) + nv(wf.start) + nv(wf.moves) + nv(wf.luck) + nv(wf.oth) + nv(wf.aft) === nv(wf.end), `${k}: Fair share + Start + Moves + Luck + Others + After the last move = End`, wf); }
-        { const hr = await G(() => { const hd = document.querySelector(".px-hl2"); const mine = [...hd.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact); const other = new Set([...document.querySelectorAll(".rv-scroll [data-fact], .rv-scroll [data-fact] *")].filter((e) => !hd.contains(e)).flatMap((e) => (e.dataset?.fact || "").split(/\s+/))); return { mine, miss: mine.filter((x) => !other.has(x)), txt: hd.innerText }; });
+        { const hr = await G((sel) => { const hd = document.querySelector(sel); const mine = [...hd.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact); const other = new Set([...document.querySelectorAll(".rv-scroll [data-fact], .rv-scroll [data-fact] *")].filter((e) => !hd.contains(e)).flatMap((e) => (e.dataset?.fact || "").split(/\s+/))); return { mine, miss: mine.filter((x) => !other.has(x) && !x.startsWith("vd.")), /* vd.after = fair share + start, the why-verdict's own number */  txt: hd.innerText }; }, HSEL);
           ok(hr.mine.length > 0 && !hr.miss.length, `${k}: every number of the headline is a fact shown again below (waterfall, key moments)`, hr);
           HL[short] = [...(/(?:turns?|beurt(?:en)?)\s+(\d+)(?:\s+(?:and|en)\s+(\d+))?/gi.exec(hr.txt) || []).slice(1).filter(Boolean).map(Number)]; }
         const adv = await G(() => document.querySelector(".px-l2c .px-adv")?.innerText || ""), mm = /(\d+)% → (\d+)% \(\+(\d+)%\)/.exec(adv);
