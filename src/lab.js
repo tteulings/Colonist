@@ -14,7 +14,10 @@
 import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml } from "./ai-tree.js?v=2021";
 import { masterRequest, masterAvailable, MASTER_BUDGET, budgetFor, labGameRequest, labGameCancel } from "./master.js?v=2021";
 import { BOT_PROFILES, profileMini, levelFrame } from "./bot-profiles.js?v=2021";
-import { drawSeats, seatKeys, aggregate, verdict, compareRuns, diffSig } from "./lab-stats.js?v=2021";
+import { drawSeats, seatKeys, aggregate, verdict, compareRuns, diffSig, winnerYet, winCurve, standOut } from "./lab-stats.js?v=2021";
+import { loadRuns, saveRuns, addRun, sameLineup, fromOld, lineupSig } from "./lab-runs.js?v=2021"; // v2.0.22 the history of finished runs
+import { mapThumb } from "./map-thumbs.js?v=2021";
+import { myGames, gamePositions, samplePositions, modeOf, stateOf } from "./lab-pos.js?v=2021"; // v2.0.22 positions for Ask a bot and the builder
 import { KNOBS, CB_BASES, CB_ICONS, CB_COLORS, strategyOf, knobPos, knobSay, loadBots, saveBots, newId, isCb, cbId, cbVer, sameStrat } from "./lab-custom.js?v=2021";
 import { lang, startLocalizer } from "./i18n.js"; // v2.0.18 the lab in Dutch too (the app's localizer + tx() for the Tournament's own lines)
 import { byStrength } from "./bot-stats.js?v=2021";
@@ -125,35 +128,12 @@ function presetOf(strat) {
 const changedW = () => Object.keys(W).filter((k) => W[k] != null && W[k] !== 1);
 /** Your bot: the five dimensions plus the changed Calculation weights (none: no `w`, the exact default). */
 const isRules = () => st.strat?.policy === "rules";
-function myBot() {
-  const s = Object.fromEntries(DIMS.map(([k]) => [k, st.strat[k]]));
-  if (isRules()) return { ...s, policy: "rules" }; // Simple: a rulebook, no weights
-  if (st.strat.policy) s.policy = st.strat.policy; // v0.91: keep "master" (Your bot as Master used to play as the Expert)
-  const ch = changedW();
-  if (ch.length) s.w = Object.fromEntries(ch.map((k) => [k, W[k]]));
-  return s;
-}
-const mixable = () => st.preset === "custom" || (changedW().length > 0 && !isRules());
-const myBotDesc = () => `${presetLabel(st.preset)}${changedW().length && !isRules() ? ` · ${changedW().length} weight${changedW().length > 1 ? "s" : ""}` : ""}`;
+function myBot() { return { ...st.strat }; } // v2.0.22: the Free board's bot (a preset or one of your bots, st.fbBot); the dials live in Build your bot
 
 // ── Analysis ─────────────────────────────────────────────────────────────
 function renderControls() {
   seg($("#labMode"), MODES, st.mode, "mode", (v) => { st.mode = v; modePicked = modeSig; tree.sel = null; update(); });
-  const presetItems = PRESETS.map((p) => [p, H.AI_PRESET_INFO[p].label]);
-  if (st.preset === "custom") presetItems.push(["custom", "Custom"]);
-  seg($("#labPreset"), presetItems, st.preset, "preset", (v) => { if (v === "custom") return; st.preset = v; st.strat = { ...H.AI_PRESETS[v] }; update(); });
-  $("#labDims").hidden = isRules(); // Simple: a rulebook, the five dials don't apply
-  $("#labDims").innerHTML = DIMS.map(([k, l]) => `<div class="lb-row lb-dim"><span title="${esc(H.AI_STRATEGY_CATEGORIES[k].descriptions[st.strat[k]])}">${l}</span><div class="lb-seg" data-dim="${k}" role="radiogroup" aria-label="${l}"></div></div>`).join("");
-  DIMS.forEach(([k]) => seg($(`[data-dim="${k}"]`), H.AI_STRATEGY_CATEGORIES[k].levels.map((lv) => [lv, levelLabel(lv)]), st.strat[k], "lv", (v) => {
-    st.strat = { ...st.strat, [k]: v };
-    delete st.strat.policy; // a dial makes Simple a scoring bot again
-    st.preset = presetOf(st.strat);
-    update();
-  }));
-  renderCalcHead();
-  $("#labMixRow").hidden = !(mixable() || st.mix);
-  $("#labMixBtn").textContent = mixable() ? (st.mix ? "Update Custom mix" : "Save as Custom mix") : "Remove Custom mix";
-  $("#labMixSt").textContent = st.mix ? "Custom mix saved" : "";
+  renderBotPick();
   const mine = st.map === "game", few = fewMap(st.shape);
   seg($("#labType"), TYPES, "classic", "ty", () => {}, ["rush"]); // Rush: nothing to analyse (no turns); its games run in Tournament
   $("#labType").querySelector('[data-ty="rush"]').title = RUSH_AN;
@@ -171,44 +151,18 @@ function renderControls() {
   renderTournamentSetup();
 }
 
-// Calculation: one slider per weight (×multiplier on the real term; Reset restores the exact defaults)
-function wValue(k) {
-  const m = W[k] ?? 1;
-  return xfmt(m); // v0.87 review: every weight reads as a multiplier (the subtitle names the base value)
-  // eslint-disable-next-line no-unreachable
-  if (k === "margin") {
-    const t = st.strat.trading;
-    if (t === "none" || t === "conservative") return `${xfmt(m)}`;
-    return `${Math.round((t === "aggressive" ? 3 : 8) * m * 10) / 10}%`;
-  }
-  if (k === "card") return (H.AI_PLAN_WEIGHTS.devCard * m).toFixed(2);
-  return xfmt(m);
+// v2.0.22 the Free board's bot: any preset, or one of your own bots (Build your bot); the old "Your bot" dials and weights are folded into the builder
+const fbKeys = () => [...PRESETS.filter((k) => H.AI_PRESETS[k]), ...CB.map((b) => `cb:${b.id}`)];
+function setFbBot(k) {
+  st.fbBot = fbKeys().includes(k) ? k : "intermediate";
+  st.strat = stratOf(st.fbBot);
+  st.preset = isCb(st.fbBot) ? "custom" : st.fbBot;
 }
-function renderCalcHead() {
-  const n = changedW().length;
-  const open = !$("#labCalc").hidden;
-  $("#labCalcBtn").setAttribute("aria-expanded", String(open));
-  document.querySelector(".lb-calc").hidden = isRules(); // Simple: no weights at all
-  $("#labCalcSt").innerHTML = isRules() ? "not used by Simple (no scores)" : n ? `<button type="button" class="lb-link" id="labReset">Reset</button> · ${n} changed` : "default weights";
-  $("#labReset")?.addEventListener("click", () => { W = {}; saveW(); renderCalc(); update(); });
-}
-function renderCalc() {
-  const el = $("#labCalc");
-  el.innerHTML = WEIGHTS.map(([g, ws]) => `<div class="lb-grp">${g}</div>${ws.map(([k, l, sub, play]) => {
-    const m = W[k] ?? 1;
-    return `<div class="lb-sl"><label for="w-${k}">${esc(l)}${play ? `<span class="lb-tagp" title="Only changes how it plays (deals with players), not the heatmap">play only</span>` : ""}<small>${esc(sub)}</small></label><output id="wo-${k}" class="${m !== 1 ? "chg" : ""}">${wValue(k)}</output><input type="range" id="w-${k}" data-w="${k}" min="0" max="2" step="0.05" value="${m}" aria-describedby="wo-${k}" /></div>`;
-  }).join("")}`).join("");
-  el.querySelectorAll("input[data-w]").forEach((inp) => {
-    inp.addEventListener("input", () => {
-      const k = inp.dataset.w, v = Math.round(Number(inp.value) * 100) / 100;
-      if (Math.abs(v - 1) < 1e-9) delete W[k]; else W[k] = v;
-      saveW();
-      const o = $(`#wo-${k}`); o.textContent = wValue(k); o.classList.toggle("chg", v !== 1);
-      renderCalcHead();
-      scheduleUpdate();
-    });
-  });
-  renderCalcHead();
+function renderBotPick() {
+  const el = $("#labPreset");
+  if (!el || !H) return;
+  el.innerHTML = fbKeys().map((k) => `<button type="button" role="radio" class="lb-bchip${k === st.fbBot ? " on" : ""}" aria-checked="${k === st.fbBot}" data-fb="${esc(k)}">${emblem(k, 22)}<span${isCb(k) ? " data-nm" : ""}>${esc(nmOf(k))}</span></button>`).join("");
+  el.querySelectorAll("[data-fb]").forEach((b) => b.addEventListener("click", () => { setFbBot(b.dataset.fb); ms.sig = null; update(); }));
 }
 let upTimer = 0;
 const scheduleUpdate = () => { clearTimeout(upTimer); upTimer = setTimeout(update, 60); };
@@ -226,7 +180,7 @@ function update() {
   renderLegend();
   if (!view || sim.watching) return; // the board shows a tournament game: your board (and its scores) come back afterwards
   if (!view.players[st.seat]) st.seat = view.players.length > 1 ? 1 : 0;
-  if (st.pane !== "analysis") { view.analysis.lab = null; view.requestBoardDraw(); return; } // Tournament: a clean board
+  if (st.pane !== "analysis") { if (st.pane !== "ask" && st.pane !== "build") { view.analysis.lab = null; view.requestBoardDraw(); } return; } // Tournament: a clean board (Ask and the builder draw their own)
   const r = view._labExplain(st.mode, st.seat, myBot());
   const p = view.players[st.seat];
   const out = $("#labResult");
@@ -377,7 +331,7 @@ function treeRows(n, depth, rows, siblingsMax) {
   const col = n.term && TERM_COLOR[n.tk] ? `;background:${TERM_COLOR[n.tk]};opacity:.9` : "";
   const bar = n.stack?.length && siblingsMax > 0 ? stackHtml(n.stack, siblingsMax).replace("sx-bar stk", "lt-bar stk")
     : Number.isFinite(n.bar) && siblingsMax > 0 ? `<span class="lt-bar${n.bar < 0 ? " neg" : ""}"><i style="width:${Math.max(3, Math.round((Math.abs(n.bar) / siblingsMax) * 100))}%${n.bar < 0 ? "" : col}"></i></span>` : `<span class="lt-bar"></span>`;
-  const wv = n.w ? (W[n.w] ?? 1) : null;
+  const wv = n.w ? (st.strat?.w?.[n.w] ?? 1) : null;
   const chip = n.w ? `<span class="lt-w${wv !== 1 ? " chg" : ""}" title="${esc(WNAME[n.w])} slider">${esc(WSHORT[n.w])} ${xfmt(wv)}</span>` : "";
   const tagTxt = { chosen: "chosen", plan: "plan", now: "does now", first: "first" }[n.tag];
   const tag = tagTxt ? `<span class="lt-tag ${n.tag}">${tagTxt}</span>` : "";
@@ -671,22 +625,28 @@ function renderTournamentSetup() {
   const tot = ms ? (ms * st.games) / 1000 : 0;
   $("#labRunNote").textContent = [mayBeSlow ? (masterAvailable() ? "Master and Super Expert seats are slower (Super about 3 s per move), so such games add minutes." : "Master and Super Expert need Web Workers: here they play as the Expert.") : "",
     ms ? `About ${tot < 90 ? `${Math.max(1, Math.round(tot))} s` : `${Math.round(tot / 60)} min`} (from your last run).` : ""].filter(Boolean).join(" ");
+  const sum = [st.tmode === "rush" ? "Rush" : tx("Classic", "Klassiek"), (LAYOUTS.find((x) => x[0] === st.tboard) || LAYOUTS[0])[1], diceWord(st.tdice), st.speed === "watch" ? tx("watch", "kijken") : tx("instant", "direct"), st.revN ? tx(`review ${st.revN}`, `terugblik ${st.revN}`) : ""].filter(Boolean).join(" · ");
+  $("#labMoreSum").textContent = sum;
   renderRunCard();
 }
 
 // the bot picker (a sheet): Random on top, then every preset, strongest first; the Custom mix only when one was saved
 let pickSeat = 0;
+/** i >= 0: a Tournament seat; -1: the builder's Test opponent; -2 - j: seat j of Watch bots play. */
 function openPick(i) {
   pickSeat = i;
-  const cur = seatKey(i);
+  const cur = i >= 0 ? seatKey(i) : i === -1 ? st.testVs || "intermediate" : st.wseats[-2 - i];
   const opt = (k, name, sub, right) => `<button type="button" class="lb-opt${k === cur ? " on" : ""}" data-k="${k}" role="radio" aria-checked="${k === cur}">${emblem(k, 34)}<span><b>${esc(name)}</b><small>${sub}</small></span>${right || ""}</button>`;
-  $("#labPickT").textContent = `Seat ${i + 1}: pick a bot`;
-  $("#labPickList").innerHTML = opt("random", "Random", "draws a different bot every game")
+  $("#labPickT").textContent = i === -1 ? tx("Test against", "Testen tegen") : i >= 0 ? `Seat ${i + 1}: pick a bot` : tx(`Seat ${-1 - i}: pick a bot`, `Stoel ${-1 - i}: kies een bot`);
+  $("#labPickList").innerHTML = (i === -1 ? "" : opt("random", "Random", "draws a different bot every game"))
     + poolKeys().map((k) => opt(k, presetLabel(k), esc(P[k]?.tagline || ""), P[k] ? dotsHtml(k) : "")).join("")
-    + CB.map((b) => opt(`cb:${b.id}`, b.name, subOf(`cb:${b.id}`))).join("")
-    + (st.mix ? opt("mix", "Custom mix", "saved in Analysis") : "");
+    + CB.filter((b) => !(i === -1 && cb.draft?.id === b.id)).map((b) => opt(`cb:${b.id}`, b.name, subOf(`cb:${b.id}`))).join("")
+    + (st.mix && i >= 0 ? opt("mix", "Custom mix", "saved in Analysis") : "");
   $("#labPickList").querySelectorAll(".lb-opt").forEach((b) => b.addEventListener("click", () => {
-    st.seats[pickSeat] = b.dataset.k; save(); closePick(); renderTournamentSetup(); renderRunCard();
+    const k = b.dataset.k;
+    if (pickSeat === -1) { st.testVs = k; save(); closePick(); renderCBFoot(); return; }
+    if (pickSeat < -1) { st.wseats[-2 - pickSeat] = k; save(); closePick(); renderWatchPage(); return; }
+    st.seats[pickSeat] = k; save(); closePick(); renderTournamentSetup(); renderRunCard();
   }));
   const d = $("#labPick");
   if (d.showModal) d.showModal(); else d.setAttribute("open", "");
@@ -706,7 +666,7 @@ function gameDots(key) {
   sim.results.forEach((g) => g.keys.forEach((k, s2) => { if (k === key) out.push(g.winner === s2 ? 1 : 0); }));
   return out;
 }
-const dotsRow = (key) => { const d = gameDots(key), cut = d.slice(-24); return `<span class="lb-wl" aria-label="${tx("Wins and losses", "Gewonnen en verloren")}: ${d.filter(Boolean).length}/${d.length}">${d.length > cut.length ? `<small>+${d.length - cut.length}</small>` : ""}${cut.map((w) => `<i class="${w ? "w" : ""}"></i>`).join("")}</span>`; };
+const dotsRow = (key, c = "var(--accent)") => { const d = gameDots(key), cut = d.slice(-48); return `<span class="lb-wl lx-dots" style="--c:${c}" aria-label="${tx("Wins and losses", "Gewonnen en verloren")}: ${d.filter(Boolean).length}/${d.length}">${d.length > cut.length ? `<small>+${d.length - cut.length}</small>` : ""}${cut.map((w) => `<i class="${w ? "w" : ""}"></i>`).join("")}</span>`; };
 /** Win rate by seat (seat 1 plays first): bot × seat, wins/games. */
 function seatTable(rows) {
   const ns = Math.max(0, ...sim.results.map((g) => g.keys.length));
@@ -731,17 +691,68 @@ function tableHtml(rows) {
     <p class="lb-fine lb-cileg"><span class="lb-cikey"><i></i></span> ${tx(`likely range of the true win rate (95%), shown from ${CI_MIN} games · the thin line is an even share (${pct(fair)}) · dots: each game, filled = won.`, `waarschijnlijk bereik van de echte winkans (95%), vanaf ${CI_MIN} potjes · de dunne lijn is een gelijk deel (${pct(fair)}) · bolletjes: elk potje, vol = gewonnen.`)}${acc ? ` ${tx("acc. = the Game review's accuracy (deep round).", "nauwk. = de nauwkeurigheid uit de terugblik (diepe ronde).")}` : ""}</p>
     ${seatTable(rows)}`;
 }
+// ── v2.0.22 (Lab A) the Tournament in three pages: set-up (a short form), running (a plain "is there a winner yet?", the win % over
+// the games, standings with ranges, the last games as dots; the board only with Watch live) and finished (podium, verdict,
+// what stood out, earlier runs with the same line-up; the games folded away). ──
+const LINE_COL = ["#E0453A", "#3F7FE0", "#F08C1E", "#1E9E8E", "#8E5BD0", "#7C8A96", "#C2A01B", "#D0508C"];
+/** The bots of the run in a fixed order (first seen), so each keeps its colour while the standings reorder. */
+const keyOrder = () => winCurve(sim.results, 1).keys;
+const colOf = (key, order = keyOrder()) => (isCb(key) && cbOf(key) ? cbOf(key).color : LINE_COL[Math.max(0, order.indexOf(key)) % LINE_COL.length]);
+/** A bot's name in the app language (rows of a stored run carry their label: a deleted custom bot keeps its name). */
+const nmOf = (k, l = null) => { const lab = l || labelOf(k); return isCb(k) ? lab : isNl() ? NAME_NL[lab] || lab : lab; };
+function standHtml(rows, { order, final = false } = {}) {
+  const fair = rows[0]?.fair ?? 0.25;
+  const body = rows.map((r, i) => {
+    const few = r.n < CI_MIN, c = colOf(r.key, order);
+    const win = few ? `<b class="wp few">${r.wins}/${r.n}</b><small class="few">${tx("too few games", "te weinig potjes")}</small>` : `<b class="wp">${pct(r.p)}</b><small>${ciText(r)}</small>`;
+    const bar = `<span class="lx-wb" style="--c:${c}" aria-hidden="true">${few ? "" : `<i style="left:${r.lo * 100}%;width:${Math.max(1, (r.hi - r.lo) * 100)}%"></i><u style="left:${r.p * 100}%"></u>`}<s style="left:${fair * 100}%"></s></span>`;
+    return `<div class="lb-sr" role="listitem" data-key="${esc(r.key)}"><b class="rk${final && i === 0 && !few ? " gold" : ""}">${i + 1}</b>${emblem(r.key, 34)}<span class="nm"><span${isCb(r.key) ? " data-nm" : ""}>${esc(nmOf(r.key, r.label))}</span>${bar}</span><span class="wcol">${win}</span></div>`;
+  }).join("");
+  return `<div class="lb-stand2" role="list">${body}</div><p class="lb-fine lb-cileg">${tx(`Bar = likely range (95%). Dashed line = an even share (${pct(fair)}).`, `Balk = waarschijnlijk bereik (95%). Stippellijn = een gelijk deel (${pct(fair)}).`)}</p>`;
+}
 const timeText = (s) => (s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`);
 const etaSec = () => (sim.doneRun ? ((sim.msTotal / sim.doneRun) * (sim.n - sim.done)) / 1000 : null);
+/** "Is there a winner yet?" in one or two plain sentences. */
+function winnerSay(rows) {
+  const w = winnerYet(rows, CI_MIN), L = w.lead ? nmOf(w.lead.key, w.lead.label) : "", N = w.next ? nmOf(w.next.key, w.next.label) : "";
+  if (w.kind === "none") return { w, title: tx("One kind of bot only", "Maar één soort bot"), text: tx("Nothing to compare: put different bots at the table.", "Niets te vergelijken: zet verschillende bots aan tafel.") };
+  if (w.kind === "few") return { w, title: tx("Too early to tell", "Nog te vroeg"), text: tx(`After ${CI_MIN} games each the ranges start to mean something.`, `Na ${CI_MIN} potjes per bot zeggen de bereiken iets.`) };
+  if (w.kind === "clear") {
+    const rest = rows.length >= 3 && !diffSig(rows[1], rows[2]).sig ? tx(` ${nmOf(rows[1].key, rows[1].label)} and ${nmOf(rows[2].key, rows[2].label)} are too close to call.`, ` ${nmOf(rows[1].key, rows[1].label)} en ${nmOf(rows[2].key, rows[2].label)} liggen te dicht bij elkaar.`) : "";
+    return { w, title: tx(`${L} is clearly the strongest`, `${L} is duidelijk de sterkste`), yes: tx(`Yes. ${L} wins ${w.lead.wins} of ${w.lead.n}; its range stays above everyone else's.`, `Ja. ${L} wint ${w.lead.wins} van ${w.lead.n}; het bereik blijft boven dat van de rest.`) + rest,
+      text: tx(`${w.lead.wins} wins of ${w.lead.n}, its range stays above everyone else's.`, `${w.lead.wins} keer gewonnen van ${w.lead.n}, het bereik blijft boven dat van de rest.`) + rest };
+  }
+  const need = w.need ? (w.need > 2000 ? tx(` ${L} and ${N} are so close that it would take thousands of games.`, ` ${L} en ${N} liggen zo dicht bij elkaar dat het duizenden potjes kost.`) : tx(` After ~${w.need} games we can tell ${L} from ${N}.`, ` Na ~${w.need} potjes weten we of ${L} beter is dan ${N}.`)) : "";
+  return { w, title: tx(`${L} leads, no clear winner yet`, `${L} leidt, nog geen duidelijke winnaar`), yes: tx(`Not yet. ${L} leads, but the ranges still overlap.`, `Nog niet. ${L} leidt, maar de bereiken overlappen nog.`) + need,
+    text: tx(`${L} leads, but the ranges still overlap.`, `${L} leidt, maar de bereiken overlappen nog.`) + need };
+}
+/** The win % of every bot over the games (cumulative), as a small line chart. */
+function curveSvg(order) {
+  const cv = winCurve(sim.results, 30);
+  if (cv.pts.length < 2) return "";
+  const W2 = 320, H2 = 120, L0 = 30, T0 = 8, B0 = 18, N = cv.pts[cv.pts.length - 1][0];
+  const fair = 1 / Math.max(2, Math.max(...sim.results.map((g) => g.keys.length)));
+  const top = Math.min(1, Math.max(0.5, Math.ceil((Math.max(...cv.pts.flatMap(([, o]) => Object.values(o).filter((v) => v != null))) + 0.05) * 10) / 10));
+  const x = (g) => L0 + ((g / N) * (W2 - L0 - 8)), y = (p) => T0 + (1 - p / top) * (H2 - T0 - B0);
+  const grid = [0, fair, top].map((p) => `<line x1="${L0}" x2="${W2 - 4}" y1="${y(p)}" y2="${y(p)}" class="${p === fair ? "fair" : "gl"}"/><text x="${L0 - 4}" y="${y(p) + 3.5}" text-anchor="end">${Math.round(p * 100)}%</text>`).join("");
+  const lines = cv.keys.map((k) => { const ps = [[0, fair], ...cv.pts.filter(([g, o]) => o[k] != null && (g >= CI_MIN || N < 2 * CI_MIN)).map(([g, o]) => [g, o[k]])]; const c = colOf(k, order), last = ps[ps.length - 1];
+    return `<polyline points="${ps.map(([g, p]) => `${x(g).toFixed(1)},${y(p).toFixed(1)}`).join(" ")}" style="stroke:${c}"/><circle cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3.5" style="fill:${c}"/>`; }).join("");
+  return `<svg class="lb-curve" viewBox="0 0 ${W2} ${H2}" role="img" aria-label="${tx("Win share of each bot over the games", "Winstaandeel van elke bot over de potjes")}">${grid}${lines}<text x="${L0}" y="${H2 - 3}">0</text><text x="${W2 - 6}" y="${H2 - 3}" text-anchor="end">${N}</text></svg>`;
+}
 function renderStand(final = false) {
   const el = $("#labStand");
-  if (!sim.results.length && !sim.running) { el.hidden = true; return; }
-  el.hidden = final;
   renderRunCard();
+  if (!sim.results.length && !sim.running) { el.hidden = true; $("#labWinner").hidden = true; $("#labLastG").hidden = true; return; }
+  el.hidden = final;
   if (final) return;
-  const rows = aggRows();
-  el.innerHTML = `<div class="lt-head"><h2>${tx("Standings", "Stand")}</h2><small>${sim.done} ${tx("of", "van")} ${sim.n} ${tx("games", "potjes")}</small></div>
-    ${rows.length ? tableHtml(rows) : `<p class="lb-fine">${tx("The first game is on: the standings appear after it.", "Het eerste potje loopt: de stand verschijnt daarna.")}</p>`}`;
+  const rows = aggRows(), order = keyOrder();
+  el.innerHTML = `<div class="lt-head"><h2>${tx("Standings so far", "Stand tot nu toe")}</h2><small>${tx("win %", "winst %")}</small></div>
+    ${rows.length ? standHtml(rows, { order }) : `<p class="lb-fine">${tx("The first game is on: the standings appear after it.", "Het eerste potje loopt: de stand verschijnt daarna.")}</p>`}`;
+  const wy = $("#labWinner"), lg = $("#labLastG");
+  wy.hidden = rows.length < 2; lg.hidden = !rows.length;
+  if (rows.length >= 2) { const s = winnerSay(rows); wy.innerHTML = `<div class="lt-head"><h2>${tx("Is there a winner yet?", "Is er al een winnaar?")}</h2></div><p class="lb-yes" id="labYet">${esc(s.yes || s.text)}</p>${curveSvg(order)}`; }
+  if (rows.length) lg.innerHTML = `<div class="lt-head"><h2>${tx("Last games", "Laatste potjes")}</h2><small>${tx("filled = won", "vol = gewonnen")}</small></div><div class="lb-lastg">${rows.map((r) => `<span class="nm"${isCb(r.key) ? " data-nm" : ""}>${esc(nmOf(r.key, r.label))}</span>${dotsRow(r.key, colOf(r.key, order))}`).join("")}</div>`;
+  setHead();
 }
 function runText(rows, v, title, n) {
   return [`AI Lab · ${title} · ${n} games · ${cfgText(sim.cfg)}`, v.line, ...rows.map((r, i) => `${i + 1}. ${r.label}: ${pct(r.p)} (95% ${ciText(r)}, n=${r.n}), ${r.avgVp.toFixed(1)} points, ${Math.round(r.avgTurns)} turns`)].join("\n");
@@ -756,95 +767,130 @@ function headline(rows) {
   const names = beats.length === rows.length - 1 && beats.length > 2 ? tx("all the others", "alle anderen") : beats.slice(0, 3).map(nm).join(", ") + (beats.length > 3 ? ` +${beats.length - 3}` : "");
   return { text: tx(`${L.label} wins ${L.wins} of ${L.n} · significantly better than ${names}`, `${nm(L)} wint ${L.wins} van ${L.n} · duidelijk beter dan ${names}`), clear: true, L };
 }
-function renderSummary() {
-  const el = $("#labSummary");
-  if (!sim.results.length || sim.running) { el.hidden = true; return; }
-  const rows = aggRows(), v = verdict(rows), cfg = sim.cfg;
-  const title = specTitle(cfg.spec, cfg.distinct);
-  const h = headline(rows);
+const turnsWord = (mode) => (mode === "rush" ? tx("rolls", "worpen") : tx("turns", "beurten"));
+/** "What stood out": 2-3 plain facts from the games. */
+function factsHtml(rows, cfg) {
+  const F = standOut(sim.results, rows), n1 = (x) => numNl(x.toFixed(1));
+  const say = (f) => {
+    const nm = f.key ? nmOf(f.key) : "";
+    if (f.id === "fast") return tx(`${nm} wins fastest: ${n1(f.a)} ${turnsWord(cfg.mode)} on average when it wins, the next ${n1(f.b)}.`, `${nm} wint het snelst: gemiddeld ${n1(f.a)} ${turnsWord(cfg.mode)} als het wint, de volgende ${n1(f.b)}.`);
+    if (f.id === "points") return tx(`${nm} scores the most points (${n1(f.a)} a game) but wins only ${pct(f.b)}.`, `${nm} haalt de meeste punten (${n1(f.a)} per potje) maar wint maar ${pct(f.b)}.`);
+    if (f.id === "close") return tx(`${f.a} of ${f.b} games were won by a single point.`, `${f.a} van ${f.b} potjes werden met één punt verschil gewonnen.`);
+    if (f.id === "last") return tx(`${nm} came last: ${f.a} wins in ${f.b} games, ${n1(f.c)} points a game.`, `${nm} werd laatste: ${f.a} keer gewonnen in ${f.b} potjes, ${n1(f.c)} punten per potje.`);
+    if (f.id === "seat") return tx(`Seat 1 won ${pct(f.a)} of the games (an even share is ${pct(f.b)}).`, `Stoel 1 won ${pct(f.a)} van de potjes (een gelijk deel is ${pct(f.b)}).`);
+    return tx(`${nm} averages ${n1(f.a)} points in ${Math.round(f.b)} ${turnsWord(cfg.mode)}.`, `${nm} haalt gemiddeld ${n1(f.a)} punten in ${Math.round(f.b)} ${turnsWord(cfg.mode)}.`);
+  };
+  const TGT = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>`;
+  return F.length ? `<div class="lb-card"><div class="lt-head"><h2>${tx("What stood out", "Wat opviel")}</h2></div><ul class="lx-ul lb-facts">${F.map((f) => `<li>${TGT}<span>${esc(say(f))}</span></li>`).join("")}</ul></div>` : "";
+}
+const dayOf = (id) => { const d = new Date(id), t = new Date(), y = new Date(t - 864e5); if (d.toDateString() === t.toDateString()) return tx("Today", "Vandaag"); if (d.toDateString() === y.toDateString()) return tx("Yesterday", "Gisteren"); return d.toLocaleDateString(isNl() ? "nl-NL" : undefined, { weekday: "short", day: "numeric", month: "short" }); };
+const clock = (id) => new Date(id).toLocaleTimeString(isNl() ? "nl-NL" : undefined, { hour: "2-digit", minute: "2-digit" });
+/** Earlier runs with the same line-up (the history), the leader's win share as a bar. */
+function earlierHtml(run) {
+  const prev = sameLineup(runs, run).slice(0, 4);
+  if (!prev.length) return "";
+  const list = [run, ...prev];
+  return `<div class="lb-card"><div class="lt-head"><h2>${tx("Earlier runs, same line-up", "Eerdere rondes, zelfde opstelling")}</h2></div><div class="lb-earlier">${list.map((r, i) => { const L = r.rows[0]; if (!L) return ""; const c = colOf(L.key, [L.key]);
+    return `<span class="d">${esc(i === 0 ? tx("This run", "Deze ronde") : dayOf(r.id))}</span><span class="lx-fill" style="--c:${c}"><i style="width:${Math.round(L.p * 100)}%"></i></span><b${isCb(L.key) ? " data-nm" : ""}>${esc(nmOf(L.key, L.label))} ${pct(L.p)}</b>`; }).join("")}</div><p class="lb-fine">${tx("The leader of each run and its win share. Same boards and dice in every run.", "De leider van elke ronde en zijn winstaandeel. Elke ronde dezelfde borden en worpen.")}</p></div>`;
+}
+function podiumHtml(rows) {
   const pod = rows.slice(0, 3), order = pod.length === 3 ? [pod[1], pod[0], pod[2]] : pod.length === 2 ? [pod[1], pod[0]] : pod;
-  const watchG = sim.results.find((r) => r.id && h.L && r.keys[r.winner] === h.L.key) || sim.results.find((r) => r.id);
-  const more = Math.min(GAMES_ALLOWED[0], 200);
+  return `<div class="lx-podium lb-podium" style="grid-template-columns:${order.map((r) => (rows.indexOf(r) === 0 ? "1.15fr" : "1fr")).join(" ")}" aria-label="${tx("Podium", "Podium")}">${order.map((r) => { const place = rows.indexOf(r) + 1;
+    return `<div class="pc p${place} lb-pod">${emblem(r.key, place === 1 ? 56 : 44)}<b${isCb(r.key) ? " data-nm" : ""}>${esc(nmOf(r.key, r.label))}</b><small>${r.n < CI_MIN ? `${r.wins}/${r.n}` : pct(r.p)}</small><span class="blk" style="height:${place === 1 ? 74 : place === 2 ? 52 : 38}px">${place}</span></div>`; }).join("")}</div>`;
+}
+/** The finished page: the current run (sim) or a run from the history (`past`). */
+function renderSummary(past = null) {
+  const el = $("#labSummary");
+  const cur = !past;
+  if (cur && (!sim.results.length || sim.running)) { el.hidden = true; return; }
+  const rows = cur ? aggRows() : past.rows, cfg = cur ? sim.cfg : past.cfg || {};
+  const run = cur ? { id: sim.run, spec: cfg.spec, rows, sig: lineupSig(cfg.spec) } : past;
+  const s = winnerSay(rows);
+  const watchG = cur ? sim.results.find((r) => r.id && s.w.lead && r.keys[r.winner] === s.w.lead.key) || sim.results.find((r) => r.id) : null;
+  const more = cur ? Math.min(Math.max(20, cfg.n0 || cfg.n || 100), 100) : 0;
   el.hidden = false;
-  el.innerHTML = `<div class="lt-head"><h2>${tx("Result", "Uitslag")}</h2><small>${sim.results.length} ${tx("games", "potjes")} · ${esc(cfgText(cfg))}</small></div>
-    <div class="lb-podium" aria-label="${tx("Podium", "Podium")}">${order.map((r) => { const place = rows.indexOf(r) + 1; return `<div class="lb-pod p${place}">${emblem(r.key, place === 1 ? 52 : 40)}<b${isCb(r.key) ? " data-nm" : ""}>${esc(r.label)}</b><span class="lb-podv">${r.n < CI_MIN ? `${r.wins}/${r.n}` : pct(r.p)}</span><i>${place}</i></div>`; }).join("")}</div>
-    <p class="lb-verdict v-${h.clear ? "clear" : "unclear"}" id="labHeadline" data-i18n-skip>${esc(h.text)}</p>
-    <div class="lb-btnrow"><button type="button" class="lb-btn primary" id="labMore">${tx(`Play ${more} more`, `Speel er ${more} meer`)}</button>${watchG ? `<button type="button" class="lb-btn" id="labWatchG" data-open="${esc(watchG.id)}">${tx("Watch a game", "Bekijk een potje")}</button>` : ""}</div>
-    ${tableHtml(rows)}
-    ${cfg.revN ? `<p class="lb-fine">${tx(`Review: ${sim.results.filter((r) => r.acc).length} of ${Math.min(cfg.revN, sim.results.length)} games checked${rev.busy ? ", going on (Games of this run)" : ""}. Accuracy counts finished reviews only (deep round).`, `Terugblik: ${sim.results.filter((r) => r.acc).length} van ${Math.min(cfg.revN, sim.results.length)} potjes bekeken${rev.busy ? ", loopt nog" : ""}.`)}</p>` : ""}
-    <div class="lb-btnrow"><button type="button" class="lb-btn" id="labSave"${sim.saved ? " disabled" : ""}>${sim.saved ? tx("Saved", "Bewaard") : tx("Save run", "Ronde bewaren")}</button><button type="button" class="lb-btn" id="labAgain">${tx("Run again", "Opnieuw")}</button></div>
-    <button type="button" class="lb-link" id="labCopy">${tx("Copy result as text", "Uitslag kopiëren als tekst")}</button>`;
-  $("#labSave").addEventListener("click", () => { saveRun(); renderSummary(); renderHist(); });
-  $("#labAgain").addEventListener("click", () => { runTournament(); });
-  $("#labMore").addEventListener("click", () => { runTournament({ more }); });
+  el.innerHTML = `<div class="lb-card lb-podcard" data-i18n-skip>${podiumHtml(rows)}<h2 class="lb-vtitle">${esc(s.title)}</h2><p class="lb-verdict v-${s.w.kind === "clear" ? "clear" : "unclear"}" id="labHeadline">${esc(s.text)}</p></div>
+    <div class="lb-card" data-i18n-skip><div class="lt-head"><h2>${tx("Final standings", "Eindstand")}</h2><small>${tx("win %", "winst %")}</small></div>${standHtml(rows, { order: rows.map((r) => r.key).sort((a, b) => keyOrder().indexOf(a) - keyOrder().indexOf(b)), final: true })}${cur ? seatTable(rows) : ""}</div>
+    ${cur ? factsHtml(rows, cfg) : ""}
+    ${cur ? `<div class="lx-btns lb-btnrow">${watchG ? `<button type="button" class="lb-btn" id="labWatchG" data-open="${esc(watchG.id)}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>${tx("Watch a game", "Bekijk een potje")}</button>` : ""}<button type="button" class="lb-btn" id="labMore">+ ${tx(`${more} more`, `${more} meer`)}</button></div>` : ""}
+    <div class="lx-btns lb-btnrow"><button type="button" class="lb-btn" id="labNewT">${tx("New tournament", "Nieuw toernooi")}</button><button type="button" class="lb-btn" id="labAgain">${tx("Run again", "Opnieuw")}</button></div>
+    <div data-i18n-skip>${earlierHtml(run)}</div>
+    ${cur && cfg.revN ? `<p class="lb-fine">${tx(`Review: ${sim.results.filter((r) => r.acc).length} of ${Math.min(cfg.revN, sim.results.length)} games checked${rev.busy ? ", going on" : ""}. Accuracy counts finished reviews only (deep round).`, `Terugblik: ${sim.results.filter((r) => r.acc).length} van ${Math.min(cfg.revN, sim.results.length)} potjes bekeken${rev.busy ? ", loopt nog" : ""}.`)}</p>` : ""}`;
+  $("#labNewT").addEventListener("click", () => { ui.setupOpen = true; ui.past = null; if (!cur) go("tournament"); else renderTourney(); scrollTo(0, 0); });
+  $("#labAgain").addEventListener("click", () => { if (!cur) applyCfg(past); ui.past = null; runTournament(cur ? {} : { spec: past.spec }); if (!cur) go("tournament"); });
+  $("#labMore")?.addEventListener("click", () => { runTournament({ more }); scrollTo(0, 0); });
   $("#labWatchG")?.addEventListener("click", (e) => openGame(e.currentTarget.dataset.open, "replay"));
-  $("#labCopy").addEventListener("click", async () => {
-    const t = runText(rows, v, title, sim.results.length);
-    try { await navigator.clipboard.writeText(t); $("#labCopy").textContent = tx("Copied", "Gekopieerd"); } catch (_) { $("#labCopy").textContent = tx("Copy failed", "Kopiëren mislukt"); }
-  });
 }
+/** Put a stored run's settings back into the set-up (Run again on a past run). */
+function applyCfg(r) {
+  const c = r.cfg || {};
+  st.seats = [...r.spec, ...st.seats.slice(r.spec.length)].map((k) => (isCb(k) ? k.split("@")[0] : k)); st.tseatN = r.spec.length;
+  if (c.mode) st.tmode = c.mode; if (c.shape) st.tshape = c.shape; if (c.tboard) st.tboard = c.tboard; if (c.dice) st.tdice = c.dice;
+  st.distinct = !!c.distinct; st.tseats = c.rotate === false ? "fixed" : "rotate"; if (GAMES_ALLOWED.includes(r.n)) st.games = r.n; save();
+}
+async function copyResult() {
+  const rows = aggRows(); if (!rows.length) return;
+  const t = runText(rows, verdict(rows), specTitle(sim.cfg.spec, sim.cfg.distinct), sim.results.length);
+  try { await navigator.clipboard.writeText(t); flash(tx("Result copied", "Uitslag gekopieerd")); } catch (_) { flash(tx("Copy failed", "Kopiëren mislukt")); }
+}
+function flash(msg) { const el = $("#labFlash"); el.textContent = msg; el.hidden = false; clearTimeout(flash.t); flash.t = setTimeout(() => { el.hidden = true; }, 1800); }
 
-// ── v2.0.18 the run card: while a run goes (and after it) the set-up folds into one line of chips; Edit opens it
-// again (only when no run goes). Progress (game k of N, time left), Watch / Instant, and a Stop clear of everything. ──
-const ui = { setupOpen: true };
-function chipsHtml() {
-  const c = sim.running && sim.cfg ? sim.cfg : { n: st.games, mode: st.tmode, shape: st.tshape, tboard: st.tboard, dice: st.tdice, spec: seatSpec(), distinct: !!st.distinct };
-  const lay = (LAYOUTS.find((x) => x[0] === c.tboard) || LAYOUTS[0])[1], dice = (DICES.find((x) => x[0] === c.dice) || DICES[0])[1];
-  // each value in its own span: the page localizer puts the map, layout and dice names into Dutch like everywhere else
-  const chips = [esc(`${c.n} ${tx("games", "potjes")}`), c.mode === "rush" ? "Rush" : esc(tx("Classic", "Klassiek")), `<span>${esc(SHAPE_NAME[c.shape || "island"])}</span>`, `${tx("Layout", "Indeling")}: <span>${esc(lay)}</span>`, `${tx("Dice", "Dobbelstenen")}: <span>${esc(dice)}</span>`, esc(st.speed === "watch" ? tx("Watch", "Kijken") : tx("Instant", "Direct"))];
-  const title = specTitle(c.spec || [], c.distinct), titleNl = isNl() ? title.replace(/\b(Hard|Medium|Easy|Builder|Trader|Shark)\b/g, (m) => NAME_NL[m]).replace(/ vs /g, " tegen ").replace(/random bots/, "willekeurige bots").replace(", all different", ", allemaal anders") : title;
-  return `<div class="lb-chiprow"><span class="lb-sumchip lb-lineup">${(c.spec || []).map((k) => emblem(k, 20)).join("")}<span data-i18n-skip>${esc(titleNl)}</span></span>${chips.map((x) => `<span class="lb-sumchip">${x}</span>`).join("")}</div>`;
+// the run card: progress, one line of what runs, and Watch live (the board only then, compact)
+const ui = { setupOpen: true, past: null };
+const diceWord = (d) => ({ random: tx("random dice", "willekeurige worpen"), balanced: tx("balanced dice", "gebalanceerde worpen"), deck: tx("event deck", "gebeurtenissenstapel") }[d || "random"]);
+function runLine(c) {
+  const nb = new Set(c.spec || []).size;
+  return [c.spec?.every((k) => k === "random") ? tx(`${c.spec.length} random bots`, `${c.spec.length} willekeurige bots`) : tx(`${nb} bot${nb > 1 ? "s" : ""}`, `${nb} bot${nb > 1 ? "s" : ""}`), c.rotate === false ? "" : tx("every seat", "elke stoel"), c.mode === "rush" ? "Rush" : "", nmShape(c.shape), diceWord(c.dice)].filter(Boolean).join(" · ");
 }
+const nmShape = (k) => { const l = SHAPE_NAME[k || "island"] || "Island"; return isNl() ? ({ Island: "Eiland", Seafarers: "Zeevaarders", Lake: "Meer", Isthmus: "Landengte", "Random shape": "Willekeurige vorm", "Random Seafarers": "Willekeurige Zeevaarders" })[l] || l : l; };
 function renderRunCard() {
   const el = $("#labRunCard");
   if (!el || !H) return;
-  const run = sim.running, collapsed = run || !ui.setupOpen;
-  document.body.classList.toggle("lb-trun", run);
-  document.body.classList.toggle("lb-twatch", run && st.speed === "watch"); // Watch: a smaller board (Instant leaves the board alone: no redraw while games run)
-  document.body.classList.toggle("lb-tfold", collapsed);
-  el.hidden = !collapsed;
-  if (!collapsed) return;
-  const eta = etaSec();
-  const doneNow = sim.done, cur = Math.min(sim.n, sim.done + 1);
-  const bigHtml = `<b>${doneNow}</b><span>${tx(`of ${sim.n} games done`, `van ${sim.n} potjes klaar`)}</span><em>${eta == null ? tx(`game ${cur} is on`, `potje ${cur} loopt`) : tx(`about ${timeText(eta)} left`, `nog ongeveer ${timeText(eta)}`)}</em>`;
-  if (run && el.dataset.mode === "run" && el.querySelector("#labStop")) { // only the numbers change: the buttons stay put (a redraw could swallow a tap)
-    el.querySelector(".lb-runbig").innerHTML = bigHtml;
+  const run = sim.running && !sim.watchOnly;
+  document.body.classList.toggle("lb-twatch", run && st.speed === "watch");
+  el.hidden = !run;
+  if (!run) return;
+  const doneNow = sim.done;
+  if (el.dataset.mode === "run" && el.querySelector("#labWatchLive")) { // only the numbers change (a redraw could swallow a tap)
     el.querySelector(".lb-progbig i").style.width = `${(doneNow / Math.max(1, sim.n)) * 100}%`;
     el.querySelector(".lb-progbig").setAttribute("aria-valuenow", String(doneNow));
+    el.querySelector(".lb-runbig").textContent = tx(`${doneNow} of ${sim.n} games done`, `${doneNow} van ${sim.n} potjes klaar`);
+    const wl = el.querySelector("#labWatchLive"); wl.setAttribute("aria-pressed", String(st.speed === "watch")); wl.textContent = st.speed === "watch" ? tx("Hide board", "Bord verbergen") : tx("Watch live", "Live kijken");
+    setHead();
     return;
   }
-  el.dataset.mode = run ? "run" : "idle";
-  el.innerHTML = `<div class="lt-head"><h2>${run ? tx("Tournament running", "Toernooi loopt") : tx("Tournament", "Toernooi")}</h2><button type="button" class="lb-btn lb-edit" id="labEdit"${run ? ` disabled title="${tx("Stop the run to edit", "Stop de ronde om te wijzigen")}"` : ""}>${tx("Edit", "Wijzigen")}</button></div>
-    ${chipsHtml()}
-    ${run ? `<div class="lb-runbig">${bigHtml}</div>
-    <div class="lb-prog lb-progbig" role="progressbar" aria-valuemin="0" aria-valuemax="${sim.n}" aria-valuenow="${doneNow}"><i style="width:${(doneNow / Math.max(1, sim.n)) * 100}%"></i></div>
-    <div class="lb-runctl"><div class="lb-seg" id="labRunSpeed" role="radiogroup" aria-label="${tx("Speed", "Snelheid")}"></div><button type="button" class="lb-btn lb-stopbtn" id="labStop">${tx("Stop", "Stop")}</button></div>`
-    : `<button type="button" class="lb-btn primary" id="labRun2">${tx(`Start ${st.games} games`, `Start ${st.games} potjes`)}</button>`}`;
-  $("#labEdit").addEventListener("click", () => { if (sim.running) return; ui.setupOpen = true; renderRunCard(); $("#labLineupCard").scrollIntoView({ block: "start", behavior: "smooth" }); });
-  if (run) {
-    seg($("#labRunSpeed"), SPEEDS.map(([k, l]) => [k, k === "watch" ? tx("Watch", "Kijken") : tx("Instant", "Direct")]), st.speed, "speed", (v) => { st.speed = v; save(); el.dataset.mode = ""; renderRunCard(); });
-    $("#labStop").addEventListener("click", () => { sim.running = false; labGameCancel(); });
-  } else $("#labRun2").addEventListener("click", () => runTournament());
+  el.dataset.mode = "run";
+  el.innerHTML = `<div class="lb-prog lb-progbig" role="progressbar" aria-valuemin="0" aria-valuemax="${sim.n}" aria-valuenow="${doneNow}"><i style="width:${(doneNow / Math.max(1, sim.n)) * 100}%"></i></div>
+    <div class="lb-runline"><span class="lb-rl" data-i18n-skip>${esc(runLine(sim.cfg || {}))}</span><button type="button" class="lb-link" id="labWatchLive" aria-pressed="${st.speed === "watch"}">${st.speed === "watch" ? tx("Hide board", "Bord verbergen") : tx("Watch live", "Live kijken")}</button></div>
+    <span class="lb-runbig lb-fine">${tx(`${doneNow} of ${sim.n} games done`, `${doneNow} van ${sim.n} potjes klaar`)}</span>`;
+  $("#labWatchLive").addEventListener("click", () => { st.speed = st.speed === "watch" ? "instant" : "watch"; save(); el.dataset.mode = ""; renderRunCard(); renderTourney(); });
+  setHead();
 }
 
-// ── v2.0.18 Custom bots: start from a real bot, name it, pick a look, move a few knobs that the bot really reads
-// (src/lab-custom.js). Saved on this phone. Usable in any seat of the Tournament. Live: a change saved while a run goes
-// becomes a new version from the NEXT game; the standings keep each version on its own row ("My bot v2"). ──
-const KGROUPS = [["Building", "Bouwen", ["expansion", "patience", "road", "prod", "port"]], ["Trading", "Handelen", ["trading", "margin"]], ["Cards", "Kaarten", ["devCards", "card"]], ["Robber and the table", "Rover en de tafel", ["awareness", "leader"]]];
-const cb = { edit: null, draft: null, msg: "" };
+// ── v2.0.22 Build your bot (its own page): a character card, the 11 knobs in 3 groups with plain lines (a line marks where the base
+// bot stands), "how it would play here" on a real position (its pick next to the base bot's, again when a knob moves), Save makes a
+// new version, Test plays a short tournament against a bot you choose. Bots are saved on this phone (src/lab-custom.js). ──
+const KGROUPS = [["Building", "Bouwen", ["expansion", "patience", "prod", "road", "port"]], ["Trading", "Handel", ["trading", "margin", "devCards", "card"]], ["Opponents", "Tegenstanders", ["awareness", "leader"]]];
+const KENDS = { expansion: [["simple", "complex"], ["simpel", "complex"]], trading: [["never", "eager"], ["nooit", "gretig"]], margin: [["easy", "picky"], ["makkelijk", "kieskeurig"]],
+  devCards: [["never", "plans them"], ["nooit", "plant ze"]], card: [["low", "high"], ["laag", "hoog"]], awareness: [["plays alone", "reads all"], ["speelt alleen", "leest alles"]],
+  leader: [["ignores", "hunts"], ["negeert", "jaagt"]], patience: [["builds now", "saves up"], ["bouwt nu", "spaart"]], road: [["close", "far"], ["dichtbij", "ver"]],
+  prod: [["points", "income"], ["punten", "inkomen"]], port: [["ignores", "loves"], ["negeert", "dol op"]] };
+const cb = { edit: null, draft: null, msg: "", tab: 0, vers: false, prev: null, prevT: 0 };
 const cbSave = () => saveBots(localStorage, CB);
 const usedInRun = (id) => sim.running && (sim.cfg?.spec || []).includes(`cb:${id}`);
+/** Open the builder on a bot ("new": a fresh one). */
 function cbStartEdit(id) {
-  if (id === "new") {
+  if (id === "new" || (!id && !CB.length)) {
     const n = CB.length + 1;
     cb.draft = { id: newId(), name: n > 1 ? `${tx("My bot", "Mijn bot")} ${n}` : tx("My bot", "Mijn bot"), base: "expert", icon: CB_ICONS[(n - 1) % CB_ICONS.length], color: CB_COLORS[(n - 1) % CB_COLORS.length], knobs: {}, v: 0, vers: {} };
-  } else { const b = CB.find((x) => x.id === id); if (!b) return; cb.draft = JSON.parse(JSON.stringify(b)); }
-  cb.edit = cb.draft.id; cb.msg = "";
+  } else { const b = CB.find((x) => x.id === id) || CB.find((x) => x.id === st.cbLast) || CB[0]; if (!b) return cbStartEdit("new"); cb.draft = JSON.parse(JSON.stringify(b)); }
+  cb.edit = cb.draft.id; cb.msg = ""; cb.vers = false;
+  if (cb.draft.v) { st.cbLast = cb.draft.id; save(); }
+  if (route0.page === "build" && (route0.arg || "") !== (cb.draft.v ? cb.draft.id : "")) history.replaceState(history.state, "", `#build${cb.draft.v ? `/${cb.draft.id}` : ""}`);
   renderCB();
-  $("#labCBCard").scrollIntoView({ block: "start", behavior: "smooth" });
 }
 const LEVEL_NL = { simple: "Basis", medium: "Gemiddeld", complex: "Complex", none: "Nooit", conservative: "Voorzichtig", balanced: "Eerlijk", aggressive: "Gretig", reactive: "Als handig", strategic: "Strategisch", basic: "Basis", advanced: "Gevorderd" };
-const NAME_NL = { Easy: "Makkelijk", Medium: "Gemiddeld", Hard: "Moeilijk", Builder: "Bouwer", Trader: "Handelaar", Shark: "Haai" };
+const NAME_NL = { Easy: "Makkelijk", Medium: "Gemiddeld", Hard: "Moeilijk", Builder: "Bouwer", Trader: "Handelaar", Shark: "Haai", Master: "Meester", "Super Expert": "Superexpert", "Super Expert+": "Superexpert+", Grandmaster: "Grootmeester", Simple: "Simpel", Random: "Willekeurig", "Custom mix": "Eigen mix", "Deleted bot": "Verwijderde bot" };
 /** A preset's name in the app language (inside the custom bot editor, which the page localizer leaves alone). */
 const pName = (k) => { const l = presetLabel(k); return isNl() ? NAME_NL[l] || l : l; };
 function knobLevelWord(x, s) {
@@ -852,115 +898,174 @@ function knobLevelWord(x, s) {
   const m = s.w?.[x.k] ?? 1;
   return m === 1 ? tx("as base", "als basis") : `×${numNl(m)}`;
 }
-function knobHtml(x, d) {
-  const s = strategyOf(d, H.AI_PRESETS), pos = knobPos(x, d, H.AI_PRESETS), n = x.kind === "dial" ? x.levels.length : x.steps.length;
-  const say = knobSay(x, s, isNl()), base = strategyOf({ ...d, knobs: {} }, H.AI_PRESETS);
-  const changed = x.kind === "dial" ? s[x.k] !== base[x.k] : (s.w?.[x.k] ?? 1) !== 1;
-  return `<div class="lb-sl lb-knob${say.off ? " off" : ""}" data-knob="${x.k}"><label for="cbk-${x.k}">${esc(isNl() ? x.nl : x.en)}</label><output id="cbo-${x.k}" class="${changed ? "chg" : ""}">${esc(knobLevelWord(x, s))}</output>
-    <input type="range" id="cbk-${x.k}" data-k="${x.k}" min="0" max="${n - 1}" step="1" value="${pos}" aria-describedby="cbs-${x.k}" />
-    <small class="lb-say" id="cbs-${x.k}">${esc(say.text)}${say.off ? ` <em>(${esc(say.off)})</em>` : ""}</small></div>`;
+const signed = (d) => (d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "");
+function knobParts(x, d) {
+  const s = strategyOf(d, H.AI_PRESETS), pos = knobPos(x, d, H.AI_PRESETS), bpos = knobPos(x, { ...d, knobs: {} }, H.AI_PRESETS), n = x.kind === "dial" ? x.levels.length : x.steps.length;
+  return { s, pos, bpos, n, say: knobSay(x, s, isNl()) };
 }
+function knobHtml(x, d) {
+  const { pos, bpos, n, say, s } = knobParts(x, d), at = (i) => `${(i / (n - 1)) * 100}%`, ends = KENDS[x.k]?.[isNl() ? 1 : 0] || ["", ""];
+  return `<div class="lx-sl lb-knob${say.off ? " off" : ""}" data-knob="${x.k}">
+    <div class="tp"><label for="cbk-${x.k}">${esc(isNl() ? x.nl : x.en)}</label><output id="cbo-${x.k}" class="${pos !== bpos ? "chg" : ""}" title="${esc(knobLevelWord(x, s))}">${signed(pos - bpos)}</output></div>
+    <div class="lb-trk"><span class="lb-rail">${Array.from({ length: n }, (_, i) => `<i style="left:${at(i)}"></i>`).join("")}<span class="fill" style="left:${at(Math.min(pos, bpos))};width:${(Math.abs(pos - bpos) / (n - 1)) * 100}%"></span><span class="base" style="left:${at(bpos)}"></span></span>
+      <input type="range" id="cbk-${x.k}" data-k="${x.k}" min="0" max="${n - 1}" step="1" value="${pos}" aria-describedby="cbs-${x.k}" aria-valuetext="${esc(knobLevelWord(x, s))}" /></div>
+    <div class="ends"><span>${esc(ends[0])}</span><span>${esc(ends[1])}</span></div>
+    <small class="lb-say say" id="cbs-${x.k}">${esc(say.text)}${say.off ? ` <em>(${esc(say.off)})</em>` : ""}</small></div>`;
+}
+/** Up to 3 plain tags for the card ("patient", "hunts the leader", "no trades"), from what differs from a plain bot. */
+function traits(s) {
+  const w = s.w || {}, T = [];
+  const add = (en, nl) => { if (T.length < 3) T.push(tx(en, nl)); };
+  if (s.trading === "none") add("no trades", "ruilt niet"); else if (s.trading === "aggressive") add("eager trader", "gretige handelaar");
+  if ((w.leader ?? 1) > 1 && s.awareness !== "none") add("hunts the leader", "jaagt op de leider"); else if (s.awareness === "none") add("ignores the score", "let niet op de stand");
+  if ((w.patience ?? 1) > 1) add("patient", "geduldig"); else if ((w.patience ?? 1) < 1) add("impatient", "ongeduldig");
+  if ((w.prod ?? 1) > 1) add("income first", "eerst inkomen"); else if ((w.prod ?? 1) < 1) add("points first", "eerst punten");
+  if ((w.road ?? 1) < 1) add("long roads", "lange wegen"); else if ((w.road ?? 1) > 1) add("stays close", "blijft dichtbij");
+  if ((w.port ?? 1) > 1) add("loves harbours", "dol op havens"); else if (w.port === 0) add("ignores harbours", "negeert havens");
+  if (s.devCards === "none") add("no cards", "geen kaarten"); else if (s.devCards === "strategic" && (w.card ?? 1) > 1) add("card player", "kaartspeler");
+  if (s.expansion === "simple") add("builds at once", "bouwt meteen");
+  return T;
+}
+/** The newest run in the history where this bot (any version, or version v) played: { p, run }. */
+function cbResult(id, v = null) {
+  for (const r of runs) { const row = r.rows.find((x) => isCb(x.key) && cbId(x.key) === id && (v == null || (cbVer(x.key) || 1) === v)); if (row) return { p: row.p, n: row.n, run: r, row }; }
+  return null;
+}
+const vsText = (k, n = 3) => tx(`${n}× ${nmOf(k)}`, `${n}× ${nmOf(k)}`);
+function oppOf(run, id) { const o = run.spec.filter((k) => !(isCb(k) && cbId(k) === id)); const u = [...new Set(o)]; return u.length === 1 ? vsText(u[0], o.length) : u.map((k) => nmOf(k)).join(", "); }
 function cbEditorHtml(d) {
-  const live = usedInRun(d.id) && d.v > 0;
+  const live = usedInRun(d.id) && d.v > 0, s = strategyOf(d, H.AI_PRESETS), res = d.v ? cbResult(d.id) : null;
+  const sub = [tx(`based on ${pName(d.base)}`, `op basis van ${pName(d.base)}`), res ? `${pct(res.p)} ${tx("vs", "tegen")} ${oppOf(res.run, d.id)}` : ""].filter(Boolean).join(" · ");
+  const g = KGROUPS[cb.tab] || KGROUPS[0], others = KGROUPS.filter((x) => x !== g).reduce((a, x) => a + x[2].length, 0);
   const nextG = Math.min(sim.n, sim.game + 1);
   return `<div class="lb-cbed" data-i18n-skip>
-    <div class="lb-cbtop">${cbAvatar(d, 48)}<label class="lb-cbname"><span>${tx("Name", "Naam")}</span><input id="cbName" type="text" maxlength="24" value="${esc(d.name)}" autocomplete="off" /></label></div>
-    <div class="lb-row"><span>${tx("Start from", "Basis")}</span><div class="lb-seg lb-wrap" id="cbBase" role="radiogroup" aria-label="${tx("Start from", "Basis")}"></div></div>
-    <div class="lb-row"><span>${tx("Look", "Uiterlijk")}</span><div class="lb-looks"><div class="lb-icons" role="radiogroup" aria-label="${tx("Avatar", "Avatar")}">${CB_ICONS.map((ic) => `<button type="button" role="radio" aria-checked="${ic === d.icon}" class="lb-icon${ic === d.icon ? " on" : ""}" data-icon="${ic}" aria-label="${esc(P[ic]?.label || ic)}">${profileMini(ic, 20)}</button>`).join("")}</div>
-      <div class="lb-cols" role="radiogroup" aria-label="${tx("Colour", "Kleur")}">${CB_COLORS.map((c) => `<button type="button" role="radio" aria-checked="${c === d.color}" class="lb-colr${c === d.color ? " on" : ""}" data-col="${c}" style="--c:${c}" aria-label="${c}"></button>`).join("")}</div></div></div>
-    ${KGROUPS.map(([en, nl, ks]) => `<div class="lb-grp">${tx(en, nl)}</div>${ks.map((k) => knobHtml(KNOBS.find((x) => x.k === k), d)).join("")}`).join("")}
+    ${CB.length ? `<div class="lb-cbtabs" role="list">${CB.map((b) => `<button type="button" class="lb-bchip${cb.edit === b.id ? " on" : ""}" data-cbedit="${b.id}">${cbAvatar(b, 22)}<span data-nm>${esc(b.name)}</span></button>`).join("")}<button type="button" class="lb-bchip ghost${d.v ? "" : " on"}" id="cbNew">+ ${tx("New bot", "Nieuwe bot")}</button></div>` : ""}
+    ${cb.vers ? versHtml(d) : ""}
+    <div class="lx-charcard" style="--cc:${d.color}">${cbAvatar(d, 72)}<div class="cc"><h2 data-nm>${esc(d.name)}</h2><small>${esc(sub)}</small><span class="lx-chips">${traits(s).map((t) => `<span class="lx-pill">${esc(t)}</span>`).join("")}</span></div></div>
+    <details class="lb-look"${d.v ? "" : " open"}><summary>${tx("Name, look and starting bot", "Naam, uiterlijk en basisbot")}</summary>
+      <label class="lb-cbname"><span>${tx("Name", "Naam")}</span><input id="cbName" type="text" maxlength="24" value="${esc(d.name)}" autocomplete="off" /></label>
+      <div class="lb-row"><span>${tx("Start from", "Basis")}</span><div class="lb-seg lb-wrap" id="cbBase" role="radiogroup" aria-label="${tx("Start from", "Basis")}"></div></div>
+      <div class="lb-row"><span>${tx("Look", "Uiterlijk")}</span><div class="lb-looks"><div class="lb-icons" role="radiogroup" aria-label="${tx("Avatar", "Avatar")}">${CB_ICONS.map((ic) => `<button type="button" role="radio" aria-checked="${ic === d.icon}" class="lb-icon${ic === d.icon ? " on" : ""}" data-icon="${ic}" aria-label="${esc(P[ic]?.label || ic)}">${profileMini(ic, 20)}</button>`).join("")}</div>
+        <div class="lb-cols" role="radiogroup" aria-label="${tx("Colour", "Kleur")}">${CB_COLORS.map((c) => `<button type="button" role="radio" aria-checked="${c === d.color}" class="lb-colr${c === d.color ? " on" : ""}" data-col="${c}" style="--c:${c}" aria-label="${c}"></button>`).join("")}</div></div></div>
+      ${d.v > 0 ? `<button type="button" class="lb-link lb-danger" id="cbDel"${usedInRun(d.id) ? " disabled" : ""}>${tx("Delete this bot", "Deze bot verwijderen")}</button>` : ""}
+    </details>
+    <div class="lx-seg lb-ktabs" role="tablist">${KGROUPS.map(([en, nl], i) => `<button type="button" role="tab" aria-selected="${i === cb.tab}" class="${i === cb.tab ? "on" : ""}" data-ktab="${i}">${tx(en, nl)}</button>`).join("")}</div>
+    <div class="lb-card lb-knobs">${KGROUPS.map(([, , ks], i) => `<div class="lb-kgrp"${i === cb.tab ? "" : " hidden"}>${ks.map((k) => knobHtml(KNOBS.find((x) => x.k === k), d)).join("")}</div>`).join("")}
+      <p class="lb-fine">${tx(`Line = where ${pName(d.base)} stands. ${others} more knobs under the other tabs.`, `Streep = waar ${pName(d.base)} staat. Nog ${others} knoppen onder de andere tabs.`)}</p></div>
     ${live ? `<p class="lb-livenote" role="status">${tx(`Live: this bot is in the running tournament. Save makes v${d.v + 1}; it plays from game ${nextG} (the next game). Games before stay counted as v${d.v}.`, `Live: deze bot speelt in het lopende toernooi. Bewaren maakt v${d.v + 1}; die speelt vanaf potje ${nextG} (het volgende). Eerdere potjes blijven bij v${d.v}.`)}</p>` : ""}
-    ${cb.msg ? `<p class="lb-fine lb-cbmsg" role="status">${esc(cb.msg)}</p>` : ""}
-    <div class="lb-btnrow"><button type="button" class="lb-btn primary" id="cbSave">${live ? tx("Apply from next game", "Toepassen vanaf volgend potje") : tx("Save bot", "Bot bewaren")}</button><button type="button" class="lb-btn" id="cbCancel">${tx("Close", "Sluiten")}</button></div>
-    ${d.v > 0 ? `<button type="button" class="lb-link lb-danger" id="cbDel"${usedInRun(d.id) ? " disabled" : ""}>${tx("Delete this bot", "Deze bot verwijderen")}</button>` : ""}
   </div>`;
+}
+function versHtml(d) {
+  const vs = Object.keys(d.vers || {}).map(Number).sort((a, b) => b - a);
+  if (!vs.length) return `<div class="lb-card lb-vers"><p class="lb-fine">${tx("No versions yet: Save makes version 1.", "Nog geen versies: Bewaren maakt versie 1.")}</p></div>`;
+  return `<div class="lb-card lb-vers"><div class="lt-head"><h2>${tx("Versions", "Versies")}</h2><small>${tx("every saved change", "elke bewaarde wijziging")}</small></div>${vs.map((v) => { const r = cbResult(d.id, v);
+    return `<div class="lx-row"><span class="grow"><b>v${v}${v === d.v ? ` · ${tx("now", "nu")}` : ""}</b><span>${r ? `${pct(r.p)} ${tx("vs", "tegen")} ${esc(oppOf(r.run, d.id))} · ${esc(dayOf(r.run.id))}` : tx("not tested yet", "nog niet getest")}</span></span>${v === d.v ? "" : `<button type="button" class="lb-btn lx-btn sm" data-usev="${v}">${tx("Use", "Gebruik")}</button>`}</div>`; }).join("")}</div>`;
+}
+const cbDirty = (d) => { const old = CB.find((b) => b.id === d.id); return !old || !sameStrat(strategyOf(d, H.AI_PRESETS), old.vers[old.v] || strategyOf(old, H.AI_PRESETS)) || old.name !== d.name || old.icon !== d.icon || old.color !== d.color; };
+function renderCBFoot() {
+  const el = $("#labCBFoot"), d = cb.draft;
+  if (!el || !d) return;
+  const dirty = cbDirty(d), live = usedInRun(d.id) && d.v > 0;
+  const vs = st.testVs && (H.AI_PRESETS[st.testVs] || (isCb(st.testVs) && cbOf(st.testVs))) ? st.testVs : "intermediate";
+  el.innerHTML = `<div data-i18n-skip class="lb-cbfoot">${cb.msg ? `<p class="lb-fine lb-cbmsg" role="status">${esc(cb.msg)}</p>` : ""}
+    <button type="button" class="lb-btn${dirty ? " primary" : ""}" id="cbSave"${dirty ? "" : " disabled"}>${live ? tx("Apply from next game", "Toepassen vanaf volgend potje") : dirty ? (d.v ? tx(`Save as version ${d.v + 1}`, `Bewaren als versie ${d.v + 1}`) : tx("Save bot", "Bot bewaren")) : tx(`Saved · version ${d.v}`, `Bewaard · versie ${d.v}`)}</button>
+    <div class="lb-testrow"><button type="button" class="lb-btn${dirty ? "" : " primary"}" id="cbTest"${sim.running ? " disabled" : ""}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>${tx(`Test: 50 games vs 3× ${nmOf(vs)}`, `Test: 50 potjes tegen 3× ${nmOf(vs)}`)}</button><button type="button" class="lb-btn" id="cbVs" aria-label="${tx("Choose the opponent", "Kies de tegenstander")}">${emblem(vs, 26)}</button></div></div>`;
+  $("#cbSave").addEventListener("click", cbDoSave);
+  $("#cbTest").addEventListener("click", cbTest);
+  $("#cbVs").addEventListener("click", () => openPick(-1));
+}
+function cbDoSave() {
+  const d = cb.draft, strat = strategyOf(d, H.AI_PRESETS), old = CB.find((b) => b.id === d.id);
+  d.name = (d.name || "").trim() || tx("My bot", "Mijn bot");
+  if (!old) { d.v = 1; d.vers = { 1: strat }; CB.push(d); cb.msg = tx(`${d.name} saved. Test it, or pick it for a seat in a Tournament.`, `${d.name} bewaard. Test hem, of kies hem voor een stoel in een toernooi.`); }
+  else {
+    const was = old.v;
+    if (!sameStrat(strat, old.vers[old.v] || strategyOf(old, H.AI_PRESETS))) { d.v = old.v + 1; d.vers = { ...old.vers, [d.v]: strat }; }
+    Object.assign(old, JSON.parse(JSON.stringify(d)));
+    cb.msg = old.v === was ? tx("Saved (name and look; the play is unchanged).", "Bewaard (naam en uiterlijk; het spel is hetzelfde).")
+      : usedInRun(old.id) ? tx(`v${old.v} saved: it plays from game ${Math.min(sim.n, sim.game + 1)}. The standings show v${was} and v${old.v} apart.`, `v${old.v} bewaard: speelt vanaf potje ${Math.min(sim.n, sim.game + 1)}. De stand toont v${was} en v${old.v} apart.`)
+        : tx(`v${old.v} saved.`, `v${old.v} bewaard.`);
+  }
+  cbSave();
+  st.cbLast = d.id; save();
+  cb.draft = JSON.parse(JSON.stringify(CB.find((b) => b.id === d.id)));
+  if (route0.page === "build") history.replaceState(history.state, "", `#build/${d.id}`);
+  renderCB(); if (sim.running) renderStand();
+  return true;
+}
+/** Test it: save, then 50 games against 3 of the chosen bot. */
+function cbTest() {
+  if (sim.running) return;
+  if (cbDirty(cb.draft)) cbDoSave();
+  const vs = st.testVs && (H.AI_PRESETS[st.testVs] || (isCb(st.testVs) && cbOf(st.testVs))) ? st.testVs : "intermediate";
+  st.tseatN = 4; st.seats = [`cb:${cb.draft.id}`, vs, vs, vs, ...st.seats.slice(4)]; st.games = 50; st.distinct = false; save();
+  go("tournament");
+  runTournament();
 }
 function renderCB() {
   const el = $("#labCBCard");
   if (!el || !H) return;
-  const d = cb.edit ? cb.draft : null;
-  const list = CB.map((b) => `<div class="lb-cbrow${cb.edit === b.id ? " sel" : ""}">${emblem(`cb:${b.id}`, 36)}<span class="nm"><b data-nm>${esc(b.name)}</b><small>v${b.v} · ${tx("from", "vanaf")} ${esc(presetLabel(b.base))}</small></span>
-    <button type="button" class="lb-btn lb-sm" data-cbedit="${b.id}">${usedInRun(b.id) ? tx("Tweak", "Bijstellen") : tx("Edit", "Wijzigen")}</button>${sim.running ? "" : `<button type="button" class="lb-btn lb-sm" data-cbseat="${b.id}" aria-label="${tx("Put in seat 1", "Op stoel 1 zetten")}">${tx("Seat 1", "Stoel 1")}</button>`}</div>`).join("");
-  el.innerHTML = `<div class="lt-head"><h2>${tx("Custom bots", "Eigen bots")}</h2>${d ? "" : `<button type="button" class="lb-link" id="cbNew">${tx("+ New bot", "+ Nieuwe bot")}</button>`}</div>
-    ${CB.length || d ? "" : `<p class="lb-fine">${tx("Build your own bot: start from a real one, give it a name and a look, and move the knobs that change how it plays. Saved on this phone; pick it for any seat.", "Bouw je eigen bot: begin bij een echte, geef hem een naam en een uiterlijk en verschuif de knoppen die bepalen hoe hij speelt. Bewaard op deze telefoon; kies hem voor elke stoel.")}</p>`}
-    ${list ? `<div class="lb-cblist">${list}</div>` : ""}
-    ${d ? cbEditorHtml(d) : ""}`;
+  if (!cb.draft) { cbStartEdit(st.cbLast || null); return; }
+  const d = cb.draft;
+  el.innerHTML = cbEditorHtml(d);
   el.querySelector("#cbNew")?.addEventListener("click", () => cbStartEdit("new"));
   el.querySelectorAll("[data-cbedit]").forEach((b) => b.addEventListener("click", () => cbStartEdit(b.dataset.cbedit)));
-  el.querySelectorAll("[data-cbseat]").forEach((b) => b.addEventListener("click", () => { st.seats[0] = `cb:${b.dataset.cbseat}`; save(); renderTournamentSetup(); }));
-  if (!d) return;
+  el.querySelectorAll("[data-ktab]").forEach((b) => b.addEventListener("click", () => { cb.tab = Number(b.dataset.ktab); renderCB(); }));
+  el.querySelectorAll("[data-usev]").forEach((b) => b.addEventListener("click", () => { const s = d.vers[Number(b.dataset.usev)]; if (!s) return; d.knobs = knobsFrom(s); cb.msg = tx(`Knobs set to v${b.dataset.usev}. Save makes it the newest version.`, `Knoppen op v${b.dataset.usev}. Bewaren maakt er de nieuwste versie van.`); cb.vers = false; renderCB(); }));
   seg($("#cbBase"), CB_BASES.map((k) => [k, pName(k)]), d.base, "cbb", (v) => { d.base = v; d.knobs = {}; cb.msg = tx(`Knobs set back to ${pName(v)}.`, `Knoppen terug naar ${pName(v)}.`); renderCB(); });
-  $("#cbName").addEventListener("input", (e) => { d.name = e.target.value.slice(0, 24); });
+  $("#cbName").addEventListener("input", (e) => { d.name = e.target.value.slice(0, 24); el.querySelector(".lx-charcard h2").textContent = d.name; renderCBFoot(); });
   el.querySelectorAll("[data-icon]").forEach((b) => b.addEventListener("click", () => { d.icon = b.dataset.icon; renderCB(); }));
   el.querySelectorAll("[data-col]").forEach((b) => b.addEventListener("click", () => { d.color = b.dataset.col; renderCB(); }));
   el.querySelectorAll(".lb-knob input").forEach((inp) => inp.addEventListener("input", () => {
     const x = KNOBS.find((k) => k.k === inp.dataset.k), i = Number(inp.value);
     d.knobs = { ...d.knobs, [x.k]: x.kind === "dial" ? x.levels[i] : x.steps[i] };
-    // only the words change (the slider keeps the finger); a dial can switch other knobs on or off, so all words are refreshed
-    KNOBS.forEach((y) => { const row = el.querySelector(`[data-knob="${y.k}"]`); if (!row) return; const s2 = strategyOf(d, H.AI_PRESETS), say = knobSay(y, s2, isNl());
-      row.classList.toggle("off", !!say.off); row.querySelector(".lb-say").innerHTML = `${esc(say.text)}${say.off ? ` <em>(${esc(say.off)})</em>` : ""}`; row.querySelector("output").textContent = knobLevelWord(y, s2); });
+    // only the words and marks change (the slider keeps the finger); a dial can switch other knobs on or off, so all rows are refreshed
+    KNOBS.forEach((y) => { const row = el.querySelector(`[data-knob="${y.k}"]`); if (!row) return; const k2 = knobParts(y, d), at = (j) => `${(j / (k2.n - 1)) * 100}%`;
+      row.classList.toggle("off", !!k2.say.off); row.querySelector(".lb-say").innerHTML = `${esc(k2.say.text)}${k2.say.off ? ` <em>(${esc(k2.say.off)})</em>` : ""}`;
+      const o = row.querySelector("output"); o.textContent = signed(k2.pos - k2.bpos); o.classList.toggle("chg", k2.pos !== k2.bpos); o.title = knobLevelWord(y, k2.s);
+      const f = row.querySelector(".fill"); f.style.left = at(Math.min(k2.pos, k2.bpos)); f.style.width = `${(Math.abs(k2.pos - k2.bpos) / (k2.n - 1)) * 100}%`; row.querySelector("input").setAttribute("aria-valuetext", knobLevelWord(y, k2.s)); });
+    const s2 = strategyOf(d, H.AI_PRESETS); el.querySelector(".lx-charcard .lx-chips").innerHTML = traits(s2).map((t) => `<span class="lx-pill">${esc(t)}</span>`).join("");
+    renderCBFoot(); cbPreviewSoon();
   }));
-  $("#cbCancel").addEventListener("click", () => { cb.edit = null; cb.draft = null; renderCB(); });
   $("#cbDel")?.addEventListener("click", () => {
     if (!confirm(tx(`Delete ${d.name}?`, `${d.name} verwijderen?`))) return;
     CB = CB.filter((b) => b.id !== d.id); cbSave();
-    st.seats = st.seats.map((k) => (k === `cb:${d.id}` ? "intermediate" : k)); save();
+    st.seats = st.seats.map((k) => (k === `cb:${d.id}` ? "intermediate" : k)); if (st.fbBot === `cb:${d.id}`) setFbBot("intermediate"); st.cbLast = null; save();
     cb.edit = null; cb.draft = null; renderCB(); renderTournamentSetup();
   });
-  $("#cbSave").addEventListener("click", () => {
-    const strat = strategyOf(d, H.AI_PRESETS), old = CB.find((b) => b.id === d.id);
-    d.name = (d.name || "").trim() || tx("My bot", "Mijn bot");
-    if (!old) { d.v = 1; d.vers = { 1: strat }; CB.push(d); cb.msg = tx(`${d.name} saved. Pick it for a seat in the Line-up.`, `${d.name} bewaard. Kies hem voor een stoel in de opstelling.`); }
-    else {
-      const was = old.v;
-      if (!sameStrat(strat, old.vers[old.v] || strategyOf(old, H.AI_PRESETS))) { d.v = old.v + 1; d.vers = { ...old.vers, [d.v]: strat }; }
-      Object.assign(old, JSON.parse(JSON.stringify(d)));
-      cb.msg = old.v === was ? tx("Saved (name and look; the play is unchanged).", "Bewaard (naam en uiterlijk; het spel is hetzelfde).")
-        : usedInRun(old.id) ? tx(`v${old.v} saved: it plays from game ${Math.min(sim.n, sim.game + 1)}. The standings show v${was} and v${old.v} apart.`, `v${old.v} bewaard: speelt vanaf potje ${Math.min(sim.n, sim.game + 1)}. De stand toont v${was} en v${old.v} apart.`)
-          : tx(`v${old.v} saved.`, `v${old.v} bewaard.`);
-    }
-    cbSave();
-    cb.draft = JSON.parse(JSON.stringify(CB.find((b) => b.id === d.id)));
-    renderCB(); if (!sim.running) renderTournamentSetup(); else { renderStand(); }
-  });
+  renderCBFoot();
+  cbPreviewSoon();
+  setHead();
 }
+/** A version's strategy as knob settings (dials as they are, weights as multipliers). */
+function knobsFrom(s) { const k = {}; KNOBS.forEach((x) => { k[x.k] = x.kind === "dial" ? s[x.k] : s.w?.[x.k] ?? 1; }); return k; }
+// how it would play here: the bot's pick on a real position (your last game, else a sample), next to the base bot's
+function cbPreviewSoon() { clearTimeout(cb.prevT); cb.prevT = setTimeout(cbPreview, 180); }
+async function cbPreview() {
+  const el = $("#labCBPrev"), d = cb.draft;
+  if (!el || !d || route0.page !== "build") return;
+  const pos = await firstPos();
+  if (route0.page !== "build" || cb.draft !== d) return;
+  if (!pos || sim.watching) { el.innerHTML = `<div class="lb-card"><div class="lt-head"><h2>${tx("How it would play here", "Hoe hij hier zou spelen")}</h2></div><p class="lb-fine">${tx("No position to show yet.", "Nog geen stelling om te tonen.")}</p></div>`; return; }
+  showPos(pos, "build");
+  const pid = pos.rec.pid, mode = modeOf(pos.rec), s1 = strategyOf(d, H.AI_PRESETS), s0 = strategyOf({ ...d, knobs: {} }, H.AI_PRESETS);
+  const r0 = view._labExplain(mode, pid, s0), r1 = view._labExplain(mode, pid, s1); // (the board keeps the last: your bot's)
+  const a1 = pickText(r1), a0 = pickText(r0), same = a1 === a0;
+  const changed = KNOBS.filter((x) => { const k = knobParts(x, d); return k.pos !== k.bpos; });
+  el.innerHTML = `<div class="lb-card lb-prev" data-i18n-skip><div class="lt-head"><h2>${tx("How it would play here", "Hoe hij hier zou spelen")}</h2><small>${esc(pos.title)}</small></div>
+    <ul class="lx-ul"><li><span class="lx-n gold">1</span><span><b>${esc(d.name)}:</b> ${esc(a1)}</span></li>${same ? "" : `<li><span class="lx-n">2</span><span><b>${esc(pName(d.base))}:</b> ${esc(a0)}</span></li>`}</ul>
+    <p class="lb-fine">${same ? tx(`Same pick as ${pName(d.base)} here.`, `Hier dezelfde keuze als ${pName(d.base)}.`) : changed.length === 1 ? tx(`${changed[0].en} ${signed(knobParts(changed[0], d).pos - knobParts(changed[0], d).bpos)} changed its pick.`, `${changed[0].nl} ${signed(knobParts(changed[0], d).pos - knobParts(changed[0], d).bpos)} veranderde de keuze.`) : tx("Your changes changed its pick.", "Je wijzigingen veranderden de keuze.")} ${tx("The board shows its scores.", "Het bord toont de scores.")}</p></div>`;
+}
+const pickText = (r) => { const t = r?.tree; if (!t) return r?.title || tx("nothing to do", "niets te doen"); const plan = t.target && !String(t.action).includes(t.target) ? ` (${tx("plan", "plan")}: ${t.target})` : ""; return `${t.action}${plan}`; };
 
-// Saved runs: this phone only (localStorage)
+// the history of finished runs (src/lab-runs.js); the hand-saved runs of before v2.0.22 come along once
 const RKEY = "colonist.lab.runs";
-let runs = store(RKEY) || [];
-const picked = new Set();
-function saveRun() {
-  if (!sim.results.length || sim.saved) return;
-  const rows = aggRows(), v = verdict(rows), cfg = sim.cfg;
-  runs.unshift({ id: Date.now(), n: sim.results.length, title: specTitle(cfg.spec, cfg.distinct), board: cfg.tboard, mode: cfg.mode, shape: cfg.shape, dice: cfg.dice, nSeats: cfg.nSeats, line: v.line, who: cfg.spec,
-    rows: rows.map(({ key, label, n, wins, p, lo, hi, fair, avgVp, avgTurns }) => ({ key, label, n, wins, p, lo, hi, fair, avgVp, avgTurns })) });
-  runs = runs.slice(0, 30);
-  put(RKEY, runs);
-  sim.saved = true;
-}
-const when = (id) => { const d = new Date(id), t = new Date(), same = d.toDateString() === t.toDateString(); return `${same ? "Today" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`; };
-function renderHist() {
-  const el = $("#labHist");
-  if (!runs.length) { el.hidden = true; return; }
-  el.hidden = false;
-  const sel = runs.filter((r) => picked.has(r.id));
-  let cmp = "";
-  if (sel.length === 2) {
-    const c = compareRuns(sel[0], sel[1]);
-    cmp = `<div class="lb-cmp"><b>${esc(sel[0].title)} vs ${esc(sel[1].title)}</b>${c.length ? c.map((x) => `<div>${esc(x.label)}: ${pct(x.a)} vs ${pct(x.b)} · ${x.sig ? `gap ${Math.abs(Math.round(x.diff * 100))} pts, 95% sure` : "no clear gap"}</div>`).join("") : "<div>No bot in common.</div>"}</div>`;
-  }
-  el.innerHTML = `<div class="lt-head"><h2>Saved runs</h2><small>on this phone · tick 2 to compare</small></div>
-    <div class="lb-hist">${runs.map((r) => `<div class="lb-rr"><button type="button" class="lb-ck${picked.has(r.id) ? " on" : ""}" role="checkbox" aria-checked="${picked.has(r.id)}" data-pick="${r.id}" aria-label="Select ${esc(r.title)}"></button>
-      <div><span class="tt">${esc(r.title)}</span><small>${esc(when(r.id))} · ${r.n} games · ${esc(cfgText({ mode: r.mode, shape: r.shape, tboard: r.board, dice: r.dice }))}</small><span class="lb-chips">${r.rows.map((x) => emblem(x.key, 20)).join("")}</span>
-      <small class="lb-vl">${esc(r.line)}</small></div><b>${pct(r.rows[0]?.p ?? 0)}<small>${esc(r.rows[0]?.label || "")}</small></b></div>`).join("")}</div>
-    ${cmp}
-    <div class="lb-btnrow"><button type="button" class="lb-btn" id="labDelRuns"${picked.size ? "" : " disabled"}>Delete ticked</button></div>`;
-  el.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
-    const id = Number(b.dataset.pick);
-    if (picked.has(id)) picked.delete(id); else { if (picked.size >= 2) picked.delete([...picked][0]); picked.add(id); }
-    renderHist();
-  }));
-  $("#labDelRuns").addEventListener("click", () => { runs = runs.filter((r) => !picked.has(r.id)); picked.clear(); put(RKEY, runs); renderHist(); });
+let runs = (() => { try { const r = loadRuns(localStorage); if (r.length) return r; const old = fromOld(store(RKEY)); if (old.length) saveRuns(localStorage, old); return old.slice(0, 20); } catch (_) { return []; } })();
+function recordRun() {
+  if (!sim.results.length || !sim.cfg || sim.watchOnly) return;
+  const c = sim.cfg;
+  runs = addRun(runs, { id: sim.run, end: Date.now(), n: sim.results.length, spec: c.spec, cfg: { mode: c.mode, shape: c.shape, tboard: c.tboard, dice: c.dice, rotate: c.rotate, distinct: c.distinct, nSeats: c.nSeats }, rows: aggRows() });
+  saveRuns(localStorage, runs);
 }
 
 // lab-137 The run's progress is a compact bar ABOVE the board (game k/N, done, turn, who is thinking, time, Full screen,
@@ -1018,7 +1123,7 @@ function renderWatch(g, final = null) {
   if (!sim.running && final === null) {
     board.classList.remove("lb-blind");
     fade(false);
-    const idle = st.pane === "tournament";
+    const idle = false; // v2.0.22 the board shows on the Tournament page only with Watch live
     el.hidden = !idle; score.hidden = true; lastEl.hidden = true;
     el.classList.toggle("lb-widle", idle);
     if (idle) el.innerHTML = `<span class="lb-winfo"><b>${tx("Your Analysis board", "Je analysebord")}</b><span class="lb-wt">${tx("Start a run: with Watch, the games play here.", "Start een ronde: met Kijken spelen de potjes hier.")}</span></span>`;
@@ -1128,11 +1233,12 @@ function renderGames() {
     const seats = r.acc ? `<span class="lb-gseats">${r.keys.map((k, s2) => `<button type="button" class="lb-gseat" data-open="${esc(r.id)}" data-what="review" data-pid="${s2}" aria-label="Review of ${esc(labelOf(k))} in game ${r.game}: accuracy ${accText(r.acc[s2])}">${emblem(k, 22)}<b>${accText(r.acc[s2])}</b></button>`).join("")}</span>` : "";
     return `<div class="lb-grow"><div><span class="tt">Game ${r.game} · ${esc(win)}</span><small>${r.turns} ${sim.cfg?.mode === "rush" ? "rolls" : "turns"}${st2 ? ` · ${esc(st2)}` : ""}</small>${seats}</div>${r.id ? `<button type="button" class="lb-btn" data-open="${esc(r.id)}" data-what="replay">Replay</button>` : ""}</div>`;
   }).join("");
-  el.innerHTML = `<div class="lt-head"><h2>Games of this run</h2><small>${kept} kept on this phone · ${kbText(labStore.bytes)} of ${kbText(labStore.budget)}</small></div>
+  el.innerHTML = `<details class="lb-gdet"${ui.gamesOpen ? " open" : ""}><summary><span class="lt-head"><h2>Games of this run</h2><small>${list.length} · ${kept} kept on this phone</small></span></summary>
     <div class="lb-glist">${rows}</div>
     ${sim.unkept ? `<p class="lb-fine">${sim.unkept} game${sim.unkept > 1 ? "s" : ""} not kept.</p>` : ""}
     <div class="lb-btnrow">${rev.busy ? `<button type="button" class="lb-btn" id="labRevStop">Stop reviewing</button>` : ""}</div>
-    <p class="lb-fine">Replay plays the game again with the running win chance; a bot's accuracy opens its review. Only the last run is kept (at most ${labStore.lim.games} games); a new run replaces it.</p>`;
+    <p class="lb-fine">Replay plays the game again with the running win chance; a bot's accuracy opens its review. Only the last run is kept (at most ${labStore.lim.games} games); a new run replaces it.</p></details>`;
+  el.querySelector("details").addEventListener("toggle", (e) => { ui.gamesOpen = e.target.open; });
 }
 
 async function runTournament(over = {}) {
@@ -1151,25 +1257,28 @@ async function runTournament(over = {}) {
   cfg.revN = rush || cfg.shape !== "island" ? 0 : revCount(over.review === true ? "all" : over.review ?? st.revN, cfg.n); // lab-131: the first revN games are reviewed
   if (more) cfg.revN = 0;
   const start = more ? sim.results.length : 0;
+  // v2.0.22 Watch bots play: a run of one game that leaves your tournament (its results, kept games, history) as it was
+  const watchOnly = !!over.watchOnly;
+  const keepSim = watchOnly ? { results: sim.results, cfg: sim.cfg, n: sim.n, run: sim.run, done: sim.done, saved: sim.saved, unkept: sim.unkept, game: sim.game } : null;
+  sim.watchOnly = watchOnly;
   if (more) Object.assign(sim, { running: true, n: cfg.n, done: start, errors: 0, game: start, restore: true, cfg, curKeys: null, msTotal: 0, doneRun: 0, saved: false });
   else Object.assign(sim, { running: true, n: cfg.n, done: 0, errors: 0, game: 0, restore: true, results: [], cfg, curKeys: null, msTotal: 0, doneRun: 0, saved: false, run: Date.now(), unkept: 0 });
-  ui.setupOpen = false;
+  if (!watchOnly) { ui.setupOpen = false; ui.past = null; }
   // v2.0.18 a soft redraw of your Analysis board still pending (game.js _softRender, 60 ms) would draw the board once after Start: drop it
   if (view?._softRT) { try { $("#labView").contentWindow.clearTimeout(view._softRT); } catch (_) { /* gone */ } view._softRT = null; } // (its timer lives in the board frame)
-  if (!more) { stopReviews(); rev.done = 0; }
-  if (!more) await clearStore(); // the games of the last run make way (lab-131: kept for Replay / the review)
-  saveLast();
-  $("#labSummary").hidden = true;
-  renderTournamentSetup();
+  if (!more && !watchOnly) { stopReviews(); rev.done = 0; }
+  if (!more && !watchOnly) await clearStore(); // the games of the last run make way (lab-131: kept for Replay / the review)
+  if (!watchOnly) { saveLast(); $("#labSummary").hidden = true; }
+  if (route0.page === "tournament") renderTourney(); else renderTournamentSetup();
   renderStand();
   const g = await waitEngine(frame);
   let saved = null; // your board while games are watched
-  const watchOn = () => st.speed === "watch" && !!view;
+  const watchOn = () => (watchOnly || st.speed === "watch") && !!view;
   const hold = () => { if (!saved) { saved = view.serializeState(); sim.watching = true; } }; // keep your Analysis board to put back
   // lab-137: the progress bar, the board and the scores come into view at Start, whatever the speed
   renderWatch(null);
   const br = $("#labWatch").getBoundingClientRect();
-  if (br.top < 100 || $("#labLast").getBoundingClientRect().bottom > innerHeight) $("#labWatch").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  if (watchOn() && br.height && br.top < 100 || $("#labLast").getBoundingClientRect().bottom > innerHeight) $("#labWatch").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   let slowGames = 0;
   try {
     for (let i = start; i < cfg.n && sim.running; i += 1) {
@@ -1180,7 +1289,7 @@ async function runTournament(over = {}) {
       const strategies = keys.map(stratOf);
       sim.curKeys = keys;
       sim.gameT0 = t0; sim.live = { turn: null }; sim.slow = false;
-      const seed = SEED0 + i * 7919;
+      const seed = (cfg.seed0 ?? SEED0) + i * 7919;
       // a game with a Master / Super seat is played whole in the lab's Web Worker (same boards and dice). lab-131: it reports
       // its turn, points and the searching seat as it goes (and the position, so Watch follows it); Stop ends it at once
       if (strategies.some(isSlow) && masterAvailable()) {
@@ -1203,7 +1312,7 @@ async function runTournament(over = {}) {
         sim.results.push({ game: i + 1, keys, winner: m.winner, turns: m.turns, vp: m.vp, ms: m.ms });
         sim.done += 1; sim.doneRun += 1; sim.msTotal += performance.now() - t0;
         // the same game again in the sim frame from the worker's decisions, recorded (Replay; the review with the switch on)
-        try { if (await replayScript(g, { strategies, seed, map: cfg.tboard, game, script: m.script || [], result: m }, i < cfg.revN, await labHost())) await keep(sim.results.length - 1); else sim.unkept += 1; }
+        if (!watchOnly) try { if (await replayScript(g, { strategies, seed, map: cfg.tboard, game, script: m.script || [], result: m }, i < cfg.revN, await labHost())) await keep(sim.results.length - 1); else sim.unkept += 1; }
         catch (e) { sim.unkept += 1; console.warn("lab keep", e); }
         sim.live = { turn: m.turns, vp: m.vp };
         renderStand(); renderTournamentSetup();
@@ -1234,7 +1343,7 @@ async function runTournament(over = {}) {
         const info = g._labSimInfo();
         sim.results.push({ game: i + 1, keys, winner: r.winner, turns: r.turns, vp: info.players.map((p) => p.vp) });
         sim.done += 1; sim.doneRun += 1; sim.msTotal += performance.now() - t0;
-        if (!rush) await keep(sim.results.length - 1).catch((e) => { sim.unkept += 1; console.warn("lab keep", e); });
+        if (!rush && !watchOnly) await keep(sim.results.length - 1).catch((e) => { sim.unkept += 1; console.warn("lab keep", e); });
         renderStand(); renderTournamentSetup();
         if (watchOn() && sim.running) { view._labWatch(g); feedFull(() => g.serializeState()); renderWatch(g, r.winner ?? -1); await sleep(i + 1 < cfg.n ? 900 : 1400); }
       } catch (e) { sim.errors += 1; recordOn(g, false); console.error("tournament game failed", e); }
@@ -1250,14 +1359,22 @@ async function runTournament(over = {}) {
       view._labAfterLoad(true);
       applyHand();
     }
-    renderCB();
-    if (sim.doneRun && !watchOn()) put(MKEY, Math.round(sim.msTotal / sim.doneRun), sessionStorage);
+    if (watchOnly) {
+      const out = { results: sim.results, done: sim.done, errors: sim.errors };
+      Object.assign(sim, keepSim, { watchOnly: false });
+      if (route0.page === "watch") renderWatchPage();
+      update();
+      const rows = aggregate(out.results, labelOf);
+      return { ...sim, ...out, rows, slowGames, verdict: verdict(rows) };
+    }
+    if (sim.doneRun && st.speed !== "watch") put(MKEY, Math.round(sim.msTotal / sim.doneRun), sessionStorage);
+    sim.tEnd = Date.now();
     saveLast();
+    recordRun();
     renderStand(true);
-    renderSummary();
-    renderGames();
-    renderHist();
-    renderTournamentSetup();
+    if (route0.page === "build") renderCB();
+    if (route0.page === "tournament") renderTourney(); else { renderSummary(); renderGames(); renderTournamentSetup(); }
+    if (route0.page === "home") renderHome();
     update();
   }
   const rows = aggRows();
@@ -1265,21 +1382,214 @@ async function runTournament(over = {}) {
 }
 
 const preloadSim = () => { const f = $("#labSim"); if (!f.src) f.src = "./index.html?lab=sim"; };
-function setPane(p) {
-  if (p === "tournament") preloadSim();
-  st.pane = p;
-  document.body.dataset.pane = p;
-  if (p !== "analysis") setStepping(false);
-  else if (tree.view === "steps" && tree.data?.steps?.length) setStepping(true);
-  document.querySelectorAll("#labPanes button").forEach((b) => { const on = b.dataset.pane === p; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
-  $("#paneAnalysis").hidden = p !== "analysis";
-  $("#paneTournament").hidden = p !== "tournament";
-  if (!sim.running) renderWatch(null); else renderLegend();
-  if (view && !sim.watching) { view.analysis.lab = p === "analysis" ? view.analysis.lab : null; if (p === "analysis") update(); else view.requestBoardDraw(); }
-  save();
+// ── v2.0.22 (Lab A) positions on the board for Ask a bot and the builder's preview ──
+const pos = { list: null, games: null, cur: null, by: "free", freeSnap: null, shown: null };
+const whenGame = (t) => { const d = new Date(t), now = new Date(); const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  return days === 0 ? tx("Your game today", "Je potje van vandaag") : days === 1 ? tx("Your game yesterday", "Je potje van gisteren") : tx(`Your game of ${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, `Je potje van ${d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" })}`); };
+const posTitle = (p, meta) => (p.sample ? tx(`Sample game · turn ${p.turn}`, `Voorbeeldpotje · beurt ${p.turn}`) : `${whenGame(meta?.end || Date.now())} · ${tx("turn", "beurt")} ${p.turn}`);
+/** The first position to show: your latest game's (most at stake), else a sample. */
+async function firstPos() {
+  if (pos.cur) return pos.cur;
+  try {
+    pos.games = pos.games || await myGames();
+    for (const m of pos.games.slice(0, 3)) { const L = await gamePositions(m); if (L.length) { pos.cur = { ...L[0], title: posTitle(L[0], m) }; return pos.cur; } }
+  } catch (e) { console.warn("lab first position", e); }
+  if (sim.running) return null; // (the sample is played in the sim frame)
+  const f = $("#labSim"); if (!f.src) f.src = "./index.html?lab=sim";
+  const S = await samplePositions(await waitEngine(f), recordOn);
+  if (!S.length) return null;
+  pos.cur = { ...S[0], title: posTitle(S[0]) };
+  return pos.cur;
+}
+/** Put a position on the lab board (your Free board is kept and comes back on the Free board page). */
+function showPos(p, by) {
+  if (!view || sim.watching) return false;
+  if (pos.by === "free" && by !== "free") { try { pos.freeSnap = view.serializeState(); } catch (_) { pos.freeSnap = null; } }
+  pos.by = by;
+  if (pos.shown === p.key) return true;
+  view._cancelPendingWork?.();
+  view.onboardingHold = true;
+  view.loadFromStorage(stateOf(p));
+  view._cancelPendingWork?.();
+  view.onboardingHold = true; view.uiPaused = true;
+  view._labAfterLoad(true);
+  view.currentPlayerIndex = p.rec.pid;
+  pos.shown = p.key;
+  return true;
+}
+/** Back on the Free board: its own position again. */
+function freeBoardBack() {
+  if (pos.by === "free" || !view) return;
+  pos.by = "free"; pos.shown = null;
+  if (pos.freeSnap) { view.loadFromStorage(pos.freeSnap); view._labAfterLoad(true); boardGen += 1; tree.sel = null; applyHand(); update(); }
+  else newBoard();
 }
 
+// ── v2.0.22 (Lab A) the pages: a Lab home with four doors, hash routes (#tournament, #build[/id], #watch, #board, #ask, #runs), browser Back works ──
+const PAGES = ["home", "tournament", "build", "watch", "board", "ask", "runs"];
+const route0 = { page: "home", arg: null };
+let homeHref = "./index.html";
+const parseHash = () => { const h = decodeURIComponent(location.hash.replace(/^#\/?/, "")); const [p, ...rest] = h.split("/"); return { page: PAGES.includes(p) ? p : "home", arg: rest.join("/") || null }; };
+/** Go to a page (a new history entry, so the browser's Back returns). */
+function go(page, arg = null) {
+  const url = page === "home" ? location.pathname + location.search : `#${page}${arg ? `/${arg}` : ""}`;
+  const depth = (history.state?.lab || 0) + 1;
+  if (page === route0.page && (arg || null) === (route0.arg || null)) { route(); return; }
+  history.pushState({ lab: depth }, "", url);
+  route();
+}
+function back() { if ((history.state?.lab || 0) > 0) history.back(); else { history.replaceState(null, "", location.pathname + location.search); route(); } }
+const ICON = {
+  hist: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6M4 4v4.6h4.6M12 8v4l3 2"/></svg>`,
+  stop: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>`,
+  share: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 13v6h14v-6"/></svg>`,
+  board: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M12 12l8-4.6M12 12v9.2M12 12L4 7.4"/></svg>`,
+  gear: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 12h4M12 12h8M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>`,
+};
+/** The bar on top: title, a plain subtitle, and the page's one action. */
+function setHead() {
+  const p = route0.page, a = $("#labAct");
+  let t = "AI Lab", s = tx("See how the bots think", "Zie hoe de bots denken"), act = null;
+  if (p === "home") act = ["hist", tx("Recent tournaments", "Recente toernooien"), () => go("runs")];
+  else if (p === "runs") { t = tx("Recent tournaments", "Recente toernooien"); s = tx("on this phone, the last 20", "op deze telefoon, de laatste 20"); }
+  else if (p === "tournament") {
+    t = tx("Tournament", "Toernooi");
+    if (sim.running && !sim.watchOnly) { const eta = etaSec(); s = tx(`Game ${Math.min(sim.n, sim.done + 1)} of ${sim.n}`, `Potje ${Math.min(sim.n, sim.done + 1)} van ${sim.n}`) + (eta == null ? "" : tx(` · about ${timeText(eta)} left`, ` · nog ongeveer ${timeText(eta)}`)); act = ["stop", tx("Stop the tournament", "Stop het toernooi"), () => { sim.running = false; labGameCancel(); }]; }
+    else if (ui.past) { s = `${ui.past.n} ${tx("games", "potjes")} · ${dayOf(ui.past.id)} ${clock(ui.past.end || ui.past.id)}`; }
+    else if (!ui.setupOpen && sim.results.length) { s = `${sim.results.length} ${tx("games", "potjes")} · ${tx("finished", "klaar")} ${clock(sim.tEnd || Date.now())}`; act = ["share", tx("Copy the result", "Uitslag kopiëren"), copyResult]; }
+    else s = tx("Let bots play and see who is stronger", "Laat bots spelen en zie wie sterker is");
+  } else if (p === "build") { t = tx("Build your bot", "Bouw je bot"); const d = cb.draft; s = d ? (d.v ? `${d.name} · ${tx("version", "versie")} ${d.v}` : tx("a new bot", "een nieuwe bot")) : ""; act = ["hist", tx("Versions", "Versies"), () => { cb.vers = !cb.vers; renderCB(); }]; }
+  else if (p === "watch") { t = tx("Watch bots play", "Kijk bots spelen"); s = tx("One game, the bots' moves on the board", "Eén potje, de zetten van de bots op het bord"); }
+  else if (p === "board") { t = tx("Free board", "Vrij bord"); s = tx("Set up any position, see a bot's choice", "Zet elke stelling neer, zie de keuze van een bot"); act = ["gear", tx("Board settings", "Bordinstellingen"), () => { const sh = $("#labBoardSheet"); if (sh.showModal) sh.showModal(); else sh.setAttribute("open", ""); }]; }
+  else if (p === "ask") { t = tx("Ask a bot", "Vraag een bot"); s = ask.pos?.title || ""; act = ["board", tx("Open on the Free board", "Open op het vrije bord"), () => { pos.by = "free"; pos.shown = null; go("board"); }]; }
+  $("#labTitle").textContent = t; $("#labSub").textContent = s;
+  a.hidden = !act;
+  if (act) { if (a.dataset.ic !== act[0]) { a.innerHTML = ICON[act[0]]; a.dataset.ic = act[0]; } a.setAttribute("aria-label", act[1]); a.title = act[1]; a.onclick = act[2]; a.id = "labAct"; a.dataset.act = act[0]; }
+  const bk = $("#labBack");
+  bk.setAttribute("href", p === "home" ? homeHref : "#");
+  bk.setAttribute("aria-label", p === "home" ? (homeHref.includes("bots") ? tx("Back to the Bots page", "Terug naar de Bots-pagina") : tx("Back to the game", "Terug naar het spel")) : tx("Back to the Lab", "Terug naar het Lab"));
+  document.title = p === "home" ? "AI Lab · Katan" : `${t} · AI Lab`;
+}
+function route() {
+  const r = parseHash(), was = route0.page;
+  Object.assign(route0, r);
+  const p = r.page;
+  if (was === "watch" && p !== "watch" && sim.running && sim.watchOnly) { sim.running = false; labGameCancel(); } // leaving Watch ends its game
+  document.body.dataset.page = p;
+  st.pane = p === "board" ? "analysis" : p === "tournament" ? "tournament" : p;
+  document.body.dataset.pane = st.pane;
+  if (p !== "board") setStepping(false); else if (tree.view === "steps" && tree.data?.steps?.length) setStepping(true);
+  if (p === "tournament" || p === "watch") preloadSim();
+  if (!H) { setHead(); return; }
+  if (p === "home") renderHome();
+  else if (p === "runs") renderHist();
+  else if (p === "tournament") { if (r.arg && Number(r.arg) !== sim.run) { ui.past = runs.find((x) => String(x.id) === r.arg) || null; } else { ui.past = null; if (r.arg) ui.setupOpen = false; } renderTourney(); }
+  else if (p === "build") { if (!cb.draft || (r.arg && r.arg !== cb.draft.id)) cbStartEdit(r.arg || st.cbLast || null); else renderCB(); }
+  else if (p === "watch") renderWatchPage();
+  else if (p === "board") { freeBoardBack(); }
+  else if (p === "ask") renderAsk();
+  if (!sim.running) renderWatch(null); else renderLegend();
+  if (view && !sim.watching && p !== "ask" && p !== "build") { if (p === "board") update(); else { view.analysis.lab = null; view.requestBoardDraw(); } }
+  setHead();
+  if (was !== p) scrollTo(0, 0);
+}
+/** Compat (tests, older calls): "analysis" is the Free board. */
+function setPane(p) { go(p === "analysis" ? "board" : p === "tournament" ? "tournament" : p); }
+/** The Tournament page in the state it is in: set-up, running or finished (or a run from the history). */
+function renderTourney() {
+  const state = sim.running && !sim.watchOnly ? "run" : ui.past ? "done" : ui.setupOpen || !sim.results.length ? "set" : "done";
+  document.body.classList.toggle("lb-tset", state === "set");
+  document.body.classList.toggle("lb-trun", state === "run");
+  document.body.classList.toggle("lb-tdone", state === "done");
+  if (state === "set") renderTournamentSetup();
+  else if (state === "run") { renderRunCard(); renderStand(); }
+  else if (ui.past) { renderSummary(ui.past); $("#labGamesCard").hidden = true; }
+  else { renderSummary(); renderGames(); }
+  setHead();
+}
+
+// ── the Lab home: Ask a bot about your last game, four doors, recent tournaments, your bots ──
+async function renderHome() {
+  const tiles = $("#labTiles");
+  if (tiles && !tiles.dataset.bound) { tiles.dataset.bound = "1"; tiles.addEventListener("click", (e) => { const a = e.target.closest("[data-go]"); if (!a) return; e.preventDefault(); go(a.dataset.go); }); }
+  // recent tournaments
+  const rr = runs.slice(0, 3);
+  $("#labRecent").innerHTML = rr.length ? `<p class="lx-sec">${tx("Recent tournaments", "Recente toernooien")}</p><div class="lx-card lb-recent" data-i18n-skip>${rr.map((r) => { const L = r.rows[0]; if (!L) return "";
+    const w = winnerYet(r.rows, CI_MIN), lead = nmOf(L.key, L.label), others = [...new Set(r.spec.filter((k) => k.split("@")[0] !== L.key.split("@")[0]))];
+    const head = w.kind === "clear" ? tx(`${lead} won · ${L.wins} of ${L.n}`, `${lead} won · ${L.wins} van ${L.n}`) : tx(`${lead} leads · ${pct(L.p)}`, `${lead} leidt · ${pct(L.p)}`);
+    const vs = others.length ? `${tx("vs", "tegen")} ${others.slice(0, 3).map((k) => (k === "random" ? tx("random", "willekeurig") : nmOf(k, r.rows.find((x) => x.key.split("@")[0] === k)?.label))).join(", ")}` : `${r.n} ${tx("games", "potjes")}`;
+    return `<a class="lx-row" href="#tournament/${r.id}" data-run="${r.id}">${emblem(L.key, 40)}<span class="grow"><b>${esc(head)}</b><span>${esc(vs)} · ${esc(dayOf(r.id).toLowerCase())} ${clock(r.end || r.id)}</span></span><span class="lx-chev">${CHEV}</span></a>`; }).join("")}</div>` : "";
+  $("#labRecent").querySelectorAll("[data-run]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); go("tournament", a.dataset.run); }));
+  // your bots
+  $("#labMyBots").innerHTML = `<p class="lx-sec">${tx("Your bots", "Je bots")}</p><div class="lb-mybots" data-i18n-skip>${CB.map((b) => { const r = cbResult(b.id);
+    return `<a class="lx-card lb-mybot" href="#build/${b.id}" data-bot="${b.id}">${cbAvatar(b, 44)}<span><b data-nm>${esc(b.name)}</b><small>v${b.v}${r ? ` · ${pct(r.p)}` : ""}</small></span></a>`; }).join("")}<a class="lx-card lb-mybot ghost" href="#build" data-bot="new"><span class="lb-plus">+</span><span><b>${tx("New bot", "Nieuwe bot")}</b><small>${tx("start from a real one", "begin bij een echte")}</small></span></a></div>`;
+  $("#labMyBots").querySelectorAll("[data-bot]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); if (a.dataset.bot === "new") { cb.draft = null; cbStartEdit("new"); go("build"); } else go("build", a.dataset.bot); }));
+  renderAskCard();
+}
+
+// ── recent tournaments (the history): tick 2 to compare ──
+const picked = new Set();
+function renderHist() {
+  const el = $("#labHist");
+  if (!runs.length) { el.innerHTML = `<p class="lb-fine">${tx("No tournaments yet. A finished run is kept here (the last 20).", "Nog geen toernooien. Een klaar toernooi wordt hier bewaard (de laatste 20).")}</p>`; return; }
+  const sel = runs.filter((r) => picked.has(r.id));
+  let cmp = "";
+  if (sel.length === 2) {
+    const c = compareRuns(sel[0], sel[1]);
+    cmp = `<div class="lb-cmp"><b>${esc(dayOf(sel[0].id))} ${clock(sel[0].id)} ${tx("vs", "tegen")} ${esc(dayOf(sel[1].id))} ${clock(sel[1].id)}</b>${c.length ? c.map((x) => `<div>${esc(nmOf(x.key, x.label))}: ${pct(x.a)} ${tx("vs", "tegen")} ${pct(x.b)} · ${x.sig ? tx(`gap ${Math.abs(Math.round(x.diff * 100))} pts, 95% sure`, `verschil ${Math.abs(Math.round(x.diff * 100))} punten, 95% zeker`) : tx("no clear gap", "geen duidelijk verschil")}</div>`).join("") : `<div>${tx("No bot in common.", "Geen bot gemeen.")}</div>`}</div>`;
+  }
+  el.innerHTML = `<div class="lt-head"><h2>${tx("Recent tournaments", "Recente toernooien")}</h2><small>${tx("tick 2 to compare", "vink er 2 aan om te vergelijken")}</small></div>
+    <div class="lb-hist" data-i18n-skip>${runs.map((r) => `<div class="lb-rr"><button type="button" class="lb-ck${picked.has(r.id) ? " on" : ""}" role="checkbox" aria-checked="${picked.has(r.id)}" data-pick="${r.id}" aria-label="${tx("Select", "Kies")} ${esc(dayOf(r.id))} ${clock(r.id)}"></button>
+      <a href="#tournament/${r.id}" data-run="${r.id}"><span class="tt">${esc(specTitle(r.spec, r.cfg?.distinct).replace(/Custom mix|Deleted bot/g, (m) => nmOf("x", m)))}</span><small>${esc(dayOf(r.id))} ${clock(r.id)} · ${r.n} ${tx("games", "potjes")} · ${esc(runLine({ ...(r.cfg || {}), spec: r.spec }))}</small><span class="lb-chips">${r.rows.map((x) => emblem(x.key, 20)).join("")}</span></a><b>${pct(r.rows[0]?.p ?? 0)}<small${isCb(r.rows[0]?.key) ? " data-nm" : ""}>${esc(r.rows[0] ? nmOf(r.rows[0].key, r.rows[0].label) : "")}</small></b></div>`).join("")}</div>
+    ${cmp}
+    <div class="lb-btnrow"><button type="button" class="lb-btn" id="labDelRuns"${picked.size ? "" : " disabled"}>${tx("Delete ticked", "Aangevinkte verwijderen")}</button></div>`;
+  el.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
+    const id = Number(b.dataset.pick);
+    if (picked.has(id)) picked.delete(id); else { if (picked.size >= 2) picked.delete([...picked][0]); picked.add(id); }
+    renderHist();
+  }));
+  el.querySelectorAll("[data-run]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); go("tournament", a.dataset.run); }));
+  $("#labDelRuns").addEventListener("click", () => { runs = runs.filter((r) => !picked.has(r.id)); picked.clear(); saveRuns(localStorage, runs); renderHist(); });
+}
+
+// ── Watch bots play: pick the bots, one game on the board (the tournament's Watch, a run of one that leaves your tournament alone) ──
+function renderWatchPage() {
+  const el = $("#labWatchSet");
+  if (!st.wseats || st.wseats.length !== 4) st.wseats = ["expert", "builder", "trader", "shark"];
+  st.wseats = st.wseats.map((k) => (k === "random" || (isCb(k) && cbOf(k)) || H.AI_PRESETS[k] ? k : "intermediate"));
+  const on = sim.running && sim.watchOnly;
+  el.innerHTML = `<div class="lt-head"><h2>${tx("At the table", "Aan tafel")}</h2><small>${tx("tap a seat to change", "tik op een stoel om te wisselen")}</small></div>
+    <div class="lb-wseats" data-i18n-skip>${st.wseats.map((k, i) => `<button type="button" class="lb-bchip" data-wseat="${i}" style="--seat:${SEAT_COL(i)}"${on ? " disabled" : ""}><i class="sd"></i>${emblem(k, 24)}<span${isCb(k) ? " data-nm" : ""}>${esc(nmOf(k))}</span></button>`).join("")}</div>
+    <div class="lb-row"><span>${tx("Map", "Kaart")}</span><div class="lb-seg lb-wrap" id="labWShape" role="radiogroup" aria-label="${tx("Map", "Kaart")}"></div></div>
+    <div class="lx-btns"><button type="button" class="lb-btn primary" id="labWatchGo">${on ? tx("Stop", "Stop") : sim.running ? tx("A tournament is running", "Er loopt een toernooi") : tx("Start a game", "Start een potje")}</button><button type="button" class="lb-btn" id="labWatchFull"${on ? "" : " disabled"}>${tx("Full screen", "Volledig scherm")}</button></div>
+    <p class="lb-fine">${tx("The bots play at a watchable pace; the score and the last move show under the board. Leaving this page ends the game.", "De bots spelen in een te volgen tempo; de stand en de laatste zet staan onder het bord. Deze pagina verlaten stopt het potje.")}</p>`;
+  if (sim.running && !on) $("#labWatchGo").disabled = true;
+  seg($("#labWShape"), SHAPES.slice(0, 5).map(([k]) => [k, nmShape(k)]), st.wshape || "island", "ws", (v) => { st.wshape = v; save(); renderWatchPage(); }, on ? SHAPES.map((x) => x[0]) : []);
+  el.querySelectorAll("[data-wseat]").forEach((b) => b.addEventListener("click", () => openPick(-2 - Number(b.dataset.wseat))));
+  $("#labWatchGo").addEventListener("click", () => { if (on) { sim.running = false; labGameCancel(); return; } watchOne(); });
+  $("#labWatchFull").addEventListener("click", openFull);
+}
+async function watchOne() {
+  if (sim.running) return;
+  const spec = st.wseats.slice(0, 4);
+  const p = runTournament({ n: 1, spec, watchOnly: true, review: false, rotate: false, shape: st.wshape || "island", mode: "classic", dice: "random", tboard: "random", seed0: Date.now() % 100000 });
+  renderWatchPage();
+  await p;
+  if (route0.page === "watch") renderWatchPage();
+}
+
+// Ask a bot: Phase 2
+const ask = { pos: null };
+function renderAskCard() { const el = $("#labAskCard"); if (el) el.hidden = true; }
+function renderAsk() { go("home"); }
+
 startLocalizer(); // v2.0.18 Dutch when the app is Dutch (the lab's own words through the app's tables)
+homeHref = $("#labBack").getAttribute("href") || "./index.html"; // (?from=bots: the Bots page)
+document.body.dataset.page = parseHash().page;
+$("#labBack").addEventListener("click", (e) => { if (route0.page === "home") return; e.preventDefault(); back(); });
+addEventListener("popstate", () => route());
+addEventListener("hashchange", () => { if (parseHash().page !== route0.page || parseHash().arg !== route0.arg) route(); });
+route();
 (async () => {
   const frame = $("#labView");
   view = await waitEngine(frame);
@@ -1313,7 +1623,6 @@ startLocalizer(); // v2.0.18 Dutch when the app is Dutch (the lab's own words th
   $("#labPickClose").addEventListener("click", closePick);
   $("#labPick").addEventListener("click", (e) => { if (e.target === $("#labPick")) closePick(); });
   $("#paneTournament").addEventListener("click", (e) => { const b = e.target.closest(".lb-ii"); if (b) { const t = document.getElementById(b.dataset.info); if (t) t.hidden = !t.hidden; } });
-  $("#labMixBtn").addEventListener("click", () => { st.mix = mixable() ? myBot() : null; update(); });
   $("#labWatch").addEventListener("click", (e) => {
     if (e.target.closest("[data-full]")) { openFull(); return; }
     if (e.target.closest("[data-stop]")) { sim.running = false; labGameCancel(); }
@@ -1332,18 +1641,9 @@ startLocalizer(); // v2.0.18 Dutch when the app is Dutch (the lab's own words th
   const topH = () => document.documentElement.style.setProperty("--lb-top", `${Math.round($(".lb-top").getBoundingClientRect().height)}px`);
   topH(); addEventListener("resize", topH);
   $("#labSteps").addEventListener("click", onStepsTap);
-  $("#labCalcBtn").addEventListener("click", () => { const el = $("#labCalc"); el.hidden = !el.hidden; if (!el.hidden) renderCalc(); renderCalcHead(); });
-  document.querySelectorAll("#labPanes button").forEach((b) => b.addEventListener("click", () => setPane(b.dataset.pane)));
-  $("#labPanes").addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const p = st.pane === "analysis" ? "tournament" : "analysis";
-    setPane(p); $(`#labPanes [data-pane="${p}"]`).focus();
-  });
-  setPane(st.pane === "tournament" ? "tournament" : "analysis");
-  renderCB();
+  setFbBot(st.fbBot || (H.AI_PRESETS[st.preset] ? st.preset : "intermediate"));
   $("#labCBCard").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "cbName") e.preventDefault(); });
   await newBoard();
-  renderHist();
   // lab-131: the last run (its Result and its kept games) is back, e.g. after a Replay
   $("#labGamesCard").addEventListener("click", (e) => {
     const b = e.target.closest("[data-open]");
@@ -1356,10 +1656,12 @@ startLocalizer(); // v2.0.18 Dutch when the app is Dutch (the lab's own words th
     if (last?.results?.length && !sim.running && labStore.metas.some((m) => m.lab?.run === last.run)) {
       const ids = new Set(labStore.metas.map((m) => m.id));
       Object.assign(sim, { run: last.run, cfg: last.cfg, n: last.n, results: last.results.map((r) => ({ ...r, id: ids.has(r.id) ? r.id : null })), done: last.results.length });
-      renderSummary(); renderGames();
+      ui.setupOpen = false;
+      sim.tEnd = runs.find((r) => r.id === last.run)?.end || null;
     }
   } catch (e) { console.warn("lab last run", e); }
   // load the tournament engine while idle, so pressing Start never waits for it (it froze the page ~1 s)
   (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(preloadSim, { timeout: 4000 });
-  window.__lab = { ready: true, CB: () => CB, cb, ui, cbStartEdit, renderCB, renderRunCard, headline, stratOf, labelOf, full, openFull, closeFull, labStore, rev, steps, st, reach, selectSpot, findContested, ms, W: () => W, runTournament, runGames: (n, o = {}) => runTournament({ n, ...o }), newBoard, update, view: () => view, sim, runs: () => runs, tree, setPane, myBot, aggRows };
+  route();
+  window.__lab = { ready: true, go, route0, renderHome, renderTourney, runsOf: () => runs, cbPreview, firstPos, pos, CB: () => CB, cb, ui, cbStartEdit, renderCB, renderRunCard, headline, stratOf, labelOf, full, openFull, closeFull, labStore, rev, steps, st, reach, selectSpot, findContested, ms, W: () => W, runTournament, runGames: (n, o = {}) => runTournament({ n, ...o }), newBoard, update, view: () => view, sim, runs: () => runs, tree, setPane, myBot, aggRows };
 })();

@@ -1,4 +1,7 @@
 // v2.0.18 AI Lab Tournament, phone first, and custom bots.   node tests/tourney2018.js [PORT=8981] [SHOTS=dir]
+// v2.0.22 (Lab A): the Tournament is a page of its own (lab.html#tournament) in three states: set-up (Games and Map first, the rest under
+//   More settings), running (run card with Watch live, standings, "Is there a winner yet?", last games; Stop in the top bar) and finished
+//   (podium, verdict, standings, what stood out, New tournament); custom bots live on the Build your bot page (#build).
 //  Layout at 360 and 412, English and Dutch, light and night: idle (every setting row: label beside its control, no overlap,
 //    hints inside the card), running (the set-up folds into the run card; Stop clear of the speed switch; Edit disabled),
 //    finished (podium, headline, buttons, standings rows without overlap); no sideways scroll.
@@ -33,11 +36,15 @@ const LAYOUT = () => {
   }
   const rc = document.getElementById("labRunCard");
   if (vis(rc)) {
-    const stop = document.getElementById("labStop"), speed = document.getElementById("labRunSpeed"), edit = document.getElementById("labEdit");
-    if (vis(stop) && vis(speed) && hit(R(stop), R(speed))) bad.push("Stop over the speed switch");
-    [stop, speed, edit, ...rc.querySelectorAll(".lb-sumchip")].forEach((e) => { if (vis(e) && (R(e).right > R(rc).right + 1 || R(e).left < R(rc).left - 1)) bad.push(`out of the run card: ${e.id || e.textContent.slice(0, 20)}`); });
+    const live = document.getElementById("labWatchLive"), line = rc.querySelector(".lb-rl");
+    if (vis(live) && vis(line) && hit(R(live), R(line))) bad.push("Watch live over the run line");
+    [live, line, rc.querySelector(".lb-progbig")].forEach((e) => { if (vis(e) && (R(e).right > R(rc).right + 1 || R(e).left < R(rc).left - 1)) bad.push(`out of the run card: ${e.id || e.className}`); });
   }
+  const top = document.querySelector(".lb-top"), act = document.getElementById("labAct"), tt = document.querySelector(".lb-tt");
+  if (vis(act) && hit(R(act), R(tt))) bad.push("top bar: action over the title");
+  if (vis(act) && R(act).right > R(top).right + 1) bad.push("top bar: action out of the bar");
   document.querySelectorAll(".lb-sr").forEach((row) => { if (!vis(row)) return; const nm = row.querySelector(".nm"), w = row.querySelector(".wcol"); if (hit(R(nm), R(w))) bad.push(`standings: name over win rate (${nm.textContent.slice(0, 12)})`); });
+  document.querySelectorAll("#labSummary .lb-pod").forEach((p) => { const b = p.querySelector("b"); if (vis(b) && b.scrollWidth > b.clientWidth + 1 && b.clientWidth < 40) bad.push("podium name squeezed"); });
   const btns = [...document.querySelectorAll("#labSummary .lb-btnrow .lb-btn")].filter(vis);
   for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) if (hit(R(btns[i]), R(btns[j]))) bad.push("summary buttons overlap");
   return bad;
@@ -53,7 +60,7 @@ const LAYOUT = () => {
     if (!ctxIn) await ctx.addInitScript(([l, p, keep]) => { try { localStorage.setItem("colonist_lang", l); localStorage.setItem("colonist.palette", p); localStorage.setItem("colonist.paletteAuto", "off"); if (!keep) localStorage.setItem("colonist.lab", JSON.stringify({ pane: "tournament", games: 20, speed: "watch", revN: 5 })); } catch (e) {} }, [lang, palette, keep]);
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errs.push(`${w} ${lang}: ${e.message}`));
-    await page.goto(`http://localhost:${PORT}/lab.html`);
+    await page.goto(`http://localhost:${PORT}/lab.html#tournament`);
     await page.waitForFunction(() => window.__lab?.ready, null, { timeout: 40000 });
     await page.waitForTimeout(700);
     return { ctx, page };
@@ -64,35 +71,44 @@ const LAYOUT = () => {
   for (const [w, h, lang, pal] of [[360, 780, "en", "light"], [360, 780, "nl", "light"], [412, 923, "en", "night"], [412, 923, "nl", "night"]]) {
     const { ctx, page } = await open(w, h, lang, pal);
     const tag = `${w} ${lang} ${pal}`;
-    const nl = await page.evaluate(() => ({ tab: document.getElementById("tabTournament").textContent.trim(), games: document.querySelector("#labSetupCard .lb-row span").textContent }));
+    const nl = await page.evaluate(() => ({ tab: document.getElementById("labTitle").textContent.trim(), games: document.querySelector("#labSetupCard .lb-row span").textContent }));
     ok(lang === "nl" ? nl.tab === "Toernooi" && nl.games === "Potjes" : nl.tab === "Tournament" && nl.games === "Games", `${tag}: page language`, nl);
     let bad = await page.evaluate(LAYOUT);
     ok(bad.length === 0, `${tag} idle: settings rows, hints, Review vs Start: no overlap`, bad.slice(0, 4));
+    const short = await page.evaluate(() => { const rows = [...document.querySelectorAll("#labSetupCard > .lb-row > span")].map((e) => e.textContent); const more = document.getElementById("labMoreSet"); return { rows, closed: !more.open, inMore: !!more.querySelector("#labTType") && !!more.querySelector("#labTDice") && !!more.querySelector("#labRevN") }; });
+    ok(short.rows.length === 2 && short.closed && short.inMore, `${tag} idle: a short form (Games, Map; the rest under More settings)`, short);
+    if (w === 412 && lang === "en" && pal === "night") await shot(page, "412-en-night-setup.png");
+    await page.evaluate(() => { document.querySelector("#labMoreSet summary").click(); }); await page.waitForTimeout(250);
+    bad = await page.evaluate(LAYOUT);
+    ok(bad.length === 0, `${tag} idle, More settings open: no overlap`, bad.slice(0, 4));
+    await page.evaluate(() => { document.querySelector("#labMoreSet summary").click(); });
     // running (Watch)
     await page.evaluate(() => { const L = window.__lab; L.st.speed = "watch"; L.runTournament({ n: 20, spec: ["expert", "intermediate", "intermediate", "intermediate"], review: false }); });
     await page.waitForFunction(() => window.__lab.sim.running && !document.getElementById("labRunCard").hidden, null, { timeout: 20000 });
     await page.waitForTimeout(2500);
-    const run = await page.evaluate(() => ({ setupHidden: getComputedStyle(document.getElementById("labSetupCard")).display === "none" && getComputedStyle(document.getElementById("labLineupCard")).display === "none", edit: document.getElementById("labEdit").disabled, big: document.querySelector(".lb-runbig")?.textContent, chips: document.querySelectorAll("#labRunCard .lb-sumchip").length }));
-    ok(run.setupHidden && run.edit && /20/.test(run.big) && run.chips >= 6, `${tag} running: set-up folded into the run card (chips, progress, Edit disabled)`, run);
+    const run = await page.evaluate(() => ({ setupHidden: getComputedStyle(document.getElementById("labSetupCard")).display === "none" && getComputedStyle(document.getElementById("labLineupCard")).display === "none", stop: document.getElementById("labAct").dataset.act === "stop" && !document.getElementById("labAct").hidden, big: document.querySelector(".lb-runbig")?.textContent, live: !!document.getElementById("labWatchLive"), sub: document.getElementById("labSub").textContent, board: getComputedStyle(document.querySelector(".lb-boardcol")).display !== "none" }));
+    ok(run.setupHidden && run.stop && /20/.test(run.big) && run.live && /20/.test(run.sub) && run.board, `${tag} running: set-up gone, progress, Watch live, Stop in the top bar, board shown (Watch)`, run);
+    const yet = await page.evaluate(async () => { while (window.__lab.sim.done < 6 && window.__lab.sim.running) await new Promise((r) => setTimeout(r, 100)); return { yet: document.getElementById("labYet")?.textContent || "", chart: !!document.querySelector("#labWinner .lb-curve"), dots: document.querySelectorAll("#labLastG .lb-wl").length, stand: document.querySelectorAll("#labStand .lb-sr").length }; });
+    ok(yet.yet.length > 10 && yet.dots >= 2 && yet.stand >= 2, `${tag} running: a plain "is there a winner yet?", standings with ranges, last games as dots`, yet);
     bad = await page.evaluate(LAYOUT);
-    ok(bad.length === 0, `${tag} running: Stop clear, chips in the card`, bad.slice(0, 4));
+    ok(bad.length === 0, `${tag} running: run card, top bar and standings without overlap`, bad.slice(0, 4));
     if (w === 412 && lang === "en" && pal === "night") await shot(page, "412-en-night-running.png", "#labRunCard");
     if (w === 360 && lang === "nl" && pal === "light") await shot(page, "360-nl-light-running.png", "#labRunCard");
-    await page.evaluate(() => document.getElementById("labStop").click());
+    await page.evaluate(() => document.getElementById("labAct").click());
     await page.waitForFunction(() => !window.__lab.sim.running, null, { timeout: 20000 });
     // finished (Instant, fast bots)
     await page.evaluate(async () => { const L = window.__lab; L.st.speed = "instant"; await L.runGames(6, { spec: ["expert", "beginner", "beginner", "beginner"], review: false }); });
     await page.waitForTimeout(400);
-    const fin = await page.evaluate(() => ({ summary: !document.getElementById("labSummary").hidden, pod: document.querySelectorAll(".lb-pod").length, head: document.getElementById("labHeadline")?.textContent, more: !!document.getElementById("labMore"), edit: !document.getElementById("labEdit").disabled }));
-    ok(fin.summary && fin.pod >= 2 && fin.head && fin.more && fin.edit, `${tag} finished: podium, headline, Play more, Edit back on`, fin);
+    const fin = await page.evaluate(() => ({ summary: !document.getElementById("labSummary").hidden, pod: document.querySelectorAll(".lb-pod").length, head: document.getElementById("labHeadline")?.textContent, title: document.querySelector(".lb-vtitle")?.textContent, more: !!document.getElementById("labMore"), newT: !!document.getElementById("labNewT"), games: !!document.querySelector("#labGamesCard details:not([open])"), share: document.getElementById("labAct").dataset.act === "share" }));
+    ok(fin.summary && fin.pod >= 2 && fin.head && fin.title && fin.more && fin.newT && fin.games && fin.share, `${tag} finished: podium, verdict, + more, New tournament, games folded, share`, fin);
     bad = await page.evaluate(LAYOUT);
     ok(bad.length === 0, `${tag} finished: standings and buttons without overlap`, bad.slice(0, 4));
     if (w === 412 && lang === "en" && pal === "night") { await shot(page, "412-en-night-finished.png", "#labSummary"); }
     // Edit opens the set-up again, still without overlap
-    await page.evaluate(() => document.getElementById("labEdit").click()); await page.waitForTimeout(300);
+    await page.evaluate(() => document.getElementById("labNewT").click()); await page.waitForTimeout(300);
     bad = await page.evaluate(LAYOUT);
     const opened = await page.evaluate(() => getComputedStyle(document.getElementById("labSetupCard")).display !== "none");
-    ok(opened && bad.length === 0, `${tag}: Edit opens the set-up (no overlap)`, bad.slice(0, 3));
+    ok(opened && bad.length === 0, `${tag}: New tournament opens the set-up (no overlap)`, bad.slice(0, 3));
     await ctx.close();
   }
 
@@ -106,14 +122,14 @@ const LAYOUT = () => {
     return { res: o.results.length, errors: o.errors, rows, plusminus: /±/.test(document.getElementById("labSummary").textContent) }; });
   ok(inst.res === 4 && inst.errors === 0, "Instant tournament: 4 games complete without errors", { res: inst.res, errors: inst.errors });
   const ex = inst.rows.find((r) => r.key === "expert"), bg = inst.rows.find((r) => r.key === "beginner");
-  ok(ex && ex.few && /^\d\/4$/.test(ex.wp) && /too few games/.test(ex.small) && bg && !bg.few && /^\d+%$/.test(bg.wp) && /^\(\d+–\d+\)$/.test(bg.small) && !inst.plusminus, "win rate: under 5 games a grey count + 'too few games'; from 5 games '52% (38–66)'; no ±", inst.rows);
+  ok(ex && ex.few && /^\d\/4$/.test(ex.wp) && /too few games/.test(ex.small) && bg && !bg.few && /^\d+%$/.test(bg.wp) && /^\d+–\d+$/.test(bg.small) && !inst.plusminus, "win rate: under 5 games a grey count + 'too few games'; from 5 games '52% (38–66)'; no ±", inst.rows);
   const hl = await page.evaluate(() => { const L = window.__lab; const row = (key, label, wins, n) => ({ key, label, wins, n, p: wins / n });
     return { clear: L.headline([row("expert", "Hard", 18, 20), row("beginner", "Easy", 2, 20)]), close: L.headline([row("expert", "Hard", 6, 20), row("shark", "Shark", 5, 20)]), few: L.headline([row("expert", "Hard", 3, 3), row("shark", "Shark", 0, 3)]) }; });
   ok(hl.clear.clear && /Hard wins 18 of 20 · significantly better than Easy/.test(hl.clear.text) && !hl.close.clear && /No clear winner yet/.test(hl.close.text) && !hl.few.clear, "headline: a winner only when the 95% test says so", [hl.clear.text, hl.close.text, hl.few.text]);
   ok(await page.evaluate(() => !!document.querySelector("#labSummary .lb-seatbd")), "per-seat breakdown (collapsible) under the standings");
 
   // custom bot: create in the builder, save
-  await page.evaluate(() => document.getElementById("cbNew").click()); await page.waitForTimeout(200);
+  await page.evaluate(() => { window.__lab.go("build"); document.getElementById("cbNew")?.click(); }); await page.waitForTimeout(300);
   await page.fill("#cbName", "Robo");
   await page.evaluate(() => { const set = (k, v) => { const i = document.getElementById(`cbk-${k}`); i.value = String(v); i.dispatchEvent(new Event("input", { bubbles: true })); }; set("devCards", 0); set("trading", 3); });
   const words = await page.evaluate(() => ({ dev: document.getElementById("cbs-devCards").textContent, card: document.getElementById("cbs-card").textContent, off: document.querySelector('[data-knob="card"]').classList.contains("off") }));
@@ -123,12 +139,12 @@ const LAYOUT = () => {
   const saved = await page.evaluate(() => { const L = window.__lab, b = L.CB()[0]; return { n: L.CB().length, name: b?.name, v: b?.v, strat: L.stratOf(`cb:${b?.id}`), stored: JSON.parse(localStorage.getItem("colonist.lab.custom") || "[]").length }; });
   ok(saved.n === 1 && saved.name === "Robo" && saved.v === 1 && saved.strat.devCards === "none" && saved.strat.trading === "aggressive" && saved.strat.placement === "complex" && saved.stored === 1, "custom bot saved (from Hard, Never buys cards, Eager trading)", saved);
   await page.reload(); await page.waitForFunction(() => window.__lab?.ready, null, { timeout: 40000 }); await page.waitForTimeout(500);
-  const re = await page.evaluate(() => ({ n: window.__lab.CB().length, list: document.querySelector("#labCBCard .lb-cbrow b")?.textContent }));
+  const re = await page.evaluate(async () => { window.__lab.go("build"); await new Promise((r) => setTimeout(r, 300)); return { n: window.__lab.CB().length, list: document.querySelector("#labCBCard .lb-cbtabs [data-cbedit] span[data-nm]")?.textContent }; });
   ok(re.n === 1 && re.list === "Robo", "custom bot still there after a reload", re);
   // seat 1 + mid-run change → v2 apart in the standings
   const live = await page.evaluate(async () => {
     const L = window.__lab, id = L.CB()[0].id;
-    document.querySelector(`[data-cbseat="${id}"]`).click();
+    L.st.seats[0] = `cb:${id}`;
     const seat = L.st.seats[0];
     L.st.speed = "instant";
     const p = L.runGames(8, { spec: [`cb:${id}`, "beginner", "beginner", "beginner"], review: false });

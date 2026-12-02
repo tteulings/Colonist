@@ -1,5 +1,23 @@
 // v2.0.18 AI Lab (lab.html) in Dutch: the page's own fixed words. The Tournament's lines built in src/lab.js pick their language with tx().
 export const NL_LAB = [
+  // v2.0.22 Lab A: the home, its four doors and the pages
+  ["See how the bots think", "Zie hoe de bots denken"],
+  ["AI Lab home", "AI Lab-start"],
+  ["Let bots play 100 games and see who is really stronger", "Laat bots 100 potjes spelen en zie wie echt sterker is"],
+  ["Build your bot", "Bouw je bot"],
+  ["Give a bot a personality and test it", "Geef een bot een karakter en test hem"],
+  ["Watch bots play", "Kijk bots spelen"],
+  ["One game, the bots' moves on the board", "Eén potje, de zetten van de bots op het bord"],
+  ["Free board", "Vrij bord"],
+  ["Set up any position yourself", "Zet zelf elke stelling neer"],
+  ["Recent tournaments", "Recente toernooien"],
+  ["Ask a bot", "Vraag een bot"],
+  ["Which bot?", "Welke bot?"],
+  ["Your own bots are made in Build your bot.", "Je eigen bots maak je in Bouw je bot."],
+  ["More settings", "Meer instellingen"],
+  ["Master and Super Expert search every move (Super up to 3 s), so their games run in a background worker and take minutes each. With Watch live the board follows the game.", "Meester en Superexpert zoeken bij elke zet (Super tot 3 s), dus hun potjes lopen op de achtergrond en duren elk minuten. Met Live kijken volgt het bord het potje."],
+  ["{n} · {n2} kept on this phone", "{n} · {n2} bewaard op deze telefoon"],
+  ["Back to the Lab", "Terug naar het Lab"],
   ["how a bot decides", "hoe een bot beslist"],
   ["Analysis", "Analyse"],
   ["Tournament", "Toernooi"],
