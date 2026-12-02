@@ -16,7 +16,7 @@ import { stdGeo } from "./lessons-geo.js";
 import { RES_COLOR } from "./resources.js";
 import { modelOf, tableOf, hideCache, soloPid, SRC_PARTS, FAMILIES, FAMILY, kindOf, bestKindOf, buildKindAt, PHASES } from "./post-model.js";
 import { tableStore, numRef } from "./post-facts.js";
-import { VD_WORDS, vdHead, vdParts } from "./review/verdict.js";
+import { VD_WORDS, vdHead, vdParts, themeTitle, themeTone, MOVE_THEMES } from "./review/verdict.js";
 
 // ── tiny helpers ──
 /** Too few scored decisions for a verdict (below 5): no accuracy, no error verdict and never praise; the Overview shows the start picks and the Strategy numbers instead. */
@@ -219,14 +219,25 @@ function verdictCard(g, m) {
   const vdb = vdBlock(m), hlY = vdb ? estChip(g, m) : hl; // v2.0.26 the why-verdict replaces the old one-line headline on your own page
   void pid; return `<section class="rv-card px-card px-verdict" data-pxv>${m.you ? `<div class="mk-v"><div><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hlY}</div>${ring}</div>` : `<div class="mk-v"><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${ring}</div>${hl}`}${vdb}${standings(g, m)}</section>`;
 }
-/** v2.0.25 the why-verdict (src/review/verdict.js): a short headline ("No chance from the start", "Bad luck" ...) and ONE supporting line whose every number is a fact
- *  ("after the start 9% win chance (fair share 25%) · luck −14% · your moves −3%"). Only on your own page (it speaks to you). Also the opening of the AI tab (o.ai). */
+/** v2.0.25 the why-verdict (src/review/verdict.js): a short headline ("No chance from the start", "Bad luck" ...) and ONE supporting line whose every number is a fact.
+ *  v2.0.26 THEMES: the headline is the strongest theme (a concrete one, "You missed cities", "Built in: no room to grow" ..., names what went wrong with its own numbers), and up to three
+ *  other themes that also fired are short lines under it (.px-vdt: title + its numbers, all facts). Only on your own page; o.ai: the copy at the top of the AI tab. */
 export function vdBlock(m, o = {}) {
   const X = m?.F, vd = X?.data?.vd; if (!vd || !m.you) return "";
-  const lg = isNL() ? "nl" : "en", W = VD_WORDS[lg], pid = m.pid, w = vd.winner;
-  const fill = (k) => { const P = { after: X.n(`vd.after:${pid}`), fair: X.n(`fair:${pid}`), luck: X.n(`luck:${pid}`), moves: X.n(`moveCost:${pid}`), pts: X.n(`pts:${pid}`), target: X.n("target:-"), acc: X.n(`acc:${pid}`), wacc: X.n(`acc:${w}`), w: seatNm(m, w) }; return f(W[k], P); };
-  const parts = vdParts(vd, vd.hasLuck).map(fill), line = parts.join(" · ");
-  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${esc(vdHead(vd, lg))}</b><p class="px-vdl" data-i18n-skip>${line.replace(/^(\p{L})/u, (c) => c.toUpperCase())}</p></div>`;
+  const lg = isNL() ? "nl" : "en", W = VD_WORDS[lg], pid = m.pid, w = vd.winner, refs = vd.refs || {};
+  const base = { after: X.n(`vd.after:${pid}`), fair: X.n(`fair:${pid}`), luck: X.n(`luck:${pid}`), moves: X.n(`moveCost:${pid}`), pts: X.n(`pts:${pid}`), target: X.n("target:-"), acc: X.n(`acc:${pid}`), wacc: X.n(`acc:${w}`), w: seatNm(m, w) };
+  const vars = (id) => { const P = { ...base }; Object.entries(refs[id] || {}).forEach(([k, r]) => { if (r) P[k] = X.n(r); }); const rs = vd.res?.[id]; if (rs) P.res = esc(W.res[rs] || rs);
+    if (id === "turn" && vd.kinds) { const K = W.kinds, { pk, bk } = vd.kinds; P.played = esc(K[pk] || K.other); P.better = esc(pk === bk ? K.another[bk] || K.other : K[bk] || K.other); }
+    if (id === "cold") P.num = P.num2 ? `${P.num1} ${W.kinds.and} ${P.num2}` : P.num1;
+    return P; };
+  const one = (id) => MOVE_THEMES.includes(id) && X.v(refs[id]?.n) === 1, two = (id) => !!refs[id]?.num2;
+  const title = (id) => f(esc(themeTitle(id, lg, { one: one(id), two: two(id), res: vd.res?.[id] })), vars(id));
+  const words = (id, k) => { const t = W.th[id] || {}; if (id === "close" && vd.won && k === "s") return t.sw || t.s; return (one(id) && t[`${k}1`]) || (two(id) && t[`${k}2`]) || t[k] || ""; };
+  const cap = (t) => t.replace(/^(\p{L})/u, (c) => c.toUpperCase());
+  const parts = vdParts(vd, vd.hasLuck).map((k) => (k === "theme" ? f(words(vd.kind, "l"), vars(vd.kind)) : f(W[k], base))), line = parts.join(" · ");
+  const sec = (vd.sec || []).map((t) => `<li class="px-vdt t-${themeTone(t.id, vd.won)}" data-vdt="${t.id}"><b>${title(t.id)}</b> · <span>${f(words(t.id, "s"), vars(t.id))}</span></li>`).join("");
+  const head = vd.show === "theme" ? title(vd.kind) : esc(vdHead(vd, lg));
+  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${head}</b><p class="px-vdl" data-i18n-skip>${cap(line)}</p>${sec ? `<ul class="px-vds" data-i18n-skip aria-label="${esc(W.more)}">${sec}</ul>` : ""}</div>`;
 }
 /** v2.0.24 the final standings under the verdict (the game sheet of Past games is gone: its podium lives here): every seat in finishing order, bot level, points */
 function standings(g, m) {

@@ -67,7 +67,8 @@ export function turningSteps(g, nm, { luckOk, pid, n }) {
 const aimTxt = (a) => (a?.src?.length ? a.src.map(([k, v]) => `${AIM[k] || k} ${v}%`).join(", ") : null);
 
 /** The facts for the person whose review is open (g._rvPid). Returns { obj, json } or null when there is nothing to tell. */
-export function recapFacts(g, { max = FACTS_MAX } = {}) {
+/** themes: the why-verdict's themes (post-model vdThemesFor), passed by the caller so this module stays free of the post-game model. */
+export function recapFacts(g, { max = FACTS_MAX, themes = null } = {}) {
   const pid = g._rvPid, players = g.players;
   if (!g.winner || pid == null || !players?.[pid]) return null;
   const rv = g._rvOf?.(pid);
@@ -165,6 +166,7 @@ export function recapFacts(g, { max = FACTS_MAX } = {}) {
     }),
     winChanceByTurn: perTurn.length > 1 ? perTurn : null, tableWinChanceAt: tableAt,
     turningPointCandidates: turning, ending, costliestDecisions: costliest, bestDecisions: bestMoves, dice,
+    whyThemes: themes?.length ? { note: "the app's own measured themes of why the game went this way (already shown to the player); numbers are from the review", themes } : null,
     leadChanges: st?.leadChanges, awards: st?.awards?.length ? st.awards.map((a) => ({ when: `${TW} ${st.turnOf?.[a.s] ?? ""}`.trim(), award: a.kind === "L" ? "Longest road" : "Largest army", to: nm(a.pid) })) : null,
     notes: [luckOk ? null : "No luck analysis for this game.", rv && !tryv(() => g._rvReviewComplete(pid)) ? "The review was not finished; numbers are provisional." : null].filter(Boolean),
   });

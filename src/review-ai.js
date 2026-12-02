@@ -8,6 +8,7 @@ import { decide } from "./review/evaluate.js";
 import { REFINE_TOOL, aiIndex, aiToolRun, aiSimPlan, aiSimResult, aiIntent, aiIntentArgs, aiCantMsg, aiSlimDecision, aiKindOf, aiDecList, TIER2, CAPS } from "./review/ai-tools.js";
 import { reviewRequest, reviewLaneCount, reviewAvailable } from "./master.js";
 import { RECAP_URL, recapLang } from "./review-recap.js";
+import { vdThemesFor } from "./post-model.js";
 import { swingCause } from "./review/ai-cause.js";
 import { rvPos, rvMarks } from "./review-game.js";
 import { composeAnswer, composeEnabled } from "./review/ai-compose.js";
@@ -1021,6 +1022,7 @@ export const ReviewAiMixin = {
   /** Ask the Function until it answers, running its tool requests. Caps: 6 rounds, 12 tool calls, engine calls 2 (insights) / 3 (a question). */
   async _aiLoop(mode, { lang, question, ms }) {
     const R = this._rv, idx = tryv(() => aiIndex(this)); if (!idx) return { err: "none" };
+    { const th = tryv(() => vdThemesFor(this)); if (th?.length) { const j = tryv(() => JSON.stringify({ ...idx.obj, whyThemes: th })); if (j && j.length <= 40000) idx.json = j; } } // v2.0.26 the app's themes, for the model to build on
     const trace = [], simCap = CAPS.sims[mode]; let history = null, results = null, rounds = 0, calls = 0, sims = 0;
     for (;;) {
       const r = await this._aiCall({ mode, lang, ...(question ? { question } : {}), index: idx.json, ...(history ? { history, toolResults: results } : {}) }, ms);
