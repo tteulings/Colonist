@@ -27,7 +27,7 @@ Zolang `LB_API` in `src/leaderboard-config.js` leeg is, staat de ranglijst uit e
 | `PEPPER` | lange willekeurige tekst (`openssl rand -hex 32`). Nooit meer wijzigen: anders herkent de server niemand meer |
 | `ALLOWED_ORIGIN` | `https://tteulings.github.io` (komma-lijst; `http://localhost:*` mag erbij voor lokaal testen) |
 
-Geen van deze waarden staat in de repo. CORS doet de code zelf (met `ALLOWED_ORIGIN`): laat de CORS-lijst van het platform (Portal > Function App > API > CORS) **leeg**, anders neemt die het over.
+Geen van deze waarden staat in de repo. CORS: op Flex Consumption beantwoordt het platform de preflight (OPTIONS) zelf, zonder de code. Zet daarom ook de platform-CORS op de site: `az functionapp cors add -g $RG -n $APP --allowed-origins https://tteulings.github.io`. De code zet daarnaast `ALLOWED_ORIGIN` op de gewone antwoorden (gecontroleerd dec 2026: preflight en GET werken zo vanuit de browser).
 
 ## Eenmalig aanmaken (az CLI)
 
