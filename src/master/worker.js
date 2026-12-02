@@ -105,8 +105,8 @@ function playGame(m) {
     g._labSimStart(m.strategies, { players: m.strategies.length, map: m.map || "random", mode: m.mode, board: m.board, dice: m.dice, seed: m.seed, agents });
     let r = { done: false };
     tell(null, true);
-    while (!r.done) { r = g._labSimStep(1); if (!r.done) tell(null); }
-    return { winner: r.winner, turns: r.turns, vp: g.players.map((p) => p.victoryPoints), ms: Math.round(performance.now() - t0), script,
+    while (!r.done) { r = g._labSimStep(1); if (!r.done) tell(null, !!m.everyTurn); } // v2.0.23 Watch bots play (m.everyTurn): every turn's position, not one per 300 ms
+    return { winner: r.winner, turns: r.turns, vp: g.players.map((p) => p.victoryPoints), ms: Math.round(performance.now() - t0), script, ...(m.everyTurn ? { state: g.serializeState() } : {}),
       stats: agents.map((a) => (a ? { d: a.stats.decisions, dev: a.stats.deviations, ms: a.stats.ms } : null)) };
   } finally { Math.random = orig; g.players.forEach((p) => { p.agent = null; }); g.addLog = noLog; g.events.off("log"); }
 }
