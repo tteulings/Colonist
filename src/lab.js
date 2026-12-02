@@ -25,6 +25,7 @@ import { botIds, byLevel, isSearchBot } from "./bots/registry.js"; // step 4: th
 /** Step 4: games of the sim frame played by the bot host (src/bots/index.js) instead of the old loop. Opt-in: localStorage colonist.labHost = "1". Same games, same records (tests/lab197.js). */
 const labHost = async () => { try { return localStorage.getItem("colonist.labHost") === "1" ? await import("./bots/index.js") : null; } catch (_) { return null; } };
 import { labStore, recordOn, replayScript, entryOf, clearStore, reviewGame } from "./lab-games.js?v=2022";
+import { createWatch } from "./lab-watch.js?v=2022"; // v2.0.23 Watch bots play: the spectator theatre
 
 const $ = (s) => document.querySelector(s);
 const isNl = () => lang() === "nl";
@@ -856,15 +857,16 @@ function renderRunCard() {
     el.querySelector(".lb-progbig i").style.width = `${(doneNow / Math.max(1, sim.n)) * 100}%`;
     el.querySelector(".lb-progbig").setAttribute("aria-valuenow", String(doneNow));
     el.querySelector(".lb-runbig").textContent = tx(`${doneNow} of ${sim.n} games done`, `${doneNow} van ${sim.n} potjes klaar`);
-    const wl = el.querySelector("#labWatchLive"); wl.setAttribute("aria-pressed", String(st.speed === "watch")); wl.textContent = st.speed === "watch" ? tx("Hide board", "Bord verbergen") : tx("Watch live", "Live kijken");
+    const wl = el.querySelector("#labWatchLive"), on = !!wt?.tOn(); wl.setAttribute("aria-pressed", String(on)); wl.textContent = on ? tx("Hide", "Verbergen") : tx("Watch live", "Live kijken");
     setHead();
     return;
   }
   el.dataset.mode = "run";
   el.innerHTML = `<div class="lb-prog lb-progbig" role="progressbar" aria-valuemin="0" aria-valuemax="${sim.n}" aria-valuenow="${doneNow}"><i style="width:${(doneNow / Math.max(1, sim.n)) * 100}%"></i></div>
-    <div class="lb-runline"><span class="lb-rl" data-i18n-skip>${esc(runLine(sim.cfg || {}))}</span><button type="button" class="lb-link" id="labWatchLive" aria-pressed="${st.speed === "watch"}">${st.speed === "watch" ? tx("Hide board", "Bord verbergen") : tx("Watch live", "Live kijken")}</button></div>
+    <div class="lb-runline"><span class="lb-rl" data-i18n-skip>${esc(runLine(sim.cfg || {}))}</span><button type="button" class="lb-link" id="labWatchLive" aria-pressed="${!!wt?.tOn()}">${wt?.tOn() ? tx("Hide", "Verbergen") : tx("Watch live", "Live kijken")}</button></div>
     <span class="lb-runbig lb-fine">${tx(`${doneNow} of ${sim.n} games done`, `${doneNow} van ${sim.n} potjes klaar`)}</span>`;
-  $("#labWatchLive").addEventListener("click", () => { st.speed = st.speed === "watch" ? "instant" : "watch"; save(); el.dataset.mode = ""; renderRunCard(); renderTourney(); });
+  // v2.0.23 Watch live: the run's games in the theatre (play / pause / speed, commentary, standings); closing it = Instant for the rest of the run
+  $("#labWatchLive").addEventListener("click", () => { if (wt?.tOn()) { wt.tHide(); st.speed = "instant"; save(); } else watchTourney(); el.dataset.mode = ""; renderRunCard(); renderTourney(); });
   setHead();
 }
 
@@ -1293,12 +1295,15 @@ async function runTournament(over = {}) {
       const seed = (cfg.seed0 ?? SEED0) + i * 7919;
       // a game with a Master / Super seat is played whole in the lab's Web Worker (same boards and dice). lab-131: it reports
       // its turn, points and the searching seat as it goes (and the position, so Watch follows it); Stop ends it at once
+      const tinfo = { keys, game: i + 1, n: cfg.n, shape: cfg.shape, standLine: liveStandLine, standRows: liveStand, alive: () => sim.running }; // v2.0.23 following the run in the theatre
       if (strategies.some(isSlow) && masterAvailable()) {
         sim.slow = true;
         let first = true, lastDraw = 0;
         renderWatch(null); renderStand();
-        const m = await labGameRequest({ type: "game", seed, strategies, map: cfg.tboard, ...game, opts: { ...MASTER_BUDGET }, watch: true, budgets: strategies.map((x) => (isSlow(x) ? budgetFor(x.policy) : null)) }, (p) => {
+        const tgen = wt?.tOn() ? await wt.tBegin(tinfo) : null, tstream = tgen != null ? wt.streamer(tgen, g) : null; // (the worker's position after every turn: only messages, the game is the same)
+        const m = await labGameRequest({ type: "game", seed, strategies, map: cfg.tboard, ...game, opts: { ...MASTER_BUDGET }, watch: true, ...(tstream ? { everyTurn: true } : {}), budgets: strategies.map((x) => (isSlow(x) ? budgetFor(x.policy) : null)) }, (p) => {
           if (!sim.running) return;
+          if (tstream) { tstream.progress(p); sim.live = p; renderStand(); return; }
           sim.live = p;
           if (watchOn() && p.state && performance.now() - lastDraw > 250) {
             lastDraw = performance.now();
@@ -1309,6 +1314,7 @@ async function runTournament(over = {}) {
         });
         if (!sim.running) break;
         if (!m || m.type !== "game") { sim.errors += 1; continue; }
+        if (tstream) tstream.finish(m);
         slowGames += 1;
         sim.results.push({ game: i + 1, keys, winner: m.winner, turns: m.turns, vp: m.vp, ms: m.ms });
         sim.done += 1; sim.doneRun += 1; sim.msTotal += performance.now() - t0;
@@ -1317,7 +1323,8 @@ async function runTournament(over = {}) {
         catch (e) { sim.unkept += 1; console.warn("lab keep", e); }
         sim.live = { turn: m.turns, vp: m.vp };
         renderStand(); renderTournamentSetup();
-        if (watchOn() && sim.running && !first) { renderWatch(null, m.winner ?? -1); await sleep(i + 1 < cfg.n ? 900 : 1400); }
+        if (tstream && sim.running) await wt.tAfter(tgen, m.winner ?? null); // the game to its end in the theatre, then the result and the standings
+        if (watchOn() && sim.running && !first && !tstream) { renderWatch(null, m.winner ?? -1); await sleep(i + 1 < cfg.n ? 900 : 1400); }
         continue;
       }
       try {
@@ -1325,6 +1332,7 @@ async function runTournament(over = {}) {
         g._labSimStart(strategies, { players: keys.length, map: cfg.tboard, ...game, seed, host: await labHost() });
         let r = { done: false }, shown = false;
         do {
+          if (wt?.tOn()) { sim.watching = false; r = await wt.tGame(g, tinfo); break; } // v2.0.23 the theatre: the same calls, one turn at a time
           if (watchOn()) {
             hold();
             if (!shown) { view._labWatch(g, true); shown = true; }
@@ -1346,12 +1354,14 @@ async function runTournament(over = {}) {
         sim.done += 1; sim.doneRun += 1; sim.msTotal += performance.now() - t0;
         if (!rush && !watchOnly) await keep(sim.results.length - 1).catch((e) => { sim.unkept += 1; console.warn("lab keep", e); });
         renderStand(); renderTournamentSetup();
-        if (watchOn() && sim.running) { view._labWatch(g); feedFull(() => g.serializeState()); renderWatch(g, r.winner ?? -1); await sleep(i + 1 < cfg.n ? 900 : 1400); }
+        if (r.tgen != null && sim.running) await wt.tAfter(r.tgen, r.winner ?? null); // v2.0.23 the game to its end in the theatre, then the result and the standings
+        if (watchOn() && sim.running && !wt?.tOn()) { view._labWatch(g); feedFull(() => g.serializeState()); renderWatch(g, r.winner ?? -1); await sleep(i + 1 < cfg.n ? 900 : 1400); }
       } catch (e) { sim.errors += 1; recordOn(g, false); console.error("tournament game failed", e); }
     }
   } finally {
     sim.running = false;
     sim.watching = false;
+    if (!watchOnly && wt?.tOn()) { wt.tHide(); const rc = $("#labRunCard"); if (rc) rc.dataset.mode = ""; } // v2.0.23 the run is over: the theatre closes on its result
     sim.live = null; sim.gameT0 = 0;
     labGameCancel(); // a Stop in the middle of a Master / Super game: end it in the worker too
     renderWatch(null);
@@ -1478,6 +1488,8 @@ function route() {
   Object.assign(route0, r);
   const p = r.page;
   if (was === "watch" && p !== "watch" && sim.running && sim.watchOnly) { sim.running = false; labGameCancel(); } // leaving Watch ends its game
+  if (was === "watch" && p !== "watch") wt?.stop(); // v2.0.23 the theatre too
+  if (was === "tournament" && p !== "tournament" && wt?.tOn()) wt.tHide(); // (the run goes on)
   document.body.dataset.page = p;
   st.pane = p === "board" ? "analysis" : p === "tournament" ? "tournament" : p;
   document.body.dataset.pane = st.pane;
@@ -1555,31 +1567,34 @@ function renderHist() {
   $("#labDelRuns").addEventListener("click", () => { runs = runs.filter((r) => !picked.has(r.id)); picked.clear(); saveRuns(localStorage, runs); renderHist(); });
 }
 
-// ── Watch bots play: pick the bots, one game on the board (the tournament's Watch, a run of one that leaves your tournament alone) ──
-function renderWatchPage() {
-  const el = $("#labWatchSet");
-  if (!st.wseats || st.wseats.length !== 4) st.wseats = ["expert", "builder", "trader", "shark"];
-  st.wseats = st.wseats.map((k) => (k === "random" || (isCb(k) && cbOf(k)) || H.AI_PRESETS[k] ? k : "intermediate"));
-  const on = sim.running && sim.watchOnly;
-  el.innerHTML = `<div class="lt-head"><h2>${tx("At the table", "Aan tafel")}</h2><small>${tx("tap a seat to change", "tik op een stoel om te wisselen")}</small></div>
-    <div class="lb-wseats" data-i18n-skip>${st.wseats.map((k, i) => `<button type="button" class="lb-bchip" data-wseat="${i}" style="--seat:${SEAT_COL(i)}"${on ? " disabled" : ""}><i class="sd"></i>${emblem(k, 24)}<span${isCb(k) ? " data-nm" : ""}>${esc(nmOf(k))}</span></button>`).join("")}</div>
-    <div class="lb-row"><span>${tx("Map", "Kaart")}</span><div class="lb-seg lb-wrap" id="labWShape" role="radiogroup" aria-label="${tx("Map", "Kaart")}"></div></div>
-    <div class="lx-btns"><button type="button" class="lb-btn primary" id="labWatchGo">${on ? tx("Stop", "Stop") : sim.running ? tx("A tournament is running", "Er loopt een toernooi") : tx("Start a game", "Start een potje")}</button><button type="button" class="lb-btn" id="labWatchFull"${on ? "" : " disabled"}>${tx("Full screen", "Volledig scherm")}</button></div>
-    <p class="lb-fine">${tx("The bots play at a watchable pace; the score and the last move show under the board. Leaving this page ends the game.", "De bots spelen in een te volgen tempo; de stand en de laatste zet staan onder het bord. Deze pagina verlaten stopt het potje.")}</p>`;
-  if (sim.running && !on) $("#labWatchGo").disabled = true;
-  seg($("#labWShape"), SHAPES.slice(0, 5).map(([k]) => [k, nmShape(k)]), st.wshape || "island", "ws", (v) => { st.wshape = v; save(); renderWatchPage(); }, on ? SHAPES.map((x) => x[0]) : []);
-  el.querySelectorAll("[data-wseat]").forEach((b) => b.addEventListener("click", () => openPick(-2 - Number(b.dataset.wseat))));
-  $("#labWatchGo").addEventListener("click", () => { if (on) { sim.running = false; labGameCancel(); return; } watchOne(); });
-  $("#labWatchFull").addEventListener("click", openFull);
+// ── Watch bots play (v2.0.23): a spectator theatre, src/lab-watch.js (line-up presets, play / pause / step / speed, commentary, follow a bot,
+// the win chance, an end card). The tournament's own Watch live / Full screen stay as they were. ──
+let wt = null;
+/** The live standings of the run: wins per bot (its seats merged), most wins first. */
+function liveStand() {
+  const Wn = {}, G = {};
+  sim.results.forEach((r) => r.keys.forEach((k, s) => { const l = nmOf(String(k).split("@")[0]); G[l] = (G[l] || 0) + 1; Wn[l] = (Wn[l] || 0) + (r.winner === s ? 1 : 0); }));
+  return Object.keys(G).map((name) => ({ name, wins: Wn[name], games: G[name] })).sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name));
 }
-async function watchOne() {
-  if (sim.running) return;
-  const spec = st.wseats.slice(0, 4);
-  const p = runTournament({ n: 1, spec, watchOnly: true, review: false, rotate: false, shape: st.wshape || "island", mode: "classic", dice: "random", tboard: "random", seed0: Date.now() % 100000 });
-  renderWatchPage();
-  await p;
-  if (route0.page === "watch") renderWatchPage();
+/** "Game 7 of 20 · Hard leads 4–2" */
+function liveStandLine() {
+  const rows = liveStand(), a = rows[0], b = rows[1];
+  const head = tx(`Game ${Math.min(sim.n, Math.max(1, sim.game))} of ${sim.n}`, `Potje ${Math.min(sim.n, Math.max(1, sim.game))} van ${sim.n}`);
+  if (!a || !a.wins) return head;
+  return `${head} · ${a.wins === b?.wins ? tx(`${a.name} and ${b.name} level ${a.wins}–${b.wins}`, `${a.name} en ${b.name} gelijk ${a.wins}–${b.wins}`) : tx(`${a.name} leads ${a.wins}–${b?.wins ?? 0}`, `${a.name} leidt ${a.wins}–${b?.wins ?? 0}`)}`;
 }
+/** Follow the running tournament in the theatre (Watch live). */
+function watchTourney() { if (!watchApi()) return; if (st.speed !== "watch") { st.speed = "watch"; save(); } wt.tOpen(); renderRunCard(); }
+function watchApi() {
+  if (wt || !H) return wt;
+  wt = createWatch({ $, tx, esc, isNl, st, save, H: () => H, sim, waitEngine, labGameRequest, labGameCancel, masterAvailable, MASTER_BUDGET, budgetFor, isSlow, stratOf, labelOf, nmOf, emblem,
+    seg, SHAPES, nmShape, openPick, poolKeys, slowKey, CB: () => CB, isCb, cbOf, labHost, LOG_NOISE, seatColor: (i) => ["#E0312B", "#2F6FE6", "#F7931E", "#1E9E8E", "#8E5BD0", "#7C8A96"][i] || "#888",
+    onTourHide: (final) => { if (!final) { st.speed = "instant"; save(); } if (route0.page === "tournament") { const el = $("#labRunCard"); if (el) el.dataset.mode = ""; renderRunCard(); } },
+    simFrame: () => { const f = $("#labSim"); if (!f.src) f.src = "./index.html?lab=sim"; return f; } });
+  return wt;
+}
+function renderWatchPage() { watchApi()?.renderSetup(); }
+async function watchOne() { return watchApi()?.start(); }
 
 // ── v2.0.22 (Lab A) Ask a bot: a position from your own game (else a sample) on the board, a bot's pick in plain words, the win chance of
 // its pick against what you did, the top 3 options with their win chance (the Game review's own numbers when the game was reviewed, else
@@ -1740,7 +1755,7 @@ route();
   $("#labShowW").addEventListener("click", () => { const on = !document.body.classList.contains("lb-showw"); document.body.classList.toggle("lb-showw", on); $("#labShowW").setAttribute("aria-checked", String(on)); $("#labShowW").classList.toggle("on", on); });
   $("#paneTournament").addEventListener("click", (e) => { const b = e.target.closest(".lb-ii"); if (b) { const t = document.getElementById(b.dataset.info); if (t) t.hidden = !t.hidden; } });
   $("#labWatch").addEventListener("click", (e) => {
-    if (e.target.closest("[data-full]")) { openFull(); return; }
+    if (e.target.closest("[data-full]")) { watchTourney(); return; } // v2.0.23 the theatre (was the plain full-screen game)
     if (e.target.closest("[data-stop]")) { sim.running = false; labGameCancel(); }
   });
   $("#labFullBack").addEventListener("click", closeFull);
@@ -1779,5 +1794,5 @@ route();
   // load the tournament engine while idle, so pressing Start never waits for it (it froze the page ~1 s)
   (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(preloadSim, { timeout: 4000 });
   route();
-  window.__lab = { ready: true, ask, renderAsk, go, route0, renderHome, renderTourney, runsOf: () => runs, cbPreview, firstPos, pos, CB: () => CB, cb, ui, cbStartEdit, renderCB, renderRunCard, headline, stratOf, labelOf, full, openFull, closeFull, labStore, rev, steps, st, reach, selectSpot, findContested, ms, W: () => W, runTournament, runGames: (n, o = {}) => runTournament({ n, ...o }), newBoard, update, view: () => view, sim, runs: () => runs, tree, setPane, myBot, aggRows };
+  window.__lab = { watch: () => watchApi(), ready: true, ask, renderAsk, go, route0, renderHome, renderTourney, runsOf: () => runs, cbPreview, firstPos, pos, CB: () => CB, cb, ui, cbStartEdit, renderCB, renderRunCard, headline, stratOf, labelOf, full, openFull, closeFull, labStore, rev, steps, st, reach, selectSpot, findContested, ms, W: () => W, runTournament, runGames: (n, o = {}) => runTournament({ n, ...o }), newBoard, update, view: () => view, sim, runs: () => runs, tree, setPane, myBot, aggRows };
 })();
