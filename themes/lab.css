@@ -671,3 +671,27 @@ body:not(.lb-tdone) #labSummary, body:not(.lb-tdone) #labGamesCard { display: no
 .lb-col > *, .lb-card > *, .lb-page > * { min-width: 0; }
 body.lab[data-page="tournament"].lb-trun.lb-twatch .lb-boardcol { display: block !important; }
 .lb-r1 { flex-wrap: wrap; } .lb-r1 b { white-space: normal; min-width: 0; }
+/* Ask a bot */
+.lb-ahead { display: flex; gap: 12px; align-items: center; }
+.lb-ahead > span:last-child { display: grid; gap: 3px; min-width: 0; }
+.lb-ahead b { font: var(--display-weight, 700) 16px/1.2 var(--font-display); color: var(--heading, var(--ink)); }
+.lb-ahead small { color: var(--ink-soft); font-size: 12.5px; }
+.lx-quote { border-left: 4px solid var(--gold); padding: 2px 0 2px 10px; margin: 0; font-size: 14px; line-height: 1.4; }
+.lb-opt3 { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
+.lb-opt3 .grow { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.lb-opt3 .grow b { font-weight: 750; font-size: 14px; overflow-wrap: anywhere; }
+.lb-opt3 .grow small { color: var(--ink-soft); font-size: 12px; }
+.lb-opt3 .grow small:empty { display: none; }
+.lb-opt3 .pc { font: var(--display-weight, 700) 19px/1 var(--font-display); font-variant-numeric: tabular-nums; min-width: 48px; text-align: right; }
+.lb-aims { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.lb-aim { padding: 8px 10px; border-radius: 12px; background: var(--lx-soft); display: grid; gap: 2px; font-size: 12px; min-width: 0; }
+.lb-aim b { font-size: 13px; overflow-wrap: anywhere; }
+.lb-aim small { color: var(--ink-soft); }
+.lb-aim.now { background: color-mix(in srgb, var(--gold) 22%, transparent); outline: 2px solid var(--gold); outline-offset: -2px; }
+.lb-asktree > summary { min-height: 44px; display: flex; align-items: center; font-weight: 750; cursor: pointer; }
+.lb-askgames, .lb-askturns { display: flex; gap: 6px; flex-wrap: wrap; }
+.lb-askturns small { font-weight: 600; opacity: .8; }
+.lb-askpick[open] { padding-bottom: 12px; }
+/* Free board: raw multipliers only with the info toggle */
+body.lab:not(.lb-showw) .lt-w { display: none; }
+.lb-scnote { margin: 2px 0 0; }

@@ -27,7 +27,8 @@ export async function gamePositions(meta) {
         .map(({ rec, i, res: r }) => ({ key: `${meta.id}:${i}`, base: rv.base, rec, res: r && !r.skip && r.cands?.length ? r : null, gameId: meta.id, turn: rec.t, stake: r?.spread ?? null, i }));
       // one position per turn (the first decision of the turn: the turn as it began), most at stake first
       const seen = new Set(); out = out.filter((p) => { if (seen.has(p.turn)) return false; seen.add(p.turn); return true; });
-      out.sort((a, b) => (b.stake ?? -1) - (a.stake ?? -1) || b.turn - a.turn);
+      const mid = Math.max(...out.map((p) => p.turn), 0) * 0.5; // not reviewed: builds around the middle of the game first (the end is often decided)
+      out.sort((a, b) => (b.stake ?? -1) - (a.stake ?? -1) || (b.rec.k === "build") - (a.rec.k === "build") || Math.abs(a.turn - mid) - Math.abs(b.turn - mid));
     }
   } catch (e) { console.warn("lab positions", e); }
   cache.set(meta.id, out);
@@ -50,7 +51,7 @@ export async function samplePositions(g, recordOn) {
     sample = R.recs.map((rec, i) => ({ rec, i })).filter(({ rec }) => rec.t >= 8 && ["build", "bank", "buy", "end"].includes(rec.k))
       .filter(({ rec }) => { const k = `${rec.t}:${rec.pid}`; if (seen.has(k)) return false; seen.add(k); return true; })
       .map(({ rec, i }) => ({ key: `sample:${i}`, base, rec: JSON.parse(JSON.stringify(rec)), res: null, gameId: null, turn: rec.t, sample: true, i }))
-      .sort((a, b) => Math.abs(a.turn - 14) - Math.abs(b.turn - 14));
+      .sort((a, b) => (b.rec.k === "build") - (a.rec.k === "build") || Math.abs(a.turn - 14) - Math.abs(b.turn - 14)); // a build first: its options sit on the board
     return sample;
   } finally { recordOn(g, false); }
 }
