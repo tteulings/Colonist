@@ -201,6 +201,7 @@ export class SettingsUI {
       ${this.group("shLearnH", "Learn",
         row("Explain the set-up", "For new games", swBtn("data-explain", explainOn(g), "shExT"), "shExT") +
         link("intro", "How does Katan work?", "Cards, robber, winning"))}
+      ${g.dailyUi?.pz?.lb?.settingsHtml() || ""}
       ${this.group("shDataH", "Data",
         link("export", "Save my data", "Games, results and settings as a file"))}
       ${this.group("shAboutH", "About", `<div class="sh-set-embed" data-mount="version"></div>` +
@@ -231,6 +232,7 @@ export class SettingsUI {
     pick("[data-rvmodel]", "data-rvmodel", (v) => { try { localStorage.setItem("colonist_review_model", v); } catch (_) {} });
     pick("[data-pts]", "data-pts", (v) => setRecapPoints(v));
     sw("[data-explain]", setExplain);
+    g.dailyUi?.pz?.lb?.bindSettings(body, () => { if (this.el && this.view === "main") this.renderBody(true); });
     on("[data-go]", (e) => {
       const k = e.currentTarget.dataset.go;
       if (k === "theme") { this.view = "theme"; this.renderBody(); this.el.querySelector("h1")?.focus({ preventScroll: true }); }

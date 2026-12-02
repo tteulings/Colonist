@@ -1,0 +1,52 @@
+name: Deploy leaderboard API (Azure Functions)
+
+# Deploys /api (the Daily puzzle leaderboard) to an Azure Function App. Setup: docs/leaderboard-azure.md.
+# Needs repo variable AZURE_FUNCTIONAPP_NAME and repo secret AZURE_FUNCTIONAPP_PUBLISH_PROFILE.
+# Until both exist the tests still run and the deploy is skipped with a notice, so the workflow stays green.
+
+on:
+  push:
+    branches: [main]
+    paths: ["api/**", "src/puzzles/bank.json", "src/puzzle.js", "src/review/score.js", ".github/workflows/deploy-api.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      APP_NAME: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+      HAS_PROFILE: ${{ secrets.AZURE_FUNCTIONAPP_PUBLISH_PROFILE != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install and test
+        working-directory: api
+        run: |
+          npm ci --omit=dev
+          node scripts/build-grades.mjs --check
+          node --test test/*.test.js
+
+      - name: Skip notice (not configured yet)
+        if: env.APP_NAME == '' || env.HAS_PROFILE != 'true'
+        run: echo "::notice::Leaderboard API not deployed - set repo variable AZURE_FUNCTIONAPP_NAME and secret AZURE_FUNCTIONAPP_PUBLISH_PROFILE (docs/leaderboard-azure.md)."
+
+      - name: Deploy to Azure Functions
+        if: env.APP_NAME != '' && env.HAS_PROFILE == 'true'
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.APP_NAME }}
+          package: api
+          publish-profile: ${{ secrets.AZURE_FUNCTIONAPP_PUBLISH_PROFILE }}
+          sku: flexconsumption
+          remote-build: false

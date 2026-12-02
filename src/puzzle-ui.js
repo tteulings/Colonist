@@ -9,6 +9,7 @@ import { moveFull, moveTerse, whyLine } from "./post-text.js";
 import { RES_COLOR } from "./resources.js";
 import { isNL } from "./i18n.js";
 import { oicon } from "./ui-icons.js";
+import { Leaderboard } from "./leaderboard.js"; // v2.0.17 the online leaderboard (off while src/leaderboard-config.js has no address)
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const SUN = `<svg class="dl-sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></svg>`;
@@ -23,7 +24,7 @@ const GRADE_Q = { best: "best", good: "good", could: "weak", mistake: "mistake",
 const DIFF = [null, ["Easy", "Makkelijk"], ["Medium", "Gemiddeld"], ["Hard", "Moeilijk"]];
 
 export class PuzzleUi {
-  constructor(game, daily) { this.game = game; this.daily = daily; this.bank = null; this.screen = null; this.sel = null; }
+  constructor(game, daily) { this.game = game; this.daily = daily; this.bank = null; this.screen = null; this.sel = null; this.lb = new Leaderboard(); }
   nl() { return isNL(); }
   L(en, nl) { return this.nl() ? nl : en; }
   today() { return P.today(); }
@@ -64,6 +65,7 @@ export class PuzzleUi {
       ${this.cardHtml("tab")}
       <section class="sh-card pz-hist" aria-labelledby="pzMD"><div class="sh-card-head"><h2 id="pzMD">${this.L("My days", "Mijn dagen")}</h2><span class="dl-best">${SUN}${this.L("Best streak", "Beste reeks")} ${s.best} ${this.L(s.best === 1 ? "day" : "days", s.best === 1 ? "dag" : "dagen")}</span></div>
         <div class="pz-hrows">${rows.join("")}</div></section>
+      ${this.lb.cardHtml()}
       <button type="button" class="sh-card dl-link" data-pz="practice"><span class="dl-link-ic">${oicon("target")}</span><span class="dl-link-t"><b>${this.L("Practice puzzle", "Oefenpuzzel")}</b><small>${this.L("A random puzzle. Doesn't count for your streak.", "Een willekeurige puzzel. Telt niet voor je reeks.")}</small></span>${CHEV}</button>
       <button type="button" class="sh-card dl-link" data-dl="challenge"><span class="dl-link-ic">${oicon("dice")}</span><span class="dl-link-t"><b>${this.L("Daily challenge game", "Dagspel")}</b><small>${esc(this.challengeLine())}</small></span>${CHEV}</button>
     </div>`;
@@ -76,7 +78,7 @@ export class PuzzleUi {
     if (st === "done") { const r = D.loadDays()[this.today()]; if (r) return `${this.L("Today", "Vandaag")}: ${D.resultLine(r, nl)}`; }
     return this.L("A whole game: the same board and rolls for everyone", "Een heel spel: voor iedereen hetzelfde bord en dezelfde worpen");
   }
-  bind(root) { root.querySelectorAll("[data-pz]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); if (b.dataset.pz === "practice") this.open({ practice: true }); else this.open({}); })); }
+  bind(root) { root.querySelectorAll("[data-pz]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); if (b.dataset.pz === "practice") this.open({ practice: true }); else this.open({}); })); this.lb.bind(root); }
 
   // ── the screen ──
   async open({ practice = false, index = null, day = null } = {}) {
@@ -183,8 +185,10 @@ export class PuzzleUi {
   check() {
     const s = this.screen, p = this.puzzle(), g = P.grade(p, this.sel); if (!g) return;
     let rec = { i: s.index, c: this.sel, cls: g.cls, loss: g.loss, src: p.src };
-    if (s.practice) P.countPractice(); else rec = P.answer(s.day, rec);
+    let first = false;
+    if (s.practice) P.countPractice(); else { first = !P.answerOf(s.day); rec = P.answer(s.day, rec); }
     this.reveal(rec.c, rec);
+    if (first && rec.i === P.indexOf(s.day, this.bank.list.length)) this.lb.afterAnswer({ day: s.day, index: rec.i, choice: rec.c }); // the day's own puzzle, first answer only
     this.game.home?.chrome?.sync?.();
   }
 
@@ -203,7 +207,7 @@ export class PuzzleUi {
     const fall = this.L(`From here the best move wins about ${Math.round(p.c[0].w)}% of the games, the next option ${Math.round(p.c[1]?.w ?? 0)}%.`, `Vanaf hier wint de beste zet ongeveer ${Math.round(p.c[0].w)}% van de spellen, de volgende optie ${Math.round(p.c[1]?.w ?? 0)}%.`);
     const st = P.streak(this.today());
     const tail = s.practice ? `<p class="dl-note">${this.L("Practice puzzles don't count for your streak.", "Oefenpuzzels tellen niet voor je reeks.")}</p>`
-      : `<p class="dl-streak-line">${SUN}<span><b>${st.cur}</b> ${this.L(st.cur === 1 ? "day in a row" : "days in a row", st.cur === 1 ? "dag op rij" : "dagen op rij")}</span></p><p class="dl-count" data-pz-count aria-live="off">${this.countdown()}</p>`;
+      : `${this.lb.lineHtml(s.day)}<p class="dl-streak-line">${SUN}<span><b>${st.cur}</b> ${this.L(st.cur === 1 ? "day in a row" : "days in a row", st.cur === 1 ? "dag op rij" : "dagen op rij")}</span></p><p class="dl-count" data-pz-count aria-live="off">${this.countdown()}</p>`;
     s.el.querySelector(".dl-col").innerHTML = `${this.headHtml(s.practice, s.day)}
       <section class="sh-card pz-card pz-rev"><div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span><span class="sh-chip pz-diff d${p.d}">${this.L(...DIFF[p.d] || DIFF[2])}</span></div>
         <h2 class="pz-task">${esc(this.task(p))}</h2>

@@ -58,6 +58,22 @@ the grade is the review class of the pick (`Best move` / `Beste zet`, `Good` / `
 the cost is a `wcDelta` (`−7% win chance against the best move` / `−7% winkans tegenover de beste zet`), the best pick shows its `lead` (`+12% lead over the next option` / `+12% voorsprong op de volgende optie`)
 and every option's win chance is a `wc` (whole percent). The whole-game daily run of v1.99.5 is now the `Daily challenge` / `Dagspel`.
 
+## Leaderboard (Daily puzzle, v2.0.17)
+
+Texts live in `src/leaderboard-text.js` ([en, nl]); the screens are data-i18n-skip like the Daily puzzle. Off while `LB_API` (`src/leaderboard-config.js`) is empty.
+
+| EN | NL | definition |
+|---|---|---|
+| Leaderboard | Ranglijst | the online list of the Daily puzzle (not the bots' `Bot leaderboard`) |
+| Today / This week / This month | Vandaag / Deze week / Deze maand | the board's period, Amsterdam days; a week starts on Monday, a month on the 1st |
+| points (`pts` / `pt`) | punten (`pt`) | per day from the grade of the FIRST answer of the day's puzzle: Best 3, Good 2, Could be better 1, Mistake / Blunder 0; summed over the period. Speed never counts. Not game points |
+| place | plaats | 1 + the number of listed players with more points; equal points share a place (1, 1, 3) |
+| days | dagen | days with an answer in the period |
+| nickname | bijnaam | 2-16 letters, digits, spaces, `_` or `-`, unique ignoring case; the only thing shown about a player |
+| you (own row) | jij | your row is lit; without a nickname it reads `You (no nickname)` / `Jij (geen bijnaam)` and is not in the list itself |
+| Leaderboard not reachable | Ranglijst niet bereikbaar | the API failed or the phone is offline; the puzzle works as always and the answer is sent later |
+| Remove me from the leaderboard | Haal mij van de ranglijst | deletes the nickname and every answer of this phone on the server |
+
 ## The waterfall (Overview) and the headline
 
 `fair + startCost + moveCost + luck + others = end`, exactly, in whole percent. Own steps (start picks, moves, luck) are tinted ▲▼ pills; `others` is hatched and muted.
