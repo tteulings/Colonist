@@ -154,9 +154,17 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-meta { display: flex; gap: 6px; flex-wrap: wrap; } .pz-meta .sh-chip { min-height: 26px; font-size: 12.5px; padding: 0 10px; }
 .pz-diff.d1 { color: var(--q-best); } .pz-diff.d3 { color: var(--q-mistake); }
 .pz-task { margin: 0; font: 700 19px/1.25 var(--font-display) !important; color: var(--heading); }
-.pz-screen .px-map { margin: 2px 0 0; }
-.pz-screen .px-mapw svg { width: 100%; }
-.pz-screen .px-map .mk.cand .hit { r: 22; }
+/* v2.0.19 the real game board (src/puzzle-board.js): the game's canvas art on the sea, the option markers as a thin SVG layer on top */
+.pz-board { position: relative; width: 100%; height: 280px; margin: 2px 0 0; border-radius: 14px; overflow: hidden; background: var(--sea-bg, #2a6a88); background-image: var(--sea-image, none); background-size: cover; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.pz-board canvas, .pz-board svg.pz-mk { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pz-board svg.pz-mk { pointer-events: none; overflow: visible; }
+.pz-board .mk { pointer-events: auto; cursor: pointer; outline: none; }
+.pz-board.still .mk { pointer-events: none; cursor: inherit; }
+.pz-board .mk .sel { stroke: transparent; stroke-width: 0; }
+.pz-board .mk.on .sel { stroke: var(--accent, #F0B45C); stroke-width: 3.4; stroke-dasharray: 5 4; }
+.pz-board .mk.on .nm circle { fill: var(--accent, #F0B45C); } .pz-board .mk.on .nm text { fill: #3a2a08; }
+.pz-board .mk:focus-visible .sel { stroke: #fff; stroke-width: 3; }
+.pz-board .mk .nm { filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
 .pz-players { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .pz-pl { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: center; min-width: 0; }
 .pz-pl b { font: 700 13.5px/1.2 var(--font-body); color: var(--heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,4 +1,6 @@
 // v2.0.16 Daily puzzle as a SHORT puzzle: node tests/puzzle2016.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs ROOT PORT)
+// v2.0.19 on the REAL board: the game's canvas art (non-blank pixels once the board layer is baked), the numbered markers on it are tappable, a tap on the spot
+// itself picks too (the game's own picking), the reveal shows Best / You on the board; every map in the bank fits the card at 360 and 412.
 // the bank (src/puzzles/bank.json) and the day -> puzzle walk (same date -> same puzzle in two fresh browsers), every type renders (board, options, hand), a tap on the best
 // option grades Best, a worse one a lower grade with its win-chance cost, the first answer of a day counts once and the streak follows the days, Dutch has no English left,
 // no sideways overflow at 360x780 and 412x923, no page errors. SHOTS: the question and the reveal after a wrong answer (412x923 EN night, 360x780 NL light).
@@ -18,8 +20,9 @@ async function open(browser, { vw = 412, vh = 923, lang = "en", pal = "night", t
   return { ctx, page, errs, G: (f, a) => page.evaluate(f, a) };
 }
 const toTab = async (page) => { await page.click('[data-tab="daily"]'); await sleep(300); };
-const openToday = async (page) => { await page.click("[data-pz=open]"); await page.waitForSelector(".pz-task", { timeout: 15000 }); await sleep(150); };
-const state = (G) => G(() => { const s = window.__colonistGame.dailyUi.pz.screen, el = document.querySelector(".pz-screen"); return { index: s?.index, task: el?.querySelector(".pz-task")?.textContent, opts: [...el.querySelectorAll("[data-pz-o]")].map((b) => b.textContent), marks: el.querySelectorAll(".px-map .mk.cand").length, svg: !!el.querySelector(".px-map svg") }; });
+const baked = (page) => page.waitForSelector(".pz-board[data-baked=\"1\"]", { timeout: 15000 }).then(() => sleep(120));
+const openToday = async (page) => { await page.click("[data-pz=open]"); await page.waitForSelector(".pz-task", { timeout: 15000 }); await baked(page); };
+const state = (G) => G(() => { const s = window.__colonistGame.dailyUi.pz.screen, el = document.querySelector(".pz-screen"); return { index: s?.index, task: el?.querySelector(".pz-task")?.textContent, opts: [...el.querySelectorAll("[data-pz-o]")].map((b) => b.textContent), marks: el.querySelectorAll(".pz-board .mk.cand").length, svg: !!pixels(el.querySelector(".pz-board canvas")), px: pixels(el.querySelector(".pz-board canvas")), fit: fit(el) }; function pixels(cv) { if (!cv || !cv.width) return 0; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data, cols = new Set(); let n = 0; for (let i = 0; i < d.length; i += 4 * 37) { if (d[i + 3] > 200) { n++; cols.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4)); } } return n > 500 && cols.size > 40 ? cols.size : 0; } function fit(el) { const b = el.querySelector(".pz-board"), c = el.querySelector(".pz-card"); if (!b) return null; const r = b.getBoundingClientRect(), rc = c.getBoundingClientRect(); return { in: r.left >= rc.left - 0.5 && r.right <= rc.right + 0.5, w: Math.round(r.width), h: Math.round(r.height), marks: [...el.querySelectorAll(".pz-board .mk")].every((m) => { const q = m.getBoundingClientRect(); return q.left >= r.left - 2 && q.right <= r.right + 2 && q.top >= r.top - 2 && q.bottom <= r.bottom + 2; }) }; } });
 const pick = async (page, ci) => { await page.click(`[data-pz-o="${ci}"]`); await page.click("[data-pz-a=check]"); await page.waitForSelector(".pz-verdict"); await sleep(150); };
 const overflow = (G) => G(() => { const el = document.querySelector(".pz-screen") || document.querySelector(".sh-home"); return { page: document.documentElement.scrollWidth - innerWidth, el: el ? el.scrollWidth - el.clientWidth : 0, wide: [...(el || document.body).querySelectorAll("*")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1) && !e.closest(".px-mapw"); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }; });
 const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); };
@@ -57,25 +60,36 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     const kinds = [...new Set(bank.kinds)];
     for (const k of kinds) {
       const idx = bank.kinds.indexOf(k);
-      await G((i) => window.__colonistGame.dailyUi.pz.open({ practice: true, index: i }), idx); await page.waitForSelector(".pz-task"); await sleep(100);
+      await G((i) => window.__colonistGame.dailyUi.pz.open({ practice: true, index: i }), idx); await page.waitForSelector(".pz-task"); await baked(page);
       const s = await state(G), nf = bank.foc[idx].filter(Boolean).length;
-      ok(s.svg && s.opts.length === bank.cs[idx].length && s.marks === nf && s.task.length > 10, `type ${k}: board, ${s.opts.length} options, ${s.marks} numbered spots on the board, task`, s.task);
+      ok(s.svg && s.opts.length === bank.cs[idx].length && s.marks === nf && s.task.length > 10, `type ${k}: the real board (canvas, ${s.px} colours), ${s.opts.length} options, ${s.marks} numbered spots on the board, task`, s.task);
+      ok(s.fit?.in && s.fit.marks && s.fit.h > 150, `type ${k}: the whole board fits the card, every marker on it`, s.fit);
       const o = await overflow(G); ok(o.page <= 0 && o.el <= 0 && !o.wide.length, `type ${k}: no sideways overflow at 412`, o);
     }
     // best
     const iB = bank.kinds.indexOf("setup"); await G((i) => window.__colonistGame.dailyUi.pz.open({ practice: true, index: i }), iB); await page.waitForSelector(".pz-task");
     const dis = await G(() => document.querySelector("[data-pz-a=check]").disabled); ok(dis, "Check is off until an option is picked");
     // a tap on the board selects too
-    const mk = await G(() => document.querySelector(".px-map .mk.cand")?.dataset.pmk); if (mk) { await page.click(`.px-map .mk[data-pmk="${mk}"]`, { force: true }); const sel = await G(() => document.querySelector(".pz-opt.on")?.dataset.pzO); ok(`o${sel}` === mk, "a tap on a numbered spot on the board selects that option", [mk, sel]); }
-    await pick(page, 0);
-    let v = await G(() => ({ cls: document.querySelector(".pz-verdict").className, t: document.querySelector(".pz-verdict").textContent, tops: document.querySelectorAll(".pz-top").length, best: !!document.querySelector(".px-map .mk.best"), you: !!document.querySelector(".px-map .mk.you"), why: document.querySelector(".pz-why")?.textContent || "", pct: [...document.querySelectorAll(".pz-w")].map((e) => e.textContent) }));
+    const mks = await G(() => [...document.querySelectorAll(".pz-board .mk.cand")].map((m) => m.dataset.pmk));
+    ok(mks.length >= 3, "numbered markers on the board", mks);
+    for (const mk of mks.slice(0, 3)) { const r = await page.locator(`.pz-board .mk[data-pmk="${mk}"] .nm`).boundingBox(); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await sleep(60); const sel = await G(() => ({ o: document.querySelector(".pz-opt.on")?.dataset.pzO, on: document.querySelector(".pz-board .mk.on")?.dataset.pmk, ck: document.querySelector("[data-pz-a=check]").disabled })); ok(`o${sel.o}` === mk && sel.on === mk && !sel.ck, `a tap on marker ${mk} selects that option, lit on the board, Check on`, sel); }
+    // a tap on the spot itself (the canvas, beside the marker dot): the game's own picking
+    const spot = await G(() => { const ui = window.__colonistGame.dailyUi.pz, p = ui.puzzle(), b = ui.pb.b, cv = document.querySelector(".pz-board canvas"), rc = cv.getBoundingClientRect(); const ci = p.c.findIndex((c, k) => k > 0 && c.f); const s = b.screenOf(p.c[ci].f); const x = rc.left + s.x + 6, y = rc.top + s.y + 4; cv.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y })); return { ci, sel: ui.sel }; });
+    ok(spot.sel === spot.ci, "a tap on the spot itself (the canvas) selects its option", spot);
+    // the best by its marker on the board, then Check
+    { const mk = "o0"; const r = await page.locator(`.pz-board .mk[data-pmk="${mk}"] .nm`).boundingBox(); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await sleep(60); await page.click("[data-pz-a=check]"); await page.waitForSelector(".pz-verdict"); await baked(page); }
+    let v = await G(() => ({ cls: document.querySelector(".pz-verdict").className, t: document.querySelector(".pz-verdict").textContent, tops: document.querySelectorAll(".pz-top").length, best: !!document.querySelector(".pz-board .mk.best"), you: !!document.querySelector(".pz-board .mk.you"), lab: [...document.querySelectorAll(".pz-board .lb text")].map((t) => t.textContent), why: document.querySelector(".pz-why")?.textContent || "", pct: [...document.querySelectorAll(".pz-w")].map((e) => e.textContent) }));
     ok(/q-best/.test(v.cls) && /^Best move/.test(v.t) && /lead/.test(v.t), "the best option: Best move, with its lead", v.t);
-    ok(v.tops >= 3 && v.pct.every((x) => /^\d+%$/.test(x)) && v.best && !v.you && v.why.length > 20, "the reveal: top 3 with whole-% win chances, Best on the board, a why", v.pct);
+    ok(v.tops >= 3 && v.pct.every((x) => /^\d+%$/.test(x)) && v.best && !v.you && v.lab.includes("Best") && v.why.length > 20, "the reveal: top 3 with whole-% win chances, Best on the real board, a why", [v.pct, v.lab]);
     // worse
-    const worst = bank.cs[iB].length - 1; await G((i) => window.__colonistGame.dailyUi.pz.open({ practice: true, index: i }), iB); await page.waitForSelector(".pz-task"); await pick(page, worst);
-    v = await G(() => ({ cls: document.querySelector(".pz-verdict").className, t: document.querySelector(".pz-verdict").textContent, you: !!document.querySelector(".px-map .mk.you"), best: !!document.querySelector(".px-map .mk.best"), youRow: document.querySelector(".pz-top.you")?.textContent }));
+    const worst = bank.cs[iB].length - 1; await G((i) => window.__colonistGame.dailyUi.pz.open({ practice: true, index: i }), iB); await page.waitForSelector(".pz-task"); await baked(page);
+    { const r = await page.locator(`.pz-board .mk[data-pmk="o${worst}"] .nm`).boundingBox(); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await sleep(60); await page.click("[data-pz-a=check]"); await page.waitForSelector(".pz-verdict"); await baked(page); }
+    v = await G(() => ({ cls: document.querySelector(".pz-verdict").className, t: document.querySelector(".pz-verdict").textContent, you: !!document.querySelector(".pz-board .mk.you"), best: !!document.querySelector(".pz-board .mk.best"), lab: [...document.querySelectorAll(".pz-board .lb text")].map((t) => t.textContent), px: (() => { const cv = document.querySelector(".pz-board canvas"); const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 41) if (d[i] > 200) n++; return n; })(), youRow: document.querySelector(".pz-top.you")?.textContent }));
     const loss = Math.round(bank.cs[iB][0] - bank.cs[iB][worst]);
-    ok(!/q-best/.test(v.cls) && v.t.includes(`−${loss}%`) && /win chance/.test(v.t) && v.you && v.best && !!v.youRow, "a worse option: a lower grade and its cost in win chance, You and Best on the board", v.t);
+    ok(!/q-best/.test(v.cls) && v.t.includes(`−${loss}%`) && /win chance/.test(v.t) && v.you && v.best && v.lab.includes("You") && v.lab.includes("Best") && v.px > 500 && !!v.youRow, "a worse option (tapped on the board): a lower grade and its cost in win chance, You and Best on the real board", [v.t, v.lab]);
+    // every puzzle in the bank: the real board draws its position, every option with a spot has a marker inside the board
+    const all = await G(async () => { const ui = window.__colonistGame.dailyUi.pz, bad = []; for (let i = 0; i < ui.bank.list.length; i++) { await ui.open({ practice: true, index: i }); const el = document.querySelector(".pz-board"), r = el.getBoundingClientRect(), p = ui.bank.list[i]; const mk = [...el.querySelectorAll(".mk.cand")]; const inside = mk.every((m) => { const q = m.querySelector(".nm").getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1 && q.top >= r.top - 1 && q.bottom <= r.bottom + 1; }); if (mk.length !== p.c.filter((c) => c.f).length || !inside || r.width < 200) bad.push(i); } return { n: ui.bank.list.length, bad }; });
+    ok(!all.bad.length, `all ${all.n} bank puzzles: the board and their markers fit`, all.bad.slice(0, 6));
     const st = await G(() => import("/src/puzzle.js").then((P) => P.streak())); ok(st.cur === 0 && st.played === 0, "practice puzzles never count for the streak", st);
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
@@ -112,7 +126,7 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     o = await overflow(G); ok(o.page <= 0 && o.el <= 0 && !o.wide.length, `${vw}x${vh} ${lang}: the question has no sideways overflow`, o);
     if (lang === "nl") { const t = await txt(); const m = t.split("\n").filter((l) => EN.test(l)); ok(!m.length, "nl: the question has no English", m.slice(0, 4)); }
     if ((vw === 360 && lang === "nl") || (vw === 412 && lang === "en")) await shot(page, `${lang}-${pal}-${vw}-question.png`);
-    const s = await state(G); await pick(page, bank.cs[s.index].length - 1);
+    const s = await state(G); ok(s.svg && s.fit?.in && s.fit.marks, `${vw} ${lang} ${pal}: the real board fits the card (${s.fit?.w}x${s.fit?.h}), markers on it`, s.fit); await pick(page, bank.cs[s.index].length - 1); await baked(page);
     o = await overflow(G); ok(o.page <= 0 && o.el <= 0 && !o.wide.length, `${vw}x${vh} ${lang}: the reveal has no sideways overflow`, o);
     if (lang === "nl") { const t = await txt(); const m = t.split("\n").filter((l) => EN.test(l)); ok(!m.length, "nl: the reveal has no English", m.slice(0, 4)); }
     if ((vw === 360 && lang === "nl") || (vw === 412 && lang === "en")) { await shot(page, `${lang}-${pal}-${vw}-reveal-wrong.png`); await G(() => { document.querySelector(".pz-screen").scrollTop = 99999; }); await sleep(100); await shot(page, `${lang}-${pal}-${vw}-reveal-wrong-2.png`); }

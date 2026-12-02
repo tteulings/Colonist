@@ -1,10 +1,10 @@
 // v2.0.16 DAILY PUZZLE screens: the Home card, the Daily puzzle tab and the puzzle itself (one position from a real game, "find the best move":
-// tap an option on the board or in the list, Check, then the reveal: your pick and the best on the board, the grade, the win chance of the top 3, why).
+// tap an option on the REAL board (v2.0.19, src/puzzle-board.js) or in the list, Check, then the reveal: your pick and the best on the board, the grade, the win chance of the top 3, why).
 // The bank is made ahead of time (src/puzzle.js, tools/puzzles/). Text is written in the language directly (EN / NL) and the screen is data-i18n-skip:
 // the localizer leaves it alone. Move labels and reasons go through the review's own localizer (src/post-text.js).
 import * as P from "./puzzle.js";
 import * as D from "./daily.js";
-import { boardMap } from "./post-map.js";
+import { PuzzleBoard } from "./puzzle-board.js"; // v2.0.19 the real game board (the game's own renderer), not the review's flat map
 import { moveFull, moveTerse, whyLine } from "./post-text.js";
 import { RES_COLOR } from "./resources.js";
 import { isNL } from "./i18n.js";
@@ -88,6 +88,7 @@ export class PuzzleUi {
     el.className = "home sh-home dl-screen pz-screen"; el.dataset.dlScreen = "puzzle"; el.setAttribute("role", "region"); el.setAttribute("data-i18n-skip", "");
     el.innerHTML = `<div class="hm-col sh-col dl-col">${this.headHtml(practice, d)}<p class="pz-load">${this.L("Loading the puzzle…", "De puzzel laden…")}</p></div>`;
     el.addEventListener("click", (e) => this.onClick(e));
+    el.addEventListener("keydown", (e) => { const m = e.target.closest?.(".pz-board .mk[data-pmk]"); if (m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.onClick({ target: m }); } });
     document.body.appendChild(el);
     this.screen = { el, practice, day: d, index: null };
     try { this.bank = await P.loadBank(); } catch (_) { el.querySelector(".pz-load").textContent = this.L("The puzzle could not be loaded. Check your connection.", "De puzzel kon niet laden. Controleer je verbinding."); return el; }
@@ -102,7 +103,7 @@ export class PuzzleUi {
     if (ans && !practice) this.reveal(ans.c, ans); else this.render();
     return el;
   }
-  close(quiet = false) { const s = this.screen; if (!s) return; this.screen = null; s.el.remove(); if (!quiet) { this.game.home?.render?.(); this.game.home?.chrome?.sync?.(); } }
+  close(quiet = false) { const s = this.screen; if (!s) return; this.screen = null; this.pb?.b.stop(); this.pb = null; s.el.remove(); if (!quiet) { this.game.home?.render?.(); this.game.home?.chrome?.sync?.(); } }
   headHtml(practice, day) {
     const sub = practice ? this.L("Practice", "Oefening") : this.label(day);
     return `<header class="dl-head"><button type="button" class="sh-x dl-back" data-pz-a="back" aria-label="${this.L("Back", "Terug")}">${BACK}</button><div class="dl-head-t"><h1>${this.L("Daily puzzle", "Dagpuzzel")}</h1><small>${esc(sub)}</small></div>${practice ? "" : this.streakChip()}</header>`;
@@ -122,17 +123,22 @@ export class PuzzleUi {
   kindWord(p) { return p.k === "setup" ? this.L("Start spot", "Startplek") : p.k === "robber" ? this.L("Robber", "Rover") : this.L(`Turn ${p.t}`, `Beurt ${p.t}`); }
   optText(p, ci) { const l = p.c[ci].l, lg = this.nl() ? "nl" : "en"; return (/^Bank trade /.test(l) ? moveTerse(l, lg) : moveFull(l, lg)) || l; } // (a bank trade on its own: "Trade 3 ore for 1 lumber", not the review's past tense)
 
-  /** a game-shaped object for the review's whole-board map (src/post-map.js): the geometry once, this puzzle's tiles, harbours and pieces */
-  mapGame(p) {
-    const G = this.bank.geo, codes = p.h.split(" ");
-    let li = 0;
-    const hexes = G.hexes.map((h) => { if (h.sea) return { ...h, resource: "sea" }; const c = codes[li++] || "d"; return { ...h, resource: RES[c[0]] || "desert", number: +c.slice(1) || 0 }; });
-    const ports = String(p.pt || "").split(" ").filter(Boolean).map((s) => { const m = /^(\d+)([a-z])$/.exec(s); return m ? { edgeId: +m[1], type: m[2] === "a" ? "any" : RES[m[2]] } : null; }).filter(Boolean);
-    const ev = (p.pc || []).map(([q, k, id]) => [0, "b", q, k, id]);
-    return { geometry: { hexSize: G.hexSize, hexes, nodes: G.nodes, edges: G.edges }, ports, _rv: { recs: [{ e: ev.length }] }, stats: { ev }, _st: { r0: p.rb } };
+  /** the real board of this puzzle (one per puzzle: the baked board layer is kept between the question and the reveal) */
+  board(p) {
+    const s = this.screen;
+    if (!this.pb || this.pb.idx !== s.index || this.pb.bank !== this.bank) { this.pb?.b.stop(); this.pb = { idx: s.index, bank: this.bank, b: new PuzzleBoard(this.game, this.bank, p) }; }
+    return this.pb.b;
   }
-  mapHtml(p, markers, live) {
-    return boardMap(this.mapGame(p), { i: 0, markers, you: 0, live, always: true, id: "pz", label: this.L("The board", "Het bord") });
+  boardHtml(live) {
+    return `<div class="pz-board${live ? "" : " still"}" data-pz-board role="group" aria-label="${this.L("The board", "Het bord")}"><canvas class="pz-cv" aria-hidden="true"></canvas><svg class="pz-mk" aria-hidden="false"></svg></div>`;
+  }
+  /** after the card is in the page: draw the board and its markers */
+  mountBoard(p, markers, live) {
+    const el = this.screen?.el?.querySelector("[data-pz-board]"); if (!el) return;
+    const b = this.board(p);
+    const draw = () => { const svg = el.querySelector("svg.pz-mk"); if (svg) svg.innerHTML = b.marks(markers, { live }); this.syncSel(); };
+    b.onResize = draw;
+    b.mount(el); draw();
   }
   playersHtml(p) {
     const names = [this.L("You", "Jij"), ...(this.bank.names || ["Blaauw", "Geelen", "Groen"])];
@@ -154,17 +160,17 @@ export class PuzzleUi {
     s.el.querySelector(".dl-col").innerHTML = `${this.headHtml(s.practice, s.day)}
       <section class="sh-card pz-card"><div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span><span class="sh-chip pz-diff d${p.d}">${this.L(...DIFF[p.d] || DIFF[2])}</span></div>
         <h2 class="pz-task">${esc(this.task(p))}</h2>
-        ${this.mapHtml(p, markers, true)}
+        ${this.boardHtml(true)}
         ${this.playersHtml(p)}${this.handHtml(p)}</section>
       <section class="sh-card pz-opts"><h3>${markers.length ? this.L("Tap a number on the board or an option", "Tik op een nummer op het bord of op een optie") : this.L("Pick an option", "Kies een optie")}</h3>${rows}
 </section>
       <div class="pz-bar"><span class="pz-bar-t" aria-live="polite"></span><button type="button" class="btn primary" data-pz-a="check"${this.sel == null ? " disabled" : ""}>${this.L("Check", "Controleer")}</button></div>`;
-    this.syncSel();
+    this.mountBoard(p, markers, true);
   }
   syncSel() {
     const el = this.screen?.el; if (!el) return;
     el.querySelectorAll("[data-pz-o]").forEach((b) => { const on = +b.dataset.pzO === this.sel; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
-    el.querySelectorAll(".px-map .mk[data-pmk]").forEach((m) => m.classList.toggle("on", m.dataset.pmk === `o${this.sel}`));
+    el.querySelectorAll(".pz-board .mk[data-pmk]").forEach((m) => m.classList.toggle("on", m.dataset.pmk === `o${this.sel}`));
     const c = el.querySelector("[data-pz-a=check]"); if (c) c.disabled = this.sel == null;
     const t = el.querySelector(".pz-bar-t"), p = this.puzzle();
     if (t && p) { const n = this.order(p).indexOf(this.sel); t.innerHTML = this.sel == null ? esc(this.L("Pick a spot or an option", "Kies een plek of een optie")) : `<span class="pz-n">${n + 1}</span>${esc(this.optText(p, this.sel))}`; }
@@ -180,7 +186,11 @@ export class PuzzleUi {
     }
     if (this.screen?.revealed) return;
     if (o) { this.sel = +o.dataset.pzO; this.syncSel(); return; }
-    if (m && /^o\d+$/.test(m.dataset.pmk)) { this.sel = +m.dataset.pmk.slice(1); this.syncSel(); }
+    if (m && /^o\d+$/.test(m.dataset.pmk)) { this.sel = +m.dataset.pmk.slice(1); this.syncSel(); return; }
+    if (e.target.closest("[data-pz-board]") && this.pb) { // a tap on the spot itself: the game's own picking (corner / road / tile, finger-sized reach)
+      const p = this.puzzle(), ci = this.pb.b.optionAt(e.clientX, e.clientY, p.c.map((c, k) => ({ ci: k, f: c.f })).filter((o) => o.f));
+      if (ci != null) { this.sel = ci; this.syncSel(); }
+    }
   }
   check() {
     const s = this.screen, p = this.puzzle(), g = P.grade(p, this.sel); if (!g) return;
@@ -212,11 +222,12 @@ export class PuzzleUi {
       <section class="sh-card pz-card pz-rev"><div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span><span class="sh-chip pz-diff d${p.d}">${this.L(...DIFF[p.d] || DIFF[2])}</span></div>
         <h2 class="pz-task">${esc(this.task(p))}</h2>
         <div class="pz-verdict q-${GRADE_Q[g.cls]}" role="status"><b>${esc(this.L(...GRADE[g.cls]))}</b><small>${esc(sub)}</small></div>
-        ${this.mapHtml(p, markers, false)}
+        ${this.boardHtml(false)}
         <div class="pz-tops"><div class="pz-th"><span>${this.L("Option", "Optie")}</span><span>${this.L("Win chance", "Winkans")}</span></div>${rows}</div>
         <p class="pz-why"><b>${this.L("Why", "Waarom")}:</b> ${esc(why ? why + ". " : "")}${esc(fall)}</p></section>
       <section class="sh-card pz-next">${tail}
         <div class="dl-two"><button type="button" class="btn" data-pz-a="practice">${this.L("Practice puzzle", "Oefenpuzzel")}</button><button type="button" class="btn primary" data-pz-a="done">${this.L("Done", "Klaar")}</button></div></section>`;
+    this.mountBoard(p, markers, false);
     s.el.scrollTop = 0;
   }
 }
