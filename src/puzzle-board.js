@@ -19,7 +19,7 @@ export function puzzleGame(bank, p) {
   const G = bank.geo, codes = String(p.h || "").split(" ");
   let li = 0;
   const hexes = G.hexes.map((h, id) => {
-    const base = { id, center: { ...h.center }, corners: h.corners.map((c) => ({ ...c })) };
+    const base = { id, center: { ...h.center }, corners: h.corners.map((c) => ({ ...c })), ...(h.lake ? { lake: true } : {}) }; // v2.0.21 the Lake map's lake (a desert drawn as water)
     if (h.sea) return { ...base, resource: "sea", number: 0 };
     const c = codes[li++] || "d";
     return { ...base, resource: RES[c[0]] || "desert", number: +c.slice(1) || 0 };
@@ -44,7 +44,7 @@ export function puzzleGame(bank, p) {
   });
   return {
     geometry, ports, sea: null, robberHexId: p.rb ?? null, players: Array.from({ length: seats }, (_, id) => ({ id })),
-    isMobileLayout: true, gameGen: 0, highlightRoll: null, settings: {}, winner: null, setupPhase: false, pendingAction: null, currentPlayer: null, confirmBuild: null,
+    isMobileLayout: true, gameGen: 0, highlightRoll: null, settings: p.m && p.m !== "island" && p.m !== "balanced" ? { board: p.m } : {}, mapShape: p.m === "shape" ? true : null, // v2.0.21 Start trainer maps winner: null, setupPhase: false, pendingAction: null, currentPlayer: null, confirmBuild: null,
     view: { scale: 1, offsetX: 0, offsetY: 0 }, pixelRatio: 1, ctx: null, boardWidth: 1, boardHeight: 1, _fitScale: 1,
     _legalPlacementSpots: () => null,
   };
