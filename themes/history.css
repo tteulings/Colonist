@@ -1,16 +1,16 @@
 /* v1.04 Past games (src/history.js): the list, the detail sheet, banners, the end-screen line.
    Theme tokens only (sea backdrop, sheet surfaces, chips, primary button); won / lost keep one green and one coral
    in every theme and both palettes. Text >= 11 px, tap targets >= 44 px (the rows are whole-row buttons). */
-.hs, .hs-sheet, .hs-saved {
+.hs, .hs-saved {
   --hs-won: #3F7F2B; --hs-lost: #C4553A; --hs-warn: #B7791F;
   --hs-sep: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-[data-palette="night"] :is(.hs, .hs-sheet, .hs-saved), [data-palette="dusk"] :is(.hs, .hs-sheet, .hs-saved) { --hs-won: #7DBA5C; --hs-lost: #F2907A; --hs-warn: #F0B45C; }
+[data-palette="night"] :is(.hs, .hs-saved), [data-palette="dusk"] :is(.hs, .hs-saved) { --hs-won: #7DBA5C; --hs-lost: #F2907A; --hs-warn: #F0B45C; }
 
 .hs { position: fixed; inset: 0; z-index: 62; display: flex; flex-direction: column; color: var(--ink); font-family: var(--font-body);
   background: linear-gradient(rgba(5,38,66,.40), rgba(5,38,66,.22)), var(--sea-image, none), var(--sea-bg, #2a6a88); animation: fadeIn 200ms ease; }
 .hs button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.hs button:focus-visible, .hs-sheet button:focus-visible, .hs-row:focus-visible { outline: 3px solid #FFD25A; outline-offset: 2px; }
+.hs button:focus-visible, .hs-row:focus-visible { outline: 3px solid #FFD25A; outline-offset: 2px; }
 .hs-bar { display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 12px 8px; color: #fff; }
 .hs-bar h3 { margin: 0; font: var(--display-weight, 700) 22px/1.1 var(--font-display); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
 .hs-bar small { display: block; font-size: var(--fs-s); font-weight: 650; opacity: .92; }
@@ -47,7 +47,6 @@
 .hs-bots { display: flex; align-items: center; gap: 4px 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .hs-bot { display: inline-flex; align-items: center; gap: 4px; font: 700 12px/1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
 .hs-bot .pa-mini { flex: none; }
-.hs-pod .nm .hs-bot { margin-left: 8px; font-size: var(--fs-s); }
 .hs-star { grid-area: s; }
 .hs-foot { grid-area: f; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding-right: 6px; }
 .hs-badge { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font: 800 16px/1 var(--font-body); color: #fff; background: var(--hs-won); margin-top: 1px; }
@@ -106,34 +105,6 @@
 .hs-empty h4, .hs-none b { margin: 0; font: var(--display-weight, 700) 20px/1.2 var(--font-display); color: var(--heading); }
 .hs-empty p, .hs-none p { margin: 0 0 10px; max-width: 30ch; font-size: var(--fs-m); line-height: 1.4; font-weight: 600; color: var(--ink-soft); }
 
-/* detail sheet */
-.hs-sheet { position: fixed; inset: 0; z-index: 66; display: flex; align-items: flex-end; justify-content: center; background: var(--scrim, rgba(0,0,0,.4)); animation: fadeIn 160ms ease; font-family: var(--font-body); color: var(--ink); }
-.hs-sheet button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.hs-card { width: 100%; max-width: 480px; max-height: calc(var(--app-h, var(--dvh, 100dvh)) - 20px); overflow-y: auto; padding: 6px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--sheet); background-image: var(--sheet-image); border-radius: var(--sheet-radius, 22px) var(--sheet-radius, 22px) 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.28); animation: sheetUp 260ms var(--ease-out, ease-out); }
-.hs-card.again { animation: none; }
-.hs-grab { width: 40px; height: 4px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 25%, transparent); margin: 2px auto 6px; }
-.hs-head { display: flex; align-items: center; gap: 12px; }
-.hs-head > div { flex: 1; min-width: 0; }
-.hs-head h4 { margin: 0; font: var(--display-weight, 700) 21px/1.15 var(--font-display); color: var(--heading); }
-.hs-head small { display: block; font-size: var(--fs-m); font-weight: 650; color: var(--ink-soft); }
-.hs-head .hs-star { margin: 0; }
-.hs-head .hs-badge.big { flex: none; width: 44px; height: 44px; max-width: 44px; }
-.hs-pod { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
-.hs-pod li { display: grid; grid-template-columns: 18px 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 5px 10px 5px 6px; border-radius: 12px; background: var(--chip); border: var(--chip-border); min-height: 44px; }
-.hs-pod li.win { box-shadow: inset 0 0 0 2px color-mix(in srgb, #E0A21B 70%, transparent); }
-.hs-pod .pl { font: 800 12px var(--font-body); color: var(--ink-soft); text-align: center; }
-.hs-pod .hs-av2 { --av: 30px; --av-ring: 2px; }
-.hs-pod .nm { font: 750 14.5px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hs-pod .nm em { font-style: normal; font-size: var(--fs-s); font-weight: 800; color: var(--primary); margin-left: 4px; }
-.hs-pod b { font: 850 17px var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; }
-.hs-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; margin: 12px 0 0; }
-.hs-facts div { min-width: 0; }
-.hs-facts dt { font-size: var(--fs-s); font-weight: 750; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
-.hs-facts dd { margin: 1px 0 0; font: 800 14px/1.25 var(--font-body); color: var(--heading); }
-.hs-facts dd small { display: block; font-size: var(--fs-s); font-weight: 650; color: var(--ink-soft); }
-.hs-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-.hs-more { display: flex; align-items: center; gap: 8px; margin-top: 6px; border-top: 1px solid var(--hs-sep); padding-top: 2px; }
-.hs-size { font-size: var(--fs-s); font-weight: 650; color: var(--ink-soft); }
 
 /* end screen: saved line, and the way back from a past game */
 .hs-saved { display: flex; align-items: center; gap: 4px; margin: 2px 0 10px; font-size: var(--fs-m); font-weight: 700; color: var(--ink-soft); }
@@ -149,8 +120,7 @@
 
 /* home + menu rows reuse their lists; just the count */
 .hm-list [data-home="history"] small, .mn-list [data-menu="history"] small { font-variant-numeric: tabular-nums; }
-[data-motion="reduced"] :is(.hs, .hs-sheet, .hs-card) { animation: none; }
-@media (max-height: 640px) { .hs-pod li { min-height: 40px; } .hs-facts { margin-top: 8px; } }
+[data-motion="reduced"] :is(.hs) { animation: none; }
 
 /* Your progress */
 .hs-prog { padding: 12px 14px 12px; border-radius: 18px; background: var(--sheet); background-image: var(--sheet-image); box-shadow: var(--float-shadow); color: var(--ink); --pg-c: #D99A1E; --pg-m: #E27B2F; --pg-b: #C8402E; }

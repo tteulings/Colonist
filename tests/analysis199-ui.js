@@ -147,8 +147,8 @@ const nums = () => {
       await G(() => window.__colonistGame.histOpen()); await sleep(900);
       await check(`${short} history`, `history`); await tabChecks("history", short);
       await page.locator("[data-pxhg]").first().tap().catch(() => {}); await sleep(300); await check(`${short} history row open`, null);
-      await G((id) => window.__colonistGame._histSheet(id), id); await sleep(500);
-      await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1500);
+      await G((id) => window.__colonistGame.histView(id, "review"), id); await sleep(500);
+      await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1500);
       const T = {};
       for (const tab of ["overview", "start", "moves", "strategy", "luck"]) { await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(600); if (tab === "overview") await page.waitForSelector(".px-verdict", { timeout: 20000 }); T[tab] = await check(`${short} ${tab}`, `${tab}`); await tabChecks(tab, short); }
       // folds open, sheets
@@ -181,8 +181,8 @@ const nums = () => {
     for (const s of ["strength", "precision", "you"]) { await page.locator(`[data-pxseg=${s}]`).tap(); await sleep(500); await check(`bots ${s}`, `bots-${s}`); }
     // the end screen (a past game opened as its results), rows folded and one unfolded
     await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
-    curGame = metas[0].id.slice(-4); m0 = metas[0]; await G(() => window.__colonistGame.histOpen()); await sleep(900); await G((id) => window.__colonistGame._histSheet(id), metas[0].id); await sleep(400);
-    await page.locator("[data-sact=stats]").tap(); await page.waitForSelector("[data-rvtable]", { timeout: 20000 }).catch(() => {}); await sleep(1500);
+    curGame = metas[0].id.slice(-4); m0 = metas[0]; await G(() => window.__colonistGame.histOpen()); await sleep(900); await G((id) => window.__colonistGame.histView(id, "stats"), metas[0].id); await sleep(400);
+    await page.waitForSelector("[data-rvtable]", { timeout: 20000 }).catch(() => {}); await sleep(1500);
     await G(() => { window.__pxRoot = ".px-end"; }); await check("end screen", "end"); await page.evaluate(() => document.querySelector("[data-rsx]")?.click()); await sleep(400); await check("end screen row open", "end-open");
     // ONE number per fact: every screen that shows luck / cost / accuracy of a seat shows the same value; the three pillars add up to the cost
     const keys = Object.keys(FACTS), shownScreens = (k) => [...new Set(Object.values(FACTS[k]).flatMap((x) => [...x]))];
@@ -191,8 +191,8 @@ const nums = () => {
     for (const k of keys.filter((x) => /\|movesTotal:/.test(x))) { const [g0, rest] = k.split("|"), seat = rest.split(":")[1], v = (n) => { const o = FACTS[`${g0}|${n}:${seat}`]; return o ? +Object.keys(o)[0] : null; }; const pe = v("errCost"), ps = v("startCost"), po = v("otherCost"), c = +Object.keys(FACTS[k])[0]; if (pe != null && ps != null && po != null) ok(pe + ps + po === c, `${tag} ${g0}: real errors ${pe} + start ${ps} + other ${po} = moves in total ${c}`); }
     for (const mm of metas) { // the walk-through, last: stepping through decisions may refine them (a real feature), which would change numbers the screens above compare
       curGame = mm.id.slice(-4); const k = `${tag} ${curGame} moves`;
-      await G(() => window.__colonistGame.histOpen()); await sleep(600); await G((id) => window.__colonistGame._histSheet(id), mm.id); await sleep(400);
-      await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1200);
+      await G(() => window.__colonistGame.histOpen()); await sleep(600); await G((id) => window.__colonistGame.histView(id, "review"), mm.id); await sleep(400);
+      await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1200);
       await G(() => { const g = window.__colonistGame; g._rvTab = "moves"; g._rvDrawReview(); }); await sleep(600);
         const ids = await G(() => [...document.querySelectorAll(".px-walk [data-rvj]")].map((b) => +b.dataset.rvj));
         ok(ids.length > 0 && ids.every((v, i) => i === 0 || v > ids[i - 1]), `${k}: the walk-through lists every decision in turn order`, ids.length);

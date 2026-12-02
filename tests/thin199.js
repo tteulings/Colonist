@@ -27,8 +27,8 @@ const GAMES = {
     for (const [name, j] of Object.entries(GAMES)) {
       const tag = `${w}x${h} ${lang} ${name}`;
       await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(700);
-      await page.evaluate((id) => window.__colonistGame._histSheet(id), j.meta.id); await sleep(400);
-      await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1500);
+      await page.evaluate((id) => window.__colonistGame.histView(id, "review"), j.meta.id); await sleep(400);
+      await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1500);
       const r = await page.evaluate(() => { const q = (s) => document.querySelector(s); const t = (s) => [...document.querySelectorAll(s)].map((e) => e.innerText.replace(/\s+/g, " ").trim());
         return { text: document.querySelector(".rv-scroll").innerText.replace(/\s+/g, " "), head: t(".px-hl2")[0] || "", tiles: t(".px-t3"), thin: !!q(".px-thin"), l1: !!q(".px-l1"), l3: !!q(".px-l3c"), meas: document.querySelectorAll(".px-mr:not(.hd)").length, tempo: document.querySelectorAll(".px-tg:not(.hd)").length, l2c: !!q(".px-l2c"), startTile: !!q("[data-pxpil=start]"), over: document.documentElement.scrollWidth > innerWidth + 1, hdr: t(".rv-bar small")[0] || "" }; });
       const FEW = lang === "nl" ? "Te weinig beoordeelde zetten voor een oordeel" : "Too few scored moves for a verdict", PRAISE = /Good play|Goed gespeeld|Well played/i;

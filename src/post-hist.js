@@ -13,6 +13,7 @@ import { BOT_PROFILES as P, profileMini } from "./bot-profiles.js";
 import { BOT_STATS, accOf, winOf, MEASURED_TABS, FAIR } from "./bot-stats.js";
 import { oicon } from "./ui-icons.js";
 import { listBots } from "./bots/registry.js";
+import { HIST_IC, kb } from "./history.js";
 import { scatterSvg, YOU_MIN } from "./bots-page.js";
 
 const KEYS = listBots({ order: "page" }).map((e) => e.id);
@@ -73,8 +74,33 @@ function gameRow(g, m) {
   const kind = boardKind(m);
   const open = g._pxHopen === m.id;
   const pts = (m.seats || []).map((s, i) => `<span class="px-hp pc-${i}"><i></i>${X.n(`h.vp.${m.id}.${i}`)}</span>`).join("");
-  return `<li class="px-hg${open ? " open" : ""}"><div class="hs-row ${m.result}"><button type="button" class="px-hh" data-pxhg="${m.id}" aria-expanded="${open}"><span class="mn"><b>${t}</b><small>${new Date(m.end).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · ${kind}</small></span>${m.acc != null ? `<span class="px-chip"><small>${accWord}</small><b>${X.n(`h.acc.${m.id}`)}</b></span>` : ""}<svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-    ${open ? `<div class="px-hb"><div class="px-hps">${pts}</div><div class="px-hbtn"><button type="button" class="px-btn pri" data-pxhopen="${m.id}">Open</button></div></div>` : ""}</div></li>`;
+  const more = open && g._pxHmenu === m.id, sure = g._pxHdel === m.id;
+  // v2.0.24 Open goes straight to the post-game review; the rest (Replay, Stats, star, export, delete) is in the ⋯ menu
+  const menu = more ? `<div class="px-hmenu" role="menu" id="pxhm-${m.id}" aria-label="Game actions">
+      <button type="button" role="menuitem" data-pxhm="replay">${HIST_IC.PLAY}<span>Replay</span></button>
+      <button type="button" role="menuitem" data-pxhm="stats">${HIST_IC.BARS}<span>Stats</span></button>
+      <button type="button" role="menuitem" data-pxhm="star" aria-pressed="${!!m.star}" class="${m.star ? "on" : ""}">${HIST_IC.STAR(m.star)}<span>${m.star ? "Unstar" : "Keep with a star"}</span></button>
+      <button type="button" role="menuitem" data-pxhm="export">${HIST_IC.DOWN}<span>Export file</span><small>${kb(m.kb || 0)}</small></button>
+      <button type="button" role="menuitem" data-pxhm="delete" class="del${sure ? " sure" : ""}">${HIST_IC.TRASH}<span>${sure ? "Delete for good?" : "Delete"}</span></button></div>` : "";
+  return `<li class="px-hg${open ? " open" : ""}"><div class="hs-row ${m.result}"><button type="button" class="px-hh" data-pxhg="${m.id}" aria-expanded="${open}"><span class="mn"><b>${t}</b><small>${new Date(m.end).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · ${kind}</small></span>${m.star ? `<span class="px-hstar" title="Starred">${HIST_IC.STAR(true)}</span>` : ""}${m.acc != null ? `<span class="px-chip"><small>${accWord}</small><b>${X.n(`h.acc.${m.id}`)}</b></span>` : ""}<svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    ${open ? `<div class="px-hb"><div class="px-hps">${pts}</div><div class="px-hbtn"><button type="button" class="px-btn pri" data-pxhopen="${m.id}">Open</button><button type="button" class="px-btn px-hmore${more ? " on" : ""}" data-pxhmore="${m.id}" aria-haspopup="menu" aria-expanded="${more}" aria-controls="pxhm-${m.id}" aria-label="More for this game"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.9" fill="currentColor"/><circle cx="10" cy="10" r="1.9" fill="currentColor"/><circle cx="16" cy="10" r="1.9" fill="currentColor"/></svg></button></div>${menu}</div>` : ""}</div></li>`;
+}
+
+/** the ⋯ menu of an unfolded past game: what each item does (Delete asks first, as the old game sheet did) */
+function menuAct(g, id, what) {
+  const keep = (sel) => { g._pxHfocus = sel; };
+  if (what === "replay" || what === "stats") { g._pxHmenu = null; g._pxHdel = null; return g.histView(id, what); }
+  if (what === "star") { keep(`[data-pxhm="star"]`); return g._histStar(id); }
+  if (what === "export") { keep(`[data-pxhm="export"]`); return g.histExport(id); }
+  if (what === "delete") {
+    if (g._pxHdel !== id) {
+      g._pxHdel = id; keep(`[data-pxhm="delete"]`); window.clearTimeout(g._pxHdelT);
+      g._pxHdelT = window.setTimeout(() => { if (g._pxHdel === id) { g._pxHdel = null; g._histDraw(); } }, 3000);
+      return g._histDraw();
+    }
+    window.clearTimeout(g._pxHdelT); g._pxHdel = null; g._pxHmenu = null; g._pxHopen = null;
+    return g.hist.remove(id);
+  }
 }
 
 export function installPostHist(Cls) {
@@ -82,11 +108,26 @@ export function installPostHist(Cls) {
   const wrap = (name, fn) => { const orig = P0[name]; P0[name] = function (...a) { return fn.call(this, orig, ...a); }; };
   P0._histProgress = function (all) { return progress(this, all); };
   P0._histRow = function (m) { return gameRow(this, m); };
+  P0._pxHmenuClose = function () { const id = this._pxHmenu; this._pxHmenu = null; this._pxHdel = null; this._pxHfocus = id ? `[data-pxhmore="${id}"]` : null; return this._histDraw(); };
   wrap("_histDraw", async function (orig, ...a) {
     const r = await orig.apply(this, a); const el = this._histEl; if (!el) return r;
     injectDoor(this, el, "games");
-    el.querySelectorAll("[data-pxhg]").forEach((b) => b.addEventListener("click", () => { this._pxHopen = this._pxHopen === b.dataset.pxhg ? null : b.dataset.pxhg; this._histDraw(); }));
-    el.querySelectorAll("[data-pxhopen]").forEach((b) => b.addEventListener("click", () => this._histSheet(b.dataset.pxhopen)));
+    el.querySelectorAll("[data-pxhg]").forEach((b) => b.addEventListener("click", () => { this._pxHopen = this._pxHopen === b.dataset.pxhg ? null : b.dataset.pxhg; this._pxHmenu = null; this._pxHdel = null; this._histDraw(); }));
+    el.querySelectorAll("[data-pxhopen]").forEach((b) => b.addEventListener("click", () => { this._pxHmenu = null; this._histOpenGame(b.dataset.pxhopen); }));
+    el.querySelectorAll("[data-pxhmore]").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.pxhmore, on = this._pxHmenu !== id; this._pxHmenu = on ? id : null; this._pxHdel = null; this._pxHfocus = on ? "[data-pxhm]" : `[data-pxhmore="${id}"]`; this._histDraw(); }));
+    const mn = el.querySelector(".px-hmenu");
+    if (mn) {
+      const id = this._pxHmenu, items = () => [...mn.querySelectorAll("[role=menuitem]")];
+      mn.querySelectorAll("[data-pxhm]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); menuAct(this, id, b.dataset.pxhm); }));
+      mn.addEventListener("keydown", (e) => {
+        const it = items(), i = it.indexOf(document.activeElement);
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); it[(i + (e.key === "ArrowDown" ? 1 : it.length - 1)) % it.length]?.focus(); }
+        else if (e.key === "Home" || e.key === "End") { e.preventDefault(); it[e.key === "Home" ? 0 : it.length - 1]?.focus(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this._pxHmenuClose(); }
+      });
+      if (!el._pxOut) { el._pxOut = true; el.addEventListener("click", (e) => { if (this._pxHmenu && !e.target.closest?.(".px-hmenu, [data-pxhmore]")) { this._pxHmenu = null; this._pxHdel = null; this._histDraw(); } }, true); }
+    }
+    if (this._pxHfocus) { const f0 = this._pxHfocus; this._pxHfocus = null; el.querySelector(f0)?.focus({ preventScroll: true }); }
     el.querySelectorAll("[data-pxmk]").forEach((b) => b.addEventListener("click", () => { this._pxHsel = +b.dataset.pxmk; this._histDraw(); }));
     return r;
   });

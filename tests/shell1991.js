@@ -139,8 +139,8 @@ async function reviewPart(browser, vw, vh, lang) {
   for (const f of fs.readdirSync(FIX).filter((x) => x.endsWith(".json")).sort().slice(0, 1)) { const j = JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8")); const { meta, format, v, ...rec } = j; await G(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec }); metas.push(meta); }
   const me = metas[0].me, openTab = async (tab) => { await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(700); };
   await G(() => window.__colonistGame.histOpen()); await sleep(900);
-  await G((id) => window.__colonistGame._histSheet(id), metas[0].id); await sleep(500);
-  await page.locator("[data-sact=review]").tap(); await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1500);
+  await G((id) => window.__colonistGame.histView(id, "review"), metas[0].id); await sleep(500);
+  await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1500);
   // 6 Precision note
   await G(() => window.__colonistGame.botsOpen?.()); await sleep(600);
   await page.locator("[data-pxseg=precision]").tap(); await sleep(400);

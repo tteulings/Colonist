@@ -18,4 +18,6 @@ export const NL_201 = [
   ["Compare your spot and the best spot", "Vergelijk jouw plek en de beste plek"], ["Your pick", "Jouw keuze"], ["Best spot", "Beste plek"], ["Other candidates", "Andere kandidaten"], ["Already placed", "Al neergezet"],
   ["Pick {n}", "Keuze {n}"], ["win chance", "winkans"], ["How the start is checked", "Hoe de start wordt gecheckt"],
   ["{n} pips", "{n} stippen"],
+  // v2.0.24 Past games: Open goes straight to the review; the ⋯ menu of a game
+  ["More for this game", "Meer voor dit spel"], ["Game actions", "Spelacties"], ["Final standings", "Eindstand"], ["Winner", "Winnaar"],
 ];

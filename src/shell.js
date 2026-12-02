@@ -70,7 +70,7 @@ export class Chrome {
   current() {
     const g = this.game;
     if (!g.home?.open) return null;
-    const over = q(".newgame-modal, .tm-settings, .welcome, .nm-sheet, .bp-sheet, .menu-sheet, .hs-sheet, .rv-info, .tm-modal.menu-sheet, .dl-sheet-wrap, .dl-screen") || g._rvEl || g._lnEl || g._rpUi || g.settingsUI?.el;
+    const over = q(".newgame-modal, .tm-settings, .welcome, .nm-sheet, .bp-sheet, .menu-sheet, .rv-info, .tm-modal.menu-sheet, .dl-sheet-wrap, .dl-screen") || g._rvEl || g._lnEl || g._rpUi || g.settingsUI?.el;
     if (over) return null;
     if (g._histEl) return "review";
     if (g._bpgEl) return "bots";

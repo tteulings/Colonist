@@ -232,7 +232,10 @@ export function buildFacts(g, m, tab) {
   const tl = m.timeline;
   if (tl) {
     const put = (p) => { const dice = p.dice ?? p.a - p.b, after = p.e - p.a, mv = p.move ? after : 0; P(`mom.${p.S}.d`, me, "wcDelta", p.d, "fact.momD", "win chance"); P(`mom.${p.S}.move`, me, "wcDelta", mv, "fact.momMove", "win chance"); P(`mom.${p.S}.dice`, me, "wcDelta", dice, "fact.momDice", "win chance").roll = p.S; P(`mom.${p.S}.rest`, me, "wcDelta", p.d - dice - mv, "fact.momRest", "win chance"); const st = g._st?.steps?.[p.S - 1]; if (st && st[2] != null) P(`mom.${p.S}.roll`, me, "count", st[2] + st[3], "fact.roll", "stats"); };
-    [...tl.pins, ...(tl.all || [])].forEach(put);
+    // v2.0.24 a ROUND moment (the pins and the list under the Overview's chart): its number is the line's change over that turn, split into own move · dice · rest (rnd.<T>.*);
+    // the dice part is the luck run's numbers of the round's rolls added up (so it is not "one roll": no .roll tag). The step moments the headline names keep mom.<S>.*.
+    const putR = (p) => { P(`${p.k}.d`, me, "wcDelta", p.d, "fact.momD", "win chance"); P(`${p.k}.move`, me, "wcDelta", p.move, "fact.momMove", "win chance"); P(`${p.k}.dice`, me, "wcDelta", p.dice, "fact.momDice", "win chance"); P(`${p.k}.rest`, me, "wcDelta", p.rest, "fact.momRest", "win chance"); if (p.rollS != null && p.roll != null) P(`${p.k}.roll`, me, "count", p.roll, "fact.roll", "stats"); };
+    [...tl.pins, ...(tl.all || [])].forEach((p) => (p.round ? putR(p) : put(p))); (tl.steps || []).forEach(put);
     P("momN", me, "count", tl.pins.length + (tl.all || []).filter((p) => !tl.pins.some((q) => q.T === p.T)).length, "fact.momN", "win chance");
     const mine = tl.lines[me]; if (mine?.length) { P("tl.from", me, "wc", r0(mine[0][1] * 100), "fact.tl", "win chance"); P("tl.to", me, "wc", r0(mine[mine.length - 1][1] * 100), "fact.tl", "win chance"); }
   }
