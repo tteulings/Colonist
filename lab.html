@@ -26,14 +26,14 @@
         d.dataset.theme = t;
       })();
     </script>
-    <link rel="stylesheet" href="./themes/base.css?v=2019" />
-    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2019" />
-    <link rel="stylesheet" href="./themes/theme-wood.css?v=2019" />
-    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2019" />
-    <link rel="stylesheet" href="./themes/theme-classic.css?v=2019" />
-    <link rel="stylesheet" href="./themes/lab.css?v=2019" />
-    <link rel="stylesheet" href="./themes/sunny-night.css?v=2019" />
-    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2019" />
+    <link rel="stylesheet" href="./themes/base.css?v=2020" />
+    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2020" />
+    <link rel="stylesheet" href="./themes/theme-wood.css?v=2020" />
+    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2020" />
+    <link rel="stylesheet" href="./themes/theme-classic.css?v=2020" />
+    <link rel="stylesheet" href="./themes/lab.css?v=2020" />
+    <link rel="stylesheet" href="./themes/sunny-night.css?v=2020" />
+    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2020" />
   </head>
   <body class="lab" data-pane="analysis">
     <header class="lb-top">
@@ -90,6 +90,7 @@
         </div>
       </section>
       <section class="lb-col lb-only-t" id="paneTournament" role="tabpanel" aria-labelledby="tabTournament" hidden>
+        <div class="lb-card lb-runcard" id="labRunCard" aria-live="off" hidden></div>
         <div class="lb-card lb-tsetup" id="labLineupCard">
           <div class="lt-head"><h2>Line-up</h2><div class="lb-seg lb-nseg" id="labNSeats" role="radiogroup" aria-label="Seats at the table"></div></div>
           <div class="lb-tpl" id="labTpl" role="group" aria-label="Templates"></div>
@@ -97,7 +98,7 @@
           <div class="lb-tog" id="labDistinctRow" hidden><span>Different bots only<button type="button" class="lb-ii" data-info="infoDistinct" aria-label="About different bots only">i</button></span><button type="button" class="lb-sw" id="labDistinct" role="switch" aria-checked="false" aria-label="Different bots only"></button></div>
           <p class="lb-itext" id="infoDistinct" hidden>Each game draws random bots, no bot twice in a game.</p>
         </div>
-        <div class="lb-card lb-tsetup">
+        <div class="lb-card lb-tsetup" id="labSetupCard">
           <div class="lb-row"><span>Games</span><div class="lb-seg" id="labGames" role="radiogroup" aria-label="Games"></div></div>
           <div class="lb-row"><span>Type</span><div class="lb-seg" id="labTType" role="radiogroup" aria-label="Type"></div></div>
           <div class="lb-row"><span>Map</span><div class="lb-seg lb-wrap" id="labTShape" role="radiogroup" aria-label="Map"></div></div>
@@ -119,6 +120,7 @@
         </div>
         <div class="lb-card" id="labStand" hidden></div>
         <div class="lb-card" id="labSummary" hidden></div>
+        <div class="lb-card lb-cbcard" id="labCBCard"></div>
         <div class="lb-card" id="labGamesCard" hidden></div>
         <div class="lb-card" id="labHist" hidden></div>
       </section>
@@ -144,6 +146,6 @@
       <div class="lb-fbar"><button type="button" class="lb-wstop" id="labFullBack" aria-label="Back to the lab">‹ Lab</button><span class="lb-finfo" id="labFullInfo"></span><div class="lb-seg lb-fspeed" id="labFullSpeed" role="radiogroup" aria-label="Speed"></div><button type="button" class="lb-wstop" id="labFullStop">Stop</button><span class="lb-wbar" aria-hidden="true"><i></i></span></div>
       <iframe id="labFullFrame" title="The game, full screen" tabindex="-1"></iframe>
     </div>
-    <script type="module" src="./src/lab.js?v=2019"></script>
+    <script type="module" src="./src/lab.js?v=2020"></script>
   </body>
 </html>
