@@ -23,8 +23,7 @@ const SPIKES = (pts) => { const out = []; for (let i = 1; i < pts.length - 1; i+
     await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
     const { meta, format, v, calib, ...rec } = JSON.parse(fs.readFileSync(path.join(FX, f), "utf8")), tag = f.replace(".json", "");
     await page.evaluate(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec });
-    await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(500); await page.evaluate((id) => window.__colonistGame._histSheet(id), meta.id); await sleep(400);
-    await page.evaluate(() => document.querySelector("[data-sact=review]").click()); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 });
+    await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(500); await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 });
     let ready = false; for (let i = 0; i < 200 && !ready; i++) { ready = await page.evaluate(() => !!window.__colonistGame._ldReady?.()); if (!ready) await sleep(300); }
     await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await page.waitForSelector(".rv .px-time svg", { timeout: 30000 }); await sleep(600);
     const r = await page.evaluate((src) => {
@@ -58,8 +57,7 @@ const SPIKES = (pts) => { const out = []; for (let i = 1; i < pts.length - 1; i+
     }, SPIKES.toString());
     // the end screen ("Win chance through the game"): the stats sheet of the same game
     await page.evaluate(() => { const g = window.__colonistGame; g._rvClose?.(); });
-    await page.evaluate((id) => window.__colonistGame._histSheet(id), meta.id); await sleep(400);
-    await page.locator("[data-sact=stats]").tap().catch(() => {}); await page.waitForSelector("[data-rvwin] svg path", { timeout: 30000 }).catch(() => {}); await sleep(800);
+    await page.evaluate((id) => window.__colonistGame.histView(id, "stats"), meta.id); await page.waitForSelector("[data-rvwin] svg path", { timeout: 30000 }).catch(() => {}); await sleep(800);
     const e2 = await page.evaluate((src) => {
       const SP = new Function(`return (${src})`)(), g = window.__colonistGame, st = g._st, card = document.querySelector("[data-rvwin]"); if (!card) return null;
       const O = g._rvOdds(), su = O.setup(), M = su.length - 1, W = 304, x0 = 30, x1 = W - 12, top = 6, bot = 98, N = Math.max(1, st.N), f = M >= 1 ? 0.14 : 0, gap = M >= 1 ? 6 : 0, w = x1 - x0 - gap, xs0 = x0 + f * w + gap;
@@ -79,7 +77,7 @@ const SPIKES = (pts) => { const out = []; for (let i = 1; i < pts.length - 1; i+
     ok(r.rows >= 1 && r.pinBad.length === 0, `${tag}: every key-moment row's number is the drawn line's change over that turn (${r.rows} rows)`, r.pinBad.slice(0, 3));
     ok(!errs.length, `${tag}: no page errors`, errs.slice(0, 2));
     tot.before += r.before.length; tot.beforeEnd += r.beforeEnd.length; tot.after += r.after.length; tot.afterEnd += e2 ? e2.after.length : 0; tot.cross += r.cross.length;
-    if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.evaluate((id) => { const g = window.__colonistGame; g._histSheet(id); }, meta.id).catch(() => {}); }
+    if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.evaluate((id) => { const g = window.__colonistGame; g.histView(id, "stats"); }, meta.id).catch(() => {}); }
     if (SHOTS) {
       await page.evaluate(() => document.querySelector("[data-sact=review]")?.click()); await page.waitForSelector(".rv .px-time svg", { timeout: 30000 }).catch(() => {}); await sleep(800);
       const el = page.locator(".rv .px-time").first(); await el.scrollIntoViewIfNeeded().catch(() => {}); await sleep(300); await el.screenshot({ path: path.join(SHOTS, `${tag.replace("/", "-")}-overview.png`) }).catch((e) => console.log("shot", e.message));
