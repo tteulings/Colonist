@@ -22,6 +22,8 @@ const DEV_W = { knight: ["Knight", "Ridder"], roadBuilding: ["Road Building", "W
 const GRADE = { best: ["Best move", "Beste zet"], good: ["Good", "Goed"], could: ["Could be better", "Kan beter"], mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"] };
 const GRADE_Q = { best: "best", good: "good", could: "weak", mistake: "mistake", blunder: "blunder" };
 const DIFF = [null, ["Easy", "Makkelijk"], ["Medium", "Gemiddeld"], ["Hard", "Moeilijk"]];
+const MAP_W = { island: ["Island", "Eiland"], balanced: ["Balanced island", "Evenwichtig eiland"], lake: ["Lake", "Meer"], isthmus: ["Isthmus", "Landengte"], shape: ["Random shape", "Willekeurige vorm"] }; // v2.0.21 the Start trainer's boards
+const FLAG = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>`;
 
 export class PuzzleUi {
   constructor(game, daily) { this.game = game; this.daily = daily; this.bank = null; this.screen = null; this.sel = null; this.lb = new Leaderboard(); }
@@ -67,6 +69,7 @@ export class PuzzleUi {
         <div class="pz-hrows">${rows.join("")}</div></section>
       ${this.lb.cardHtml()}
       <button type="button" class="sh-card dl-link" data-pz="practice"><span class="dl-link-ic">${oicon("target")}</span><span class="dl-link-t"><b>${this.L("Practice puzzle", "Oefenpuzzel")}</b><small>${this.L("A random puzzle. Doesn't count for your streak.", "Een willekeurige puzzel. Telt niet voor je reeks.")}</small></span>${CHEV}</button>
+      <button type="button" class="sh-card dl-link" data-pz="trainer"><span class="dl-link-ic">${FLAG}</span><span class="dl-link-t"><b>${this.L("Start trainer", "Starttrainer")}</b><small>${esc(this.trainerLine())}</small></span>${CHEV}</button>
       <button type="button" class="sh-card dl-link" data-dl="challenge"><span class="dl-link-ic">${oicon("dice")}</span><span class="dl-link-t"><b>${this.L("Daily challenge game", "Dagspel")}</b><small>${esc(this.challengeLine())}</small></span>${CHEV}</button>
     </div>`;
   }
@@ -78,12 +81,48 @@ export class PuzzleUi {
     if (st === "done") { const r = D.loadDays()[this.today()]; if (r) return `${this.L("Today", "Vandaag")}: ${D.resultLine(r, nl)}`; }
     return this.L("A whole game: the same board and rolls for everyone", "Een heel spel: voor iedereen hetzelfde bord en dezelfde worpen");
   }
-  bind(root) { root.querySelectorAll("[data-pz]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); if (b.dataset.pz === "practice") this.open({ practice: true }); else this.open({}); })); this.lb.bind(root); }
+  bind(root) { root.querySelectorAll("[data-pz]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); if (b.dataset.pz === "practice") this.open({ practice: true }); else if (b.dataset.pz === "trainer") this.open({ trainer: true }); else this.open({}); })); this.lb.bind(root); }
+  /** v2.0.21 a start spot's facts read from the board: "Best spot: 11 dots (Lumber 3, Wool 11, Ore 5). Yours: 9 dots (...)" (a set-up puzzle without a stored reason) */
+  spotWhy(p, ci) {
+    let G; try { G = this.board(p).g.geometry; } catch (_) { return ""; }
+    const nl = this.nl(), other = ci !== 0 ? ci : 1;
+    const facts = (k) => {
+      const n = p.c[k]?.f?.node; if (n == null || !G.nodes[n]) return null;
+      const hs = G.nodes[n].adjacentHexes.map((h) => G.hexes[h]).filter((h) => h && h.number && RES_W[h.resource]);
+      return { dots: hs.reduce((a, h) => a + 6 - Math.abs(7 - h.number), 0), list: hs.map((h) => `${RES_W[h.resource][nl ? 1 : 0]} ${h.number}`).join(", ") };
+    };
+    const a = facts(0), b = facts(other); if (!a || !b) return "";
+    const d = (x) => this.L(`${x.dots} ${x.dots === 1 ? "dot" : "dots"}`, `${x.dots} ${x.dots === 1 ? "stip" : "stippen"}`) + (x.list ? ` (${x.list})` : "");
+    const who = ci !== 0 ? this.L("Yours", "Die van jou") : this.L("The next option", "De volgende optie");
+    const mix = b.dots >= a.dots ? " " + this.L("Win chance also counts the resource mix and room to expand, not only dots", "Winkans telt ook de grondstoffenmix en ruimte om uit te breiden, niet alleen stippen") : "";
+    return `${this.L("Best spot", "Beste plek")}: ${d(a)}. ${who}: ${d(b)}${mix ? "." + mix : ""}`;
+  }
+  /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
+  filterHtml() {
+    const f = this.pfilter || "all", W = [["all", "All", "Alles"], ["setup", "Start", "Start"], ["build", "Build", "Bouwen"], ["trade", "Trade", "Ruilen"], ["dev", "Cards", "Kaarten"], ["robber", "Robber", "Rover"]];
+    return `<div class="pz-filter" role="group" aria-label="${this.L("Puzzle type", "Soort puzzel")}">${W.map(([k, en, nl]) => `<button type="button" data-pz-f="${k}" aria-pressed="${f === k}">${this.L(en, nl)}</button>`).join("")}</div>`;
+  }
+  /** v2.0.21 the line under the Start trainer link: what it is, or how it went so far (this device) */
+  trainerLine() {
+    const t = P.trainerStats(), n = t.p1.n + t.p2.n;
+    if (!n) return this.L("Set-up puzzles back to back: first and second start spot", "Opbouwpuzzels achter elkaar: eerste en tweede startplek");
+    const pct = Math.round((100 * (t.p1.best + t.p2.best)) / n);
+    return this.L(`${n} played · ${pct}% best`, `${n} gespeeld · ${pct}% beste`);
+  }
+  /** v2.0.21 the trainer's stats per spot: "First spot 12 · 58% best · 75% good or best" */
+  trainerStatsHtml() {
+    const t = P.trainerStats(), last = t.last || [];
+    const row = (k, en, nl) => { const x = t[k]; return `<div class="pz-trow"><b>${this.L(en, nl)}</b><span>${x.n ? this.L(`${x.n} played · ${Math.round((100 * x.best) / x.n)}% best · ${Math.round((100 * x.good) / x.n)}% best or good`, `${x.n} gespeeld · ${Math.round((100 * x.best) / x.n)}% beste · ${Math.round((100 * x.good) / x.n)}% beste of goed`) : "–"}</span></div>`; };
+    const tail = last.length >= 5 ? `<div class="pz-trow"><b>${this.L(`Last ${last.length}`, `Laatste ${last.length}`)}</b><span>${this.L(`${last.filter(Boolean).length} best or good`, `${last.filter(Boolean).length} beste of goed`)}</span></div>` : "";
+    return `<div class="pz-tstats" data-pz-tstats>${row("p1", "First spot", "Eerste plek")}${row("p2", "Second spot", "Tweede plek")}${tail}</div>`;
+  }
+  sessionLine() { const z = this.session || { n: 0, best: 0 }; if (!z.n) return this.L("First and second start spot", "Eerste en tweede startplek"); return this.L(`This session: ${z.best} of ${z.n} best`, `Deze sessie: ${z.best} van ${z.n} beste`); }
 
   // ── the screen ──
-  async open({ practice = false, index = null, day = null } = {}) {
+  async open({ practice = false, index = null, day = null, trainer = false } = {}) {
     const d = day ?? this.today();
     this.close(true);
+    if (trainer) return this.openTrainer(index);
     const el = document.createElement("div");
     el.className = "home sh-home dl-screen pz-screen"; el.dataset.dlScreen = "puzzle"; el.setAttribute("role", "region"); el.setAttribute("data-i18n-skip", "");
     el.innerHTML = `<div class="hm-col sh-col dl-col">${this.headHtml(practice, d)}<p class="pz-load">${this.L("Loading the puzzle…", "De puzzel laden…")}</p></div>`;
@@ -96,17 +135,49 @@ export class PuzzleUi {
     const n = this.bank.list.length, ans = practice ? null : P.answerOf(d);
     let i = index;
     if (i == null) {
-      if (practice) { const t = P.indexOf(this.today(), n); do { i = Math.floor(Math.random() * n); } while (n > 1 && i === t); }
+      if (practice) {
+        const t = P.indexOf(this.today(), n), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null; // v2.0.21 the practice filter (a type)
+        const pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f));
+        i = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (n > 1 ? (t + 1) % n : 0);
+      }
       else { i = ans?.i ?? P.indexOf(d, n); if (ans?.src && this.bank.list[i]?.src !== ans.src) { const j = this.bank.list.findIndex((x) => x.src === ans.src); if (j >= 0) i = j; } } // (a newer bank: the answered puzzle by its source)
     }
     this.screen.index = i; this.sel = null;
     if (ans && !practice) this.reveal(ans.c, ans); else this.render();
     return el;
   }
+  /** v2.0.21 the Start trainer: set-up puzzles from src/puzzles/setup-bank.json, one after the other (Next), a session score and stats on this device.
+   *  It never touches the days, the streak or the leaderboard. */
+  async openTrainer(index = null) {
+    const el = document.createElement("div");
+    el.className = "home sh-home dl-screen pz-screen pz-trainer"; el.dataset.dlScreen = "puzzle"; el.setAttribute("role", "region"); el.setAttribute("data-i18n-skip", "");
+    this.screen = { el, trainer: true, practice: true, day: this.today(), index: null };
+    this.session = { n: 0, best: 0, good: 0, seq: [], at: 0 };
+    el.innerHTML = `<div class="hm-col sh-col dl-col">${this.headHtml(true, this.today())}<p class="pz-load">${this.L("Loading the puzzle…", "De puzzel laden…")}</p></div>`;
+    el.addEventListener("click", (e) => this.onClick(e));
+    el.addEventListener("keydown", (e) => { const m = e.target.closest?.(".pz-board .mk[data-pmk]"); if (m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.onClick({ target: m }); } });
+    document.body.appendChild(el);
+    try { this.bank = await P.loadSetupBank(); } catch (_) { el.querySelector(".pz-load").textContent = this.L("The puzzle could not be loaded. Check your connection.", "De puzzel kon niet laden. Controleer je verbinding."); return el; }
+    if (this.screen?.el !== el) return el;
+    const n = this.bank.list.length, seq = this.bank.list.map((_, k) => k);
+    for (let k = n - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [seq[k], seq[j]] = [seq[j], seq[k]]; }
+    if (index != null) seq.unshift(index);
+    this.session.seq = seq;
+    this.nextTrainer(true);
+    return el;
+  }
+  nextTrainer(first = false) {
+    const s = this.screen, z = this.session; if (!s?.trainer || !z) return;
+    if (!first) z.at += 1;
+    s.index = z.seq[z.at % z.seq.length]; s.revealed = false; this.sel = null;
+    this.render();
+    s.el.scrollTop = 0;
+  }
   close(quiet = false) { const s = this.screen; if (!s) return; this.screen = null; this.pb?.b.stop(); this.pb = null; s.el.remove(); if (!quiet) { this.game.home?.render?.(); this.game.home?.chrome?.sync?.(); } }
   headHtml(practice, day) {
-    const sub = practice ? this.L("Practice", "Oefening") : this.label(day);
-    return `<header class="dl-head"><button type="button" class="sh-x dl-back" data-pz-a="back" aria-label="${this.L("Back", "Terug")}">${BACK}</button><div class="dl-head-t"><h1>${this.L("Daily puzzle", "Dagpuzzel")}</h1><small>${esc(sub)}</small></div>${practice ? "" : this.streakChip()}</header>`;
+    const tr = !!this.screen?.trainer;
+    const sub = tr ? this.sessionLine() : practice ? this.L("Practice", "Oefening") : this.label(day);
+    return `<header class="dl-head"><button type="button" class="sh-x dl-back" data-pz-a="back" aria-label="${this.L("Back", "Terug")}">${BACK}</button><div class="dl-head-t"><h1>${tr ? this.L("Start trainer", "Starttrainer") : this.L("Daily puzzle", "Dagpuzzel")}</h1><small${tr ? " data-pz-session" : ""}>${esc(sub)}</small></div>${practice ? "" : this.streakChip()}</header>`;
   }
   puzzle() { return this.bank.list[this.screen.index]; }
   /** the options in the order they are shown: a fixed shuffle per puzzle (the bank keeps them best first) */
@@ -120,13 +191,29 @@ export class PuzzleUi {
     if (p.k === "robber") return p.kn ? this.L("You played a Knight. Where does the robber go?", "Je speelde een ridder. Waar gaat de rover heen?") : this.L("You rolled 7. Where does the robber go?", "Je gooide 7. Waar gaat de rover heen?");
     return p.roll ? this.L(`You rolled ${p.roll}. What is your best move?`, `Je gooide ${p.roll}. Wat is je beste zet?`) : this.L("Your turn. What is your best move?", "Jouw beurt. Wat is je beste zet?");
   }
+  metaHtml(p) {
+    const extra = p.m ? `<span class="sh-chip pz-map">${esc(this.L(...(MAP_W[p.m] || MAP_W.island)))}</span>` : "";
+    return `<div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span>${extra}<span class="sh-chip pz-diff d${p.d}">${this.L(...DIFF[p.d] || DIFF[2])}</span></div>`;
+  }
+  /** v2.0.21 who placed before you (the Start trainer: 3 or 4 players, any seat): "3 players · you place 2nd" */
+  orderLine(p) {
+    if (!p.pos) return "";
+    const n = p.vp.length, nl = this.nl(), k = p.sn === 2 ? 2 * n - p.pos + 1 : p.pos; // the second round runs backwards
+    const ord = nl ? `${k}e` : `${k}${k === 1 ? "st" : k === 2 ? "nd" : k === 3 ? "rd" : "th"}`;
+    return p.sn === 2 ? this.L(`${n} players · you are ${ord} in the second round`, `${n} spelers · je bent ${ord} in de tweede ronde`) : this.L(`${n} players · you place ${ord}`, `${n} spelers · je zet als ${ord}`);
+  }
   kindWord(p) { return p.k === "setup" ? this.L("Start spot", "Startplek") : p.k === "robber" ? this.L("Robber", "Rover") : this.L(`Turn ${p.t}`, `Beurt ${p.t}`); }
   optText(p, ci) { const l = p.c[ci].l, lg = this.nl() ? "nl" : "en"; return (/^Bank trade /.test(l) ? moveTerse(l, lg) : moveFull(l, lg)) || l; } // (a bank trade on its own: "Trade 3 ore for 1 lumber", not the review's past tense)
 
   /** the real board of this puzzle (one per puzzle: the baked board layer is kept between the question and the reveal) */
   board(p) {
     const s = this.screen;
-    if (!this.pb || this.pb.idx !== s.index || this.pb.bank !== this.bank) { this.pb?.b.stop(); this.pb = { idx: s.index, bank: this.bank, b: new PuzzleBoard(this.game, this.bank, p) }; }
+    if (!this.pb || this.pb.idx !== s.index || this.pb.bank !== this.bank) {
+      this.pb?.b.stop();
+      let bk = this.bank;
+      if (p.g && this.bank.geos?.[p.g]) { const c = (this.geoX ||= {}); bk = { names: this.bank.names, geo: (c[p.g] ||= P.expandGeo(this.bank.geos[p.g])) }; } // v2.0.21 the Start trainer: a board per map
+      this.pb = { idx: s.index, bank: this.bank, b: new PuzzleBoard(this.game, bk, p) };
+    }
     return this.pb.b;
   }
   boardHtml(live) {
@@ -157,9 +244,9 @@ export class PuzzleUi {
     const s = this.screen, p = this.puzzle(), ord = this.order(p);
     const markers = ord.map((ci, n) => (p.c[ci].f ? { key: `o${ci}`, role: "cand", f: p.c[ci].f, n: n + 1, aria: `${n + 1}. ${this.optText(p, ci)}` } : null)).filter(Boolean);
     const rows = ord.map((ci, n) => `<button type="button" class="pz-opt${this.sel === ci ? " on" : ""}" data-pz-o="${ci}" aria-pressed="${this.sel === ci}"><span class="pz-n">${n + 1}</span><span class="pz-ol">${esc(this.optText(p, ci))}</span></button>`).join("");
-    s.el.querySelector(".dl-col").innerHTML = `${this.headHtml(s.practice, s.day)}
-      <section class="sh-card pz-card"><div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span><span class="sh-chip pz-diff d${p.d}">${this.L(...DIFF[p.d] || DIFF[2])}</span></div>
-        <h2 class="pz-task">${esc(this.task(p))}</h2>
+    s.el.querySelector(".dl-col").innerHTML = `${this.headHtml(s.practice, s.day)}${s.practice && !s.trainer ? this.filterHtml() : ""}
+      <section class="sh-card pz-card">${this.metaHtml(p)}
+        <h2 class="pz-task">${esc(this.task(p))}</h2>${p.pos ? `<p class="pz-order">${esc(this.orderLine(p))}</p>` : ""}
         ${this.boardHtml(true)}
         ${this.playersHtml(p)}${this.handHtml(p)}</section>
       <section class="sh-card pz-opts"><h3>${markers.length ? this.L("Tap a number on the board or an option", "Tik op een nummer op het bord of op een optie") : this.L("Pick an option", "Kies een optie")}</h3>${rows}
@@ -176,12 +263,14 @@ export class PuzzleUi {
     if (t && p) { const n = this.order(p).indexOf(this.sel); t.innerHTML = this.sel == null ? esc(this.L("Pick a spot or an option", "Kies een plek of een optie")) : `<span class="pz-n">${n + 1}</span>${esc(this.optText(p, this.sel))}`; }
   }
   onClick(e) {
-    const a = e.target.closest("[data-pz-a]"), o = e.target.closest("[data-pz-o]"), m = e.target.closest(".mk[data-pmk]");
+    const a = e.target.closest("[data-pz-a]"), o = e.target.closest("[data-pz-o]"), m = e.target.closest(".mk[data-pmk]"), fl = e.target.closest("[data-pz-f]");
+    if (fl) { this.game.sfx?.click?.(); this.pfilter = fl.dataset.pzF; this.open({ practice: true }); return; }
     if (a) {
       const k = a.dataset.pzA; this.game.sfx?.click?.();
       if (k === "back" || k === "done") this.close();
       else if (k === "check" && this.sel != null) this.check();
       else if (k === "practice") this.open({ practice: true });
+      else if (k === "next") this.nextTrainer();
       return;
     }
     if (this.screen?.revealed) return;
@@ -196,6 +285,11 @@ export class PuzzleUi {
     const s = this.screen, p = this.puzzle(), g = P.grade(p, this.sel); if (!g) return;
     let rec = { i: s.index, c: this.sel, cls: g.cls, loss: g.loss, src: p.src };
     let first = false;
+    if (s.trainer) { // v2.0.21 the Start trainer: its own score, never the days, the streak or the leaderboard
+      const z = this.session; z.n += 1; if (g.cls === "best") z.best += 1; if (P.GOOD.has(g.cls)) z.good += 1;
+      P.trainerCount(p.sn, g.cls);
+      this.reveal(rec.c, rec); return;
+    }
     if (s.practice) P.countPractice(); else { first = !P.answerOf(s.day); rec = P.answer(s.day, rec); }
     this.reveal(rec.c, rec);
     if (first && rec.i === P.indexOf(s.day, this.bank.list.length)) this.lb.afterAnswer({ day: s.day, index: rec.i, choice: rec.c }); // the day's own puzzle, first answer only
@@ -213,20 +307,20 @@ export class PuzzleUi {
     const lead = Math.round(p.c[0].w - (p.c[1]?.w ?? p.c[0].w));
     const sub = g.cls === "best" ? this.L(`+${lead}% lead over the next option`, `+${lead}% voorsprong op de volgende optie`) : this.L(`−${g.loss}% win chance against the best move`, `−${g.loss}% winkans tegenover de beste zet`);
     const rows = top.map((k, n) => `<div class="pz-top${k === ci ? " you" : ""}${k === best ? " best" : ""}"><span class="pz-n">${n + 1}</span><span class="pz-ol">${esc(this.optText(p, k))}${k === best ? ` <em class="pz-tag best">${this.L("Best", "Beste")}</em>` : ""}${k === ci ? ` <em class="pz-tag you">${this.L("You", "Jij")}</em>` : ""}</span><b class="pz-w">${Math.round(p.c[k].w)}%</b></div>`).join("");
-    const why = (p.why && !/\bfewer\b/.test(p.why.h || "") && (whyLine(p.why.h, nl ? "nl" : "en") || "")) || ""; // (a line that counts against the best move, "9 dots (3 fewer)", is no reason: left out)
+    const why = (p.why && !/\bfewer\b/.test(p.why.h || "") && (whyLine(p.why.h, nl ? "nl" : "en") || "")) || (p.k === "setup" ? this.spotWhy(p, ci) : ""); // (a line that counts against the best move, "9 dots (3 fewer)", is no reason: left out)
     const fall = this.L(`From here the best move wins about ${Math.round(p.c[0].w)}% of the games, the next option ${Math.round(p.c[1]?.w ?? 0)}%.`, `Vanaf hier wint de beste zet ongeveer ${Math.round(p.c[0].w)}% van de spellen, de volgende optie ${Math.round(p.c[1]?.w ?? 0)}%.`);
     const st = P.streak(this.today());
-    const tail = s.practice ? `<p class="dl-note">${this.L("Practice puzzles don't count for your streak.", "Oefenpuzzels tellen niet voor je reeks.")}</p>`
+    const tail = s.trainer ? `<p class="pz-session" data-pz-score><b>${esc(this.sessionLine())}</b></p>${this.trainerStatsHtml()}` : s.practice ? `<p class="dl-note">${this.L("Practice puzzles don't count for your streak.", "Oefenpuzzels tellen niet voor je reeks.")}</p>`
       : `${this.lb.lineHtml(s.day)}<p class="dl-streak-line">${SUN}<span><b>${st.cur}</b> ${this.L(st.cur === 1 ? "day in a row" : "days in a row", st.cur === 1 ? "dag op rij" : "dagen op rij")}</span></p><p class="dl-count" data-pz-count aria-live="off">${this.countdown()}</p>`;
     s.el.querySelector(".dl-col").innerHTML = `${this.headHtml(s.practice, s.day)}
-      <section class="sh-card pz-card pz-rev"><div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span><span class="sh-chip pz-diff d${p.d}">${this.L(...DIFF[p.d] || DIFF[2])}</span></div>
+      <section class="sh-card pz-card pz-rev">${this.metaHtml(p)}
         <h2 class="pz-task">${esc(this.task(p))}</h2>
         <div class="pz-verdict q-${GRADE_Q[g.cls]}" role="status"><b>${esc(this.L(...GRADE[g.cls]))}</b><small>${esc(sub)}</small></div>
         ${this.boardHtml(false)}
         <div class="pz-tops"><div class="pz-th"><span>${this.L("Option", "Optie")}</span><span>${this.L("Win chance", "Winkans")}</span></div>${rows}</div>
         <p class="pz-why"><b>${this.L("Why", "Waarom")}:</b> ${esc(why ? why + ". " : "")}${esc(fall)}</p></section>
       <section class="sh-card pz-next">${tail}
-        <div class="dl-two"><button type="button" class="btn" data-pz-a="practice">${this.L("Practice puzzle", "Oefenpuzzel")}</button><button type="button" class="btn primary" data-pz-a="done">${this.L("Done", "Klaar")}</button></div></section>`;
+        ${s.trainer ? `<div class="dl-two"><button type="button" class="btn" data-pz-a="done">${this.L("Stop", "Stoppen")}</button><button type="button" class="btn primary" data-pz-a="next">${this.L("Next", "Volgende")}${CHEV}</button></div>` : `<div class="dl-two"><button type="button" class="btn" data-pz-a="practice">${this.L("Practice puzzle", "Oefenpuzzel")}</button><button type="button" class="btn primary" data-pz-a="done">${this.L("Done", "Klaar")}</button></div>`}</section>`;
     this.mountBoard(p, markers, false);
     s.el.scrollTop = 0;
   }

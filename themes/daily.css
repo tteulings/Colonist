@@ -233,3 +233,14 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .plb-sheet-btns { display: flex; gap: 8px; align-items: center; } .plb-sheet-btns .nm-done { flex: 1; margin-top: 0; } .plb-sheet-btns .nm-b { min-height: 48px; padding: 0 18px; }
 .plb-set .sh-set-row { gap: 10px; } .plb-set .plb-set-nick { overflow-wrap: anywhere; }
 .plb-remove .sh-set-t b { color: var(--accent, #C0563A); }
+/* v2.0.21 the Start trainer (set-up puzzles back to back) and the practice filter */
+.pz-order { margin: -4px 0 0; font: 600 13.5px/1.3 var(--font-body); color: var(--ink-soft); }
+.pz-map { color: var(--heading); }
+.pz-session { margin: 0; font: 700 15px/1.3 var(--font-body); color: var(--heading); }
+.pz-tstats { display: flex; flex-direction: column; gap: 2px; }
+.pz-trow { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; row-gap: 2px; min-height: 34px; align-items: center; border-top: 1px solid var(--line, rgba(0,0,0,.08)); font: 600 13px/1.3 var(--font-body); color: var(--ink); }
+.pz-trow:first-child { border-top: 0; } .pz-trow b { font-weight: 800; color: var(--heading); } .pz-trow span { color: var(--ink-soft); }
+.pz-trainer .dl-two .btn svg { width: 18px; height: 18px; margin-left: 2px; }
+.pz-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.pz-filter button { min-height: 36px; padding: 0 12px; border-radius: 18px; background: var(--chip); border: 2px solid transparent; font: 700 13px/1 var(--font-body); color: var(--ink); cursor: pointer; }
+.pz-filter button[aria-pressed="true"] { border-color: var(--accent, #F0B45C); background: color-mix(in srgb, var(--accent, #F0B45C) 16%, var(--chip)); }

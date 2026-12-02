@@ -58,6 +58,14 @@ the grade is the review class of the pick (`Best move` / `Beste zet`, `Good` / `
 the cost is a `wcDelta` (`−7% win chance against the best move` / `−7% winkans tegenover de beste zet`), the best pick shows its `lead` (`+12% lead over the next option` / `+12% voorsprong op de volgende optie`)
 and every option's win chance is a `wc` (whole percent). The whole-game daily run of v1.99.5 is now the `Daily challenge` / `Dagspel`.
 
+## Start trainer (v2.0.21, practice only)
+
+The `Start trainer` / `Starttrainer` (Daily puzzle tab, `src/puzzle-ui.js` openTrainer) serves set-up puzzles from `src/puzzles/setup-bank.json` back to back
+(`tools/puzzles/gen-setup.mjs` + `build-setup.mjs`: Island, Balanced island / `Evenwichtig eiland`, Lake / `Meer`, Isthmus / `Landengte`, Random shape / `Willekeurige vorm`; 3-4 players).
+Same grades and set-up limits as the Daily puzzle. `First spot` / `Eerste plek`, `Second spot` / `Tweede plek`, `start spot` / `startplek`, `dots` / `stippen`.
+`This session: 3 of 5 best` / `Deze sessie: 3 van 5 beste` is the session score; the per-spot stats live on the device (`colonist.starttrainer.v1`).
+It never counts for the streak or the leaderboard. The practice filter: `All / Start / Build / Trade / Cards / Robber` = `Alles / Start / Bouwen / Ruilen / Kaarten / Rover`.
+
 ## Leaderboard (Daily puzzle, v2.0.17)
 
 Texts live in `src/leaderboard-text.js` ([en, nl]); the screens are data-i18n-skip like the Daily puzzle. Off while `LB_API` (`src/leaderboard-config.js`) is empty.
