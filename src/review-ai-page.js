@@ -12,6 +12,7 @@ import { recapLang } from "./review-recap.js";
 import { stateOfSpec } from "./review/ai-board.js";
 import { decMoves } from "./review/ai-blocks.js";
 import { composePage, composeAnswer, composeEnabled, MIN_WIDGETS } from "./review/ai-compose.js";
+import { vdBlock, ready } from "./post-ui.js";
 
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 const qk = (q) => String(q || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -117,17 +118,19 @@ export const ReviewAiPageMixin = {
     if (slow) out.push(nl ? "Dit duurt langer dan normaal. Het draait op je telefoon en kan een paar minuten duren; daarna toont de pagina wat er is." : "This is taking longer than usual. It runs on your phone and can take a few minutes; the page then shows what is ready.");
     return out.map((t) => `<p class="ap-settle-note" data-pgnote>${esc(t)}</p>`).join("");
   },
+  /** v2.0.25 the opening of the AI tab: the same why-verdict as the Overview (headline + one line of facts), from the post-game facts store. "" when there is none. */
+  _pgVerdict() { return tryv(() => { const m = ready(this, this._rvPid).m; return m ? vdBlock(m, { ai: true }) : ""; }, ""); },
   _pgHtml() {
     const { fx, page, src, fu } = this._pgState();
     // v1.91 not final yet (the luck run values the positions, the shown rounds are refined): nothing ranked is drawn, so nothing it says moves later
     if (tryv(() => this._ldSettling?.(), false)) return `<div class="ap ap-settle" data-pg>${page.headline && src !== "ai" ? `<p class="ap-hl">${this._pgParts(page.headline, fx)}</p>` : ""}<section class="ap-c ap-sk" aria-busy="true" role="status"><div class="ap-skl"><i></i><i></i></div><div class="ap-skv"></div><span class="ap-skt">${esc(fx.t.settle)}…</span><p class="ap-asked ap-settle-sub">${esc(fx.t.settleSub)}</p>${this._pgSettleNote(fx)}</section></div>`;
     this._pgOpenSet = this._pgOpenSet || new Set();
-    const hl = page.headline ? `<p class="ap-hl">${this._pgParts(page.headline, fx)}</p>` : "";
+    const vd = this._pgVerdict(), hl = page.headline ? `<p class="ap-hl">${this._pgParts(page.headline, fx)}</p>` : "";
     const cards = page.widgets.map((w, i) => this._pgCardHtml(w, i, fx));
     const vis = cards.slice(0, VISIBLE), more = cards.slice(VISIBLE);
     this._pgX = new Map(); page.widgets.forEach((w) => this._pgX.set(w.id, w)); fu.forEach((f) => this._pgX.set(f.w.id, f.w));
     const busy = !!this._pgJob?.busy && !this._pgJob.ok;
-    return `<div class="ap" data-pg>${hl}${vis.join("")}${more.length ? `<div class="ap-more-w" data-pgmorebox><button type="button" class="ap-more" data-pgmore aria-expanded="false">${fx.t.more}<span>${more.length}</span></button></div><div data-pgrest hidden>${more.join("")}</div>` : ""}<div class="ap-fu" data-pgfu>${this._pgFuHtml(fx, fu)}</div><p class="ap-ft${busy ? " busy" : ""}" data-pgft>${this._pgFootInner(fx, src, busy)}</p></div>`;
+    return `<div class="ap" data-pg>${vd}${hl}${vis.join("")}${more.length ? `<div class="ap-more-w" data-pgmorebox><button type="button" class="ap-more" data-pgmore aria-expanded="false">${fx.t.more}<span>${more.length}</span></button></div><div data-pgrest hidden>${more.join("")}</div>` : ""}<div class="ap-fu" data-pgfu>${this._pgFuHtml(fx, fu)}</div><p class="ap-ft${busy ? " busy" : ""}" data-pgft>${this._pgFootInner(fx, src, busy)}</p></div>`;
   },
   /** The follow-up widgets (answers drawn as new cards, oldest first) and the card being worked on (shimmer). */
   _pgFuHtml(fx, fu = this._pgState().fu) {

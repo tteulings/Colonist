@@ -16,6 +16,7 @@ import { stdGeo } from "./lessons-geo.js";
 import { RES_COLOR } from "./resources.js";
 import { modelOf, tableOf, hideCache, soloPid, SRC_PARTS, FAMILIES, FAMILY, kindOf, bestKindOf, buildKindAt, PHASES } from "./post-model.js";
 import { tableStore, numRef } from "./post-facts.js";
+import { VD_WORDS, vdHead, vdParts } from "./review/verdict.js";
 
 // ── tiny helpers ──
 /** Too few scored decisions for a verdict (below 5): no accuracy, no error verdict and never praise; the Overview shows the start picks and the Strategy numbers instead. */
@@ -215,7 +216,16 @@ function verdictCard(g, m) {
   const accRef = `acc:${pid}`, ring = !thin && X.has(accRef) ? `<div class="px-cn mk-ringc"><div class="mk-ring" style="--p:${Math.max(0, Math.min(100, X.v(accRef)))}" role="img" aria-label="${nl ? "Precisie" : "Accuracy"} ${X.t(accRef)}"><div><b>${X.n(accRef)}</b><small data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</small></div></div></div>` : "";
   const hl = `<p class="px-hl2">${verdictSpans(m, ring && m.you ? Math.round(HEAD_BUDGET * 0.72) : HEAD_BUDGET)}</p>${estChip(g, m)}`;
   // on somebody else's page the sentence names a bot and runs full width under the result line; the ring sits beside the result line only
-  void pid; return `<section class="rv-card px-card px-verdict" data-pxv>${m.you ? `<div class="mk-v"><div><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hl}</div>${ring}</div>` : `<div class="mk-v"><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${ring}</div>${hl}`}${standings(g, m)}</section>`;
+  void pid; return `<section class="rv-card px-card px-verdict" data-pxv>${m.you ? `<div class="mk-v"><div><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hl}</div>${ring}</div>` : `<div class="mk-v"><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${ring}</div>${hl}`}${vdBlock(m)}${standings(g, m)}</section>`;
+}
+/** v2.0.25 the why-verdict (src/review/verdict.js): a short headline ("No chance from the start", "Bad luck" ...) and ONE supporting line whose every number is a fact
+ *  ("after the start 9% win chance (fair share 25%) · luck −14% · your moves −3%"). Only on your own page (it speaks to you). Also the opening of the AI tab (o.ai). */
+export function vdBlock(m, o = {}) {
+  const X = m?.F, vd = X?.data?.vd; if (!vd || !m.you) return "";
+  const lg = isNL() ? "nl" : "en", W = VD_WORDS[lg], pid = m.pid, w = vd.winner;
+  const fill = (k) => { const P = { after: X.n(`vd.after:${pid}`), fair: X.n(`fair:${pid}`), luck: X.n(`luck:${pid}`), moves: X.n(`moveCost:${pid}`), pts: X.n(`pts:${pid}`), target: X.n("target:-"), acc: X.n(`acc:${pid}`), wacc: X.n(`acc:${w}`), w: seatNm(m, w) }; return f(W[k], P); };
+  const parts = vdParts(vd, vd.hasLuck).map(fill), line = parts.join(" · ");
+  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${esc(vdHead(vd, lg))}</b><p class="px-vdl" data-i18n-skip>${line.replace(/^(\p{L})/u, (c) => c.toUpperCase())}</p></div>`;
 }
 /** v2.0.24 the final standings under the verdict (the game sheet of Past games is gone: its podium lives here): every seat in finishing order, bot level, points */
 function standings(g, m) {

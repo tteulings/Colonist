@@ -9,6 +9,7 @@
 import { isNL } from "./i18n.js";
 import { seOf } from "./review/score.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
+import { whyVerdict } from "./review/verdict.js";
 
 const r0 = Math.round;
 const KIND4 = ["strong", "close", "could", "err"];
@@ -244,7 +245,22 @@ export function buildFacts(g, m, tab) {
   resultOf(S, g, m);
   waterfall(S, g, m, cost);
   headlineFacts(S, g, m);
+  verdictFacts(S, g, m);
   return S;
+}
+
+/** v2.0.25 the why-verdict (src/review/verdict.js): the measured win chance right after the set-up (vd.after: the first value of the round line), the highest one held after it (vd.peak),
+ *  and the bucket the rule picks from the store's own facts (fair, luck, lkSeat, moveCost, pts, target, acc). S.data.vd = null when a base number is missing (no waterfall, no line). */
+function verdictFacts(S, g, m) {
+  const me = m.pid, line = m.timeline?.lines?.[me]; S.data.vd = null;
+  if (!line?.length || !S.has(`fair:${me}`) || !S.has(`moveCost:${me}`) || g.winner?.id == null) return;
+  S.put("vd.after", me, "wc", r0(line[0][1] * 100), "fact.vdAfter", "win chance"); S.put("vd.peak", me, "wc", r0(Math.max(...line.map((q) => q[1])) * 100), "fact.vdPeak", "win chance");
+  const w = g.winner.id, others = g.players.map((p) => p.id).filter((q) => q !== me), v = (r) => S.v(r);
+  const thin = (S.v(`scored:${me}`) ?? 99) < 5; // (post-ui THIN: too few scored moves, the moves are not judged)
+  const vd = whyVerdict({ thin, won: w === me, n: g.players.length, fair: v(`fair:${me}`), after: v(`vd.after:${me}`), peak: v(`vd.peak:${me}`), luck: v(`luck:${me}`), seat: v(`lkSeat:${me}`), moves: v(`moveCost:${me}`),
+    pts: v(`pts:${me}`), target: v("target:-"), second: others.length ? Math.max(...others.map((q) => v(`pts:${q}`) ?? 0)) : null, acc: thin ? null : v(`acc:${me}`), wacc: w === me ? null : v(`acc:${w}`) });
+  if (vd) { vd.winner = w; vd.hasLuck = S.has(`luck:${me}`); }
+  S.data.vd = vd;
 }
 
 /** The result line of a game ("Blaauw won 10–5"): the winner and the two point facts it names. It needs no review, so a game with too few scored moves (no waterfall) still says who won. */
