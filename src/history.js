@@ -285,7 +285,7 @@ export const HistoryMixin = {
     if (!v || !R || R.id !== v.id) return;
     const m = this.hist.metas.find((x) => x.id === v.id);
     if (!m || (m.me == null && !m.hn)) return;
-    const payload = { state: v.state, rv: { base: R.base, recs: packRecs(R.recs), reviews: this._rvAll(R), bots: R.bots ? 1 : 0, ...(R.luck ? { luck: R.luck } : {}), ...(R.recap ? { recap: R.recap } : {}), ...(R.ai ? { ai: R.ai } : {}) } };
+    const payload = { state: v.state, rv: { base: R.base, recs: packRecs(R.recs), reviews: this._rvAll(R), bots: R.bots ? 1 : 0, ...(R.luck ? { luck: R.luck } : {}), ...(R.recap ? { recap: R.recap } : {}), ...(R.vdAi ? { vdAi: R.vdAi } : {}), ...(R.ai ? { ai: R.ai } : {}) } };
     await this.hist.put(lessonRow({ ...m, ...(m.hn ? { hn: this._histHn(R, m.hn) } : this._histRev(R.revs?.[m.me], m.me, m)), rec: true }, payload), payload);
   },
 
@@ -299,7 +299,7 @@ export const HistoryMixin = {
       const rv = this._rv && this._rv.id === id && this._rv.recs.length ? this._rv : null;
       const state = this.serializeState();
       state.logEntries = [];
-      const payload = { state, rv: rv ? { base: rv.base, recs: packRecs(rv.recs), reviews: this._rvAll(rv), bots: rv.bots ? 1 : 0, ...(rv.luck ? { luck: rv.luck } : {}), ...(rv.recap ? { recap: rv.recap } : {}), ...(rv.ai ? { ai: rv.ai } : {}) } : null }; // v1.29 packed records (src/review/pack.js), the bots' decisions too
+      const payload = { state, rv: rv ? { base: rv.base, recs: packRecs(rv.recs), reviews: this._rvAll(rv), bots: rv.bots ? 1 : 0, ...(rv.luck ? { luck: rv.luck } : {}), ...(rv.recap ? { recap: rv.recap } : {}), ...(rv.vdAi ? { vdAi: rv.vdAi } : {}), ...(rv.ai ? { ai: rv.ai } : {}) } : null }; // v1.29 packed records (src/review/pack.js), the bots' decisions too
       return H.put(lessonRow(this._histMeta(undefined, prev), payload), payload);
     }).catch(() => false);
   },
@@ -365,7 +365,7 @@ export const HistoryMixin = {
       const revs = rec.rv ? (rec.rv.reviews || (rec.rv.review?.results?.length ? { [rec.rv.review.pid]: rec.rv.review } : {})) : {}; // (older entries: one review)
       Object.values(revs).forEach((r) => rescoreReview(r)); // v1.21 today's numbers, classes and labels from the saved candidates
       Object.values(revs).forEach((r) => upgradeSpots(this, r)); // v1.91 old "6·11·10" spot names become "Grain 6, Lumber 11, …"
-      this._rv = rec.rv ? { id, base: rec.rv.base, recs: unpackRecs(rec.rv.recs), res: null, busy: false, ms: 0, revs, queue: [], bots: !!rec.rv.bots, review: this._rvMine?.(revs) || undefined, ...(rec.rv.luck ? { luck: rec.rv.luck } : {}), ...(rec.rv.recap ? { recap: rec.rv.recap } : {}), ...(rec.rv.ai ? { ai: rec.rv.ai } : {}) } : null;
+      this._rv = rec.rv ? { id, base: rec.rv.base, recs: unpackRecs(rec.rv.recs), res: null, busy: false, ms: 0, revs, queue: [], bots: !!rec.rv.bots, review: this._rvMine?.(revs) || undefined, ...(rec.rv.luck ? { luck: rec.rv.luck } : {}), ...(rec.rv.recap ? { recap: rec.rv.recap } : {}), ...(rec.rv.vdAi ? { vdAi: rec.rv.vdAi } : {}), ...(rec.rv.ai ? { ai: rec.rv.ai } : {}) } : null;
       this._rv?.recs?.length && this._rvFinish?.(false); // v1.11: the missed-chance detectors run for a past game too (no auto review): without this the end screen said "checking…" for ever
     } else if (!document.querySelector(".game-over-overlay")) this.showGameOverOverlay({ quiet: true });
     const ready = () => {
@@ -437,7 +437,7 @@ export const HistoryMixin = {
         const reviews = rec.rv.reviews || (rec.rv.review?.results?.length ? { [rec.rv.review.pid]: rec.rv.review } : {});
         Object.values(reviews).forEach((r) => rescoreReview(r));
         const meta = m.hn?.length ? { ...m, hn: m.hn.map((h) => ({ ...h, ...revMeta(rec.rv.recs, reviews[h.pid], h.pid, h) })), fmt: FMT } : { ...m, ...revMeta(rec.rv.recs, reviews[m.me], m.me, m), fmt: FMT };
-        if (await H.put(meta, { state: rec.state, rv: { base: rec.rv.base, recs: rec.rv.recs, reviews, ...(rec.rv.bots ? { bots: 1 } : {}), ...(rec.rv.luck ? { luck: rec.rv.luck } : {}), ...(rec.rv.recap ? { recap: rec.rv.recap } : {}), ...(rec.rv.ai ? { ai: rec.rv.ai } : {}) } }, { quiet: true })) n += 1;
+        if (await H.put(meta, { state: rec.state, rv: { base: rec.rv.base, recs: rec.rv.recs, reviews, ...(rec.rv.bots ? { bots: 1 } : {}), ...(rec.rv.luck ? { luck: rec.rv.luck } : {}), ...(rec.rv.recap ? { recap: rec.rv.recap } : {}), ...(rec.rv.vdAi ? { vdAi: rec.rv.vdAi } : {}), ...(rec.rv.ai ? { ai: rec.rv.ai } : {}) } }, { quiet: true })) n += 1;
       }
       if (n) H.onChange?.();
       // the v1.99 counts of the game sheet (real errors, could be better, close calls): a saved game gets them once, from its own review, with the same function the Moves tiles use

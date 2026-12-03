@@ -119,7 +119,7 @@ export const ReviewAiPageMixin = {
     return out.map((t) => `<p class="ap-settle-note" data-pgnote>${esc(t)}</p>`).join("");
   },
   /** v2.0.25 the opening of the AI tab: the same why-verdict as the Overview (headline + one line of facts), from the post-game facts store. "" when there is none. */
-  _pgVerdict() { return tryv(() => { const m = ready(this, this._rvPid).m; return m ? vdBlock(m, { ai: true }) : ""; }, ""); },
+  _pgVerdict() { return tryv(() => { const m = ready(this, this._rvPid).m; return m ? vdBlock(m, { ai: true, llm: this._vdAiHtml?.(m) }) : ""; }, ""); },
   _pgHtml() {
     const { fx, page, src, fu } = this._pgState();
     // v1.91 not final yet (the luck run values the positions, the shown rounds are refined): nothing ranked is drawn, so nothing it says moves later
@@ -340,6 +340,7 @@ export const ReviewAiPageMixin = {
   // ── interaction ──
   _pgBind(body) {
     if (!body.querySelector("[data-pg]")) return;
+    setTimeout(() => this._vdAiKick?.(), 0); // v2.0.27 the why-verdict's AI themes (background; drawn when they arrive)
     const { fx } = this._pgState();
     if (body._pgH) body.removeEventListener("click", body._pgH);
     if (body._pgK) body.removeEventListener("keydown", body._pgK);

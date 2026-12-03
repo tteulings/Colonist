@@ -27,6 +27,7 @@ import { ReviewGameMixin, installReviewGame } from "./review-game.js"; // v1.03 
 import { ReviewTurnMixin } from "./review-turn.js"; // v1.56 step mode by turn
 import { ReviewLuckMixin } from "./review-luck.js"; // v1.31 … luck in win chance (every roll, steal and card draw replayed)
 import { ReviewRecapMixin } from "./review-recap.js"; // v1.62 AI recap
+import { VdAiMixin } from "./review-vd-ai.js"; // v2.0.27 the why-verdict's AI themes
 import { ReviewExplainMixin } from "./review-explain.js"; // v1.64 Why?
 import { ReviewAiMixin } from "./review-ai.js"; // v1.73 AI tab
 import { ReviewAiPageMixin } from "./review-ai-page.js"; // v1.83 the AI tab's dynamic page
@@ -47,7 +48,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2026"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2027"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
@@ -11882,7 +11883,7 @@ Object.assign(ColonistFullGame.prototype, StatsMixin, StatsUiMixin);
 installStats(ColonistFullGame);
 Object.assign(ColonistFullGame.prototype, LiveStatsMixin); // live stats during the game (src/live-stats.js)
 installLiveStats(ColonistFullGame);
-Object.assign(ColonistFullGame.prototype, ReviewMixin, ReviewUiMixin, ReviewGameMixin, ReviewLuckMixin, ReviewTurnMixin, ReviewAgainMixin, ReviewRefineMixin, ReviewReasonsMixin, ReviewRecapMixin, ReviewExplainMixin, ReviewAiMixin, ReviewAiPageMixin, ReviewLedgerMixin, LessonsMixin); // v1.02/1.03 post-game review (src/review*.js)
+Object.assign(ColonistFullGame.prototype, ReviewMixin, ReviewUiMixin, ReviewGameMixin, ReviewLuckMixin, ReviewTurnMixin, ReviewAgainMixin, ReviewRefineMixin, ReviewReasonsMixin, ReviewRecapMixin, VdAiMixin, ReviewExplainMixin, ReviewAiMixin, ReviewAiPageMixin, ReviewLedgerMixin, LessonsMixin); // v1.02/1.03 post-game review (src/review*.js)
 installReview(ColonistFullGame);
 installReviewUi(ColonistFullGame);
 installReviewGame(ColonistFullGame);

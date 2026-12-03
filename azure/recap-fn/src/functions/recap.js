@@ -5,7 +5,7 @@ const { app } = require("@azure/functions");
 
 const MAX_FACTS = 40000;       // characters of game facts accepted
 const MAX_OUT = 2600;          // completion tokens (reasoning included)
-const PER_IP_HOUR = 20, PER_IP_STEPS = 150, PER_IP_COMPOSE = 80;        // simple abuse guard per instance
+const PER_IP_HOUR = 20, PER_IP_STEPS = 150, PER_IP_COMPOSE = 80, PER_IP_THEMES = 60;        // simple abuse guard per instance
 const hits = new Map();
 const VERDICT = `\n\nVERDICT CLASS (strict): every reviewed decision carries verdict = clear | lean | close and plusMinusPct (its own standard error). clear: you may say mistake, blunder, costly or "the better move", as its rating says. lean: say only "slightly better", "probably better" or "a small edge"; NEVER mistake or blunder. close: say "a close call", "about equal", "either was fine"; NEVER call it a mistake, blunder, slip, error, costly, worse or "better" (the other move is "otherOption", not "better"). Never turn a close or lean move into advice ("you should have"). If the verdict matters to the answer and is lean or close, you may call refine_decision first.`;
 const NO_NUMBERS = `\n\nNUMBERS (strict, overrides every other instruction): never write a number in any text field (headline, titles, text, answer, clauses, points, md, followUps). The ONLY digits allowed are turn numbers ("turn 22") and board spots ("Ore 6"). Never write percentages, win chances, point totals, scores, dot counts or counts of anything: say it in words ("much more", "close", "the biggest swing", "a few", "one short") because the app shows the numbers next to your sentence. Every example above that contains a number is only an illustration of the facts to name; leave the number out.`;
@@ -94,6 +94,19 @@ const SCHEMA = {
     lessonKind: { type: "string", enum: ["played_well", "placement", "plan", "robber", "trading", "development_cards", "timing", "board_reading"] },
   },
 };
+// v2.0.27 mode "themes": the cheapest call (no tools, a tiny output): up to two themes of the model's own for the app's why-verdict, on top of the app's measured ones.
+// The app validates every theme against its facts store (src/review/verdict-ai.js) and drops what fails; an older app never sends this mode, an older Function answers it
+// with a plain recap (no "themes" field), which the app treats as "no AI themes".
+const THEMES_MAX = 2, THEME_FACTS_MAX = 8000;
+const THEMES_ONLY = `You find the THEMES of why ONE finished game of a Catan-like board game went the way it did, for the human player ("You"). INPUT: "facts" (the review's facts of the game, with "whyThemes": the app's own measured themes, already shown to the player as a headline and lines) and "themeFacts" (the ONLY numbers you may cite: ref -> { v: the value as the app shows it, unit, about }).
+Return at most TWO themes that add something for THIS game: a sharper, more specific framing of a given theme (about = its id), or ONE new theme the facts clearly support (about = "new"). Order them by how much they explain. Never repeat a given title, never contradict a given theme. If nothing adds anything, return an empty list: an empty list is a good answer. Tone follows the RESULT: in a game the player won, a theme is "good" or "mid" unless it names a clear cost; in a lost game "bad" or "mid". A theme names ONE concrete cause (a pick, a kind of move, a resource, dice, being blocked), not a summary of numbers. In Dutch use only Dutch words: write geluk, zetten, winkans, eerlijk deel, precisie, start, punten; never luck, moves, fair share, acc, accuracy, set-up, after the start.
+Fields: title = at most 40 characters, a short claim (e.g. "Your ore never came", "One plan for too long"); line = at most 90 characters, a short fragment with the concrete fact (e.g. "luck {luck:0} while your moves cost {moveCost:0}"); refs = every themeFacts ref the title or line uses (at most 4); tone = "bad" (it hurt You), "good" (it helped You) or "mid".
+NUMBERS (strict): write a number ONLY as the placeholder {ref} of a themeFacts entry listed in refs, e.g. {luck:0} or {vd.turn.t:0}; the app fills in its own value with its sign and % sign, so never put a sign, a % or a digit next to it. No other digits anywhere (turn numbers too: use the turn fact's placeholder), no number words (two, three, twice, twee, drie).
+No cause words (because, since, due to, thanks to, led to, so that, omdat, doordat, dankzij, waardoor): name what happened, side by side. No dashes (no em dash, no en dash): use a colon or a comma. Use ONLY the facts given: never invent a move, number, card, player or cause. Everyday words. English: "win chance", "luck", "moves", "points". Dutch: "winkans", "geluk", "zetten", "punten", "beurt".`;
+const THEMES_SCHEMA = { type: "object", additionalProperties: false, required: ["themes"], properties: { themes: { type: "array", items: { type: "object", additionalProperties: false,
+  required: ["about", "title", "line", "refs", "tone"], properties: { about: { type: "string" }, title: { type: "string" }, line: { type: "string" }, refs: { type: "array", items: { type: "string" } }, tone: { type: "string", enum: ["good", "bad", "mid"] } } } } } };
+const clipTheme = (t) => ({ about: String(t?.about ?? "new").slice(0, 24), title: String(t?.title ?? "").slice(0, 80), line: String(t?.line ?? "").slice(0, 160), refs: (Array.isArray(t?.refs) ? t.refs : []).slice(0, 4).map((r) => String(r).slice(0, 60)), tone: ["good", "bad", "mid"].includes(t?.tone) ? t.tone : "mid" });
+
 // Plain-text rendering for older app versions (v1.62 expects `text`).
 const toText = (r, nl) => [
   `## ${nl ? "Kantelmomenten" : "Turning points"}`,
@@ -207,7 +220,7 @@ app.http("recap", {
   handler: async (req, ctx) => {
     const ip = (req.headers.get("x-forwarded-for") || "?").split(",")[0].split(":")[0];
     let body; try { body = await req.json(); } catch { return { status: 400, jsonBody: { error: "bad json" } }; }
-    const cont = Array.isArray(body?.history) && body.history.length > 0, cmp = body?.mode === "compose", bucket = cmp ? "c" + ip : cont ? "s" + ip : ip, lim = cmp ? PER_IP_COMPOSE : cont ? PER_IP_STEPS : PER_IP_HOUR;
+    const cont = Array.isArray(body?.history) && body.history.length > 0, cmp = body?.mode === "compose", thm = body?.mode === "themes", bucket = cmp ? "c" + ip : thm ? "t" + ip : cont ? "s" + ip : ip, lim = cmp ? PER_IP_COMPOSE : thm ? PER_IP_THEMES : cont ? PER_IP_STEPS : PER_IP_HOUR;
     const now = Date.now(), list = (hits.get(bucket) || []).filter((t) => now - t < 3600e3);
     if (list.length >= lim) return { status: 429, jsonBody: { error: "Too many recaps, try again later." } };
     list.push(now); hits.set(bucket, list);
@@ -280,6 +293,8 @@ app.http("recap", {
     const insights = body?.mode === "insights";
     const explain = body?.mode === "explain" || lesson || game || insights;
     const question = String(body?.question || "Why is the better move better than what I did?").slice(0, 300);
+    const themes = body?.mode === "themes" && !explain;
+    const themeFacts = themes ? JSON.stringify(body?.themeFacts ?? {}).slice(0, THEME_FACTS_MAX) : "";
 
     try {
       const r = await fetch(`${process.env.OAI_ENDPOINT}/openai/v1/chat/completions`, {
@@ -288,15 +303,18 @@ app.http("recap", {
         body: JSON.stringify({
           model: process.env.OAI_DEPLOYMENT,
           max_completion_tokens: MAX_OUT,
-          response_format: { type: "json_schema", json_schema: { name: insights ? "insights" : game ? "game" : explain ? "explain" : "recap", strict: true, schema: insights ? INSIGHTS_SCHEMA : game ? GAME_SCHEMA : explain ? EXPLAIN_SCHEMA : SCHEMA } },
+          response_format: { type: "json_schema", json_schema: { name: themes ? "themes" : insights ? "insights" : game ? "game" : explain ? "explain" : "recap", strict: true, schema: themes ? THEMES_SCHEMA : insights ? INSIGHTS_SCHEMA : game ? GAME_SCHEMA : explain ? EXPLAIN_SCHEMA : SCHEMA } },
           messages: [
+            themes ? { role: "system", content: THEMES_ONLY + VERDICT + (lang === "nl" ? "\n\nWrite all text fields in natural Dutch (Nederlands)." : "\n\nWrite all text fields in English.") } :
             { role: "system", content: (insights ? INSIGHTS + SWING_RULE : game ? GAME + SWING_RULE : lesson ? LESSON : explain ? EXPLAIN : SYSTEM) + VERDICT + THEMES + NO_NUMBERS + (lang === "nl" ? "\n\nWrite all text fields in natural Dutch (Nederlands)." : "\n\nWrite all text fields in English.") },
+            themes ? { role: "user", content: `facts:\n${facts}\nthemeFacts:\n${themeFacts}` } :
             { role: "user", content: insights ? `facts:\n${facts}` : explain ? `question: ${question}\nfacts:\n${facts}` : `turningPoints wanted: ${nTp}\nfacts:\n${facts}` },
           ],
         }),
       });
       const j = await r.json();
       if (!r.ok) { ctx.error("oai", r.status, JSON.stringify(j).slice(0, 500)); return { status: 502, jsonBody: { error: "model error " + r.status } }; }
+      if (themes) { let ex; try { ex = JSON.parse(j.choices?.[0]?.message?.content || ""); } catch { return { status: 502, jsonBody: { error: "model returned no JSON" } }; } return { jsonBody: { themes: (Array.isArray(ex?.themes) ? ex.themes : []).slice(0, THEMES_MAX).map(clipTheme), usage: j.usage } }; }
       if (explain) { let ex; try { ex = JSON.parse(j.choices?.[0]?.message?.content || ""); } catch { return { status: 502, jsonBody: { error: "model returned no JSON" } }; } return { jsonBody: { explain: ex, usage: j.usage } }; }
       let recap; try { recap = JSON.parse(j.choices?.[0]?.message?.content || ""); } catch { return { status: 502, jsonBody: { error: "model returned no JSON" } }; }
       if (Array.isArray(recap.turningPoints)) recap.turningPoints = recap.turningPoints.slice(0, nTp);

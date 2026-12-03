@@ -1,0 +1,113 @@
+// v2.0.27 DYNAMIC THEMES: the why-verdict's catalogue (src/review/verdict.js) is the offline base; online, the recap Function (azure/recap-fn, mode "themes") may add up to
+// two themes of its own for THIS game: [{ about, title, line, refs, tone }]. Nothing it says is trusted: every theme goes through validAiThemes against the post-game facts
+// store, and only what passes is drawn (as extra lines with an "AI" marker under the deterministic headline, which never changes). Pure: no DOM, no fetch.
+//   themeFactsFor  the facts the model may cite: { "ref": { v, unit, about } } (the store's own refs and values, rounded as the app shows them)
+//   validAiThemes  the strict check (see VALIDATION below); returns the themes that pass, each with its text cut into parts { s } / { ref }
+//   aiThemeHtml    the parts as HTML: every number is the store's own fact element (data-fact)
+import { textOk } from "./ai-page.js";
+import { CONCRETE } from "./verdict.js";
+
+export const AI_MAX = 2;          // at most this many AI themes are drawn
+export const TITLE_MAX = 40;      // characters of a title
+export const LINE_MAX = 90;       // characters of a line (one or two lines at 360 px)
+export const TONES = ["good", "bad", "mid"];
+const fin = (v) => typeof v === "number" && Number.isFinite(v);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const PCT_UNITS = new Set(["wc", "wcDelta", "rate", "margin", "lead"]);
+
+/** The value of a fact as the app shows it (its decimals), for the model and for matching a number the model wrote. */
+export const shown = (f) => { const d = f.dec ?? 0, k = 10 ** d; return Math.round(f.value * k) / k; };
+
+/** The facts the model may cite for the themes: the verdict's base numbers and every number of the themes that fired (vd.refs), with what each one is.
+ *  S: the post-game store (Facts), vd: S.data.vd, names: seat -> name. Only facts the store has. */
+export function themeFactsFor(S, vd, names = []) {
+  if (!S || !vd) return null;
+  const me = S.seat, w = vd.winner, out = {};
+  const add = (ref, about) => { const f = ref && S.get(ref); if (f && fin(f.value) && !out[S.keyOf(ref)]) out[S.keyOf(ref)] = { v: shown(f), unit: f.unit, about }; };
+  add(`luck:${me}`, "your luck total in win chance (dice, steals, drawn cards, seat order)");
+  add(`moveCost:${me}`, "what your moves after the set-up cost in win chance");
+  add(`startCost:${me}`, "what your set-up picks cost in win chance");
+  add(`vd.after:${me}`, "your win chance right after the set-up");
+  add(`vd.peak:${me}`, "your highest win chance after the set-up");
+  add(`fair:${me}`, "a fair share of win chance (100 / players)");
+  add(`pts:${me}`, "your points at the end");
+  add("target:-", "points needed to win");
+  add(`acc:${me}`, "your Accuracy");
+  if (w != null && w !== me) { add(`acc:${w}`, `the winner's Accuracy (${names[w] || "winner"})`); add(`pts:${w}`, `the winner's points (${names[w] || "winner"})`); }
+  Object.entries(vd.refs || {}).forEach(([id, R]) => Object.entries(R || {}).forEach(([k, ref]) => add(ref, `theme ${id}: ${k}`)));
+  return out;
+}
+
+const EN_W = /\b(the|your|you|was|were|with|and|of|to|in|on|too|turn|turns|times|cards?|luck|moves?|win|chance|points?|never|hardly|cost|most|while|after|before|a|an|is|it|from|than|more|less)\b/gi;
+const NL_W = /\b(de|het|een|je|jij|jouw|was|waren|met|en|van|naar|in|op|te|beurt|beurten|keer|kaarten?|geluk|zetten?|winkans|punten?|nooit|bijna|kostte|meest|terwijl|na|voor|is|uit|dan|meer|minder|niet|geen|ook|bij|nog)\b/gi;
+/** The text is in the asked language: it holds no more words typical of the other language than of its own (a short title with neither passes). */
+// the app's glossary words of the other language never pass, however few (live run v2.0.27: "luck {luck:0}, after the start ..." in a Dutch line)
+const NOT_NL = /\b(the|your|you|luck|lucky|moves?|win chance|fair share|after|before|acc|accuracy|points?|turns?|cards?|with|and|of|start picks|set-up picks)\b/i;
+const NOT_EN = /\b(je|jij|jouw|winkans|geluk|zetten|eerlijk deel|punten|beurt|beurten|kaarten|het|een|niet|met|na)\b/i;
+export function langOk(s, lang) {
+  s = String(s).replace(/\{[^{}]*\}/g, " "); // (a placeholder's ref is no word: {luck:0})
+  const en = (String(s).match(EN_W) || []).length, nl = (String(s).match(NL_W) || []).length;
+  return lang === "nl" ? !(en > nl) && !NOT_NL.test(s) : !(nl > en) && !NOT_EN.test(s);
+}
+const NUMWORD = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twice|dozens?|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|tweemaal|driemaal)\b/i;
+
+/** One text (a title or a line) cut into parts, or null when it fails. refs: the theme's cited refs (already checked). S: the store.
+ *  {ref} placeholders become that fact; a written number must equal a cited fact as the app shows it (a % only for a percentage fact), else the text fails. */
+export function textParts(s, refs, S, max) {
+  if (typeof s !== "string") return null;
+  s = s.replace(/\s+/g, " ").trim();
+  if (!s || s.length > max || /[—–]/.test(s) || /[<>*_#`\\[\]]/.test(s) || NUMWORD.test(s)) return null;
+  const parts = []; let rest = "", i = 0, bad = false;
+  const push = (txt) => { if (txt) { parts.push({ s: txt }); rest += txt; } };
+  const re = /\{([^{}]{1,60})\}|[+\-−±]?\d+(?:[.,]\d+)?(?:\s?%)?/g; let m;
+  while ((m = re.exec(s))) {
+    push(s.slice(i, m.index)); i = m.index + m[0].length;
+    if (m[1] != null) { const r = m[1].trim(); if (!refs.includes(r) || !S.has(r)) { bad = true; break; } parts.push({ ref: r }); rest += " "; continue; }
+    const tok = m[0], pct = /%$/.test(tok), num = Math.abs(parseFloat(tok.replace(/[+\-−±%\s]/g, "").replace(",", ".")));
+    const hit = refs.find((r) => { const f = S.get(r); return f && fin(f.value) && Math.abs(shown(f)) === num && (!pct || PCT_UNITS.has(f.unit)); });
+    if (!hit) { bad = true; break; }
+    parts.push({ ref: hit }); rest += " ";
+  }
+  if (bad) return null;
+  push(s.slice(i));
+  if (/[{}]/.test(rest)) return null;
+  return textOk(rest, max) ? parts : null;
+}
+
+/** VALIDATION (every rule drops the whole theme): an object; title 3..TITLE_MAX characters, line at most LINE_MAX; no em or en dash, no markup, no number words; every number written
+ *  or placeheld is a CITED fact the store has and equals it as shown (a % only on a percentage fact); refs only from `allowed` (the facts the model was given), at most 4; no causal
+ *  claim and no other digit (textOk of src/review/ai-page.js); in the asked language; not the title of a theme already shown, not two with the same title; tone one of TONES
+ *  (else "mid"); about = a theme of the catalogue or "new". At most AI_MAX survive, in the model's order.
+ *  list: the model's themes, S: the store, o: { lang, allowed: Set of refs (default: every store ref), shownTitles: titles drawn already (any language) } -> [{ about, tone, title: parts, line: parts, refs }] */
+export function validAiThemes(list, S, o = {}) {
+  const out = [], lang = o.lang === "nl" ? "nl" : "en", seen = new Set((o.shownTitles || []).map((t) => String(t).toLowerCase().trim()));
+  if (!Array.isArray(list) || !S) return out;
+  for (const t of list) {
+    if (out.length >= AI_MAX) break;
+    if (!t || typeof t !== "object") continue;
+    const refs = Array.isArray(t.refs) ? [...new Set(t.refs.filter((r) => typeof r === "string").map((r) => r.trim()))] : [];
+    if (refs.length > 4 || refs.some((r) => !S.has(r) || (o.allowed && !o.allowed.has(S.keyOf(r))))) continue;
+    const title = String(t.title ?? "").replace(/\s+/g, " ").trim(), line = String(t.line ?? "").replace(/\s+/g, " ").trim();
+    if (title.length < 3 || title.length > TITLE_MAX || line.length > LINE_MAX) continue;
+    const tp = textParts(title, refs, S, TITLE_MAX), lp = line ? textParts(line, refs, S, LINE_MAX) : [];
+    if (!tp || !lp) continue;
+    if (!langOk(`${title} ${line}`, lang)) continue;
+    const key = title.toLowerCase();
+    if (seen.has(key)) continue;
+    const about = typeof t.about === "string" && (t.about === "new" || CONCRETE.includes(t.about) || /^[a-zA-Z]{2,16}$/.test(t.about)) ? t.about : "new";
+    seen.add(key);
+    out.push({ about, tone: TONES.includes(t.tone) ? t.tone : "mid", title: tp, line: lp, refs });
+  }
+  return out;
+}
+
+/** parts -> HTML: text escaped, every number the store's own element (S.n: data-fact). cap: upper-case the first letter. */
+export function aiPartsHtml(parts, S, cap = false) {
+  let first = cap;
+  return parts.map((p) => { if (p.ref) { first = false; return S.n(p.ref); } let s = esc(p.s); if (first && /\p{L}/u.test(s)) { s = s.replace(/^(\s*)(\p{L})/u, (m0, a, b) => a + b.toUpperCase()); first = false; } return s; }).join("");
+}
+/** The AI theme lines (the inside of the verdict block's AI list): marker + title + line. */
+export function aiThemeHtml(themes, S, label = "AI") {
+  if (!themes?.length) return "";
+  return themes.map((t) => `<li class="px-vdai t-${t.tone}" data-vdai="${esc(t.about)}"><i class="px-aim" aria-label="${esc(label)}">AI</i><span><b>${aiPartsHtml(t.title, S, true)}</b>${t.line.length ? ` · <span>${aiPartsHtml(t.line, S)}</span>` : ""}</span></li>`).join("");
+}

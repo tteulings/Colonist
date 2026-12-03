@@ -52,6 +52,15 @@ export function coldDice(raw, dice, N, q) {
     .sort((a, b) => b.exp - a.exp || a.num - b.num).slice(0, 2).map((x) => ({ ...x, exp: Math.round(x.exp) }));
   return nums.length ? { nums, obs: nums.reduce((a, x) => a + x.obs, 0), exp: nums.reduce((a, x) => a + x.exp, 0) } : null;
 }
+/** composed "event" (v2.0.27): the single luck event of seat q's own list (the Luck tab's, g._lkList: rolls, steals, drawn cards) that moved its win chance most.
+ *  list: [{ ev: { kind, roll }, w (share), own }], turnOf(ev) -> the turn or null. { t, w (whole %), kind: "dice" | "seven" | "steal" | "dev", roll (dice and seven) } or null */
+export function luckEvent(list, turnOf) {
+  if (!Array.isArray(list)) return null;
+  const x = list.filter((e) => e?.own && e.ev && Number.isFinite(e.w)).sort((a, b) => Math.abs(b.w) - Math.abs(a.w) || (a.ev.s ?? 0) - (b.ev.s ?? 0))[0]; if (!x) return null;
+  const t = tryv(() => turnOf(x.ev)), e = x.ev, kind = e.kind === "dice" ? (e.roll === 7 ? "seven" : "dice") : e.kind === "steal" || e.kind === "dev" ? e.kind : null;
+  if (!kind || !Number.isFinite(t)) return null;
+  return { t, w: Math.round(x.w * 100), kind, ...(e.kind === "dice" ? { roll: e.roll } : {}) };
+}
 
 const numbered = (raw, n) => raw.nodes[n].hx.some((h) => raw.hexes[h].num && R5.includes(raw.hexes[h].res));
 /** free settlement spots (distance rule, on a numbered tile) within `roads` roads of seat q's network in state st */
@@ -105,5 +114,6 @@ export function measureThemes(g, m, { scale = 1 } = {}) {
     scarce: T ? tryv(() => scarceOf(st, q, T)) : null,
     top: tryv(() => topMiss(m.ds, scale)),
     cold: tryv(() => coldDice(raw, st.dice, st.rolls ?? st.N, q)),
+    ev: tryv(() => (g.isRush?.() ? null : luckEvent(g._lkList(q), (e) => { const w = /^T(\d+)$/.exec(g._lkWhen(e)); return w ? +w[1] : null; }))),
   };
 }
