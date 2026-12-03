@@ -48,7 +48,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2027"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2028"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
@@ -3839,8 +3839,9 @@ class ColonistFullGame {
   }
 
   _pulseClass(el, cls, ms) {
-    el.classList.remove(cls);
-    void el.offsetWidth;
+    // the forced reflow only restarts an animation that is already on (v2.0.28: a class that is off starts its keyframes when added; the reflow
+    // was a full layout of the page in the middle of a bot's move)
+    if (el.classList.contains(cls)) { el.classList.remove(cls); void el.offsetWidth; }
     el.classList.add(cls);
     window.setTimeout(() => el.classList.remove(cls), ms);
   }
@@ -6798,9 +6799,7 @@ class ColonistFullGame {
     }
     this._palCalmTick(); // v1.04 proposal: in Rush, Auto · time of day switches on a roll
     this.emit({ type: "rolled", rush: true, rollNo: r.rollNo, total: res.total, d1: res.d1, d2: res.d2 });
-    this.lastDiceDisplay?.classList.remove("rush-flash");
-    void this.lastDiceDisplay?.offsetWidth; // restart the flash animation
-    this.lastDiceDisplay?.classList.add("rush-flash");
+    if (this.lastDiceDisplay) this._pulseClass(this.lastDiceDisplay, "rush-flash", 950); // the flash animation (900 ms); v2.0.28 the class is taken off after it, so the next roll needs no forced reflow to restart it
     if (res.total === 7) {
       // the 7-pause panel (with its discard buttons) opens right away: the tumbling dice go
       // underneath it instead of over the buttons
@@ -7324,9 +7323,10 @@ class ColonistFullGame {
     if (this.modeBadge) {
       this.modeBadge.hidden = !this.isRush();
       if (this.isRush()) {
-        this.modeBadge.textContent = rushOn
+        const t = rushOn
           ? `Rush · Roll #${this.rush.rollNo} · ${formatClock(this.rush.clockMs)}`
           : "Rush · setup";
+        if (this.modeBadge.__txt !== t) { this.modeBadge.__txt = t; this.modeBadge.textContent = t; } // v2.0.28 this runs every 200 ms: write only a change (every DOM write restyles)
       }
     }
     if (!this.rushHud) return;
@@ -7340,16 +7340,18 @@ class ColonistFullGame {
     const secs = Math.ceil(left / 1000);
     const titleEl = this.rushHud.querySelector("#rushTitle");
     const hold = !r.paused && this._rushChoiceOpen();
-    if (titleEl) titleEl.innerHTML = r.paused ? "<b>Paused</b> · robber!" : hold ? "<b>Paused</b> · your pick" : `Next roll · <b>Roll #${r.rollNo + 1}</b>`;
-    const secEl = this.rushHud.querySelector("#rushSeconds");
-    if (secEl) secEl.textContent = r.paused ? "7" : String(secs);
-    const label = this.rushHud.querySelector("#rushSecondsLabel");
-    if (label) label.textContent = r.paused || hold ? "paused" : "seconds";
+    const titleHtml = r.paused ? "<b>Paused</b> · robber!" : hold ? "<b>Paused</b> · your pick" : `Next roll · <b>Roll #${r.rollNo + 1}</b>`;
+    if (titleEl && titleEl.__html !== titleHtml) { titleEl.__html = titleHtml; titleEl.innerHTML = titleHtml; } // v2.0.28 only a change is written (200 ms ticks)
+    const secEl = this.rushHud.querySelector("#rushSeconds"), secTxt = r.paused ? "7" : String(secs);
+    if (secEl && secEl.__txt !== secTxt) { secEl.__txt = secTxt; secEl.textContent = secTxt; }
+    const label = this.rushHud.querySelector("#rushSecondsLabel"), labTxt = r.paused || hold ? "paused" : "seconds";
+    if (label && label.__txt !== labTxt) { label.__txt = labTxt; label.textContent = labTxt; }
     const ring = this.rushHud.querySelector("#rushRingFill");
     if (ring) {
       const c = 2 * Math.PI * 44;
-      ring.style.strokeDasharray = `${c}`;
-      ring.style.strokeDashoffset = `${c * (1 - left / total)}`;
+      if (ring.__c !== c) { ring.__c = c; ring.style.strokeDasharray = `${c}`; }
+      const off = `${c * (1 - left / total)}`;
+      if (ring.__off !== off) { ring.__off = off; ring.style.strokeDashoffset = off; }
     }
     this.rushHud.classList.toggle("paused", r.paused || hold);
     this.rushHud.classList.toggle("urgent", !r.paused && !hold && secs <= 3);
@@ -7367,8 +7369,10 @@ class ColonistFullGame {
         : `${icon("dice")}<span class="rr">Roll now<small>I'm done · ${r.ready.length}/${n} ready</small></span>`;
       if (this.rushReadyBtn.__html !== html) { this.rushReadyBtn.__html = html; this.rushReadyBtn.innerHTML = html; }
       this.rushReadyBtn.classList.toggle("is-ready", humanReady);
-      this.rushReadyBtn.disabled = r.paused || hold || !!this.autoplayInterval || humanReady;
-      this.rushReadyBtn.setAttribute("aria-label", humanReady ? "Rolling the dice" : `Roll now: you're done (${r.ready.length} of ${n} ready)`);
+      const dis = r.paused || hold || !!this.autoplayInterval || humanReady;
+      if (this.rushReadyBtn.disabled !== dis) this.rushReadyBtn.disabled = dis;
+      const aria = humanReady ? "Rolling the dice" : `Roll now: you're done (${r.ready.length} of ${n} ready)`;
+      if (this.rushReadyBtn.__aria !== aria) { this.rushReadyBtn.__aria = aria; this.rushReadyBtn.setAttribute("aria-label", aria); }
     }
     const votersKey = `${r.ready.join(",")}|${n}`;
     const voters = this.rushHud.querySelector("#rushVoters");
@@ -7385,8 +7389,9 @@ class ColonistFullGame {
       // v0.96 phones: the next mover's strip chip wears a small "7" (the HUD's Next 7 column gave its room to the journal line)
       this.playerStrip?.querySelectorAll(".pchip[data-seat]").forEach((c) => {
         const on = Number(c.dataset.seat) === nextId && !this.winner;
-        c.classList.toggle("next7", on);
-        if (on) c.title = `${np?.isHuman ? "You move" : `${np?.name} moves`} the robber on the next 7`; else if (c.title.endsWith("on the next 7")) c.removeAttribute("title");
+        if (c.classList.contains("next7") !== on) c.classList.toggle("next7", on);
+        const tt = `${np?.isHuman ? "You move" : `${np?.name} moves`} the robber on the next 7`;
+        if (on) { if (c.__t7 !== tt) { c.__t7 = tt; c.title = tt; } } else if (c.__t7 || c.title.endsWith("on the next 7")) { c.__t7 = null; c.removeAttribute("title"); }
       });
       if (np && key !== this._lastNext7Key) {
         this._lastNext7Key = key;
@@ -7447,7 +7452,8 @@ class ColonistFullGame {
     panel.style.setProperty("--seven-top", strip?.height ? `${Math.round(strip.bottom)}px` : "0px");
     const secs = Number.isFinite(seven.leftMs) ? Math.max(0, Math.ceil(seven.leftMs / 1000)) : null;
     const frozen = panel.querySelector(".rush-seven-frozen");
-    if (frozen) frozen.textContent = `timer frozen at ${this.settings.rushInterval}s`;
+    const setHtml = (el, html) => { if (el && el.__html !== html) { el.__html = html; el.innerHTML = html; } }; // v2.0.28 this runs every 200 ms during a 7: only a change is written (the chips carry six avatars)
+    if (frozen && frozen.__txt !== `timer frozen at ${this.settings.rushInterval}s`) { frozen.__txt = `timer frozen at ${this.settings.rushInterval}s`; frozen.textContent = frozen.__txt; }
     const discardStep = panel.querySelector(".rush-seven-discard");
     if (discardStep) {
       const pendingIds = seven.discards.map((d) => d.playerId);
@@ -7459,9 +7465,9 @@ class ColonistFullGame {
         if (pendingIds.includes(p.id)) { state = pendingIds[0] === p.id ? "choosing…" : "waiting"; cls = "choosing"; }
         return `<span class="rush-seven-chip ${cls}">${this._av(p)}${p.isHuman ? "You" : p.name} · ${cards}<em>${state}</em></span>`;
       }).join("");
-      discardStep.querySelector(".rush-seven-step-title").innerHTML =
-        `<span class="rush-step-num">1</span>Discard half if you hold more than ${this._discardLimit()}${timerHtml}`;
-      discardStep.querySelector(".rush-seven-chips").innerHTML = status;
+      setHtml(discardStep.querySelector(".rush-seven-step-title"),
+        `<span class="rush-step-num">1</span>Discard half if you hold more than ${this._discardLimit()}${timerHtml}`);
+      setHtml(discardStep.querySelector(".rush-seven-chips"), status);
       discardStep.classList.toggle("done", seven.stage !== "discard");
     }
     const robberStep = panel.querySelector(".rush-seven-robber");
@@ -7477,10 +7483,10 @@ class ColonistFullGame {
           : "choosing a hex…";
       }
       robberStep.classList.toggle("later", seven.stage === "discard"); // v0.96: one step at a time (the next one waits)
-      robberStep.innerHTML = `<div class="rush-seven-step-title"><span class="rush-step-num">2</span>Robber moved by
+      setHtml(robberStep, `<div class="rush-seven-step-title"><span class="rush-step-num">2</span>Robber moved by
           ${this._av(mover, "rush-seven-avatar")}<span class="who pc-${mover.id}">${mover.isHuman ? "You" : mover.name}</span>
           <span class="rush-seven-state">${state}</span></div>
-        ${nexts ? `<div class="rush-seven-next">Then the order continues: next 7 → ${nexts}.</div>` : ""}`;
+        ${nexts ? `<div class="rush-seven-next">Then the order continues: next 7 → ${nexts}.</div>` : ""}`);
     }
   }
 
@@ -9099,6 +9105,10 @@ class ColonistFullGame {
     this._lastScoreKey = scoreKey;
     const rows = [];
     const chips = [];
+    // v2.0.28 only the seats whose row / chip changed are rebuilt, and a seat's avatar (about 95 SVG nodes, two per seat) is kept while its markup is the
+    // same: the new HTML carries a placeholder that the old avatar element takes. The full rebuild ran on every bot move and re-parsed and restyled
+    // twelve avatars (plus the avatar-anim sweep's forced layout); with six seats it was the largest single cost of a Rush game on a phone.
+    const AV = '<i data-avk=""></i>', avRow = [], avChip = [];
     this.players.forEach((player, idx) => {
       const active = idx === (this._hsActiveSeat?.() ?? this._turnOwnerIndex()) && !this.winner && !(this.isRush() && !this.setupPhase);
       const isReady = !!readyIds?.includes(player.id);
@@ -9125,7 +9135,7 @@ class ColonistFullGame {
         this.sea && this.sea.bonus[player.id]?.length ? `<span data-stat="isle" class="award" title="New islands: ${this.sea.bonus[player.id].length} (+${this.sea.bonusVP(player)} points)">${icon("island")}${this.sea.bonus[player.id].length}</span>` : "", // ⚓
       ].filter(Boolean);
       rows.push(`<div class="prow player-card-mini pc-${idx}${active ? " active" : ""}${isReady ? " rush-ready" : ""}" data-seat="${idx}">
-        ${this._av(player, "player-avatar")}
+        ${(avRow[idx] = this._av(player, "player-avatar"), AV)}
         <div class="nm"><span class="pname">${player.name}${isReady ? '<span class="ready-pill" title="Voted to roll now">Ready</span>' : ""}</span>
           <span class="tag">${this._you(player) ? "Your colony" : player.isHuman ? "Pass &amp; play" : personaBadge}</span>
           <div class="stats">${stats.join("")}<span class="badges">${awards}</span>${this._lbPctHtml?.(idx) || ""}</div></div>
@@ -9144,17 +9154,17 @@ class ColonistFullGame {
       const tileIc = building ? icon("build") : lead ? CROWN : oicon("trophy");
       const pickStat = (k) => stats.find((x) => x.includes(`data-stat="${k}"`)) || "";
       chips.push(`<div class="pchip pc-${idx}${active ? " active" : ""}${isReady ? " ready" : ""}${lead ? " leader" : ""}${building ? " building" : ""}" data-seat="${idx}"${this._tradeVerdict?.(idx) ? ` data-trade="${this._tradeVerdict(idx)}"` : ""} role="button" tabindex="0" aria-label="${player.name}: ${vp} points${goal ? ` of ${this.winPoints}` : ""}, ${totalCards} cards, ${totalDev} development cards${lead ? ", in the lead" : ""}${building ? ", building" : ""}${profileLabel(this, player)}${this._lbAria?.(idx) || ""}"${player.fullName && !player.isHuman ? ` title="${player.fullName}"` : ""}>
-        <div class="row">${framedAvatar(this, player)}<div class="vpn${goal ? " goal" : ""}${lead ? " lead" : ""}"><b>${vp}${goal}</b><i class="vpi" title="Points">${tileIc}</i></div>${this._lbPctHtml?.(idx) || ""}</div>
+        <div class="row">${(avChip[idx] = framedAvatar(this, player), AV)}<div class="vpn${goal ? " goal" : ""}${lead ? " lead" : ""}"><b>${vp}${goal}</b><i class="vpi" title="Points">${tileIc}</i></div>${this._lbPctHtml?.(idx) || ""}</div>
         <div class="pn">${player.short || player.name}</div>
         <div class="mini main">${pickStat("cards")}${pickStat("dev")}</div>
         <div class="mini feats">${pickStat("knights")}${pickStat("road")}</div>${isleChip}</div>`);
     });
-    this.scoreboard.innerHTML = rows.join("");
+    const changed = this._patchSeats("sb", this.scoreboard, rows, avRow);
     const goal = this.scoreboard.parentElement?.querySelector("h2 .sub");
     if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : ""}`; // ⚓ 14 at sea
     if (this.playerStrip) {
       // 5–6 players: six compact chips in one row (src/six-ui.js)
-      this.playerStrip.innerHTML = chips.join("");
+      changed.push(...this._patchSeats("st", this.playerStrip, chips, avChip));
       this.playerStrip.style.setProperty("--n", this.players.length);
       this._sixStripAttrs();
       this._chipMotion();
@@ -9187,8 +9197,44 @@ class ColonistFullGame {
         setTimeout(() => this._hideVPTooltip(), 4000);
       });
     };
-    this.scoreboard.querySelectorAll("[data-seat]").forEach(wire);
-    this.playerStrip?.querySelectorAll("[data-seat]").forEach(wire);
+    changed.forEach(wire);
+  }
+
+  /**
+   * v2.0.28 Put the seats' HTML (each with one avatar placeholder) into `box`: a seat whose HTML and avatar are unchanged keeps its element; a changed one
+   * is replaced, keeping its avatar element when the avatar's markup is the same. Anything else in the box (another layout, a new game) rebuilds it all.
+   * Returns the new seat elements (to wire).
+   */
+  _patchSeats(kind, box, htmls, avs) {
+    const K = (this._seatC ||= {});
+    let C = K[kind];
+    const kids = box.children;
+    const fresh = !C || C.players !== this.players || C.box !== box || kids.length !== htmls.length || htmls.some((_, i) => kids[i] !== C.el[i]);
+    if (fresh) C = K[kind] = { players: this.players, box, html: [], av: [], avEl: [], el: [] };
+    const out = [];
+    const fill = (el, i) => {
+      const ph = el.querySelector("i[data-avk]");
+      if (C.avEl[i] && C.av[i] === avs[i]) ph.replaceWith(C.avEl[i]);
+      else { ph.insertAdjacentHTML("afterend", avs[i]); const a = ph.nextElementSibling; ph.remove(); C.avEl[i] = a; C.av[i] = avs[i]; }
+      C.html[i] = htmls[i]; C.el[i] = el; out.push(el);
+    };
+    if (fresh) {
+      const keep = K["keep" + kind]; // a full rebuild of the same table still reuses the avatars
+      if (keep && keep.players === this.players) { C.avEl = keep.avEl; C.av = keep.av; }
+      box.innerHTML = htmls.join("");
+      [...box.children].forEach(fill);
+    } else {
+      htmls.forEach((h, i) => {
+        if (C.html[i] === h && C.av[i] === avs[i]) return;
+        const old = C.el[i];
+        old.insertAdjacentHTML("afterend", h);
+        const el = old.nextElementSibling;
+        old.remove();
+        fill(el, i);
+      });
+    }
+    K["keep" + kind] = { players: this.players, avEl: C.avEl, av: C.av };
+    return out;
   }
 
   /** v1.86 motion on the player strip: the chip of the player whose turn it is pulses once, the points pill bumps when the
@@ -9789,9 +9835,7 @@ class ColonistFullGame {
       document.getElementById("rollStatsPanel")?.classList.toggle("open");
     });
     if (fresh) {
-      el.classList.remove("flash");
-      void el.offsetWidth;
-      el.classList.add("flash");
+      this._pulseClass(el, "flash", 950); // v2.0.28 as rush-flash: off after its 900 ms, so the next roll restarts it without a forced reflow
     }
     this.renderRollStats();
   }

@@ -128,14 +128,20 @@ export function harbourBadges(game, s = 1) {
   // line from the coast corner to the pill would, it first steps straight out to sea (a knee), then turns
   const landSegs = g.edges.filter((e) => e.hexIds.some((id) => g.hexes[id] && g.hexes[id].resource !== "sea")).map((e) => [A(g.nodes[e.nodes[0]]), A(g.nodes[e.nodes[1]])]);
   const tokR = game.isMobileLayout ? 42 : 32, numbered = land.filter((h) => h.number).map((h) => A(h.center));
+  // v2.0.28 the pier tests below only look at the tokens / coast edges / hexes / corners near the pier segment (a box round it, wider than the
+  // test's own reach, so the answers are the same): on a 70-hex Random Seafarers map the full scans made one board fit take ~1 s on a desktop core
+  const nearBox = (p, q, m) => { const x0 = Math.min(p.x, q.x) - m, x1 = Math.max(p.x, q.x) + m, y0 = Math.min(p.y, q.y) - m, y1 = Math.max(p.y, q.y) + m; return (c) => c.x > x0 && c.x < x1 && c.y > y0 && c.y < y1; };
+  const segNear = (p, q, m) => { const x0 = Math.min(p.x, q.x) - m, x1 = Math.max(p.x, q.x) + m, y0 = Math.min(p.y, q.y) - m, y1 = Math.max(p.y, q.y) + m;
+    return ([u, v]) => Math.max(u.x, v.x) > x0 && Math.min(u.x, v.x) < x1 && Math.max(u.y, v.y) > y0 && Math.min(u.y, v.y) < y1; };
   const pierClear = (pts) => {
     let walked = 0;
     for (let i = 0; i + 1 < pts.length; i += 1) {
       const p = pts[i], q = pts[i + 1], L = Math.hypot(q.x - p.x, q.y - p.y);
+      const toks = numbered.filter(nearBox(p, q, tokR + 1)), segs = landSegs.filter(segNear(p, q, 11));
       for (let k = 1; k <= 24; k += 1) {
         const x = p.x + ((q.x - p.x) * k) / 24, y = p.y + ((q.y - p.y) * k) / 24, dn = walked + (L * k) / 24;
-        if (numbered.some((c) => Math.hypot(x - c.x, y - c.y) < tokR)) return false;
-        if (dn > 16 && landSegs.some(([u, v]) => segD(x, y, u.x, u.y, v.x, v.y) < 10)) return false;
+        if (toks.some((c) => Math.hypot(x - c.x, y - c.y) < tokR)) return false;
+        if (dn > 16 && segs.some(([u, v]) => segD(x, y, u.x, u.y, v.x, v.y) < 10)) return false;
       }
       walked += L;
     }
@@ -157,10 +163,11 @@ export function harbourBadges(game, s = 1) {
     let walked = 0;
     for (let i = 0; i + 1 < pts.length; i += 1) {
       const p = pts[i], q = pts[i + 1], L = Math.hypot(q.x - p.x, q.y - p.y);
+      const cs = centers.filter(nearBox(p, q, 100)), ns = coastNodes.filter(nearBox(p, q, 16)); // (a point inside the 82-slab hexagon is < 95 from its centre)
       for (let k = 1; k <= 24; k += 1) {
         const x = p.x + ((q.x - p.x) * k) / 24, y = p.y + ((q.y - p.y) * k) / 24, dn = walked + (L * k) / 24;
-        if (dn > 12 && centers.some((c) => [0, 60, 120].every((deg) => { const a2 = (deg * Math.PI) / 180; return Math.abs((x - c.x) * Math.cos(a2) + (y - c.y) * Math.sin(a2)) <= 82; }))) return "land";
-        if (dn > 18 && coastNodes.some((n) => n.id !== pts[0].id && Math.hypot(x - n.x, y - n.y) < 15)) return "node";
+        if (dn > 12 && cs.some((c) => [0, 60, 120].every((deg) => { const a2 = (deg * Math.PI) / 180; return Math.abs((x - c.x) * Math.cos(a2) + (y - c.y) * Math.sin(a2)) <= 82; }))) return "land";
+        if (dn > 18 && ns.some((n) => n.id !== pts[0].id && Math.hypot(x - n.x, y - n.y) < 15)) return "node";
       }
       walked += L;
     }

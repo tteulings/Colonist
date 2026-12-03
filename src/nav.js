@@ -103,7 +103,13 @@ export const NavMixin = {
     const N = (this._nav = { at: history.state?.nav ?? 0, busy: false, t: 0, guardOff: 0 });
     if (history.state?.nav == null) history.replaceState({ ...(history.state || {}), nav: 0 }, "");
     addEventListener("popstate", (e) => this._navPop(e));
-    new MutationObserver(() => this._navSoon()).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+    // v2.0.28 changes inside the busiest game parts (flying cards, player rows and chips, the journal, the Rush clock, the ticker, dice, hand) never open or close a layer: they do not
+    // start a sync (each sync walks the page with some 15 selectors; in a 6-player Rush game that ran up to 25 times a second)
+    const quiet = (n) => !!n && (n.nodeType === 1 ? n : n.parentElement)?.closest?.("#fxLayer, #scoreboard, #playerStrip, #log, #rushHud, #modeBadge, #ticker, #lastDiceDisplay, #resourceCardStrip, #rushSevenPanel");
+    // and neither do a write of the value an attribute already had, a change of text only or one inside a node that has left the page (the game's renders re-write many unchanged attributes)
+    const counts = (r) => r.target.isConnected && !quiet(r.target) && (r.type === "attributes" ? r.oldValue !== r.target.getAttribute(r.attributeName)
+      : [...r.addedNodes, ...r.removedNodes].some((n) => n.nodeType === 1));
+    new MutationObserver((recs) => { if (recs.some(counts)) this._navSoon(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style", "hidden"] });
     N.t = 0; this._navSync();
   },
 };
