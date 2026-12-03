@@ -38,7 +38,9 @@ export const LiveBarMixin = {
       window.addEventListener("livewin-change", () => { this._lbKey = null; this._lbApply(); this._lbTick(); });
     }
     const on = liveWinOn() && !this.hotseat && this.players?.length && this.geometry;
-    if (!on) { this._lbStop(); if (this._lbW || document.querySelector(".lb-pct, #liveBar")) this._lbClear(); return; }
+    // v2.0.28 off: the page is searched once, then only while numbers are shown (a .lb-pct exists only while _lbW is set; this runs on every render)
+    if (!on) { this._lbStop(); if (this._lbW || (this._lbEl && !this._lbEl.hidden) || !this._lbOffSeen) { this._lbOffSeen = true; if (this._lbW || document.querySelector(".lb-pct, #liveBar")) this._lbClear(); } return; }
+    this._lbOffSeen = false;
     const P = this.players;
     if (this._lbPl !== P) { this._lbPl = P; this._lbW = null; } // a new game: the old numbers are not shown
     const key = [this.turn, this.phase, this.currentPlayerIndex, this.setupPhase ? 1 : 0, this.winner ? 1 : 0, this.robberHexId,
