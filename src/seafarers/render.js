@@ -363,16 +363,22 @@ export function drawPirateAndChips(R, ctx, now, reduced, devK, drawSpec) {
   }
   // +2 chips under island-bonus settlements (the rulebook's catan chits)
   const font = R.theme.tokenStyle.labelFont;
-  sea.bonusChips().forEach(({ nodeId }) => {
+  // v2.0.28 the font is set once for all chips, not once per chip (a ctx.font write resolves the font against the page's style, which brings a pending
+  // style update forward into the board draw); the save / restore round each chip keeps it, the drawing is the same
+  const chips = sea.bonusChips();
+  if (!chips.length) return;
+  ctx.save(); ctx.font = `800 12px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  chips.forEach(({ nodeId }) => {
     const p = R.nodeArt(nodeId), k = R.pieceScale;
     ctx.save(); ctx.translate(p.x + 22 * k, p.y + 12 * k); ctx.scale(k, k);
     ctx.shadowColor = "rgba(27,42,42,.3)"; ctx.shadowBlur = 3 * devK; ctx.shadowOffsetY = 1.5 * devK;
     ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fillStyle = S.chip.fill; ctx.fill();
     ctx.shadowColor = "transparent"; ctx.lineWidth = 1.6; ctx.strokeStyle = S.chip.ring; ctx.stroke();
-    ctx.fillStyle = S.chip.ink; ctx.font = `800 12px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = S.chip.ink;
     ctx.fillText("+2", 0, 1);
     ctx.restore();
   });
+  ctx.restore();
 }
 
 /** Legal ship spots: a ghost hull in your colour on each legal edge (~55% by day, 35% at Night, a gentle pulse), the same boat as a

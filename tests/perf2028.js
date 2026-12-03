@@ -96,10 +96,17 @@ async function runMap(browser, name) {
   await page.evaluate(() => { const P = window.__pf; P.long.length = 0; P.taps.length = 0; P.render.length = 0; P.draw.length = 0; P.save.length = 0; P.build.length = 0; P.think = 0; P.thinkN = 0; P.frames = 0; P.slow = 0; P.worst = 0; P.rolls0 = window.__colonistGame.rush.rollNo; });
   const met = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const m0 = await met();
-  if (PROFILE) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 500 }); await cdp.send("Profiler.start"); }
+  const PAFTER = +(process.env.PROFILE_AFTER || 0) * 1000; let profOn = false; // PROFILE_AFTER=secs: profile only the later game
+  const profStart = async () => { profOn = true; await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 500 }); await cdp.send("Profiler.start"); };
+  if (PROFILE && !PAFTER) await profStart();
   const t0 = Date.now(); let lastRoll = -1, rollAt = Date.now(), over = false;
-  const tapLat = [];
+  const tapLat = [], timeline = []; let lastWin = Date.now(), prevW = null;
+  const win = async () => { const w = await page.evaluate(() => { const P = window.__pf; return { f: P.frames, l: P.long.reduce((a, x) => a + x, 0), r: window.__colonistGame.rush?.rollNo, vp: Math.max(...window.__colonistGame.players.map((p) => p.victoryPoints)) }; });
+    if (prevW) timeline.push(`${Math.round((Date.now() - t0) / 1000)}s fps ${((w.f - prevW.f) / ((Date.now() - lastWin) / 1000)).toFixed(0)} long ${Math.round(w.l - prevW.l)}ms roll ${w.r} vp ${w.vp}`);
+    prevW = w; lastWin = Date.now(); };
   while (Date.now() - t0 < SECS * 1000) {
+    if (PROFILE && !profOn && Date.now() - t0 > PAFTER) await profStart();
+    if (!prevW || Date.now() - lastWin > 30000) await win(); // the 30 s timeline (where in the game the time goes)
     const s = await page.evaluate(() => { const g = window.__colonistGame, me = g.players.find((p) => p.isHuman); return { over: !!g.winner, roll: g.rush?.rollNo, can: !!(g.rush && !g.rush.paused && g.phase === "main" && !g.rush.ready.includes(me.id) && !g.rushReadyBtn.disabled && g.rushReadyBtn.offsetParent) }; });
     if (s.over) { over = true; break; }
     if (s.roll !== lastRoll) { lastRoll = s.roll; rollAt = Date.now(); }
@@ -109,9 +116,10 @@ async function runMap(browser, name) {
     }
     await sleep(400);
   }
+  await win();
   const wall = Date.now() - t0;
   let prof = null;
-  if (PROFILE) { prof = (await cdp.send("Profiler.stop")).profile; if (process.env.PROFILE_OUT) require("fs").writeFileSync(`${process.env.PROFILE_OUT}-${name}.cpuprofile`, JSON.stringify(prof)); }
+  if (profOn) { prof = (await cdp.send("Profiler.stop")).profile; if (process.env.PROFILE_OUT) require("fs").writeFileSync(`${process.env.PROFILE_OUT}-${name}.cpuprofile`, JSON.stringify(prof)); }
   const m1 = await met(), dm = (k) => m1[k] - m0[k];
   if (THROTTLE > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   const P = await page.evaluate(() => { const g = window.__colonistGame, P = window.__pf; return { ...P, rolls: g.rush.rollNo - P.rolls0, winner: g.winner ? g.winner.name : null, hexes: g.geometry.hexes.length, seats: g.players.length,
@@ -128,7 +136,7 @@ async function runMap(browser, name) {
     tap_ready_ms_p50: q(tapLat, 0.5), tap_ms_p95: q(tapLat, 0.95), tap_event_ms_max: P.taps.length ? Math.max(...P.taps.map((x) => x.d)) : null, build_frame_ms_p50: q(P.build.map((b) => b.frame), 0.5), build_n: P.build.length,
     dom_nodes: P.dom, svg_nodes: P.svg, heap_mb_start: +(heap0 / 1048576).toFixed(1), heap_growth_mb: +((heap1 - heap0) / 1048576).toFixed(1),
     script_ms_per_min: +(1000 * dm("ScriptDuration") / mins).toFixed(0), style_ms_per_min: +(1000 * dm("RecalcStyleDuration") / mins).toFixed(0), layout_ms_per_min: +(1000 * dm("LayoutDuration") / mins).toFixed(0), task_ms_per_min: +(1000 * dm("TaskDuration") / mins).toFixed(0),
-    err: P.err || errors[0] || null };
+    timeline, err: P.err || errors[0] || null };
   if (prof) {
     const byId = new Map(prof.nodes.map((n) => [n.id, n])), self = new Map(), dt = prof.timeDeltas;
     prof.samples.forEach((id, i) => self.set(id, (self.get(id) || 0) + (dt[i] || 0)));
