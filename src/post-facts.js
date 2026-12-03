@@ -279,6 +279,7 @@ function verdictFacts(S, g, m) {
       else if (id === "scarce") { R.n = P("scarce.n", "count", mt.scarce.n, "stats.prod"); R.T = P("scarce.T", "count", mt.scarce.T, "stats.prod"); R.other = P("scarce.other", "count", mt.scarce.other, "stats.prod"); vd.res[id] = mt.scarce.res; }
       else if (id === "close" && w === me && second != null) R.second = `pts:${second}`;
       else if (id === "turn") { R.t = P("turn.t", "turn", mt.top.t, "decisions"); R.cost = P("turn.cost", "wcDelta", -mt.top.cost, "decisions"); vd.kinds = { pk: mt.top.pk, bk: mt.top.bk }; }
+      else if (id === "event") { R.t = P("event.t", "turn", mt.ev.t, "luck"); R.cost = P("event.cost", "wcDelta", mt.ev.w, "luck"); if (mt.ev.roll != null) R.roll = P("event.roll", "count", mt.ev.roll, "luck"); vd.ev = { kind: mt.ev.kind, up: mt.ev.w > 0 }; }
       else if (id === "cold") { mt.cold.nums.forEach((x, i) => { R[`num${i + 1}`] = P(`cold.num${i + 1}`, "count", x.num, "stats.dice"); }); R.obs = P("cold.obs", "count", mt.cold.obs, "stats.dice"); R.exp = P("cold.exp", "count", mt.cold.exp, "stats.dice"); }
     });
   }

@@ -216,7 +216,7 @@ function verdictCard(g, m) {
   const accRef = `acc:${pid}`, ring = !thin && X.has(accRef) ? `<div class="px-cn mk-ringc"><div class="mk-ring" style="--p:${Math.max(0, Math.min(100, X.v(accRef)))}" role="img" aria-label="${nl ? "Precisie" : "Accuracy"} ${X.t(accRef)}"><div><b>${X.n(accRef)}</b><small data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</small></div></div></div>` : "";
   const hl = `<p class="px-hl2">${verdictSpans(m, ring && m.you ? Math.round(HEAD_BUDGET * 0.72) : HEAD_BUDGET)}</p>${estChip(g, m)}`;
   // on somebody else's page the sentence names a bot and runs full width under the result line; the ring sits beside the result line only
-  const vdb = vdBlock(m), hlY = vdb ? estChip(g, m) : hl; // v2.0.26 the why-verdict replaces the old one-line headline on your own page
+  const vdb = vdBlock(m, { llm: g._vdAiHtml?.(m) }), hlY = vdb ? estChip(g, m) : hl; // v2.0.26 the why-verdict replaces the old one-line headline on your own page
   void pid; return `<section class="rv-card px-card px-verdict" data-pxv>${m.you ? `<div class="mk-v"><div><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hlY}</div>${ring}</div>` : `<div class="mk-v"><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${ring}</div>${hl}`}${vdb}${standings(g, m)}</section>`;
 }
 /** v2.0.25 the why-verdict (src/review/verdict.js): a short headline ("No chance from the start", "Bad luck" ...) and ONE supporting line whose every number is a fact.
@@ -229,15 +229,16 @@ export function vdBlock(m, o = {}) {
   const vars = (id) => { const P = { ...base }; Object.entries(refs[id] || {}).forEach(([k, r]) => { if (r) P[k] = X.n(r); }); const rs = vd.res?.[id]; if (rs) P.res = esc(W.res[rs] || rs);
     if (id === "turn" && vd.kinds) { const K = W.kinds, { pk, bk } = vd.kinds; P.played = esc(K[pk] || K.other); P.better = esc(pk === bk ? K.another[bk] || K.other : K[bk] || K.other); }
     if (id === "cold") P.num = P.num2 ? `${P.num1} ${W.kinds.and} ${P.num2}` : P.num1;
+    if (id === "event" && vd.ev) P.ev = f(esc(W.ev[vd.ev.kind] || ""), { roll: P.roll ?? "" });
     return P; };
   const one = (id) => MOVE_THEMES.includes(id) && X.v(refs[id]?.n) === 1, two = (id) => !!refs[id]?.num2;
-  const title = (id) => f(esc(themeTitle(id, lg, { one: one(id), two: two(id), res: vd.res?.[id] })), vars(id));
+  const title = (id) => f(esc(themeTitle(id, lg, { one: one(id), two: two(id), res: vd.res?.[id], up: id === "event" && !!vd.ev?.up })), vars(id));
   const words = (id, k) => { const t = W.th[id] || {}; if (id === "close" && vd.won && k === "s") return t.sw || t.s; return (one(id) && t[`${k}1`]) || (two(id) && t[`${k}2`]) || t[k] || ""; };
   const cap = (t) => t.replace(/^(\p{L})/u, (c) => c.toUpperCase());
   const parts = vdParts(vd, vd.hasLuck).map((k) => (k === "theme" ? f(words(vd.kind, "l"), vars(vd.kind)) : f(W[k], base))), line = parts.join(" · ");
-  const sec = (vd.sec || []).map((t) => `<li class="px-vdt t-${themeTone(t.id, vd.won)}" data-vdt="${t.id}"><b>${title(t.id)}</b> · <span>${f(words(t.id, "s"), vars(t.id))}</span></li>`).join("");
+  const sec = (vd.sec || []).map((t) => `<li class="px-vdt t-${themeTone(t.id, vd.won, t)}" data-vdt="${t.id}"><b>${title(t.id)}</b> · <span>${f(words(t.id, "s"), vars(t.id))}</span></li>`).join("");
   const head = vd.show === "theme" ? title(vd.kind) : esc(vdHead(vd, lg));
-  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${head}</b><p class="px-vdl" data-i18n-skip>${cap(line)}</p>${sec ? `<ul class="px-vds" data-i18n-skip aria-label="${esc(W.more)}">${sec}</ul>` : ""}</div>`;
+  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${head}</b><p class="px-vdl" data-i18n-skip>${cap(line)}</p>${sec ? `<ul class="px-vds" data-i18n-skip aria-label="${esc(W.more)}">${sec}</ul>` : ""}${o.llm || ""}</div>`;
 }
 /** v2.0.24 the final standings under the verdict (the game sheet of Past games is gone: its podium lives here): every seat in finishing order, bot level, points */
 function standings(g, m) {
@@ -453,6 +454,7 @@ export function numbersSheet(g) {
 
 // ───────────────────────── wiring ─────────────────────────
 export function bindPost(g, el, m) {
+  if (m?.you) setTimeout(() => g._vdAiKick?.(), 0); // v2.0.27 the AI themes: asked in the background, drawn when they arrive
   el.querySelectorAll("[data-pxtog]").forEach((b) => b.addEventListener("click", () => {
     const key = b.dataset.pxtog, box = b.closest(".px-fold"), body = box.querySelector(":scope > .px-fb"), open = body.hidden;
     body.hidden = !open; box.classList.toggle("open", open); b.setAttribute("aria-expanded", String(open));

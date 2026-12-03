@@ -46,6 +46,10 @@
 //                                                            was better ("ended the turn where a city was better")                                                (review)
 //   cold      Your <6 and 8> hardly rolled / Je <6 en 8> vielen bijna nooit  a number your buildings stood on at the end of the opening, >= coldExp rolls expected over
 //                                                            the game, came up at most coldShare of that (at most two numbers, the most expected first), and your luck <= -coldLuck (it cost you)  (stats dice, board replay, luck run)
+//   event     Turn <t>: <a roll of 5 | a 7 | a steal | a drawn card> hurt / helped the most  v2.0.27: the luck run's single biggest event of this player (the Luck tab's own list,
+//                                                            any kind), on the side of the luck total, >= evCost% and >= evShare of that total; its kind picks the words   (luck run)
+// v2.0.27 the composed themes take what the detectors measured (the kind of the costliest move, the kind of the biggest luck event) and word it generically, so a new kind needs
+// only a word, never a new theme. The AI recap may add up to two themes of its own on top (src/review/verdict-ai.js validates every one against these facts).
 // Not in the catalogue (the data cannot carry it): bank-trade efficiency (the trade ratio of every trade is not recorded), "too few development cards" as a cause
 // (the review already measures the card moves: theme card), and the Longest road / Largest army race (out of the analysis' scope, v1.99).
 export const TH = {
@@ -53,6 +57,7 @@ export const TH = {
   mvCost: 5, mvN: 2, mvOne: 8, // a move theme: its moves cost >= mvCost% together, and there are >= mvN of them or one of >= mvOne%
   boxTurns: 5, boxShare: 0.3, boxRoads: 2, ceilRoads: 3, stuckHand: 4, stuckTurns: 6, stuckShare: 0.5, stuckGap: 2, discard: 10, discardGap: 3, robbed: 10, robbedGap: 4, resLow: 2, resTurns: 12, resOther: 8,
   turnCost: 8, turnShare: 0.4, // composed "Turn N cost the most": one weaker move costing >= turnCost% and >= turnShare of the moves cost
+  evCost: 10, evShare: 0.5, // composed "Turn N: a 7 hurt the most": the biggest single luck event, >= evCost% and >= evShare of the luck total, on its side
   coldExp: 5, coldShare: 0.4, coldLuck: 5, // composed "Your 6 hardly rolled": a number you were on with >= coldExp rolls expected came up at most coldShare of that, and your luck was <= -coldLuck
   headMin: 6, // a concrete theme replaces "No single clear cause" as the headline only at this score
   sec: 3,     // at most this many theme lines under the headline
@@ -60,8 +65,8 @@ export const TH = {
 export const MOVE_THEMES = ["city", "settle", "card", "spend", "road"];
 export const BOARD_THEMES = ["boxed", "ceiling", "stuck", "discard", "robbed", "scarce"];
 // COMPOSED themes: not a fixed sentence but one built for THIS game from its measured data (the turn, the moves, the dice numbers are the game's own); same rules: facts only, silent when unsure.
-export const COMPOSED = ["turn", "cold"];
-const LUCKISH = ["cold", "robbed"];
+export const COMPOSED = ["turn", "cold", "event"];
+const LUCKISH = ["cold", "robbed", "event"];
 export const CONCRETE = [...MOVE_THEMES, ...BOARD_THEMES, ...COMPOSED];
 
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
@@ -118,6 +123,7 @@ export function detectThemes(v, b) {
   // composed: the one move that cost the most (unless a move theme already names it alone), and the dice numbers of your start that hardly came
   const tp = !v.thin && v.top; if (tp && fin(tp.t) && fin(tp.cost) && tp.cost >= TH.turnCost && M > 0 && tp.cost >= TH.turnShare * M && !out.some((t) => t.id === tp.kind && t.n === 1)) add("turn", tp.cost, { t: tp.t });
   const cd = v.cold; if (hasL && L <= -TH.coldLuck && cd?.nums?.length && fin(cd.obs) && fin(cd.exp)) add("cold", 4 + (cd.exp - cd.obs) / 2, { nums: cd.nums.map((x) => x.num) });
+  const ev = v.ev; if (hasL && ev && fin(ev.t) && fin(ev.w) && ev.kind && Math.sign(ev.w) === Math.sign(L) && Math.abs(ev.w) >= TH.evCost && Math.abs(ev.w) >= TH.evShare * Math.abs(L)) add("event", Math.abs(ev.w), { t: ev.t, up: ev.w > 0, ev: ev.kind });
   const sc = v.scarce; if (sc && sc.res && fin(sc.n) && fin(sc.T) && fin(sc.other) && sc.T >= TH.resTurns && sc.n <= TH.resLow && sc.other >= TH.resOther && sk?.res === sc.res) add("scarce", 5, { res: sc.res });
   return out.sort((a, b2) => b2.score - a.score || CATALOGUE.indexOf(a.id) - CATALOGUE.indexOf(b2.id));
 }
@@ -135,7 +141,7 @@ export function whyVerdict(v) {
   if (bk.kind === "moves" || bk.kind === "even") {
     // (under "moves" a catalogue move theme first, else the one costly turn (composed): they are part of the measured moves cost; then a board theme that is clear enough)
     // (luck-like themes, the dice and the robber, never explain a loss to the moves)
-    const c = (bk.kind === "moves" ? (all.find((t) => MOVE_THEMES.includes(t.id)) || all.find((t) => t.id === "turn")) : null) || all.find((t) => CONCRETE.includes(t.id) && t.score >= TH.headMin && !(bk.kind === "moves" && LUCKISH.includes(t.id)));
+    const c = (bk.kind === "moves" ? (all.find((t) => MOVE_THEMES.includes(t.id)) || all.find((t) => t.id === "turn")) : null) || all.find((t) => CONCRETE.includes(t.id) && t.id !== "event" && t.score >= TH.headMin && !(bk.kind === "moves" && LUCKISH.includes(t.id))); // (the one luck event is a line, never the headline)
     if (c) { kind = c.id; tone = "bad"; strong = false; show = "theme"; }
   }
   const hide = new Set([kind, ...(SAME[bk.kind] || [])]);
@@ -145,7 +151,7 @@ export function whyVerdict(v) {
 
 /** the tone of a theme line: what hurt is "bad" in a loss and "mid" in a win; what helped is "good" */
 const GOOD = new Set(["lucky", "strong", "despiteLuck", "despiteStart"]);
-export const themeTone = (id, won) => id === "cold" ? (won ? "mid" : "bad") : (GOOD.has(id) ? "good" : id === "close" || id === "outplayed" ? "mid" : won ? "mid" : "bad");
+export const themeTone = (id, won, t = null) => id === "event" ? (t?.up ? "good" : won ? "mid" : "bad") : id === "cold" ? (won ? "mid" : "bad") : (GOOD.has(id) ? "good" : id === "close" || id === "outplayed" ? "mid" : won ? "mid" : "bad");
 export const CATALOGUE = ["hopeless", "badluck", "moves", "close", "outplayed", "start", "even", "lucky", "despiteLuck", "despiteStart", "strong", "play", "loose", ...CONCRETE];
 
 /** The words. head: the headline (short, fits one line at 360 px); th: every theme's title (t, t1 = with one move), its full line (l, l1) under a headline and its short line (s, s1) as a secondary theme.
@@ -174,7 +180,9 @@ export const VD_WORDS = {
       scarce: { t: "Hardly any {res}", l: "{n} {res} in {T} turns, another player {other}", s: "{n} in {T} turns" },
       turn: { t: "Turn {t} cost the most", l: "Turn {t}: {played} where {better} was better ({cost})", s: "{played} where {better} was better, {cost}" },
       cold: { t: "Your {num} hardly rolled", t2: "Your {num} hardly rolled", l: "{num} came {obs} times, {exp} expected", s: "{obs} times, {exp} expected" },
+      event: { t: "Turn {t}: {ev} hurt the most", tu: "Turn {t}: {ev} helped the most", l: "The biggest single luck swing ({cost})", s: "one event, {cost}" },
     },
+    ev: { dice: "a roll of {roll}", seven: "a {roll}", steal: "a steal", dev: "a drawn card" },
     kinds: { end: "you ended the turn", city: "a city", settlement: "a settlement", road: "a road", bank: "a bank trade", card: "a card", other: "another move", and: "and", another: { city: "another city", settlement: "another settlement", road: "another road", bank: "another trade", card: "another card" } },
     res: { wood: "lumber", brick: "brick", sheep: "wool", wheat: "grain", ore: "ore" }, resT: { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" },
     after: "after the start {after} win chance (fair share {fair})", luck: "luck {luck}", moves: "your moves {moves}", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
@@ -203,7 +211,9 @@ export const VD_WORDS = {
       scarce: { t: "Bijna geen {res}", l: "{n} {res} in {T} beurten, een ander {other}", s: "{n} in {T} beurten" },
       turn: { t: "Beurt {t} kostte het meest", l: "Beurt {t}: {played} waar {better} beter was ({cost})", s: "{played} waar {better} beter was, {cost}" },
       cold: { t: "Je {num} viel bijna nooit", t2: "Je {num} vielen bijna nooit", l: "{num} viel {obs} keer, verwacht {exp}", l2: "{num} vielen {obs} keer, verwacht {exp}", s: "{obs} keer, verwacht {exp}" },
+      event: { t: "Beurt {t}: {ev} kostte het meest", tu: "Beurt {t}: {ev} hielp het meest", l: "De grootste losse gelukswissel ({cost})", s: "één gebeurtenis, {cost}" },
     },
+    ev: { dice: "een worp van {roll}", seven: "een {roll}", steal: "een diefstal", dev: "een getrokken kaart" },
     kinds: { end: "je paste", city: "een stad", settlement: "een dorp", road: "een weg", bank: "een bankruil", card: "een kaart", other: "een andere zet", and: "en", another: { city: "een andere stad", settlement: "een ander dorp", road: "een andere weg", bank: "een andere ruil", card: "een andere kaart" } },
     res: { wood: "hout", brick: "baksteen", sheep: "wol", wheat: "graan", ore: "erts" }, resT: { wood: "Hout", brick: "Baksteen", sheep: "Wol", wheat: "Graan", ore: "Erts" },
     after: "na de start {after} winkans (eerlijk deel {fair})", luck: "geluk {luck}", moves: "je zetten {moves}", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
@@ -214,7 +224,7 @@ const LG = (lang) => VD_WORDS[lang === "nl" ? "nl" : "en"];
 /** the title of a theme in a language (o: { one: a move theme with one move, res: the resource of stuck / scarce }) */
 export function themeTitle(id, lang = "en", o = {}) {
   const W = LG(lang), t = W.th[id];
-  if (t?.t) { const tt = o.one && t.t1 ? t.t1 : o.two && t.t2 ? t.t2 : id === "stuck" && !o.res ? t.t0 : t.t; return tt.replace("{res}", o.res ? W[id === "stuck" ? "res" : "resT"][o.res] || o.res : ""); }
+  if (t?.t) { const tt = o.one && t.t1 ? t.t1 : o.two && t.t2 ? t.t2 : o.up && t.tu ? t.tu : id === "stuck" && !o.res ? t.t0 : t.t; return tt.replace("{res}", o.res ? W[id === "stuck" ? "res" : "resT"][o.res] || o.res : ""); }
   return W.head[id] || "";
 }
 /** the headline of a verdict in a language */
@@ -231,7 +241,8 @@ export const vdParts = (vd, hasLuck) => (!vd ? [] : vd.show === "theme" ? ["them
 export function themesForAI(vd, val, base = {}) {
   if (!vd) return null;
   const refs = vd.refs || {}, nums = (id) => ({ ...(CONCRETE.includes(id) ? {} : base), ...Object.fromEntries(Object.entries(refs[id] || {}).filter(([, r]) => r).map(([k, r]) => [k, val(r)]).filter(([, v]) => v != null)) });
-  const fill = (t, n) => t.replace(/\{(\w+)\}/g, (m, k) => (k === "num" ? [n.num1, n.num2].filter((x) => x != null).join(" and ") : n[k] ?? "")).replace(/\s+/g, " ").trim();
-  const one = (t, head) => { const n = nums(t.id), tt = head && vd.show !== "theme" ? vdHead(vd, "en") : CONCRETE.includes(t.id) ? themeTitle(t.id, "en", { res: vd.res?.[t.id], two: n.num2 != null }) : VD_WORDS.en.head[t.id] || themeTitle(t.id, "en"); return { id: t.id, title: fill(tt, n), role: head ? "headline" : "also", composed: COMPOSED.includes(t.id), numbers: n }; };
+  const evw = (n) => (VD_WORDS.en.ev[vd.ev?.kind] || "").replace("{roll}", n.roll ?? "");
+  const fill = (t, n) => t.replace(/\{(\w+)\}/g, (m, k) => (k === "num" ? [n.num1, n.num2].filter((x) => x != null).join(" and ") : k === "ev" ? evw(n) : n[k] ?? "")).replace(/\s+/g, " ").trim();
+  const one = (t, head) => { const n = nums(t.id), tt = head && vd.show !== "theme" ? vdHead(vd, "en") : CONCRETE.includes(t.id) ? themeTitle(t.id, "en", { res: vd.res?.[t.id], two: n.num2 != null, up: !!vd.ev?.up && t.id === "event" }) : VD_WORDS.en.head[t.id] || themeTitle(t.id, "en"); return { id: t.id, title: fill(tt, n), role: head ? "headline" : "also", composed: COMPOSED.includes(t.id), numbers: n }; };
   return [one({ id: vd.kind }, true), ...(vd.sec || []).map((t) => one(t, false))];
 }

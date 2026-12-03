@@ -415,3 +415,13 @@
 .px-vdt::before { content: ""; position: absolute; left: 2px; top: 0.5em; width: 7px; height: 7px; border-radius: 50%; background: var(--tdc); }
 .px-vdt.t-bad { --tdc: var(--danger, #A8402C); } .px-vdt.t-good { --tdc: var(--good, #3A7324); }
 .px-vdt b { color: var(--heading, inherit); font-weight: 800; } .px-vdt .px-n { color: var(--ink, inherit); font-weight: 750; white-space: nowrap; }
+/* v2.0.27 the why-verdict's AI themes: extra lines under the catalogue's, an "AI" marker, added when they arrive (fade in, nothing else moves) */
+.px-vds + .px-vdas { border-top: 0; margin-top: 4px; padding-top: 0; }
+.px-vdai { --tdc: var(--ink-soft); display: flex; gap: 6px; align-items: flex-start; font: 600 12.5px/1.35 var(--font-body, inherit); color: var(--ink-soft, inherit); text-wrap: pretty; overflow-wrap: anywhere; min-width: 0; }
+.px-vdai > span { min-width: 0; }
+.px-vdai b { color: var(--heading, inherit); font-weight: 800; } .px-vdai .px-n { color: var(--ink, inherit); font-weight: 750; white-space: nowrap; }
+.px-vdai .px-aim { flex: none; margin-top: 1px; padding: 0 4px; border-radius: 4px; font: 800 10px/1.5 var(--font-body, inherit); font-style: normal; letter-spacing: .04em; background: var(--primary, #2F6FB0); color: #fff; }
+.px-vdai.t-bad .px-aim { background: var(--danger, #A8402C); } .px-vdai.t-good .px-aim { background: var(--good, #3A7324); }
+.px-vdas.in { animation: pxVdaIn .4s ease-out both; }
+@keyframes pxVdaIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .px-vdas.in { animation: none; } }
