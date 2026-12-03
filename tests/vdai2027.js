@@ -30,6 +30,8 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
   ok(!keep(T({ title: "Je geluk woog het zwaarst", line: "geluk {luck:0} tegen je zetten {moveCost:0}" })), "Dutch text in an English app is dropped");
   ok(A.validAiThemes([T({ title: "Je geluk woog het zwaarst", line: "geluk {luck:0} tegen je zetten {moveCost:0}" })], S, { lang: "nl" }).length === 1 && A.validAiThemes([T()], S, { lang: "nl" }).length === 0, "the same theme passes in a Dutch app, the English one does not");
   ok(!keep(T({ line: "you lost because luck was {luck:0}", refs: ["luck:0"] })), "a cause word is dropped");
+  { const nl = (t) => A.validAiThemes([T(t)], S, { lang: "nl" }).length === 1;
+    ok(!nl({ title: "Je geluk trok je omlaag", line: "luck {luck:0}, after the start bijna geen extra winstkans" }) && !nl({ title: "Win met goed spel", line: "je zetten {moveCost:0} met een fair share" }) && nl({ title: "Je geluk trok je omlaag", line: "geluk {luck:0}, je zetten {moveCost:0}" }), "an English glossary word in a Dutch line is dropped, even a single one (live run)"); }
   ok(!keep(T({ line: "two bad rolls, luck {luck:0}", refs: ["luck:0"] })), "a number word is dropped");
   ok(!keep(T({ title: "Luck **mattered**" })) && !keep(T({ title: "<b>Luck</b> mattered" })), "markup is dropped");
   ok(!keep(T(), { shownTitles: ["luck outweighed your moves"] }), "the title of a theme already shown is dropped");

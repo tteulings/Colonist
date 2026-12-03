@@ -41,9 +41,13 @@ export function themeFactsFor(S, vd, names = []) {
 const EN_W = /\b(the|your|you|was|were|with|and|of|to|in|on|too|turn|turns|times|cards?|luck|moves?|win|chance|points?|never|hardly|cost|most|while|after|before|a|an|is|it|from|than|more|less)\b/gi;
 const NL_W = /\b(de|het|een|je|jij|jouw|was|waren|met|en|van|naar|in|op|te|beurt|beurten|keer|kaarten?|geluk|zetten?|winkans|punten?|nooit|bijna|kostte|meest|terwijl|na|voor|is|uit|dan|meer|minder|niet|geen|ook|bij|nog)\b/gi;
 /** The text is in the asked language: it holds no more words typical of the other language than of its own (a short title with neither passes). */
+// the app's glossary words of the other language never pass, however few (live run v2.0.27: "luck {luck:0}, after the start ..." in a Dutch line)
+const NOT_NL = /\b(the|your|you|luck|lucky|moves?|win chance|fair share|after|before|acc|accuracy|points?|turns?|cards?|with|and|of|start picks|set-up picks)\b/i;
+const NOT_EN = /\b(je|jij|jouw|winkans|geluk|zetten|eerlijk deel|punten|beurt|beurten|kaarten|het|een|niet|met|na)\b/i;
 export function langOk(s, lang) {
+  s = String(s).replace(/\{[^{}]*\}/g, " "); // (a placeholder's ref is no word: {luck:0})
   const en = (String(s).match(EN_W) || []).length, nl = (String(s).match(NL_W) || []).length;
-  return lang === "nl" ? !(en > nl) : !(nl > en);
+  return lang === "nl" ? !(en > nl) && !NOT_NL.test(s) : !(nl > en) && !NOT_EN.test(s);
 }
 const NUMWORD = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twice|dozens?|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|tweemaal|driemaal)\b/i;
 
