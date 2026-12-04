@@ -48,7 +48,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2028"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2029"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
@@ -1830,7 +1830,11 @@ class ColonistFullGame {
 
   /** Why a tap on a spot does nothing (the engine's words), or "": only when a piece is chosen (or in set-up) and the tap landed on a corner / edge of the board. */
   _tapWhy(player, x, y) {
-    const pa = this.setupPhase ? this.setupAction : this.pendingAction;
+    let pa = this.setupPhase ? this.setupAction : this.pendingAction;
+    if (pa === "build" && !this.setupPhase) { // v2.0.29 a tap in Build that hits no legal spot: say why for the edge or corner under the finger
+      const e = this.findEdgeAt(x, y, () => true), n = this.findNodeAt(x, y, () => true);
+      pa = n != null ? "settlement" : e != null ? "road" : "";
+    }
     if (!["road", "settlement", "city", "ship"].includes(pa)) return "";
     const edgeLike = pa === "road" || pa === "ship";
     const id = edgeLike ? this.findEdgeAt(x, y, () => true) : this.findNodeAt(x, y, () => true);
@@ -8386,7 +8390,7 @@ class ColonistFullGame {
     // ⚓ Seafarers: ship spots (a coast edge that also takes a road is shown as a road spot)
     if (this.sea && (type === "ship" || all || free)) S.ship.forEach((id) => { if (type === "ship" || !edges.includes(id)) ships.push(id); });
     // v0.84 auto-glow (phones): calm — roads / ships only light up while no settlement or city can be built
-    if (all && this.isMobileLayout && (nodes.length || cities.length)) return { nodes, cities, edges: [], ships: [], type, calm: true };
+    if (all && this.isMobileLayout && this.trayMode !== "build" && (nodes.length || cities.length)) return { nodes, cities, edges: [], ships: [], type, calm: true };
     return { nodes, cities, edges, ships, type };
   }
 
