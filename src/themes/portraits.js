@@ -54,7 +54,7 @@ function brooch(k, ink, detail = false) {
   const disc = P.dark ? "#4A4234" : "#FFFDF8";
   const col = P.dark ? "#F3E9D2" : `var(--pc,${P.seat})`;
   const em = EMBLEM[P.emblem](P.dark ? col : "currentColor");
-  return `<g transform="translate(-21 36)"${P.dark ? "" : ` style="color:${col}"`}><circle r="8.6" fill="${disc}" stroke="${ink}" stroke-opacity=".35" stroke-width="1"/>${detail ? `<circle class="av-detail av-d-brooch" r="7.3" fill="none" stroke="${P.dark ? "#F3E9D2" : "#000"}" stroke-opacity=".14" stroke-width=".6"/>` : ""}<g transform="scale(.95)">${em}</g>${detail ? `<path class="av-detail av-d-brooch" d="M-6,-3.4 Q-3.6,-6.6 0.6,-7.2" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1" stroke-linecap="round"/>` : ""}</g>`;
+  return `<g class="av-brooch" transform="translate(-21 36)" style="display:var(--av-brooch,inline)${P.dark ? "" : `;color:${col}`}"><circle r="8.6" fill="${disc}" stroke="${ink}" stroke-opacity=".35" stroke-width="1"/>${detail ? `<circle class="av-detail av-d-brooch" r="7.3" fill="none" stroke="${P.dark ? "#F3E9D2" : "#000"}" stroke-opacity=".14" stroke-width=".6"/>` : ""}<g transform="scale(.95)">${em}</g>${detail ? `<path class="av-detail av-d-brooch" d="M-6,-3.4 Q-3.6,-6.6 0.6,-7.2" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1" stroke-linecap="round"/>` : ""}</g>`;
 }
 
 const BODY = "M-46,54 Q-44,27 -14,22 L14,22 Q44,27 46,54Z";

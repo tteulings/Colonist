@@ -239,7 +239,7 @@
     position: absolute; left: 22px; top: 21px; width: 13px; height: 13px; padding: 0; border-radius: 50%; font-size: 0; line-height: 0;
     background-color: var(--mono); background-size: 62%; background-position: center; background-repeat: no-repeat; border: 0; box-shadow: none;
   }
-  [data-theme="C"] .pchip.active { background: var(--glass-active); box-shadow: inset 0 3px 0 var(--pc), 0 0 0 2px var(--ring), var(--glass-shadow); }
+  [data-theme="C"] .pchip.active { background: var(--glass-active); box-shadow: inset 0 3px 0 var(--pc), var(--glass-shadow); }
   [data-theme="C"] .pchip.ready::after { left: 4px; top: 4px; width: 9px; height: 9px; background: var(--ready); box-shadow: 0 0 0 2px var(--glass-active); }
 
   /* ── ticker: one calm line; an icon only when it means something (your step, dice, robber) ── */
@@ -252,7 +252,7 @@
   [data-theme="C"] .ticker .who { color: var(--bar-ink); font-weight: 750; }
   [data-theme="C"] .ticker .more { width: 34px; height: 32px; color: var(--bar-ink-soft); }
   [data-theme="C"] .ticker .more .ic { font-size: 18px; }
-  [data-theme="C"] .ticker.prompt { background: var(--glass-active); box-shadow: 0 0 0 2px var(--ring), var(--glass-shadow); font-weight: 750; }
+  [data-theme="C"] .ticker.prompt { background: var(--glass-active); box-shadow: inset 4px 0 0 var(--primary), var(--glass-shadow); font-weight: 750; }
 
   /* ── Rush HUD: one clock (the ring); voters as small dots ── */
   [data-theme="C"] .rush-hud { margin: 0 var(--gut) 6px; padding: 6px 12px; border-radius: 16px; box-shadow: var(--glass-shadow); --rush-track: var(--glass-line); }
@@ -300,10 +300,10 @@
   [data-theme="C"] :is(.pchip, .ticker, .rush-hud, .waiting) { border: 1.5px solid var(--glass-line); }
   /* the ticker is cream paper, the Rush clock a soft green field: one colour per job */
   [data-theme="C"] .ticker { background: var(--c-paper); }
-  [data-theme="C"] .ticker.prompt { background: var(--c-hi); box-shadow: 0 0 0 2px var(--ring), var(--glass-shadow); }
+  [data-theme="C"] .ticker.prompt { background: var(--c-hi); box-shadow: inset 4px 0 0 var(--primary), var(--glass-shadow); }
   [data-theme="C"] .rush-hud { background: var(--c-green); --rush-track: #B5CC93; }
   [data-theme="C"] .pchip { box-shadow: inset 0 3px 0 var(--pc), var(--glass-shadow); }
-  [data-theme="C"] .pchip.active { box-shadow: inset 0 3px 0 var(--pc), 0 0 0 2px var(--ring), var(--glass-shadow); }
+  [data-theme="C"] .pchip.active { box-shadow: inset 0 3px 0 var(--pc), var(--glass-shadow); }
   [data-theme="C"] .pchip .vpn { font-size: 22px; box-shadow: inset 0 0 0 1.5px #1C1A19; padding-top: 2px; }
   [data-theme="C"] .pchip.pc-ivory .vpn, [data-theme="C"] .pchip .vpn { line-height: 1; }
   [data-theme="C"] .app :is(#mMenuBtn, #mBuildBtn, #tradeBankBtn, #mCardsBtn) { border: 1.5px solid #1C1A19; box-shadow: 0 2px 0 rgba(28,26,25,.2); font-weight: 700; font-size: 13px; }

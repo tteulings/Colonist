@@ -34,3 +34,28 @@ const P = {
 export const OI = P;
 /** An outline icon as an inline SVG string; `cls` adds classes next to `oi`. */
 export const oicon = (name, cls = "") => `<svg class="ic oi ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[name] || P.info}</svg>`;
+
+// v2.0.31 ONE flat glyph set for the player chips and the top area (cards, development cards, knights, road, points, leader,
+// next 7): 24 x 24 grid, solid fills in currentColor with cut-outs (even-odd), no strokes except the trophy's handles (1.8),
+// no colours of their own, so every glyph takes the text colour of where it sits (ink on the chip, the award pill, the tile).
+// Drawn for 11-14 px: no detail finer than ~1.5 units. Styles: themes/post.css (.ci).
+const C = {
+  // two resource cards: the front card and the edge of the one behind it
+  cards: `<rect x="9" y="2.5" width="11.5" height="15" rx="2.4"/><path d="M6 6.5h1.5V19H15v.5a2 2 0 0 1-2 2H6a2.5 2.5 0 0 1-2.5-2.5V9A2.5 2.5 0 0 1 6 6.5z"/>`,
+  // a development card: a card with a star cut out
+  devcard: `<path fill-rule="evenodd" d="M7.5 2h9A2.5 2.5 0 0 1 19 4.5v15a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 19.5v-15A2.5 2.5 0 0 1 7.5 2zM12 6.8l1.38 3.7 3.95.17-3.1 2.46 1.06 3.8L12 14.75l-3.29 2.18 1.06-3.8-3.1-2.46 3.95-.17z"/>`,
+  // knights played / Largest army: a knight's great helm with its T-shaped visor cut out
+  knight: `<path fill-rule="evenodd" d="M12 2.5c4.4 0 7.5 3.3 7.5 8V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20v-9.5c0-4.7 3.1-8 7.5-8zM6.8 10v2.4h10.4V10zm4.1 2.4v6h2.2v-6z"/>`,
+  // road length / Longest road: a road in perspective with its centre line cut out
+  road: `<path fill-rule="evenodd" d="M9.5 3h5l6 18h-17zM11.3 5v3h1.4V5zm-.2 5v3.5h1.8V10zm-.2 6v3.5h2.2V16z"/>`,
+  // points (where a tile needs a mark)
+  trophy: `<path d="M6.5 3h11v5.5a5.5 5.5 0 0 1-11 0z"/><rect x="10.8" y="13" width="2.4" height="4.5"/><rect x="7.5" y="17.5" width="9" height="3.2" rx="1"/><path d="M6.5 5H4.3v1.4a3.6 3.6 0 0 0 3.2 3.6M17.5 5h2.2v1.4a3.6 3.6 0 0 1-3.2 3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
+  // the points leader (every leader on a tie)
+  crown: `<path d="M3 7.5l4.6 4L12 4.5l4.4 7 4.6-4-1.8 10.3H4.8z"/><rect x="4.8" y="19" width="14.4" height="2.4" rx="1"/>`,
+  // Rush: moves the robber on the next 7 (a die with three pips cut out)
+  die: `<path fill-rule="evenodd" d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zm1 3.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zm4 4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zm4 4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z"/>`,
+};
+/** The chip glyphs (24-grid inner shapes). */
+export const CI = C;
+/** A chip glyph as an inline SVG string (fill currentColor); `cls` adds classes next to `ci`. */
+export const cicon = (name, cls = "") => `<svg class="ic ci ci-${name}${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${C[name] || ""}</svg>`;

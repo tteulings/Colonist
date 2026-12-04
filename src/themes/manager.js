@@ -223,9 +223,9 @@ export const icon = (n, cls = "") => `<svg class="ic ${cls}" viewBox="-50 -50 10
 /** v0.75 player chip stat for knights played / road length, only once it means something (knights > 0, a road
  *  of 3+) or for the holder of the award (Largest army / Longest road): then the number sits on a gold pill with
  *  "+2" — gold is never a seat colour. Returns "" when there is nothing to show (keeps the chips calm). */
-export function awardStat(stat, n, held, title, ic) {
+export function awardStat(stat, n, held, title, ic, mk = icon) {
   if (!held && n < (stat === "road" ? 3 : 1)) return "";
-  return `<span data-stat="${stat}"${held ? ' class="award"' : ""} title="${title}">${icon(ic)}${n}${held ? '<b class="aw-plus">+2</b>' : ""}</span>`;
+  return `<span data-stat="${stat}"${held ? ' class="award"' : ""} title="${title}">${mk(ic)}${n}${held ? '<b class="aw-plus">+2</b>' : ""}</span>`;
 }
 export const avatarSvg = (seat, cls = "") => `<span class="avatar pc-${seat} ${cls}" data-ch="${charOf(seat)}"><svg viewBox="-50 -50 100 100" aria-hidden="true"><use href="#av-${charOf(seat)}" x="-50" y="-50" width="100" height="100"/></svg></span>`;
 /** A portrait of a CHARACTER in its own colour, whatever seat (or none) it sits in: the character sheet, the picker, past games saved with another look. */

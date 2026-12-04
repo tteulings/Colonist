@@ -12,7 +12,7 @@ const setMode = async (G, m) => { await G((m) => { localStorage.setItem("colonis
     await G(() => document.querySelector(".chip-hint-x")?.click()); await sleep(200);
     const read = async () => { const m = await metrics(G); const bar = await G(() => { const e = document.querySelector("#liveBar"); if (!e) return null; const r = e.getBoundingClientRect(); return { h: r.height, hid: e.hidden || !r.height, segs: e.querySelectorAll(".lb-seg").length, txt: [...e.querySelectorAll(".lb-seg b")].map((x) => x.textContent), label: e.querySelector(".lb-depth").textContent, aria: e.getAttribute("aria-label"), over: e.scrollWidth > e.clientWidth + 1 || r.right > innerWidth + .5 }; }); return { ...m, bar }; };
     const bar = await read();
-    ok(bar.bar && !bar.bar.hid && bar.bar.segs === n && bar.bar.h <= 11, `${tag} Bar: bar shown, ${n} segments, height <= 11`, { h: bar.bar?.h, segs: bar.bar?.segs });
+    ok(bar.bar && !bar.bar.hid && bar.bar.segs === n && bar.bar.h <= 15, `${tag} Bar: bar shown, ${n} segments, height <= 15 (v2.0.31: 14 px, was 10)`, { h: bar.bar?.h, segs: bar.bar?.segs });
     ok(bar.pct.length === 0 && bar.over === 0 && !bar.docOver && !bar.bar.over, `${tag} Bar: no pills, no overflow`);
     ok(bar.bar.label === (nl ? "snel" : "quick") || /×$/.test(bar.bar.label), `${tag} Bar: model label`, bar.bar.label);
     const wide = bar.bar.txt.filter(Boolean); ok(wide.every((x) => /^\d+%$/.test(x)), `${tag} Bar: % only where shown`, bar.bar.txt);
@@ -37,7 +37,7 @@ const setMode = async (G, m) => { await G((m) => { localStorage.setItem("colonis
     ok(off.pct.length === 0 && (!off.bar || off.bar.hid) && off.over === 0, `${tag} Off: neither pills nor bar`);
     H[`${w} ${n}p off`] = off.board.h;
     ok(off.board.h >= chips.board.h && chips.board.h >= bar.board.h, `${tag}: board heights Off >= On players >= Bar`, { off: off.board.h, chips: chips.board.h, bar: bar.board.h });
-    ok(off.board.h - bar.board.h <= 11, `${tag}: the bar costs <= 11 px of board`, off.board.h - bar.board.h);
+    ok(off.board.h - bar.board.h <= 15, `${tag}: the bar costs <= 15 px of board (v2.0.31: a 14 px bar, was 10)`, off.board.h - bar.board.h);
     await setMode(G, "bar"); await sleep(500);
     const back = await read(); ok(back.bar && !back.bar.hid && back.pct.length === 0 && back.board.h === bar.board.h, `${tag}: Off -> Bar returns the bar at the same board height`, back.board.h);
     // Settings row
