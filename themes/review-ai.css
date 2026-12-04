@@ -409,3 +409,8 @@ b.ai-c.up { color: var(--pos); } b.ai-c.dn { color: var(--neg); } b.ai-c.opp { c
 /* v1.99.7 secondary link to the AI Lab (it cannot open this game, so it goes to the lab's home) */
 .ai-lablink { margin: 0; padding: 0 4px 12px; text-align: center; font: 700 var(--fs-m, 13px)/1.3 var(--font-body); }
 .ai-lablink a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--primary-text, var(--primary)); }
+/* v2.0.32 the plan marks are the app's flat glyphs (src/ui-icons.js), one colour each: the seat colour on a timeline, white on a route segment, soft ink in the legend */
+.ai-vz svg .pi { color: var(--pc, var(--ink)); overflow: visible; }
+.ai-leg svg .pi { color: var(--ink-soft); }
+.rt-sg svg .pi, .ai-plan .rt-sg svg .pi { color: #fff; }
+.ai-nm .nm-ic .pi { color: var(--ink); }

@@ -180,14 +180,18 @@ const nums = () => {
     await G(() => { const g = window.__colonistGame; g.histClose?.(); g.lessonsOpen(); }); await sleep(2500); await check("lessons", "lessons");
     await G(() => { const g = window.__colonistGame; g.lessonsClose(); g.botsOpen(); }); await sleep(900);
     for (const s of ["strength", "precision", "you"]) { await page.locator(`[data-pxseg=${s}]`).tap(); await sleep(500); await check(`bots ${s}`, `bots-${s}`); }
-    // the end screen (a past game opened as its results), rows folded and one unfolded
+    // the end screen (a past game opened as its results), every row opens its player's review
     await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
     curGame = metas[0].id.slice(-4); m0 = metas[0]; await G(() => window.__colonistGame.histOpen()); await sleep(900); await G((id) => window.__colonistGame.histView(id, "stats"), metas[0].id); await sleep(400);
     await page.waitForSelector("[data-rvtable]", { timeout: 20000 }).catch(() => {}); await sleep(1500);
-    await G(() => { window.__pxRoot = ".px-end"; }); await check("end screen", "end"); await page.evaluate(() => document.querySelector("[data-rsx]")?.click()); await sleep(400); await check("end screen row open", "end-open");
+    await G(() => { window.__pxRoot = ".px-end"; }); await check("end screen", "end"); // v2.0.32 a row opens the player's review straight away (no unfolded state to check)
     // ONE number per fact: every screen that shows luck / cost / accuracy of a seat shows the same value; the three pillars add up to the cost
     const keys = Object.keys(FACTS), shownScreens = (k) => [...new Set(Object.values(FACTS[k]).flatMap((x) => [...x]))];
     for (const k of keys) { const vals = Object.keys(FACTS[k]); const sc = shownScreens(k); if (/\|(luck|movesTotal|startCost|moveCost|acc|errors|pick1\.win|pick1\.best|pick1\.dots|pick1\.bestDots):/.test(k)) ok(vals.length === 1 && (sc.length >= 2 || !/:0$/.test(k) || /\|(errors|pick1\.dots|pick1\.bestDots):/.test(k)), `${tag} fact ${k}: one value on every screen`, vals.length === 1 ? sc.join(", ") : Object.entries(FACTS[k]).map(([v, x]) => `${v}: ${[...x].join("/")}`).join(" | ")); }
+    // v2.0.32 the move classes on the end screen's Result rows are the Move quality table's numbers (q.<row>:<seat>): one value, also on an Overview
+    { const qk = keys.filter((x) => /\|q\.(best|great|good|close|weak|mistake|blunder):\d+$/.test(x) && shownScreens(x).includes("end screen"));
+      ok(qk.length > 0, `${tag}: the Result rows show move classes`, qk.length);
+      for (const k of qk) { const vals = Object.keys(FACTS[k]), sc = shownScreens(k); ok(vals.length === 1 && sc.some((x) => / overview/.test(x)), `${tag} fact ${k}: Result row = Move quality table`, vals.length === 1 ? sc.join(", ") : Object.entries(FACTS[k]).map(([v, x]) => `${v}: ${[...x].join("/")}`).join(" | ")); } }
     for (const k of keys.filter((x) => /\|(pick1\.win|pick1\.best):0$/.test(x))) { const sc = shownScreens(k); ok(/overview/.test(sc.join()) && /start/.test(sc.join()) && /bekijk bord/.test(sc.join()), `${tag} fact ${k}: shown on Overview, Strategy and Bekijk bord`, sc.join(", ")); }
     for (const k of keys.filter((x) => /\|movesTotal:/.test(x))) { const [g0, rest] = k.split("|"), seat = rest.split(":")[1], v = (n) => { const o = FACTS[`${g0}|${n}:${seat}`]; return o ? +Object.keys(o)[0] : null; }; const pe = v("errCost"), ps = v("startCost"), po = v("otherCost"), c = +Object.keys(FACTS[k])[0]; if (pe != null && ps != null && po != null) ok(pe + ps + po === c, `${tag} ${g0}: real errors ${pe} + start ${ps} + other ${po} = moves in total ${c}`); }
     for (const mm of metas) { // the walk-through, last: stepping through decisions may refine them (a real feature), which would change numbers the screens above compare

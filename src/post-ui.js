@@ -3,7 +3,7 @@
 // Every number comes from src/post-model.js (ONE model per review and player, cached); every text is English here and Dutch through the
 // localizer (src/i18n-nl-199p.js). Blocks whose data is missing (old saved reviews, Rush, Seafarers, 5-6 players) are simply not drawn.
 import { esc, IC } from "./review-ui.js";
-import { oicon } from "./ui-icons.js";
+import { oicon, cicon } from "./ui-icons.js";
 import { CLASSES } from "./review/evaluate.js";
 import { moveFull, whyLine, whyChips } from "./post-text.js";
 import { isNL } from "./i18n.js";
@@ -56,10 +56,12 @@ export const seatNm = (m, q, lgText = true) => { const s = m.tab?.seats?.[q]; if
 export const whose = (m) => (m.you ? "Your" : `${esc(m.me.name)}’s`);
 
 // ───────────────────────── end screen: the scorecard ─────────────────────────
+/** v2.0.32 the glyph of each points source (SRC_PARTS) in the result bars and their legend: the one flat icon set (src/ui-icons.js). */
+const SRC_GLYPH = { settlements: "settlement", cities: "city", road: "road", army: "knight", cards: "devcard", islands: "island" };
 export function scoreHtml(g) {
   const R = g._rv;
   if (!R?.recs?.length || g._rvMid || !g.players.some((p) => !p.isHuman)) return "";
-  const tab = tableOf(g), st = g._st, open = g._rsOpen != null && g.players[g._rsOpen] ? g._rsOpen : null;
+  const tab = tableOf(g), st = g._st; // v2.0.32 a row opens that player's review tab straight away (no expand step)
   const maxV = Math.max(g.winPoints || 10, ...g.players.map((p) => p.victoryPoints));
   const used = st?.sources ? SRC_PARTS.filter(([k]) => st.sources.some((s) => s?.[k] > 0)) : [];
   const si = (q) => SRC_PARTS.findIndex(([k]) => k === q);
@@ -71,19 +73,15 @@ export function scoreHtml(g) {
       : s.accSt === "run" && s.running ? `<span class="px-chip wait"><small>${accWord}</small><b><i class="rv-ring" style="--p:${Math.round((100 * s.running.j) / Math.max(1, s.running.n))}%" aria-hidden="true"></i>${X.ph("{j}/{n}", { j: [`runJ:${id}`], n: [`runN:${id}`] })}</b></span>`
       : `<span class="px-chip wait"><small>${accWord}</small><b>–</b></span>`;
     const luck = s.luck != null ? `<span class="px-chip"><small>Luck</small>${X.d(`luck:${id}`)}</span>` : s.cards != null && tab.LK.na ? `<span class="px-chip"><small>Luck</small>${X.d(`cards:${id}`)}<em>cards</em></span>` : `<span class="px-chip wait"><small>Luck</small><b>–</b></span>`;
-    const sc = s.src, bar = sc ? `<div class="px-src" role="img" aria-label="${esc(nm)}: ${used.filter(([q]) => sc[q] > 0).map(([q, l]) => `${l} ${sc[q]}`).join(", ")}"><div class="trk" style="--w:${Math.max(8, Math.min(100, Math.round((s.pts / maxV) * 100)))}">${used.map(([q]) => (sc[q] > 0 ? `<i class="s${si(q)}" style="flex:${sc[q]} 1 0">${X.n(`src.${q}:${id}`)}</i>` : "")).join("")}</div></div>` : "";
-    const isOpen = open === id;
-    let det = "";
-    if (isOpen) {
-      const mm = id === tab.me ? m : (() => { try { return ready(g, id).m || null; } catch (_) { return null; } })();
-      const vl = mm ? verdictLine(g, mm, 62) : "";
-      det = `<div class="px-rd">${!s.you && vl ? `<p class="px-l">${vl}</p>${mm ? estChip(g, mm) : ""}` : ""}<button type="button" class="px-link" data-rvtab="${id}">${s.you ? "Your page" : f("{x}’s page", { x: esc(s.name) })}${IC.chev}</button></div>`;
-    }
-    return `<div class="px-row pc-${id}${s.won ? " win" : ""}${s.you ? " me" : ""}${isOpen ? " open" : ""}" data-pid="${id}"><button type="button" class="px-rh" data-rsx="${id}" aria-expanded="${isOpen}" aria-label="${esc(nm)}, ${s.pts} points${s.acc != null ? `, accuracy ${s.acc}` : ""}">
+    // v2.0.32 the move classes of this seat (the Move quality table's rows and icons, the same q.<row>:<seat> facts), once its review is final
+    const qs = s.accDone && X.has(`q.n:${id}`) ? QUALITY.filter((k) => X.v(`q.${k}:${id}`) > 0) : [];
+    const ql = qs.length ? `<span class="px-ql" data-i18n-skip>${qs.map((k) => `<span class="q" title="${esc(qLabel(k))}">${qiIcon(k, 20)}<b>${X.n(`q.${k}:${id}`)}</b></span>`).join("")}</span>` : "";
+    const sc = s.src, bar = sc ? `<div class="px-src" role="img" aria-label="${esc(nm)}: ${used.filter(([q]) => sc[q] > 0).map(([q, l]) => `${l} ${sc[q]}`).join(", ")}"><div class="trk" style="--w:${Math.max(8, Math.min(100, Math.round((s.pts / maxV) * 100)))}">${used.map(([q, l]) => (sc[q] > 0 ? `<i class="s${si(q)}" style="flex:${sc[q]} 1 0" title="${l}: ${sc[q]}">${cicon(SRC_GLYPH[q])}<b>${X.n(`src.${q}:${id}`)}</b></i>` : "")).join("")}</div></div>` : "";
+    return `<div class="px-row pc-${id}${s.won ? " win" : ""}${s.you ? " me" : ""}" data-pid="${id}"><button type="button" class="px-rh" data-rvtab="${id}" aria-label="${f(`${s.you ? "Open your review, {n} points" : "Open review for {x}, {n} points"}${qs.length ? " · {y}" : ""}`, { x: esc(s.name), n: s.pts, y: qs.map((k) => `${esc(qLabel(k))} ${X.v(`q.${k}:${id}`)}`).join(", ") })}">
       <span class="rk">${X.has(`place:${id}`) ? X.n(`place:${id}`) : k + 1}</span>${g._av(p, "rt-av")}<span class="nm"><b>${nm}</b>${X.v(`tie:${id}`) > 1 ? `<small class="px-tie"><span>tied</span> ${X.n(`place:${id}`, { ord: true })}</small>` : ""}${s.level ? `<small>${esc(s.level.label)}</small>` : ""}</span><span class="pts">${X.n(`pts:${id}`)}</span>${IC.chev}
-      ${bar}<span class="px-chips">${acc}${luck}</span></button>${det}</div>`;
+      ${bar}<span class="px-chips">${acc}${luck}${ql}</span></button></div>`;
   }).join("");
-  const leg = used.length ? `<div class="px-leg">${used.map(([q, l]) => `<span><i class="s${si(q)}"></i>${l}</span>`).join("")}</div>` : "";
+  const leg = used.length ? `<div class="px-leg">${used.map(([q, l]) => `<span><i class="s${si(q)}">${cicon(SRC_GLYPH[q])}</i>${l}</span>`).join("")}</div>` : "";
   const prog = (() => { try { return g._rvTableProg(R, tab.LK) || ""; } catch (_) { return ""; } })();
   const vl = m ? verdictLine(g, m) : "";
   return `<section class="rv-card rt rsc px-end" data-rvtable aria-label="Result"><div class="rv-gt"><b>Result</b><small>tap a player for the details</small></div>${vl ? `<p class="px-vl">${vl}</p>${estChip(g, m)}` : ""}${prog}<div class="px-rows">${rows}</div>${leg}</section>`;

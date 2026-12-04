@@ -2,7 +2,7 @@
 // into Dutch (patterns in src/i18n-nl-199.js); dates and the share text are made in the language directly.
 //   cardHtml()  the gold card (Home and the tab)   tabHtml()  the Dagpuzzel tab   bind(root)  its taps
 //   finish(rec) a run ended -> record, result screen, the smart bot   sheets: intro, gate, already played, late run, update, give up, share, compare
-import { oicon } from "./ui-icons.js";
+import { oicon, uicon } from "./ui-icons.js";
 import { avatarChar } from "./themes/manager.js";
 import { toast } from "./toast.js";
 import { isNL } from "./i18n.js";
@@ -200,7 +200,7 @@ export class DailyUi {
     const foot = gated ? `<button type="button" class="btn primary block" data-s="game">${oicon("dice")}Play a game</button><button type="button" class="btn block" data-s="go">Start anyway</button>` : `<button type="button" class="btn primary block" data-s="go">Start the daily challenge</button>`;
     const el = this.openSheet({ id: "intro", title: "Daily challenge", body: `<div class="dl-intro-top"><span class="dl-board">${this.boardSvg(day, 88)}</span><span class="dl-intro-tx"><b>The same rolls for everyone</b><small>You and 2 bots · 10 points wins</small></span></div>
       <p class="dl-lead">Every day: the same board, the same rolls. Who wins in the fewest turns?</p>${gate}
-      <div class="dl-tiles">${tile(oicon("harbor"), "Trade with the bank")}${tile(ICON.lock, "No undo")}${tile(oicon("clock"), "40 turns at most")}</div>`, foot });
+      <div class="dl-tiles">${tile(uicon("harbor"), "Trade with the bank")}${tile(ICON.lock, "No undo")}${tile(oicon("clock"), "40 turns at most")}</div>`, foot });
     el.querySelector("[data-s=go]")?.addEventListener("click", () => this.start(this.today(), false));
     el.querySelector("[data-s=game]")?.addEventListener("click", () => { this.closeSheet(true); this.game.home.opts.onAdjust(); });
   }
@@ -311,7 +311,7 @@ export class DailyUi {
     const botLine = !won || practice ? (k === "timeup" ? `<p class="dl-botline">40 turns played, no 10 points</p>` : !won && r.by ? `<p class="dl-botline" data-i18n-skip>${esc(r.by)} ${nl ? "won op beurt" : "won on turn"} ${r.t}</p>` : "")
       : `<p class="dl-botline${bot === undefined ? " dl-think" : ""}" data-dl-bot="${day}" aria-live="polite">${bot === undefined ? "Smart bot is thinking" : bot === 0 ? "Smart bot: lost" : `Smart bot: ${bot} turns`}${fast}</p>`;
     const look = D.dayLook(this.game.constructor.loadLastSettings?.()?.look?.[0] ?? 0), names = [nl ? "Jij" : "You", ...(r.n || ["Blaauw", "Geelen"])];
-    const tiles = [0, 1, 2].map((i) => `<div class="dl-pt${i === 0 ? " me" : ""}">${avatarChar(look[i], "dl-av big")}<b>${r.p[i]}</b><small data-i18n-skip>${esc(names[i])}${!won && i > 0 && r.by === names[i] && D.kindOf(r) === "lost" ? ` ${oicon("trophy")}` : ""}</small></div>`).join("");
+    const tiles = [0, 1, 2].map((i) => `<div class="dl-pt${i === 0 ? " me" : ""}">${avatarChar(look[i], "dl-av big")}<b>${r.p[i]}</b><small data-i18n-skip>${esc(names[i])}${!won && i > 0 && r.by === names[i] && D.kindOf(r) === "lost" ? ` ${uicon("trophy")}` : ""}</small></div>`).join("");
     const s = D.streakOf(this.days(), this.today());
     const chip = `<span class="sh-chip dl-status${won ? " won" : ""}">${won ? oicon("check") : k === "timeup" ? oicon("clock") : ""}${won ? "Won" : k === "timeup" ? "Time's up" : "Lost"}</span>`;
     const html = `${this.head("Daily challenge", `${this.label(day)}${practice ? " · " + (nl ? "oefening" : "practice") : ""}`, practice ? "" : this.streakChip())}
@@ -344,7 +344,7 @@ export class DailyUi {
       let w = null, done = false;
       const end = (v) => { if (done) return; done = true; try { w?.terminate(); } catch (_) { /* gone */ } this.botJobs.delete(day); if (v !== undefined) { D.saveBot(day, v); D.patchDay(day, { bot: v }); } resolve(v); this.botDone(day); };
       try {
-        w = new Worker(new URL("./master/worker.js?v=2032", import.meta.url), { type: "module" });
+        w = new Worker(new URL("./master/worker.js?v=2033", import.meta.url), { type: "module" });
         w.onmessage = (e) => { const m = e.data; if (m.type === "daily" && m.day === day) end(m.turns ?? 0); else if (m.type === "error") end(undefined); else if (m.type === "ready") w.postMessage({ type: "daily", id: 1, day }); };
         w.onerror = () => end(undefined);
         window.setTimeout(() => end(undefined), 60000);

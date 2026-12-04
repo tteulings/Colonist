@@ -10,11 +10,11 @@ import { L, pl, resIcon, ofN, esc, day, cropSvg, tileHtml, exModel, spotHexes, Q
 import { RECAP_URL, recapLang } from "./review-recap.js";
 import { resName, RES_COLOR } from "./resources.js";
 import { lang, onLang, num, tn } from "./i18n.js";
-import { oicon } from "./ui-icons.js";
+import { oicon, uicon } from "./ui-icons.js";
 
 const CHEV_L = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const LESSONS_ICON = oicon("lessons");
-const ICON = { setup: "target", build: "build", timing: "clock", trade: "trade", dev: "devcard", robber: "robber", road: "build", settlement: "target", city: "target", bank: "trade", end: "clock", card: "devcard" };
+const ICON = { setup: "target", build: "build", timing: "clock", trade: "trade", dev: "devcard", robber: "robber", road: "road", settlement: "settlement", city: "city", bank: "bank", end: "clock", card: "devcard" };
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 const ASK_KEY = "colonist_lessons_ask";
 const askCache = () => { try { return JSON.parse(localStorage.getItem(ASK_KEY) || "{}") || {}; } catch (_) { return {}; } };
@@ -107,7 +107,7 @@ export const LessonsMixin = {
   async _lnRowOf(item) {
     const H = this.hist, m = item.meta;
     try {
-      if (this._lnW === undefined || this._lnW === null) { try { this._lnW = typeof Worker === "function" && !this._lnNoW ? new Worker(new URL("./lessons-worker.js?v=2032", import.meta.url), { type: "module" }) : null; } catch (_) { this._lnW = null; } }
+      if (this._lnW === undefined || this._lnW === null) { try { this._lnW = typeof Worker === "function" && !this._lnNoW ? new Worker(new URL("./lessons-worker.js?v=2033", import.meta.url), { type: "module" }) : null; } catch (_) { this._lnW = null; } }
       const w = this._lnW;
       if (w) {
         const blob = await H.getRaw(m.id); if (!blob) return undefined;
@@ -320,7 +320,7 @@ export const LessonsMixin = {
   _lnExSide(e, which, w) {
     const kind = which === "p" ? e.pk : e.bk, d = which === "p" ? e.pd : e.bd, spec = which === "p" ? e.p : e.q;
     if (e.model.spot && e.board && spec) return cropSvg(e.board, spec, { w, color: this._lnColor(e.pid), label: this._lnAlt(e, which) });
-    return tileHtml(kind, d, oicon(ICON[kind] || "target"), which === "q");
+    return tileHtml(kind, d, uicon(ICON[kind] || "target"), which === "q");
   },
   _lnAlt(e, which) {
     const kind = which === "p" ? e.pk : e.bk, spec = which === "p" ? e.p : e.q, b = e.board; if (!b || !spec) return "";
@@ -363,7 +363,7 @@ export const LessonsMixin = {
   },
   _lnChip(ex, c) {
     const e = ex[c.ex]; if (!e || (this._ln.pr && this._ln.pr.lesson === this._ln.ask?.lesson && c.ex === this._ln.pr.ex)) return "";
-    const thumb = e.model.spot && e.board ? cropSvg(e.board, c.side === "p" ? e.p : e.q, { w: 56, color: this._lnColor(e.pid), label: "" }) : `<i class="ln-ti sm" aria-hidden="true">${oicon(ICON[c.side === "p" ? e.pk : e.bk] || "target")}</i>`;
+    const thumb = e.model.spot && e.board ? cropSvg(e.board, c.side === "p" ? e.p : e.q, { w: 56, color: this._lnColor(e.pid), label: "" }) : `<i class="ln-ti sm" aria-hidden="true">${uicon(ICON[c.side === "p" ? e.pk : e.bk] || "target")}</i>`;
     return `<button type="button" class="ln-rc" data-lnref="${c.ex}"><span class="ln-ref">${this._lnNo(c.ex)}</span>${thumb}<small>${c.side === "q" ? L("better", "beter") : esc(day(e.end))}</small></button>`;
   },
   _lnAns(a, ex) {
