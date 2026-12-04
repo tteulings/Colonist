@@ -25,9 +25,10 @@ export function themeFactsFor(S, vd, names = []) {
   const me = S.seat, w = vd.winner, out = {};
   const add = (ref, about) => { const f = ref && S.get(ref); if (f && fin(f.value) && !out[S.keyOf(ref)]) out[S.keyOf(ref)] = { v: shown(f), unit: f.unit, about }; };
   add(`luck:${me}`, "your luck total in win chance (dice, steals, drawn cards, seat order)");
-  add(`moveCost:${me}`, "what your moves after the set-up cost in win chance");
-  add(`startCost:${me}`, "what your set-up picks cost in win chance");
-  add(`vd.after:${me}`, "your win chance right after the set-up");
+  // v2.0.32 both costs are counterfactual (regret against the best moves found), never a drop from the fair share: a live recap read a large startCost as "Setup left you behind"
+  add(`moveCost:${me}`, "win chance your moves after the set-up gave up against the best moves found (a comparison with best play, NOT a drop you suffered)");
+  add(`startCost:${me}`, "win chance your set-up picks gave up against the best picks found (a comparison with best play, NOT a drop from the fair share; compare vd.after with fair for how the start went)");
+  add(`vd.after:${me}`, "your win chance right after the set-up (compare with fair: below it the start was behind, at or above it the start was not)");
   add(`vd.peak:${me}`, "your highest win chance after the set-up");
   add(`fair:${me}`, "a fair share of win chance (100 / players)");
   add(`pts:${me}`, "your points at the end");
@@ -77,14 +78,30 @@ export function textParts(s, refs, S, max) {
 /** VALIDATION (every rule drops the whole theme): an object; title 3..TITLE_MAX characters, line at most LINE_MAX; no em or en dash, no markup, no number words; every number written
  *  or placeheld is a CITED fact the store has and equals it as shown (a % only on a percentage fact); refs only from `allowed` (the facts the model was given), at most 4; no causal
  *  claim and no other digit (textOk of src/review/ai-page.js); in the asked language; not the title of a theme already shown, not two with the same title; tone one of TONES
- *  (else "mid"); about = a theme of the catalogue or "new". At most AI_MAX survive, in the model's order.
+ *  (else "mid"); about = a theme of the catalogue or "new"; no claim of a bad or behind start when vd.after >= fair - START_MARGIN (claimsBadStart). At most AI_MAX survive, in the model's order.
  *  list: the model's themes, S: the store, o: { lang, allowed: Set of refs (default: every store ref), shownTitles: titles drawn already (any language) } -> [{ about, tone, title: parts, line: parts, refs }] */
+export const START_MARGIN = 2; // a start within this many points of the fair share is not "behind"
+const START_IDS = new Set(["start", "hopeless", "despiteStart"]);
+const START_RE = /\b(start|set-?up|opening|starting|begin|beginopstelling|opzet|startplek(ken)?|startkeuzes?|startpositie)\b/i;
+const BEHIND_RE = /\b(behind|weak|poor|bad|hard|tough|cost|costs|hurt|left you|achter|achterstand|zwak(ke)?|slecht(e)?|lastig(e)?|moeilijk(e)?|kostte|kost)\b/i;
+/** v2.0.32 the theme claims a bad or behind start: about the start (its about, its words, or it cites startCost) and said badly (tone bad or words like "behind", "weak", "cost"). */
+export function claimsBadStart(t, S) {
+  const me = S.seat, text = `${t.title ?? ""} ${t.line ?? ""}`.replace(/\{[^{}]*\}/g, " ");
+  const cites = (Array.isArray(t.refs) ? t.refs : []).some((r) => typeof r === "string" && S.has(r.trim()) && S.keyOf(r.trim()) === S.keyOf(`startCost:${me}`)) || /\{\s*startCost[:}]/.test(`${t.title ?? ""} ${t.line ?? ""}`);
+  const title = String(t.title ?? "").replace(/\{[^{}]*\}/g, " "), near = new RegExp(`${START_RE.source}\\W+(?:\\w+\\W+){0,3}?${BEHIND_RE.source}|${BEHIND_RE.source}\\W+(?:\\w+\\W+){0,3}?${START_RE.source}`, "i");
+  const about = START_IDS.has(t.about) || cites || START_RE.test(title) || near.test(text);
+  return about && (t.tone === "bad" || BEHIND_RE.test(text));
+}
+/** the start was NOT behind: the measured win chance after the set-up is at least the fair share minus START_MARGIN (false when a number is missing) */
+const startFine = (S) => { const a = S.v?.(`vd.after:${S.seat}`), f = S.v?.(`fair:${S.seat}`); return fin(a) && fin(f) && a >= f - START_MARGIN; };
 export function validAiThemes(list, S, o = {}) {
   const out = [], lang = o.lang === "nl" ? "nl" : "en", seen = new Set((o.shownTitles || []).map((t) => String(t).toLowerCase().trim()));
   if (!Array.isArray(list) || !S) return out;
+  const fineStart = startFine(S);
   for (const t of list) {
     if (out.length >= AI_MAX) break;
     if (!t || typeof t !== "object") continue;
+    if (fineStart && claimsBadStart(t, S)) continue; // (a start at the fair share is no bad start, whatever the picks gave up against the best ones)
     const refs = Array.isArray(t.refs) ? [...new Set(t.refs.filter((r) => typeof r === "string").map((r) => r.trim()))] : [];
     if (refs.length > 4 || refs.some((r) => !S.has(r) || (o.allowed && !o.allowed.has(S.keyOf(r))))) continue;
     const title = String(t.title ?? "").replace(/\s+/g, " ").trim(), line = String(t.line ?? "").replace(/\s+/g, " ").trim();

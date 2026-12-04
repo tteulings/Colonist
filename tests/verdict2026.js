@@ -137,6 +137,23 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
     ok(ai[0].id === "turn" && ai[0].role === "headline" && ai[0].title === "Turn 14 cost the most" && ai[0].composed && ai.find((t) => t.id === "cold")?.title === "Your 6 and 8 hardly rolled" && ai.find((t) => t.id === "badluck")?.numbers.luckPct === -12, "AI facts: the shown themes with their numbers, composed ones marked", ai);
     const fn = fs.readFileSync(path.join(ROOT, "azure/recap-fn/src/functions/recap.js"), "utf8"), rf = fs.readFileSync(path.join(ROOT, "src/review/recap-facts.js"), "utf8");
     ok(/const THEMES = .*at most ONE extra theme/.test(fn) && (fn.match(/VERDICT \+ THEMES \+ NO_NUMBERS/g) || []).length === 3 && /whyThemes/.test(rf) && /whyThemes/.test(fs.readFileSync(path.join(ROOT, "src/review-ai.js"), "utf8")), "AI facts: recap and chat carry whyThemes, every prompt has the THEMES rule (one extra theme at most, given facts only)"); }
+  // v2.0.32 a fair-share start is no "despite your start" (live game v2.0.31: after 25% = fair 25%, the picks gave up 41% against the best picks found, luck +32%)
+  { const PF = await import(path.join(ROOT, "src/post-facts.js")), VA = await import(path.join(ROOT, "src/review/verdict-ai.js"));
+    const gOf = (after) => ({ players: [0, 1, 2, 3].map((id) => ({ id })), _rvLook: () => ({ steps: [{ S: 1, b: [after / 100, 0.25, 0.25, 0.25] }] }) });
+    const AOf = () => ({ bySeat: { 0: { raw: { start: 41, errors: 10, other: 18 } } }, you: { ds: [], ledger: { from: 25 }, startReview: { picks: [{ n: 1, gp: 41 }] } }, luck: { 0: { total: 32, seat: 0 } } });
+    const own = (after, won) => PF.headPlan(gOf(after), 0, won, AOf())?.own?.k;
+    ok(own(25, true) !== "start" && own(25, true) === "clean", "headline: won with after = fair and a large startCost: no 'despite your start'", own(25, true));
+    ok(own(10, true) === "start", "headline: won with after 10 of fair 25 (start part -15 <= -F/3): 'despite your start'", own(10, true));
+    ok(own(25, false) !== "start" && own(10, false) === "start", "headline: lost: the start is only blamed when it was behind", [own(25, false), own(10, false)]);
+    ok(W({ ...base, won: true, after: 25, luck: 32, moves: -28 }).kind === "lucky" && !W({ ...base, won: true, after: 25, luck: 32, moves: -28 }).themes.some((t) => t.id === "despiteStart"), "verdict: after = fair: no despiteStart theme");
+    ok(V.VD_WORDS.en.moves.includes("vs best play") && V.VD_WORDS.nl.moves.includes("t.o.v. beste zet"), "words: the moves cost is labelled as a comparison with best play");
+    const S = new PF.Facts(0); S.put("startCost", 0, "wcDelta", -41); S.put("moveCost", 0, "wcDelta", -28); S.put("luck", 0, "wcDelta", 32); S.put("vd.after", 0, "wc", 25); S.put("fair", 0, "wc", 25);
+    const th = { about: "new", title: "Setup left you behind", line: "Your set-up picks cost {startCost:0}", refs: ["startCost:0"], tone: "bad" };
+    ok(VA.validAiThemes([th], S, { lang: "en" }).length === 0, "AI theme: 'Setup left you behind' citing startCost is rejected when after = fair");
+    ok(VA.validAiThemes([{ ...th, tone: "mid", title: "Set-up picks were weak" }], S, { lang: "en" }).length === 0, "AI theme: a weak-start claim with tone mid is rejected too");
+    ok(VA.validAiThemes([{ about: "new", title: "Luck carried you", line: "luck {luck:0} after the start", refs: ["luck:0"], tone: "good" }], S, { lang: "en" }).length === 1, "AI theme: a luck theme that mentions the start still passes");
+    const S2 = new PF.Facts(0); S2.put("startCost", 0, "wcDelta", -41); S2.put("vd.after", 0, "wc", 10); S2.put("fair", 0, "wc", 25);
+    ok(VA.validAiThemes([th], S2, { lang: "en" }).length === 1, "AI theme: the same theme passes when the start really was behind (after 10, fair 25)"); }
   console.log(`unit: ${checks} checks, ${fails} failed`);
   if (!port) { console.log(fails ? `${fails} FAILED` : "ALL OK"); process.exit(fails ? 1 : 0); }
 
