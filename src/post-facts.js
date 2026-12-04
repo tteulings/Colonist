@@ -9,7 +9,7 @@
 import { isNL } from "./i18n.js";
 import { seOf } from "./review/score.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
-import { whyVerdict, TH as VTH, MOVE_THEMES } from "./review/verdict.js";
+import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startWeak } from "./review/verdict.js";
 import { measureThemes } from "./review/verdict-data.js";
 
 const r0 = Math.round;
@@ -337,6 +337,17 @@ export function swings(g, pid) {
     return { S: x.S, T: st.turnOf[x.S], actor, roll, seven: roll === 7, b, a, e, d: e - b, dice: lk.has(x.S) ? lk.get(x.S) : a - b, move: actor === pid ? e - a : 0 }; }).filter((x) => x.actor != null && !awards.has(x.S));
 }
 
+/** The start really was behind (src/review/verdict.js startWeak on the same parts as the why-verdict): after = the round line's first value (the measured win chance right after the
+ *  set-up), fair = the ledger's fair share, minus the seat order of the luck run. false when a part is missing (then the start is never blamed). */
+export function startBehind(g, pid, A) {
+  let look = null; try { look = g._rvLook(); } catch (_) { look = null; }
+  const b0 = look?.steps?.[0]?.b?.[pid], fair = A?.you?.ledger?.from ?? (g.players?.length ? r0(100 / g.players.length) : null), lk = A?.luck?.[pid];
+  if (b0 == null) return false;
+  return startWeak(startPart({ after: r0(b0 * 100), fair, luck: lk ? lk.total : null, seat: lk ? lk.seat : null }), fair);
+}
+/** the start picks are a REASON of the result (a "Start pick" or "Despite: start pick" row of the player page's Why card) only when they cost nothing or the start really was behind;
+ *  else their cost is only a comparison with best play (a neutral row). cost: the startCost fact (<= 0). */
+export const startIsReason = (g, pid, A, cost) => !cost || startBehind(g, pid, A);
 /** What the headline says, from the numbers alone (A = the analysis data layer, pid = the seat): { won, own, luck }
  *  own: { k: "start" (pick: the one costly pick, or null) | "miss" (i: the decision) | "best" (S, T: the step) | "clean" }, the biggest OWN-controlled part
  *  luck: { k: "own", good } when the seat's own luck is large (8% or more), else { k: "roller", actor, Ts, steps, sum, good } = the rolls of ONE other player that moved this seat's win chance
@@ -346,9 +357,12 @@ export function headPlan(g, pid, won, A) {
   const cost = costOf(bs.raw), side = (v) => (won ? v : -v), sw = swings(g, pid);
   const miss = ds.filter((d) => d.k !== "setup" && d.cls !== "triv" && inScope(d) && d.gp >= 1).sort((a, b) => b.gp - a.gp || a.i - b.i)[0] || null;
   const best = won ? sw.filter((x) => x.move >= 8).sort((a, b) => b.move - a.move)[0] || null : null;
+  // v2.0.32 the start is only named when it really was behind: the verdict's own start part (win chance after the set-up - fair share - seat order) is weak (verdict.js startWeak).
+  // cost.start is what the picks gave up against the best picks found (a counterfactual): a large one with a fair-share start is no "despite your start" (live game v2.0.31: 25% after, fair 25%, picks -41%).
+  const weak = startBehind(g, pid, A);
   let own;
-  if (won) own = cost.start >= 5 ? { k: "start" } : best ? { k: "best", S: best.S, T: best.T, kind: buildKindAt(g._st, best.S, pid) || "move" } : miss && miss.gp >= 5 ? { k: "miss", i: miss.i } : { k: "clean" };
-  else { const mc = miss ? miss.gp : 0; own = cost.start >= 3 && cost.start >= mc ? { k: "start" } : mc >= 3 ? { k: "miss", i: miss.i } : cost.start >= 3 ? { k: "start" } : { k: "clean" }; }
+  if (won) own = weak && cost.start >= 5 ? { k: "start" } : best ? { k: "best", S: best.S, T: best.T, kind: buildKindAt(g._st, best.S, pid) || "move" } : miss && miss.gp >= 5 ? { k: "miss", i: miss.i } : { k: "clean" };
+  else { const mc = miss ? miss.gp : 0, cs = weak ? cost.start : 0; own = cs >= 3 && cs >= mc ? { k: "start" } : mc >= 3 ? { k: "miss", i: miss.i } : cs >= 3 ? { k: "start" } : { k: "clean" }; }
   if (own.k === "start") { const cp = (A.you.startReview?.picks || []).filter((p) => p.gp >= 1).sort((a, b) => b.gp - a.gp); own.pick = cp[0]?.n ?? null; own.single = cp.length === 1 && cp[0].gp === cost.start; }
   const lkv = A.luck?.[pid]?.total; let luck = null;
   if (lkv != null && Math.abs(lkv) >= 8) {

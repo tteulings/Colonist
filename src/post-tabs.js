@@ -12,7 +12,7 @@ import { resIcon, cropSvg } from "./lessons-view.js";
 import { RES_COLOR } from "./resources.js";
 import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin } from "./post-ui.js";
 import { SRC_PARTS, FAMILY } from "./post-model.js";
-import { luckRows, tableStore } from "./post-facts.js";
+import { luckRows, tableStore, startIsReason } from "./post-facts.js";
 import { tableOf } from "./post-model.js";
 import { inScope } from "./review/coach-rules.js";
 
@@ -247,9 +247,12 @@ function whyCard(g, m, p) {
   if (P?.own?.k === "best") add("w.own.won", `mom.${P.own.S}.move`, f("Turn {n}", { n: P.own.T }));
   else if (X.data.wf?.miss) { const d = X.data.wf.miss; add("w.own.lost", `mv.${d.i}.cost`, mvText(g, d), ` <small class="px-tn">${f("Turn {n}", { n: d.t })}</small>`); }
   const picks = m.start?.picks?.length;
-  if (picks) add("w.start", "startCost", subs.start); else rows.push({ against: false, html: `<div class="px-wr"><b>${sk(at("w.start"))}</b><span>${sk(at("w.nostart"))}</span></div>` });
+  // v2.0.32 startCost is what the picks gave up against the best picks found (a counterfactual): it is a reason ("Start pick" / "Despite: start pick") only when the start really was behind
+  // (post-facts.js startIsReason / startBehind: the verdict's own start part). With a start at the fair share it is a neutral row after the others, labelled as a comparison with best play.
+  if (picks) { if (startIsReason(g, m.pid, m.A, X.v("startCost") ?? 0)) add("w.start", "startCost", subs.start); else rows.push({ against: false, neutral: true, html: `<div class="px-wr px-wn"><b>${sk(at("w.start.n"))}</b><span>${subs.start}</span>${X.d("startCost")}</div>` }); }
+  else rows.push({ against: false, html: `<div class="px-wr"><b>${sk(at("w.start"))}</b><span>${sk(at("w.nostart"))}</span></div>` });
   if (X.has("luck")) add("w.luck", "luck", subs.luck);
-  rows.sort((a, c) => a.against - c.against);
+  const rank = (r) => (r.neutral ? 2 : r.against ? 1 : 0); rows.sort((a, c) => rank(a) - rank(c));
   return `<section class="rv-card px-card"><div class="rv-gt"><b>${won ? "Why won" : "Why lost"}</b>${infoBtn("error")}</div>${rows.map((r) => r.html).join("")}</section>`;
 }
 // ───────────────────────── player page ─────────────────────────

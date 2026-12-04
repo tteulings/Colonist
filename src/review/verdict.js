@@ -8,7 +8,7 @@
 //   peak   (vd.peak)   the highest win chance this player held after the set-up (end of each round)
 //   luck   (luck)      the Luck tab's own total: dice, steals, drawn cards and the seat order
 //   seat   (lkSeat)    the seat-order part of that luck (it is already inside `after`, so the start part leaves it out: no double count)
-//   moves  (moveCost)  what the moves AFTER the start gave up against best play (<= 0)
+//   moves  (moveCost)  what the moves AFTER the start gave up against best play (<= 0): a counterfactual (regret), not a drop; shown as "vs best play"
 //   start  = after - F - seat: what the set-up itself (board + picks) did to the win chance
 //
 // THE CATALOGUE (id · EN / NL title · fires when · data source). "score" only orders the themes (the headline, then the lines); win-chance themes score their own % cost.
@@ -70,10 +70,16 @@ const LUCKISH = ["cold", "robbed", "event"];
 export const CONCRETE = [...MOVE_THEMES, ...BOARD_THEMES, ...COMPOSED];
 
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
+/** v2.0.32 THE START PART, shared by the verdict and the result headline (src/post-facts.js headPlan): what the set-up itself did to the win chance, after - F - seat
+ *  (the seat order only when there is a luck run: it is part of the luck). null when after or the fair share is missing. NOT the start picks' cost (startCost): that is
+ *  what the picks gave up against the best picks found, a counterfactual, and it says nothing about being behind. */
+export const startPart = (v) => (fin(v?.after) && fin(v?.fair) ? v.after - v.fair - (fin(v.luck) && fin(v.seat) ? v.seat : 0) : null);
+/** the start was really behind: the start part is at most -F * TH.startWeak (the rule of despiteStart and of the lost bucket "start") */
+export const startWeak = (start, F) => fin(start) && fin(F) && start <= -F * TH.startWeak;
 /** The base bucket (the v2.0.25 rule, first match). */
 function bucket(v) {
-  const F = v.fair, A = v.after, P = fin(v.peak) ? v.peak : A, hasL = fin(v.luck), L = hasL ? v.luck : 0, seat = fin(v.seat) ? v.seat : 0;
-  const M = v.thin ? 0 : Math.max(0, -v.moves), start = A - F - (hasL ? seat : 0), out = (kind, tone, o = {}) => ({ kind, tone, strong: !!o.strong, show: o.show || "base" });
+  const F = v.fair, A = v.after, P = fin(v.peak) ? v.peak : A, hasL = fin(v.luck), L = hasL ? v.luck : 0;
+  const M = v.thin ? 0 : Math.max(0, -v.moves), start = startPart(v), out = (kind, tone, o = {}) => ({ kind, tone, strong: !!o.strong, show: o.show || "base" });
   const base = { F, A, P, hasL, L, M, start };
   if (!v.won) {
     if (((A <= F * TH.hopelessAfter && P <= F * TH.hopelessPeak) || (A <= F * TH.lowAfter && P <= F * TH.lowPeak)) && F - A >= M) return [out("hopeless", "bad", { strong: true }), base];
@@ -81,11 +87,11 @@ function bucket(v) {
     if (M >= TH.moves && M >= -L && M >= -start) return [out("moves", "bad"), base];
     if (fin(v.pts) && fin(v.target) && v.pts >= v.target - TH.closeLost) return [out("close", "mid", { show: "close" }), base];
     if (fin(v.acc) && fin(v.wacc) && v.wacc >= v.acc + TH.outAcc) return [out("outplayed", "mid", { show: "acc" }), base];
-    if (start <= -F * TH.startWeak) return [out("start", "bad"), base];
+    if (startWeak(start, F)) return [out("start", "bad"), base];
     return [out("even", "mid"), base];
   }
   if (hasL && L >= TH.luckWon && L >= start) return [out("lucky", "good", { strong: L >= TH.luckWonBig && L >= 2 * M }), base];
-  { const dl = hasL && L <= -TH.luck ? -L : 0, ds = start <= -F * TH.startWeak ? -start : 0;
+  { const dl = hasL && L <= -TH.luck ? -L : 0, ds = startWeak(start, F) ? -start : 0;
     if (dl || ds) return [out(dl >= ds ? "despiteLuck" : "despiteStart", "good"), base]; }
   if (start >= F * TH.startStrong) return [out("strong", "good"), base];
   if (fin(v.second) && fin(v.target) && v.second >= v.target - TH.closeWon) return [out("close", "good", { show: "close" }), base];
@@ -100,13 +106,13 @@ export function detectThemes(v, b) {
   // outcome themes
   if (!won) {
     if (hasL && L <= -TH.luck) add("badluck", -L);
-    if (start <= -F * TH.startWeak) add("start", -start);
+    if (startWeak(start, F)) add("start", -start);
     if (fin(v.pts) && fin(v.target) && v.pts >= v.target - TH.closeLost) add("close", 6);
     if (fin(v.acc) && fin(v.wacc) && v.wacc >= v.acc + TH.outAcc) add("outplayed", v.wacc - v.acc);
   } else {
     if (hasL && L >= TH.luckWon) add("lucky", L);
     if (hasL && L <= -TH.luck) add("despiteLuck", -L);
-    if (start <= -F * TH.startWeak) add("despiteStart", -start);
+    if (startWeak(start, F)) add("despiteStart", -start);
     if (start >= F * TH.startStrong) add("strong", start);
     if (fin(v.second) && fin(v.target) && v.second >= v.target - TH.closeWon) add("close", 6);
   }
@@ -165,7 +171,7 @@ export const VD_WORDS = {
       play: "Won by your play", loose: "Won, though your moves cost a lot",
     },
     th: {
-      badluck: { s: "luck {luck}" }, start: { t: "A hard start", s: "after the start {after} (fair share {fair})" }, close: { t: "Close game", s: "{pts} of {target} points", sw: "runner-up {second} of {target} points" }, outplayed: { t: "Outplayed", s: "Accuracy {w} {wacc}, you {acc}" }, moves: { s: "your moves {moves}" },
+      badluck: { s: "luck {luck}" }, start: { t: "A hard start", s: "after the start {after} (fair share {fair})" }, close: { t: "Close game", s: "{pts} of {target} points", sw: "runner-up {second} of {target} points" }, outplayed: { t: "Outplayed", s: "Accuracy {w} {wacc}, you {acc}" }, moves: { s: "your moves {moves} vs best play" },
       lucky: { s: "luck {luck}" }, despiteLuck: { t: "Despite bad luck", s: "luck {luck}" }, despiteStart: { t: "Despite a weak start", s: "after the start {after} (fair share {fair})" }, strong: { t: "A strong start", s: "after the start {after} (fair share {fair})" },
       city: { t: "You missed cities", t1: "You missed a city", l: "{n} times a city was the better move ({cost})", l1: "A city was the better move ({cost})", s: "{n} times, {cost}", s1: "once, {cost}" },
       settle: { t: "You missed settlements", t1: "You missed a settlement", l: "{n} times a settlement was the better move ({cost})", l1: "A settlement was the better move ({cost})", s: "{n} times, {cost}", s1: "once, {cost}" },
@@ -185,7 +191,7 @@ export const VD_WORDS = {
     ev: { dice: "a roll of {roll}", seven: "a {roll}", steal: "a steal", dev: "a drawn card" },
     kinds: { end: "you ended the turn", city: "a city", settlement: "a settlement", road: "a road", bank: "a bank trade", card: "a card", other: "another move", and: "and", another: { city: "another city", settlement: "another settlement", road: "another road", bank: "another trade", card: "another card" } },
     res: { wood: "lumber", brick: "brick", sheep: "wool", wheat: "grain", ore: "ore" }, resT: { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" },
-    after: "after the start {after} win chance (fair share {fair})", luck: "luck {luck}", moves: "your moves {moves}", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
+    after: "after the start {after} win chance (fair share {fair})", luck: "luck {luck}", moves: "your moves {moves} vs best play", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
     label: "Why it went this way", more: "Also",
   },
   nl: {
@@ -196,7 +202,7 @@ export const VD_WORDS = {
       play: "Gewonnen door je spel", loose: "Gewonnen, al kostten je zetten veel",
     },
     th: {
-      badluck: { s: "geluk {luck}" }, start: { t: "Een lastige start", s: "na de start {after} (eerlijk deel {fair})" }, close: { t: "Nipte eindstand", s: "{pts} van {target} punten", sw: "nummer twee {second} van {target} punten" }, outplayed: { t: "Afgetroefd", s: "Precisie {w} {wacc}, jij {acc}" }, moves: { s: "je zetten {moves}" },
+      badluck: { s: "geluk {luck}" }, start: { t: "Een lastige start", s: "na de start {after} (eerlijk deel {fair})" }, close: { t: "Nipte eindstand", s: "{pts} van {target} punten", sw: "nummer twee {second} van {target} punten" }, outplayed: { t: "Afgetroefd", s: "Precisie {w} {wacc}, jij {acc}" }, moves: { s: "je zetten {moves} t.o.v. beste zet" },
       lucky: { s: "geluk {luck}" }, despiteLuck: { t: "Ondanks pech", s: "geluk {luck}" }, despiteStart: { t: "Ondanks een zwakke start", s: "na de start {after} (eerlijk deel {fair})" }, strong: { t: "Een sterke start", s: "na de start {after} (eerlijk deel {fair})" },
       city: { t: "Je miste steden", t1: "Je miste een stad", l: "{n} keer was een stad de betere zet ({cost})", l1: "Een stad was de betere zet ({cost})", s: "{n} keer, {cost}", s1: "één keer, {cost}" },
       settle: { t: "Je miste dorpen", t1: "Je miste een dorp", l: "{n} keer was een dorp de betere zet ({cost})", l1: "Een dorp was de betere zet ({cost})", s: "{n} keer, {cost}", s1: "één keer, {cost}" },
@@ -216,7 +222,7 @@ export const VD_WORDS = {
     ev: { dice: "een worp van {roll}", seven: "een {roll}", steal: "een diefstal", dev: "een getrokken kaart" },
     kinds: { end: "je paste", city: "een stad", settlement: "een dorp", road: "een weg", bank: "een bankruil", card: "een kaart", other: "een andere zet", and: "en", another: { city: "een andere stad", settlement: "een ander dorp", road: "een andere weg", bank: "een andere ruil", card: "een andere kaart" } },
     res: { wood: "hout", brick: "baksteen", sheep: "wol", wheat: "graan", ore: "erts" }, resT: { wood: "Hout", brick: "Baksteen", sheep: "Wol", wheat: "Graan", ore: "Erts" },
-    after: "na de start {after} winkans (eerlijk deel {fair})", luck: "geluk {luck}", moves: "je zetten {moves}", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
+    after: "na de start {after} winkans (eerlijk deel {fair})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
     label: "Waarom het zo liep", more: "Ook",
   },
 };
