@@ -13,12 +13,6 @@
     <meta name="apple-mobile-web-app-title" content="Katan" />
     <title>Katan</title>
     <script>
-      // TEMP (chip design trial): ?chipv=A|B|C (remembered; ?chipv=off clears) picks a player-chip variant (themes/post.css, end)
-      (function () { try { var q = /[?&]chipv=([A-Za-z]+)/.exec(location.search), v = q ? q[1] : localStorage.getItem("colonist.chipv");
-        if (q) { if (/^[ABC]$/.test(v)) localStorage.setItem("colonist.chipv", v); else { localStorage.removeItem("colonist.chipv"); v = null; } }
-        if (v && /^[ABC]$/.test(v)) document.documentElement.dataset.chipv = v; } catch (e) {} })();
-    </script>
-    <script>
       // Theme + motion before first paint (src/themes/manager.js owns the logic afterwards)
       (function () {
         var d = document.documentElement, t = "A", m = "system", pal = "light";
