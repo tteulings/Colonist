@@ -8,6 +8,7 @@
 // how many futures it stands on. A new position cancels the job; a searching bot or a hidden tab pauses it. The worker has its own RNG.
 import { gbmProbs } from "./master/leaf-gbm.js";
 import { t } from "./i18n.js";
+import { avatarSvg } from "./themes/manager.js";
 
 const KEY = "colonist_live_win";
 /** v2.0.3 three ways to show it: "off", "bar" (a thin bar under the ticker) or "chips" (a % on each player chip).
@@ -152,13 +153,16 @@ export const LiveBarMixin = {
   /** v2.0.3 the bar: one thin row under the ticker (~10 px). Segments in the player colours, in seat order; a % only inside a segment wide enough. */
   _lbEnsure() {
     if (this._lbEl && this._lbEl.isConnected) return this._lbEl;
-    const host = document.querySelector("#mtop");
+    // v2.0.31 always under the journal line: in Rush the line lives in the Rush HUD (after #mtop), so the bar goes after the HUD
+    const host = document.querySelector("#rushHud") || document.querySelector("#mtop");
     if (!host) return null;
     const el = document.createElement("div");
     el.id = "liveBar"; el.className = "livebar"; el.hidden = true; el.setAttribute("role", "img");
     el.innerHTML = `<div class="lb-row"><div class="lb-track"></div><span class="lb-depth"></span></div><div class="lb-note" hidden>${t(NOTE)}</div>`;
     el.addEventListener("click", () => {
-      const n = el.querySelector(".lb-note"); n.hidden = !n.hidden;
+      const n = el.querySelector(".lb-note");
+      if (n.hidden) n.textContent = `${t(NOTE)} (${this._lbModel(this._lbNn)})`; // v2.0.31 the depth ("400×", "quick") is told here, not on the bar
+      n.hidden = !n.hidden;
       clearTimeout(this._lbNoteT); if (!n.hidden) this._lbNoteT = setTimeout(() => { n.hidden = true; }, 4000);
     });
     host.insertAdjacentElement("afterend", el);
@@ -173,14 +177,17 @@ export const LiveBarMixin = {
     const me = P.findIndex((p) => p.isHuman);
     if (track.children.length !== P.length || this._lbBarPl !== P) {
       this._lbBarPl = P;
-      track.innerHTML = P.map((p, i) => `<i class="lb-seg${i === me ? " me" : ""}" style="background:${p.color}"><b></b></i>`).join("");
+      // v2.0.31 the seat colour tokens of the chips (p.color was a darker piece shade) and the seat's portrait at the start of a
+      // segment wide enough for it, so a segment is not told by its colour alone
+      track.innerHTML = P.map((p, i) => `<i class="lb-seg pc-${i}${i === me ? " me" : ""}">${avatarSvg(i, "lb-av")}<b></b></i>`).join("");
     }
     const pct = w.map((x) => Math.round(x * 100));
     P.forEach((p, i) => {
       const seg = track.children[i];
       if (!seg) return;
       seg.style.flexGrow = String(Math.max(w[i], 0.002));
-      seg.firstChild.textContent = w[i] >= 0.13 ? pct[i] + "%" : ""; // a label only where the segment is wide enough to read it
+      seg.querySelector("b").textContent = w[i] >= 0.13 ? pct[i] + "%" : ""; // a label only where the segment is wide enough to read it
+      seg.classList.toggle("nav", w[i] < 0.06); // too narrow for the portrait
       seg.title = `${i === me ? t("You") : p.name} ${pct[i]}%`;
     });
     const note = this._lbSumNote(w);

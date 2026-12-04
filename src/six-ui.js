@@ -15,11 +15,12 @@ export const SixUiMixin = {
     return (this.players?.length || 0) >= 5;
   },
 
-  /** The single points leader (public points, at least 3) wears the crown. */
+  /** v2.0.31 The points leaders (public points, at least 3): every seat on the highest score wears the crown, so a tie
+   *  still shows who is ahead (it used to vanish on a tie). Returns the seat indexes (empty before anyone has 3). */
   _sixLeader() {
     const vps = this.players.map((p) => this.displayVictoryPoints(p));
     const max = Math.max(...vps);
-    return max >= 3 && vps.filter((v) => v === max).length === 1 ? vps.indexOf(max) : -1;
+    return max >= 3 ? vps.flatMap((v, i) => (v === max ? [i] : [])) : [];
   },
 
   /** Seats that build between turns right now (or just did, until the next roll): a small hammer mark. */
@@ -50,7 +51,7 @@ export const SixUiMixin = {
     const readyIds = this.rush && !this.setupPhase ? this.rush.ready : null;
     const owner = this._turnOwnerIndex();
     const marks = this._sbpMarkedSeats();
-    const leader = this._sixLeader();
+    const leaders = this._sixLeader();
     return this.players.map((p, idx) => {
       // v0.75: knights played (> 0) and road length (3+) on their own line, only when there is something to show;
       // a held award is that number on a gold "+2" pill, so the separate monochrome award marks are no longer needed
@@ -65,7 +66,7 @@ export const SixUiMixin = {
         cards: sum(p.resources),
         over: sum(p.resources) > this._discardLimit(),
         dev: DEV.reduce((s, t) => s + p.devCards[t] + p.newDevCards[t], 0) + p.devVictoryPoints, // public count, VP cards included
-        leader: idx === leader,
+        leader: leaders.includes(idx),
         building: marks.includes(idx),
         awards,
         feats,

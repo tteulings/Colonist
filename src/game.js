@@ -58,7 +58,7 @@ const currentPalette = () => { const p = document.documentElement.dataset.palett
 const RESOURCE_SHORT = { wood: "Wd", brick: "Br", sheep: "Sh", wheat: "Wh", ore: "Or" };
 // Glossary names (shared/glossary.md): cards are Lumber / Brick / Wool / Grain / Ore
 import { RES_EN as RESOURCE_LABEL, RES_NL, RES_ICON_URL } from "./resources.js";
-import { oicon } from "./ui-icons.js";
+import { oicon, cicon } from "./ui-icons.js";
 import { startLocalizer, tr, onLang, localize, lang as langNow } from "./i18n.js"; // v1.87 English / Dutch for the whole app
 startLocalizer();
 const DEV_SHORT = { knight: "Knight", monopoly: "Monopoly", yearOfPlenty: "Plenty", roadBuilding: "Roads", victoryPoint: "Point" }; // the always-visible name on a held card
@@ -79,7 +79,6 @@ const RESOURCE_COLORS = {
   gold: "#e5bc52", // ⚓ Seafarers gold field
 };
 
-const CROWN = `<svg class="sx-crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#FFD25A" stroke="#7A4B12" stroke-width="1.6" stroke-linejoin="round"/></svg>`; // the single points leader
 
 const PLAYER_CONFIG = [
   // Names: a homage to the Dutch Cluedo cast (portraits: src/themes/portraits.js). Seat 0 is "You";
@@ -9154,11 +9153,21 @@ class ColonistFullGame {
       // v1.87 ONE chip for 2 to 6 players (no separate 5-6 layout): avatar + points tile on the first row (the tile carries a small
       // star = points, a crown for the single leader, a hammer while the seat builds between turns), the name, then cards + development
       // cards, then knights played + road length. Every number is an icon and a figure of 12 px or more; a tap / long press on the chip names them all.
-      const lead = this._sixLeader?.() === idx, building = (this._sbpMarkedSeats?.() || []).includes(idx);
-      const tileIc = building ? icon("build") : lead ? CROWN : oicon("trophy");
-      const pickStat = (k) => stats.find((x) => x.includes(`data-stat="${k}"`)) || "";
+      // v2.0.31 the tile carries a mark only when it means something: a crown on every leader (ties too), the hammer while the seat
+      // builds between turns; the trophy on every tile was noise. The stats use the one flat glyph set (cicon, src/ui-icons.js).
+      const lead = (this._sixLeader?.() || []).includes(idx), building = (this._sbpMarkedSeats?.() || []).includes(idx);
+      const tileIc = building ? icon("build") : lead ? cicon("crown") : "";
+      const chipStats = [
+        `<span data-stat="cards"${over ? ' class="warn"' : ""} title="${totalCards} resource card${totalCards === 1 ? "" : "s"}${over ? ` (more than ${this._discardLimit()}: hands back half on a 7)` : ""}">${cicon("cards")}${totalCards}</span>`,
+        totalDev > 0 ? `<span data-stat="dev" title="${totalDev} development card${totalDev === 1 ? "" : "s"}">${cicon("devcard")}${totalDev}</span>` : "",
+        awardStat("knights", player.knightsPlayed, la, `${player.knightsPlayed} knight${player.knightsPlayed === 1 ? "" : "s"} played${la ? " · Largest army (+2 points)" : ` (${this.largestArmyHolder != null ? this.players[this.largestArmyHolder].knightsPlayed + 1 : 3}+ to take Largest army)`}`, "knight", cicon),
+        this.sea // the titles are the scoreboard's (translated); the held award's says "+2 points"
+          ? awardStat("road", player.longestRoadLength, lr, `Trade route ${player.longestRoadLength}${lr ? " · Longest trade route (+2 points)" : " (5+ to win Longest trade route)"}`, "road", cicon)
+          : awardStat("road", player.longestRoadLength, lr, `Longest road ${player.longestRoadLength}${lr ? " · Longest road (+2 points)" : " (5+ to win Longest road)"}`, "road", cicon),
+      ];
+      const pickStat = (k) => chipStats.find((x) => x.includes(`data-stat="${k}"`)) || "";
       chips.push(`<div class="pchip pc-${idx}${active ? " active" : ""}${isReady ? " ready" : ""}${lead ? " leader" : ""}${building ? " building" : ""}" data-seat="${idx}"${this._tradeVerdict?.(idx) ? ` data-trade="${this._tradeVerdict(idx)}"` : ""} role="button" tabindex="0" aria-label="${player.name}: ${vp} points${goal ? ` of ${this.winPoints}` : ""}, ${totalCards} cards, ${totalDev} development cards${lead ? ", in the lead" : ""}${building ? ", building" : ""}${profileLabel(this, player)}${this._lbAria?.(idx) || ""}"${player.fullName && !player.isHuman ? ` title="${player.fullName}"` : ""}>
-        <div class="row">${(avChip[idx] = framedAvatar(this, player), AV)}<div class="vpn${goal ? " goal" : ""}${lead ? " lead" : ""}"><b>${vp}${goal}</b><i class="vpi" title="Points">${tileIc}</i></div>${this._lbPctHtml?.(idx) || ""}</div>
+        <div class="row">${(avChip[idx] = framedAvatar(this, player), AV)}<div class="vpn${goal ? " goal" : ""}${lead ? " lead" : ""}"${lead ? ' title="In the lead"' : ""}><b>${vp}${goal}</b>${tileIc ? `<i class="vpi" title="${building ? "Building between turns" : "In the lead"}">${tileIc}</i>` : ""}</div>${this._lbPctHtml?.(idx) || ""}</div>
         <div class="pn">${player.short || player.name}</div>
         <div class="mini main">${pickStat("cards")}${pickStat("dev")}</div>
         <div class="mini feats">${pickStat("knights")}${pickStat("road")}</div>${isleChip}</div>`);
@@ -10235,10 +10244,10 @@ class ColonistFullGame {
     const limit = this._discardLimit();
     let html = `<div class="vp-tooltip-section">${this._you(player) ? "Your hand" : "In hand"}</div>`;
     html += `<div class="vp-tooltip-grid">`
-      + `<span${cardsN > limit ? ' class="warn"' : ""}>${icon("cards")}<b>${cardsN}</b><small>cards</small></span>`
-      + `<span>${icon("devcard")}<b>${totalDevCards}</b><small>dev cards</small></span>`
-      + `<span>${icon("knight")}<b>${player.knightsPlayed}</b><small>knights</small></span>`
-      + `<span>${icon(this.sea ? "tradeRoute" : "road")}<b>${player.longestRoadLength}</b><small>${this.sea ? "trade route" : "longest road"}</small></span></div>`;
+      + `<span${cardsN > limit ? ' class="warn"' : ""}>${cicon("cards")}<b>${cardsN}</b><small>cards</small></span>`
+      + `<span>${cicon("devcard")}<b>${totalDevCards}</b><small>dev cards</small></span>`
+      + `<span>${cicon("knight")}<b>${player.knightsPlayed}</b><small>knights</small></span>`
+      + `<span>${cicon("road")}<b>${player.longestRoadLength}</b><small>${this.sea ? "trade route" : "longest road"}</small></span></div>`;
     const lbw = this._lbOf?.(this.players.indexOf(player)); // v1.99.9 the live win chance, with the model it comes from
     if (lbw) html += row(tr("Win chance"), `<b>${lbw.pct}</b> <small>${this._lbModel()}</small>`) + (this._lbSumNote() ? `<div class="vp-tooltip-row"><small>${this._lbSumNote()}</small></div>` : "");
     html += '<div class="vp-tooltip-section" style="margin-top:0.35rem">Points</div>';
