@@ -37,7 +37,8 @@ if (require.main === module) (async () => {
     ok(on.pct.length === n && on.pct.every((x) => /^\d{1,3}%$/.test(x)), `${tag}: a win chance number on every player chip`, on.pct);
     ok(!(await G(() => !!document.querySelector("#liveBar, .livebar"))), `${tag}: no separate bar row any more`);
     ok(on.over === 0 && on.pctOver === 0 && !on.docOver, `${tag}: nothing overflows the strip or the page`, { over: on.over, pctOver: on.pctOver });
-    ok(on.board.h >= BEFORE[w] + 12, `${tag}: the board is taller than with the old bar (${BEFORE[w]} -> ${on.board.h})`);
+    // v2.0.29 the player chip is 8 px taller (82 px, room between its lines): the board keeps +4 of the +15 it gained here
+    ok(on.board.h >= BEFORE[w] + 4, `${tag}: the board is taller than with the old bar (${BEFORE[w]} -> ${on.board.h})`);
     // the numbers are the model's own: a sum of 80% is shown as is (20% each), with the sum said in the tooltip; no 100% claim
     await G(() => { const g = window.__colonistGame; g._lbDraw(g.players.map(() => 0.8 / g.players.length), 0); });
     const odd = await G(() => ({ txt: [...document.querySelectorAll(".pchip .lb-pct")].map((e) => e.textContent), title: document.querySelector(".pchip .lb-pct").title }));
