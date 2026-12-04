@@ -258,8 +258,9 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
             rest.forEach((r) => { const same = rest.filter((z) => z.pts === r.pts).length, place = 2 + rest.filter((z) => z.pts > r.pts).length; if (r.rk !== place) good = false; if (same > 1 ? !(new RegExp(lang === "nl" ? `^gedeeld ${place}e$` : `^tied ${place}(?:st|nd|rd|th)$`).test(r.tie) && /^place:\d+$/.test(r.tieFact)) : r.tie) good = false; });
             ok(good, `${lang} ${curGame} end screen: equal points share a place and read "${lang === "nl" ? "gedeeld" : "tied"} Nth"`, rk);
           }
-          const rows = await G(() => [...document.querySelectorAll("[data-rsx]")].map((b) => +b.dataset.rsx));
-          for (const q of rows) { await page.evaluate((q) => document.querySelector(`[data-rsx="${q}"]`)?.click(), q); await sleep(250); await audit(`end screen row ${q} open`, ".px-end", { optional: true }); }
+          // v2.0.32 a row opens that player's review tab straight away: no expand step, no "Your page" button
+          const rows = await G(() => [...document.querySelectorAll(".px-end .px-row")].map((r) => ({ tab: r.querySelector(".px-rh")?.dataset.rvtab, rsx: !!r.querySelector("[data-rsx]"), rd: !!r.querySelector(".px-rd") })));
+          ok(rows.length > 1 && rows.every((r) => r.tab != null && !r.rsx && !r.rd), `${lang} ${curGame} end screen: every row opens its player's review (no expand step)`, rows);
         }
         // identical fact ids render identically everywhere in this game
         Object.entries(KEYS).forEach(([key, m]) => ok(m.size === 1, `${lang} ${curGame} fact ${key}: one number on every screen`, [...m.entries()].map(([v, sc]) => `${v}: ${[...new Set(sc)].join("/")}`).join(" | ")));

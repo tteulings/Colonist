@@ -535,3 +535,41 @@
 /* the tap legend of a chip uses the same glyphs as the chip */
 .vp-tooltip-grid .ci { width: 15px; height: 15px; }
 .vp-tooltip-grid small { font-size: 11.5px; }
+
+/* v2.0.32 the flat icon set is duotone (src/ui-icons.js): a body in currentColor plus ONE accent per glyph. The accents are tokens with a
+   light and a night value; text stays in the normal ink. On a solid coloured surface (a seat-colour tile, a result bar segment) .ci-mono
+   turns every accent into the surface's ink and every light mark (die pips, the dev card's star, the road's centre line) into a cut-out. */
+:root {
+  --ci-cards: #B9862A; --ci-dev-star: #F2B33D; --ci-knight: #C98C0A; --ci-road: #6B5440; --ci-road-line: #F6E7C1;
+  --ci-gold: #C98C0A; --ci-die-pip: #F2B33D; --ci-bank: #A8832E; --ci-trade: #C98C0A; --ci-build: #8C5A3A; --ci-sea: #4F7A8A;
+}
+:root:is([data-palette="night"], [data-palette="dusk"]), [data-theme="classic"] .app :is(.pstrip, .mtop) { /* Classic: dark chips and log line in every palette */
+  --ci-cards: #E9C46A; --ci-dev-star: #B07A00; --ci-knight: #FFC94D; --ci-road: #A07A58; --ci-road-line: #FFF0CC;
+  --ci-gold: #FFC94D; --ci-die-pip: #B07A00; --ci-bank: #D9B865; --ci-trade: #FFC94D; --ci-build: #C08A62; --ci-sea: #8FB4C2;
+}
+.ci-mono, .app .pstrip .pchip:not(.active) .vpn, .px-src i, .px-end .px-leg i {
+  --ci-cards: currentColor; --ci-knight: currentColor; --ci-road: currentColor; --ci-gold: currentColor;
+  --ci-bank: currentColor; --ci-trade: currentColor; --ci-build: currentColor; --ci-sea: currentColor;
+  --ci-dev-star: transparent; --ci-road-line: transparent; --ci-die-pip: transparent;
+}
+
+/* v2.0.32 the result card: every points segment carries its glyph and its number (the glyph alone on a segment too narrow for both; the
+   number is then in the segment's title and the bar's label); the legend under the list shows the same glyph on the same colour */
+.px-src i { container-type: inline-size; display: flex; align-items: center; justify-content: center; gap: 1px; min-width: 0; overflow: hidden; padding: 0 1px; }
+.px-src i .ci { flex: none; width: 12px; height: 12px; }
+.px-src i b { font: inherit; }
+@container (max-width: 19.5px) { .px-src i b { display: none; } } /* a 1-point segment (~24 px at 10 points) still fits both */
+.px-end .px-leg i { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; margin-right: 5px; vertical-align: -4px; color: #fff; }
+.px-end .px-leg i.s5 { color: #1d2a2c; }
+.px-end .px-leg i .ci { width: 12px; height: 12px; }
+/* the rows open the player's review: the chevron is the cue (no expand step) */
+.px-end .px-rh { cursor: pointer; }
+/* v2.0.32 the move classes per player (the Move quality table's icons and counts), next to or under Accuracy and Luck */
+.px-ql { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 30px; padding: 0 2px; }
+.px-ql .q { display: inline-flex; align-items: center; gap: 4px; font: 800 13px/1 var(--font-body); color: var(--heading); }
+/* v2.0.32 where a row mixes concepts (flat set) and chrome (outline set) the flat glyph takes the outline one's box (uicon, src/ui-icons.js) */
+.build-card .bc-top .ci { width: 22px; height: 22px; flex: none; color: var(--ink); }
+.ln-ci .ci { width: 20px; height: 20px; }
+.bp-row .ic2 .ci { width: 15px; height: 15px; }
+.plb-card h2 .ci { width: 22px; height: 22px; color: var(--sh-teal-ink); flex: none; }
+.ln-ti .ci { width: 20px; height: 20px; }

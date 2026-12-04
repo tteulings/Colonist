@@ -9,12 +9,13 @@ import { REVIEW } from "./review/evaluate.js";
 import { stateOfSpec } from "./review/ai-board.js";
 import { recapLang } from "./review-recap.js";
 import { gameOdds } from "./replay-odds.js";
+import { cicon } from "./ui-icons.js";
 
 const tryv = (f, d = null) => { try { return f(); } catch (_) { return d; } };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const IC = {
-  dice: '<svg class="lg-ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5.8" cy="5.8" r="1.05"/><circle cx="10.2" cy="5.8" r="1.05"/><circle cx="5.8" cy="10.2" r="1.05"/><circle cx="10.2" cy="10.2" r="1.05"/></svg>',
+  dice: cicon("die", "lg-ic"), // v2.0.32 chance = the app's die (src/ui-icons.js)
   pick: '<svg class="lg-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.4l8.4 5.2-3.7 1 2 3.7-1.6.9-2-3.7L4.4 12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
   chev: '<svg class="lg-ic lg-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   back: '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
