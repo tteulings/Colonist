@@ -452,6 +452,11 @@
 :root[data-theme] .app .pstrip.six-up .pchip .vpn .vpi, :root[data-theme] .app .pstrip.six-up .pchip .vpn .vpi svg, :root[data-theme] .app .pstrip.six-up .pchip .vpn .vpi .ic { width: 12px; height: 12px; }
 :root[data-theme] .app .pstrip .pchip .vpn:not(:has(.vpi)) b { font-size: calc(var(--chip-num) + 2px); }
 :root[data-theme] .app .pstrip .pchip .vpn.lead { box-shadow: 0 0 0 2px var(--lead-gold, #E0A21B); }
+/* v2.0.34 your Seafarers tile ("11/14") with a crown / hammer: the "/14" made the number line 17 px and the 14 px mark did not fit the 26 px tile with it
+   (the number stuck out over the top edge, the crown out under the bottom: the tile read as garbled). One 14 px number line and a 10 px mark fit it. */
+:root[data-theme] .app .pstrip .pchip .vpn.goal:has(.vpi) b { height: 14px; line-height: 14px; }
+:root[data-theme] .app .pstrip .pchip .vpn.goal:has(.vpi) .vgoal { line-height: 1; }
+:root[data-theme] .app .pstrip .pchip .vpn.goal .vpi, :root[data-theme] .app .pstrip .pchip .vpn.goal .vpi svg, :root[data-theme] .app .pstrip .pchip .vpn.goal .vpi .ic { width: 10px; height: 10px; }
 :is([data-palette="night"], [data-palette="dusk"]) .app .pstrip .pchip { --lead-gold: #FFC94D; }
 
 /* the stats: two fixed columns (cards / knights left, development cards / road right); a missing stat leaves its slot empty, so
