@@ -14,6 +14,7 @@ const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 import { liveWinMode, setLiveWin, liveRefineOn, setLiveRefine } from "../live-bar.js";
 import { recapPoints, setRecapPoints } from "../review-recap.js";
 import { langChoice, setLang } from "../i18n.js";
+import { shakeSupported, shakeOn, setShakeOn } from "../shake-roll.js";
 
 /** v1.67 Text size (Compact / Normal / Large): a device preference, applied to <html data-textsize> (themes/base.css scales it). */
 export function getTextSize() { try { const v = localStorage.getItem("colonist_textsize"); return v === "normal" || v === "large" ? v : "compact"; } catch (_) { return "compact"; } }
@@ -192,6 +193,7 @@ export class SettingsUI {
       ${this.group("shGameH", "Game",
         row("Language", "Menus, the game, reviews and the AI recap.", seg("data-lang", "Language", [["en", "English", " data-i18n-skip"], ["nl", "Nederlands", " data-i18n-skip"]], lc), "shLgT") +
         `<div class="sh-set-embed" data-mount="game"></div>` +
+        (shakeSupported() ? row("Shake to roll", "Shake your phone on your turn to roll the dice.", swBtn("data-shake", shakeOn(), "shShT"), "shShT") : "") +
         row("Live win chance", "A thin bar under the players, or a number on each player. Quick model, a rough guide.", seg("data-live", "Live win chance", [["off", "Off"], ["bar", "Bar"], ["chips", "On players"]], liveWinMode()), "shLwT") +
         row("Keep refining (simulates more games)", "Like a chess engine: the numbers deepen by playing out more games while you think. Off saves battery.", swBtn("data-refine", liveRefineOn(), "shLrT"), "shLrT") +
         row("Review automatically after a game", "Checks your moves in the background.", swBtn("data-rvauto", auto, "shRaT"), "shRaT") +
@@ -228,6 +230,7 @@ export class SettingsUI {
     pick("[data-lang]", "data-lang", (v) => { setLang(v); });
     pick("[data-live]", "data-live", (v) => setLiveWin(v));
     sw("[data-refine]", setLiveRefine);
+    sw("[data-shake]", (v) => { const b = body.querySelector("[data-shake]"); setShakeOn(v).then((ok) => { if (b && ok !== v) { b.classList.toggle("on", ok); b.setAttribute("aria-checked", String(ok)); } }); }); // iOS: the tap asks for motion access
     sw("[data-rvauto]", (v) => { try { localStorage.setItem("colonist_review_auto", v ? "on" : "off"); } catch (_) {} });
     pick("[data-rvmodel]", "data-rvmodel", (v) => { try { localStorage.setItem("colonist_review_model", v); } catch (_) {} });
     pick("[data-pts]", "data-pts", (v) => setRecapPoints(v));

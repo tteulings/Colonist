@@ -26,5 +26,6 @@ export const NL_SET = [
   ["Heading for New Shores", "Op naar nieuwe kusten"], ["Heading for New Shores · 14 points · up to 4 players", "Op naar nieuwe kusten · 14 punten · tot 4 spelers"], ["Heading for New Shores · 14 points · ", "Op naar nieuwe kusten · 14 punten · "], ["up to 4 players", "tot 4 spelers"],
   ["Start a new game", "Start een nieuw spel"], ["{n} players · bigger island · build between turns", "{n} spelers · groter eiland · bouwen tussen beurten"],
   ["Tap a player to see what the numbers mean", "Tik op een speler om te zien wat de getallen betekenen"],
+  ["Shake to roll", "Schudden om te gooien"], ["Shake your phone on your turn to roll the dice.", "Schud je telefoon in je beurt om de dobbelstenen te gooien."], ["or shake your phone", "of schud je telefoon"],
   ["{x} placed a settlement.", "{x} plaatste een dorp."], ["{x} placed a road.", "{x} plaatste een weg."], ["placed a settlement.", "plaatste een dorp."], ["placed a road.", "plaatste een weg."],
 ];
