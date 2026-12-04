@@ -144,6 +144,7 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
     const own = (after, won) => PF.headPlan(gOf(after), 0, won, AOf())?.own?.k;
     ok(own(25, true) !== "start" && own(25, true) === "clean", "headline: won with after = fair and a large startCost: no 'despite your start'", own(25, true));
     ok(own(10, true) === "start", "headline: won with after 10 of fair 25 (start part -15 <= -F/3): 'despite your start'", own(10, true));
+    ok(!PF.startIsReason(gOf(25), 0, AOf(), -41) && PF.startIsReason(gOf(10), 0, AOf(), -41) && PF.startIsReason(gOf(25), 0, AOf(), 0), "Why card: start picks -41% with after = fair are a neutral 'vs best play' row, not 'Despite: start pick' (a reason only when behind or free)");
     ok(own(25, false) !== "start" && own(10, false) === "start", "headline: lost: the start is only blamed when it was behind", [own(25, false), own(10, false)]);
     ok(W({ ...base, won: true, after: 25, luck: 32, moves: -28 }).kind === "lucky" && !W({ ...base, won: true, after: 25, luck: 32, moves: -28 }).themes.some((t) => t.id === "despiteStart"), "verdict: after = fair: no despiteStart theme");
     ok(V.VD_WORDS.en.moves.includes("vs best play") && V.VD_WORDS.nl.moves.includes("t.o.v. beste zet"), "words: the moves cost is labelled as a comparison with best play");

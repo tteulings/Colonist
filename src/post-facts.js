@@ -345,6 +345,9 @@ export function startBehind(g, pid, A) {
   if (b0 == null) return false;
   return startWeak(startPart({ after: r0(b0 * 100), fair, luck: lk ? lk.total : null, seat: lk ? lk.seat : null }), fair);
 }
+/** the start picks are a REASON of the result (a "Start pick" or "Despite: start pick" row of the player page's Why card) only when they cost nothing or the start really was behind;
+ *  else their cost is only a comparison with best play (a neutral row). cost: the startCost fact (<= 0). */
+export const startIsReason = (g, pid, A, cost) => !cost || startBehind(g, pid, A);
 /** What the headline says, from the numbers alone (A = the analysis data layer, pid = the seat): { won, own, luck }
  *  own: { k: "start" (pick: the one costly pick, or null) | "miss" (i: the decision) | "best" (S, T: the step) | "clean" }, the biggest OWN-controlled part
  *  luck: { k: "own", good } when the seat's own luck is large (8% or more), else { k: "roller", actor, Ts, steps, sum, good } = the rolls of ONE other player that moved this seat's win chance
