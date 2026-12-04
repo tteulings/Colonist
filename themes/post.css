@@ -425,3 +425,40 @@
 .px-vdas.in { animation: pxVdaIn .4s ease-out both; }
 @keyframes pxVdaIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .px-vdas.in { animation: none; } }
+
+/* ==========================================================================
+   v2.0.29 player chips: room to breathe, and the turn chip stands out without the orange ring (was --ring, theme-sunny.css /
+   six.css .pchip.active). 82 px instead of 74, inside a 1 px border: 4 px under the top edge, 3 px above the name, 2 px above
+   and between the two 14 px stat lines. The plain stats take the award pill's padding and a common width, so "cards 4" sits
+   straight above "road 5". No seat-colour arc along the top of a chip any more.
+   The turn chip: a solid seat-colour band behind the avatar row (dark ink for the ivory seat), a white ring around the avatar
+   and the points tile on it, the rest bright; it lifts 2 px with a deeper shadow (a shape cue, not colour alone). The other
+   chips go flat and a little quieter while someone has the turn (no dimming in Rush, where nobody has it).
+   ========================================================================== */
+:root[data-theme] .app .pstrip .pchip { --turn-c: var(--pc); }
+:root:not([data-ivory]) .app .pstrip .pchip.pc-4, :root[data-ivory="0"] .app .pstrip .pchip.pc-0, :root[data-ivory="1"] .app .pstrip .pchip.pc-1,
+:root[data-ivory="2"] .app .pstrip .pchip.pc-2, :root[data-ivory="3"] .app .pstrip .pchip.pc-3, :root[data-ivory="5"] .app .pstrip .pchip.pc-5 { --turn-c: var(--pc-line); }
+:root[data-theme] .app .pstrip .pchip, :root[data-theme] .app .pstrip.six-up .pchip { height: 82px; padding-top: 4px; padding-bottom: 0; box-shadow: var(--glass-shadow, none); }
+:root[data-theme] .app .pstrip .pchip .pn { margin-top: 3px; line-height: 14px; }
+:root[data-theme] .app .pstrip .pchip .mini { height: 14px; min-height: 14px; line-height: 14px; margin-top: 2px; gap: 4px; }
+:root[data-theme] .app .pstrip .pchip .mini + .mini { margin-top: 2px; }
+:root[data-theme] .app .pstrip .pchip .mini > span { min-width: 30px; justify-content: center; padding: 0 3px; border-radius: 6px; line-height: 14px; box-sizing: border-box; }
+:root[data-theme] .app .pstrip .pchip .mini > span.award { padding: 0 3px; }
+:root[data-theme] .app .pstrip.six-up .pchip .mini { gap: 1px; }
+:root[data-theme] .app .pstrip.six-up .pchip .mini > span { min-width: 0; padding: 0 2px; }
+/* the turn chip */
+:root[data-theme] .app .pstrip .pchip.active {
+  border-color: transparent; translate: 0 -2px;
+  background: linear-gradient(var(--turn-c) 0 33px, var(--glass-active, var(--active-row)) 33px) border-box no-repeat;
+  box-shadow: 0 6px 14px rgba(8, 36, 44, .30), 0 1px 3px rgba(8, 36, 44, .20);
+}
+:root[data-theme] .app .pstrip .pchip.active .avatar { box-shadow: 0 0 0 var(--av-ring, 2.5px) #fff, var(--avatar-shadow, 0 0 0 0 transparent); }
+:root[data-theme] .app .pstrip .pchip.active .vpn { box-shadow: 0 0 0 1.5px #fff; }
+/* the others: flat and a little quieter */
+:root[data-theme] .app .pstrip:has(.pchip.active) .pchip:not(.active) { box-shadow: none; opacity: .86; }
+/* the turn pulse in the seat colour (was --accent, orange) */
+@keyframes mo-turn-c { 0% { outline: 2px solid color-mix(in srgb, var(--turn-c) 80%, transparent); outline-offset: 0; transform: scale(.97); } 45% { transform: scale(1.035); } 100% { outline: 2px solid transparent; outline-offset: 9px; transform: scale(1); } }
+.app .pstrip .pchip.mo-turn { animation-name: mo-turn-c; }
+/* one clean ring per avatar in the strip: the plain and silver level frames (a second and third ring around the seat ring) are left
+   out here; the gold, star and style frames keep their marks. The profile sheet and the end screen still show every frame. */
+.app .pstrip .pchip .avatar > .lf-plain, .app .pstrip .pchip .avatar > .lf-silver { display: none; }
