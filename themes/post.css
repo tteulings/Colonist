@@ -425,3 +425,50 @@
 .px-vdas.in { animation: pxVdaIn .4s ease-out both; }
 @keyframes pxVdaIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .px-vdas.in { animation: none; } }
+
+/* ==========================================================================
+   TEMP chip design trial (index.html: ?chipv=A|B|C sets html[data-chipv]); one variant is kept, the rest is removed.
+   Shared: more room in the chip (82 px instead of 74, inside a 1 px glass border: 4 px under the top edge, 3 px above the name, 2 px
+   above the stats and between the two stat lines, which are 14 px instead of 13, 1 px left under the last line) and the plain stats take the award pill's padding and a common minimum width, so "cards 4" sits
+   straight above "road 5". The turn is no longer the orange --ring (theme-sunny.css / six.css .pchip.active).
+   ========================================================================== */
+:root[data-chipv] .app .pstrip .pchip { --turn-c: var(--pc); --turn-o: var(--turn-c); }
+:root[data-chipv]:not([data-ivory]) .app .pstrip .pchip.pc-4, :root[data-chipv][data-ivory="0"] .app .pstrip .pchip.pc-0, :root[data-chipv][data-ivory="1"] .app .pstrip .pchip.pc-1,
+:root[data-chipv][data-ivory="2"] .app .pstrip .pchip.pc-2, :root[data-chipv][data-ivory="3"] .app .pstrip .pchip.pc-3, :root[data-chipv][data-ivory="5"] .app .pstrip .pchip.pc-5 { --turn-c: var(--pc-line); }
+:root[data-chipv][data-theme] .app .pstrip .pchip, :root[data-chipv][data-theme] .app .pstrip.six-up .pchip { height: 82px; padding-top: 4px; padding-bottom: 0; }
+:root[data-chipv][data-theme] .app .pstrip .pchip .pn { margin-top: 3px; line-height: 14px; }
+:root[data-chipv][data-theme] .app .pstrip .pchip .mini { height: 14px; min-height: 14px; line-height: 14px; margin-top: 2px; gap: 4px; }
+:root[data-chipv][data-theme] .app .pstrip .pchip .mini + .mini { margin-top: 2px; }
+:root[data-chipv][data-theme] .app .pstrip .pchip .mini > span { min-width: 30px; justify-content: center; padding: 0 3px; border-radius: 6px; line-height: 14px; box-sizing: border-box; }
+:root[data-chipv][data-theme] .app .pstrip .pchip .mini > span.award { padding: 0 3px; }
+:root[data-chipv][data-theme] .app .pstrip.six-up .pchip .mini { gap: 1px; }
+:root[data-chipv][data-theme] .app .pstrip.six-up .pchip .mini > span { min-width: 0; padding: 0 2px; }
+@keyframes mo-turn-v { 0% { outline: 2px solid color-mix(in srgb, var(--turn-o) 80%, transparent); outline-offset: 0; transform: scale(.97); } 45% { transform: scale(1.035); } 100% { outline: 2px solid transparent; outline-offset: 9px; transform: scale(1); } }
+:root[data-chipv] .app .pstrip .pchip.mo-turn { animation-name: mo-turn-v; }
+
+/* A · the player's own colour: a 2 px ring in the seat colour where the orange ring was, the top arc a px thicker and a soft glow
+   of the same colour (shape cue: only the turn chip has an outline; the others keep the 3 px arc) */
+:root[data-chipv="A"][data-theme] .app .pstrip .pchip.active {
+  background: var(--glass-active);
+  box-shadow: inset 0 4px 0 var(--turn-c), 0 0 0 2px var(--turn-c), 0 2px 12px 1px color-mix(in srgb, var(--turn-c) 50%, transparent);
+}
+
+/* B · neutral: an ink ring (dark teal by day, near-white at night), the chip lifts 2 px with a deeper shadow, and a short ink bar
+   under the name (shape cue without colour) */
+:root[data-chipv="B"] .app .pstrip .pchip { --turn-o: var(--bar-ink, var(--ink)); }
+:root[data-chipv="B"][data-theme] .app .pstrip .pchip.active {
+  background: var(--glass-active); translate: 0 -2px;
+  box-shadow: inset 0 3px 0 var(--pc), 0 0 0 2px var(--bar-ink, var(--ink)), 0 6px 14px rgba(8, 36, 44, .28);
+}
+:root[data-chipv="B"][data-theme] .app .pstrip .pchip.active .pn {
+  padding-bottom: 3px; margin-bottom: -3px;
+  background: linear-gradient(var(--bar-ink, var(--ink)), var(--bar-ink, var(--ink))) center bottom 1px / 18px 2px no-repeat;
+}
+
+/* C · no border: the chip is filled with its seat colour, a band of it behind the avatar row, the rest the bright active glass
+   (shape cue: the two-tone split only the turn chip has) */
+:root[data-chipv="C"][data-theme] .app .pstrip .pchip.active {
+  border-color: transparent;
+  background: linear-gradient(color-mix(in srgb, var(--pc) 38%, var(--glass-active)) 0 34px, var(--glass-active) 34px);
+  box-shadow: inset 0 3px 0 var(--turn-c), 0 3px 10px rgba(8, 36, 44, .18);
+}
