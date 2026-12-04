@@ -10,6 +10,7 @@ import { RESOURCE_KEYS, DEV_KEYS } from "./art-util.js";
 import { addExtraSeats, applyExtraSeatTokens, applySeatTokens, cleanLook, currentLook, setSeatLook, permuteSeats } from "./seats.js";
 import { SEAT_PERSONAS } from "./portraits.js";
 import { seaIcons } from "../seafarers/art.js"; // ⚓ Seafarers icons (themes may draw their own)
+import { CI_SPRITE, ciSymbol } from "../ui-icons.js"; // v2.0.32 the one flat icon set for the chip concepts
 
 export const THEMES = { A: sunny, B: wood, C: silhouette, classic };
 Object.values(THEMES).forEach(addExtraSeats); // seats 5–6 (5–6 player games)
@@ -205,6 +206,9 @@ export function buildSprite(T) {
   let s = `<svg id="themeSprite" class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${T.uiDefs ? T.uiDefs() : ""}`;
   // the Menu glyph: three lines unless the theme draws its own; the default ⚓ ship icon in neutral ink (a build icon is UI, not a seat colour)
   const icons = { menu: `<path d="M-30 -22H30M-30 0H30M-30 22H30" stroke="currentColor" stroke-width="9" stroke-linecap="round" fill="none"/>`, ...seaIcons(T.youPc || { base: "#22313A", dark: "#16222A", light: "#4A5A64", line: "#0E161B" }, T.palette?.ink), ...T.icons };
+  // v2.0.32 the concepts the player chips show (cards, development cards, knights, road, points, dice, bank, trade) use the one flat duotone
+  // set (src/ui-icons.js) in every theme, so the trade sheet, the dock, the log and the dialogs speak the same icon language as the chips
+  for (const [k, g] of Object.entries(CI_SPRITE)) icons[k] = ciSymbol(g);
   for (const [k, v] of Object.entries(icons)) s += `<symbol id="ic-${k}" viewBox="-50 -50 100 100" overflow="visible">${v}</symbol>`;
   for (const k of [...RESOURCE_KEYS, ...DEV_KEYS]) s += `<symbol id="card-${k}" viewBox="0 0 250 350">${T.card(k)}</symbol><symbol id="cardm-${k}" viewBox="0 0 250 350">${T.card(k, true)}</symbol>`;
   s += `<symbol id="card-back" viewBox="0 0 250 350">${T.cardBack()}</symbol>`;

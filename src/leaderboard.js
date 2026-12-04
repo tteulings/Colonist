@@ -8,7 +8,7 @@
 import { lbApi } from "./leaderboard-config.js";
 import { LB_TX } from "./leaderboard-text.js";
 import { isNL } from "./i18n.js";
-import { oicon } from "./ui-icons.js";
+import { oicon, uicon } from "./ui-icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 export const T = (k, vars) => { const v = LB_TX[k] ? LB_TX[k][isNL() ? 1 : 0] : k; return vars ? v.replace(/\{(\w+)\}/g, (_, x) => vars[x] ?? "") : v; };
@@ -94,7 +94,7 @@ export class Leaderboard {
   cardHtml() {
     if (!this.on()) return "";
     const sc = this.scope, seg = ["today", "week", "month"].map((k) => `<button type="button" role="radio" data-lb-scope="${k}" aria-checked="${k === sc}" class="${k === sc ? "on" : ""}">${esc(T(k))}</button>`).join("");
-    return `<section class="sh-card plb-card" aria-labelledby="lbH" data-i18n-skip data-lb-card><div class="sh-card-head"><h2 id="lbH">${oicon("trophy")}${esc(T("title"))}</h2></div>
+    return `<section class="sh-card plb-card" aria-labelledby="lbH" data-i18n-skip data-lb-card><div class="sh-card-head"><h2 id="lbH">${uicon("trophy")}${esc(T("title"))}</h2></div>
       <p class="plb-rule">${esc(T("rule"))}</p>
       <div class="sh-seg plb-seg" role="radiogroup" aria-label="${esc(T("scope"))}">${seg}</div>
       <div class="plb-body" data-lb-body aria-live="polite">${this.bodyHtml()}</div></section>`;

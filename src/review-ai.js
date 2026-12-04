@@ -3,6 +3,7 @@
 // the real win-chance change of the card's turn is shown as a chip, and a sentence that contradicts it (or quotes a number >2 points off
 // the review) is replaced by a neutral line. Insights and answers are kept in the saved review (R.ai). Online only.
 import { RESOURCES } from "./core/constants.js";
+import { CI } from "./ui-icons.js";
 import { aiFacts, aiSeries, aiTimeline, aiPlan, aiNearMiss, aiStart, aiRoute, wcAt, wcChange } from "./review/ai-facts.js";
 import { decide } from "./review/evaluate.js";
 import { REFINE_TOOL, aiIndex, aiToolRun, aiSimPlan, aiSimResult, aiIntent, aiIntentArgs, aiCantMsg, aiSlimDecision, aiKindOf, aiDecList, TIER2, CAPS } from "./review/ai-tools.js";
@@ -67,13 +68,10 @@ export function aiChip(q, lang = "en", won = null) {
 const FALLBACK = { en: ["Best move?", "Biggest mistake?", "Who was luckiest?"], nl: ["Beste zet?", "Grootste fout?", "Wie had geluk?"] };
 const FALLQ = { en: ["What was my best move of the game?", "What was my biggest mistake?", "Who was the luckiest player?"], nl: ["Wat was mijn beste zet van het spel?", "Wat was mijn grootste fout?", "Wie had het meeste geluk?"] };
 
-const planIcon = (k, cx, cy) => ({
-  s: `<path d="M${cx - 4} ${cy + 4}V${cy - 1}L${cx} ${cy - 5}L${cx + 4} ${cy - 1}V${cy + 4}Z" class="f"/>`,
-  c: `<path d="M${cx - 5} ${cy + 5}V${cy - 2}H${cx - 1}V${cy - 6}H${cx + 5}V${cy + 5}Z" class="f"/>`,
-  L: `<path d="M${cx - 5} ${cy + 3}L${cx - 1} ${cy - 2}L${cx + 1} ${cy + 2}L${cx + 5} ${cy - 3}" class="l"/>`,
-  A: `<path d="M${cx} ${cy - 5}L${cx + 4.5} ${cy - 3}V${cy + 1}Q${cx + 4} ${cy + 4} ${cx} ${cy + 6}Q${cx - 4} ${cy + 4} ${cx - 4.5} ${cy + 1}V${cy - 3}Z" class="a"/>`,
-  v: `<path d="M${cx} ${cy - 5.5}L${cx + 1.6} ${cy - 1.7}L${cx + 5.5} ${cy - 1.4}L${cx + 2.5} ${cy + 1.2}L${cx + 3.4} ${cy + 5}L${cx} ${cy + 3}L${cx - 3.4} ${cy + 5}L${cx - 2.5} ${cy + 1.2}L${cx - 5.5} ${cy - 1.4}L${cx - 1.6} ${cy - 1.7}Z" class="v"/>`,
-}[k]);
+// v2.0.32 the plan marks (settlement, city, Longest road, Largest army, point card) are the app's flat glyphs (src/ui-icons.js), one colour
+// each (.ci-mono: the seat colour on a timeline, white on a route segment, soft ink in the legend; themes/review-ai.css .pi)
+const PLAN_GLYPH = { s: "settlement", c: "city", L: "road", A: "knight", v: "devcard" };
+const planIcon = (k, cx, cy, d = 11) => (PLAN_GLYPH[k] ? `<svg class="pi ci-mono" x="${(cx - d / 2).toFixed(1)}" y="${(cy - d / 2).toFixed(1)}" width="${d}" height="${d}" viewBox="0 0 24 24" fill="currentColor">${CI[PLAN_GLYPH[k]]}</svg>` : "");
 export const ReviewAiMixin = {
   _aiL() { return T[recapLang()] || T.en; },
   // v1.83 the dynamic page needs no model: the tab is there for any finished, reviewed game (the ask bar needs the network). The v1.73-1.82 card path (g._aiLegacy) keeps its old rule.
@@ -571,7 +569,7 @@ export const ReviewAiMixin = {
     const kinds = { city: "c", settlement: "s", road: "L", army: "A", dev: "v" }, miss = Object.entries(m.needed.missing);
     const tags = miss.length ? miss.map(([r, a]) => `<span class="ai-r r-${r}">${a} ${esc(X.res[r] || r)}</span>`).join("") : `<span class="ai-r ok">${esc(X.ready)}</span>`;
     const away = m.turnsAway != null ? `<div class="nm-away">\u2248 <b>${m.turnsAway}</b> ${esc(m.turnsAway === 1 ? X.one : X.est)}</div>` : "";
-    return `<div class="ai-vz ai-nm">${head}<div class="nm-need"><span class="nm-ic"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">${planIcon(kinds[m.needed.kind] || "v", 12, 12)}</svg><span>${esc(X.route[m.needed.kind] || m.needed.label)}${m.needed.note ? ` <small>(${esc(X.chance)})</small>` : ""}</span></span><span class="nm-ar" aria-hidden="true">\u2192</span><span class="nm-ms"><small>${esc(X.miss)}</small>${tags}</span></div>${away}</div>`;
+    return `<div class="ai-vz ai-nm">${head}<div class="nm-need"><span class="nm-ic"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">${planIcon(kinds[m.needed.kind] || "v", 12, 12, 20)}</svg><span>${esc(X.route[m.needed.kind] || m.needed.label)}${m.needed.note ? ` <small>(${esc(X.chance)})</small>` : ""}</span></span><span class="nm-ar" aria-hidden="true">\u2192</span><span class="nm-ms"><small>${esc(X.miss)}</small>${tags}</span></div>${away}</div>`;
   },
   /** v1.77 a tiny income strip: cards per turn by resource (5 mini bars, one scale for all players), the bottleneck bar outlined. */
   _aiIncomeStrip(rt, C) {
