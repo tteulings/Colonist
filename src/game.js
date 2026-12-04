@@ -3025,8 +3025,10 @@ class ColonistFullGame {
     // v0.78: the harbour pills grow on phones (ratio >= 12 px) but never at the cost of the board: the largest pill scale
     // that costs the board at most 4% of the size the v0.77-size pills (scale 1.38) allow
     let box = withPills(1.38), hS = 1.38;
-    const k0 = fitOf(box);
-    for (let s = this.sea && this._hPx ? seaHarbourScale(this._hPx, true) : harbourScaleWanted(hs); s > 1.38; s -= 0.08) {
+    const kp = this._pillKept(); // v2.0.34 a steal picker is up: the pills keep the size the last full fit chose (see _fitTarget)
+    const k0 = kp ? 0 : fitOf(box);
+    if (kp) { hS = kp.hScale; box = withPills(hS); }
+    for (let s = this.sea && this._hPx ? seaHarbourScale(this._hPx, true) : harbourScaleWanted(hs); !kp && s > 1.38; s -= 0.08) {
       const b = withPills(s);
       if (fitOf(b) >= k0 * 0.96) { box = b; hS = s; break; }
     }
@@ -3036,7 +3038,7 @@ class ColonistFullGame {
     // the first sizing pass shrinks that hex and widens the coast clearance until a strait's pill no longer finds sea)
     // (v1.00: Seafarers landscape too: a pill that slides out along its normal can cost the board a little height, and a
     // strait too narrow for the grown pill now gets the compact one, see harbourBadges)
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 3 && !kp; i += 1) {
       const need = Math.min(3, (PILL_MIN_FONT * 100) / (25 * hs * fitOf(box)));
       if (need <= hS + 0.005) break;
       hS = need; box = withPills(hS);
@@ -11508,11 +11510,22 @@ class ColonistFullGame {
 
   /** The fitted view (also records the fit scale = minimum zoom). */
   _fitTarget(whole = false) {
+    // v2.0.34 while a steal picker sits over the bottom of the board (_trayUp, phones) the board is fitted into the room above it, but the harbour
+    // pills keep the sizing of the last fit without it: a new pill size / clearance / font floor means a fresh harbour layout for every step of
+    // the search below (4-8 s on a desktop core for a 60-70 hex Seafarers map, far longer on a phone: the game froze when you chose whom to rob)
+    return this._fitTarget1(whole, this._pillKept());
+  }
+
+  /** v2.0.34 The pill sizing of the last full phone fit while a steal picker is up (null otherwise): every fit and clamp then lays the pills out once. */
+  _pillKept() { return this._trayUp > 0 && this.isMobileLayout && this._pillKeep?.geo === this.geometry ? this._pillKeep : null; }
+
+  _fitTarget1(whole, kp) {
     // v0.86: the harbour pills keep enough coast clearance that each pier has HARBOUR_FREE css px of open sea (room
     // for the harbour dot, 12.5 px out, past the 7 px build-spot ring). Chosen from the fit the default clearance
     // gives (one step, so it never oscillates); costs the board ~5% on a 360 px phone, nothing on a big screen.
     this._chromeTopPad = 0;
-    if (this.geometry) {
+    if (this.geometry && kp) { this._hClear = kp.hClear; this._hPx = kp.hPx; }
+    else if (this.geometry) {
       // (a docked trade offer is left out, so the pills don't move while one comes and goes)
       this._hClear = 30; this._fitNoOffer = true;
       this._hPx = 0; // ⚓ Seafarers: the pill size follows the fitted hex size (see harbourScale), chosen from this first fit
@@ -11544,14 +11557,15 @@ class ColonistFullGame {
     };
     // v1.00: a harbour pill that collides may shrink a little (see harbourBadges), but its ratio never reads under
     // PILL_MIN_FONT css px at this fit: the floor (art units) is taken from the fit and re-checked once it settles
-    this._hMinFontArt = 0;
+    this._hMinFontArt = kp ? kp.hMin : 0;
     let t = fitClear();
-    for (let i = 0; i < 3 && this.geometry; i += 1) {
+    for (let i = 0; i < 3 && this.geometry && !kp; i += 1) {
       const m = (PILL_MIN_FONT * 1.01) / ((this.geometry.hexSize / 100) * t.scale);
       if (this._hMinFontArt && m <= this._hMinFontArt + 1e-3) break;
       this._hMinFontArt = Math.max(this._hMinFontArt, m);
       t = fitClear();
     }
+    if (!kp && this.isMobileLayout && this.geometry) this._pillKeep = { geo: this.geometry, hScale: this._hScale, hClear: this._hClear, hPx: this._hPx, hMin: this._hMinFontArt };
     this._fitScale = t.scale;
     let seaFocused = false;
     const clearTools = () => { // v1.88: a zoomed-in view also keeps the land out from under the Fit / zoom / dice row

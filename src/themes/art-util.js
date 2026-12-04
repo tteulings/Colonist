@@ -87,7 +87,10 @@ function boxHexDist(x, y, hw, hh, c) {
   }
   return d;
 }
-const layoutCache = new Map();
+// v2.0.34 an LRU of LAYOUT_KEEP layouts (it was cleared whole past 40): one phone board fit of a 60-70 hex Seafarers map asks for more than 40
+// (pill scales x coast clearances x font floors), so every fit thrashed it and laid every harbour out again, 2-8 s on a desktop core per fit
+// (30 s and more on a phone: the game looked stuck when the steal picker opened)
+const layoutCache = new Map(), LAYOUT_KEEP = 400;
 const PILL_FONT_PX = 12.3; // css px: the ratio floor the fit uses (game.js PILL_MIN_FONT)
 /** v0.78: harbour pill scale. Phones: sized so the ratio reads at ~12-14 css px whatever the board (the 5–6
  *  player board has smaller hexes, so its pills scale up more); desktop: 1. Shared by every renderer and the fit. */
@@ -121,7 +124,7 @@ export function harbourBadges(game, s = 1) {
   // dot on each pier sits in free sea between the build-spot ring and the pill
   const clear = Math.max(30, game._hClear || 30);
   const key = [s, clear, (game._hMinFontArt || 0).toFixed(2), !!game.sea, g.hexSize.toFixed(3), g.centerX.toFixed(2), g.centerY.toFixed(2), ports.map((p) => p.edgeId + p.type).join(","), land.map((h) => h.id).join(".")].join("|");
-  if (layoutCache.has(key)) return layoutCache.get(key);
+  if (layoutCache.has(key)) { const hit = layoutCache.get(key); layoutCache.delete(key); layoutCache.set(key, hit); return hit; }
   const centers = land.map((h) => A(h.center));
   const coastNodes = g.nodes.filter((n) => n.adjacentHexes.some((id) => g.hexes[id] && g.hexes[id].resource !== "sea")).map((n) => ({ ...A(n), id: n.id }));
   // v0.81: a pier never runs along/over a coast edge (where a road lies) or a number token: when the straight
@@ -288,7 +291,7 @@ export function harbourBadges(game, s = 1) {
       }
     });
   }
-  if (layoutCache.size > 40) layoutCache.clear();
+  while (layoutCache.size >= LAYOUT_KEEP) layoutCache.delete(layoutCache.keys().next().value);
   layoutCache.set(key, out);
   return out;
 }
