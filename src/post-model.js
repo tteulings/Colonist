@@ -108,13 +108,19 @@ export function headline(won, led) {
   return { won: false, neg, moves: led.moves, none: !neg.length };
 }
 
+const REV_TAGS = new WeakMap(); let revN = 0;
+/** a small id per review object (a replaced review gets a new one) */
+const revTag = (o) => { let t = REV_TAGS.get(o); if (!t) { t = ++revN; REV_TAGS.set(o, t); } return t; };
 export function modelOf(g, pid) {
   const R = g._rv, st = g._st;
   if (!R?.revs || !st) return null;
   const rv = R.revs[pid];
   if (!rv?.results?.length) return null;
   const tab = tableOf(g);
-  const key = [lang(), R.recs?.length, rv.results.length, rv.results.filter((x) => x.refined).length, tab.LK.j ?? "", tab.LK.done ? 1 : 0, pid, g._rvSeat(pid).done ? 1 : 0, g.winner?.id ?? "-"].join("|");
+  // v2.0.36 the key covers EVERY seat's review (the table, the Result card and the facts read them all): a bot's review that Review again replaced (same number of
+  // results, a new object) or a quick result made deep in place gives a new model (live v2.0.35: Geelen kept "~37" after its re-check finished)
+  const seatSig = g.players.map((p) => { const r = R.revs[p.id]; if (!r?.results) return "-"; let deep = 0, rf = 0; r.results.forEach((x) => { if (x.eng !== "m100") deep += 1; if (x.refined) rf += 1; }); return `${revTag(r)}.${r.results.length}.${deep}.${rf}`; }).join(",");
+  const key = [lang(), R.recs?.length, rv.results.length, rv.results.filter((x) => x.refined).length, tab.LK.j ?? "", tab.LK.done ? 1 : 0, pid, g._rvSeat(pid).done ? 1 : 0, g.winner?.id ?? "-", seatSig, R.luck?.id ?? "", R.luck ? revTag(R.luck) : ""].join("|");
   const cache = (R.__pm ||= Object.create(null));
   if (cache[pid]?.key === key) return cache[pid].m;
   const m = build(g, pid, rv, tab);

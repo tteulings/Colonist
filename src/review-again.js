@@ -90,14 +90,35 @@ export const ReviewAgainMixin = {
   },
   _raBox() { return `<div data-rabox>${this._raRowHtml()}</div>`; },
 
-  /** v1.55 Review again as a flow for the header chip: Your moves, Luck, Bots (the same steps as the normal check). */
+  /** v1.55 Review again as a flow for the header chip: Your moves, Luck, Bots (the same steps as the normal check).
+   *  v2.0.36 (user: "the time is per round, several deep rounds per bot; Bots 3/3 while one was still checked"): each step counts MOVES over all its seats, the
+   *  first look and the deep check folded into one count ("Bots · 37/72 moves", the bot being checked small), and the time left is for the WHOLE job (_raProg). */
   _raFlow(A) {
-    const ph = { mine: 0, luck: 1, bots: 2 }[A.phase] ?? 0, st = (k) => (ph > k ? "done" : ph === k ? "run" : "wait"), steps = [];
-    const left = Math.max(0, A.n - A.j) * (A.phase === "luck" ? this._raUnit().luck : this._raUnit().deep * 0.6);
-    if (A.people) steps.push({ k: "quick", label: "Your moves", st: st(0), j: ph === 0 ? A.j : null, n: ph === 0 ? A.n : null });
-    if (A.hasLuck) steps.push({ k: "luck", label: "Luck", st: st(1), j: ph === 1 ? A.j : null, n: ph === 1 ? A.n : null, paused: !!A.paused });
-    if (A.bots) steps.push({ k: "bots", label: `Bots (${A.bots})`, st: st(2), j: ph === 2 ? A.j : null, n: ph === 2 ? A.n : null, name: ph === 2 ? A.what.replace(/’s moves$/, "") : "", eng: "deep", left: A.bots - (ph === 2 ? A.bi - 1 : 0), tot: A.bots });
-    return { steps, cur: steps.find((x) => x.st !== "done") || null, again: true, etaMine: A.phase === "bots" ? 0 : left, etaLuck: 0, etaBots: A.phase === "bots" ? left : 0, running: true, stopped: false, started: true };
+    const ph = { mine: 0, luck: 1, bots: 2 }[A.phase] ?? 0, st = (k) => (ph > k ? "done" : ph === k ? "run" : "wait"), steps = [], P = this._raProg(A);
+    if (A.people) steps.push({ k: "quick", label: "Your moves", st: st(0), j: P.mine.j, n: P.mine.n, moves: true });
+    if (A.hasLuck) steps.push({ k: "luck", label: "Luck", st: st(1), j: ph === 1 ? A.j : ph > 1 ? A.n : 0, n: ph === 1 ? A.n : null, paused: !!A.paused });
+    if (A.bots) steps.push({ k: "bots", label: "Bots", st: st(2), j: P.bots.j, n: P.bots.n, moves: true, name: ph === 2 ? A.what.replace(/’s moves$/, "") : "", left: A.bots - (ph === 2 ? A.bi - 1 : 0), tot: A.bots });
+    return { steps, cur: steps.find((x) => x.st !== "done") || null, again: true, etaMine: P.eta, etaLuck: 0, etaBots: 0, running: true, stopped: false, started: true };
+  },
+  /** v2.0.36 the work of the whole job in seconds of this device: every seat's first look and deep check (the deep count is the number of decisions until the first look
+   *  has found it), the luck; done = what is finished. The rate is measured once a little is done (else the estimate of _raUnit), and the time left never jumps up
+   *  when the next bot starts (it holds up to 20 s). { mine: {j, n}, bots: {j, n}: moves done / in total, eta: seconds left }. */
+  _raProg(A) {
+    const U = this._raUnit(), quick = A.model === "quick", wq = quick ? U.quick * 0.02 : U.quick, wd = quick ? 0 : U.deep * (A.model === "deep" ? SEC.deepX : 1);
+    let tot = 0, done = 0; const mv = { mine: { j: 0, n: 0 }, bots: { j: 0, n: 0 } };
+    (A.plan || []).forEach((e) => {
+      const cur = A.cur === e, n = e.n, nd = quick ? 0 : e.nd ?? n;
+      const jq = e.done ? n : cur ? (A.round === "quick" ? A.j : n) : 0, jd = e.done ? nd : cur && A.round === "deep" ? A.j : 0;
+      const W = wq * n + wd * nd, D = wq * jq + wd * jd;
+      tot += W; done += D;
+      const g = e.bot ? mv.bots : mv.mine; g.n += n; g.j += W > 0 ? Math.round((n * D) / W) : e.done ? n : 0;
+    });
+    if (A.hasLuck) { const nl = A.luckN ?? 0, jl = A.phase === "luck" ? A.j : A.phase === "bots" ? nl : 0; tot += U.luck * nl; done += U.luck * jl; }
+    const el = (now() - (A.t0 || now())) / 1000, left = Math.max(0, tot - done);
+    let eta = done > tot * 0.05 && el > 5 ? (left * el) / Math.max(1e-6, done) : left;
+    const t = now();
+    if (A.etaLast != null && eta > A.etaLast && t - (A.etaHold || t) < 20000) { A.etaHold ||= t; eta = A.etaLast; } else { A.etaHold = 0; A.etaLast = eta; }
+    return { ...mv, eta: Math.round(eta) };
   },
   /** Stop: what is not finished keeps its old results. */
   _raStop() { const A = this._rv?.again; if (!A) return; A.stop = true; this._rv.again = null; this._raRedraw(); this._rvChipSync?.(); this._rvTick?.(); },
@@ -117,6 +138,8 @@ export const ReviewAgainMixin = {
     const bots = R.bots ? this.players.filter((p) => !p.isHuman && this._rvTodo(p.id).length).map((p) => p.id) : [];
     const tick = () => { this._raRedraw(); this._rvChipSync?.(); };
     A.people = people.length; A.hasLuck = !R.noLuck && !this._lkNa?.() && !(model === "quick" && R.luck); A.bots = bots.length; A.phase = "mine"; A.bi = 0;
+    A.plan = [...people.map((pid) => ({ pid, bot: false })), ...bots.map((pid) => ({ pid, bot: true }))].map((e) => ({ ...e, n: this._rvTodo(e.pid).length, nd: null, done: false }));
+    A.t0 = now(); try { A.luckN = A.hasLuck ? this._lkEvents?.().length || 0 : 0; } catch (_) { A.luckN = 0; }
     this._raRedraw();
     try {
       for (const pid of people) {
@@ -124,7 +147,7 @@ export const ReviewAgainMixin = {
         const rv = await this._raSeat(pid, false, A, live, tick);
         if (!rv || !live()) break;
         R.revs[pid] = rv; if (this.players[pid]?.isHuman) R.review = rv;
-        this._rvSave(); this._rvLogGame?.(pid, true); this._rvTick?.(); this._rvRender?.();
+        this._rvSave(); this._rvLogGame?.(pid, true); this._rvTick?.(); this._raShow();
       }
       A.phase = "luck";
       if (live() && !R.noLuck && !this._lkNa?.() && !(model === "quick" && R.luck)) { // (Quick keeps the luck there is)
@@ -137,7 +160,7 @@ export const ReviewAgainMixin = {
         A.bi++;
         const rv = await this._raSeat(pid, true, A, live, tick);
         if (!rv || !live()) break;
-        R.revs[pid] = rv; this._rvSave(); this._rvTick?.();
+        R.revs[pid] = rv; this._rvSave(); this._rvTick?.(); this._raShow(); // v2.0.36 the bot's new numbers show at once (Result card, Move quality, its page)
       }
     } catch (e) { console.warn("review again", e); }
     if (R.again === A) R.again = null;
@@ -145,6 +168,11 @@ export const ReviewAgainMixin = {
     if (this._rv === R) { this._rvSave(); this._histSoon?.(); this._raRedraw(); this._rvTick?.(); this._rvRender?.(); if (this._rvEl) this._rvDrawReview?.(); }
   },
 
+  /** v2.0.36 a block is replaced: the end screen and the open review (not a move being looked at) show the new numbers now. */
+  _raShow() {
+    try { this._rvRender?.(); } catch (e) { console.warn("review again render", e); }
+    if (this._rvEl && this._rvStep == null) { try { this._rvLiveFlag = false; this._rvDrawReview?.(); } catch (e) { console.warn("review again draw", e); } }
+  },
   /** Run items on the review lanes (results by record index). */
   async _raItems(items, eng, A, live, tick, into) {
     const lanes = await reviewLaneCount(), opts = analysisOpts(eng, lanes), R = this._rv;
@@ -169,13 +197,15 @@ export const ReviewAgainMixin = {
   /** One seat's review into a new object: quick round for every decision, then the deep round (a person: every real choice; a bot:
    *  OTHERS' policy, the moves its quick round found to be a real choice). null when stopped. */
   async _raSeat(pid, bot, A, live, tick) {
-    const todo = this._rvTodo(pid), results = [];
+    const todo = this._rvTodo(pid), results = [], E = (A.plan || []).find((e) => e.pid === pid) || null;
+    A.cur = E;
     A.what = bot ? `${this.players[pid].name}’s moves` : this._rvIsYou?.(pid) ? "your moves" : `${this.players[pid].name}’s moves`;
     A.j = 0; A.n = todo.length; A.round = "quick"; tick(); // v1.55 n is this round's work (the deep round gets its own count below)
     if (A.model === "quick") { // v1.42 Quick: the model straight on every decision, one round
       await this._raItems(todo, "direct", A, live, tick, results);
       if (!live()) return null;
       results.sort((a, b) => a.i - b.i);
+      if (E) E.done = true;
       const rq = { pid, results, fmt: FMT, total: todo.length, done: true, ...this._raStamp(A.eid) };
       liftReview(rq);
       return rq;
@@ -184,10 +214,12 @@ export const ReviewAgainMixin = {
     if (!live()) return null;
     const quickDone = (x) => x.eng === "m100" && !x.err && (x.trivial || x.skip === "trivial");
     const deep = todo.filter(([, i]) => { const x = results.find((y) => y.i === i); return x && needsFull(x) && !(bot && OTHERS.policy === "real" && quickDone(x)); });
+    if (E) E.nd = deep.length;
     A.j = 0; A.n = deep.length; A.round = "deep"; tick();
     await this._raItems(deep, A.final !== REVIEW_ENGINE ? A.final : bot ? OTHERS.engine : REVIEW_ENGINE, A, live, tick, results);
     if (!live()) return null;
     results.sort((a, b) => a.i - b.i);
+    if (E) E.done = true;
     const rv = { pid, results, fmt: FMT, total: todo.length, done: true, ...(bot ? { pol: OTHERS.policy } : {}), ...this._raStamp(A.eid) }; // v2.0.35 pol: the bot policy it was made under
     liftReview(rv);
     return rv;

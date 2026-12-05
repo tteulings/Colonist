@@ -10,7 +10,7 @@ import { qiIcon, qLabel } from "./post-ui.js";
 import { qualityOf } from "./review/coach-rules.js";
 import { resIcon, cropSvg } from "./lessons-view.js";
 import { RES_COLOR } from "./resources.js";
-import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin } from "./post-ui.js";
+import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin, cards } from "./post-ui.js";
 import { SRC_PARTS, FAMILY } from "./post-model.js";
 import { luckRows, tableStore, startIsReason } from "./post-facts.js";
 import { tableOf } from "./post-model.js";
@@ -69,17 +69,19 @@ const tilesIc = (board, node) => { try { if (!board || node == null) return ""; 
 const spotView = (m, pre, node, spot, label) => tilesIc(m.board, node) || spotMix(m.F, pre, spot) || (label ? `<span data-i18n-skip>${esc(spotText(label) || "")}</span>` : "");
 /** the key a start candidate has on the map and in its list row: "you" (the pick), "best" (the top spot when it is not the pick), else c<k> */
 const mapKey = (c, k) => (c.played ? "you" : k === 0 ? "best" : `c${k}`);
+/** v2.0.36 the pick's word: "Your pick" on your page, "Geelen’s pick" on another player's */
+const pickWord = (m) => (m.you ? "Your pick" : f("{x}’s pick", { x: esc(m.me.name) }));
 /** the whole board before this start pick: your pick (and its road), the best spot, the other listed spots as numbered dots (the numbers of the rows) */
 function startMap(g, m, p, sl, top0, onTop) {
   try {
     const mk = [], num = (key) => { const k = sl.findIndex((c, j) => mapKey(c, j) === key); return k < 0 ? null : k + 1; };
     sl.forEach((c, k) => { if (c.node == null || c.played || k === 0 || k >= 5) return; mk.push({ key: mapKey(c, k), role: "cand", f: { node: c.node }, n: k + 1, aria: `${k + 1}` }); });
     if (top0 && !onTop && top0.node != null) mk.push({ key: "best", role: "best", f: { node: top0.node }, n: 1, label: "Best" });
-    if (p.node != null) mk.push({ key: "you", role: "you", f: { node: p.node }, n: num("you"), label: "You", road: startRoad(g, p.i) });
+    if (p.node != null) mk.push({ key: "you", role: "you", f: { node: p.node }, n: num("you"), label: m.you ? "You" : "Pick", road: startRoad(g, p.i) }); // v2.0.36 another player's page: "Pick", not "You"
     const h = boardMap(g, { i: p.i, markers: mk, you: m.pid, id: `start${p.n}`, label: f("Start pick {n}: the board with your pick and the best spot", { n: p.n }) });
     if (!h) return "";
     const P = piecesAt(g, p.i), seats = [...new Set([...P.own.values(), ...P.edges].map((x) => x[0]))].filter((q) => q !== m.pid).sort((a, b) => a - b);
-    const lg = `<div class="bd-legend px-maplg"><span><i class="bd-dot" style="--c:var(--p${m.pid})"></i>Your pick</span>${top0 && !onTop ? `<span><i class="bd-dot" style="--c:#F0B45C"></i>Best spot</span>` : ""}<span><i class="bd-n">3</i>Other candidates</span>${seats.length ? `<span class="pl">${seats.map((q) => g._av(g.players[q], "qt-av")).join("")}Already placed</span>` : ""}</div>`;
+    const lg = `<div class="bd-legend px-maplg"><span><i class="bd-dot" style="--c:var(--p${m.pid})"></i>${pickWord(m)}</span>${top0 && !onTop ? `<span><i class="bd-dot" style="--c:#F0B45C"></i>Best spot</span>` : ""}<span><i class="bd-n">3</i>Other candidates</span>${seats.length ? `<span class="pl">${seats.map((q) => g._av(g.players[q], "qt-av")).join("")}Already placed</span>` : ""}</div>`;
     return `${h}${lg}`;
   } catch (_) { return ""; }
 }
@@ -92,17 +94,17 @@ function compareHtml(g, m, p, sl, top0, onTop) {
     return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span>${num(key) ? `<span data-i18n-skip> · #${num(key)}</span>` : ""}</b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
   };
   const rb = X.slRef(nn, 0, p);
-  const body = `<div class="bd-cmp">${inset("you", p.node, "Your pick", "you", `pick${nn}.win`, p.spot ? `pick${nn}.dots` : null, p.label, "var(--p" + m.pid + ")")}${inset("best", top0.node, "Best spot", "best", rb.win, top0.spot ? rb.dots : null, top0.label, "#F0B45C")}</div>`;
-  return fold(`cmp${nn}`, `<span>Compare your spot and the best spot</span>`, body, { cls: "px-cmp" });
+  const body = `<div class="bd-cmp">${inset("you", p.node, pickWord(m), "you", `pick${nn}.win`, p.spot ? `pick${nn}.dots` : null, p.label, "var(--p" + m.pid + ")")}${inset("best", top0.node, "Best spot", "best", rb.win, top0.spot ? rb.dots : null, top0.label, "#F0B45C")}</div>`;
+  return fold(`cmp${nn}`, `<span>${m.you ? "Compare your spot and the best spot" : f("Compare {x}’s spot and the best spot", { x: esc(m.me.name) })}</span>`, body, { cls: "px-cmp" });
 }
 /** one start pick (shown when its tab of the switch is on): the verdict, the whole board, the legend, the top 5 spots (a tap lights the spot), "Compare", what to take (every number a fact) */
 function pickCard(g, m, p, on) {
   const X = m.F, lg = isNL() ? "nl" : "en", nn = p.n, sl = p.shortlist || [], top0 = sl[0], onTop = !!top0?.played;
   const shown = sl.map((c, k) => [c, k]).filter(([c, k]) => k < 5 || c.played);
-  const rows = shown.map(([c, k]) => { const rf = X.slRef(nn, k, p), tag = c.played ? `<em class="px-you">You</em>` : k === 0 ? `<em class="px-bst">Best</em>` : ""; return `<button type="button" class="px-sl${c.played ? " me" : ""}${k === 0 && !c.played ? " bst" : ""}${c.node != null ? " sel" : ""}" data-pmr="${mapKey(c, k)}" aria-pressed="false"><i class="px-rn" aria-hidden="true">${k + 1}</i><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b>${X.n(rf.win)}</b></button>`; }).join("");
+  const rows = shown.map(([c, k]) => { const rf = X.slRef(nn, k, p), tag = c.played ? `<em class="px-you">${m.you ? "You" : "Pick"}</em>` : k === 0 ? `<em class="px-bst">Best</em>` : ""; return `<button type="button" class="px-sl${c.played ? " me" : ""}${k === 0 && !c.played ? " bst" : ""}${c.node != null ? " sel" : ""}" data-pmr="${mapKey(c, k)}" aria-pressed="false"><i class="px-rn" aria-hidden="true">${k + 1}</i><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b>${X.n(rf.win)}</b></button>`; }).join("");
   const P = { n: nn, x: esc(m.me.name), y: `<span class="mx">${spotView(m, `pick${nn}`, p.node, p.spot, p.label)}</span>`, a: X.n(`pick${nn}.win`) };
   if (top0 && !onTop) { P.b = `<span class="mx">${spotView(m, `sl${nn}.0`, top0.node, top0.spot, top0.label)}</span>`; P.c = X.n(X.slRef(nn, 0, p).win); }
-  const key = !top0 ? "s2.alone" : onTop ? "s2.top" : "s2.you", sent = atr(lg, m.you || key === "s2.alone" ? key : `${key}.3`, P);
+  const key = !top0 ? "s2.alone" : onTop ? "s2.top" : "s2.you", sent = atr(lg, m.you ? key : { "s2.you": "s2.3", "s2.top": "s2.top.3", "s2.alone": "s2.alone.3" }[key], P); // v2.0.36 another player's page: "s2.you.3" was no key (the raw key showed) and "alone" said "you took"
   const map = startMap(g, m, p, sl, top0, onTop);
   return `<section class="rv-card px-card px-pickc bd-card" data-pick="${nn}" data-pmcard${on ? "" : " hidden"}><p class="px-vs" data-i18n-skip>${sent}</p>${map}${rows ? `<div class="px-sls"><b class="px-slt">Top 5 spots for this pick</b><p class="px-fn">tap a row: it lights up on the board</p><div class="px-slh"><span></span><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Win chance</b></div>${rows}</div>` : ""}${compareHtml(g, m, p, sl, top0, onTop)}${startAdvice(m, p)}</section>`;
 }
@@ -119,7 +121,7 @@ export function startTab(g, ds, rv) {
   return { html: body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`, bind: (el) => { bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
 }
 /** Strategy keeps one line that points to the Start tab (the start content lives there only) */
-function startLink(g, m) { return m.start?.picks?.length ? `<button type="button" class="rv-card px-card px-tz" data-pxtab="start"><b>Start</b><span>Your start picks, the best spots and the board are on the Start tab.</span>${IC.chev}</button>` : ""; }
+function startLink(g, m) { return m.start?.picks?.length ? `<button type="button" class="rv-card px-card px-tz" data-pxtab="start"><b>Start</b><span>${m.you ? "Your start picks, the best spots and the board are on the Start tab." : f("{x}’s start picks, the best spots and the board are on the Start tab.", { x: esc(m.me.name) })}</span>${IC.chev}</button>` : ""; }
 /** the Overview card: the best and the worst moves (the same rows and facts as the Moves tab) and the four counts */
 hooks.moves = (g, m) => {
   const X = m.F; if (isThin(m) || !m.ds.length) return "";
@@ -201,7 +203,7 @@ hooks.thin = (g, m) => `${measuresCard(g, m)}${tempoCard(g, m)}${rivalCard(g, m)
 export function strategyTab(g, ds, rv) {
   const r = ready(g, g._rvPid); if (!r.m) return { html: progressCard(g, g._rvPid) };
   const m = r.m;
-  return { html: `${planCard(g, m)}${teaser(g, m)}${startLink(g, m)}${lesson3(g, m)}${tempoCard(g, m)}${rivalCard(g, m)}${buildCard(g, m)}${incomeCard(g, m)}${scoreCard(g, m)}`, bind: (el) => bindPost(g, el, m) };
+  return { html: cards([["plan", () => planCard(g, m)], ["teaser", () => teaser(g, m)], ["startLink", () => startLink(g, m)], ["lesson3", () => lesson3(g, m)], ["tempo", () => tempoCard(g, m)], ["rival", () => rivalCard(g, m)], ["build", () => buildCard(g, m)], ["income", () => incomeCard(g, m)], ["score", () => scoreCard(g, m)]]), bind: (el) => { try { bindPost(g, el, m); } catch (e) { console.error("review bind", e); } } };
 }
 
 // ───────────────────────── Luck ─────────────────────────

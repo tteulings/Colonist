@@ -190,6 +190,7 @@ export const ReviewGameMixin = {
     return { steps, cur, etaLuck: luckSec + (qDone ? 0 : qSec), etaMine: qSec + luckSec + dSec, etaBots: bSec, running: steps.some((x) => x.st === "run"), stopped: steps.some((x) => x.st === "stop"), started: steps.some((x) => x.st === "done" || x.st === "run" || (x.j || 0) > 0) };
   },
   _rvFlowHtml() {
+    const F_moves = (j, n) => `${j}/${n} ${n === 1 ? "move" : "moves"}`; // v2.0.36 Review again counts moves (first look and deep check in one)
     const F = this._rvFlow();
     if (!F) return "";
     const by = (k) => F.steps.find((x) => x.k === k), q = by("quick"), d = by("deep"), lk = by("luck"), bt = by("bots");
@@ -197,10 +198,11 @@ export const ReviewGameMixin = {
     if (q) { // your moves: the quick look (first), then the deep check (after the luck and the bots' quick look)
       const cur = d && q.st === "done" ? d : q, st = d ? (d.st === "done" ? "done" : q.st === "done" ? d.st : q.st) : q.st;
       const phase = d && q.st === "done" ? "deep check" : d ? "quick look" : "";
-      rows.push({ label: "Your moves", st, j: cur.j, n: cur.n, txt: st === "done" ? "done" : st === "run" ? `${phase ? phase + " " : ""}${cur.j}/${cur.n}` : st === "stop" ? "stopped" : phase ? `${phase} waiting` : "waiting" });
+      rows.push({ label: "Your moves", st, j: cur.j, n: cur.n, txt: st === "done" ? "done" : st === "run" ? (q.moves ? F_moves(cur.j, cur.n) : `${phase ? phase + " " : ""}${cur.j}/${cur.n}`) : st === "stop" ? "stopped" : phase ? `${phase} waiting` : "waiting" });
     }
     if (lk) rows.push({ label: "Luck", st: lk.st, j: lk.j, n: lk.n, txt: lk.st === "done" ? "done" : lk.st === "run" ? `${lk.paused ? "paused " : ""}${lk.j}/${lk.n}` : lk.st === "stop" ? "stopped" : "waiting" });
-    if (bt) rows.push({ label: `Bots (${bt.left || 0} to check)`.replace(/ \(0 to check\)/, ""), st: bt.st, j: bt.j, n: bt.n, txt: bt.st === "done" ? "done" : bt.st === "run" ? `${esc(bt.name)} ${bt.eng === "m100" ? "first look" : "deep"} ${bt.j}/${bt.n}` : bt.st === "stop" ? "stopped" : "waiting" });
+    if (bt && bt.moves) rows.push({ label: "Bots", st: bt.st, j: bt.j, n: bt.n, txt: bt.st === "done" ? "done" : bt.st === "run" ? `${F_moves(bt.j, bt.n)}${bt.name ? ` <small class="rsp-who">${esc(bt.name)}</small>` : ""}` : bt.st === "stop" ? "stopped" : "waiting" }); // v2.0.36 Review again: one count over all bots
+    else if (bt) rows.push({ label: `Bots (${bt.left || 0} to check)`.replace(/ \(0 to check\)/, ""), st: bt.st, j: bt.j, n: bt.n, txt: bt.st === "done" ? "done" : bt.st === "run" ? `${esc(bt.name)} ${bt.eng === "m100" ? "first look" : "deep"} ${bt.j}/${bt.n}` : bt.st === "stop" ? "stopped" : "waiting" });
     const ico = { done: `<i class="ok" aria-hidden="true">✓</i>`, run: `<i class="rv-ring" aria-hidden="true"></i>`, stop: `<i class="pz" aria-hidden="true">II</i>`, wait: `<i class="wt" aria-hidden="true"></i>` };
     const eta = (F.etaMine + F.etaBots) > 3 ? `${this._rvEtaText(F.etaMine + F.etaBots)} left` : "";
     const head = !F.running ? (F.stopped ? "Stopped" : F.started ? "Waiting" : "Not started") : F.again ? "Checking this game again" : "Checking this game";
@@ -230,7 +232,7 @@ export const ReviewGameMixin = {
     const F = this._rvFlow();
     if (!F) return null;
     const run = F.steps.find((x) => x.st === "run"), stop = F.steps.find((x) => x.st === "stop");
-    const ag = F.again ? "Again · " : "", lab0 = (x) => (x.k === "quick" ? `${F.again ? "Moves" : "Quick"} ${x.j}/${x.n}` : x.k === "deep" ? `Moves ${x.j}/${x.n}` : x.k === "luck" ? `Luck ${x.j}/${x.n}` : `Bots ${Math.max(1, (x.tot || 1) - (x.left || 1) + 1)}/${x.tot || 1}`);
+    const ag = F.again ? "Again · " : "", lab0 = (x) => (x.k === "quick" ? `${F.again ? "Moves" : "Quick"} ${x.j}/${x.n}` : x.k === "deep" ? `Moves ${x.j}/${x.n}` : x.k === "luck" ? `Luck ${x.j}/${x.n}` : x.moves ? `Bots ${x.j}/${x.n}` : `Bots ${Math.max(1, (x.tot || 1) - (x.left || 1) + 1)}/${x.tot || 1}`);
     const lab = (x) => ag + lab0(x);
     const eta = F.etaMine + F.etaBots > 3 ? ` · ${(e0 => (e0.startsWith("about ") ? `~${e0.slice(6)}` : e0))(this._rvEtaText(F.etaMine + F.etaBots))}` : "";
     const cur = run || F.steps.find((x) => x.st !== "done");
@@ -948,7 +950,39 @@ export const ReviewGameMixin = {
     const sum = seats.reduce((a, b) => a + b, 0) || 1;
     return `<div class="rs-stack" role="img" aria-label="Win chance: ${this.players.map((p) => `${p.id === me ? "you" : esc(p.name)} ${Math.round((seats[p.id] / sum) * 100)}%`).join(", ")}">${order.slice().reverse().map((q) => `<i class="pc-${q}${q === me ? " me" : ""}" data-pid="${q}" data-pct="${Math.round((seats[q] / sum) * 100)}" style="flex:${(seats[q] / sum).toFixed(4)} 1 0">${seats[q] / sum >= 0.06 ? `<b>${Math.round((seats[q] / sum) * 100)}</b>` : ""}</i>`).join("")}</div>`;
   },
+  /** v2.0.36 the review frame never blanks the app (live v2.0.35: a render error left an empty overlay over a hidden end screen: only the sea).
+   *  A failed draw shows a small card with Back (to the results) and, when it was a tab, the tabs and Overview, so the person can go on. */
   _rvDrawReview(selI = null) {
+    try { return this._rvDrawReviewRaw(selI); } catch (e) {
+      console.error("review draw", e);
+      try { this._rvDrawFail(e); } catch (e2) { console.error("review fallback", e2); this._rvBlankGuard(); }
+    }
+  },
+  _rvDrawFail(e) {
+    const el = this._rvEl; if (!el) return;
+    const tab = this._rvStep == null && !this._rvMid ? this._rvTab : null;
+    this._rvStep = null; this._rvAB = null;
+    let bar = "", tabs = "";
+    try { bar = this._rvBar(this._rvMid ? "" : "Something went wrong"); } catch (_) { bar = ""; }
+    try { tabs = tab ? this._rvTabsBar(tab) : ""; } catch (_) { tabs = ""; }
+    el.className = "rv rs tm px rv-fail";
+    el.innerHTML = `${bar}${tabs}<div class="rv-scroll"><section class="rv-card rv-err" role="alert"><b>This part of the review could not be shown.</b><p>Your game and its review are saved. Try another tab, or go back.</p><small data-i18n-skip>${esc(String(e?.message || e).slice(0, 120))}</small><div class="ra-go">${tab && tab !== "overview" ? `<button type="button" class="rv-btn" data-rvt="overview">Overview</button>` : ""}<button type="button" class="rv-btn pri" data-rvfailback>Back</button></div></section></div>`;
+    try { this._rvBindTop(el); } catch (_) { /* the Back below still works */ }
+    el.querySelectorAll("[data-rvfailback]").forEach((b) => b.addEventListener("click", () => this._rvFailBack()));
+    el.querySelectorAll("[data-rvt]").forEach((b) => b.addEventListener("click", () => { this._rvTab = b.dataset.rvt; this._rvDrawReview(); }));
+    if (!bar) this._rvBlankGuard();
+  },
+  /** Back from a failed draw: close the review and show the results (or the home screen when even that fails). */
+  _rvFailBack() {
+    try { this._rvCloseReview(true); } catch (e) { console.error("review close", e); try { this._rvEl?.remove(); this._rvEl = null; if (this._stOverlay) this._stOverlay.hidden = false; } catch (_) { /* last resort below */ } }
+    if (this._stOverlay?.hidden && !this._rvEl) this._stOverlay.hidden = false;
+  },
+  /** Last resort: a fixed Back button so the screen is never empty. */
+  _rvBlankGuard() {
+    const el = this._rvEl; if (!el) return;
+    if (!el.querySelector("[data-rvfailback]")) { const b = document.createElement("button"); b.type = "button"; b.className = "rv-btn pri rv-failbtn"; b.dataset.rvfailback = "1"; b.textContent = "Back"; b.addEventListener("click", () => this._rvFailBack()); el.appendChild(b); }
+  },
+  _rvDrawReviewRaw(selI = null) {
     const el = this._rvEl, R = this._rv, pid = this._rvPid, rv = R.revs[pid];
     if (!el) return;
     if (!rv || !rv.results.length) { // nothing checked yet: the progress card alone
