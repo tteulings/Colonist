@@ -188,7 +188,7 @@ export const ReviewAgainMixin = {
     await this._raItems(deep, A.final !== REVIEW_ENGINE ? A.final : bot ? OTHERS.engine : REVIEW_ENGINE, A, live, tick, results);
     if (!live()) return null;
     results.sort((a, b) => a.i - b.i);
-    const rv = { pid, results, fmt: FMT, total: todo.length, done: true, ...this._raStamp(A.eid) };
+    const rv = { pid, results, fmt: FMT, total: todo.length, done: true, ...(bot ? { pol: OTHERS.policy } : {}), ...this._raStamp(A.eid) }; // v2.0.35 pol: the bot policy it was made under
     liftReview(rv);
     return rv;
   },

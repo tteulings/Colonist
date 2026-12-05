@@ -28,7 +28,9 @@ const KEY = "colonist_review_v1";
 // within 2 points); the rest keep their quick result, which has no accuracy anyway. Measured on 16 bots (409 decisions, scratchpad
 // others129/tests budget-an.mjs) against every move deep: accuracy 1.1 points apart on average, 5 at most, in 57% of the time.
 // Fewer futures a move were tried too (40 a move on the real choices: 3.2 apart, at most 11.7; 40 on all: 4.5, at most 18.6).
-export const OTHERS = { deep: "all", top: 6, minLoss: 0.02, policy: "real", engine: REVIEW_ENGINE };
+// v2.0.35 policy "all" (user: "where are the moves?", no limited analysis): every non-forced decision of every bot gets the deep check, like yours. "real" left a bot's
+// quick-round "no real choice" results unchecked (about 30 decisions a 4-player game); measured (4 cores, 3 lanes): a 33-turn game 97 -> 100 s, a 17-turn game 57 -> 66 s; the bots scored 88 -> 116 moves there.
+export const OTHERS = { deep: "all", top: 6, minLoss: 0.02, policy: "all", engine: REVIEW_ENGINE };
 import { RESOURCES as RES5 } from "./core/constants.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hiddenTab = () => typeof document !== "undefined" && (document.hidden || document.visibilityState === "hidden");
@@ -145,7 +147,9 @@ export const ReviewMixin = {
     return !!rv && this._rvTodo(pid).every(([, i]) => { const x = rv.results.find((y) => y.i === i); return !!x && (!this._rvNeedsFull(x) || (bot && this._rvQuickDone(x))); });
   },
   /** v1.29 A bot's seat is checked by OTHERS' policy: what the quick round found to be no real choice stays a quick result. */
-  _rvBotSeat(pid) { return OTHERS.policy === "real" && !!this.players?.[pid] && !this.players[pid].isHuman; },
+  //  v2.0.35 a bot review keeps the policy it was started under (rv.pol; none stored = the old "real"): a saved game opens as it was (no background re-check, the same
+  //  numbers on every screen); a new review, or Review again, checks every decision ("all").
+  _rvBotSeat(pid) { if (!this.players?.[pid] || this.players[pid].isHuman) return false; const rv = this._rvOf(pid); return (rv?.results?.length ? rv.pol || "real" : OTHERS.policy) === "real"; },
   _rvQuickDone(x) { return x.eng === "m100" && !x.err && (x.trivial || x.skip === "trivial"); },
   /** Order of the deep round: where the quick round found the largest loss, then the smallest gap between the two best moves. */
   _rvDeepOrder(rv, items) {
@@ -211,7 +215,7 @@ export const ReviewMixin = {
     this._rvFlushOn?.();
     const todo = this._rvTodo(pid);
     const rv = R.revs[pid] || { pid, results: [] };
-    if (!rv.results.length) rv.fmt = FMT; // v1.21 numbers of this format (a saved older review was re-scored when it was loaded)
+    if (!rv.results.length) { rv.fmt = FMT; if (!this.players[pid]?.isHuman) rv.pol = OTHERS.policy; } // v1.21 numbers of this format (a saved older review was re-scored when it was loaded); v2.0.35 a bot's: the policy it is checked under
     R.revs[pid] = rv;
     if (this.players[pid]?.isHuman) R.review = rv; // the one last touched (history of a one-person game reads it; a person's, never a bot's)
     rv.total = todo.length;

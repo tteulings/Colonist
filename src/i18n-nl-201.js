@@ -19,5 +19,8 @@ export const NL_201 = [
   ["Pick {n}", "Keuze {n}"], ["win chance", "winkans"], ["How the start is checked", "Hoe de start wordt gecheckt"],
   ["{n} pips", "{n} stippen"],
   // v2.0.24 Past games: Open goes straight to the review; the ⋯ menu of a game
+  // v2.0.35 Move quality: why a player has few scored moves, a rough Accuracy
+  ["Not scored: one option, or all within {n}%.", "Niet beoordeeld: één optie, of alle binnen {n}%."],
+  ["~ = only a few moves scored: a rough number.", "~ = maar weinig zetten beoordeeld: een ruwe schatting."],
   ["More for this game", "Meer voor dit spel"], ["Game actions", "Spelacties"], ["Final standings", "Eindstand"], ["Winner", "Winnaar"],
 ];
