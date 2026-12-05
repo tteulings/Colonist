@@ -23,4 +23,6 @@ export const NL_201 = [
   ["Not scored: one option, or all within {n}%.", "Niet beoordeeld: één optie, of alle binnen {n}%."],
   ["~ = only a few moves scored: a rough number.", "~ = maar weinig zetten beoordeeld: een ruwe schatting."],
   ["More for this game", "Meer voor dit spel"], ["Game actions", "Spelacties"], ["Final standings", "Eindstand"], ["Winner", "Winnaar"],
+  // v2.0.37 a tap on a corner before the roll
+  ["Roll the dice first, then build.", "Gooi eerst de dobbelstenen, dan kun je bouwen."],
 ];

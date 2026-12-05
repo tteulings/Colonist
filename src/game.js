@@ -48,7 +48,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2036"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2037"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
@@ -279,6 +279,7 @@ const TAP_AIM_MAX_MS = 1500;   // v2.0.1: a slow, careful tap on a legal spot st
 const HEX_HOLD_MS = 450;        // v0.96: press and hold a hex this long for its "who it pays" callout
 const BOARD_MARGIN = 12;        // css px of breathing room between the land (with its harbour pills) and the HUD, the hand, the screen edges
 const BANK_LOW = 5;             // v1.01: a hand card's bank label turns amber at this stock or less (red at 0)
+const BUILD_FIT_MIN = 0.8;        // v2.0.37 phones: the board may shrink to this share of its size to fit above the open build card (else it pans)
 const HAND_LIP = 16;            // the hand's cards start this far below the top of its fan (--fan-h)
 const OFFER_ROOM = 74, OFFER_MAX_COST = 0.06;
 const PILL_MIN_FONT = 12.3;     // css px: a harbour pill's ratio ("2:1") never reads smaller than 12 px on a phone           // Rush: kept free of land above the hand's margin, where a trade offer card docks
@@ -1831,9 +1832,13 @@ class ColonistFullGame {
   /** Why a tap on a spot does nothing (the engine's words), or "": only when a piece is chosen (or in set-up) and the tap landed on a corner / edge of the board. */
   _tapWhy(player, x, y) {
     let pa = this.setupPhase ? this.setupAction : this.pendingAction;
-    if (pa === "build" && !this.setupPhase) { // v2.0.29 a tap in Build that hits no legal spot: say why for the edge or corner under the finger
-      const e = this.findEdgeAt(x, y, () => true), n = this.findNodeAt(x, y, () => true);
-      pa = n != null ? "settlement" : e != null ? "road" : "";
+    // v2.0.29 a tap in Build that hits no legal spot: say why for the edge or corner under the finger
+    // v2.0.37 also a tap with no piece chosen (nothing lit: no cards, or a corner that can't take one): a corner only (a stray tap on a
+    // road while looking around stays quiet); your own settlement there means a city
+    const none = !pa && !this.setupPhase;
+    if ((pa === "build" || none) && !this.setupPhase) {
+      const e = none ? null : this.findEdgeAt(x, y, () => true), n = this.findNodeAt(x, y, () => true), nd = n != null ? this.geometry.nodes[n] : null;
+      pa = nd ? (nd.structure === "settlement" && nd.owner === player.id ? "city" : "settlement") : e != null ? "road" : "";
     }
     if (!["road", "settlement", "city", "ship"].includes(pa)) return "";
     const edgeLike = pa === "road" || pa === "ship";
@@ -2336,13 +2341,18 @@ class ColonistFullGame {
     if (this.isMobileLayout && this.tradeModal && this.tradeModal.style.display !== "none") return;
     // Robber placement is allowed before rolling (Knight); everything else needs the main phase
     const robberMode = this.pendingAction === "robber";
-    if (!this._buildPhase() && !(robberMode && (this.phase === "pre_roll" || this.phase === "seven"))) return;
+    if (!this._buildPhase() && !(robberMode && (this.phase === "pre_roll" || this.phase === "seven"))) {
+      // v2.0.37 a tap on a corner before the roll: say so (it used to do nothing, as if the spot could not be built on)
+      if (this.phase === "pre_roll" && !robberMode && !this.pendingDiscard) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y); if (this.findNodeAt(w.x, w.y, () => true) != null) this._flashPrompt("Roll the dice first, then build."); }
+      return;
+    }
     if (this.pendingDiscard || this.robberVictimOptions?.length > 0) return;
 
     const { x: sx, y: sy } = this.getCanvasPoint(event);
     const world = this.screenToWorld(sx, sy);
     const x = world.x;
     const y = world.y;
+    this._tapAt = { x, y, t: performance.now() }; // v2.0.37 the spot tapped last stays in view when the build card opens (_revealSpots)
 
     // Robber: a tap picks the tile. One victim (or none): it resolves by itself after a short
     // moment with Undo / Now in the dock; several: tap a portrait in the dock. With "Confirm
@@ -2395,7 +2405,7 @@ class ColonistFullGame {
       // No build mode: a tap on a spot you could build selects it (Place / ✓ confirms) —
       // a stray tap while looking around never spends cards.
       const target = this._autoDetectTarget(player, x, y);
-      if (!target) return;
+      if (!target) { const why = this._tapWhy(player, x, y); if (why) { this._flashPrompt(why); this.sfx.error?.(); this.render(); } return; } // v2.0.37 a tap on a corner that can't take a piece says why
       if (target.both) { this._seaChoosePiece(player, target, x, y, true); return; } // ⚓ v0.98: Road or Ship?
       this.pendingAction = target.type;
       this.confirmBuild = target;
@@ -2422,12 +2432,18 @@ class ColonistFullGame {
     const calm = !auto && this._isAutoGlow() && this._legalPlacementSpots()?.calm;
     let target = auto ? this._autoDetectTarget(player, x, y) : this._buildTargetAt(player, x, y);
     if (calm && target && target.type !== "road" && target.type !== "ship" && !target.multi) target = { ...target, ambiguous: false };
-    if (!target) { this.confirmBuild = null; if (auto) { this.pendingAction = null; this._autoPick = false; } else { const why = this._tapWhy(player, x, y); if (why) this._flashPrompt(why); } this.render(); return; }
+    if (!target) { this.confirmBuild = null; if (auto) { this.pendingAction = null; this._autoPick = false; this._syncAutoGlow(); } const why = this._tapWhy(player, x, y); if (why) this._flashPrompt(why); this.render(); return; }
     if (target.both) { // ⚓ v0.98: a coast edge that takes a road or a ship: a tiny Road / Ship chooser (a 2nd tap keeps the pick)
       if (this.confirmBuild && this.confirmBuild.id === target.id && (this.confirmBuild.type === "road" || this.confirmBuild.type === "ship")) target = this.confirmBuild;
       else { this._seaChoosePiece(player, target, x, y, auto); return; }
     }
     if (!auto && this._isAutoGlow() && !this._spotLit(target)) {
+      // v2.0.37 the finger is on a corner that can't take a settlement (too close, not connected): say why, rather than pick the quiet road beside it
+      const n = this.findNodeAt(x, y, () => true), nd = n != null ? this.geometry.nodes[n] : null, L = this.geometry.hexSize, k = this.view.scale || 1;
+      if (nd && Math.hypot(x - nd.x, y - nd.y) <= Math.max(0.36 * L, Math.min(14 / k, 0.3 * L))) {
+        const why = this._tapWhy(player, x, y);
+        if (why) { this.confirmBuild = null; this._flashPrompt(why); this.sfx.error?.(); this.render(); return; }
+      }
       // v0.84: auto-glow keeps roads quiet while a corner is lit; a tap on such an unlit road is a pick that waits for Place
       this.pendingAction = target.type;
       this.confirmBuild = { ...target, ambiguous: true };
@@ -11232,7 +11248,7 @@ class ColonistFullGame {
     const open = this.isMobileLayout && this.trayMode === "build" && !!human && this.currentPlayer === human && !tray;
     this.app?.classList.toggle("build-card-open", open);
     document.querySelector("#mBuildBtn")?.classList.toggle("on", open);
-    if (!open) { if (el) el.hidden = true; return; }
+    if (!open) { if (el) el.hidden = true; this._setBuildCardUp(0); return; }
     if (!el) {
       el = document.createElement("div");
       el.id = "buildCard"; el.className = "build-card"; el.setAttribute("role", "group"); el.setAttribute("aria-label", "Build");
@@ -11253,10 +11269,70 @@ class ColonistFullGame {
     if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
     el.hidden = false;
     // v0.86 landscape phones: the card takes the hand's place in the side column (CSS: column + width, here: its top)
-    if (this.isLandscapePhone) { el.style.bottom = ""; el.style.top = `${Math.round(this.handArea?.getBoundingClientRect().top || 44)}px`; return; }
+    if (this.isLandscapePhone) { el.style.bottom = ""; el.style.top = `${Math.round(this.handArea?.getBoundingClientRect().top || 44)}px`; this._setBuildCardUp(0); return; }
     const top = this.resourceCardStrip?.getBoundingClientRect().top || 0;
     const tot = this.handTotalEl && !this.handTotalEl.hidden ? this.handTotalEl.getBoundingClientRect().top : top;
     el.style.bottom = `${window.innerHeight - Math.min(top + 14, tot) + 6}px`;
+    // v2.0.37 the card lies over the bottom of the board: that room comes off the board's frame (the spot you meant to build on hid under it)
+    const cv = this.canvas?.getBoundingClientRect?.(), fan = parseFloat(getComputedStyle(this.app || document.body).getPropertyValue("--fan-h")) || 112;
+    const cardTop = el.getBoundingClientRect().top;
+    this._setBuildCardUp(cv?.height ? Math.max(0, Math.round(cv.bottom - (fan - HAND_LIP) - cardTop + 6)) : 0);
+  }
+
+  /** v2.0.37 phones: the room (css px) the open build card takes off the bottom of the board's frame, 0 when closed. */
+  _setBuildCardUp(up) {
+    if (Math.abs(up - (this._bcUp || 0)) <= 2) return;
+    this._bcUp = up;
+    this._setTrayUp(Math.max(this._stealUp || 0, up), up > 0);
+  }
+
+  /** The room a picker or the build card takes off the bottom of the board (phones). Fitted (not zoomed in by the player): the board is
+   *  refitted into the room above it. For the build card, a refit that would shrink the board below BUILD_FIT_MIN of its size, or a view
+   *  the player zoomed, keeps its zoom and pans instead so the legal spots (at least the one tapped last) are above the card. */
+  _setTrayUp(up, reveal = false) {
+    if (Math.abs(up - (this._trayUp || 0)) <= 2) return;
+    const grow = up > (this._trayUp || 0), v0 = this.view && { ...this.view };
+    this._trayUp = up;
+    if (!this.geometry) return;
+    const kept = this._trayKeep && Math.abs(this.view.scale - this._trayKeep) < 1e-6; // the zoom kept when the card opened: closing refits
+    this._trayKeep = null;
+    if (!this._userZoomed || kept) {
+      this.fitCanvasToContainer?.(); this.fitView();
+      if (reveal && grow && v0?.scale && this.view.scale < v0.scale * BUILD_FIT_MIN) {
+        // the fit into the room above the card is too small: keep the zoom (parked like a zoom of the player's, so no camera glides away) and pan
+        Object.assign(this.view, this._clampView({ ...this.view, scale: v0.scale, offsetX: v0.offsetX, offsetY: v0.offsetY }));
+        this._userZoomed = true; this._trayKeep = this.view.scale;
+        this._viewChanged();
+        this._revealSpots(0);
+      }
+    } else if (reveal && grow) this._revealSpots(220);
+    this.requestBoardDraw?.();
+  }
+
+  /** v2.0.37 Pan (same zoom) so the lit build spots sit in the board's free area: all of them when they fit, else the one tapped last
+   *  (or the one nearest the free area). */
+  _revealSpots(dur = 220) {
+    const s = this._legalPlacementSpots();
+    if (!s || !this.geometry) return;
+    const g = this.geometry, v = this.view;
+    const mid = (id) => { const [a, b] = g.edges[id].nodes.map((n) => g.nodes[n]); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+    const pts = [...s.nodes, ...(s.cities || [])].map((id) => g.nodes[id]).concat([...s.edges, ...(s.ships || [])].map(mid));
+    if (!pts.length) return;
+    const { vp } = this._viewFrame();
+    const scr = (p) => ({ x: v.offsetX + p.x * v.scale, y: v.offsetY + p.y * v.scale, w: p });
+    const S = pts.map(scr);
+    const box = (L) => ({ l: Math.min(...L.map((q) => q.x)), r: Math.max(...L.map((q) => q.x)), t: Math.min(...L.map((q) => q.y)), b: Math.max(...L.map((q) => q.y)) });
+    let b = box(S);
+    if (b.r - b.l > vp.W || b.b - b.t > vp.H) {
+      const ta = this._tapAt && performance.now() - this._tapAt.t < 60000 ? this._tapAt : null;
+      const cx = vp.l + vp.W / 2, cy = vp.t + vp.H / 2;
+      const d = (q) => (ta ? Math.hypot(q.w.x - ta.x, q.w.y - ta.y) * v.scale : Math.hypot(Math.max(0, vp.l - q.x, q.x - vp.l - vp.W), Math.max(0, vp.t - q.y, q.y - vp.t - vp.H)) + 0.001 * Math.hypot(q.x - cx, q.y - cy));
+      b = box([S.reduce((m, q) => (d(q) < d(m) ? q : m))]);
+    }
+    const shift = (lo, hi, a, size) => (lo < a ? a - lo : hi > a + size ? a + size - hi : 0);
+    const dx = shift(b.l, b.r, vp.l, vp.W), dy = shift(b.t, b.b, vp.t, vp.H);
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+    this._animateView({ scale: v.scale, offsetX: v.offsetX + dx, offsetY: v.offsetY + dy }, dur);
   }
 
   _onBuildCardClick(e) {
@@ -11376,7 +11452,8 @@ class ColonistFullGame {
     this._updateTrayCountdown();
     // v2.00 the robber pickers sit above the hand fan (css); the board is fitted into the room above them
     const up = v && (v.mode === "victims" || v.mode === "robber") && el.querySelector(".victim") && this.isMobileLayout && !this.isLandscapePhone ? Math.round(el.getBoundingClientRect().height + 8 + 16) : 0;
-    if (Math.abs(up - (this._trayUp || 0)) > 2) { this._trayUp = up; if (this.geometry && !this._userZoomed) { this.fitCanvasToContainer?.(); this.fitView(); this.requestBoardDraw?.(); } }
+    this._stealUp = up;
+    this._setTrayUp(Math.max(up, this._bcUp || 0)); // v2.0.37 (the open build card's room too, see _renderBuildCard)
     return v;
   }
 
