@@ -7,7 +7,7 @@
 // units: wc (win chance, %) · wcDelta (a change of win chance, signed %) · lead (how far a best move was ahead of the next option; NEVER win chance) · pts (game points)
 //        count · cards (signed card difference) · acc (Accuracy/Precisie 0-100) · turn · margin (the ± of a move) · rate (win chance per move, 1 decimal)
 import { isNL } from "./i18n.js";
-import { seOf } from "./review/score.js";
+import { seOf, TRIVIAL } from "./review/score.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
 import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startWeak } from "./review/verdict.js";
 import { measureThemes } from "./review/verdict-data.js";
@@ -136,7 +136,7 @@ export function tableFacts(S, g, tab, A) {
       P("errors", q, "count", bs.errors, "fact.errors", "decisions");
       // ONE kind per decision (coach-rules kindOfDecision): the tiles, the list, the Numbers sheet and the history sheet all count these
       // v2.1 the quality rows per seat (coach-rules qualityOf): "q.<row>:<seat>" and their sum "q.n:<seat>" (= that seat's scored decisions = fam.strong + close + could + err + out + start)
-      if (bs.quality) { let tot = 0; Object.entries(bs.quality).forEach(([k, v]) => { P(`q.${k}`, q, "count", v, "fact.q", "decisions"); tot += v; }); P("q.n", q, "count", tot, "fact.q", "decisions"); }
+      if (bs.quality) { let tot = 0; Object.entries(bs.quality).forEach(([k, v]) => { P(`q.${k}`, q, "count", v, "fact.q", "decisions"); tot += v; }); P("q.n", q, "count", tot, "fact.q", "decisions"); if (bs.nAll != null) P("q.all", q, "count", Math.max(bs.nAll, tot), "fact.qAll", "recorder"); } // v2.0.35 q.all: every decision of that seat ("4 of 19": the rest had one option or no real choice)
       if (bs.kinds) { const K = bs.kinds; ["strong", "close", "could", "err", "out", "start"].forEach((k) => P(`fam.${k}`, q, "count", K[k], "fact.fam", "decisions")); ["strong", "close", "could"].forEach((k) => P(`num.cls.${k}`, q, "count", K[k], `num.cls.${k}`, "decisions")); }
     }
     const bf = A?.facts?.[q]; if (bf) ["settlement", "city", "road", "cards", "bank", "player"].forEach((k) => P(`num.${k === "settlement" ? "settlements" : k === "city" ? "cities" : k === "road" ? "roads" : k}`, q, "count", bf[k], `num.${k}`, "stats")), P("num.firstCity", q, "turn", bf.firstCity, "num.firstCity", "stats");
@@ -163,7 +163,7 @@ export function buildFacts(g, m, tab) {
   // the hidden points (development-card victory points, only known at the end): what is left of the final points after the start and the phases, so start + phases + hidden = final for every seat
   if (A?.tempo?.phases && A.tempo.setup) { let any = false; tab.seats.forEach((s) => { const q = s.id, vis = S.v(`tempo.start:${q}`) + A.tempo.phases.reduce((a, ph) => a + (S.v(`tempo.${ph.id}:${q}`) ?? 0), 0), h = (S.v(`pts:${q}`) ?? vis) - vis; P("tempo.hidden", q, "pts", h, "fact.tempoHidden", "tempo"); if (h > 0) any = true; }); S.data.tempoHidden = any; }
   const target = g.winPoints || 10; P("target", "-", "pts", target, "fact.target", "settings");
-  P("lim.small", "-", "wc", 1, "fact.lim", "constant"); P("lim.err", "-", "wc", 6, "fact.lim", "constant"); P("lim.set1", "-", "wc", 5, "fact.lim", "constant"); P("lim.set2", "-", "wc", 10, "fact.lim", "constant"); P("lim.set3", "-", "wc", 18, "fact.lim", "constant");
+  P("lim.small", "-", "wc", 1, "fact.lim", "constant"); P("lim.err", "-", "wc", 6, "fact.lim", "constant"); P("lim.set1", "-", "wc", 5, "fact.lim", "constant"); P("lim.set2", "-", "wc", 10, "fact.lim", "constant"); P("lim.set3", "-", "wc", 18, "fact.lim", "constant"); P("lim.triv", "-", "wc", Math.round(TRIVIAL * 100), "fact.lim", "constant"); // v2.0.35 every option within this of the played one: no real choice, not scored
   if (A?.limits) { ["opening", "mid", "end"].forEach((k) => { P(`ph.${k}.from`, "-", "turn", A.limits[k][0], "fact.phRange", "limits"); P(`ph.${k}.to`, "-", "turn", A.limits[k][1], "fact.phRange", "limits"); }); P("lim.turns", "-", "count", A.limits.nTurns, "fact.lim", "limits"); }
   P("lim.dots", "-", "count", 6, "fact.lim", "constant"); P("lim.picks", "-", "count", 2, "fact.lim", "constant");
   // ── the viewing seat ──

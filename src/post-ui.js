@@ -22,6 +22,10 @@ import { VD_WORDS, vdHead, vdParts, themeTitle, themeTone, MOVE_THEMES } from ".
 /** Too few scored decisions for a verdict (below 5): no accuracy, no error verdict and never praise; the Overview shows the start picks and the Strategy numbers instead. */
 export const THIN = 5;
 export const isThin = (m) => (m?.F?.v("scored") ?? 99) < THIN;
+/** v2.0.35 another player's Accuracy from fewer than FEW scored moves is a rough number: "~37" with a note, never shown as solid. A player far behind (win chance near 0)
+ *  has few real choices: every option is within 2% win chance of the played one (score.js TRIVIAL), so most of their decisions are not scored at all. */
+export const FEW = 8;
+export const fewOf = (X, id) => X.has(`q.n:${id}`) && X.v(`q.n:${id}`) < FEW;
 /** Other modules (post-tabs) hang the Strategy cards for a thin Overview here; no import cycle. */
 export const hooks = {};
 export const f = (tpl, v = {}) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
@@ -69,7 +73,8 @@ export function scoreHtml(g) {
   const X = m ? m.F : tableStore(g, tab);
   const rows = tab.order.map((id, k) => {
     const s = tab.seats[id], p = s.p, nm = s.you ? "You" : esc(s.name);
-    const acc = s.acc != null ? `<span class="px-chip"><small>${accWord}</small><b${s.accDone ? "" : ' class="prov"'}>${s.accDone ? "" : "~"}${X.n(`acc:${id}`)}</b></span>`
+    const rough = !s.accDone || fewOf(X, id); // v2.0.35 still running, or from only a few scored moves: "~NN"
+    const acc = s.acc != null ? `<span class="px-chip"><small>${accWord}</small><b${rough ? ' class="prov"' : ""}>${rough ? "~" : ""}${X.n(`acc:${id}`)}</b></span>`
       : s.accSt === "run" && s.running ? `<span class="px-chip wait"><small>${accWord}</small><b><i class="rv-ring" style="--p:${Math.round((100 * s.running.j) / Math.max(1, s.running.n))}%" aria-hidden="true"></i>${X.ph("{j}/{n}", { j: [`runJ:${id}`], n: [`runN:${id}`] })}</b></span>`
       : `<span class="px-chip wait"><small>${accWord}</small><b>–</b></span>`;
     const luck = s.luck != null ? `<span class="px-chip"><small>Luck</small>${X.d(`luck:${id}`)}</span>` : s.cards != null && tab.LK.na ? `<span class="px-chip"><small>Luck</small>${X.d(`cards:${id}`)}<em>cards</em></span>` : `<span class="px-chip wait"><small>Luck</small><b>–</b></span>`;
@@ -199,14 +204,18 @@ export function qualityCard(g, m) {
   const cell = (s, k) => { const ref = `q.${k}:${s.id}`; if (!X.has(ref)) return `<td class="${you(s) ? "you pc-" + s.id : ""} z"><b>–</b></td>`; const v = X.v(ref); return `<td class="${you(s) ? `you pc-${s.id}` : ""}${v === 0 ? " z" : ""}${(k === "mistake" || k === "blunder") && v ? " bad" : ""}">${v === 0 ? `<b aria-label="0">·</b>` : `<b>${X.n(ref)}</b>`}</td>`; };
   const mine = (k) => X.v(`q.${k}:${m.pid}`) || 0;
   const rows = QUALITY.map((k) => { const can = m.you && mine(k) > 0; return `<tr data-q="${k}"><th class="lab" scope="row">${can ? `<button type="button" class="qt-r" data-pxq="${k}" aria-label="${esc(qLabel(k))}: ${nl ? "toon mijn zetten" : "show my moves"}">` : `<span class="qt-r">`}${qiIcon(k, 22)}<span data-i18n-skip>${qLabel(k)}</span>${can ? "</button>" : "</span>"}</th>${seats.map((s) => cell(s, k)).join("")}</tr>`; }).join("");
-  const acc = `<tr><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}">${X.has(`acc:${s.id}`) ? `<b>${X.n(`acc:${s.id}`)}</b>` : "<b>–</b>"}</td>`).join("")}</tr>`;
-  const sc = `<tr class="mv"><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Beoordeelde zetten" : "Moves scored"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}">${X.has(`q.n:${s.id}`) ? X.n(`q.n:${s.id}`) : "–"}</td>`).join("")}</tr>`;
+  // v2.0.35 an Accuracy from only a few scored moves reads "~37" (rough, see FEW); Moves scored shows how many of that player's decisions were scored ("4 / of 19")
+  const few = (s) => fewOf(X, s.id), anyFew = seats.some(few);
+  const acc = `<tr><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}${few(s) ? " few" : ""}">${X.has(`acc:${s.id}`) ? `<b${few(s) ? ` class="prov" aria-label="${nl ? "ruwe schatting" : "rough estimate"}: ${X.v(`acc:${s.id}`)}"` : ""}>${few(s) ? "~" : ""}${X.n(`acc:${s.id}`)}</b>` : "<b>–</b>"}</td>`).join("")}</tr>`;
+  const sc = `<tr class="mv"><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Beoordeelde zetten" : "Moves scored"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}${few(s) ? " few" : ""}">${X.has(`q.n:${s.id}`) ? `${X.n(`q.n:${s.id}`)}${X.has(`q.all:${s.id}`) ? `<small data-i18n-skip>${nl ? "van" : "of"} ${X.n(`q.all:${s.id}`)}</small>` : ""}` : "–"}</td>`).join("")}</tr>`;
   const colW = 56, lw = 104;
   const tb = `<table class="qt${stk ? " stk" : ""}" ${stk ? `style="width:${lw + colW * n}px;--lw:${lw}px"` : ""}>${stk ? `<colgroup><col style="width:${lw}px">${seats.map(() => `<col style="width:${colW}px">`).join("")}</colgroup>` : ""}<thead><tr><th class="lab"></th>${head}</tr></thead><tbody>${rows}</tbody><tfoot>${acc}${sc}</tfoot></table>`;
   const hint = stk ? `<p class="qt-hint"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M10 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Swipe sideways for the other players</p>` : "";
   const reviewed = seats.some((s) => !you(s)) ? "" : `<p class="px-fn">Only your own moves were checked in this game.</p>`;
-  const forced = X.v("oneOption") > 0 ? ` · ${X.ph("{n} forced moves not counted", { n: ["oneOption"] })}` : "";
-  return `<section class="rv-card px-card px-qt"><div class="rv-gt"><b>Move quality</b><small>all players, this game only</small></div><div class="qt-w"><div class="qt-sc">${tb}</div>${stk ? `<span class="qt-fade"></span>` : ""}</div>${hint}${reviewed}<p class="px-fn"><span>Only within this game. Trades are only counted, not judged.</span>${forced}</p></section>`;
+  // v2.0.35 the footnote says why a count is low (user: "Where are the moves?"): a decision with one option, or with every option within 2% win chance, is not scored; a player far behind has few real choices left
+  const why = X.has("lim.triv:-") ? `<p class="px-fn"><span>${X.ph("Not scored: one option, or all within {n}.", { n: ["lim.triv:-"] })}</span></p>` : "";
+  const rough = anyFew ? `<p class="px-fn qt-few"><span>~ = only a few moves scored: a rough number.</span></p>` : ""; // (before the other notes: it explains a number in the table)
+  return `<section class="rv-card px-card px-qt"><div class="rv-gt"><b>Move quality</b><small>all players, this game only</small></div><div class="qt-w"><div class="qt-sc">${tb}</div>${stk ? `<span class="qt-fade"></span>` : ""}</div>${hint}${reviewed}${rough}<p class="px-fn"><span>Only within this game. Trades are only counted, not judged.</span></p>${why}</section>`;
 }
 /** the compact verdict: who won, the one-sentence reason, the Accuracy ring */
 function verdictCard(g, m) {
