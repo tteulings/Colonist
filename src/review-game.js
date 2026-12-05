@@ -190,6 +190,7 @@ export const ReviewGameMixin = {
     return { steps, cur, etaLuck: luckSec + (qDone ? 0 : qSec), etaMine: qSec + luckSec + dSec, etaBots: bSec, running: steps.some((x) => x.st === "run"), stopped: steps.some((x) => x.st === "stop"), started: steps.some((x) => x.st === "done" || x.st === "run" || (x.j || 0) > 0) };
   },
   _rvFlowHtml() {
+    const F_moves = (j, n) => `${j}/${n} ${n === 1 ? "move" : "moves"}`; // v2.0.36 Review again counts moves (first look and deep check in one)
     const F = this._rvFlow();
     if (!F) return "";
     const by = (k) => F.steps.find((x) => x.k === k), q = by("quick"), d = by("deep"), lk = by("luck"), bt = by("bots");
@@ -197,10 +198,11 @@ export const ReviewGameMixin = {
     if (q) { // your moves: the quick look (first), then the deep check (after the luck and the bots' quick look)
       const cur = d && q.st === "done" ? d : q, st = d ? (d.st === "done" ? "done" : q.st === "done" ? d.st : q.st) : q.st;
       const phase = d && q.st === "done" ? "deep check" : d ? "quick look" : "";
-      rows.push({ label: "Your moves", st, j: cur.j, n: cur.n, txt: st === "done" ? "done" : st === "run" ? `${phase ? phase + " " : ""}${cur.j}/${cur.n}` : st === "stop" ? "stopped" : phase ? `${phase} waiting` : "waiting" });
+      rows.push({ label: "Your moves", st, j: cur.j, n: cur.n, txt: st === "done" ? "done" : st === "run" ? (q.moves ? F_moves(cur.j, cur.n) : `${phase ? phase + " " : ""}${cur.j}/${cur.n}`) : st === "stop" ? "stopped" : phase ? `${phase} waiting` : "waiting" });
     }
     if (lk) rows.push({ label: "Luck", st: lk.st, j: lk.j, n: lk.n, txt: lk.st === "done" ? "done" : lk.st === "run" ? `${lk.paused ? "paused " : ""}${lk.j}/${lk.n}` : lk.st === "stop" ? "stopped" : "waiting" });
-    if (bt) rows.push({ label: `Bots (${bt.left || 0} to check)`.replace(/ \(0 to check\)/, ""), st: bt.st, j: bt.j, n: bt.n, txt: bt.st === "done" ? "done" : bt.st === "run" ? `${esc(bt.name)} ${bt.eng === "m100" ? "first look" : "deep"} ${bt.j}/${bt.n}` : bt.st === "stop" ? "stopped" : "waiting" });
+    if (bt && bt.moves) rows.push({ label: "Bots", st: bt.st, j: bt.j, n: bt.n, txt: bt.st === "done" ? "done" : bt.st === "run" ? `${F_moves(bt.j, bt.n)}${bt.name ? ` <small class="rsp-who">${esc(bt.name)}</small>` : ""}` : bt.st === "stop" ? "stopped" : "waiting" }); // v2.0.36 Review again: one count over all bots
+    else if (bt) rows.push({ label: `Bots (${bt.left || 0} to check)`.replace(/ \(0 to check\)/, ""), st: bt.st, j: bt.j, n: bt.n, txt: bt.st === "done" ? "done" : bt.st === "run" ? `${esc(bt.name)} ${bt.eng === "m100" ? "first look" : "deep"} ${bt.j}/${bt.n}` : bt.st === "stop" ? "stopped" : "waiting" });
     const ico = { done: `<i class="ok" aria-hidden="true">✓</i>`, run: `<i class="rv-ring" aria-hidden="true"></i>`, stop: `<i class="pz" aria-hidden="true">II</i>`, wait: `<i class="wt" aria-hidden="true"></i>` };
     const eta = (F.etaMine + F.etaBots) > 3 ? `${this._rvEtaText(F.etaMine + F.etaBots)} left` : "";
     const head = !F.running ? (F.stopped ? "Stopped" : F.started ? "Waiting" : "Not started") : F.again ? "Checking this game again" : "Checking this game";
@@ -230,7 +232,7 @@ export const ReviewGameMixin = {
     const F = this._rvFlow();
     if (!F) return null;
     const run = F.steps.find((x) => x.st === "run"), stop = F.steps.find((x) => x.st === "stop");
-    const ag = F.again ? "Again · " : "", lab0 = (x) => (x.k === "quick" ? `${F.again ? "Moves" : "Quick"} ${x.j}/${x.n}` : x.k === "deep" ? `Moves ${x.j}/${x.n}` : x.k === "luck" ? `Luck ${x.j}/${x.n}` : `Bots ${Math.max(1, (x.tot || 1) - (x.left || 1) + 1)}/${x.tot || 1}`);
+    const ag = F.again ? "Again · " : "", lab0 = (x) => (x.k === "quick" ? `${F.again ? "Moves" : "Quick"} ${x.j}/${x.n}` : x.k === "deep" ? `Moves ${x.j}/${x.n}` : x.k === "luck" ? `Luck ${x.j}/${x.n}` : x.moves ? `Bots ${x.j}/${x.n}` : `Bots ${Math.max(1, (x.tot || 1) - (x.left || 1) + 1)}/${x.tot || 1}`);
     const lab = (x) => ag + lab0(x);
     const eta = F.etaMine + F.etaBots > 3 ? ` · ${(e0 => (e0.startsWith("about ") ? `~${e0.slice(6)}` : e0))(this._rvEtaText(F.etaMine + F.etaBots))}` : "";
     const cur = run || F.steps.find((x) => x.st !== "done");

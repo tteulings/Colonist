@@ -30,4 +30,7 @@ export const NL_SET = [
   ["{x} placed a settlement.", "{x} plaatste een dorp."], ["{x} placed a road.", "{x} plaatste een weg."], ["placed a settlement.", "plaatste een dorp."], ["placed a road.", "plaatste een weg."],
   ["This part of the review could not be shown.", "Dit deel van de review kon niet worden getoond."], ["Your game and its review are saved. Try another tab, or go back.", "Je spel en de review zijn bewaard. Probeer een ander tabblad, of ga terug."],
   ["Something went wrong", "Er ging iets mis"], ["This card could not be shown.", "Deze kaart kon niet worden getoond."],
+  ["{n}/{n2} moves", "{n}/{n2} zetten"], ["{n}/{n2} move", "{n}/{n2} zet"],
+  ["{x}’s pick", "Keuze van {x}"], ["Pick", "Keuze"], ["Compare {x}’s spot and the best spot", "Vergelijk de plek van {x} met de beste plek"], ["What {x}’s two start spots cost against the best spots.", "Wat de twee startplekken van {x} kostten ten opzichte van de beste plekken."],
+  ["{x}’s start picks, the best spots and the board are on the Start tab.", "De startkeuzes van {x}, de beste plekken en het bord staan op het tabblad Start."],
 ];

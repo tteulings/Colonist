@@ -163,7 +163,9 @@ export const estChip = (g, m) => { try { return g._rvMid || g._rvReviewComplete(
 function resultLine(g, m) {
   const X = m.F, r = X.data.res; if (!r) return `${who(m)}`;
   const A = X.ph("{n}–{n2}", { n: [r.left], n2: [r.right] });
-  return `<span data-i18n-skip>${r.won && m.you ? (isNL() ? "Jij" : "You") : esc(r.winner)} won</span> ${A}`;
+  // v2.0.36 on another player's page the line is about THAT player ("Geelen lost 10–4"), never "You won" (live v2.0.35: Blaauw's page read "You won 10–8")
+  if (!m.you) return `<span data-i18n-skip>${esc(m.me?.name ?? r.winner)} ${r.won ? "won" : isNL() ? "verloor" : "lost"}</span> ${A}`;
+  return `<span data-i18n-skip>${r.won ? (isNL() ? "Jij" : "You") : esc(r.winner)} won</span> ${A}`;
 }
 const lh = (n, title, right = "") => `<div class="px-lh">${n === "" ? "" : `<i class="px-nb">${n}</i>`}<b>${title}</b>${right ? `<span class="px-rt">${right}</span>` : ""}</div>`;
 export const spotTiles = (board, node) => { try { if (!board || node == null) return ""; const geo = stdGeo(); return geo.nodes[node].hx.map((h) => board[h]).filter((b) => b && b.num).map((b) => `<i class="px-tile" style="background:${RES_COLOR[b.res] || "#999"}" title="${esc(rname(b.res))}">${b.num}</i>`).join(""); } catch (_) { return ""; } };
@@ -266,7 +268,7 @@ function costCard(g, m) {
   const errChips = m.errs.slice(0, 4).map((d) => `<button type="button" class="px-cc" data-rvj="${d.i}" data-rvq="imp">${f("Turn {n}", { n: d.t })} ${X.d(`mv.${d.i}.cost`)}</button>`).join("");
   const startChips = picks.map((p) => `<button type="button" class="px-cc" data-pxtab="start">${f("Pick {n}", { n: p.n })} ${X.d(`pick${p.n}.cost`)}</button>`).join("");
   const bodies = `<div class="px-pb" data-pxpb="errors" hidden><p class="px-l">${X.v("errors") ? X.ph("{n} clear mistakes or missed chances, the same ones as in the list below.", { n: ["errors"] }) : "No clear mistake in this game."}</p><div class="px-ccs">${errChips}</div></div>
-    <div class="px-pb" data-pxpb="start" hidden><p class="px-l">${startChips ? "What your two start spots cost against the best spots." : "No start picks were checked."}</p><div class="px-ccs">${startChips}</div></div>
+    <div class="px-pb" data-pxpb="start" hidden><p class="px-l">${startChips ? (m.you ? "What your two start spots cost against the best spots." : f("What {x}’s two start spots cost against the best spots.", { x: esc(m.me.name) })) : "No start picks were checked."}</p><div class="px-ccs">${startChips}</div></div>
     <div class="px-pb" data-pxpb="other" hidden><p class="px-l">${X.ph("{n} small differences, each too small to call an error.", { n: ["smallDiff"] })}</p><button type="button" class="px-link" data-pxtab="moves">Open the Moves tab${IC.chev}</button></div>`;
   return `<section class="rv-card px-card px-cost"><div class="rv-gt"><b>${m.you ? "Where your win chance went" : f("Where {x}’s win chance went", { x: esc(m.me.name) })}</b></div>${bar}${t3}${bodies}</section>`;
 }
