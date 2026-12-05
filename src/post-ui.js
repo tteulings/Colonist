@@ -402,11 +402,16 @@ function waterfallCard(g, m) {
 }
 
 
+/** v2.0.36 one card that fails to draw is replaced by a small note; the other cards of the tab still show (live v2.0.35: one error blanked the app). */
+export function card(name, fn) {
+  try { return fn() || ""; } catch (e) { console.error(`review card ${name}`, e); return `<section class="rv-card px-card px-cardfail" data-cardfail="${esc(name)}" role="note"><p class="px-l">This card could not be shown.</p></section>`; }
+}
+export const cards = (list) => list.map(([name, fn]) => card(name, fn)).join("");
 export function overviewTab(g, ds, rv, prov) {
   const pid = g._rvPid, r = ready(g, pid);
   if (!r.m) return { html: progressCard(g, pid) };
   const m = r.m; g._pxQual = null;
-  return { html: `${verdictCard(g, m)}${qualityCard(g, m)}${costCard(g, m)}${hooks.moves?.(g, m) || ""}${timelineCard(g, m)}${lesson1(g, m)}${lesson2c(g, m)}${isThin(m) ? hooks.thin?.(g, m) || "" : ""}${lesson3c(g, m)}${m.you ? takeCard(g, m) : ""}${waterfallCard(g, m)}`, bind: (el) => bindPost(g, el, m) };
+  return { html: cards([["verdict", () => verdictCard(g, m)], ["quality", () => qualityCard(g, m)], ["cost", () => costCard(g, m)], ["moves", () => hooks.moves?.(g, m)], ["timeline", () => timelineCard(g, m)], ["lesson1", () => lesson1(g, m)], ["lesson2", () => lesson2c(g, m)], ["thin", () => (isThin(m) ? hooks.thin?.(g, m) : "")], ["lesson3", () => lesson3c(g, m)], ["take", () => (m.you ? takeCard(g, m) : "")], ["waterfall", () => waterfallCard(g, m)]]), bind: (el) => { try { bindPost(g, el, m); } catch (e) { console.error("review bind", e); } } };
 }
 
 

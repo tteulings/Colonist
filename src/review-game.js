@@ -948,7 +948,39 @@ export const ReviewGameMixin = {
     const sum = seats.reduce((a, b) => a + b, 0) || 1;
     return `<div class="rs-stack" role="img" aria-label="Win chance: ${this.players.map((p) => `${p.id === me ? "you" : esc(p.name)} ${Math.round((seats[p.id] / sum) * 100)}%`).join(", ")}">${order.slice().reverse().map((q) => `<i class="pc-${q}${q === me ? " me" : ""}" data-pid="${q}" data-pct="${Math.round((seats[q] / sum) * 100)}" style="flex:${(seats[q] / sum).toFixed(4)} 1 0">${seats[q] / sum >= 0.06 ? `<b>${Math.round((seats[q] / sum) * 100)}</b>` : ""}</i>`).join("")}</div>`;
   },
+  /** v2.0.36 the review frame never blanks the app (live v2.0.35: a render error left an empty overlay over a hidden end screen: only the sea).
+   *  A failed draw shows a small card with Back (to the results) and, when it was a tab, the tabs and Overview, so the person can go on. */
   _rvDrawReview(selI = null) {
+    try { return this._rvDrawReviewRaw(selI); } catch (e) {
+      console.error("review draw", e);
+      try { this._rvDrawFail(e); } catch (e2) { console.error("review fallback", e2); this._rvBlankGuard(); }
+    }
+  },
+  _rvDrawFail(e) {
+    const el = this._rvEl; if (!el) return;
+    const tab = this._rvStep == null && !this._rvMid ? this._rvTab : null;
+    this._rvStep = null; this._rvAB = null;
+    let bar = "", tabs = "";
+    try { bar = this._rvBar(this._rvMid ? "" : "Something went wrong"); } catch (_) { bar = ""; }
+    try { tabs = tab ? this._rvTabsBar(tab) : ""; } catch (_) { tabs = ""; }
+    el.className = "rv rs tm px rv-fail";
+    el.innerHTML = `${bar}${tabs}<div class="rv-scroll"><section class="rv-card rv-err" role="alert"><b>This part of the review could not be shown.</b><p>Your game and its review are saved. Try another tab, or go back.</p><small data-i18n-skip>${esc(String(e?.message || e).slice(0, 120))}</small><div class="ra-go">${tab && tab !== "overview" ? `<button type="button" class="rv-btn" data-rvt="overview">Overview</button>` : ""}<button type="button" class="rv-btn pri" data-rvfailback>Back</button></div></section></div>`;
+    try { this._rvBindTop(el); } catch (_) { /* the Back below still works */ }
+    el.querySelectorAll("[data-rvfailback]").forEach((b) => b.addEventListener("click", () => this._rvFailBack()));
+    el.querySelectorAll("[data-rvt]").forEach((b) => b.addEventListener("click", () => { this._rvTab = b.dataset.rvt; this._rvDrawReview(); }));
+    if (!bar) this._rvBlankGuard();
+  },
+  /** Back from a failed draw: close the review and show the results (or the home screen when even that fails). */
+  _rvFailBack() {
+    try { this._rvCloseReview(true); } catch (e) { console.error("review close", e); try { this._rvEl?.remove(); this._rvEl = null; if (this._stOverlay) this._stOverlay.hidden = false; } catch (_) { /* last resort below */ } }
+    if (this._stOverlay?.hidden && !this._rvEl) this._stOverlay.hidden = false;
+  },
+  /** Last resort: a fixed Back button so the screen is never empty. */
+  _rvBlankGuard() {
+    const el = this._rvEl; if (!el) return;
+    if (!el.querySelector("[data-rvfailback]")) { const b = document.createElement("button"); b.type = "button"; b.className = "rv-btn pri rv-failbtn"; b.dataset.rvfailback = "1"; b.textContent = "Back"; b.addEventListener("click", () => this._rvFailBack()); el.appendChild(b); }
+  },
+  _rvDrawReviewRaw(selI = null) {
     const el = this._rvEl, R = this._rv, pid = this._rvPid, rv = R.revs[pid];
     if (!el) return;
     if (!rv || !rv.results.length) { // nothing checked yet: the progress card alone

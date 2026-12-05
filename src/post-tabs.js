@@ -10,7 +10,7 @@ import { qiIcon, qLabel } from "./post-ui.js";
 import { qualityOf } from "./review/coach-rules.js";
 import { resIcon, cropSvg } from "./lessons-view.js";
 import { RES_COLOR } from "./resources.js";
-import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin } from "./post-ui.js";
+import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin, cards } from "./post-ui.js";
 import { SRC_PARTS, FAMILY } from "./post-model.js";
 import { luckRows, tableStore, startIsReason } from "./post-facts.js";
 import { tableOf } from "./post-model.js";
@@ -201,7 +201,7 @@ hooks.thin = (g, m) => `${measuresCard(g, m)}${tempoCard(g, m)}${rivalCard(g, m)
 export function strategyTab(g, ds, rv) {
   const r = ready(g, g._rvPid); if (!r.m) return { html: progressCard(g, g._rvPid) };
   const m = r.m;
-  return { html: `${planCard(g, m)}${teaser(g, m)}${startLink(g, m)}${lesson3(g, m)}${tempoCard(g, m)}${rivalCard(g, m)}${buildCard(g, m)}${incomeCard(g, m)}${scoreCard(g, m)}`, bind: (el) => bindPost(g, el, m) };
+  return { html: cards([["plan", () => planCard(g, m)], ["teaser", () => teaser(g, m)], ["startLink", () => startLink(g, m)], ["lesson3", () => lesson3(g, m)], ["tempo", () => tempoCard(g, m)], ["rival", () => rivalCard(g, m)], ["build", () => buildCard(g, m)], ["income", () => incomeCard(g, m)], ["score", () => scoreCard(g, m)]]), bind: (el) => { try { bindPost(g, el, m); } catch (e) { console.error("review bind", e); } } };
 }
 
 // ───────────────────────── Luck ─────────────────────────
