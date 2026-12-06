@@ -6,11 +6,14 @@
 // (b) strict: no file outside src/sim imports a path under src/sim/ other than src/sim/index.js and src/sim/node.js.
 // (c) strict: the entry loads in plain Node (no globals stubbed), and in a browser page both as a module script and inside a module Worker
 //     (Playwright smoke page served from memory). While the entry does not exist yet and src/sim holds no file, (c) is skipped and passes.
-// (d) count (strict only with --strict-d, once S3 has landed): imports of the package's modules by their OLD paths (the modules that move into
-//     src/sim, section 1 / S1 / S2) from src/, scripts/, tools/, tests/, api/ outside src/sim. The files at those old paths (the shims) are not
-//     counted. Printed per top directory; --verbose lists every hit.
+// (d) strict: no import of the package's modules by their OLD paths (the modules that moved into src/sim: this list plus every MOVES row of
+//     tests/sim-shims.mjs) from src/, scripts/, tools/, tests/, api/ outside src/sim. The files at those old paths (the shims) are not counted.
+//     Exempt: src/bots/registry.js (the page's registry keeps gmFlag and the bot visibility); an old path whose shim keeps page-only code (a MOVES
+//     row with keep) when the import takes only kept names, or is a namespace, side-effect or dynamic import. --verbose lists every hit and
+//     every exempt import; --strict-d is accepted and changes nothing.
 import fs from "node:fs"; import path from "node:path"; import http from "node:http"; import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url"; import { createRequire } from "node:module";
+import { MOVES } from "./sim-shims.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SIM = path.join(ROOT, "src/sim");
@@ -48,7 +51,7 @@ function stripComments(s) {
 function specifiers(src) {
   const s = stripComments(src), out = [];
   const res = [/\b(?:import|export)\s[^"'`;]*?\bfrom\s*(["'])([^"']+)\1/g, /\bimport\s*(["'])([^"']+)\1/g, /\bimport\s*\(\s*(["'`])([^"'`$]+)\1\s*\)/g, /\brequire\s*\(\s*(["'])([^"']+)\1\s*\)/g];
-  for (const re of res) for (const m of s.matchAll(re)) out.push({ spec: m[2], line: s.slice(0, m.index).split("\n").length });
+  for (const re of res) for (const m of s.matchAll(re)) out.push({ spec: m[2], line: s.slice(0, m.index).split("\n").length, text: m[0] });
   return out;
 }
 const resolve = (file, spec) => {
@@ -81,17 +84,23 @@ const MOVED = new Set([
   "src/master/leaf-gbm.js", "src/master/leaf-gbm-model.js", "src/master/leaf-gbm-sea-model.js", "src/master/leaf-fit.js",
   "src/mc/futures.js", "src/mc/determinize.js", "src/mc/simulate.js", "src/mc/collectors.js", "src/mc/runners.js", "src/mc/tasks.js", "src/mc/index.js",
   "src/review/evaluate.js",
+  ...MOVES.map((r) => r.old),
 ]);
+const D_EXEMPT = new Set(["src/bots/registry.js"]);
+const KEEP = new Map(MOVES.filter((r) => r.keep).map((r) => [r.old, new Set(r.keep)]));
+// the names a static `import { a, b as c } from` / `export { a } from` takes, or null for a namespace, default, side-effect or dynamic import
+const namedOf = (text) => { const m = /^(?:import|export)\s*\{([^}]*)\}\s*from/.exec(text); return m ? m[1].split(",").map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean) : null; };
+const keptOnly = (rt, text) => { const k = KEEP.get(rt); if (!k) return false; const n = namedOf(text); return n ? n.every((x) => k.has(x)) : !/^(?:import|export)\s*\{/.test(text) && !/^import\s+[\w$]+\s*(?:,|from)/.test(text); };
 const me = rel(fileURLToPath(import.meta.url));
-const bHits = [], dHits = [];
+const bHits = [], dHits = [], dExempt = [];
 for (const f of outside) {
   const rf = rel(f); if (rf === me) continue;
   const specs = specifiers(fs.readFileSync(f, "utf8"));
-  for (const { spec, line } of specs) {
+  for (const { spec, line, text } of specs) {
     const t = resolve(f, spec); if (!t) continue;
     const rt = rel(t);
     if (rt.startsWith("src/sim/") && !PUBLIC.has(rt)) bHits.push(`${rf}:${line} ${spec}`);
-    if (MOVED.has(rt) && !MOVED.has(rf)) dHits.push({ dir: rf.split("/")[0], at: `${rf}:${line} -> ${rt}` });
+    if (MOVED.has(rt) && !MOVED.has(rf)) (D_EXEMPT.has(rt) || keptOnly(rt, text) ? dExempt : dHits).push({ dir: rf.split("/")[0], at: `${rf}:${line} -> ${rt}` });
   }
 }
 check(!bHits.length, `(b) no file outside src/sim imports a package internal (${outside.length} files scanned)`, bHits.slice(0, 20).join(", "));
@@ -147,7 +156,7 @@ async function browserSmoke(nodeCount) {
 // (d)
 const byDir = {}; dHits.forEach((h) => { byDir[h.dir] = (byDir[h.dir] || 0) + 1; });
 const dMsg = `(d) imports of moved modules by their old paths: ${dHits.length} (${Object.entries(byDir).map(([k, v]) => k + " " + v).join(", ") || "none"}) from ${new Set(dHits.map((h) => h.at.split(":")[0])).size} files`;
-if (flag("--strict-d")) check(!dHits.length, dMsg); else console.log(`INFO ${dMsg}`);
-if (flag("--verbose")) dHits.forEach((h) => console.log("     " + h.at));
+check(!dHits.length, dMsg, dHits.slice(0, 20).map((h) => h.at).join(", "));
+if (flag("--verbose")) { dHits.forEach((h) => console.log("     " + h.at)); console.log(`     exempt (registry, or only kept page-only names): ${dExempt.length}`); dExempt.forEach((h) => console.log("     " + h.at)); }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS"); process.exit(fails ? 1 : 0);
