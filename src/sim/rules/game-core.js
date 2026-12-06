@@ -893,49 +893,56 @@ export class GameCore {
   // With `rates` the bot may also trade surplus at those bank/port rates; each card bought that way
   // adds a small penalty. Without `rates`: income only.
   _aiEta(cost, hand, inc, rates) {
+    // speed (same arithmetic, same order, bit-identical): the five resources unrolled into locals, no closure, no per-call arrays.
+    // RESOURCES order: wood, brick, sheep, wheat, ore. a_r = (cost[r] || 0) - hand[r] is the first subtraction of every old expression.
     const MAX = 30;
-    let def = 0;
-    let tNo = 0;
-    for (const r of RESOURCES) {
-      const need = (cost[r] || 0) - hand[r];
-      if (need > 0) {
-        def += need;
-        tNo = Math.max(tNo, inc[r] > 1e-6 ? need / inc[r] : MAX);
-      }
-    }
+    const cW = cost.wood || 0, cB = cost.brick || 0, cS = cost.sheep || 0, cH = cost.wheat || 0, cO = cost.ore || 0;
+    const aW = cW - hand.wood, aB = cB - hand.brick, aS = cS - hand.sheep, aH = cH - hand.wheat, aO = cO - hand.ore;
+    const iW = inc.wood, iB = inc.brick, iS = inc.sheep, iH = inc.wheat, iO = inc.ore;
+    let def = 0, tNo = 0;
+    if (aW > 0) { def += aW; tNo = Math.max(tNo, iW > 1e-6 ? aW / iW : MAX); }
+    if (aB > 0) { def += aB; tNo = Math.max(tNo, iB > 1e-6 ? aB / iB : MAX); }
+    if (aS > 0) { def += aS; tNo = Math.max(tNo, iS > 1e-6 ? aS / iS : MAX); }
+    if (aH > 0) { def += aH; tNo = Math.max(tNo, iH > 1e-6 ? aH / iH : MAX); }
+    if (aO > 0) { def += aO; tNo = Math.max(tNo, iO > 1e-6 ? aO / iO : MAX); }
     if (def <= 0) return 0;
     tNo = Math.min(MAX, tNo);
     if (!rates) return tNo;
-    let capNow = 0;
-    for (const r of RESOURCES) {
-      const spare = hand[r] - (cost[r] || 0);
-      if (spare > 0) capNow += Math.floor(spare / rates[r]);
-    }
+    const rW = rates.wood, rB = rates.brick, rS = rates.sheep, rH = rates.wheat, rO = rates.ore;
+    let capNow = 0, sp;
+    if ((sp = hand.wood - cW) > 0) capNow += Math.floor(sp / rW);
+    if ((sp = hand.brick - cB) > 0) capNow += Math.floor(sp / rB);
+    if ((sp = hand.sheep - cS) > 0) capNow += Math.floor(sp / rS);
+    if ((sp = hand.wheat - cH) > 0) capNow += Math.floor(sp / rH);
+    if ((sp = hand.ore - cO) > 0) capNow += Math.floor(sp / rO);
     if (capNow >= def) return 0.3 * def;
-    // eng-130 speed: gap(t) without a [d, c] array per call (same arithmetic in the same order)
-    let gd = 0, gc = 0;
-    const gap = (t) => {
-      let d = 0;
-      let c = 0;
-      for (const r of RESOURCES) {
-        const x = (cost[r] || 0) - hand[r] - inc[r] * t;
-        if (x > 0) d += x;
-        else c -= x / rates[r];
-      }
-      gd = d; gc = c;
-    };
-    gap(tNo);
-    if (gd > gc) return tNo;
+    // gap(t): d = sum of positive x_r, c = sum of -x_r / rate_r over the others, x_r = a_r - inc_r * t (in resource order)
+    let d = 0, c = 0, x;
+    x = aW - iW * tNo; if (x > 0) d += x; else c -= x / rW;
+    x = aB - iB * tNo; if (x > 0) d += x; else c -= x / rB;
+    x = aS - iS * tNo; if (x > 0) d += x; else c -= x / rS;
+    x = aH - iH * tNo; if (x > 0) d += x; else c -= x / rH;
+    x = aO - iO * tNo; if (x > 0) d += x; else c -= x / rO;
+    if (d > c) return tNo;
     let lo = 0;
     let hi = tNo;
     for (let i = 0; i < 10; i += 1) {
       const mid = (lo + hi) / 2;
-      gap(mid);
-      if (gd <= gc) hi = mid;
+      d = 0; c = 0;
+      x = aW - iW * mid; if (x > 0) d += x; else c -= x / rW;
+      x = aB - iB * mid; if (x > 0) d += x; else c -= x / rB;
+      x = aS - iS * mid; if (x > 0) d += x; else c -= x / rS;
+      x = aH - iH * mid; if (x > 0) d += x; else c -= x / rH;
+      x = aO - iO * mid; if (x > 0) d += x; else c -= x / rO;
+      if (d <= c) hi = mid;
       else lo = mid;
     }
-    gap(hi);
-    const d = gd;
+    d = 0;
+    x = aW - iW * hi; if (x > 0) d += x;
+    x = aB - iB * hi; if (x > 0) d += x;
+    x = aS - iS * hi; if (x > 0) d += x;
+    x = aH - iH * hi; if (x > 0) d += x;
+    x = aO - iO * hi; if (x > 0) d += x;
     return Math.min(tNo, hi + 0.3 * d);
   }
 
@@ -1057,13 +1064,26 @@ export class GameCore {
 
   _planKey(player) {
     const r = player.resources, d = player.devCards, n = player.newDevCards;
-    let k = `${r.wood},${r.brick},${r.sheep},${r.wheat},${r.ore}|${d.knight},${d.roadBuilding},${d.yearOfPlenty},${d.monopoly},${n.knight}|${this.robberHexId}|${this.devDeck.length}|${this.longestRoadHolder}|${this.largestArmyHolder}`;
+    let k = `${r.wood},${r.brick},${r.sheep},${r.wheat},${r.ore}|${d.knight},${d.roadBuilding},${d.yearOfPlenty},${d.monopoly},${n.knight}|${this.robberHexId}|${this.devDeck.length > 0 ? 1 : 0}|${this.longestRoadHolder}|${this.largestArmyHolder}`;
     for (const q of this.players) {
       k += `|${q.settlements.size},${q.cities.size},${q.roads.size},${q.publicVictoryPoints},${q.victoryPoints},${q.knightsPlayed},${q.longestRoadLength}`;
       if (q.ships) { k += ":"; for (const e of q.ships) k += e + ","; }
     }
     if (this.sea) k += `|${this.sea.pirateHexId}`;
     return k;
+  }
+
+  /** The plan memo's spot cache of a seat (see _aiPlan0): { k, s, reach?, spots? }, reset when a piece count, a ship or the strategy changed. */
+  _spotCache(player) {
+    const M = this._planMemo, C = M.sp || (M.sp = []);
+    let k = "";
+    for (const q of this.players) {
+      k += `${q.settlements.size},${q.cities.size},${q.roads.size}|`;
+      if (q.ships) { for (const e of q.ships) k += e + ","; k += "|"; }
+    }
+    const c = C[player.id];
+    if (c && c.k === k && c.s === player.strategy) return c;
+    return (C[player.id] = { k, s: player.strategy });
   }
 
   _aiPlan0(player) {
@@ -1104,17 +1124,24 @@ export class GameCore {
       });
       add({ type: "city", label: "City", cost: COSTS.city, vp: 1, prod: best.prod, nodeId: best.nodeId });
     }
+    // speed: the road reach and the ranked spot list read only the pieces on the board, the seat's own buildings (its income profile)
+    // and its strategy, never a hand: inside a rollout (plan memo on; pieces only grow there) they are kept per seat under a key of every
+    // seat's piece counts (+ ships) and the strategy object, so a plan asked again after a roll or a trade does not search again.
+    const SC = this._planMemo ? this._spotCache(player) : null;
+    const roadReach = () => (SC ? (SC.reach || (SC.reach = this._aiRoadReach(player))) : this._aiRoadReach(player));
     // ⚓ Seafarers: coastal spots reached by ships (new islands score their +2)
-    if (this.sea) this.sea.addSeaGoals(player, { add, inc, strat, profile: this.getResourceIncomeProfile(player), roadReach: this._aiRoadReach(player) });
+    if (this.sea) this.sea.addSeaGoals(player, { add, inc, strat, profile: this.getResourceIncomeProfile(player), roadReach: roadReach() });
     // Settlement spots in reach (a few best by the placement level's own judgement)
     const roadsLeft = this.piecesLeft(player, "road");
     let lastSpots = null; // every spot in reach with its ranking score (analysis mode shows them)
     if (this.piecesLeft(player, "settlement") > 0) {
-      const reach = this._aiRoadReach(player);
+      const reach = roadReach();
       const maxD = Math.min(strat.expansion === "complex" ? 4 : 3, roadsLeft);
-      const profile = this.getResourceIncomeProfile(player);
       const pen = W.roadPenalty[strat.expansion] ?? W.roadPenalty.medium;
-      const spots = [];
+      let spots = SC && SC.spots;
+      if (!spots) {
+      const profile = this.getResourceIncomeProfile(player);
+      spots = [];
       this.geometry.nodes.forEach((node) => {
         const d = reach.dist[node.id];
         if (!(d <= maxD) || node.structure != null) return;
@@ -1129,6 +1156,8 @@ export class GameCore {
         spots.push({ nodeId: node.id, d, h });
       });
       spots.sort((a, b) => b.h - a.h);
+      if (SC) SC.spots = spots;
+      }
       lastSpots = spots;
       spots.slice(0, strat.expansion === "simple" ? 1 : 3).forEach(({ nodeId, d }) => {
         const cost = { ...COSTS.settlement };
@@ -1422,6 +1451,7 @@ export class GameCore {
   // `parts.terms` (optional, AI Lab decision tree): receives the same score split by term (num, scarcity,
   // variety, port, sets, magnet, contest) with the lab weight that scales each one.
   getNodeProductionScore(nodeId, player, incomeProfile = null, parts = null) {
+    if (!parts) return this._nodeScoreFast(nodeId, player, incomeProfile);
     const node = this.geometry.nodes[nodeId];
     const P = parts || {};
     const put = (k, v) => { if (parts) P[k] = (P[k] || 0) + v; };
@@ -1521,6 +1551,74 @@ export class GameCore {
       });
     }
 
+    return score;
+  }
+
+  // speed: getNodeProductionScore without `parts` (the bots' own calls): the same score, the same additions in the same order, without the
+  // analysis bookkeeping (put / term closures, the parts object). Keep in step with getNodeProductionScore.
+  _nodeScoreFast(nodeId, player, incomeProfile) {
+    const G = this.geometry, node = G.nodes[nodeId];
+    const w = aiW(player);
+    const kNum = w.num ?? 1, kVar = w.variety ?? 1, kScar = w.scarcity ?? 1, kPort = w.port ?? 1;
+    if (node.structure != null) return Number.NEGATIVE_INFINITY;
+    const nb = node.neighbors;
+    for (let i = 0; i < nb.length; i++) if (G.nodes[nb[i]].structure != null) return Number.NEGATIVE_INFINITY;
+    const strat = player.strategy?.placement || "medium";
+    const adj = node.adjacentHexes;
+    if (strat === "simple") {
+      let score = 0;
+      for (let i = 0; i < adj.length; i++) {
+        const hex = G.hexes[adj[i]];
+        if (hex.resource === "desert" || !hex.number) continue;
+        score += (DICE_WEIGHT[hex.number] / 6) * kNum;
+      }
+      return score;
+    }
+    const income = incomeProfile || this.getResourceIncomeProfile(player);
+    const resourceSeen = new Set();
+    const here0 = makeEmptyResources();
+    let score = 0;
+    for (let i = 0; i < adj.length; i++) {
+      const hex = G.hexes[adj[i]];
+      if (hex.resource === "desert" || !hex.number) continue;
+      const res = prodRes(hex, income);
+      here0[res] += DICE_WEIGHT[hex.number] / 36;
+      const scarcityWeight = 1 + Math.max(0, 1 - income[res] / 0.22) * 0.6 * kScar;
+      score += (DICE_WEIGHT[hex.number] / 6) * scarcityWeight * kNum;
+      resourceSeen.add(res);
+    }
+    score += resourceSeen.size * 0.42 * kVar;
+    const ports = node.ports;
+    if (ports.includes("any")) score += 0.4 * kPort;
+    const port2 = ports.some((type) => type !== "any" && income[type] + here0[type] >= 0.12);
+    if (port2) score += 0.4 * kPort;
+    const rivals = new Set();
+    const eids = node.edgeIds;
+    for (let i = 0; i < eids.length; i++) { const o = G.edges[eids[i]].owner; if (o != null && o !== player.id) rivals.add(o); }
+    score += rivals.size * 0.3;
+    if (strat === "complex") {
+      const boardW = this._aiBoardScarcity();
+      const here = makeEmptyResources();
+      for (let i = 0; i < adj.length; i++) {
+        const hex = G.hexes[adj[i]];
+        if (hex.resource === "desert" || !hex.number) continue;
+        const res = prodRes(hex, income);
+        here[res] += DICE_WEIGHT[hex.number] / 36;
+        score += (DICE_WEIGHT[hex.number] / 6) * ((boardW[res] ?? 1) - 1) * kScar;
+        if (income[res] < 0.05) score += 0.35 * kScar;
+      }
+      const has = (r) => income[r] + here[r] > 0.02;
+      if (has("ore") && has("wheat") && (here.ore > 0 || here.wheat > 0)) score += 0.35;
+      if (has("wood") && has("brick") && (here.wood > 0 || here.brick > 0)) score += 0.3;
+      for (let i = 0; i < ports.length; i++) {
+        const type = ports[i], v = (port2 ? 0.4 : 0.8) * kPort;
+        if (type !== "any" && income[type] + here[type] >= 0.12) score += v;
+      }
+      for (let i = 0; i < adj.length; i++) {
+        const hex = G.hexes[adj[i]];
+        if (hex.number === 6 || hex.number === 8) { const m = 0.1 * DICE_WEIGHT[hex.number] / 5; score -= m; }
+      }
+    }
     return score;
   }
 
@@ -1684,11 +1782,15 @@ export class GameCore {
     const pathPenalty = (strat === "complex" ? 0.3 : 0.45) * (w.road ?? 1);
     let bestNode = null;
     let bestScore = Number.NEGATIVE_INFINITY;
+    // speed (same result): one breadth-first search for every target (see _pathLens) instead of one per target; the income profile once
+    const lens = this._pathLens(player);
+    const prof = (player.strategy?.placement || "medium") === "simple" ? null : this.getResourceIncomeProfile(player);
     this.geometry.nodes.forEach((node) => {
       if (node.structure != null) return;
       if (node.neighbors.some((neighborId) => this.geometry.nodes[neighborId].structure != null)) return;
-      const path = this.pathToNode(player, node.id);
-      if (!path || !path.length) return;
+      const plen = node.owner == null && lens ? lens[node.id] : ((p) => (p ? p.length : -1))(this.pathToNode(player, node.id));
+      if (plen <= 0) return;
+      const path = { length: plen };
       // Complex: also consider ports we don't have
       let portBonus = 0;
       if (strat === "complex" && node.ports.length > 0 && (player.strategy?.placement || "medium") === "simple") { // v0.87: once (see _aiPlan)
@@ -1698,13 +1800,40 @@ export class GameCore {
           else if (type === "any") portBonus += 0.3 * (w.port ?? 1);
         });
       }
-      const score = this.getNodeProductionScore(node.id, player) + portBonus - path.length * pathPenalty;
+      const score = this.getNodeProductionScore(node.id, player, prof) + portBonus - path.length * pathPenalty;
       if (score > bestScore) {
         bestScore = score;
         bestNode = node.id;
       }
     });
     return bestNode;
+  }
+
+  /** pathToNode's answer length for EVERY unowned target at once (-1: no path; null: no network). pathToNode's search does not depend on
+   *  the target until the target is taken from the queue (its special case only lets a rival-owned target in), and a node's new-edge list
+   *  is fixed when it is first queued: so one full run of the same search, in the same order, gives each unowned node's list. */
+  _pathLens(player) {
+    const startNodes = this.getRoadNetworkNodes(player);
+    if (!startNodes.length) return null;
+    const G = this.geometry, len = new Int32Array(G.nodes.length).fill(-1);
+    const visited = new Set(startNodes);
+    const qn = startNodes.slice(), ql = startNodes.map(() => 0);
+    for (let h = 0; h < qn.length; h++) {
+      const u = qn[h], lu = ql[h];
+      if (len[u] < 0) len[u] = lu;
+      for (const edgeId of G.nodes[u].edgeIds) {
+        const edge = G.edges[edgeId];
+        if (edge.owner != null && edge.owner !== player.id) continue;
+        if (this.rules.roadBlocked(this, edge, edgeId)) continue; // Seafarers: roads on land and coast only
+        const next = edge.nodes[0] === u ? edge.nodes[1] : edge.nodes[0];
+        if (visited.has(next)) continue;
+        const nextNode = G.nodes[next];
+        if (nextNode.owner != null && nextNode.owner !== player.id) continue;
+        visited.add(next);
+        qn.push(next); ql.push(edge.owner == null ? lu + 1 : lu);
+      }
+    }
+    return len;
   }
 
   pathToNode(player, targetNodeId) {
