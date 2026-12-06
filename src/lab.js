@@ -11,21 +11,21 @@
 // The game runs in two iframes in lab mode (index.html?lab=view draws the board, ?lab=sim plays the
 // headless games in short chunks so the page stays responsive). Lab mode never writes the saved game.
 
-import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml, masterVerdict } from "./ai-tree.js?v=2038";
-import { masterRequest, masterAvailable, MASTER_BUDGET, budgetFor, labGameRequest, labGameCancel, reviewRequest } from "./master.js?v=2038";
-import { BOT_PROFILES, profileMini, levelFrame } from "./bot-profiles.js?v=2038";
-import { drawSeats, seatKeys, aggregate, verdict, compareRuns, diffSig, winnerYet, winCurve, standOut } from "./lab-stats.js?v=2038";
-import { loadRuns, saveRuns, addRun, sameLineup, fromOld, lineupSig } from "./lab-runs.js?v=2038"; // v2.0.22 the history of finished runs
-import { mapThumb } from "./map-thumbs.js?v=2038";
-import { myGames, gamePositions, samplePositions, modeOf, stateOf } from "./lab-pos.js?v=2038"; // v2.0.22 positions for Ask a bot and the builder
-import { KNOBS, CB_BASES, CB_ICONS, CB_COLORS, strategyOf, knobPos, knobSay, loadBots, saveBots, newId, isCb, cbId, cbVer, sameStrat } from "./lab-custom.js?v=2038";
+import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml, masterVerdict } from "./ai-tree.js?v=2039";
+import { masterRequest, masterAvailable, MASTER_BUDGET, budgetFor, labGameRequest, labGameCancel, reviewRequest } from "./master.js?v=2039";
+import { BOT_PROFILES, profileMini, levelFrame } from "./bot-profiles.js?v=2039";
+import { drawSeats, seatKeys, aggregate, verdict, compareRuns, diffSig, winnerYet, winCurve, standOut } from "./lab-stats.js?v=2039";
+import { loadRuns, saveRuns, addRun, sameLineup, fromOld, lineupSig } from "./lab-runs.js?v=2039"; // v2.0.22 the history of finished runs
+import { mapThumb } from "./map-thumbs.js?v=2039";
+import { myGames, gamePositions, samplePositions, modeOf, stateOf } from "./lab-pos.js?v=2039"; // v2.0.22 positions for Ask a bot and the builder
+import { KNOBS, CB_BASES, CB_ICONS, CB_COLORS, strategyOf, knobPos, knobSay, loadBots, saveBots, newId, isCb, cbId, cbVer, sameStrat } from "./lab-custom.js?v=2039";
 import { lang, startLocalizer } from "./i18n.js"; // v2.0.18 the lab in Dutch too (the app's localizer + tx() for the Tournament's own lines)
-import { byStrength } from "./bot-stats.js?v=2038";
+import { byStrength } from "./bot-stats.js?v=2039";
 import { botIds, byLevel, isSearchBot } from "./bots/registry.js"; // step 4: the one list of bots
 /** Step 4: games of the sim frame played by the bot host (src/bots/index.js) instead of the old loop. Opt-in: localStorage colonist.labHost = "1". Same games, same records (tests/lab197.js). */
 const labHost = async () => { try { return localStorage.getItem("colonist.labHost") === "1" ? await import("./bots/index.js") : null; } catch (_) { return null; } };
-import { labStore, recordOn, replayScript, entryOf, clearStore, reviewGame } from "./lab-games.js?v=2038";
-import { createWatch } from "./lab-watch.js?v=2038"; // v2.0.23 Watch bots play: the spectator theatre
+import { labStore, recordOn, replayScript, entryOf, clearStore, reviewGame } from "./lab-games.js?v=2039";
+import { createWatch } from "./lab-watch.js?v=2039"; // v2.0.23 Watch bots play: the spectator theatre
 
 const $ = (s) => document.querySelector(s);
 const isNl = () => lang() === "nl";
