@@ -1,6 +1,6 @@
 // Seafarers, game side: board set-up, the human's ship / pirate / gold interactions and the dock trays.
 // Mixed into ColonistFullGame.prototype (so `this` is the game); game.js calls these from marked hooks.
-import { Seafarers, layoutHexes, isSeaBoard, randSeaLayout, randSeaStyle, SEA_STYLE_NAME, RESOURCES as RES, COSTS_SEA, seaAssignBoard, seaAssignRand, seaPorts, seaPortsRand, installSeaAI } from "../sim/index.js";
+import { Seafarers, layoutHexes, randSeaLayout, randSeaStyle, SEA_STYLE_NAME, RESOURCES as RES, COSTS_SEA, seaAssignBoard, seaAssignRand, seaPorts, seaPortsRand } from "../sim/index.js";
 import { icon, cardSvg } from "../themes/manager.js";
 import { drawSpec } from "../themes/board-renderer.js";
 import { drawChoiceIcon } from "./render.js";
@@ -44,9 +44,8 @@ export const SeaGame = {
   /** v2.0.1 harbours of a random archipelago: nine spread evenly round the home land's coast (every home island gets its share), seeded like the map. */
   _seaPortsRand() { return seaPortsRand(this.geometry, this.mapSeed); },
 
-  _seaNew(saved = null) {
-    if (isSeaBoard(this.settings?.board)) installSeaAI(Seafarers); // the Seafarers bots (once; explicit, not an import side effect)
-    this.sea = isSeaBoard(this.settings?.board) ? new Seafarers(this, saved) : null;
+  // the variant and its rule modules (game.sea, the Seafarers bots) come from GameCore._seaNew; the page only marks the board on the document
+  _uiVariant() {
     document.documentElement.dataset.map = this.sea ? "seafarers" : "island";
   },
 
