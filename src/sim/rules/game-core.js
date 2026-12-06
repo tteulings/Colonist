@@ -19,7 +19,7 @@ import { hasResources, sumResources } from "../core/state.js"; // (the same two 
 import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
 import { isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
-import { randSeaMap } from "./seafarers/randsea.js";
+import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/scenario.js";
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "../../six.js"; // the 5-6 player island (src/six.js; outside the package until the variant work moves it)
 import { RES_EN as RESOURCE_LABEL } from "../../resources.js";
@@ -657,6 +657,10 @@ export function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+/** A saved seat name as the table shows it (src/names.js dispName: two old persona names were shortened; the same table, kept here for loading). */
+const DISPLAY_NAMES = { "Van Geelen": "Geelen", "Kolonel Van Geelen": "Geelen", "Groenewoud": "Groen", "Dominee Groenewoud": "Groen" };
+const dispName = (n) => (n != null && Object.prototype.hasOwnProperty.call(DISPLAY_NAMES, n) ? DISPLAY_NAMES[n] : n);
+
 export { shuffle as shuffled }; // (named apart from the Monte Carlo's in-place shuffle of mc/determinize.js)
 
 // <<rules: kit end>>
@@ -717,6 +721,8 @@ export class GameCore {
   _uiPanelsReset() {}
   _uiBoardResync() {}
   _uiCursor(c) {}
+  /** A saved game was loaded (the page refits the board once its layout settles). */
+  _uiResumed() {}
   /** The screen's event subscribers (sound, animation); none without a screen. */
   _installPresentation() {}
   /** The end-of-game statistics recorder's event (src/stats.js, the page); nothing to record without it. */
@@ -3486,6 +3492,312 @@ export class GameCore {
       this.logEntries = this.logEntries.slice(-this.maxLogEntries);
     }
     if (this.shouldToast(text)) this.pushToast(text);
+  }
+
+  // ── The saved game: serialize, save (coalesced), load ──
+  // ── Session persistence ──────────────────────────────────────────────
+  static STORAGE_KEY = "colonist_save_v3";
+
+  serializeState() {
+    return {
+      hexes: this.geometry.hexes.map(h => ({ resource: h.resource, number: h.number })),
+      ...(this.mapShape ? { shape: this.settings.board === "randsea" ? randSeaSave(this.mapShape) : this.mapShape.map(c => ({ q: c.q, r: c.r })), shapeSeed: this.mapSeed } : {}), // v1.99.3 Random shape: the land itself
+      ports: this.ports.map(p => ({ edgeId: p.edgeId, type: p.type, nodes: p.nodes })),
+      robberHexId: this.robberHexId,
+      nodes: this.geometry.nodes
+        .filter(n => n.owner != null)
+        .map(n => ({ id: n.id, owner: n.owner, structure: n.structure })),
+      edges: this.geometry.edges
+        .filter(e => e.owner != null)
+        .map(e => ({ id: e.id, owner: e.owner })),
+      sea: this.sea ? this.sea.toJSON() : null, // ⚓ Seafarers: pirate, bonuses, moves, gold picks
+      shipEdges: this.sea ? this.geometry.edges.filter((e) => e.ship).map((e) => e.id) : undefined,
+      players: this.players.map(p => ({
+        isHuman: !!p.isHuman, // pass & play: who is a person
+        name: p.name,
+        resources: { ...p.resources },
+        roads: [...p.roads],
+        ...(this.sea ? { ships: [...p.ships] } : {}),
+        settlements: [...p.settlements],
+        cities: [...p.cities],
+        devCards: { ...p.devCards },
+        newDevCards: { ...p.newDevCards },
+        devVictoryPoints: p.devVictoryPoints,
+        knightsPlayed: p.knightsPlayed,
+        longestRoadLength: p.longestRoadLength,
+        victoryPoints: p.victoryPoints,
+        strategy: p.strategy ? { ...p.strategy } : null,
+        personality: p.personality || null,
+        rushDevPlayed: !!p.rushDevPlayed,
+        rushTradeTried: !!p.rushTradeTried,
+      })),
+      settings: (({ look, ...rest }) => (look && look.some((c, i) => c !== i) ? { ...rest, look: look.slice() } : rest))(this.settings), // v1.99.3: the look is stored only when it is not the default (a default game serializes exactly as before)
+      rush: this.rush ? JSON.parse(JSON.stringify({ ...this.rush, seven: this.rush.seven && { ...this.rush.seven, leftMs: Number.isFinite(this.rush.seven.leftMs) ? this.rush.seven.leftMs : null } })) : null,
+      diceDeck: this.diceDeck,
+      lastDiceTotal: this.lastDiceTotal,
+      devDeck: [...this.devDeck],
+      turn: this.turn,
+      currentPlayerIndex: this.currentPlayerIndex,
+      phase: this.phase,
+      lastRoll: this.lastRoll,
+      rollHistory: { ...this.rollHistory },
+      winnerId: this.winner ? this.winner.id : null,
+      pendingAction: this.pendingAction === "build" ? null : this.pendingAction, // v0.84: build mode / auto-glow comes back by itself
+      robberContext: this.robberContext,
+      currentTurnPlayedDevCard: this.currentTurnPlayedDevCard,
+      freeRoadsRemaining: this.freeRoadsRemaining,
+      bank: { ...this.bank },
+      pendingRobberFlow: this.pendingRobberFlow,
+      robberVictimOptions: this.robberVictimOptions,
+      longestRoadHolder: this.longestRoadHolder,
+      largestArmyHolder: this.largestArmyHolder,
+      logEntries: this.logEntries.slice(-60),
+      setupPhase: this.setupPhase,
+      setupQueue: this.setupQueue,
+      setupStep: this.setupStep,
+      setupAction: this.setupAction,
+      lastSetupNodeId: this.lastSetupNodeId,
+      sbp: this.sbp ? JSON.parse(JSON.stringify(this.sbp)) : null, // 5–6 players: mid build window
+      stats: this._stSave(), // end-of-game statistics log (src/stats.js)
+    };
+  }
+
+  saveToStorage() {
+    if (this._saveTimer) { this.host.clearTimeout(this._saveTimer); this._saveTimer = null; }
+    if (!this.geometry || !this.players?.length || this.onboardingHold) return;
+    try {
+      const json = JSON.stringify(this.serializeState());
+      if (json === this._lastSavedJson) return;
+      if (this._setSave(json)) { this._lastSavedJson = json; this._saveWarned = 0; }
+      else {
+        // v1.98 warn once, then again at most every 5 minutes while saves keep failing (never one toast per render)
+        const t = Date.now();
+        if (!this._saveWarned || t - this._saveWarned > 300000) { this._saveWarned = t; this.pushToast?.("Couldn't save your game: this device's storage is full. Free some space.", "important"); }
+      }
+    } catch (_) { /* private mode — ignore */ }
+  }
+
+  /** v1.98 write the save; on a full storage drop data that is rebuilt anyway and try again, before giving the save up.
+   *  Only two things qualify: the saved lab runs (the lab, not the game) and the cached review recording of THIS running game
+   *  (it is still in memory and is written again at the next End turn). Lesson practice and the review history are never touched.
+   *  A removal that does not make the save fit is put back, so nothing is deleted for nothing. */
+  _setSave(json) {
+    const K = this.constructor.STORAGE_KEY;
+    const ls = this.host.local;
+    try { ls.setItem(K, json); return true; } catch (_) { /* quota: make room */ }
+    for (const k of ["colonist.lab.runs", "colonist_review_v1"]) {
+      let old = null;
+      try { old = ls.getItem(k); } catch (_) { continue; }
+      if (old == null) continue;
+      if (k === "colonist_review_v1") { // only this running game's own recording, which is still in memory
+        let id = null; try { id = JSON.parse(old)?.id; } catch (_) { /* unreadable: leave it */ }
+        if (!this._rv?.id || id !== this._rv.id) continue;
+      }
+      try {
+        ls.removeItem(k);
+        ls.setItem(K, json);
+        if (k === "colonist_review_v1" && this._rv) this._rv.bytes = 0;
+        return true;
+      } catch (_) { // still full: put it back
+        try { ls.setItem(k, old); } catch (_2) { /* nothing more to do */ }
+      }
+    }
+    return false;
+  }
+
+  // Every state change ends in render(), so render() queues a save: builds, bank and player
+  // trades, accepted offers and dev-card buys/plays survive a reload (no "undo by reloading").
+  // Coalesced (at most one write per 250 ms, never postponed by further renders); identical states
+  // are not rewritten; pagehide / going to the background flush it immediately.
+  _queueSave() {
+    if (this._saveTimer) return;
+    this._saveTimer = this.host.setTimeout(() => { this._saveTimer = null; this.saveToStorage(); }, 250);
+  }
+
+  clearStorage() {
+    if (this._saveTimer) { this.host.clearTimeout(this._saveTimer); this._saveTimer = null; }
+    this._lastSavedJson = null;
+    try { this.host.local.removeItem(this.constructor.STORAGE_KEY); } catch (_) {}
+  }
+
+  /** Restore the saved game; `state` (a serializeState() object) restores that instead (AI Lab: watching quick games). */
+  loadFromStorage(state = null) {
+    let raw;
+    if (!state) try { raw = this.host.local.getItem(this.constructor.STORAGE_KEY); } catch (_) { return false; }
+    if (!state && !raw) return false;
+    let data = state;
+    if (!data) try { data = JSON.parse(raw); } catch (_) { this.clearStorage(); return false; }
+    this._cancelPendingWork();
+    // Older saves have no settings: Classic with the standard rules
+    // a saved game keeps its own roll pace (the v0.93 move of the 15 s default to 8 s is for new games only)
+    this.settings = normalizeSettings(data.settings ? { rushPace: 93, ...data.settings } : { ...DEFAULT_SETTINGS, numBots: (data.players?.length || 4) - 1 });
+    this.diceDeck = Array.isArray(data.diceDeck) ? data.diceDeck : [];
+    this.lastDiceTotal = data.lastDiceTotal ?? null;
+    this.rush = null;
+
+    // Rebuild geometry (deterministic layout); 30 tiles = the 5–6 player island, ⚓ or the Seafarers board
+    this.mapShape = this.settings.board === "randsea" && Array.isArray(data.shape) ? data.shape.map((c) => ({ q: c.q, r: c.r, i: c.i, ...(c.p ? { p: 1 } : {}) })) : this.settings.board === "shape" && Array.isArray(data.shape) ? data.shape.map((c) => ({ q: c.q, r: c.r })) : null; // v1.99.3 a random shape comes back from the save
+    this.mapSeed = this.mapShape ? data.shapeSeed ?? null : null;
+    if ((this.settings.board === "shape" || this.settings.board === "randsea") && !this.mapShape) { this.clearStorage(); return false; }
+    this.bigBoard = data.hexes?.length === 30 && !this._seaLayout() && !this._mapBoard();
+    this.bankSize = this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE;
+    this.sbp = null;
+    this.sbpRecent = null;
+    this.geometry = this._newGeometry();
+
+    // Restore hex tiles
+    if (!data.hexes || data.hexes.length !== this.geometry.hexes.length) { this.clearStorage(); return false; }
+    data.hexes.forEach((saved, i) => {
+      this.geometry.hexes[i].resource = saved.resource;
+      this.geometry.hexes[i].number = saved.number;
+    });
+    this.robberHexId = data.robberHexId;
+
+    // Restore ports
+    this.ports = [];
+    if (data.ports) {
+      data.ports.forEach(p => {
+        this.ports.push({ edgeId: p.edgeId, type: p.type, nodes: p.nodes });
+        p.nodes.forEach(nodeId => {
+          if (!this.geometry.nodes[nodeId].ports.includes(p.type)) {
+            this.geometry.nodes[nodeId].ports.push(p.type);
+          }
+        });
+      });
+    }
+
+    // Restore node ownership
+    if (data.nodes) {
+      data.nodes.forEach(n => {
+        this.geometry.nodes[n.id].owner = n.owner;
+        this.geometry.nodes[n.id].structure = n.structure;
+      });
+    }
+
+    // Restore edge ownership
+    if (data.edges) {
+      data.edges.forEach(e => {
+        this.geometry.edges[e.id].owner = e.owner;
+      });
+    }
+
+    // Restore players
+    if (!Array.isArray(data.players) || data.players.length < 2 || data.players.length > PLAYER_CONFIG.length) {
+      this.clearStorage();
+      return false;
+    }
+    this.viewerId = null; // pass & play: the cover asks who holds the phone
+    this._hsLastAck = null; // v0.86: nobody has tapped "I'm …" in this game yet
+    this.handHidden = true;
+    this._hsNote = null;
+    this._hsSecrets = null;
+    this._uiLook(this.settings.look); // v1.99.3: the saved game's own characters (a save from before has none: the defaults)
+    this.players = data.players.map((saved, id) => {
+      const config = PLAYER_CONFIG[this.settings.look[id]];
+      const spec = seatSpec(this.settings, id);
+      const seat = typeof saved.isHuman === "boolean" ? { ...spec, isHuman: id === 0 || saved.isHuman, name: (saved.isHuman ? saved.name : dispName(saved.name)) || spec.name } : spec;
+      if (seat.name !== spec.name) seat.short = seat.name === (config === PLAYER_CONFIG[0] ? config.hsName : config.name) ? config.short : seat.name.length > 9 ? `${seat.name.slice(0, 8)}…` : undefined;
+      return {
+        id,
+        name: seat.name,
+        fullName: config.fullName,
+        short: seat.short,
+        color: config.color,
+        isHuman: seat.isHuman,
+        avatar: config.avatar,
+        resources: { ...saved.resources },
+        roads: new Set(saved.roads),
+        settlements: new Set(saved.settlements),
+        cities: new Set(saved.cities),
+        devCards: { ...saved.devCards },
+        newDevCards: { ...saved.newDevCards },
+        devVictoryPoints: saved.devVictoryPoints,
+        knightsPlayed: saved.knightsPlayed,
+        longestRoadLength: saved.longestRoadLength,
+        victoryPoints: saved.victoryPoints,
+        publicVictoryPoints: saved.victoryPoints - (saved.devVictoryPoints || 0),
+        strategy: seat.isHuman ? null : (saved.strategy ? { ...saved.strategy } : { ...DEFAULT_AI_STRATEGY }),
+        personality: seat.isHuman ? null : (saved.personality || presetForStrategy(saved.strategy || DEFAULT_AI_STRATEGY)),
+        rushDevPlayed: !!saved.rushDevPlayed,
+        rushTradeTried: !!saved.rushTradeTried,
+      };
+    });
+    this._seaRestore(data); // ⚓ game.sea + ships (null in a normal game)
+    // Older saves have no bank: everything not in a hand is in the bank
+    this.bank = makeFullBank(this.bankSize);
+    RESOURCES.forEach((r) => {
+      this.bank[r] = data.bank && Number.isFinite(data.bank[r])
+        ? data.bank[r]
+        : this.bankSize - this.players.reduce((sum, p) => sum + (p.resources[r] || 0), 0);
+    });
+
+    this.devDeck = data.devDeck || [];
+    this.turn = data.turn;
+    this.currentPlayerIndex = data.currentPlayerIndex;
+    this.phase = data.phase;
+    this.lastRoll = data.lastRoll;
+    this.rollHistory = data.rollHistory || {};
+    for (let i = 2; i <= 12; i++) if (!this.rollHistory[i]) this.rollHistory[i] = 0;
+    this.winner = data.winnerId != null ? this.players[data.winnerId] : null;
+    this.pendingAction = data.pendingAction;
+    this.robberContext = data.robberContext || null;
+    this.robberVictimOptions = [];
+    this.currentTurnPlayedDevCard = data.currentTurnPlayedDevCard;
+    this.freeRoadsRemaining = data.freeRoadsRemaining || 0;
+    this.confirmBuild = null;
+    this.turnSerial = 0;
+    this.longestRoadHolder = data.longestRoadHolder;
+    this.largestArmyHolder = data.largestArmyHolder;
+    this.logEntries = data.logEntries || [];
+    this.setupPhase = data.setupPhase || false;
+    const ids = this.players.map((p) => p.id);
+    this.setupQueue = data.setupQueue || [...ids, ...ids.slice().reverse()];
+    this.setupStep = data.setupStep || 0;
+    this.setupAction = data.setupAction || null;
+    this.lastSetupNodeId = data.lastSetupNodeId ?? null;
+    this._stRestore(data.stats); // the statistics log travels with the save (src/stats.js)
+    if (data.sbp && this.phase === "sbp" && Array.isArray(data.sbp.order)) this.sbp = data.sbp;
+    else if (this.phase === "sbp") this.phase = "main"; // a damaged save: let the turn owner carry on
+
+    this.fitView();
+    this._uiBoardResync();
+    this._applyThemeToPlayers();
+    this.hoverHexId = null;
+    this.hoverNodeId = null;
+    this.hoverEdgeId = null;
+    this.hoverTooltip = "";
+    this._uiCursor("grab");
+
+    this.emit({ type: "note", key: "sessionRestored" });
+    this.render();
+    this._uiResumed();
+    if (this.onboardingHold) return true; // behind the home screen: resumes on Continue
+    if (this.winner) {
+      this.showGameOverOverlay({ quiet: true }); // v1.28 opened again: straight to the end screen, no replayed intro
+    } else if (this.setupPhase) {
+      this.processSetupQueue();
+    } else if (this.isRush()) {
+      const saved = data.rush || {};
+      if (saved.seven && saved.seven.leftMs == null) saved.seven.leftMs = Infinity;
+      if (Array.isArray(data.robberVictimOptions) && data.robberVictimOptions.length) {
+        this.robberVictimOptions = data.robberVictimOptions;
+        this.showVictimPanel(this._me(), this.robberVictimOptions);
+      }
+      this._startRush(saved);
+    } else {
+      // Resume an interrupted 7: pending discards, then the robber move
+      // (a pending human robber placement is restored via pendingAction)
+      if (data.pendingRobberFlow?.discards) {
+        this.pendingRobberFlow = data.pendingRobberFlow;
+        this._runPendingRobberFlow();
+      } else if (Array.isArray(data.robberVictimOptions) && data.robberVictimOptions.length && this.currentPlayer.isHuman) {
+        this.robberVictimOptions = data.robberVictimOptions;
+        this.showVictimPanel(this.currentPlayer, this.robberVictimOptions);
+      }
+      if (this.sbp) this._sbpResume(); // inside the Special Building Phase (5–6 players)
+      else if (!this.currentPlayer.isHuman) this.scheduleAiTurnsUntilHuman();
+    }
+    return true;
   }
 
   // <<rules: next group>>
