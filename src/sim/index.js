@@ -21,11 +21,11 @@ export { RES, DEV_TYPES, PROMPTS, ACTIONS, ACTION_TYPES, SEAT_ACTION_TYPES, mode
 
 // rules: maps, Seafarers; core: the engine API
 // <group rules>
-//~ export { MAP_BOARDS, isMapBoard, MAP_MAX_BOTS, MAP_HEX_COUNT, RAND_SEA, isSeaBoard, mapName, lakeHexes, isthmusHexes, extent, randomShapeHexes, mapLayout, newShapeSeed, desertHex, assignMapTiles, coastWalk, assignMapPorts } from "./rules/maps.js";
-//~ export { ROWS, ISLAND_TILES, ISLANDS, ISLAND_NAMES, PIRATE_START, WIN_POINTS, layoutHexes, mainCenter } from "./rules/seafarers/scenario.js";
-//~ export { SEA_STYLES, SEA_STYLE_NAME, SEA_STYLE_NL, frameShape, randSeaHomeCell, startSpots, randSeaMap, randSeaStyle, randSeaIslandName, randSeaLayout, randSeaSave, boardKind } from "./rules/seafarers/randsea.js";
-//~ export { Seafarers } from "./rules/seafarers/rules.js";
-//~ export { Engine, createEngine, settingsFor, newGame, replay } from "./core/engine.js";
+export { MAP_BOARDS, isMapBoard, MAP_MAX_BOTS, MAP_HEX_COUNT, RAND_SEA, isSeaBoard, mapName, lakeHexes, isthmusHexes, extent, randomShapeHexes, mapLayout, newShapeSeed, desertHex, assignMapTiles, coastWalk, assignMapPorts } from "./rules/maps.js";
+export { ROWS, ISLAND_TILES, ISLANDS, ISLAND_NAMES, PIRATE_START, WIN_POINTS, layoutHexes, mainCenter } from "./rules/seafarers/scenario.js";
+export { SEA_STYLES, SEA_STYLE_NAME, SEA_STYLE_NL, frameShape, randSeaHomeCell, startSpots, randSeaMap, randSeaStyle, randSeaIslandName, randSeaLayout, randSeaSave, boardKind } from "./rules/seafarers/randsea.js";
+export { Seafarers } from "./rules/seafarers/rules.js";
+export { Engine, createEngine, settingsFor, newGame, replay } from "./core/engine.js";
 // </group rules>
 
 // bots: registry, probe, host, rule bots; core: load
