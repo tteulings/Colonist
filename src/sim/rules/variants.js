@@ -46,8 +46,8 @@ export const DEFAULT_VARIANT = "island";
 
 /** The board id of a settings object, a saved meta, a game / state ({ settings }) or a plain id. */
 const boardIdOf = (x) => (typeof x === "string" ? x : x?.board ?? x?.settings?.board ?? null);
-/** The descriptor of x (settings, meta, state, game or id); null when x names no variant. */
-export const variantById = (x) => VARIANTS[boardIdOf(x)] ?? null;
+/** The descriptor of x (a descriptor, settings, meta, state, game or id); null when x names no variant. */
+export const variantById = (x) => (x && VARIANTS[x.id] === x ? x : VARIANTS[boardIdOf(x)] ?? null);
 /** The descriptor of x, falling back to the classic island for no board / an unknown one (what normalizeSettings does with an unknown board). */
 export const variantOf = (x) => variantById(x) ?? VARIANTS[DEFAULT_VARIANT];
 export const isVariant = (b) => Object.hasOwn(VARIANTS, b);

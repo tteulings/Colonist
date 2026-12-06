@@ -18,10 +18,12 @@ import { RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_S
 import { hasResources, sumResources } from "../core/state.js"; // (the same two helpers the page's game.js had its own copies of)
 import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
-import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
+import { mapLayout, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
+import { variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
+import { Seafarers } from "./seafarers/rules.js"; // the Seafarers rule module (game.sea)
+import { installSeaAI } from "../bots/seafarers-ai.js"; // its bots, installed where a Seafarers game is dealt
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { createBoardGeometry, assignTiles, assignPorts, makeBoard } from "./boards.js"; // the board dealer (S2b: makeBoard and its classic generators)
-import { WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/scenario.js";
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "./six-board.js"; // the 5-6 player island
 import { RES_EN as RESOURCE_LABEL } from "../../resources.js";
 import { createEmitter, eventToText } from "../../core/events.js"; // the journal's English line per event (src/core/events.js: not in the package yet) // the English card names of the log lines (pure data)
@@ -181,9 +183,9 @@ export function normalizeSettings(raw) {
   s.friendlyRobber = !!s.friendlyRobber;
   if (!["random", "balanced", "deck"].includes(s.dice)) s.dice = "random";
   if (!["random", "balanced", "beginner"].includes(s.map)) s.map = "random";
-  s.board = isSeaBoard(s.board) || isMapBoard(s.board) ? s.board : "island"; // v2.0.1 + "randsea" // ⚓ + v1.99.3 "lake" | "isthmus" | "shape"
-  // Seafarers (Heading for New Shores) is a 3-4 player scenario: at most 3 bots there
-  s.numBots = clamp(Math.round(Number(s.numBots)) || 3, 1, isSeaBoard(s.board) || isMapBoard(s.board) ? 3 : PLAYER_CONFIG.length - 1);
+  s.board = isVariant(s.board) ? s.board : DEFAULT_VARIANT; // the registry's board ids (src/sim/rules/variants.js); anything else: the classic island
+  // the seats the variant supports (Seafarers and the map boards: 2-4, the classic island 2-6), never more than there are seats
+  s.numBots = clamp(Math.round(Number(s.numBots)) || 3, 1, Math.min(maxBotsOf(s.board), PLAYER_CONFIG.length - 1));
   // v0.93: 5 / 8 / 15 s (older 10 → 8, 20 / 30 → 15); the old 15 s default moves to the new 8 s default once
   const ri = Number(s.rushInterval);
   if (!(Number(s.rushPace) >= 93) && ri === 15) s.rushInterval = DEFAULT_SETTINGS.rushInterval;
@@ -413,6 +415,7 @@ export class GameCore {
   // ── Presentation hooks: where a rule used to touch the screen. Nothing to show without one; the page's class (src/game.js) draws. ──
   /** A game's pending work was cancelled (panels and overlays of the old game go). */
   _uiDropPending() {}
+  _uiVariant() {} // the page marks the variant on the document (src/seafarers/ui.js)
   /** endTurn(): last turn's trade hint / proposal result go. */
   _uiTurnEnded() {}
   /** Watch-bots-play started (true) / stopped (false). */
@@ -1896,7 +1899,7 @@ export class GameCore {
   }
 
   get winPoints() {
-    return this.sea ? SEA_WIN_POINTS : this.settings.winPoints; // ⚓ Seafarers: 14
+    return winPointsOf(this.variant ?? this.settings, this.settings); // the variant's target (Seafarers: fixed 14; the others: settings.winPoints)
   }
 
   // Per-bot strategy + personality label derived from the new-game settings
@@ -2953,17 +2956,27 @@ export class GameCore {
   }
 
   // ── A new game, the set-up queue, the event bus and the journal ──
+  /** The variant of a new or restored game and its rule modules (V2): `this.variant` is the descriptor of settings.board (src/sim/rules/variants.js);
+   *  where it has ships the Seafarers module is `this.sea` (saved: its saved state), with the Seafarers bots installed (once). */
+  _seaNew(saved = null) {
+    const V = (this.variant = variantOf(this.settings));
+    if (V.caps.ships) installSeaAI(Seafarers);
+    this.sea = V.caps.ships ? new Seafarers(this, saved) : null;
+    this._uiVariant(V);
+  }
+
   resetGame() {
     this._api?.reset(); // the API's action log and open offer belong to the game that ended
     this._cancelPendingWork();
     this.removeGameOverOverlay();
     this.clearStorage();
-    this._seaNew(); // ⚓ game.sea (null unless the board is Seafarers)
+    this._seaNew(); // the variant and its rule modules (game.sea: null unless the board has ships)
     // The board comes from the package's one dealer (src/sim/rules/boards.js makeBoard), drawing from the game's own stream (Math.random, in
     // the same order as before: shape seed, tiles, ports). 5–6 players: the 30-hex island, 24 cards of each resource, 34 development cards.
     // A random shape / Random Seafarers gets a new land every game (seeded; the save keeps the seed and the layout); _seaSeedOverride: tests pick it.
-    const randsea = this.settings.board === "randsea";
-    const B = makeBoard({ kind: this.settings.board, rng: Math.random, players: this.settings.numBots + 1, map: this.settings.map,
+    const V = assertVariant(this.variant.id, this.settings.numBots + 1); // an unsupported seat count is refused here, not dealt
+    const randsea = V.caps.ships && V.caps.randomShape; // Random Seafarers: a seeded archipelago (tests may pick the seed)
+    const B = makeBoard({ kind: V.board.kind, rng: Math.random, players: this.settings.numBots + 1, map: this.settings.map,
       mapSeed: randsea ? this._seaSeedOverride ?? null : null, width: this.boardWidth, height: this.boardHeight });
     if (randsea) this._seaSeedOverride = null;
     this.bigBoard = B.big;
@@ -3054,7 +3067,7 @@ export class GameCore {
     this._masterWarm(); // v0.90: load the Master's worker before its first decision
     this.initialPlacement();
     this.recomputeScores();
-    this.emit({ type: "gameStarted", sea: !!this.sea, rush: this.isRush(), winPoints: this.sea ? this.winPoints : this.settings.winPoints });
+    this.emit({ type: "gameStarted", sea: !!this.sea, rush: this.isRush(), winPoints: this.winPoints });
     this.render();
   }
 
