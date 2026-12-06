@@ -1,0 +1,21 @@
+{
+ "about": "Expected values of tests/sim-fp.mjs, captured on v2.0.39 (ac22e6e). Edited by hand only. worker.pos* are the ledger entries (the W packages may change them, explicitly, in their own commit); everything else must never change in a refactor. game13's last field hashes the game stats without their 'ms' timings (the plan's fp-before.txt hashed them with the timings, which differ per run).",
+ "worker": {
+  "game11": "1|22|[6,10,5,8]|97d170e1550e|2e5aa337513b",
+  "game12": "3|9|[3,5,4,10]|97d170e1550e|2e5aa337513b",
+  "game13": "2|17|[9,6,10,5]|c7f9f2859bef|e6f3ed7430a3",
+  "pos0": "33cbd51a4ec7",
+  "pos40": "166ee9e232d5",
+  "pos120": "cac80d312313",
+  "evaluate": "b17cc73497ff"
+ },
+ "engine": {
+  "engine7": "0|15|[10,3,5,7]|9d053c3959a8|9f24ebb1af33|0"
+ },
+ "page": {
+  "lab0s11": "0|18|[10,6,6,5]",
+  "lab0s12": "1|20|[6,11,7,7]",
+  "lab1s11": "0|19|[10,7,9,7]",
+  "lab1s12": "3|21|[7,9,8,10]"
+ }
+}
