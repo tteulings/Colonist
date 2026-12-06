@@ -12,7 +12,7 @@ import fs from "node:fs"; import zlib from "node:zlib"; import path from "node:p
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const U = (p) => pathToFileURL(path.join(ROOT, p)).href;
 process.removeAllListeners("warning");
-const { bootHeadless } = await import(U("src/api/headless.js"));
+const { bootCore } = await import(U("src/sim/node.js"));
 const S = await import(U("src/sim/index.js"));
 const { unpackRecs } = await import(U("src/review/pack.js"));
 const SM = await import(U("src/review/step-mc.js"));
@@ -21,7 +21,7 @@ const { W_ID, WB_ID, W_PAIR, pairSettled, diffSettled, wUnpack, wStats, wPack } 
 
 let fails = 0;
 const check = (ok, m, x = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${m}${x !== "" ? "  (" + x + ")" : ""}`); if (!ok) fails++; };
-const g = await bootHeadless();
+const g = bootCore();
 const calib = (f) => { const E = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, "tests/evals/calib199", f)))); return { E, recs: unpackRecs(E.rv.recs), base: E.rv.base, winner: E.calib?.winner }; };
 const fixture = (f) => { const E = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/board2010", f + ".json"))); return { E, recs: unpackRecs(E.rv.recs), base: E.rv.base, winner: E.meta?.winner }; };
 const C1 = calib("s1-beginner+simple+intermediate-learner-p10.json.gz"), SEA = fixture("sea");

@@ -19,12 +19,12 @@ const U = (p) => pathToFileURL(path.join(ROOT, p)).href;
 const arg = (k, d = null) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
 const flag = (k) => process.argv.includes(k);
 
-const { bootHeadless } = await import(U("src/api/headless.js"));
+const { bootCore } = await import(U("src/sim/node.js"));
 const SIM = await import(U("src/sim/index.js"));
 const BOTS = await import(U("src/bots/index.js"));
 const { valueAt } = await import(U("src/review/step-mc.js"));
 const { makeMaster } = await import(U("src/master/search.js"));
-const g = await bootHeadless();
+const g = bootCore();
 const P = SIM.presetStrategies();
 
 export const VARIANTS = {
