@@ -140,3 +140,10 @@ export { SeaGameRules } from "./rules/seafarers/game.js";
 // <group analysis>
 export { AnalysisCore, LabCore } from "./bots/analysis.js";
 // </group analysis>
+
+// bots: the bot adapters (legacy planners, search bots) bound to the registry (moved from src/bots/legacy.js, search.js, index.js)
+// <group bots-play>
+export { legacyBot, DEALS, dealKey } from "./bots/legacy.js";
+export { searchBot } from "./bots/search-bot.js";
+export { botForStrategy, labSession } from "./bots/play.js";
+// </group bots-play>
