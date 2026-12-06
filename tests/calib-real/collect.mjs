@@ -7,6 +7,8 @@
 //   node tests/calib-real/collect.mjs --variant c4 --from 1000 --n 50 --out <file.jsonl> [--mmB] [--quiet] [--cpu <file>]  (gen.mjs runs shards of it in lanes)
 // Variants (VARIANTS below): c4 c3 c56 lake shape sea rsea (mixed rule bots) and m4 (classic 4 with one Master seat that the estimators
 // value as a person: W / today assume the reference player, the Expert, for it = the human-seat path).
+// --omni: value only W, with the hidden information NOT sampled (rec.trk = null: W's futures play from the true hands and development
+// cards, only the deck order is shuffled, as today's valueAt does); rows carry wO instead of today / w (pack.mjs --omni merges them).
 // --mmB: also value every position with the table's strongest rule bot (Expert/Builder) told to the estimators as a Beginner (policy mismatch).
 // One JSON line per game: { v, seed, n, seats, cls, winner, rounds, ms, pos: [{ tag, turn, pid, today, w, (tB, wB, mmSeat) }] }.
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
@@ -82,7 +84,7 @@ function value(rec) {
   return { today: pack(t), w: pack(w) };
 }
 
-const vid = arg("--variant", "c4"), from = +arg("--from", 1), N = +arg("--n", 1), out = arg("--out"), mmB = flag("--mmB");
+const vid = arg("--variant", "c4"), from = +arg("--from", 1), N = +arg("--n", 1), out = arg("--out"), mmB = flag("--mmB"), omni = flag("--omni");
 if (!VARIANTS[vid]) throw new Error("unknown variant " + vid);
 const fd = out ? fs.openSync(out, "a") : null;
 for (let seed = from; seed < from + N; seed++) {
@@ -92,6 +94,7 @@ for (let seed = from; seed < from + N; seed++) {
   const rows = [];
   for (const p of G.pos) {
     const rec = xs >= 0 ? recWith(p.rec, xs, { human: true }) : p.rec; // m4: the Master seat is valued as a person (reference player in the futures)
+    if (omni) { rows.push({ tag: p.tag, turn: p.turn, pid: p.pid, wO: pack(SIM.wAt(g, null, { ...rec, trk: null })) }); continue; }
     const row = { tag: p.tag, turn: p.turn, pid: p.pid, ...value(rec) };
     if (mmB && ss >= 0) { const b = value(recWith(p.rec, ss, { strategy: P.beginner })); row.tB = b.today; row.wB = b.w; row.mmSeat = ss; }
     rows.push(row);
@@ -102,5 +105,5 @@ for (let seed = from; seed < from + N; seed++) {
   if (!flag("--quiet")) process.stderr.write(`${vid} ${seed} winner ${G.winner} rounds ${G.rounds} pos ${rows.length} ms ${line.ms}\n`);
 }
 if (fd != null) fs.closeSync(fd);
-if (arg("--cpu")) { const c = process.cpuUsage(); fs.appendFileSync(arg("--cpu"), JSON.stringify({ variant: vid, from, n: N, mmB, userS: +(c.user / 1e6).toFixed(1), sysS: +(c.system / 1e6).toFixed(1), wallS: +(performance.now() / 1e3).toFixed(1) }) + "\n"); }
+if (arg("--cpu")) { const c = process.cpuUsage(); fs.appendFileSync(arg("--cpu"), JSON.stringify({ variant: vid, from, n: N, mmB, omni, userS: +(c.user / 1e6).toFixed(1), sysS: +(c.system / 1e6).toFixed(1), wallS: +(performance.now() / 1e3).toFixed(1) }) + "\n"); }
 process.exit(0); // (a game can leave a timer behind)
