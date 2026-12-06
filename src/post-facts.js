@@ -11,6 +11,7 @@ import { seOf, TRIVIAL } from "./review/score.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
 import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startWeak } from "./review/verdict.js";
 import { measureThemes } from "./review/verdict-data.js";
+import { setupChain, setupLineOf } from "./review/setup-line.js";
 
 const r0 = Math.round;
 const KIND4 = ["strong", "close", "could", "err"];
@@ -242,6 +243,7 @@ export function buildFacts(g, m, tab) {
     const mine = tl.lines[me]; if (mine?.length) { P("tl.from", me, "wc", r0(mine[0][1] * 100), "fact.tl", "win chance"); P("tl.to", me, "wc", r0(mine[mine.length - 1][1] * 100), "fact.tl", "win chance"); }
   }
   P("takeN", me, "count", (m.takeaway || []).length, "fact.takeN", "takeaway");
+  setupFacts(S, g, m);
   // the waterfall: fair share, start picks, moves, luck, the others, the end
   resultOf(S, g, m);
   waterfall(S, g, m, cost);
@@ -262,7 +264,7 @@ function verdictFacts(S, g, m) {
   const thin = (S.v(`scored:${me}`) ?? 99) < 5; // (post-ui THIN: too few scored moves, the moves are not judged)
   const cost = S.cost, scale = cost?.raw ? cost.moves / cost.raw : 1;
   let mt = null; try { mt = measureThemes(g, m, { scale }); } catch (e) { mt = null; }
-  const vd = whyVerdict({ thin, won: w === me, n: g.players.length, fair: v(`fair:${me}`), after: v(`vd.after:${me}`), peak: v(`vd.peak:${me}`), luck: v(`luck:${me}`), seat: v(`lkSeat:${me}`), moves: v(`moveCost:${me}`),
+  const vd = whyVerdict({ thin, won: w === me, n: g.players.length, fair: v(`fair:${me}`), after: v(`vd.after:${me}`), peak: v(`vd.peak:${me}`), luck: v(`luck:${me}`), seat: v(`lkSeat:${me}`), prior: v(`su.prior:${me}`), moves: v(`moveCost:${me}`),
     pts: v(`pts:${me}`), target: v("target:-"), second: others.length ? Math.max(...others.map((q) => v(`pts:${q}`) ?? 0)) : null, acc: thin ? null : v(`acc:${me}`), wacc: w === me ? null : v(`acc:${w}`), ...(mt || {}) });
   if (vd) {
     vd.winner = w; vd.hasLuck = S.has(`luck:${me}`); vd.refs = {}; vd.res = {};
@@ -298,22 +300,51 @@ function waterfall(S, g, m, cost) {
   const me = m.pid, A = m.A, L = A?.you?.ledger; if (!L || !cost) { S.data.wf = null; return; }
   const P = (id, unit, v, label) => S.put(id, me, unit, v, label, "waterfall");
   const lk = A.luck?.[me], hasLuck = !!lk, from = L.from, to = L.to;
-  const start = -cost.start, moves = -cost.moves, luck = hasLuck ? lk.total : 0, others = to - from - start - moves - luck;
+  // v2.0.39 with the set-up line (setupFacts): the start is the measured prior (board and seat order, not the fair share), then the start picks (minus their regret), then the others'
+  // picks and the re-measuring between picks (setupRest) up to the win chance right after the set-up. The seat order is then inside the prior, so the luck row leaves it out (wfLuck).
+  const su = S.has(`su.prior:${me}`) && S.has(`su.after:${me}`), prior = su ? S.v(`su.prior:${me}`) : null, aftSu = su ? S.v(`su.after:${me}`) : null;
+  const start = -cost.start, moves = -cost.moves, luck = hasLuck ? (su ? lk.total - (lk.seat || 0) : lk.total) : 0;
+  const rest = su ? aftSu - prior - start : null, others = su ? to - aftSu - moves - luck : to - from - start - moves - luck;
   // the real result: the review's last measured point can be before the end of the game; the step to 100% (won) or 0% (lost) is its own fact
   const wId = g.winner?.id ?? null, fin0 = wId == null ? null : wId === me ? 100 : 0, after = fin0 != null && fin0 !== to ? fin0 - to : null, endV = after != null ? fin0 : to;
   P("fair", "wc", from, "fact.fair"); P("end", "wc", endV, "fact.end"); if (after != null) S.put("afterLast", me, "wcDelta", after, "fact.afterLast", "waterfall"); S.put("startCost", me, "wcDelta", start, "fact.startCost", "decisions"); S.put("moveCost", me, "wcDelta", moves, "fact.moveCost", "decisions");
-  if (hasLuck) S.put("luck", me, "wcDelta", luck, "fact.luck", "luckSplit"); P("others", "wcDelta", others, "fact.others");
-  const run = [from, from + start, from + start + moves, from + start + moves + luck, to]; if (after != null) run.push(endV); run.forEach((v, i) => P(`wf.run.${i}`, "wc", v, "fact.wfRun"));
-  P("perMove", "rate", m.counts.scored ? Math.abs(moves) / m.counts.scored : null, "fact.perMove");
+  if (hasLuck) S.put("luck", me, "wcDelta", lk.total, "fact.luck", "luckSplit"); P("others", "wcDelta", others, "fact.others");
+  if (su) { P("wf.board", "wcDelta", prior - from, "fact.wfBoard"); P("setupRest", "wcDelta", rest, "fact.setupRest"); if (hasLuck) P("wfLuck", "wcDelta", luck, "fact.wfLuck"); }
+  P("wf.to", "wc", to, "fact.wfRun");
+  const run = su ? [from, prior, prior + start, aftSu, aftSu + moves, aftSu + moves + luck, to] : [from, from + start, from + start + moves, from + start + moves + luck, to]; if (after != null) run.push(endV); run.forEach((v, i) => P(`wf.run.${i}`, "wc", v, "fact.wfRun"));
   const lo = Math.min(0, ...run), hi = Math.max(100, ...run), span = hi - lo || 1, pc = (v) => Math.round(((v - lo) / span) * 1000) / 10;
   const seg = (a, b) => ({ left: pc(Math.min(a, b)), width: Math.max(1.2, Math.round((Math.abs(b - a) / span) * 1000) / 10) });
-  S.data.wf = { hasLuck, run, geo: { fair: seg(0, from), start: seg(run[0], run[1]), moves: seg(run[1], run[2]), luck: seg(run[2], run[3]), others: seg(run[3], run[4]), after: after != null ? seg(run[4], run[5]) : null, end: seg(0, endV) }, after: after != null };
+  const k0 = su ? 2 : 1, last = run.length - (after != null ? 2 : 1);
+  S.data.wf = { hasLuck, run, su, geo: { fair: seg(0, from), board: su ? seg(0, prior) : null, start: seg(run[k0 - 1], run[k0]), rest: su ? seg(run[2], run[3]) : null, moves: seg(run[k0 + (su ? 1 : 0)], run[k0 + (su ? 2 : 1)]), luck: seg(run[last - 2], run[last - 1]), others: seg(run[last - 1], run[last]), after: after != null ? seg(run[last], run[last + 1]) : null, end: seg(0, endV) }, after: after != null };
+  P("perMove", "rate", m.counts.scored ? Math.abs(moves) / m.counts.scored : null, "fact.perMove");
   // sub-lines: the start picks that cost, the biggest miss after the start, the biggest roll on the side of the luck total
   const costly = (m.start?.picks || []).filter((p) => p.gp >= 1); S.data.wf.picks = costly.map((p) => p.n);
   const miss = m.ds.filter((d) => d.k !== "setup" && d.cls !== "triv" && inScope(d) && d.gp >= 1).sort((a, b) => b.gp - a.gp || a.i - b.i)[0] || null; S.data.wf.miss = miss;
   const sw = swings(g, me), sign = luck >= 0 ? 1 : -1;
   const roll = sw.filter((x) => !x.seven && x.roll != null && Math.sign(x.dice) === sign && Math.abs(x.dice) >= 1).sort((p, q) => Math.abs(q.dice) - Math.abs(p.dice))[0] || null;
   if (roll) { S.put("roll1.d", me, "wcDelta", roll.dice, "fact.roll1", "win chance").roll = roll.S; S.put("roll1.n", me, "count", roll.roll, "fact.roll", "stats"); S.data.wf.roll = roll; }
+}
+
+/** v2.0.39 the set-up line of the viewed seat (src/review/setup-line.js via m.su): su.prior (before any pick: board and seat order), su.after (right after the set-up = the round line's first
+ *  point), su.mine (the seat's own pick steps = minus its start regret), su.rest (the others' picks and the re-measuring between picks), su.start = after - prior, and every pick:
+ *  su.p.<j>.b / .a / .d (before, after, step), .jn (the junction before it), .margin (the review's own margin of the picker's gap, the seat's own picks only). Whole percent, so they add up. */
+function setupFacts(S, g, m) {
+  const me = m.pid, L = m.su, P = (id, unit, v, label, src = "setup line") => S.put(id, me, unit, v, label, src);
+  S.data.su = null; if (!L) return;
+  P("su.prior", "wc", L.prior, "fact.suPrior"); P("su.fair", "wc", r0(100 / m.n), "fact.fair"); P("su.board", "wcDelta", L.prior - r0(100 / m.n), "fact.wfBoard"); P("su.mine", "wcDelta", L.mine, "fact.suMine"); P("su.last", "wc", L.last, "fact.suLast");
+  if (L.after != null) { P("su.after", "wc", L.after, "fact.vdAfter"); P("su.rest", "wcDelta", L.rest, "fact.setupRest"); P("su.start", "wcDelta", L.after - L.prior, "fact.suStart"); P("su.close", "wcDelta", L.close, "fact.suJn"); }
+  let jn = 0; L.picks.forEach((p) => {
+    const k = `su.p.${p.j}`; P(`${k}.b`, "wc", p.b, "fact.suB"); P(`${k}.a`, "wc", p.a, "fact.suA"); P(`${k}.d`, "wcDelta", p.d, "fact.suD"); P(`${k}.jn`, "wcDelta", p.jn, "fact.suJn");
+    if (p.pid === me) { if (p.se != null) P(`${k}.margin`, "margin", Math.max(0.5, Math.round(p.se * 1000) / 10), "fact.margin", "decisions"); P(`${k}.gp`, "wcDelta", -p.gp, "fact.pickCost", "decisions"); }
+    jn += p.jn;
+  });
+  P("su.jn", "wcDelta", jn + (L.close ?? 0), "fact.suJn"); P("su.oth", "wcDelta", L.picks.filter((p) => p.pid !== me).reduce((a, p) => a + p.d, 0), "fact.suOth");
+  S.data.su = { picks: L.picks.map((p) => ({ j: p.j, pid: p.pid, k: p.k, mine: p.pid === me, best: p.best, i: p.i })), after: L.after != null };
+}
+/** v2.0.39 the prior of a seat (its win chance before any set-up pick, from the set-up line), or null (no line: old reviews, set-up picks not all reviewed). Cached on the review. */
+export function priorOf(g, pid) {
+  const R = g?._rv; if (!R?.revs || !R.recs) return null;
+  try { const L = setupLineOf(setupChain(R.revs, R.recs, g.players.length), pid); return L ? L.prior : null; } catch (_) { return null; }
 }
 
 /** the piece a player built in a step ("settlement" | "city" | "road") or "card" for a development card bought, else null */
@@ -343,7 +374,7 @@ export function startBehind(g, pid, A) {
   let look = null; try { look = g._rvLook(); } catch (_) { look = null; }
   const b0 = look?.steps?.[0]?.b?.[pid], fair = A?.you?.ledger?.from ?? (g.players?.length ? r0(100 / g.players.length) : null), lk = A?.luck?.[pid];
   if (b0 == null) return false;
-  return startWeak(startPart({ after: r0(b0 * 100), fair, luck: lk ? lk.total : null, seat: lk ? lk.seat : null }), fair);
+  return startWeak(startPart({ after: r0(b0 * 100), fair, luck: lk ? lk.total : null, seat: lk ? lk.seat : null, prior: priorOf(g, pid) }), fair);
 }
 /** the start picks are a REASON of the result (a "Start pick" or "Despite: start pick" row of the player page's Why card) only when they cost nothing or the start really was behind;
  *  else their cost is only a comparison with best play (a neutral row). cost: the startCost fact (<= 0). */

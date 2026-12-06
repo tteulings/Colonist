@@ -9,7 +9,8 @@
 //   luck   (luck)      the Luck tab's own total: dice, steals, drawn cards and the seat order
 //   seat   (lkSeat)    the seat-order part of that luck (it is already inside `after`, so the start part leaves it out: no double count)
 //   moves  (moveCost)  what the moves AFTER the start gave up against best play (<= 0): a counterfactual (regret), not a drop; shown as "vs best play"
-//   start  = after - F - seat: what the set-up itself (board + picks) did to the win chance
+//   prior  (su.prior)  v2.0.39 the MEASURED win chance before any set-up pick (board and seat order: src/review/setup-line.js, the best pick of the first set-up decision)
+//   start  = after - prior (v2.0.39, when the set-up line exists): what the set-up picks (yours and the others') did; else after - F - seat as before
 //
 // THE CATALOGUE (id · EN / NL title · fires when · data source). "score" only orders the themes (the headline, then the lines); win-chance themes score their own % cost.
 //  Outcome themes (the v2.0.25 buckets; the HEADLINE keeps their first-match order, see whyVerdict):
@@ -22,7 +23,7 @@
 //   even         No single clear cause / Geen één duidelijke oorzaak     lost; headline only, when nothing else fires
 //   lucky        Luck helped / Geluk hielp mee (Dikke mazzel)           won; luck >= 10 (headline: and >= the start advantage)
 //   despiteLuck  Won despite bad luck / Gewonnen ondanks pech           won; luck <= -10
-//   despiteStart Won despite a weak start / Gewonnen ondanks een zwakke start  won; start <= -F/3
+//   despiteStart Won despite a weak start / Gewonnen ondanks zwakke start  won; start <= -F/3
 //   strong       Won from a strong start / Gewonnen vanuit een sterke start  won; start >= F
 //   play / loose Won by your play / Won, though your moves cost a lot   won; headline only (moves > -15 / otherwise)
 //  Concrete themes (v2.0.26; each needs its own measured numbers; a move theme needs at least 5 scored moves):
@@ -71,9 +72,10 @@ export const CONCRETE = [...MOVE_THEMES, ...BOARD_THEMES, ...COMPOSED];
 
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
 /** v2.0.32 THE START PART, shared by the verdict and the result headline (src/post-facts.js headPlan): what the set-up itself did to the win chance, after - F - seat
- *  (the seat order only when there is a luck run: it is part of the luck). null when after or the fair share is missing. NOT the start picks' cost (startCost): that is
+ *  (the seat order only when there is a luck run: it is part of the luck). null when after or the fair share is missing.
+ *  v2.0.39: with the set-up line's prior (v.prior: the win chance before any pick, board and seat order measured) it is after - prior: the picks only. NOT the start picks' cost (startCost): that is
  *  what the picks gave up against the best picks found, a counterfactual, and it says nothing about being behind. */
-export const startPart = (v) => (fin(v?.after) && fin(v?.fair) ? v.after - v.fair - (fin(v.luck) && fin(v.seat) ? v.seat : 0) : null);
+export const startPart = (v) => (fin(v?.after) && fin(v?.prior) ? v.after - v.prior : fin(v?.after) && fin(v?.fair) ? v.after - v.fair - (fin(v.luck) && fin(v.seat) ? v.seat : 0) : null);
 /** the start was really behind: the start part is at most -F * TH.startWeak (the rule of despiteStart and of the lost bucket "start") */
 export const startWeak = (start, F) => fin(start) && fin(F) && start <= -F * TH.startWeak;
 /** The base bucket (the v2.0.25 rule, first match). */
@@ -191,14 +193,14 @@ export const VD_WORDS = {
     ev: { dice: "a roll of {roll}", seven: "a {roll}", steal: "a steal", dev: "a drawn card" },
     kinds: { end: "you ended the turn", city: "a city", settlement: "a settlement", road: "a road", bank: "a bank trade", card: "a card", other: "another move", and: "and", another: { city: "another city", settlement: "another settlement", road: "another road", bank: "another trade", card: "another card" } },
     res: { wood: "lumber", brick: "brick", sheep: "wool", wheat: "grain", ore: "ore" }, resT: { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" },
-    after: "after the start {after} win chance (fair share {fair})", luck: "luck {luck}", moves: "your moves {moves} vs best play", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
+    after: "after the start {after} win chance (fair share {fair})", afterP: "after the start {after} win chance (before picks {prior})", luck: "luck {luck}", moves: "your moves {moves} vs best play", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
     label: "Why it went this way", more: "Also",
   },
   nl: {
     head: {
       hopeless: "Kansloos vanaf het begin", badluck: "Pech gehad", "badluck!": "Dikke pech", moves: "Je zetten kostten het meest", close: "Nipt: beslist aan het eind",
       outplayed: "Afgetroefd: de winnaar speelde sterk", start: "Een lastige start", even: "Geen één duidelijke oorzaak",
-      lucky: "Geluk hielp mee", "lucky!": "Dikke mazzel", despiteLuck: "Gewonnen ondanks pech", despiteStart: "Gewonnen ondanks een zwakke start", strong: "Gewonnen vanuit een sterke start",
+      lucky: "Geluk hielp mee", "lucky!": "Dikke mazzel", despiteLuck: "Gewonnen ondanks pech", despiteStart: "Gewonnen ondanks zwakke start", strong: "Gewonnen vanuit een sterke start",
       play: "Gewonnen door je spel", loose: "Gewonnen, al kostten je zetten veel",
     },
     th: {
@@ -222,7 +224,7 @@ export const VD_WORDS = {
     ev: { dice: "een worp van {roll}", seven: "een {roll}", steal: "een diefstal", dev: "een getrokken kaart" },
     kinds: { end: "je paste", city: "een stad", settlement: "een dorp", road: "een weg", bank: "een bankruil", card: "een kaart", other: "een andere zet", and: "en", another: { city: "een andere stad", settlement: "een ander dorp", road: "een andere weg", bank: "een andere ruil", card: "een andere kaart" } },
     res: { wood: "hout", brick: "baksteen", sheep: "wol", wheat: "graan", ore: "erts" }, resT: { wood: "Hout", brick: "Baksteen", sheep: "Wol", wheat: "Graan", ore: "Erts" },
-    after: "na de start {after} winkans (eerlijk deel {fair})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
+    after: "na de start {after} winkans (eerlijk deel {fair})", afterP: "na de start {after} winkans (vooraf {prior})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
     label: "Waarom het zo liep", more: "Ook",
   },
 };

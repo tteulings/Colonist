@@ -155,6 +155,29 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
     ok(VA.validAiThemes([{ about: "new", title: "Luck carried you", line: "luck {luck:0} after the start", refs: ["luck:0"], tone: "good" }], S, { lang: "en" }).length === 1, "AI theme: a luck theme that mentions the start still passes");
     const S2 = new PF.Facts(0); S2.put("startCost", 0, "wcDelta", -41); S2.put("vd.after", 0, "wc", 10); S2.put("fair", 0, "wc", 25);
     ok(VA.validAiThemes([th], S2, { lang: "en" }).length === 1, "AI theme: the same theme passes when the start really was behind (after 10, fair 25)"); }
+  // v2.0.39 THE SET-UP LINE (src/review/setup-line.js): the chained set-up decisions; the prior is the best pick of the first one; a pick's step is played - best of its own check
+  { const SL = await import(path.join(ROOT, "src/review/setup-line.js"));
+    const vec = (me, w, n = 4) => Array.from({ length: n }, (_, q) => (q === me ? w : (1 - w) / (n - 1)));
+    const res = (q, i, win, gain, se = 0.02) => ({ k: "setup", i, t: 1, win, seats: vec(q, win), best: gain > 0 ? { gain, se, seats: vec(q, win + gain), label: "b" } : { gain: 0, se, seats: vec(q, win), label: "b" }, loss: gain, lossRaw: gain, cands: [], acc: 90 });
+    const order = [0, 1, 2, 3, 3, 2, 1, 0], recs = order.map((pid) => ({ k: "setup", pid })).concat([{ k: "roll", pid: 0 }]);
+    const wins = [0.30, 0.27, 0.22, 0.24, 0.20, 0.23, 0.25, 0.31], gains = [0, 0.08, 0, 0.05, 0, 0.12, 0, 0.03];
+    const revs = {}; order.forEach((q, i) => { (revs[q] ||= { results: [] }).results.push(res(q, i, wins[i], gains[i])); });
+    const ch = SL.setupChain(revs, recs, 4), L0 = SL.setupLineOf(ch, 0, 29);
+    ok(ch && ch.picks.length === 8 && ch.prior.every((v, q) => Math.abs(v - ch.picks[0].before[q]) < 1e-9), "set-up line: the prior is the best pick of the first set-up decision", ch?.prior);
+    ok(ch.picks.every((p) => Math.abs(p.before.reduce((a, b) => a + b, 0) - 1) < 1e-9 && Math.abs(p.after.reduce((a, b) => a + b, 0) - 1) < 1e-9), "set-up line: every point sums to 100% over the seats");
+    for (let q = 0; q < 4; q++) { const L = SL.setupLineOf(ch, q); L.picks.filter((p) => p.pid === q).forEach((p) => { ok(p.d === -p.gp, `set-up line: seat ${q} pick ${p.k}: the step is minus its regret (${p.d} = -${p.gp})`); if (p.best) ok(Math.abs(p.d) <= Math.max(0.5, (p.se ?? 0) * 100), `set-up line: seat ${q} pick ${p.k} is the best pick: the line moves by at most its margin`, p.d); }); }
+    ok(L0.mine === -(L0.picks.filter((p) => p.pid === 0).reduce((a, p) => a + p.gp, 0)) && L0.after - L0.prior === L0.mine + L0.rest, "set-up line: after - prior = own picks + the rest, exactly", L0);
+    ok(L0.picks.reduce((a, p) => a + p.d + p.jn, 0) + L0.close === L0.after - L0.prior, "set-up line: the steps and the junctions telescope from the prior to after the set-up");
+    const r2 = JSON.parse(JSON.stringify(revs)); r2[2].results[0].seats = null; ok(SL.setupChain(r2, recs, 4) === null, "set-up line: a pick without all seats' chances: no line (the screens keep the fair share)");
+    const r3 = JSON.parse(JSON.stringify(revs)); r3[3].results.pop(); ok(SL.setupChain(r3, recs, 4) === null, "set-up line: a set-up pick not reviewed yet: no line (still computing)");
+    ok(V.startPart({ after: 20, fair: 25, prior: 30, luck: 5, seat: 4 }) === -10 && V.startPart({ after: 20, fair: 25, luck: 5, seat: 4 }) === -9, "verdict: the start part is after - prior when the prior is measured, else after - fair - seat");
+    // the saved games: every set-up decision of every seat is reviewed with all seats' chances; a best pick never moves the line by more than its margin
+    let games = 0, picks = 0, bestN = 0, bad = []; const cd = path.join(__dirname, "evals/calib199");
+    for (const f of fs.readdirSync(cd).filter((x) => x.endsWith(".json.gz")).sort()) {
+      const j = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(cd, f)))), rv = j.rv, n = j.meta.n || j.meta.seats.length, c = SL.setupChain(rv.reviews, rv.recs, n); if (!c) { bad.push(`${f}: no chain`); continue; } games += 1;
+      for (let q = 0; q < n; q++) SL.setupLineOf(c, q).picks.filter((p) => p.pid === q).forEach((p) => { picks += 1; if (p.d !== -p.gp) bad.push(`${f} s${q}: step ${p.d} gp ${p.gp}`); if (p.best) { bestN += 1; if (Math.abs(p.d) > Math.max(0.5, (p.se ?? 0) * 100)) bad.push(`${f} s${q}: best pick moved ${p.d}`); } });
+    }
+    ok(games >= 37 && !bad.length, `set-up line on the saved games: ${games} games, ${picks} picks (${bestN} best picks): every step = minus its regret, every best pick within its margin`, bad.slice(0, 4)); }
   console.log(`unit: ${checks} checks, ${fails} failed`);
   if (!port) { console.log(fails ? `${fails} FAILED` : "ALL OK"); process.exit(fails ? 1 : 0); }
 
@@ -189,7 +212,7 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
           const sec = [...el.querySelectorAll(".px-vdt")].map((e) => ({ id: e.dataset.vdt, txt: e.innerText.replace(/\s+/g, " "), n: lines(e), fs: parseFloat(getComputedStyle(e).fontSize), over: e.getBoundingClientRect().right > er.right + 0.5 }));
           return { kind: el.dataset.vd, base: el.dataset.vdb, head: el.querySelector(".px-vdh").innerText, line: lineEl.innerText, lineFacts: [...lineEl.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact), hl: lines(el.querySelector(".px-vdh")), ll: lines(lineEl), sec, facts, untagged,
             thin: (PF.fact(`scored:${me}`)?.value ?? 99) < 5, over: document.documentElement.scrollWidth > innerWidth + 1 || er.right > cr.right + 0.5 || el.scrollWidth > el.clientWidth + 1, me, won: g.winner?.id === me,
-            v: Object.fromEntries(["fair", "vd.after", "vd.peak", "luck", "lkSeat", "moveCost", "acc"].map((x) => [x, PF.fact(`${x}:${me}`)?.value ?? null])) };
+            v: Object.fromEntries(["fair", "vd.after", "vd.peak", "luck", "lkSeat", "moveCost", "acc", "su.prior"].map((x) => [x, PF.fact(`${x}:${me}`)?.value ?? null])) };
         });
         if (r.none) { ok(false, `${k}: the verdict card has the why-verdict block`); await ctx.close(); continue; }
         if (vw.lang === "en") tally(dist.own, r.kind);
@@ -198,7 +221,7 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
         ok(!r.untagged.length, `${k}: no number outside a fact`, r.untagged);
         { const L = r.lineFacts, conc = r.kind && !/^(hopeless|badluck|moves|close|outplayed|start|even|lucky|despiteLuck|despiteStart|strong|play|loose)!?$/.test(r.kind);
           ok(conc ? (r.thin ? r.v.luck == null || L.some((x) => /^luck:/.test(x)) : L.some((x) => /^moveCost:/.test(x))) && L.some((x) => /^vd\./.test(x)) : (r.thin || L.some((x) => /^moveCost:/.test(x))) && (r.v.luck == null || L.some((x) => /^luck:/.test(x))), `${k}: the line names the rule's facts (a theme: its own numbers and the moves)`, L); }
-        { const V2 = W({ won: r.won, n: 0, fair: r.v.fair, after: r.v["vd.after"], peak: r.v["vd.peak"], luck: r.v.luck, seat: r.v.lkSeat, moves: r.v.moveCost, acc: r.v.acc });
+        { const V2 = W({ won: r.won, n: 0, fair: r.v.fair, after: r.v["vd.after"], peak: r.v["vd.peak"], luck: r.v.luck, seat: r.v.lkSeat, prior: r.v["su.prior"], moves: r.v.moveCost, acc: r.v.acc });
           if (!["close", "outplayed"].includes(r.base) && V2 && !["close", "outplayed"].includes(V2.base)) ok(V2.base === r.base, `${k}: the shown bucket is the rule's bucket on the store's numbers`, { shown: r.base, rule: V2.base }); }
         const all = `${r.head} ${r.line} ${r.sec.map((x) => x.txt).join(" ")}`;
         if (vw.lang === "nl") ok(!/\b(the|your|you|luck|moves|win chance|fair share|won|lost|bad|despite|played|game|from|with|by|after|times|turns|cards|missed|stuck|roads?|once)\b/i.test(all) && !/—/.test(all), `${k}: NL has no English and no em-dash`, all);

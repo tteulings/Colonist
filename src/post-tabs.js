@@ -115,9 +115,38 @@ function startCards(g, m) {
   const seg = `<div class="bd-seg" role="tablist" aria-label="Start pick">${S.picks.map((p) => { const good = p.followed || p.shortlist?.[0]?.played; return `<button type="button" role="tab" class="${p.n === sel ? "on" : ""}" aria-selected="${p.n === sel}" data-pxpick="${p.n}"><b>${f("Pick {n}", { n: p.n })}</b> ${good ? `<span class="px-ok">Good pick</span>` : `<span class="px-no">${X.d(`pick${p.n}.cost`)}</span>`}</button>`; }).join("")}</div>`;
   return `<section class="rv-card px-card px-l2"><div class="rv-gt"><b>Start</b>${plan}</div><p class="px-fn px-dk">${DOT_KEY}</p><p class="px-fn px-dk2">Win chance also counts the resource mix and room to expand, not only dots.</p>${seg}</section>${S.picks.map((p) => pickCard(g, m, p, p.n === sel)).join("")}`;
 }
+/** v2.0.39 "Win chance through the set-up": the set-up line of every seat (src/review/setup-line.js, the chained set-up decisions), starting at the measured prior (board and seat order),
+ *  the fair share dashed. This seat's own picks are rows: each step is the pick's own check (played minus best = minus its regret, so a best pick keeps the line level, within its margin).
+ *  The re-measuring between two picks (two separate checks of the same position) goes with the others' picks into one row, and a large one before your pick is said, never hidden. */
+export function setupLineCard(g, m) {
+  const X = m.F, su = m.suAll, L = m.su;
+  if (!L || !su) return m.suWait ? `<section class="rv-card px-card px-sucard" data-su="wait"><div class="rv-gt"><b>Win chance through the set-up</b></div><p class="px-l">${X.ph("Start: fair share {b} for now (still computing: the set-up picks are being checked).", { b: ["fair"] })}</p></section>` : "";
+  const W = 336, H = 128, x0 = 40, x1 = W - 12, top = 10, bot = H - 22, nP = L.picks.length, U = nP + 1, Xs = (u) => x0 + (u / U) * (x1 - x0), Y = (p) => top + (1 - p) * (bot - top);
+  const pts = (q) => { const S = su[q], o = [[Xs(0), S.prior]]; S.picks.forEach((p) => { o.push([Xs(p.j + 0.5), p.b]); o.push([Xs(p.j + 1), p.a]); }); const a = q === m.pid ? L.after : null; if (a != null) o.push([Xs(U), a]); return o; };
+  const order = g.players.map((p) => p.id).filter((q) => q !== m.pid).concat(m.pid);
+  const path = (q) => pts(q).map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${Y(p[1] / 100).toFixed(1)}`).join("");
+  const grid = [0, 0.5, 1].map((p) => `<line x1="${x0}" x2="${x1}" y1="${Y(p).toFixed(1)}" y2="${Y(p).toFixed(1)}" class="g"/><text x="${x0 - 6}" y="${(Y(p) + 4.5).toFixed(1)}" text-anchor="end">${p * 100}%</text>`).join("");
+  const fy = Y((X.v("su.fair") ?? 25) / 100).toFixed(1), marks = L.picks.filter((p) => p.pid === m.pid).map((p) => `<rect class="mk" x="${Xs(p.j + 0.5).toFixed(1)}" y="${top}" width="${(Xs(1) - Xs(0.5)).toFixed(1)}" height="${bot - top}"/>`).join("");
+  const dots = L.picks.filter((p) => p.pid === m.pid).map((p) => `<circle class="pc-${m.pid} sp" cx="${Xs(p.j + 1).toFixed(1)}" cy="${Y(p.a / 100).toFixed(1)}" r="4"/>`).join("");
+  const svg = `<svg viewBox="0 0 ${W} ${H}" class="px-sul" role="img" aria-label="${esc(f("Win chance of every player through the set-up, you from {a} before any pick to {b} after it", { a: X.t("su.prior"), b: L.after != null ? X.t("su.after") : X.t("su.last") }))}">${marks}${grid}<line x1="${x0}" x2="${x1}" y1="${fy}" y2="${fy}" class="fair"/>${order.map((q) => `<path class="pc-${q} ln${q === m.pid ? " me" : ""}" d="${path(q)}"/>`).join("")}${dots}<text x="${x0}" y="${H - 4}">${esc("before any pick")}</text><text x="${x1}" y="${H - 4}" text-anchor="end">${esc("after the set-up")}</text></svg>`;
+  const nm = (q) => (q === m.pid && m.you ? "You" : esc(g.players[q]?.isHuman && !m.you ? humanNm(g.players[q].name, q, false) : g.players[q]?.short || g.players[q]?.name || ""));
+  const rows = [`<div class="px-sur" data-sur="prior"><span>Start: board and seat order</span>${X.n("su.prior")}<small>${X.ph("fair share {b} (dashed line), only a reference", { b: ["su.fair"] })}</small></div>`];
+  L.picks.filter((p) => p.pid === m.pid).forEach((p) => {
+    const k = `su.p.${p.j}`, hm = X.has(`${k}.margin`), s0 = { s: [`${k}.margin`], a: [`${k}.b`], b: [`${k}.a`] };
+    const sub = p.best ? X.ph(hm ? "the best pick found: the line stays level (margin {s})" : "the best pick found: the line stays level", s0) : X.ph(hm ? "vs the best pick found: {b} instead of {a} (margin {s})" : "vs the best pick found: {b} instead of {a}", s0);
+    const big = Math.abs(p.jn) >= Math.max(5, 2 * (X.v(`${k}.margin`) ?? 0)) && p.j > 0 ? `<small>${X.ph("Just before it the chance was measured again by this pick’s own check: {j} (two separate checks of one position).", { j: [`${k}.jn`] })}</small>` : "";
+    rows.push(`<div class="px-sur me" data-sur="pick" data-j="${p.j}"><span>${m.you ? f("Your pick {n}", { n: p.k }) : f("Pick {n}", { n: p.k })}</span>${X.d(`${k}.d`)}<small>${sub}</small>${big}</div>`);
+  });
+  rows.push(`<div class="px-sur" data-sur="rest"><span>Other picks and re-measuring</span>${X.d("su.rest")}<small>${X.ph("the others’ picks {o}, between picks {j}", { o: ["su.oth"], j: ["su.jn"] })}</small></div>`);
+  if (L.after != null) rows.push(`<div class="px-sur" data-sur="after"><span>After the set-up</span>${X.n("su.after")}</div>`);
+  const eq = L.after != null ? `<p class="px-fn px-eq">${X.ph("{a} + picks {b} + the rest {c} = {f} after the set-up.", { a: ["su.prior"], b: ["su.mine"], c: ["su.rest"], f: ["su.after"] })}</p>` : "";
+  void nm;
+  return `<section class="rv-card px-card px-sucard" data-su="1"><div class="rv-gt"><b>Win chance through the set-up</b><small>every set-up pick</small></div>${svg}${rows.join("")}${eq}<p class="px-fn">A pick’s step: played minus best, in one check.</p></section>`;
+}
 export function startTab(g, ds, rv) {
   const r = ready(g, g._rvPid); if (!r.m) return { html: progressCard(g, g._rvPid) };
-  const m = r.m, body = startCards(g, m);
+  const m = r.m, body0 = startCards(g, m), suc = (() => { try { return setupLineCard(g, m); } catch (e) { console.error("setup line", e); return ""; } })();
+  const body = body0 ? body0.replace(/(<\/section>)/, `$1${suc}`) : suc;
   return { html: body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`, bind: (el) => { bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
 }
 /** Strategy keeps one line that points to the Start tab (the start content lives there only) */
