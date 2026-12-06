@@ -200,15 +200,21 @@ export const SeaAI = {
     if (g.piecesLeft(player, "settlement") <= 0) return [];
     const owned = new Set(this.bonus[player.id] || []);
     const out = [];
-    g.geometry.nodes.forEach((node) => {
-      if (node.structure != null || !this.nodeIsCoast(node.id)) return;
-      if (node.neighbors.some((n) => g.geometry.nodes[n].structure != null)) return;
+    // v2.0.41 speed (same list, same sums in the same order): the board's coast flags from _seaStatic, plain loops
+    const nodes = g.geometry.nodes, hexes = g.geometry.hexes, coast = this._seaStatic().coast;
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      if (node.structure != null || !coast[node.id]) continue;
+      const nb = node.neighbors; let taken = false;
+      for (let k = 0; k < nb.length; k++) if (nodes[nb[k]].structure != null) { taken = true; break; }
+      if (taken) continue;
       const isl = this.islandOfNode(node.id);
       const fresh = isl > 0 && !owned.has(isl);
       let pips = 0, gold = 0;
-      node.adjacentHexes.forEach((hid) => { const hx = g.geometry.hexes[hid]; const p = hx.number ? PIPS[hx.number] || 0 : 0; if (hx.resource === "gold") gold += p; else if (hx.resource !== "sea" && hx.resource !== "desert") pips += p; });
+      const adj = node.adjacentHexes;
+      for (let k = 0; k < adj.length; k++) { const hx = hexes[adj[k]]; const p = hx.number ? PIPS[hx.number] || 0 : 0; if (hx.resource === "gold") gold += p; else if (hx.resource !== "sea" && hx.resource !== "desert") pips += p; }
       out.push({ nodeId: node.id, worth: VP_CARDS * (1 + (fresh ? 2 : 0)) + 0.3 * pips + 0.45 * gold, fresh });
-    });
+    }
     return out;
   },
 
