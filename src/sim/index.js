@@ -49,6 +49,14 @@ export { TASKS } from "./mc/tasks.js";
 export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from "./mc/runners.js";
 // </group mc>
 
+// bots-search: the search bots (Master, Super Expert(+), Grandmaster, the review's evaluate) and their bookkeeping (S2)
+// <group bots-search>
+export { RES_NAME_EN } from "./core/constants.js";
+export { SRC as AIM_SRC, SRC_NAME as AIM_SRC_NAME, aimRoot, aimNew, aimStart, aimHook, aimAdd, aimPack } from "./bots/aims.js";
+export { MASTER_OPTS, shipBuildLabel, shipMoveLabel, makeMaster, prepareEngine, candidatesFor } from "./bots/search.js";
+export { parallelDecide } from "./bots/parallel.js";
+// </group bots-search>
+
 export {}; // an ES module even while every block is off (a file without module syntax would load as CommonJS in Node)
 
 // review: the Daily puzzle's grade (S5)
