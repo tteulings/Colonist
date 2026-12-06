@@ -17,7 +17,8 @@
 //           (the Rush game adds the count of 7s and of robber / pirate placements).
 //   boards  (S2b) the board a game's reset deals, per board kind x seeds 101/202/303 (Math.random = mulberry32(seed), as newGame / the Lab do): tiles,
 //           numbers, harbours, robber, pirate, the shape seed, the topology, and the dev deck that is shuffled right after the board (so the board's
-//           number of random draws is pinned too).
+//           number of random draws is pinned too). makeBoard (src/sim/rules/boards.js) with the same seed must deal the same board (topology, pixels,
+//           shape) and leave its stream where the game's was (the same dev deck next): "makeBoard" = "same as the game's reset".
 // The ledger entries (pos*) are the only ones the W packages may change, explicitly, in their own commit.
 import fs from "node:fs"; import zlib from "node:zlib"; import crypto from "node:crypto"; import path from "node:path"; import http from "node:http";
 import { spawnSync } from "node:child_process"; import { fileURLToPath, pathToFileURL } from "node:url"; import { createRequire } from "node:module";
@@ -139,14 +140,26 @@ const boardPrint = (b) => H([b.hexes.map((h) => [h.q, h.r, h.resource, h.number 
 async function boards() {
   const L = await import(U("tests/golden/lib.mjs"));
   const { g, H: LH } = L;
-  const out = {};
+  const { makeBoard, createBigDevDeck, deckList, DEV_DECK } = await import(U("src/sim/index.js"));
+  const shuffleWith = (list, rand) => { const a = [...list]; for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }; // game.js shuffle
+  const out = {}, diff = [];
   for (const [kind, o] of BOARD_KINDS) for (const seed of BOARD_SEEDS) {
     Math.random = L.mulberry32(seed >>> 0);
     g.settings = LH.normalizeSettings({ ...LH.DEFAULT_SETTINGS, mode: "classic", map: o.map || "random", dice: "random", board: o.board, numBots: o.seats - 1, botStyleMode: "all", allPreset: "intermediate", allStrategy: { ...LH.AI_PRESETS.intermediate } });
     g.onboardingHold = true; g.resetGame(); g.onboardingHold = false;
     const G = g.geometry;
     out[`b_${kind}_${seed}`] = boardPrint({ hexes: G.hexes, ports: g.ports, robber: g.robberHexId, pirate: g.sea?.pirateHexId, mapSeed: g.mapSeed, nodes: G.nodes, edges: G.edges, deck: g.devDeck });
+    // the package's makeBoard, same seed: the same board to the pixel, and its stream's next draws shuffle the same dev deck as the game's did
+    const b = makeBoard({ kind: o.board, seed, players: o.seats, map: o.map || "random", width: g.boardWidth, height: g.boardHeight });
+    const deck = b.big ? createBigDevDeck(b.rng) : shuffleWith(deckList(DEV_DECK), b.rng);
+    const px = (G) => H([G.hexSize, G.centerX, G.centerY, G.hexes.map((h) => [h.center, h.corners]), G.nodes.map((n) => [n.x, n.y, n.adjacentHexes, n.edgeIds, n.neighbors, n.ports]), G.edges.map((e) => [e.nodes, e.hexIds])]);
+    const same = boardPrint({ hexes: b.hexes, ports: b.ports, robber: b.robber, pirate: b.pirate ?? undefined, mapSeed: b.mapSeed, nodes: b.geometry.nodes, edges: b.geometry.edges, deck }) === out[`b_${kind}_${seed}`]
+      && px(b.geometry) === px(G) && JSON.stringify(b.shape ?? null) === JSON.stringify(g.mapShape ?? null);
+    if (!same) diff.push(`${kind}/${seed}`);
   }
+  out.makeBoard = diff.length ? "differs: " + diff.join(" ") : "same as the game's reset";
+  const refused = [["seafarers", 5], ["lake", 6], ["island", 7], ["island", 1], ["fog", 4]].filter(([kind, players]) => { try { makeBoard({ kind, seed: 1, players }); return false; } catch (_) { return true; } });
+  out.makeBoardRefuses = refused.map((x) => x.join(":")).join(" ");
   return out;
 }
 

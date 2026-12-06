@@ -55,3 +55,9 @@ export {}; // an ES module even while every block is off (a file without module 
 // <group review-grade>
 export { grade } from "./review/grade.js";
 // </group review-grade>
+
+// rules: boards, one seeded generator interface for every board kind (S2b); the 5-6 player island's board half (moved from src/six.js)
+// <group boards>
+export { BIG_MIN_PLAYERS, BIG_HEX_COUNT, isBigTable, bigAxialHexes, BIG_CENTER_SHIFT, assignBigTiles, assignBigPorts, createBigDevDeck } from "./rules/six-board.js";
+export { BOARD_KINDS, boardKindFor, boardPlayers, makeBoard, createBoardGeometry, BEGINNER_LAYOUT, assignTiles, assignPorts, seaAssignBoard, seaAssignRand, seaPorts, seaPortsRand } from "./rules/boards.js";
+// </group boards>
