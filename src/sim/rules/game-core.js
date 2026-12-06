@@ -994,7 +994,7 @@ export class GameCore {
       for (const edgeId of node.edgeIds) {
         const edge = this.geometry.edges[edgeId];
         if (edge.owner != null && edge.owner !== player.id) continue;
-        if (this.sea && (edge.ship || this.sea.edgeKind(edgeId) === "sea")) continue;
+        if (this.rules.roadBlocked(this, edge, edgeId)) continue;
         const v = edge.nodes[0] === u ? edge.nodes[1] : edge.nodes[0];
         const w = edge.owner === player.id ? 0 : 1;
         if (dist[u] + w >= dist[v]) continue;
@@ -1540,7 +1540,7 @@ export class GameCore {
   _aiSetupCandidates(player) {
     const out = [];
     this.geometry.nodes.forEach((node) => {
-      if (this.sea && !this.canBuildSettlement(player, node.id, true)) return; // ⚓ set-up: main island only
+      if (this.rules.setupFilter && !this.canBuildSettlement(player, node.id, true)) return; // Seafarers: set-up on the main island only
       const score = this.getNodeProductionScore(node.id, player);
       if (!Number.isFinite(score)) return;
       out.push({ id: node.id, score });
@@ -1719,7 +1719,7 @@ export class GameCore {
       for (const edgeId of this.geometry.nodes[current.nodeId].edgeIds) {
         const edge = this.geometry.edges[edgeId];
         if (edge.owner != null && edge.owner !== player.id) continue;
-        if (this.sea && (edge.ship || this.sea.edgeKind(edgeId) === "sea")) continue; // ⚓ roads: land and coast only
+        if (this.rules.roadBlocked(this, edge, edgeId)) continue; // Seafarers: roads on land and coast only
         const next = edge.nodes[0] === current.nodeId ? edge.nodes[1] : edge.nodes[0];
         if (visited.has(next)) continue;
         const nextNode = this.geometry.nodes[next];
@@ -2024,7 +2024,7 @@ export class GameCore {
         this.emit({ type: "produced", seat: playerId, gain });
       }
     });
-    if (this.sea && goldOwed.some((n) => n > 0)) this.sea.payGold(goldOwed, gainByPlayer, this.isRush() ? null : this.currentPlayer); // ⚓ after the normal cards
+    this.rules.afterProduce(this, goldOwed, gainByPlayer); // Seafarers: gold fields, after the normal cards
     this.emit({ type: "payout", roll, gains: gainByPlayer });
     return gainByPlayer;
   }
@@ -2110,9 +2110,9 @@ export class GameCore {
 
   // Hexes the robber may move to (falls back to any other hex if the rule blocks them all)
   _legalRobberHexes(mover) {
-    // ⚓ Seafarers: the robber stays on land, the pirate at sea (sea.thief picks one, null = either)
-    if (this.sea) return this.sea.legalThiefHexes(mover, this.sea.thief, this.settings.friendlyRobber
-      ? (h) => (h.resource === "sea" ? this.sea.hexTouchesShipOf(h, (o) => this._isRobberProtected(o, mover)) : this._hexTouchesProtected(h, mover)) : null);
+    // Seafarers: the robber stays on land, the pirate at sea (sea.thief picks one, null = either)
+    const own = this.rules.thiefHexes(this, mover);
+    if (own != null) return own;
     const others = this.geometry.hexes.filter((h) => h.id !== this.robberHexId);
     if (!this.settings.friendlyRobber) return others;
     const strict = others.filter((h) => !this._hexTouchesProtected(h, mover));
@@ -2120,17 +2120,13 @@ export class GameCore {
   }
 
   _robberHexAllowed(hexId, mover) {
-    if (this.sea) { // ⚓ judged for the piece that goes there (land: robber, sea: pirate)
-      const prev = this.sea.thief;
-      this.sea.thief = this._seaHexKind(hexId);
-      try { return this._legalRobberHexes(mover).some((h) => h.id === hexId); } finally { this.sea.thief = prev; }
-    }
-    return this._legalRobberHexes(mover).some((h) => h.id === hexId);
+    return this.rules.thiefAllowed(this, hexId, mover) ?? this._legalRobberHexes(mover).some((h) => h.id === hexId); // Seafarers: judged per piece
   }
 
   // Players the mover may steal from on a hex
   _stealVictims(hexId, mover) {
-    if (this.sea && this.geometry.hexes[hexId].resource === "sea") return this.sea.shipVictims(hexId, mover, (o) => this._isRobberProtected(o, mover)); // ⚓ pirate: ship owners
+    const own = this.rules.victims(this, hexId, mover); // Seafarers' pirate: ship owners
+    if (own != null) return own;
     const victims = new Set();
     this.geometry.hexes[hexId].nodes.forEach((nodeId) => {
       const owner = this.geometry.nodes[nodeId].owner;
@@ -2168,8 +2164,8 @@ export class GameCore {
     if (this._isInteractive(currentPlayer)) {
       this.robberContext = { playerId: currentPlayer.id };
       this.pendingAction = "robber";
-      if (this.sea) { this.sea.thief = null; this.sea.moveSel = null; } // ⚓ robber or pirate: chosen in the dock or by the tapped hex
-      this.emit({ type: "note", key: this.sea ? "moveRobberSea" : "moveRobber" });
+      this.rules.onThiefPrompt(this); // Seafarers: robber or pirate, chosen in the dock or by the tapped hex
+      this.emit({ type: "note", key: this.rules.thiefNote });
       this.render();
       return;
     }
@@ -2185,7 +2181,7 @@ export class GameCore {
   //   basic:    also counts the steal, leans on players with more public VP
   //   advanced: hunts the public VP leader (hard when near the win)
   chooseRobberHex(currentPlayer) {
-    if (this.sea && !this.sea._evalRobber) return this.sea.chooseThiefHex(currentPlayer); // ⚓ robber or pirate
+    if (this.rules.ownsThiefPick(this)) return this.rules.chooseThief(this, currentPlayer); // Seafarers: robber or pirate
     if (isRulesBot(currentPlayer)) return this._rulesRobber(currentPlayer).pick?.id ?? this.robberHexId; // v0.87 Simple: the leader's best tile
     const legal = this._legalRobberHexes(currentPlayer);
     let bestHex = legal[0]?.id ?? this.robberHexId;
@@ -2269,8 +2265,7 @@ export class GameCore {
   }
 
   moveRobberAndSteal(currentPlayer, targetHexId) {
-    const pirate = !!this.sea && this.geometry.hexes[targetHexId].resource === "sea"; // ⚓
-    if (pirate) this.sea.pirateHexId = targetHexId; else this.robberHexId = targetHexId;
+    const pirate = this.rules.placeThief(this, targetHexId); // Seafarers: a sea hex takes the pirate
     this.emit({ type: "robberMoved", seat: currentPlayer.id, hex: targetHexId, pirate });
     const victims = this._stealVictims(targetHexId, currentPlayer);
     if (!victims.length) return;
@@ -2493,7 +2488,8 @@ export class GameCore {
   }
 
   canBuildRoad(player, edgeId, options = {}) {
-    if (this.sea) return this.sea.canBuildRoad(player, edgeId, options, hasResources(player.resources, COSTS.road)); // ⚓
+    const own = this.rules.roadRule(this, player, edgeId, options); // Seafarers: land and coast edges only
+    if (own != null) return own;
     const edge = this.geometry.edges[edgeId];
     if (!edge || edge.owner != null) return false;
     if (this.piecesLeft(player, "road") <= 0) return false;
@@ -2515,7 +2511,7 @@ export class GameCore {
     if (!node || node.structure != null) return false;
     if (this.piecesLeft(player, "settlement") <= 0) return false;
     if (node.neighbors.some((neighborId) => this.geometry.nodes[neighborId].structure != null)) return false;
-    if (this.sea && (!this.sea.nodeIsLand(nodeId) || (setup && this.sea.islandOfNode(nodeId) !== 0))) return false; // ⚓ land only; set-up on the main island
+    if (!this.rules.nodeAllowed(this, nodeId, setup)) return false; // Seafarers: land only; set-up on the main island
     if (setup) return true;
     if (!hasResources(player.resources, COSTS.settlement)) return false;
     return node.edgeIds.some((edgeId) => this.geometry.edges[edgeId].owner === player.id);
@@ -4207,9 +4203,8 @@ export class GameCore {
     this.confirmBuild = null;
     this.devPlayed = null; // a Knight can no longer be taken back
     const hex = this.geometry.hexes[hexId];
-    const pirate = !!this.sea && hex.resource === "sea"; // ⚓
-    if (pirate) this.sea.pirateHexId = hexId; else this.robberHexId = hexId;
-    if (this.sea) this.sea.thief = null;
+    const pirate = this.rules.placeThief(this, hexId); // Seafarers: a sea hex takes the pirate
+    this.rules.onThiefPlaced(this);
     this.emit({ type: "robberMoved", seat: player.id, hex: hexId, pirate });
     this.pendingAction = null;
 

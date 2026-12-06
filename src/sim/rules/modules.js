@@ -12,6 +12,22 @@
 //   shipsLeft(g, p)      ships still in the box (0 without ships)
 //   onTurnStart(g)       a new turn (Seafarers: one ship move again, "built this turn" reset)
 //   onRushInterval(g)    a new Rush roll interval (Seafarers: ship move reset, an unpicked gold choice is made for the player)
+//   roadRule(g, p, e, o) can p build a road on edge e (options o)? null = the classic rule (Seafarers: land and coast edges, set-up on the main island)
+//   roadBlocked(g, edge, id)  a road may never go here (the bots' road paths; Seafarers: ships and open sea)
+//   nodeAllowed(g, n, setup)  may a settlement stand on node n at all (Seafarers: land only; set-up on the main island)
+//   setupFilter          the bots' set-up candidates are checked with canBuildSettlement(setup) first (Seafarers: true)
+//   afterProduce(g, goldOwed, gain)  after the normal cards of a roll (Seafarers: gold fields, cards of free choice)
+//   thiefHexes(g, mover) the hexes the thief may move to; null = the classic robber rule (Seafarers: robber on land, pirate at sea)
+//   thiefAllowed(g, hex, mover)  may the mover's thief go to this hex; null = the classic check
+//   victims(g, hex, mover)  who can be robbed there; null = the classic owners of the corners (Seafarers' pirate: ship owners)
+//   placeThief(g, hex)   put the robber (or pirate) on the hex; true when it was the pirate
+//   onThiefPlaced(g)     after a confirmed move (Seafarers: the robber/pirate choice resets)
+//   onThiefPrompt(g)     a person is asked to move the thief (Seafarers: robber or pirate is chosen again)
+//   thiefNote            the note key of that prompt
+//   ownsThiefPick(g) / chooseThief(g, p)  the bots' thief move comes from the module (Seafarers, except inside its own evaluation)
+
+import { COSTS_SEA } from "../core/constants.js";
+import { hasResources } from "../core/state.js";
 
 export const CLASSIC_RULES = Object.freeze({
   id: "classic",
@@ -20,7 +36,22 @@ export const CLASSIC_RULES = Object.freeze({
   shipsLeft: () => 0,
   onTurnStart: () => {},
   onRushInterval: () => {},
+  roadRule: () => null,
+  roadBlocked: () => false,
+  nodeAllowed: () => true,
+  setupFilter: false,
+  afterProduce: () => {},
+  thiefHexes: () => null,
+  thiefAllowed: () => null,
+  victims: () => null,
+  placeThief: (g, hexId) => { g.robberHexId = hexId; return false; },
+  onThiefPlaced: () => {},
+  onThiefPrompt: () => {},
+  thiefNote: "moveRobber",
+  ownsThiefPick: () => false,
+  chooseThief: () => null,
 });
+const hexKind = (g, hexId) => (g.geometry.hexes[hexId]?.resource === "sea" ? "pirate" : "robber"); // = the page's _seaHexKind
 
 export const SEA_RULES = Object.freeze({
   ...CLASSIC_RULES,
@@ -34,6 +65,29 @@ export const SEA_RULES = Object.freeze({
     g.sea.onNewTurn();
     g.players.forEach((p) => { if (g.sea.goldFor(p.id)) g._goldAuto(p); });
   },
+  roadRule: (g, p, e, o) => g.sea.canBuildRoad(p, e, o, hasResources(p.resources, COSTS_SEA.road)),
+  roadBlocked: (g, edge, id) => !!(edge.ship || g.sea.edgeKind(id) === "sea"),
+  nodeAllowed: (g, n, setup) => !(!g.sea.nodeIsLand(n) || (setup && g.sea.islandOfNode(n) !== 0)),
+  setupFilter: true,
+  afterProduce: (g, goldOwed, gain) => { if (goldOwed.some((n) => n > 0)) g.sea.payGold(goldOwed, gain, g.isRush() ? null : g.currentPlayer); },
+  thiefHexes: (g, mover) => g.sea.legalThiefHexes(mover, g.sea.thief, g.settings.friendlyRobber
+    ? (h) => (h.resource === "sea" ? g.sea.hexTouchesShipOf(h, (o) => g._isRobberProtected(o, mover)) : g._hexTouchesProtected(h, mover)) : null),
+  thiefAllowed: (g, hexId, mover) => { // judged for the piece that goes there (land: robber, sea: pirate)
+    const prev = g.sea.thief;
+    g.sea.thief = hexKind(g, hexId);
+    try { return g._legalRobberHexes(mover).some((h) => h.id === hexId); } finally { g.sea.thief = prev; }
+  },
+  victims: (g, hexId, mover) => (g.geometry.hexes[hexId].resource === "sea" ? g.sea.shipVictims(hexId, mover, (o) => g._isRobberProtected(o, mover)) : null),
+  placeThief: (g, hexId) => {
+    const pirate = g.geometry.hexes[hexId].resource === "sea";
+    if (pirate) g.sea.pirateHexId = hexId; else g.robberHexId = hexId;
+    return pirate;
+  },
+  onThiefPlaced: (g) => { g.sea.thief = null; },
+  onThiefPrompt: (g) => { g.sea.thief = null; g.sea.moveSel = null; },
+  thiefNote: "moveRobberSea",
+  ownsThiefPick: (g) => !g.sea._evalRobber,
+  chooseThief: (g, p) => g.sea.chooseThiefHex(p),
 });
 
 /** The rule module of a variant descriptor. */
