@@ -39,14 +39,14 @@ export function wrap(text, n) {
   return out;
 }
 
-import { RESOURCES, DEV_KEYS } from "../sim/index.js";
+import { RESOURCES, DEV_KEYS, TERRAIN_NAME } from "../sim/index.js";
 export const RESOURCE_KEYS = RESOURCES;
 export { DEV_KEYS };
 
 // Glossary (shared/glossary.md): friendly, consistent names.
 import { RES_EN } from "../resources.js";
 export const RES_NAME = RES_EN;
-export const TERRAIN_NAME = { wood: "Forest", brick: "Hills", sheep: "Pasture", wheat: "Fields", ore: "Mountains", desert: "Desert", gold: "Gold field", sea: "Sea" };
+export { TERRAIN_NAME }; // (defined in the sim package: the core's log lines use it)
 export const DEV_NAME = { knight: "Knight", roadBuilding: "Road Building", yearOfPlenty: "Year of Plenty", monopoly: "Monopoly", victoryPoint: "Victory Point" };
 export const CARD_TEXT = {
   wood: "From the forest", brick: "From the hills", sheep: "From the pasture", wheat: "From the fields", ore: "From the mountains",

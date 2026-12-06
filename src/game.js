@@ -182,7 +182,6 @@ const LANDSCAPE_HEX_PX = 25, LANDSCAPE_MAX_ZOOM = 1.45, LANDSCAPE_ZOOM_BELOW = 2
 const LAND_BEACH_X = 0.98, LAND_BEACH_Y = 1.08; // a land hex with its beach, in hex radii from its centre
 const HAND_MOVERS = new Set(["stole", "discarded", "traded", "bankTraded", "goldTaken", "goldStruck", "devPlayed", "produced", "received"]); // v2.0.11 events after which some hand is not what the chips last showed
 
-const UNDO_MS = 8000; // a placement can be taken back for this long (builds that were not confirmed first)
 const CONFIRM_MODES = ["always", "unsure", "never"];
 const UNDO_MODES = ["timed", "always"]; // Settings > Game > Undo: 8 seconds (default) | Always (until something new happens)
 const CONFIRM_TAP_GUARD_MS = 380; // a 2nd tap this soon on a picked spot is a double tap, never a confirm
@@ -1102,15 +1101,6 @@ class ColonistFullGame extends GameCore {
     }
   }
 
-  animateDiceRoll(callback, rollerPlayer = null) {
-    callback = this._guard(callback);
-    const result = this.rollDice();
-    this.diceResult = result;
-    this.sfx.diceRoll();
-    const ms = this.fx ? this.fx.diceRoll(result.d1, result.d2) : 600;
-    window.setTimeout(() => callback(), ms);
-  }
-
   animateResourceGain(gains) {
     const strip = document.getElementById("resourceCardStrip");
     if (!strip) return;
@@ -1188,18 +1178,6 @@ class ColonistFullGame extends GameCore {
     this.recomputeScores();
     if (this.rush) this._rushAfterAction(player);
     else { this.checkForWinner(player); this.saveToStorage(); this.render(); }
-  }
-
-  // Verb suffix for log grammar: "You discard" vs "Sage AI discards"
-  _s(player) {
-    return this._you(player) ? "" : "s";
-  }
-
-  _hexLabel(hex) {
-    if (hex.resource === "sea") return "the sea"; // ⚓
-    if (hex.lake) return "the Lake"; // v1.99.3
-    if (hex.resource === "desert" || !hex.number) return "the Desert";
-    return `${TERRAIN_NAME[hex.resource]} ${hex.number}`;
   }
 
   handleHumanPlayDevCard(type) {
@@ -2424,11 +2402,6 @@ class ColonistFullGame extends GameCore {
   _showStealAnimation(thief, victim, resource) {
     const youInvolved = this.hotseat ? this._seesPrivate(thief) || this._seesPrivate(victim) : thief.isHuman || victim.isHuman;
     this.fx?.steal(thief.id, victim.id, resource, youInvolved);
-  }
-
-  showVictimPanel(currentPlayer, victimIds) {
-    // The choice is made in the dock tray (portraits); robberVictimOptions drives it
-    this.render();
   }
 
   _legacyVictimPanel(currentPlayer, victimIds) {
@@ -4345,19 +4318,6 @@ class ColonistFullGame extends GameCore {
     ctx.fill();
 
     ctx.restore();
-  }
-
-  getBuildPosition(cb) {
-    if (cb.type === "robber") return { ...this.geometry.hexes[cb.id].center };
-    if (cb.type === "road" || cb.type === "ship") {
-      const edge = this.geometry.edges[cb.id];
-      const [a, b] = edge.nodes;
-      const p1 = this.geometry.nodes[a];
-      const p2 = this.geometry.nodes[b];
-      return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-    }
-    const node = this.geometry.nodes[cb.id];
-    return { x: node.x, y: node.y };
   }
 
   getConfirmIconCenter() {
@@ -6341,12 +6301,6 @@ class ColonistFullGame extends GameCore {
     return btns.length >= 3 ? `<div class="vgrid" data-n="${btns.length}">${btns.join("")}</div>` : btns.join("");
   }
 
-  // ── Confirm builds (v1.20) ──────────────────────────────────────────
-  /** "always" (tap picks the spot, Confirm builds) | "unsure" (picks only close calls) | "never" (builds at once, Undo). */
-  _confirmLevel() {
-    return this.confirmMode || "unsure"; // nothing stored: When unsure (also on touch)
-  }
-
   /** The old boolean: true only when "Always" was chosen on purpose (robber / Year of Plenty keep their own quick flow otherwise). */
   get confirmPlacements() { return this.confirmMode === "always"; }
   set confirmPlacements(on) { this.confirmMode = on ? "always" : "unsure"; }
@@ -6376,11 +6330,6 @@ class ColonistFullGame extends GameCore {
     host.querySelector("[data-cm-info]").addEventListener("click", (e) => { const m = host.querySelector(".cm-more"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); });
     this._renderUndoSetting();
   }
-
-  /** v2.01 Settings > Game > Undo: 8 seconds (the default) or Always. Always = every placement of this turn can be taken back, last first,
-   *  until something happens that shows hidden or random information or involves another player (see _undoBarrier). Not in Rush (bots and
-   *  the clock act at the same time) and not in a 5-6 player build window; there the 8 seconds stay. */
-  _undoAlways() { return this.undoMode === "always" && !this.rush && !this.sbp; }
 
   _setUndoMode(mode) {
     if (!UNDO_MODES.includes(mode)) return;
@@ -6416,39 +6365,6 @@ class ColonistFullGame extends GameCore {
     this.stats.ev.length = Math.min(this.stats.ev.length, u.ev);
     this._stBase = this._stSnap();
     this.stats.vp[this.stats.steps.length] = this.players.map((q) => q.victoryPoints);
-  }
-
-  /** Benign UI moves (opening the Build tray, picking a piece): the 8 s Undo goes, an Undo-always stack stays. */
-  _keepUndo() { if (!this._undoAlways()) this._dropUndo(); }
-
-  /** Something that shows hidden or random information, or involves another player (roll, card bought or played, steal, trade, discard, End turn):
-   *  nothing before it can be taken back any more. Only acts in Undo always (the 8 s Undo keeps its old call sites). */
-  _undoBarrier() { if (this.undoState || this.undoStack?.length) this._dropUndo(); }
-
-  /** Offer to take back the last placement (ms = 0: until something else happens). */
-  _setUndo(u, ms = UNDO_MS) {
-    if (this._undoTimer) { window.clearTimeout(this._undoTimer); this._timers.delete(this._undoTimer); this._undoTimer = null; }
-    const prev = this.undoState, stackable = (x) => x && (x.kind === "build" || x.kind === "moveShip");
-    // Undo always: a build or ship move goes on top of the ones before it (same player, same turn); anything else replaces them
-    if (this._undoAlways() && ms === 0 && stackable(u) && stackable(prev) && prev.pid === u.pid) this.undoStack.push(prev);
-    else this.undoStack = [];
-    this.undoState = u;
-    u.ms = ms;
-    this.requestBoardDraw?.(); // the ring on the built piece
-    if (ms) {
-      // v0.81: a dock tray tied to the undo ("Ship moved") goes with it, and End turn comes back
-      this._undoTimer = this._later(() => { this._undoTimer = null; if (this.undoState === u) { this._dropUndo(); if (u.dock) this.render(); } }, ms);
-    }
-    this._renderUndo();
-  }
-
-  _dropUndo() {
-    if (this._undoTimer) { window.clearTimeout(this._undoTimer); this._timers?.delete(this._undoTimer); this._undoTimer = null; }
-    if (this.undoStack?.length) this.undoStack = [];
-    if (!this.undoState) return;
-    this.undoState = null;
-    this._renderUndo();
-    this.requestBoardDraw?.();
   }
 
   _renderUndo() {
@@ -6582,13 +6498,6 @@ class ColonistFullGame extends GameCore {
       if (this.confirmBuild !== cb || this.pendingAction !== "robber" || !this.currentPlayer?.isHuman) return;
       this._applyRobber(this.currentPlayer, cb.id, cb.victim);
     }, ROBBER_SETTLE_MS);
-  }
-
-  _cancelRobberTimer() {
-    if (!this._robberTimer) return;
-    window.clearTimeout(this._robberTimer);
-    this._timers?.delete(this._robberTimer);
-    this._robberTimer = null;
   }
 
   /** Take back a development card that was played by mistake, before it did anything. */

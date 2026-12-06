@@ -15,7 +15,7 @@
 // the bots' pieces and the saved game; CLASSIC_RULES or SEA_RULES, whose state is `this.sea`, the Seafarers rules object, null on a board
 // without ships). Other variants keep their own hooks: the Sbp mixin (src/six.js), `this.daily`, `this.rush` (src/sim/README.md, "rules-core").
 
-import { RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_SIZE, BIG_BANK_SIZE, DICE_WAYS as DICE_WEIGHT, DEV_CARD_TYPES, DEV_DECK, deckList } from "../core/constants.js"; // (COSTS / PIECE_LIMITS carry the Seafarers ship: it is only looked up when this.sea)
+import { TERRAIN_NAME, RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_SIZE, BIG_BANK_SIZE, DICE_WAYS as DICE_WEIGHT, DEV_CARD_TYPES, DEV_DECK, deckList } from "../core/constants.js"; // (COSTS / PIECE_LIMITS carry the Seafarers ship: it is only looked up when this.sea)
 import { hasResources, sumResources } from "../core/state.js"; // (the same two helpers the page's game.js had its own copies of)
 import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
@@ -380,6 +380,7 @@ export function headlessHost() {
 }
 
 /** Sound effects without a screen: every effect is silent. */
+const UNDO_MS = 8000; // a placement can be taken back for this long (builds that were not confirmed first)
 const SILENT_SFX = new Proxy({}, { get: () => () => {} });
 
 export class GameCore {
@@ -467,11 +468,8 @@ export class GameCore {
   _animateTradeCards() {}
   _devDrawn() {}
   _releaseOnboarding() {}
-  _cancelRobberTimer() {}
-  _dropUndo() {}
-  _undoBarrier() {}
-  _undoAlways() { return false; }
   _trayIsHeld() { return false; }
+  _renderUndo() {}
   _offerCardEl() { return null; }
   _say() { return ""; }
 
@@ -4464,6 +4462,97 @@ export class GameCore {
     if (!v.length) return null;
     const key = (id) => this.displayVictoryPoints(this.players[id]) * 100 + sumResources(this.players[id].resources);
     return v.slice().sort((a, b) => key(b) - key(a))[0];
+  }
+
+  // ── presentation-free helpers the core's flows call (dice, log grammar, undo, robber timer) ──
+  animateDiceRoll(callback, rollerPlayer = null) {
+    callback = this._guard(callback);
+    const result = this.rollDice();
+    this.diceResult = result;
+    this.sfx.diceRoll();
+    const ms = this.fx ? this.fx.diceRoll(result.d1, result.d2) : 600;
+    this.host.setTimeout(() => callback(), ms);
+  }
+
+  // Verb suffix for log grammar: "You discard" vs "Sage AI discards"
+  _s(player) {
+    return this._you(player) ? "" : "s";
+  }
+
+  _hexLabel(hex) {
+    if (hex.resource === "sea") return "the sea"; // ⚓
+    if (hex.lake) return "the Lake"; // v1.99.3
+    if (hex.resource === "desert" || !hex.number) return "the Desert";
+    return `${TERRAIN_NAME[hex.resource]} ${hex.number}`;
+  }
+
+  showVictimPanel(currentPlayer, victimIds) {
+    // The choice is made in the dock tray (portraits); robberVictimOptions drives it
+    this.render();
+  }
+
+  getBuildPosition(cb) {
+    if (cb.type === "robber") return { ...this.geometry.hexes[cb.id].center };
+    if (cb.type === "road" || cb.type === "ship") {
+      const edge = this.geometry.edges[cb.id];
+      const [a, b] = edge.nodes;
+      const p1 = this.geometry.nodes[a];
+      const p2 = this.geometry.nodes[b];
+      return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    }
+    const node = this.geometry.nodes[cb.id];
+    return { x: node.x, y: node.y };
+  }
+
+  // ── Confirm builds (v1.20) ──────────────────────────────────────────
+  /** "always" (tap picks the spot, Confirm builds) | "unsure" (picks only close calls) | "never" (builds at once, Undo). */
+  _confirmLevel() {
+    return this.confirmMode || "unsure"; // nothing stored: When unsure (also on touch)
+  }
+
+  /** v2.01 Settings > Game > Undo: 8 seconds (the default) or Always. Always = every placement of this turn can be taken back, last first,
+   *  until something happens that shows hidden or random information or involves another player (see _undoBarrier). Not in Rush (bots and
+   *  the clock act at the same time) and not in a 5-6 player build window; there the 8 seconds stay. */
+  _undoAlways() { return this.undoMode === "always" && !this.rush && !this.sbp; }
+
+  /** Benign UI moves (opening the Build tray, picking a piece): the 8 s Undo goes, an Undo-always stack stays. */
+  _keepUndo() { if (!this._undoAlways()) this._dropUndo(); }
+
+  /** Something that shows hidden or random information, or involves another player (roll, card bought or played, steal, trade, discard, End turn):
+   *  nothing before it can be taken back any more. Only acts in Undo always (the 8 s Undo keeps its old call sites). */
+  _undoBarrier() { if (this.undoState || this.undoStack?.length) this._dropUndo(); }
+
+  /** Offer to take back the last placement (ms = 0: until something else happens). */
+  _setUndo(u, ms = UNDO_MS) {
+    if (this._undoTimer) { this.host.clearTimeout(this._undoTimer); this._timers.delete(this._undoTimer); this._undoTimer = null; }
+    const prev = this.undoState, stackable = (x) => x && (x.kind === "build" || x.kind === "moveShip");
+    // Undo always: a build or ship move goes on top of the ones before it (same player, same turn); anything else replaces them
+    if (this._undoAlways() && ms === 0 && stackable(u) && stackable(prev) && prev.pid === u.pid) this.undoStack.push(prev);
+    else this.undoStack = [];
+    this.undoState = u;
+    u.ms = ms;
+    this.requestBoardDraw?.(); // the ring on the built piece
+    if (ms) {
+      // v0.81: a dock tray tied to the undo ("Ship moved") goes with it, and End turn comes back
+      this._undoTimer = this._later(() => { this._undoTimer = null; if (this.undoState === u) { this._dropUndo(); if (u.dock) this.render(); } }, ms);
+    }
+    this._renderUndo();
+  }
+
+  _dropUndo() {
+    if (this._undoTimer) { this.host.clearTimeout(this._undoTimer); this._timers?.delete(this._undoTimer); this._undoTimer = null; }
+    if (this.undoStack?.length) this.undoStack = [];
+    if (!this.undoState) return;
+    this.undoState = null;
+    this._renderUndo();
+    this.requestBoardDraw?.();
+  }
+
+  _cancelRobberTimer() {
+    if (!this._robberTimer) return;
+    this.host.clearTimeout(this._robberTimer);
+    this._timers?.delete(this._robberTimer);
+    this._robberTimer = null;
   }
 
   // <<rules: next group>>

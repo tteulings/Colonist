@@ -12,6 +12,8 @@
 export const RESOURCES = ["wood", "brick", "sheep", "wheat", "ore"];
 /** English resource names in the bots' labels ("Bank trade Lumber → 1 Ore"); key order = RESOURCES. Equal to src/resources.js RES_EN. */
 export const RES_NAME_EN = { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" };
+// the English terrain names of the log lines ("Forest 8", g._hexLabel); themes/art-util.js re-exports them
+export const TERRAIN_NAME = { wood: "Forest", brick: "Hills", sheep: "Pasture", wheat: "Fields", ore: "Mountains", desert: "Desert", gold: "Gold field", sea: "Sea" };
 /** The four development cards that are played; victoryPoint is only held (DEV_KEYS has all five). */
 export const DEV_CARD_TYPES = ["knight", "roadBuilding", "yearOfPlenty", "monopoly"];
 export const DEV_KEYS = [...DEV_CARD_TYPES, "victoryPoint"];
