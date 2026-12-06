@@ -6,7 +6,7 @@
 //   stats    the game's stats digest (g._st): discards and the cards collected per resource
 import { kindOfDecision, kindOf, bestKindOf, phaseLimits } from "./coach-rules.js";
 import { mechRaw, stateAt, reachOf, isLegal, robberLosses, R5 } from "./ai-mech.js";
-import { PIPS } from "../core/constants.js";
+import { PIPS } from "../sim/index.js";
 import { stratOf, handLog, ptsByTurn } from "./ai-strat.js";
 import { TH } from "./verdict.js";
 

@@ -4,10 +4,9 @@
 // points at turn 15 / 20. attribute() then compares the two moves per feature (paired mean difference, standard error) and keeps what
 // is significant (about 2 SE) AND moves the win chance; reasonSentence() words each in the app's plain language.
 // The tracer only observes (no random draw, no state change): the futures are exactly the ones played without it.
-import { RESOURCES as RES } from "../core/constants.js";
+import { RESOURCES as RES, checkpoints, traceStart, featuresOf } from "../sim/index.js"; // the tracer itself (package: src/sim/bots/trace.js)
 import { RES_EN } from "../resources.js";
 export const RESN = RES_EN;
-import { checkpoints, traceStart, featuresOf } from "../sim/index.js"; // the tracer itself (package: src/sim/bots/trace.js)
 export { checkpoints, traceStart, featuresOf };
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;

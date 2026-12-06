@@ -7,7 +7,7 @@
 //   bindMap(root, { onPick }) wires marker <-> row highlight inside root.
 import { hexCorners } from "./lessons-geo.js";
 import { RES_COLOR } from "./resources.js";
-import { PIPS as PIP } from "./core/constants.js";
+import { PIPS as PIP } from "./sim/index.js";
 import { ICON } from "./lessons-view.js";
 
 const R = 30, KMIN = 0.97, PAD = 7;

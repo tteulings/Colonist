@@ -16,23 +16,15 @@
 // are played once. A 7 is its own group: discards, robber and steal by the bots' policy, a fresh flow in every future (its own
 // steal is the separate steal event, so dice + steal = what happened). Steal: each card type the victim held (count / hand).
 // Dev card: each card type still in the deck (count / deck). Rush positions are played turn by turn (src/review/engine.js).
-import { mulberry32, withoutAgents } from "../master/sim.js";
+import { mulberry32, withoutAgents, futures, hash32, shuffle, capture, reinstate, playTurns, rollFuture, simulate, gbmProbs, GBM_MODEL, fitProbs, loadPosition, RESOURCES as RES, DEV_KEYS as DEV } from "../sim/index.js";
 // step 6: the futures, the rollout and the position capture are the Monte Carlo toolkit's (src/mc/); every seed formula and every draw is unchanged
-import { futures, hash32 } from "../mc/futures.js";
-import { shuffle } from "../mc/determinize.js";
-import { capture, reinstate, playTurns, rollFuture, simulate } from "../mc/simulate.js";
 import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
-import { gbmProbs } from "../master/leaf-gbm.js";
-import { GBM_MODEL } from "../master/leaf-gbm-model.js";
-import { fitProbs } from "../master/sim.js";
 /** The leaf the review's search uses (opts.leaf: "gbm" picks the Seafarers model on a Seafarers board, src/master.js SEA_LEAF; "gbm0" the island model). */
 const leafOf = (leaf) => (leaf === "gbm0" ? (g) => gbmProbs(g, GBM_MODEL) : leaf === "fit" || leaf === "fit2" ? (g) => fitProbs(g) : (g) => gbmProbs(g));
-import { loadPosition } from "./engine.js";
 
 // futures: the first batch; an event whose luck is still noisy (a seat's standard error above seMax) gets more, in batches, up to maxFutures
 // (late in a game a single roll can decide it: those few events need more futures, the rest do not).
 export const LUCK_MC = { futures: 25, maxFutures: 75, seMax: 0.015, depth: 7, flows7: 4, seed: 131 }; // v1.42 depth 7 everywhere (was 5, 7 on several lanes: measured better, eng130 luck-var)
-import { RESOURCES as RES, DEV_KEYS as DEV } from "../core/constants.js";
 const PIPS = [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1];
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const r4 = (x) => Math.round(x * 1e4) / 1e4;

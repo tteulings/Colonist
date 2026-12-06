@@ -7,7 +7,7 @@
 // The cards collected are then close to normal; the percentile is the mid-p 1 − Φ((got − E) / √V) (v1.29; was P(cards ≥ got)). Measured against a
 // simulation of dice in score121/../luck124 (tests/luck-unit.mjs): the simulated tails agree with this within about 2 points.
 // "balanced" and "deck" dice are not independent (the deck evens the rolls out), so they get the cards over or under but no percentile.
-import { DICE_WAYS } from "../core/constants.js";
+import { DICE_WAYS } from "../sim/index.js";
 export const PIPS = DICE_WAYS;
 
 /** Moments of one roll for a player: cards = { number: cards paid on that number }. */

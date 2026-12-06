@@ -9,7 +9,7 @@
 import { decide, totals, SEVERE, SETUP_LIMITS, seOf, vcMeta, CLASSES } from "./score.js";
 import { rescoreReview, summarize, FMT } from "./evaluate.js";
 import { R5, incomeAt } from "./ai-mech.js";
-import { PIPS } from "../core/constants.js";
+import { PIPS } from "../sim/index.js";
 import { stdGeo, boardOf } from "../lessons-geo.js";
 import { rawOf, kindOf } from "../lessons-row.js";
 import { PHASES, THRESHOLDS, phaseLimits, turnsOfGame, pointsLog, pointsAfter, pointsBefore, bestKindOf, isClearError, firedRules, kindOfDecision, tallyKinds, tallyQuality } from "./coach-rules.js";

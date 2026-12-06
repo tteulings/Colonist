@@ -23,7 +23,7 @@ export const DETECT = {
   knightPips: 5,     // the blocked tile pays the person at least this (pips × 1 / 2 for a city)
   max: 3,
 };
-import { RESOURCES as R5, COSTS, PIPS } from "../core/constants.js";
+import { RESOURCES as R5, COSTS, PIPS } from "../sim/index.js";
 import { RES_EN as RL } from "../resources.js";
 const COST = { road: COSTS.road, settlement: COSTS.settlement, city: COSTS.city, development: COSTS.development };
 const has = (h, c) => R5.every((r) => (h[r] || 0) >= (c[r] || 0));

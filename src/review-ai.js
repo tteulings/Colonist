@@ -2,7 +2,7 @@
 // visual (win chance line, luck / points bars, plan timeline, zoomed board, moves). The app, not the AI, decides directions and numbers:
 // the real win-chance change of the card's turn is shown as a chip, and a sentence that contradicts it (or quotes a number >2 points off
 // the review) is replaced by a neutral line. Insights and answers are kept in the saved review (R.ai). Online only.
-import { RESOURCES } from "./core/constants.js";
+import { RESOURCES } from "./sim/index.js";
 import { CI } from "./ui-icons.js";
 import { aiFacts, aiSeries, aiTimeline, aiPlan, aiNearMiss, aiStart, aiRoute, wcAt, wcChange } from "./review/ai-facts.js";
 import { decide } from "./review/evaluate.js";

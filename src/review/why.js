@@ -10,7 +10,7 @@
 //     mark: { nodes, edges, rivals } what to light up on the board besides A and B themselves
 // Pure reads: the few temporary edits (a road laid to look at the reach) are undone in a finally.
 import { RES_EN as RN } from "../resources.js";
-import { RESOURCES as R5, COSTS } from "../core/constants.js";
+import { RESOURCES as R5, COSTS } from "../sim/index.js";
 const BY_NAME = Object.fromEntries(Object.entries(RN).map(([k, v]) => [v, k]));
 const COST = { road: COSTS.road, settlement: COSTS.settlement, city: COSTS.city, dev: COSTS.development };
 const BUILD_NAME = { road: "Road", settlement: "Settlement", city: "City", dev: "Development card" };

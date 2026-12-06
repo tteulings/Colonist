@@ -7,7 +7,7 @@
 export const MIN = { games: 3, moves: 3, gamesWithMove: 2, share: 0.4, big: 3 };
 export const WINDOW = 12;
 export const CAT_IDS = ["setup", "build", "timing", "trade", "dev", "robber"];
-import { RESOURCES as R5 } from "./core/constants.js";
+import { RESOURCES as R5 } from "./sim/index.js";
 export { R5 };
 const sum = (a) => a.reduce((x, y) => x + y, 0), mean = (a) => (a.length ? sum(a) / a.length : 0);
 const se = (a) => { if (a.length < 2) return null; const m = mean(a); return Math.sqrt(sum(a.map((x) => (x - m) ** 2)) / (a.length - 1)) / Math.sqrt(a.length); };

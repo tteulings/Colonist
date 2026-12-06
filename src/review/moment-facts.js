@@ -1,6 +1,6 @@
 // v1.64 "Why?": the facts of ONE moment (a decision of the person, or a turning point of the recap) for the explain mode of the recap
 // Function (azure/recap-fn, mode "explain"). Same rule as recap-facts.js: only what the review already knows, nothing guessed.
-import { RESOURCES } from "../core/constants.js";
+import { RESOURCES } from "../sim/index.js";
 import { tradeShow } from "./evaluate.js";
 import { recapFacts } from "./recap-facts.js";
 

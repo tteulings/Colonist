@@ -13,7 +13,7 @@ export const pl = (n, en1, enN, nl1, nlN) => `${num(n)} ${tn(n, L(en1, nl1), L(e
 export const ofN = (k, N) => L(`${num(k)} of ${pl(N, "game", "games", "potje", "potjes")}`, `${num(k)} van ${pl(N, "game", "games", "potje", "potjes")}`);
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 export const day = (t) => new Date(t).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" }).replace(/\.$/, "");
-import { RESOURCES as R5, PIPS as PIP } from "./core/constants.js";
+import { RESOURCES as R5, PIPS as PIP } from "./sim/index.js";
 export { R5, PIP };
 const rn = (r) => resName(r, lang()).toLowerCase();
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

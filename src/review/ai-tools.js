@@ -19,7 +19,7 @@ export const TIER2 = new Set(["simulate_moves", "can_still_win"]);
 export const REFINE_TOOL = "refine_decision"; // v1.81 more futures on the played move and its best alternative (run by src/review-refine.js)
 export const TOOL_NAMES = ["get_decision", "get_turn", "get_luck", "get_plan", "get_lessons", "list_swings", "simulate_moves", "can_still_win", "refine_decision"];
 export const CAPS = { rounds: 6, calls: 12, sims: { insights: 2, game: 3 }, moves: 4 };
-import { RESOURCES as R5, COSTS_SEA, PIPS } from "../core/constants.js";
+import { RESOURCES as R5, COSTS_SEA, PIPS } from "../sim/index.js";
 
 const nameOf = (g, q) => (g._rvIsYou(q) ? "You" : unesc(g.players[q]?.name || `Player ${q + 1}`));
 /** A player name (as in the index) to a seat; "You", "me", the player's name, or a seat number. */
