@@ -7,9 +7,8 @@
 // live-bar, stats-ui, live-stats, the review screens, past games, the Bots page, Back navigation) are left out, and so is the review
 // recorder (src/review.js): a headless game never records a review (_rvOff; prepareEngine's lab boot already made its wraps inert).
 // The mixins still live outside the package (src/six.js, src/ai-analysis.js, ...); they move in later, this file is where they are composed.
-import { SbpMixin, TreeMixin, RulesMixin, HotseatMixin, StatsMixin, installStats, installDailyCore, GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
+import { SbpMixin, TreeMixin, RulesMixin, HotseatMixin, StatsMixin, installStats, installDailyCore, SeaGameRules, GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
 import { AnalysisMixin, LabMixin } from "../ai-analysis.js";
-import { SeaGame } from "../seafarers/ui.js";
 
 /** A game without a screen: GameCore, the headless host and the game-side mixins (same order as the page's class in src/game.js). */
 export class HeadlessGame extends GameCore {
@@ -51,7 +50,6 @@ const P = HeadlessGame.prototype;
 Object.assign(P, SbpMixin, AnalysisMixin, LabMixin, TreeMixin, RulesMixin); // (the live Master is the page's: GameCore answers "not live")
 const AI_PRESETS = rulePresets(), AI_PRESET_INFO = rulePresetInfo();
 HeadlessGame.labHelpers = { normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, AI_PRESETS, AI_PRESET_INFO, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS };
-const { _uiVariant, ...SeaGameRules } = SeaGame; // (_uiVariant marks the page's <html> with the board kind: screen only, the core's no-op stays)
 Object.assign(P, SeaGameRules);
 Object.defineProperties(P, Object.getOwnPropertyDescriptors(HotseatMixin));
 Object.assign(P, StatsMixin);

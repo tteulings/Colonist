@@ -1,56 +1,20 @@
 // Seafarers, game side: board set-up, the human's ship / pirate / gold interactions and the dock trays.
-// Mixed into ColonistFullGame.prototype (so `this` is the game); game.js calls these from marked hooks.
-import { Seafarers, layoutHexes, randSeaLayout, randSeaStyle, SEA_STYLE_NAME, RESOURCES as RES, COSTS_SEA, seaAssignBoard, seaAssignRand, seaPorts, seaPortsRand } from "../sim/index.js";
+// Mixed into ColonistFullGame.prototype (so `this` is the game); game.js calls these from marked hooks. The game's half (board set-up, ship
+// rules, the ship move, island bonus, automatic gold, restore) is the package's SeaGameRules (src/sim/rules/seafarers/game.js, lane R);
+// SeaGame below is that plus this file's screen half.
+import { SeaGameRules, Seafarers, RESOURCES as RES, COSTS_SEA } from "../sim/index.js";
 import { icon, cardSvg } from "../themes/manager.js";
 import { drawSpec } from "../themes/board-renderer.js";
 import { drawChoiceIcon } from "./render.js";
 const LBL = { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" };
 const COST = { road: COSTS_SEA.road, ship: COSTS_SEA.ship, settlement: COSTS_SEA.settlement, city: COSTS_SEA.city, development: COSTS_SEA.development };
 
-export const SeaGame = {
-  /** Board layout for createBoardGeometry (null in a normal game). */
-  _seaLayout(settings = this.settings) { return settings?.board === "seafarers" ? layoutHexes() : settings?.board === "randsea" && this.mapShape ? randSeaLayout(this.mapShape) : null; },
-
-  /** v2.0.1 Random Seafarers: the tiles, the robber (desert) and the pirate come from the seeded map (this.mapShape), nothing is drawn here. */
-  _seaAssignRand() {
-    const { robber, pirate } = seaAssignRand(this.geometry, this.mapShape);
-    if (pirate != null) this.sea.pirateHexId = pirate;
-    return robber;
-  },
-  /** The style of this game's archipelago ("home" | "sister" | "many" | "far"), null on the fixed map. */
-  _seaStyle() { return this.settings?.board === "randsea" && this.mapSeed != null ? randSeaStyle(this.mapSeed) : null; },
-  /** "Seafarers" or, on a random map, "Seafarers · Many isles". */
-  seaLabel() { const st = this._seaStyle(); return "Seafarers" + (st ? " · " + SEA_STYLE_NAME[st] : ""); },
-
-  /**
-   * New Seafarers board: the main island gets a basic 19-hex board in the chosen map mode (random /
-   * balanced / beginner — rulebook p. 8 "Variable set-up"), the small islands their 9 tiles (fixed for
-   * Beginner, shuffled otherwise with no 6/8 side by side and the two gold fields on different islands).
-   * Returns the robber hex (the desert). `mk` / `assign` are game.js's createBoardGeometry / assignTiles.
-   */
-  _seaAssignBoard(mapMode, mk, assign) {
-    if (this.settings?.board === "randsea") return this._seaAssignRand();
-    const { robber, pirate } = seaAssignBoard(this.geometry, mapMode, { mk, assign }); // the package's generator (src/sim/rules/boards.js), the game's stream
-    this.sea.pirateHexId = pirate;
-    return robber;
-  },
-
-  /** 9 harbours (5 × 2:1, 4 × 3:1) spread round the main island's coast (rulebook p. 8). */
-  _seaPorts() {
-    if (this.settings?.board === "randsea") return this._seaPortsRand();
-    return seaPorts(this.geometry);
-  },
-
-  /** v2.0.1 harbours of a random archipelago: nine spread evenly round the home land's coast (every home island gets its share), seeded like the map. */
-  _seaPortsRand() { return seaPortsRand(this.geometry, this.mapSeed); },
+const SeaGameUi = {
 
   // the variant and its rule modules (game.sea, the Seafarers bots) come from GameCore._seaNew; the page only marks the board on the document
   _uiVariant() {
     document.documentElement.dataset.map = this.sea ? "seafarers" : "island";
   },
-
-  // ── building ships ──────────────────────────────────────────────────
-  canBuildShip(player, edgeId, opts = {}) { return !!this.sea && this.sea.canBuildShip(player, edgeId, opts); },
 
   /** Seafarers build target for an edge tap: "road" or "ship" (null when neither is legal). */
   _seaEdgeType(player, edgeId, pa, free, S = this.api.spots(player.id, { free })) { // S: the engine's legal spots (pass it when asking about many edges)
@@ -241,55 +205,11 @@ export const SeaGame = {
     this._seaCancelMove();
   },
 
-  _seaCancelMove() {
-    if (this.sea) this.sea.moveSel = null;
-    if (this.pendingAction === "moveShip") this.pendingAction = null;
-    this.canvas.style.cursor = "grab";
-    this.render();
-  },
-
   /** Move the lifted ship through the API; a move that is no longer legal puts the ship back down. */
   _applyMove(player, from, to) {
     const r = this.api.act({ actor: player.id, type: "moveShip", from, to });
     if (!r.ok) this._seaCancelMove();
     return r.ok;
-  },
-  _seaCommitMove(player, from, to) {
-    const logLen = this.logEntries.length;
-    const lr = this.longestRoadHolder;
-    const always = this._undoAlways(), ev = always && this.stats && !this._replay ? (this._stSync(), this.stats.ev.length) : null; // Undo always: the statistics log goes back too
-    if (!this.sea.moveShip(player, from, to)) { this._seaCancelMove(); return; }
-    this.sea.moveSel = null;
-    this.pendingAction = null;
-    this._uiCursor("grab");
-    this.emit({ type: "shipMoved", seat: player.id, from, to });
-    const pos = this.getBuildPosition({ type: "road", id: to });
-    this.placementAnims.push({ ...pos, type: "road", startTime: Date.now() });
-    if (this.rush) this._rushAfterAction(player);
-    else { this.recomputeScores(); this.checkForWinner(player); this.saveToStorage(); this.render(); }
-    if (this.winner) this._dropUndo();
-    else this._setUndo({ kind: "moveShip", from, to, pid: player.id, lr, ev, logs: this.logEntries.slice(logLen), icon: "ship", label: "Ship moved", noun: "", dock: !always }, always ? 0 : 5000); // v0.81: expires after 5 s (Undo always: no limit, the Undo pill, End turn stays)
-    this.render();
-  },
-
-  _seaUndoMove(u) {
-    const p = this.players[u.pid];
-    if (!this.sea.unmoveShip(p, u.from, u.to)) return;
-    this.longestRoadHolder = u.lr;
-    if (u.logs?.length) this.logEntries = this.logEntries.filter((e) => !u.logs.includes(e));
-    this.recomputeScores();
-    this._undoStats(u);
-  },
-
-  // ── island bonus ─────────────────────────────────────────────────────
-  _seaOnSettlement(player, nodeId) {
-    const got = this.sea.onSettlementBuilt(player, nodeId);
-    if (!got) return null;
-    const name = this.sea.islandName(got.island);
-    this.emit({ type: "islandReached", seat: player.id, island: name });
-    this.sea.glow = { island: got.island, until: performance.now() + 2600 };
-    if (player.isHuman) this._seaIslandNote = { text: `New island! First settlement on ${name}: +2 points`, until: Date.now() + 3200 };
-    return got;
   },
 
   // ── gold (human) ─────────────────────────────────────────────────────
@@ -315,13 +235,6 @@ export const SeaGame = {
     else { this.saveToStorage(); this.render(); }
   },
 
-  /** A gold pick left open when the Rush roll comes: made for the human, as the `pickGold` action flagged auto (UiEngine._do_pickGold). */
-  _goldAuto(player) {
-    if (!this.sea?.goldFor(player.id)) return;
-    const r = this.api.dispatch({ actor: player.id, type: "pickGold", resources: this.sea.aiGoldPicks(player, this.sea.goldFor(player.id).count) }, { auto: true });
-    if (!r.ok) this.sea.autoGold(player);
-  },
-
   /** v0.86: a gold pick in progress with at least one card taken: the ticker's Cancel slot says Undo. */
   _seaGoldUndoable() {
     const human = this._me();
@@ -338,18 +251,6 @@ export const SeaGame = {
     if (this.rush) this._rushAfterAction(human);
     else { this.saveToStorage(); this.render(); }
   },
-
-  /** Undo after the last gold pick: the cards go back and the pick opens again. */
-  _seaUndoGold(u) {
-    const p = this.players[u.pid];
-    if (!p || !this.sea?.reopenGold(p, u.picks, u.total)) return false;
-    if (u.logs?.length) this.logEntries = this.logEntries.filter((e) => !u.logs.includes(e));
-    this.recomputeScores();
-    return true;
-  },
-
-  // ── robber or pirate ─────────────────────────────────────────────────
-  _seaHexKind(hexId) { return this.geometry.hexes[hexId]?.resource === "sea" ? "pirate" : "robber"; },
 
   /** Dock / ticker words for a chosen pirate hex: whose ships it touches, what it blocks. */
   _seaPirateText(hexId, mover) {
@@ -462,10 +363,6 @@ export const SeaGame = {
     return b.length ? [{ label: `New islands (${b.length})`, value: `${b.length} x 2 = ${b.length * 2}` }] : [];
   },
 
-  _seaRestore(data) {
-    this._seaNew(data?.sea || {});
-    if (!this.sea) return;
-    (data.shipEdges || []).forEach((id) => { const e = this.geometry.edges[id]; if (e) e.ship = true; });
-    this.players.forEach((p, i) => { p.ships = new Set((data.players?.[i]?.ships) || []); });
-  },
 };
+/** The page's SeaGame: the package's SeaGameRules (src/sim) plus this file's screen part (property descriptors, so getters stay getters). */
+export const SeaGame = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(SeaGameRules), ...Object.getOwnPropertyDescriptors(SeaGameUi) });

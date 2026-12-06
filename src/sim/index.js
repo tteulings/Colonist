@@ -130,3 +130,8 @@ export { DAILY_RULES, TURN_LIMIT as DAILY_TURN_LIMIT, WIN_POINTS as DAILY_WIN_PO
 export { installDailyCore } from "./rules/daily-game.js";
 export { playDay } from "./bots/daily-bot.js";
 // </group daily>
+
+// rules: the Seafarers game side of the mixin (moved from src/seafarers/ui.js; the page keeps the human's taps, chooser and dock trays)
+// <group sea-game>
+export { SeaGameRules } from "./rules/seafarers/game.js";
+// </group sea-game>
