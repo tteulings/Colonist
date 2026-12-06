@@ -58,6 +58,10 @@ export const MOVES = [
   { group: "review-stats", old: "src/review/luck.js", new: "src/sim/review/luck.js", rename: {"LUCK_PIPS":"PIPS"} },
   { group: "review-stats", old: "src/review/score.js", new: "src/sim/review/score.js", rename: {"scoreLimitsFor":"limitsFor","SCORE_TRIVIAL":"TRIVIAL","SCORE_SE_SHRINK":"SE_SHRINK"} },
   { group: "review-stats", old: "src/stats.js", new: "src/sim/review/stats.js", drop: ["RES"] },
+  { group: "review-eval", old: "src/review/bands.js", new: "src/sim/review/bands.js" },
+  { group: "review-eval", old: "src/review/why.js", new: "src/sim/review/why.js" },
+  { group: "review-eval", old: "src/review/why-mc.js", new: "src/sim/review/why-mc.js", drop: ["checkpoints","traceStart","featuresOf"] },
+  { group: "review-eval", old: "src/review/evaluate.js", new: "src/sim/review/evaluate.js", drop: ["vcOf","seOf","VERDICTS","SEVERE","WORSE","FMT","LIMITS","SETUP_LIMITS","GREAT","BEST_LEAD","CLASSES","clsOf","markOfCls","gpOf","tradeShow","decide","totals"] },
 ];
 
 // export names of a module's source, statically (comments stripped; strings kept)

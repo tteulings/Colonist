@@ -115,3 +115,11 @@ export { PIPS as LUCK_PIPS, rollMoments, phi, topShare, summary, cardsText, topT
 export { FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, VERDICTS, seOf, vcOf, VC_WORDS, vcMeta, vcFields, SEVERE, TRIVIAL as SCORE_TRIVIAL, SE_SHRINK as SCORE_SE_SHRINK, limitsFor as scoreLimitsFor, derive, gpOf, clsOf, markOfCls, fitSeats, decide, LIFT_KINDS, liftSameStep, totals, avgLost, RATE_KNOWN, unknownRateLabel, tradeShow, rescoreResult, finalScore, sourcesOf, SE_CLEAR, SE_LEAN, FB_CLEAR, FB_LEAN, WORSE } from "./review/score.js";
 export { StatsMixin, installStats, computeStats } from "./review/stats.js";
 // </group review-stats>
+
+// review: the search review's evaluator and the explanations it writes (moved from src/review/evaluate.js, why.js, why-mc.js, bands.js)
+// <group review-eval>
+export { BOT_BANDS, botBand } from "./review/bands.js";
+export { nodeFacts, ownPips, parseMove, recMove, roadCard, hexCard, setupCard, explain, niceWords, niceWhy } from "./review/why.js";
+export { RESN, FEATURE_ICON, attribute, reasonSentence, NO_REASON } from "./review/why-mc.js";
+export { REVIEW_ENGINES, REVIEW_ENGINE, REVIEW, REVIEW_BUDGET, ANALYSIS_BOOST, engineId, REVIEW_MODELS, reviewModel, modelOfId, analysisOpts, ACC, SCORED_KINDS, TRIVIAL, SE_SHRINK, EVAL_KINDS, accuracyOf, playedMove, evaluateRecord, gameAccuracy, summarize, needsFull, todoOf, reviewStatus, rescoreReview, liftReview, REFINE_N, refineOpts, refineResult } from "./review/evaluate.js";
+// </group review-eval>
