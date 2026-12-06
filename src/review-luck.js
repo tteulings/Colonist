@@ -8,8 +8,8 @@
 import { reviewRequest, reviewAvailable, reviewLaneCount, SEA_LEAF } from "./master.js";
 import { REVIEW, decide, totals } from "./review/evaluate.js";
 import { luckEvents, LUCK_MC } from "./review/luck-mc.js";
-import { wEvents, wbEvents, ldHave } from "./review/ledger.js";
-import { W_ID } from "./sim/index.js";
+import { wEvents, wbEvents, wdEvents, ldHave, wbReuse, wbPair, ledgerOrder } from "./review/ledger.js";
+import { W_ID, WB_ID } from "./sim/index.js";
 
 /** Version of the numbers: results of another version or budget are computed again. */
 /** v1.31 time limit: when the run would take longer than LITE_AFTER_S (measured over its first events, late events cost ~1.5x the
@@ -21,9 +21,10 @@ import { W_ID } from "./sim/index.js";
 export const LUCK_BOOST = null; // v1.42 the 7 turns are the fixed budget now (LUCK_MC.depth)
 export const LITE = { futures: 15, maxFutures: 45 }, LITE_AFTER_S = Infinity; // v1.42 no switch on time any more (the user's rule: a fixed budget); kept for saved runs that used it
 export const LUCK_ID = `v2c-f${LUCK_MC.futures}-${LUCK_MC.maxFutures}e${LUCK_MC.seMax}d${LUCK_MC.depth}s${LUCK_MC.seed}`;
-const keyOf = (ev) => (ev.kind === "pos" || ev.kind === "w" || ev.kind === "wb" ? `${ev.kind}:${ev.i}` : `${ev.kind}:${ev.s}:${ev.e}`); // v2.0.40 W2: "w:<i>", "wb:<i>" (src/review/ledger.js)
+const keyOf = (ev) => (ev.kind === "pos" || ev.kind === "w" || ev.kind === "wb" || ev.kind === "wd" ? `${ev.kind}:${ev.i}` : `${ev.kind}:${ev.s}:${ev.e}`); // v2.0.40 W2: "w:<i>", "wb:<i>" (src/review/ledger.js)
 /** Has this event a valid stored result? (a luck event: any result; a W event: one of the current W, a "wb" one for the current best move) */
-const haveRes = (L, ev) => (ev.kind === "w" || ev.kind === "wb" ? ldHave(L.res, ev, keyOf(ev)) : !!L.res[keyOf(ev)]);
+const haveRes = (L, ev) => (ev.kind === "w" || ev.kind === "wb" || ev.kind === "wd" ? ldHave(L.res, ev, keyOf(ev)) : !!L.res[keyOf(ev)]);
+const tryCall = (f) => { try { f(); } catch (e) { console.warn("ledger progress", e); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hiddenTab = () => typeof document !== "undefined" && (document.hidden || document.visibilityState === "hidden");
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -46,8 +47,9 @@ export function luckRecord(ev, x) {
   const r4 = (v) => Math.round(v * 1e4) / 1e4;
   if (ev.kind === "pos") return x && x.w && x.v ? { k: "pos", F: x.F, v: x.v, w: x.w } : { k: "pos", skip: "error" }; // v1.90 a ledger position (src/review/ledger.js)
   // v2.0.40 W2: W at a position / after the best move (src/review/step-mc.js); a failed one keeps the id (not tried again with the same W)
-  if (ev.kind === "w") return x && x.id && typeof x.o === "string" && x.v ? { k: "w", id: x.id, F: x.F, v: x.v, se: x.se, o: x.o, ...(x.capped ? { cap: x.capped } : {}) } : { k: "w", id: x?.id || W_ID, skip: x?.skip || "error" };
-  if (ev.kind === "wb") return x && x.id && typeof x.o === "string" && x.v ? { k: "wb", id: x.id, label: ev.label, F: x.F, v: x.v, se: x.se, o: x.o, ...(x.capped ? { cap: x.capped } : {}) } : { k: "wb", id: x?.id || W_ID, label: ev.label, skip: x?.skip || "error" };
+  // v2.0.40 view: me = the seat whose view it is (the line's reader for w:, the decider for wd: / wb:)
+  if (ev.kind === "w" || ev.kind === "wd") return x && x.id && typeof x.o === "string" && x.v ? { k: ev.kind, id: x.id, me: x.me ?? ev.me ?? -1, F: x.F, v: x.v, se: x.se, o: x.o, ...(x.capped ? { cap: x.capped } : {}) } : { k: ev.kind, id: x?.id || W_ID, me: ev.me ?? -1, skip: x?.skip || "error" };
+  if (ev.kind === "wb") return x && x.id && typeof x.o === "string" && x.v ? { k: "wb", id: x.id, pv: x.pv, me: x.me, label: ev.label, F: x.F, v: x.v, se: x.se, o: x.o, ...(x.capped ? { cap: x.capped } : {}) } : { k: "wb", id: x?.id || W_ID, pv: x?.pv || WB_ID, label: ev.label, skip: x?.skip || "error" }; // (W-eff: pv, the paired rule)
   if (ev.kind === "seat") return x && !x.skip && x.v ? { k: "seat", s: 0, e: ev.e, v: x.v, se: x.se } : { k: "seat", s: 0, e: ev.e, skip: x?.skip || "error" };
   return x && !x.skip && x.luck ? { k: ev.kind, s: ev.s, e: ev.e, l: x.luck, se: x.se, ...(x.cs ? { cs: x.cs, bt: x.bt, ox: x.ox } : {}), b: x.b || x.luck.map((_, q) => r4(x.groups.reduce((a, gr) => a + gr.p * (gr.v?.[q] ?? 0), 0))), F: x.F, g: x.groups.length } : { k: ev.kind, s: ev.s, e: ev.e, skip: x?.skip || "error" };
 }
@@ -111,15 +113,20 @@ export const ReviewLuckMixin = {
     const R = this._rv;
     if (!R?.recs?.length || !this.winner) return [];
     try { if (localStorage.getItem("colonist_ledger") === "0") return []; } catch (_) { /* no storage: on */ } // (a switch for measuring and for a bad day: colonist_ledger = 0 skips the step ledger)
-    if (!R._ldEv || R._ldEv.n !== R.recs.length) {
+    const me = this._ldViewer();
+    if (!R._ldEv || R._ldEv.n !== R.recs.length || R._ldEv.me !== me) {
       let list = [];
-      try { list = wEvents(R.recs); } catch (e) { console.warn("ledger events", e); list = []; }
-      Object.defineProperty(R, "_ldEv", { value: { n: R.recs.length, list }, configurable: true, writable: true, enumerable: false });
+      try { list = wEvents(R.recs, { me }); } catch (e) { console.warn("ledger events", e); list = []; }
+      Object.defineProperty(R, "_ldEv", { value: { n: R.recs.length, me, list }, configurable: true, writable: true, enumerable: false });
     }
-    let wb = [];
-    try { wb = wbEvents(R.recs, R.revs || {}); } catch (e) { console.warn("ledger best-move events", e); wb = []; }
-    return [...R._ldEv.list, ...wb];
+    let wb = [], wd = [];
+    try { wb = wbEvents(R.recs, R.revs || {}, { viewers: this._ldViewers() }); wd = wdEvents(R.recs, wb, me); } catch (e) { console.warn("ledger best-move events", e); wb = []; wd = []; }
+    return [...R._ldEv.list, ...wd, ...wb];
   },
+  /** v2.0.40 W-eff: the seats the review is read for (the people at the table; none: every seat is "another"). */
+  _ldViewers() { return (this.players || []).filter((p) => p?.isHuman).map((p) => p.id); },
+  /** v2.0.40 view: the reader of the line (W's "decider" view of the w: entries): the first person at the table; -1 (none: a bots' game): every seat sampled. */
+  _ldViewer() { const v = this._ldViewers(); return v.length ? v[0] : -1; },
   /** Run the events without a result, one at a time in the review's worker. */
   _lkRun() {
     const R = this._rv;
@@ -130,7 +137,10 @@ export const ReviewLuckMixin = {
     R.lrun = run;
     const live = () => this._rv === R && R.id === id && !run.stop;
     run.promise = (async () => {
-      const todo = [...this._lkEvents(), ...this._ldEvents()].filter((ev) => !haveRes(L, ev)); // v1.90 the luck events first, then the ledger's positions (v2.0.40: W, then W after the best moves)
+      // v1.90 the luck events, then the ledger's positions (v2.0.40: W, then W after the best moves). v2.0.40 W-eff: in the order of value
+      // (ledger.js ledgerOrder): the viewing seats' own decisions first, then the game in play order (W and luck interleaved), then the other
+      // seats' best moves; every result is stored the moment it is in (the pages draw what there is)
+      const todo = ledgerOrder([...this._lkEvents(), ...this._ldEvents()].filter((ev) => !haveRes(L, ev)), R.recs, this._ldViewers());
       this._rvTick?.();
       // v1.40 the events on several review lanes at once (src/master.js reviewLaneCount); each event is computed on its own (own seeds),
       // so the results are the same as one after the other. run.times: the time between two finished events.
@@ -142,11 +152,14 @@ export const ReviewLuckMixin = {
         if (run.paused) { run.paused = false; this._rvTick?.(); }
         if (!live() || next >= todo.length) break;
         const ev = todo[next++];
+        if (ev.kind === "wb" && ev.reuse) { L.res[keyOf(ev)] = wbReuse(ev); run.j += 1; continue; } // v2.0.40 W-eff: known already (= after the played move): nothing to compute
         const { i, ...plain } = ev; // the record goes along whole (its position); (a ledger position: its record is the position itself)
+        if (ev.kind === "wb") { const pair = wbPair(R.recs, L.res, ev, this._ldViewer()); if (pair) plain.pair = pair; } // v2.0.40 W-eff: paired with the played move's W
         const m = await reviewRequest({ type: "luck", base: R.base, ev: plain, opts: { leaf: this.sea ? SEA_LEAF : REVIEW.budget.leaf || "gbm", ...this._lkBudget(lanes) } }, 120000, w);
         if (!live() && this._rv !== R) break;
         const x = m?.result;
         L.res[keyOf(ev)] = luckRecord(ev, x);
+        if (ev.kind === "w") tryCall(() => this._ldProgress?.()); // v2.0.40 W-eff: the line is drawn as far as it is exact while W comes in
         run.j += 1; { const t = now(); run.times.push(t - last); last = t; }
 
         if (run.j % 10 === 0) this._rvSave?.();

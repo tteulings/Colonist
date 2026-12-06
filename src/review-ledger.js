@@ -82,15 +82,27 @@ export const ReviewLedgerMixin = {
     Object.defineProperty(W, "seat", { get: () => { const M = live(); return M ? cp(tryv(() => M.led.v(0))) : O.seat; } });
     return W;
   },
-  /** The line of the Win chance tab from the ledger (before each roll, right after it, at the end of the turn), or null while the ledger is not complete. */
+  /** The line of the Win chance tab from the ledger (before each roll, right after it, at the end of the turn), or null while the ledger is not complete.
+   *  v2.0.40 W-eff progressive: while the run is still valuing W (the ledger in W mode, not complete), the line is drawn as far as it is exact: every
+   *  roll whose three positions are valued with their own entries, up to the first one that is not (led.prefix); `partial` then says so (the chart
+   *  shows "calculating" for the rest). At least 3 rolls, else null (the page keeps what it showed before). */
   _rvLedgerLook() {
-    const M = tryv(() => this._rvLedgerMap()); if (!M) return null;
-    const { led, first } = M, st = this._st, N = st.N, steps = [];
+    let M = tryv(() => this._rvLedgerMap()), partial = false;
+    if (!M) M = tryv(() => this._rvLedgerPart()), partial = !!M; if (!M) return null;
+    const { led, first } = M, st = this._st, N = st.N, steps = [], ok = partial ? (i) => led.ready(i) : () => true;
     for (let s = 0; s < N; s++) {
-      const i = first.get(s); if (i == null) continue; const b = led.v(i), a = led.v(i + 1), e = s + 1 >= N ? led.v(led.N) : led.v(first.get(s + 1) ?? led.N), d = st.steps?.[s]; if (!b || !a || !e) continue;
+      const i = first.get(s); if (i == null) continue; const j = s + 1 >= N ? led.N : first.get(s + 1) ?? led.N;
+      if (partial && !(ok(i) && ok(i + 1) && ok(j))) break;
+      const b = led.v(i), a = led.v(i + 1), e = s + 1 >= N ? led.v(led.N) : led.v(j), d = st.steps?.[s]; if (!b || !a || !e) continue;
       steps.push({ S: s + 1, b, a, e, roll: d ? d[2] + d[3] : null });
     }
-    return steps.length >= 3 ? { steps, ledger: true } : null;
+    return steps.length >= 3 ? { steps, ledger: true, ...(partial ? { partial: { n: steps.length, of: first.size } } : {}) } : null;
+  },
+  /** v2.0.40 W-eff: the ledger while W is still coming in (W mode, not complete): { led, first } as _rvLedgerMap, or null. */
+  _rvLedgerPart() {
+    const led = tryv(() => this._ldLed()); if (!led || led.mode !== "w" || led.complete() || !this._st || !this.winner) return null;
+    const first = new Map(); led.recs.forEach((r, i) => { if (r && (r.k === "roll" || r.k === "turn") && !first.has(r.s)) first.set(r.s, i); });
+    return first.size >= 3 ? { led, first } : null;
   },
 
   // ── refinement and the progress credit, in the review's worker ──
@@ -101,7 +113,9 @@ export const ReviewLedgerMixin = {
       const led = tryv(() => this._ldLed()), rec = { st: r.st, trk: r.trk, ts: r.ts, pid: r.pid }, lane = o.lane ? o.lane % Math.max(1, lanes) : 0;
       if (led?.mode === "w") { // v2.0.40 W2: W at F futures (null: adaptive); the stored W of this position is extended (its futures are not played again)
         const cur = wOk(o.pass ? led.res[`wp:${c}`] : led.entry(c)), o0 = F && cur && cur.o.length < F ? cur.o : null;
-        const m = await reviewRequest({ type: "luck", base: R.base, ev: { kind: "w", s: 0, rec, ...(F ? { F } : {}), ...(o0 ? { o0 } : {}), ...(o.pass ? { pass: true } : {}) }, opts: {} }, 120000, lane);
+        // v2.0.40 W-eff: "end the turn instead" paired with the position after the turn (o.pairAt): its futures stop once the credit is settled
+        const pe = o.pass && !F && o.pairAt != null ? led.entry(o.pairAt) : null, pair = pe ? (pe.fin ? String(led.winner).repeat(64) : wOk(pe)?.o || null) : null;
+        const m = await reviewRequest({ type: "luck", base: R.base, ev: { kind: "w", s: 0, rec, ...(F ? { F } : {}), ...(o0 ? { o0 } : {}), ...(o.pass ? { pass: true } : {}), ...(pair ? { pair, q: o.q } : {}), me: tryv(() => this._ldViewer(), -1) ?? -1 }, opts: {} }, 120000, lane); // (v2.0.40 view: the line's reader, as its w:)
         return wOk(m?.result) ? m.result : null;
       }
       const m = await reviewRequest({ type: "luck", base: R.base, ev: { kind: "pos", s: 0, rec, F, ...(o.pass ? { pass: true } : {}) }, opts: { leaf } }, 120000, lane);
@@ -149,6 +163,13 @@ export const ReviewLedgerMixin = {
       if (!ld.c.includes(t)) { await creditRound(led, t, model.seats, this._ldCtx(), value, store, { live }); ld.c.push(t); }
     } catch (e) { console.warn("ledger round", e); }
     job.busy = false; if (this._rv === R) { this._rvSave?.(); this._ldPaint(); }
+  },
+  /** v2.0.40 W-eff progressive: a W result came in during the run: the win chance line is drawn again as far as it is exact (at most every 1.5 s). */
+  _ldProgress() {
+    const t = now(); if (this._ldPrT && t - this._ldPrT < 1500) return; this._ldPrT = t;
+    if (this._rvTab === "win" && this._rvStep == null) tryv(() => this._rvWinRepaint?.());
+    const card = typeof document !== "undefined" ? this._rvEl?.querySelector?.("[data-rvwin]") || document.querySelector?.("[data-rvwin]") : null;
+    if (card) tryv(() => this._rvWinDraw?.(card, card.dataset.rvwho != null ? +card.dataset.rvwho : null));
   },
   /** The luck run ended: the ledger may be complete now; draw the card from it and start the refinement. */
   _ldAfterRun() { this._pgMemo = null; if (this._rvTab === "win" && this._rvStep == null) tryv(() => this._rvWinRepaint?.()); if (this._rvTab === "ai" && this._rvStep == null && this._ldReady()) { this._ldPaint("final"); this._ldKick(); } else if (this._rvTab === "overview" && this._rvStep == null && this._ldReady()) this._ldKick(); },

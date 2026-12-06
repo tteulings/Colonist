@@ -13,7 +13,7 @@
 //   ← { type: "evaluate", id, result }
 //   → { type: "sprep" | "srun" | "send", sid, ... }               (eng-130 Grandmaster: a share of one parallel search, src/master/parallel.js)
 //   → { type: "luck", id, base, ev, opts }                      (v1.31 luck in win chance: one chance event, src/review/luck-mc.js; v1.90 ev.kind "pos": one position of the step ledger, step-mc.js)
-//                                                                (v2.0.40 ev.kind "w": W at a position, "wb": W after the review's best move, step-mc.js wValue / wBest)
+//                                                                (v2.0.40 ev.kind "w": W at a position, "wb": W after the review's best move, "wd": W after the played move in the decider's view, step-mc.js wValue / wBest)
 //   ← { type: "luck", id, result }
 //   → { type: "live", op: "start" | "pause" | "resume" | "stop", job, ... }   (v1.60 the live win-chance bar keeps refining: futures in batches)
 //   ← { type: "live", job, n, p }                                 (running average of the seats' win chances after n futures)
@@ -152,7 +152,7 @@ self.onmessage = (e) => {
     else if (m.type === "game") { loadedSid = null; self.postMessage({ type: "game", id: m.id, ...playGame(m) }); }
     else if (m.type === "daily") { loadedSid = null; self.postMessage({ type: "daily", id: m.id, day: m.day, ...playDay(g, m.day) }); } // v1.99.5 the Daily puzzle's "Slimme bot"
     else if (m.type === "detect") { loadedSid = null; self.postMessage({ type: "detect", id: m.id, ...detect(m) }); }
-    else if (m.type === "luck") { loadedSid = null; self.postMessage({ type: "luck", id: m.id, result: ["pos", "w", "wb"].includes(m.ev?.kind) ? posValue(g, m.base, m.ev, m.opts || {}) : luckEvent(g, m.base, m.ev, m.opts || {}) }); } // v1.90 kind "pos": one ledger position (src/review/step-mc.js); v2.0.40 "w" / "wb": W at a position / after the best move (step-mc.js wValue / wBest)
+    else if (m.type === "luck") { loadedSid = null; self.postMessage({ type: "luck", id: m.id, result: ["pos", "w", "wb", "wd"].includes(m.ev?.kind) ? posValue(g, m.base, m.ev, m.opts || {}) : luckEvent(g, m.base, m.ev, m.opts || {}) }); } // v1.90 kind "pos": one ledger position (src/review/step-mc.js); v2.0.40 "w" / "wb": W at a position / after the best move (step-mc.js wValue / wBest)
     else if (m.type === "evaluate") { loadedSid = null; self.postMessage({ type: "evaluate", id: m.id, result: evaluateRecord(g, m.rec, (rec) => loadRecord(g, m.base, rec), m.opts || {}) }); }
   } catch (err) {
     self.postMessage({ type: "error", id: m.id, message: String(err && err.stack || err) });
