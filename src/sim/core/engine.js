@@ -36,6 +36,8 @@ import { snapshot, restore, mulberry32 } from "./state.js";
 import { RESOURCES as RES, DEV_CARD_TYPES, DEV_DECK, BIG_DEV_DECK, COSTS } from "./constants.js";
 import { Seafarers } from "../rules/seafarers/rules.js";
 import { PROMPTS, validateShape, actionKey, cleanHand, handSize, emptyHand } from "./actions.js";
+import { VARIANTS, DEFAULT_VARIANT } from "../rules/variants.js";
+const DEFAULT_POINTS = VARIANTS[DEFAULT_VARIANT].winPoints.def; // the classic target when a spec names none (the registry's, not a literal)
 
 const sum = (h) => RES.reduce((n, r) => n + (h[r] || 0), 0);
 const has = (hand, cost) => RES.every((r) => (hand[r] || 0) >= (cost[r] || 0));
@@ -950,13 +952,13 @@ export function createEngine(game, opts = {}) {
 
 /**
  * A new game decided only through the engine. `spec`: { seats = 4, mode = "classic" | "rush", sea, map = "random" | "balanced", dice = "random" | "deck" | "balanced",
- * winPoints = 10, seed }. Same settings and seeding as the AI Lab sim, so a seed gives the same board in both. `game` must be a headless-ready
+ * winPoints = the classic default (10), seed }. Same settings and seeding as the AI Lab sim, so a seed gives the same board in both. `game` must be a headless-ready
  * game (src/api/headless.js, or a lab/sim page).
  */
 export function settingsFor(game, spec = {}) {
   const H = game.constructor.labHelpers, n = spec.seats ?? 4;
   return H.normalizeSettings({ ...H.DEFAULT_SETTINGS, mode: spec.mode || "classic", map: spec.map || "random", dice: spec.dice || "random", board: spec.board || (spec.sea ? "seafarers" : "island"),
-    numBots: n - 1, rushInterval: spec.rushInterval || 8, winPoints: spec.winPoints || 10, botStyleMode: "all", allPreset: "intermediate", allStrategy: { ...H.AI_PRESETS.intermediate } });
+    numBots: n - 1, rushInterval: spec.rushInterval || 8, winPoints: spec.winPoints || DEFAULT_POINTS, botStyleMode: "all", allPreset: "intermediate", allStrategy: { ...H.AI_PRESETS.intermediate } });
 }
 
 export function newGame(game, spec = {}) {
@@ -968,7 +970,7 @@ export function newGame(game, spec = {}) {
   game.resetGame();
   game.players.forEach((p) => { p.isHuman = false; p.strategy = { ...H.AI_PRESETS.intermediate }; p.agent = null; });
   game.onboardingHold = false;
-  const meta = { seats: n, mode: spec.mode || "classic", sea: !!spec.sea, map: spec.map || "random", dice: spec.dice || "random", winPoints: spec.winPoints || 10, seed: spec.seed ?? null };
+  const meta = { seats: n, mode: spec.mode || "classic", sea: !!spec.sea, map: spec.map || "random", dice: spec.dice || "random", winPoints: spec.winPoints || DEFAULT_POINTS, seed: spec.seed ?? null };
   const e = new Engine(game, { meta });
   return e.takeControl("all");
 }
