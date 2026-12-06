@@ -279,6 +279,7 @@ const TAP_AIM_MAX_MS = 1500;   // v2.0.1: a slow, careful tap on a legal spot st
 const HEX_HOLD_MS = 450;        // v0.96: press and hold a hex this long for its "who it pays" callout
 const BOARD_MARGIN = 12;        // css px of breathing room between the land (with its harbour pills) and the HUD, the hand, the screen edges
 const BANK_LOW = 5;             // v1.01: a hand card's bank label turns amber at this stock or less (red at 0)
+const CORNER_ZONE_PX = 17;      // v2.0.38 css px around a legal corner where a tap means the corner, not the road beside it (half a ~34 px fingertip)
 const BUILD_FIT_MIN = 0.8;        // v2.0.37 phones: the board may shrink to this share of its size to fit above the open build card (else it pans)
 const HAND_LIP = 16;            // the hand's cards start this far below the top of its fan (--fan-h)
 const OFFER_ROOM = 74, OFFER_MAX_COST = 0.06;
@@ -2560,11 +2561,15 @@ class ColonistFullGame {
       const [a, b] = this.geometry.edges[edge].nodes.map((id) => this.geometry.nodes[id]);
       const L = Math.hypot(b.x - a.x, b.y - a.y) || this.geometry.hexSize;
       const dn = Math.hypot(x - n.x, y - n.y);
-      if (dn <= Math.max(0.36 * L, Math.min(14 / k, 0.3 * L))) edge = null; // v2.0.1: at fit on a 5-6 player board an edge is ~30 px: a 14 px corner zone left the road 1 px
+      // v2.0.38 the corner (a settlement / city: worth more than a road) wins a doubtful tap. Its zone is half a fingertip (CORNER_ZONE_PX,
+      // a 9 mm finger is ~34 css px) up to 45% of the edge (v2.0.1: at fit on a 5-6 player board an edge is ~30 px; the road keeps its middle);
+      // outside it the road wins only a tap clearly on it (at most half as far from its middle 40% as from the corner), else the corner
+      // (still marked ambiguous, so "When unsure" shows it before it is built)
+      if (dn <= Math.max(0.36 * L, Math.min(CORNER_ZONE_PX / k, 0.45 * L))) edge = null;
       else {
         const t = 0.3, ax = a.x + (b.x - a.x) * t, ay = a.y + (b.y - a.y) * t, bx = b.x - (b.x - a.x) * t, by = b.y - (b.y - a.y) * t;
         const ds = distancePointToSegment(x, y, ax, ay, bx, by);
-        if (ds <= dn) { node = null; if (ds <= 0.5 * dn) ambiguous = false; }
+        if (ds <= 0.5 * dn) { node = null; ambiguous = false; }
         else edge = null;
       }
     }
@@ -8450,6 +8455,16 @@ class ColonistFullGame {
       const n = this.geometry.nodes[id];
       const r = isCity ? 15 * px : 7 * px;
       ctx.globalAlpha = fade;
+      if (!this.setupPhase) { // v2.0.38 your turn's spots read clearly (as on the themed boards, see board-renderer drawPlacement)
+        const R = isCity ? r : 9 * px * (k > 1 ? 1.12 : 1);
+        const halo = ctx.createRadialGradient(n.x, n.y, R * 0.4, n.x, n.y, R + 7 * px);
+        halo.addColorStop(0, "rgba(255,255,255,.55)"); halo.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(n.x, n.y, R + 7 * px, 0, Math.PI * 2); if (isCity) ctx.arc(n.x, n.y, R, 0, Math.PI * 2, true); ctx.fill(); // a city: the house stays clear
+        ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, Math.PI * 2); ctx.lineWidth = 4.6 * px; ctx.strokeStyle = "rgba(16,22,28,.62)"; ctx.stroke();
+        ctx.lineWidth = 2.6 * px; ctx.strokeStyle = "#fff"; ctx.stroke();
+        if (!isCity) { ctx.beginPath(); ctx.arc(n.x, n.y, 4.2 * px, 0, Math.PI * 2); ctx.fillStyle = pc.base; ctx.fill(); ctx.lineWidth = 1.6 * px; ctx.strokeStyle = "#fff"; ctx.stroke(); }
+        return;
+      }
       ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
       ctx.strokeStyle = k > 1 ? "rgba(255, 255, 255, 0.82)" : "rgba(255, 255, 255, 0.55)"; ctx.lineWidth = 1.5 * k * px; ctx.stroke();
       if (!isCity) {
@@ -11353,7 +11368,9 @@ class ColonistFullGame {
     const cur = this.currentPlayer;
     if (!cur?.isHuman || this._me() !== cur) return false;
     if (this.hotseat && (this.hsCoverOn != null || this._hsAway() || this.handHidden)) return false;
-    if (this._robberInProgress() || this._seaHumanBlocked?.() || this.devPick || this.freeRoadsRemaining > 0 || this.pendingIncomingTrade) return false;
+    // v2.0.38 a bot's trade offer docked over the hand no longer puts the glow out (bots offer all game in Rush: your spots went dark,
+    // as if nothing could be built); a tap on a lit spot still builds as before
+    if (this._robberInProgress() || this._seaHumanBlocked?.() || this.devPick || this.freeRoadsRemaining > 0) return false;
     return this._canPlaceAnything(cur);
   }
 
