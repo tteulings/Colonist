@@ -1,9 +1,9 @@
-// Builds api/grades.json (the server's copy of the Daily puzzle grading) from src/puzzles/bank.json, with the app's own grade() (src/puzzle.js).
+// Builds api/grades.json (the server's copy of the Daily puzzle grading) from src/puzzles/bank.json, with the app's own grade() (the package src/sim, review/grade.js).
 //   node api/scripts/build-grades.mjs          write api/grades.json
 //   node api/scripts/build-grades.mjs --check  exit 1 when api/grades.json does not match the bank (run in CI / tests)
 // Per puzzle: src (its id in the bank) and g, one letter per option in bank order: b best, g good, c could be better, m mistake, x blunder.
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
-import { grade } from "../../src/puzzle.js";
+import { grade } from "../../src/sim/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, "../..");
 const BANK = path.join(root, "src/puzzles/bank.json"), OUT = path.join(root, "api/grades.json");

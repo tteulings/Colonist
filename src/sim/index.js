@@ -50,3 +50,8 @@ export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from ".
 // </group mc>
 
 export {}; // an ES module even while every block is off (a file without module syntax would load as CommonJS in Node)
+
+// review: the Daily puzzle's grade (S5)
+// <group review-grade>
+export { grade } from "./review/grade.js";
+// </group review-grade>
