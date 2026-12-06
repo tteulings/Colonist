@@ -54,7 +54,8 @@ export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from ".
 export { GameCore, headlessHost, memoryStorage, rulePresets, rulePresetInfo, PLAYER_CONFIG, TURN_LIMIT, AI_STRATEGY_CATEGORIES, DEFAULT_AI_STRATEGY, AI_PLAN_WEIGHTS,
   AI_WEIGHT_KEYS, aiW, aiPlanWeights, DEFAULT_SETTINGS, RUSH_INTERVALS, RUSH_DISCARD_LIMIT, discardLimitFor, FRIENDLY_ROBBER_VP, normalizeSettings, hotseatOn, seatSpec,
   presetForStrategy, createDiceDeck, shuffled, makeEmptyResources, makeFullBank, makeEmptyDevCards, resourceString, copyResources, missingCostString, payCost,
-  createBoardGeometry, assignTiles, assignPorts, createDevelopmentDeck, chooseRandomWeighted, prodRes, clamp } from "./rules/game-core.js";
+  createBoardGeometry, assignTiles, assignPorts, createDevelopmentDeck, chooseRandomWeighted, prodRes, clamp, RUSH_DISCARD_SECONDS, RUSH_ROBBER_SECONDS,
+  RUSH_ROBBER_PICK_SECONDS, RUSH_CHOICE_MAX_MS, RUSH_OFFER_MS, RUSH_READY_CAP_MS, RUSH_HURRY_TICK_MS, RUSH_TICK_MS, OFFER_QUEUE_MAX } from "./rules/game-core.js";
 // </group rules-core>
 
 export {}; // an ES module even while every block is off (a file without module syntax would load as CommonJS in Node)

@@ -663,6 +663,24 @@ const dispName = (n) => (n != null && Object.prototype.hasOwnProperty.call(DISPL
 
 export { shuffle as shuffled }; // (named apart from the Monte Carlo's in-place shuffle of mc/determinize.js)
 
+export const RUSH_DISCARD_SECONDS = 20;
+
+export const RUSH_ROBBER_SECONDS = 30;
+
+export const RUSH_ROBBER_PICK_SECONDS = 20; // v2.00.6 the human has picked a tile / is choosing whom to rob: the 7 clock is topped up to this (never cut short by the 30 s that started with the 7)
+
+export const RUSH_CHOICE_MAX_MS = 45000; // v1.95: a dev card's sub-choice (Monopoly / Year of Plenty pick, free roads, Knight's robber) holds the Rush table this long at most
+
+export const RUSH_OFFER_MS = 6000;     // a bot's offer to you stays up this long (Rush game clock; v0.93: 10 → 6 s)
+
+export const RUSH_READY_CAP_MS = 1000; // v0.93: once you are Ready the next roll comes within this (wall clock; bots never hold the table)
+
+export const RUSH_HURRY_TICK_MS = 300; // v0.93: bot tick while you are Ready (their last moves, back to back)
+
+export const RUSH_TICK_MS = [1000, 2000]; // v0.93: bot tick range otherwise (was 1.5–3.5 s; an 8 s roll leaves room for a few moves)
+
+export const OFFER_QUEUE_MAX = 3;     // Rush: the open offer card + at most 2 waiting behind it
+
 // <<rules: kit end>>
 
 /** In-memory Storage (the subset the rules use): what a worker / Node has instead of localStorage / sessionStorage. */
@@ -721,6 +739,7 @@ export class GameCore {
   _uiPanelsReset() {}
   _uiBoardResync() {}
   _uiCursor(c) {}
+  _uiVictimPanelHide() {}
   /** A saved game was loaded (the page refits the board once its layout settles). */
   _uiResumed() {}
   /** The screen's event subscribers (sound, animation); none without a screen. */
@@ -3798,6 +3817,518 @@ export class GameCore {
       else if (!this.currentPlayer.isHuman) this.scheduleAiTurnsUntilHuman();
     }
     return true;
+  }
+
+  // ── Rush: the clock, the rolls, the 7 pause, the bots' ticks and their offers to you ──
+  // Whether a seat is driven by the bot loop (the human seat too while autoplay runs)
+  _rushIsBot(player) {
+    return !player.isHuman || !!this.autoplayInterval;
+  }
+
+  _startRush(saved = null) {
+    const n = this.players.length;
+    this.rush = {
+      rollNo: 0,
+      remainingMs: this.settings.rushInterval * 1000,
+      clockMs: 0,
+      ready: [],
+      robberOrder: this.setupQueue.slice(0, n),
+      robberIdx: 0,
+      paused: false,
+      seven: null, // { stage: "discard"|"robber", discards: [{ playerId, count }], moverId, leftMs }
+      offers: [],  // bot trade offers to the human, a queue (front = the open card): { id, fromId, give, want, armed, expiresAt }
+      offeredBy: [], // v0.86: bots that made you an offer this roll interval (one each)
+      declined: [],  // v0.86: deals you declined this roll interval (never offered again before the next roll)
+      ...(saved || {}),
+    };
+    this.rush.offers = (this.rush.offers || []).filter((o) => this.players[o.fromId]);
+    this.rush.offeredBy = this.rush.offeredBy || [];
+    this.rush.declined = this.rush.declined || [];
+    this._offerSeq = this.rush.offers.reduce((m, o) => Math.max(m, o.id), 0);
+    const human = this._me();
+    this.currentPlayerIndex = human ? human.id : 0; // the human may act at any time
+    this.turn = this.rush.rollNo;
+    this.phase = this.rush.seven ? "seven" : "main";
+    this.rush.paused = !!this.rush.seven;
+    this._botTicks = new Map();
+    this._readyAtWall = human && this.rush.ready.includes(human.id) ? performance.now() : null; // resumed while Ready: roll soon
+    if (!saved) this.emit({ type: "rushStarted", interval: this.settings.rushInterval });
+    // The live feed is part of the Rush HUD on wide screens
+    this._uiRushStarted();
+    this._rushLastTs = performance.now();
+    this._later(() => this._rushLoop(), 200);
+    this.players.forEach((p, i) => {
+      if (this._rushIsBot(p)) this._scheduleBotTick(p, 900 + i * 700 + Math.random() * 600);
+    });
+    if (this.rush.seven) this._rushRunSevenStage();
+    this.saveToStorage();
+    this.render();
+  }
+
+  _stopRushTimers() {
+    // Loop and bot ticks stop themselves once a winner exists; drop pending offers
+    if (this.rush) this.rush.offers = [];
+    this._renderRushOffers();
+  }
+
+  _scheduleBotTick(player, delay) {
+    if (!this._botTicks) this._botTicks = new Map();
+    if (this._botTicks.has(player.id)) return;
+    const id = this._later(() => {
+      this._botTicks.delete(player.id);
+      this._rushBotTick(player);
+    }, delay);
+    this._botTicks.set(player.id, id);
+  }
+
+  // Master clock: counts down to the next roll, runs 7-pause deadlines, expires offers.
+  _rushLoop() {
+    const r = this.rush;
+    if (!r || this.winner) return;
+    this._later(() => this._rushLoop(), 200);
+    const now = performance.now();
+    const dt = Math.min(1000, now - (this._rushLastTs || now));
+    this._rushLastTs = now;
+    // Everything freezes while the tab is hidden or the new-game screen is open
+    if (this.host.hidden() || this.uiPaused || this._aiHeld()) return; // analysis mode Pause freezes Rush too
+    this._rushSaveMs = (this._rushSaveMs || 0) + dt;
+    if (this._rushSaveMs >= 3000) {
+      this._rushSaveMs = 0;
+      this.saveToStorage();
+    }
+    const choice = this._rushChoiceOpen();
+    if (!choice) r.choiceMs = 0;
+    const held = this._trayIsHeld(); // v2.00.6 a finger on a victim button holds the robber clock (as a finger on an offer holds its clock)
+    if (choice) {
+      // v1.95: the table waits while you make the choice a development card asks for (dice, bots and offers stand still),
+      // for at most RUSH_CHOICE_MAX_MS; then the card is given back (or the robber placed for you) and the game goes on
+      if (!held) r.choiceMs = (r.choiceMs || 0) + dt;
+      if (r.choiceMs >= RUSH_CHOICE_MAX_MS) this._rushChoiceExpire();
+    } else if (!r.paused) {
+      r.clockMs += dt;
+      r.remainingMs -= dt;
+      const allReady = this.players.every((p) => r.ready.includes(p.id));
+      // v0.93: once you are Ready the bots get RUSH_READY_CAP_MS to finish (they tick fast meanwhile), then the dice roll
+      const capped = this._rushHumanReady() && this._readyAtWall != null && now - this._readyAtWall >= RUSH_READY_CAP_MS;
+      if (r.remainingMs <= 0 || allReady || capped) {
+        this._rushRoll();
+        return;
+      }
+    } else if (r.seven && Number.isFinite(r.seven.leftMs)) {
+      if (!held) r.seven.leftMs -= dt;
+      if (r.seven.leftMs <= 0) this._rushSevenTimeout();
+    }
+    this._updateTrayCountdown();
+    // v0.93: a finger on the open card holds its clock (reading it never runs it out)
+    if (this._offerHeld && r.offers[0]?.armed && !r.paused) r.offers[0].expiresAt += dt;
+    // only the open card's clock runs (offers waiting behind it start theirs when they come up)
+    if (r.offers.some((o) => o.armed && o.expiresAt <= r.clockMs)) {
+      r.offers = r.offers.filter((o) => !(o.armed && o.expiresAt <= r.clockMs));
+      this._renderRushOffers();
+    }
+    this._renderRushHud();
+    this._updateOfferTimers();
+  }
+
+  /**
+   * v1.95: the human is in the middle of a development card's choice: Monopoly / Year of Plenty pick, the free roads of Road Building,
+   * a Knight's robber move. Fair rule: in Rush the whole table (dice clock, bots, offers) waits for it, at most RUSH_CHOICE_MAX_MS.
+   */
+  _rushChoiceOpen() {
+    const r = this.rush, me = this._me();
+    if (!r || !me || r.paused || this.winner || this.setupPhase || this.autoplayInterval) return false;
+    if (r.choiceMs >= RUSH_CHOICE_MAX_MS) return false;
+    return !!(this.devPick || this.freeRoadsRemaining > 0 || (this.devPlayed && (this.pendingAction === "robber" || this.robberVictimOptions?.length)));
+  }
+
+  /**
+   * v2.00.6 The human has picked a tile for the robber, or is choosing whom to rob: the clock never runs out under their finger.
+   * The 7's robber clock (30 s from the 7) is topped up to RUSH_ROBBER_PICK_SECONDS; a Knight's choice hold gets the same room.
+   * Only a top-up: a longer clock is left alone, and nothing here can end the wait earlier.
+   */
+  _rushPickExtend() {
+    const r = this.rush;
+    if (!r) return;
+    const keep = RUSH_ROBBER_PICK_SECONDS * 1000;
+    if (r.seven?.stage === "robber" && Number.isFinite(r.seven.leftMs) && this._isInteractive(this.players[r.seven.moverId])) r.seven.leftMs = Math.max(r.seven.leftMs, keep);
+    else if (this._rushChoiceOpen() && (r.choiceMs || 0) > RUSH_CHOICE_MAX_MS - keep) r.choiceMs = RUSH_CHOICE_MAX_MS - keep;
+    this._updateTrayCountdown();
+  }
+
+  /** Milliseconds the human has left for the robber / steal choice in Rush, or null (classic, a bot's 7, nothing to choose). */
+  _robberLeftMs() {
+    const r = this.rush;
+    if (!r || this.winner) return null;
+    if (r.seven?.stage === "robber" && this._isInteractive(this.players[r.seven.moverId]) && Number.isFinite(r.seven.leftMs)) return Math.max(0, r.seven.leftMs);
+    if (!r.paused && this._rushChoiceOpen()) return Math.max(0, RUSH_CHOICE_MAX_MS - (r.choiceMs || 0));
+    return null;
+  }
+
+  /** The choice took too long: the card goes back to the hand (nothing happened yet), else what is left is settled for you. */
+  _rushChoiceExpire() {
+    const me = this._me();
+    this._flashPrompt("Time's up: card kept", 3200);
+    if (this.devPlayed && this._cancelDevPlay()) return;
+    this.devPick = null; this.devPlayed = null;
+    // what is left of Road Building is let go: the human's `skipFree`, made by the host (flagged auto)
+    if (!(me && this.freeRoadsRemaining > 0 && (this.pendingAction === "road" || !this.pendingAction) && this.api.dispatch({ actor: me.id, type: "skipFree" }, { auto: true }).ok)) {
+      this.freeRoadsRemaining = 0;
+      if (this.pendingAction === "road") this.pendingAction = null;
+    }
+    if (me && (this.pendingAction === "robber" || this.robberVictimOptions?.length)) this._rushAutoFinishHumanRobber(me);
+    this._rushAfterAction(me);
+  }
+
+  _rushRoll() {
+    const r = this.rush;
+    if (!r || this.winner || r.paused) return;
+    r.rollNo += 1;
+    this.turn = r.rollNo;
+    r.remainingMs = this.settings.rushInterval * 1000;
+    r.ready = [];
+    r.readyAt = null;
+    this._readyAtWall = null;
+    const res = this.rollDice();
+    this.lastRoll = res.total;
+    this.lastDice = { d1: res.d1, d2: res.d2 };
+    this.lastRollPlayer = null;
+    if (this.rollHistory[res.total] != null) this.rollHistory[res.total] += 1;
+    this._stRoll(null, res.d1, res.d2);
+    // New roll interval: last interval's purchases become playable, one dev card each again
+    this.players.forEach((p) => {
+      DEV_CARD_TYPES.forEach((t) => {
+        p.devCards[t] += p.newDevCards[t];
+        p.newDevCards[t] = 0;
+      });
+      p.rushDevPlayed = false;
+      p.rushTradeTried = false;
+    });
+    r.offeredBy = []; // v0.86: a new roll interval: each bot may make you one offer again
+    r.declined = [];
+    if (this.sea) { // ⚓ a new roll interval: one ship move each again; an unpicked gold choice is made for you
+      if (this.pendingAction === "moveShip") { this.pendingAction = null; this.sea.moveSel = null; }
+      this.sea.onNewTurn();
+      this.players.forEach((p) => { if (this.sea.goldFor(p.id)) this._goldAuto(p); });
+    }
+    this._palCalmTick(); // v1.04 proposal: in Rush, Auto · time of day switches on a roll
+    this.emit({ type: "rolled", rush: true, rollNo: r.rollNo, total: res.total, d1: res.d1, d2: res.d2 });
+    this._uiRushRolled(res.total); // the page: the dice flash; on a 7 the tumbling dice go under the 7-pause panel
+    if (res.total === 7) {
+      this._rushBeginSeven();
+    } else {
+      this.highlightRoll = { number: res.total, startTime: Date.now() };
+      this.distributeResources(res.total);
+    }
+    this._rushAfterAction();
+  }
+
+  // ── The 7: discards, then the robber (game paused) ──
+  _rushBeginSeven() {
+    const r = this.rush;
+    r.paused = true;
+    this.phase = "seven";
+    const human = this._me();
+    // Drop half-finished human build selections; finish a robber move left from a Knight
+    if (this.pendingAction && this.pendingAction !== "robber") this.pendingAction = null;
+    if (this.confirmBuild?.type !== "robber") this.confirmBuild = null;
+    this._dropUndo();
+    this.trayMode = null;
+    if (this.devPlayed?.type === "roadBuilding") { this.devPlayed = null; this.freeRoadsRemaining = 0; }
+    if (this.devPick) { if (!this._cancelDevPlay()) this.devPick = null; } // a pick still open on a 7: the card goes back to the hand
+    this._uiCursor("grab");
+    this.hideTradePanel();
+    this.hideDevCardPicker();
+    if (human) this._rushAutoFinishHumanRobber(human);
+    const moverId = r.robberOrder[r.robberIdx % r.robberOrder.length];
+    r.robberIdx += 1;
+    const discards = [];
+    this.players.forEach((p) => {
+      const total = sumResources(p.resources);
+      if (total <= this._discardLimit()) return;
+      const count = Math.floor(total / 2);
+      if (this._isInteractive(p)) {
+        discards.push({ playerId: p.id, count });
+      } else {
+        this._autoDiscard(p, count);
+        this.emit({ type: "discarded", seat: p.id, n: count });
+      }
+    });
+    r.seven = { stage: discards.length ? "discard" : "robber", discards, moverId, leftMs: Infinity };
+    this._rushRunSevenStage();
+  }
+
+  _rushRunSevenStage() {
+    const r = this.rush;
+    const seven = r?.seven;
+    if (!seven || this.winner) return;
+    if (seven.stage === "discard") {
+      const item = seven.discards[0];
+      if (!item) {
+        seven.stage = "robber";
+        this._rushRunSevenStage();
+        return;
+      }
+      seven.leftMs = RUSH_DISCARD_SECONDS * 1000;
+      this._showDiscardUI(this.players[item.playerId], item.count).then(this._guard(() => {
+        if (this.rush?.seven !== seven) return;
+        seven.discards.shift();
+        this._rushRunSevenStage();
+      }));
+    } else {
+      const mover = this.players[seven.moverId];
+      if (this._isInteractive(mover)) {
+        seven.leftMs = RUSH_ROBBER_SECONDS * 1000;
+        if (this.pendingAction !== "robber" && !this.robberVictimOptions?.length) this.moveRobber(mover);
+        this._rushWaitHumanRobber(seven);
+      } else {
+        seven.leftMs = Infinity;
+        const place = (pick) => {
+          if (this.rush?.seven !== seven) return;
+          const hexId = pick ?? this.chooseRobberHex(mover);
+          if (this._aiRec()) this._aiNoteRobber(mover, hexId);
+          this.moveRobberAndSteal(mover, hexId);
+          this._rushEndSeven();
+        };
+        // v1.17 a Master / Super Expert seat searches its tile (about 0.25 s, inside the usual pause)
+        if (this._masterLive(mover)) this._later(() => { if (this.rush?.seven === seven) this._rushMasterHex(mover).then(this._guard(place)); }, 1100);
+        else this._later(() => place(null), 1400);
+      }
+    }
+    this.saveToStorage();
+    this.render();
+  }
+
+  _rushWaitHumanRobber(seven) {
+    this._later(() => {
+      if (this.rush?.seven !== seven) return;
+      if (this.pendingAction === "robber" || this.robberVictimOptions?.length) {
+        this._rushWaitHumanRobber(seven);
+        return;
+      }
+      this._rushEndSeven();
+    }, 250);
+  }
+
+  // A 7-pause deadline ran out: random discard for the human, or auto-place the robber.
+  _rushSevenTimeout() {
+    const seven = this.rush.seven;
+    seven.leftMs = Infinity;
+    if (seven.stage === "discard" && this.pendingDiscard) {
+      this._discardAuto(); // v0.81: the Suggest choice, with a toast
+    } else if (seven.stage === "robber") {
+      const human = this.players[seven.moverId];
+      this.emit({ type: "note", key: "robberTimeUp" });
+      this._rushAutoFinishHumanRobber(human);
+    }
+  }
+
+  // Complete a human robber move (placement and/or victim choice) automatically.
+  _rushAutoFinishHumanRobber(human) {
+    // a tile is already chosen: finish that move
+    const cb = this.confirmBuild?.type === "robber" ? this.confirmBuild : null;
+    if (cb && this.pendingAction === "robber" && this._robberHexAllowed(cb.id, human)) {
+      const victim = cb.victim ?? this._defaultRobberVictim(cb.id, human);
+      if (!this._applyRobber(human, cb.id, victim, true)) this._commitRobber(human, cb.id, victim); // the engine holds no prompt for it: as before
+    }
+    if (this.confirmBuild?.type === "robber") this.confirmBuild = null;
+    if (this.robberVictimOptions?.length) {
+      const victim = this.robberVictimOptions[0];
+      if (!this.api.dispatch({ actor: human.id, type: "steal", victim }, { auto: true }).ok) { // the engine holds no prompt for it: as before
+        this.robberVictimOptions = [];
+        this._uiVictimPanelHide();
+        this.stealFromVictim(human, victim);
+        this.robberContext = null;
+      }
+    }
+    if (this.pendingAction === "robber") {
+      const hexId = this.chooseRobberHex(human), vs = this._stealVictims(hexId, human);
+      this._rvNoRec = true; // v1.96 moved this robber through moveRobberAndSteal, which the review recorder does not record for a person: the action path must not record it either
+      let done; try { done = this._applyRobber(human, hexId, vs.length ? this._aiChooseVictim(human, vs) : null, true); } finally { this._rvNoRec = false; }
+      if (!done) {
+        this.pendingAction = null;
+        this.robberContext = null;
+        this._uiCursor("grab");
+        this.moveRobberAndSteal(human, hexId);
+      }
+    }
+  }
+
+  _rushEndSeven() {
+    const r = this.rush;
+    if (!r || !r.seven) return;
+    r.seven = null;
+    r.paused = false;
+    this.phase = "main";
+    r.remainingMs = this.settings.rushInterval * 1000;
+    this._rushLastTs = performance.now();
+    this._rushAfterAction();
+  }
+
+  // ── Bots ──
+  _rushBotTick(player) {
+    const r = this.rush;
+    if (!r || this.winner || !this.players.includes(player)) return;
+    if (!this._rushIsBot(player)) return; // human seat left autoplay
+    if (this.host.hidden() || r.paused || this.uiPaused || this._aiHeld() || this._rushChoiceOpen()) { // v1.95: not while you choose
+      this._scheduleBotTick(player, 600);
+      return;
+    }
+    if (this._masterLive(player) && !this.setupPhase && this._rushMasterTick(player)) return; // v1.17 Master / Super Expert in Rush: a searched step
+    const acted = this._rushBotAct(player);
+    if (acted) {
+      r.ready = r.ready.filter((id) => id !== player.id);
+      this._rushAfterAction(player);
+    } else if (!r.ready.includes(player.id)) {
+      r.ready.push(player.id); // nothing useful to do: vote to roll now
+      this._renderRushHud();
+      this._lastScoreKey = null;
+      this.renderScoreboard();
+    }
+    // v0.93: 1–2 s between a bot's moves (was 1.5–3.5 s); while you are Ready its last moves come back to back
+    if (!this.winner) this._scheduleBotTick(player, this._rushHumanReady() ? RUSH_HURRY_TICK_MS : RUSH_TICK_MS[0] + Math.random() * (RUSH_TICK_MS[1] - RUSH_TICK_MS[0]));
+  }
+
+  /** v0.93: the human has voted Ready for this roll (bots hurry, the roll comes within RUSH_READY_CAP_MS). */
+  _rushHumanReady() {
+    const me = this._me();
+    return !!(this.rush && me && !this.autoplayInterval && this.rush.ready.includes(me.id));
+  }
+
+  /** v0.93: you are Ready: every bot's next tick comes now (decisions unchanged, only sooner). */
+  _rushHurryBots() {
+    if (!this._botTicks) return;
+    this.players.forEach((p, i) => {
+      if (!this._rushIsBot(p)) return;
+      const id = this._botTicks.get(p.id);
+      if (id != null) { this.host.clearTimeout(id); this._timers.delete(id); this._botTicks.delete(p.id); }
+      this._scheduleBotTick(p, 80 + i * 260); // staggered: each bot's piece lands on its own beat
+    });
+  }
+
+  // One bot action per tick, using the Classic AI decision functions.
+  _rushBotAct(player, tradeOnly = false) {
+    if (!tradeOnly) {
+      if (this.maybePlayBestDevCard(player)) return true;
+      for (const fn of this._getActionPriority(player)) {
+        if (fn()) return true;
+      }
+    }
+    if (!player.rushTradeTried) {
+      player.rushTradeTried = true;
+      const result = this.aiTryPlayerTrade(player);
+      if (result?.type === "done") return true;
+      if (result?.type === "human") return this._rushOfferToHuman(result.fromPlayer, result.give, result.want);
+    }
+    return false;
+  }
+
+  // After any Rush action: scores, contested spots, win check for everyone, save and redraw.
+  _rushAfterAction(actor = null) {
+    const human = this._me();
+    if (actor !== human) this._dropUndo(); // a roll or a bot move may build on what Undo would take back
+    this.recomputeScores();
+    if (this.confirmBuild && human && !this._confirmBuildStillValid(human)) {
+      this.confirmBuild = null;
+      this.emit({ type: "note", key: "spotTaken" });
+    }
+    const order = actor ? [actor, ...this.players.filter((p) => p !== actor)] : this.players;
+    for (const p of order) {
+      if (this.checkForWinner(p)) break;
+    }
+    this.saveToStorage();
+    this.render();
+  }
+
+  _confirmBuildStillValid(player) {
+    const cb = this.confirmBuild;
+    if (!cb) return true;
+    const S = this.api.spots(player.id);
+    if (cb.type === "road" || cb.type === "ship" || cb.type === "settlement" || cb.type === "city") return !!S[cb.type]?.has(cb.id);
+    return true;
+  }
+
+  _rushCanPlayDev(player, type) {
+    if (this.winner || this.setupPhase || !this.rush || this.rush.paused || this.phase !== "main") return false;
+    if (player.rushDevPlayed || !(player.devCards[type] > 0)) return false;
+    if (this._isInteractive(player)
+      && (this._robberInProgress() || this.freeRoadsRemaining > 0 || this.devPick)) return false;
+    if (type === "yearOfPlenty" && sumResources(this.bank) === 0) return false;
+    if (type === "roadBuilding" && !this._hasLegalRoad(player, true)) return false;
+    return true;
+  }
+
+  // ── Bot trade offers to the human: non-blocking cards in the feed corner ──
+  _rushOfferToHuman(fromPlayer, give, want) {
+    const r = this.rush;
+    if (!this._offerPossible(fromPlayer, give, want)) return false;
+    if (this._rushHumanReady()) return false; // v0.93: you are Ready: no new offers before the roll
+    // v0.86: one card at a time; offers made while it is open wait behind it ("+2 more"). At most one offer
+    // per bot per roll interval, a deal you declined is not offered again before the next roll, and a bot
+    // whose earlier offer still waits does not stack a second one
+    r.offeredBy = r.offeredBy || [];
+    r.declined = r.declined || [];
+    if (r.offeredBy.includes(fromPlayer.id) || r.declined.includes(this._offerKey(fromPlayer.id, give, want))) return false;
+    if (r.offers.some((o) => o.fromId === fromPlayer.id) || r.offers.length >= OFFER_QUEUE_MAX) return false;
+    r.offeredBy.push(fromPlayer.id);
+    this._offerSeq = (this._offerSeq || 0) + 1;
+    r.offers.push({ id: this._offerSeq, fromId: fromPlayer.id, give: { ...give }, want: { ...want }, armed: false, expiresAt: null });
+    this.emit({ type: "offered", seat: fromPlayer.id, give, want, style: "rush" });
+    this._renderRushOffers();
+    return true;
+  }
+
+  /** "2|0,0,0,1,0>1,0,0,0,0": who offers what for what (the declined-deal memory). */
+  _offerKey(fromId, give, want) {
+    return `${fromId}|${RESOURCES.map((x) => give[x] || 0).join(",")}>${RESOURCES.map((x) => want[x] || 0).join(",")}`;
+  }
+
+  /** The open (front) card's time starts when it comes up. */
+  _armRushOffer() {
+    const r = this.rush, o = r?.offers?.[0];
+    if (o && !o.armed) { o.armed = true; o.expiresAt = r.clockMs + RUSH_OFFER_MS; }
+  }
+
+  /** A bot's Rush offer answered by the human: `respondTrade` (an accept that can no longer be paid is answered "no" and the old code logs it). */
+  _answerRushOffer(offerId, yes) {
+    const human = this._me(), o = this.rush?.offers.find((x) => x.id === offerId);
+    if (!human || !o) { this._resolveRushOffer(offerId, yes); return; }
+    const pay = yes && hasResources(human.resources, o.want) && hasResources(this.players[o.fromId].resources, o.give);
+    const r = this.api.act({ actor: human.id, type: "respondTrade", offer: offerId, answer: pay ? "accept" : "reject" }, { rushOffer: { yes } });
+    if (!r.ok) this._resolveRushOffer(offerId, yes); // a pick is open or the clock holds: the card still answers as it always did
+  }
+
+  _resolveRushOffer(offerId, accept) {
+    const r = this.rush;
+    if (!r) return;
+    const offer = r.offers.find((o) => o.id === offerId);
+    if (!offer) return;
+    this._offerHeld = false;
+    r.offers = r.offers.filter((o) => o.id !== offerId);
+    const from = this.players[offer.fromId];
+    const human = this._me();
+    if (!accept) r.declined = [...(r.declined || []), this._offerKey(offer.fromId, offer.give, offer.want)];
+    if (accept) {
+      if (r.paused || this.winner || !hasResources(human.resources, offer.want) || !hasResources(from.resources, offer.give)) {
+        this.emit({ type: "tradeAnswered", answer: "void", from: from.id });
+      } else {
+        this._stTrade(from, human, offer.give, offer.want);
+        RESOURCES.forEach((res) => {
+          human.resources[res] += offer.give[res] - offer.want[res];
+          from.resources[res] += offer.want[res] - offer.give[res];
+        });
+        this._animateTradeCards(offer.want, offer.give, this._offerCardEl());
+        this.emit({ type: "traded", seat: human.id, partner: from.id, gave: offer.want, got: offer.give, style: "rush" });
+        this.pushToast(`Trade done: got ${resourceString(offer.give)} for ${resourceString(offer.want)}`, "important");
+        this._rushAfterAction(human);
+      }
+    }
+    this._renderRushOffers();
+    this.render();
+  }
+
+  /** Can this offer still happen: you hold what the bot wants and the bot holds what it gives? */
+  _offerPossible(fromPlayer, give, want, human = this._me()) {
+    return !!(human && fromPlayer && hasResources(human.resources, want) && hasResources(fromPlayer.resources, give));
   }
 
   // <<rules: next group>>
