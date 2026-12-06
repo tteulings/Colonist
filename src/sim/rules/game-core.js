@@ -437,6 +437,8 @@ export class GameCore {
   _uiCursor(c) {}
   _uiVictimPanelHide() {}
   _uiDiscardPanelHide() {}
+  /** A modal dialog is open on the page (the Special Building window's countdown waits). */
+  _uiModalOpen() { return false; }
   /** A saved game was loaded (the page refits the board once its layout settles). */
   _uiResumed() {}
   /** The screen's event subscribers (sound, animation); none without a screen. */

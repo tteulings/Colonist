@@ -6,8 +6,7 @@
 // Master search and the lab's "sim" run prepare a game (prepareEngine: synchronous, no presentation). The screen-only mixins (six-ui,
 // live-bar, stats-ui, live-stats, the review screens, past games, the Bots page, Back navigation) are left out.
 // The mixins still live outside the package (src/six.js, src/ai-analysis.js, ...); they move in later, this file is where they are composed.
-import { GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
-import { SbpMixin } from "../six.js";
+import { SbpMixin, GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
 import { AnalysisMixin, LabMixin } from "../ai-analysis.js";
 import { TreeMixin } from "../ai-tree.js";
 import { RulesMixin } from "../ai-rules.js";

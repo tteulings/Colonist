@@ -98,3 +98,8 @@ export { sampleView } from "./mc/determinize.js";
 // <group budgets>
 export { WALL_CAP_MS, MASTER_BUDGET, SUPER_BUDGET, SUPER_PLUS_BUDGET, GRANDMASTER_BUDGET, SEA_LEAF, budgetFor, RUSH_BUDGET, isSearchPolicy, isSuperPolicy } from "./bots/budgets.js";
 // </group budgets>
+
+// rules: the 5-6 player Special Building Phase (moved from src/six.js; the page keeps the window's ticker in src/six-ui.js)
+// <group sbp>
+export { BIG_RUSH_INTERVAL, SBP_WINDOW_MS, SbpMixin } from "./rules/six-sbp.js";
+// </group sbp>
