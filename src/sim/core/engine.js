@@ -189,10 +189,11 @@ export class Engine {
   setChance(src) { this._src = { dice: src?.dice || null, steal: src?.steal || null }; return this; }
 
   mode() {
-    const g = this.g, rush = g.isRush(), sea = !!g.sea, big = !!g.bigBoard, wp = g.winPoints, dl = g._discardLimit();
+    const g = this.g, rush = g.isRush(), sea = !!g.sea, big = !!g.bigBoard, wp = g.winPoints, dl = g._discardLimit(), variant = g.variant?.id ?? DEFAULT_VARIANT;
     const m = this._mode; // v1.99: the same object while nothing in it changed (isLegal / apply ask on every judged action)
-    if (m && m.rush === rush && m.sea === sea && m.big === big && m.winPoints === wp && m.discardLimit === dl) return m;
-    return (this._mode = { id: rush ? "rush" : "classic", rush, sea, big, winPoints: wp, discardLimit: dl });
+    if (m && m.variant === variant && m.rush === rush && m.sea === sea && m.big === big && m.winPoints === wp && m.discardLimit === dl) return m;
+    // variant (V2): the board's variant id (src/sim/rules/variants.js: island | lake | isthmus | shape | seafarers | randsea), additive to the flags
+    return (this._mode = { id: rush ? "rush" : "classic", variant, rush, sea, big, winPoints: wp, discardLimit: dl });
   }
   controls(seat) { return this._control.has(seat); }
   /** Decide these seats (default all) only through apply(): the game stops running them itself. Headless use; timers are dropped. */
