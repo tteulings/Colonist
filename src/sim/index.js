@@ -32,7 +32,7 @@ export { Engine, createEngine, settingsFor, newGame, replay } from "./core/engin
 // <group bots>
 export { registerBot, setBotFactory, setBotVisibility, getBot, listBots, botIds, presetStrategies, presetInfo, REFERENCE_BOT, referenceStrategy, isSearchBot, byLevel, attachProfiles, profileFor, createBot } from "./bots/registry.js";
 export { rushToTurns, loadPosition, loadRecord } from "./core/load.js";
-export { probeHooks, probe, suspended } from "./bots/probe.js";
+export { probeHooks, probe, suspended, headlessMute, headlessUnmute } from "./bots/probe.js";
 export { nextPrompt, hostStep, newHost, runSync, runUntilHuman, startLabGame } from "./bots/host.js";
 export { isRulesBot, RULES, RulesMixin } from "./bots/ai-rules.js";
 export { TreeMixin, TERM_COLOR, stackHtml, stepStripHtml, stepCardHtml, stepsHtml, raceStats, masterVerdict, masterLetters, masterSteps, masterLineHtml } from "./bots/ai-tree.js";

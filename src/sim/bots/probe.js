@@ -12,8 +12,15 @@ import { snapshot, restore } from "../core/state.js";
 import { Seafarers } from "../rules/seafarers/rules.js";
 
 let REC = null; // the recording in progress: { g, actions, depth, snap }
-/** The in-app host (bots/inapp.js) mutes what a planner shows while it plans (log, sounds, stats, review recorder) and gives the engine seat control; headless: none. */
-export const probeHooks = { enter: null, leave: null, verify: null };
+/** A game without a screen (bootCore, the lab's sim frame, a tournament game) only needs its recorders told that a probe is no move: the stats
+ *  recorder off (_replay) and the review recorder busy (_rvBusy), restored after. The record is reused (probes never nest). */
+const HM = { headless: true, r: undefined, b: undefined, m: undefined };
+export function headlessMute(g) { HM.r = g._replay; HM.b = g._rvBusy; HM.m = g._stMover; g._replay = true; g._rvBusy = "probe"; return HM; }
+export function headlessUnmute(g, m) { g._replay = m.r; g._rvBusy = m.b; g._stMover = m.m; }
+/** What a probe does around a planner's moves: the headless mute by default (R3: a headless game no longer imports the page's host, which used
+ *  to install it); the in-app host (bots/inapp.js) replaces both with its full mute for the game on the screen (log, sounds, stats, review recorder,
+ *  engine seat control), falling back to the headless one for any other game. */
+export const probeHooks = { enter: headlessMute, leave: headlessUnmute, verify: null };
 // v1.99 "adopt the probe": a planner step that did exactly ONE of these (and the mute says nobody watches: headless) leaves the game where the
 // planner put it instead of restoring and letting the host's apply do the same move again. The host then only books the action (engine.apply
 // `adopted`). Proven equal to restore + apply by tests/adopt199.mjs (probeHooks.verify: both ways, every state field compared).
