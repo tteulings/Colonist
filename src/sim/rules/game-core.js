@@ -441,6 +441,12 @@ export class GameCore {
   _uiModalOpen() { return false; }
   /** A saved game was loaded (the page refits the board once its layout settles). */
   _uiResumed() {}
+
+  // ── The live Master: the page's worker search (src/master.js MasterMixin). Never live in a game without a page (its search bots decide
+  //    in-process, src/sim/bots/search.js); these are MasterMixin's answers for a seat that is not live. ──
+  _masterLive(p) { return false; }
+  _masterWarm() {}
+  _masterPrefetch(player) { this._masterPre = null; }
   /** The screen's event subscribers (sound, animation); none without a screen. */
   _installPresentation() {}
   /** The end-of-game statistics recorder's event (src/stats.js, the page); nothing to record without it. */

@@ -1,16 +1,13 @@
 // The package's second door (single-version plan, R3): a headless game for Node and for Web Workers, without a page or a stub DOM.
 //   import { bootCore } from "./src/sim/node.js";  const g = bootCore();   (one game per process / worker; bootCore({ fresh: true }) builds another)
 // bootCore() builds GameCore with the headless host (global timers, in-memory storage) plus the game-side mixins a headless game runs (the
-// 5-6 player build window, the bots' analysis and lab loop, the rule bots, the Master, the Seafarers game side, pass & play seats, the
+// 5-6 player build window, the bots' analysis and lab loop, the rule bots, the Seafarers game side, pass & play seats, the
 // statistics recorder, the review recorder (switched off here) and the daily puzzle), in the page's order, then prepares it the way the
 // Master search and the lab's "sim" run prepare a game (prepareEngine: synchronous, no presentation). The screen-only mixins (six-ui,
 // live-bar, stats-ui, live-stats, the review screens, past games, the Bots page, Back navigation) are left out.
 // The mixins still live outside the package (src/six.js, src/ai-analysis.js, ...); they move in later, this file is where they are composed.
-import { SbpMixin, GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
+import { SbpMixin, TreeMixin, RulesMixin, GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
 import { AnalysisMixin, LabMixin } from "../ai-analysis.js";
-import { TreeMixin } from "../ai-tree.js";
-import { RulesMixin } from "../ai-rules.js";
-import { MasterMixin } from "../master.js";
 import { SeaGame } from "../seafarers/ui.js";
 import { HotseatMixin } from "../hotseat.js";
 import { StatsMixin, installStats } from "../stats.js";
@@ -54,7 +51,7 @@ export class HeadlessGame extends GameCore {
   }
 }
 const P = HeadlessGame.prototype;
-Object.assign(P, SbpMixin, AnalysisMixin, LabMixin, TreeMixin, RulesMixin, MasterMixin);
+Object.assign(P, SbpMixin, AnalysisMixin, LabMixin, TreeMixin, RulesMixin); // (the live Master is the page's: GameCore answers "not live")
 const AI_PRESETS = rulePresets(), AI_PRESET_INFO = rulePresetInfo();
 HeadlessGame.labHelpers = { normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, AI_PRESETS, AI_PRESET_INFO, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS };
 const { _uiVariant, ...SeaGameRules } = SeaGame; // (_uiVariant marks the page's <html> with the board kind: screen only, the core's no-op stays)
