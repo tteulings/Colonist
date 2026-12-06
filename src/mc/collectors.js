@@ -1,7 +1,7 @@
 // Monte Carlo toolkit: collectors. A collector sees every finished future (add(branch, j, g, leafVector)), may listen to the game's events while
 // the futures run (attach / detach), and reports plain JSON (result()), so a worker's partial results merge: merge(parts) of the parts of futures
 // split over workers equals the result of one run over all of them (addition and concatenation only).
-import { traceStart, featuresOf } from "../review/why-mc.js";
+import { traceStart, featuresOf } from "./trace.js";
 const sumTo = (a, b) => { for (let i = 0; i < b.length; i += 1) a[i] += b[i]; return a; };
 
 /** How often each seat won (and how often nobody did within the horizon), per branch. */

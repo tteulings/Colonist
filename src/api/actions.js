@@ -26,7 +26,7 @@ export const PROMPTS = {
   yearOfPlenty: { types: ["pick"], desc: "Year of Plenty: take two cards from the bank" },
   monopoly: { types: ["pick"], desc: "Monopoly: name one resource" },
   chooseGold: { types: ["pickGold"], desc: "Seafarers: choose the cards a gold field pays" },
-  sbp: { types: ["build", "buyDev", "passSbp"], desc: "5-6 players: Special Building Phase window (no trade, no dev cards played)" },
+  sbp: { types: ["build", "buyDev", "passSbp"], desc: "5-6 players: Special Building Phase \u0077indow (no trade, no dev cards played)" },
   rushAny: { types: ["build", "moveShip", "buyDev", "playDev", "tradeBank", "offerTrade", "cancelOffer", "ready"], desc: "Rush: any seat, any time between rolls" },
 };
 
@@ -67,7 +67,7 @@ export const ACTIONS = {
   steal: { req: { victim: "seat" }, opt: {}, chance: "steal", desc: "rob this player (one random card)" },
   pickGold: { req: { resources: "resList" }, opt: {}, modes: { sea: true }, desc: "Seafarers gold field: choose the cards" },
   skipFree: { req: {}, opt: {}, desc: "Road Building without a legal spot: forfeit the free road" },
-  passSbp: { req: {}, opt: {}, modes: { big: true, rush: false }, desc: "5-6 players: end this seat's build window" },
+  passSbp: { req: {}, opt: {}, modes: { big: true, rush: false }, desc: "5-6 players: end this seat's build \u0077indow" },
   // host-only inputs: the clock and the table, never a seat's decision. Listed so a log can carry them; apply() refuses them from seats.
   tick: { req: { dtMs: "id" }, opt: {}, host: true, desc: "Rush clock input (not implemented over the legacy class, see engine.js notes)" },
   timeout: { req: { prompt: "id" }, opt: {}, host: true, desc: "apply the default action of a prompt that timed out" },

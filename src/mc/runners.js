@@ -11,9 +11,12 @@ export class InlineRunner {
   async close() {}
 }
 
+/** The cores of this machine (the browser's or Node 21+'s navigator.hardwareConcurrency; 0 when there is none). A feature probe, not a DOM use. */
+const cores = () => { const G = globalThis; return typeof G.navigator !== "undefined" ? G.navigator.hardwareConcurrency : 0; };
+
 export class WorkerPool {
   /** size: workers (default: the cores); spawn: () => { post(msg), onmessage(cb), onerror(cb), terminate() } */
-  constructor({ size = 0, spawn } = {}) { this.size = Math.max(1, size || (typeof navigator !== "undefined" ? navigator.hardwareConcurrency : 0) || 2); this.spawn = spawn; this.workers = []; this.seq = 0; }
+  constructor({ size = 0, spawn } = {}) { this.size = Math.max(1, size || cores() || 2); this.spawn = spawn; this.workers = []; this.seq = 0; }
   _start() {
     while (this.workers.length < this.size) {
       const w = { h: this.spawn(), busy: null, ready: null }; this.workers.push(w);

@@ -12,11 +12,6 @@
 // Ids are the preset keys the app has always used (beginner, simple, intermediate, expert, trader, builder, shark, master, super, superplus,
 // grandmaster): they are in saved games, lab results and profiles. `name` is the English text the i18n layer translates (tr(name)).
 
-/** v1.39 Grandmaster is released; the kill switch for support: ?gm=0 or localStorage colonist.gm = "0" hides it again. */
-export function gmFlag() {
-  try { return !((typeof location !== "undefined" && /[?&]gm=0\b/.test(location.search || "")) || (typeof localStorage !== "undefined" && localStorage.getItem("colonist.gm") === "0")); } catch (_) { return true; }
-}
-
 const ENTRIES = new Map();   // id -> entry, in registration (= the app's AI_PRESETS) order
 const FACTORIES = new Map(); // id -> (opts, entry) => Bot
 
@@ -29,7 +24,11 @@ export function registerBot(e) {
 /** Bind the code that plays an entry (the adapters do this once). */
 export function setBotFactory(id, fn) { if (!ENTRIES.has(id)) throw new Error("setBotFactory: unknown bot " + id); FACTORIES.set(id, fn); }
 
-const visible = (e) => e.id !== "grandmaster" || gmFlag();
+/** Visibility hook of the gated bots (the Grandmaster): fn(id) -> boolean, asked every time the list is read. Default: visible. The page sets
+ *  it to the Grandmaster kill switch (the page-side src/bots/registry.js, once this file lives in src/sim); a worker or Node keeps the default. */
+let gatedVisible = () => true;
+export function setBotVisibility(fn) { gatedVisible = typeof fn === "function" ? fn : () => true; }
+const visible = (e) => e.id !== "grandmaster" || !!gatedVisible(e.id);
 /** Metadata of one bot (or null). */
 export const getBot = (id) => (ENTRIES.has(id) && visible(ENTRIES.get(id)) ? ENTRIES.get(id) : null);
 /** All bots in the app's preset order, optionally filtered ({family, search: true|false, order: "page"}). The Grandmaster only while its flag is on. */
@@ -86,3 +85,12 @@ registerBot({ id: "super", page: 2, name: "Super Expert", tagline: "Master with 
 registerBot({ id: "superplus", page: 1, name: "Super Expert+", tagline: "Super Expert with a learned eye", level: 5, beyond: true, glyph: "★★+", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "balanced", "strategic", "advanced", "superplus") });
 // eng-130 "Grandmaster": the Super Expert+ search on several cores at once (src/master/parallel.js)
 registerBot({ id: "grandmaster", page: 0, name: "Grandmaster", tagline: "Super Expert+ on every core", level: 5, beyond: true, glyph: "★★★", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "balanced", "strategic", "advanced", "grandmaster") });
+
+// >>> gm-kill-switch (page only: reads location / localStorage; when this file moves into src/sim this block is deleted and lives on in the
+//     src/bots/registry.js shim)
+/** v1.39 Grandmaster is released; the kill switch for support: ?gm=0 or localStorage colonist.gm = "0" hides it again. */
+export function gmFlag() {
+  try { return !((typeof location !== "undefined" && /[?&]gm=0\b/.test(location.search || "")) || (typeof localStorage !== "undefined" && localStorage.getItem("colonist.gm") === "0")); } catch (_) { return true; }
+}
+setBotVisibility(gmFlag);
+// <<< gm-kill-switch

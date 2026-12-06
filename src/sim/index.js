@@ -1,0 +1,52 @@
+// The simulation package: rules, engine API, state, bots, odds and Monte Carlo, DOM-free (no document / window / storage; Node, a Worker and a page
+// load it alike). THE public entry: every file outside src/sim imports the package through this file only (src/sim/node.js is the other door, for
+// Node / worker adapters). Named exports only, no default export; import it WITHOUT a ?v= query. API per group: src/sim/README.md.
+//
+// S1 staging: each group block below is switched on by S1-move once its files have moved (`node tests/sim-shims.mjs --activate <group>`), so
+// every commit of the move loads. A line still starting with "//~ " points at a file that has not moved yet (tests/sim-shims.mjs checks the
+// names against the module at its old path). Name clashes are settled here: one binding per name (RESOURCES / DEV_CARD_TYPES / SHIP_COST /
+// SHIP_LIMIT from core/constants.js, mulberry32 from core/state.js); master/sim.js's legacy determinize is determinizeLegacy.
+// Later packages append their own named block at the end (S2 "bots-search", W1 "w", ...).
+
+// core: constants, state, actions; odds: the search leaf models
+// <group core+odds>
+//~ export { RESOURCES, DEV_CARD_TYPES, DEV_KEYS, SHIP_COST, COSTS, COSTS_SEA, costsFor, SHIP_LIMIT, PIECE_LIMITS, PIECE_LIMITS_SEA, limitsFor, BANK_SIZE, BIG_BANK_SIZE, PIPS, DICE_WAYS, DEV_DECK, BIG_DEV_DECK, deckList } from "./core/constants.js";
+//~ export { FIT_NAMES, FIT_W, FIT2_ADJ } from "./odds/leaf-fit.js";
+//~ export { GBM_MODEL } from "./odds/leaf-gbm-model.js";
+//~ export { GBM_SEA_MODEL } from "./odds/leaf-gbm-sea-model.js";
+//~ export { setSeaModel, BASE_NAMES, CTX_NAMES, REL_BASE, REL_NAMES, GBM_NAMES, SEA_NAMES, gbmFeaturesSea, gbmFeatures, gbmScore, gbmProbs } from "./odds/leaf-gbm.js";
+//~ export { hasResources, sumResources, mulberry32, snapshot, restore, determinize as determinizeLegacy, seatValues, winProb, winProbs, rollout, withoutAgents, FEATURE_NAMES, seatFeatures, fitProbs } from "./core/state.js";
+//~ export { RES, DEV_TYPES, PROMPTS, ACTIONS, ACTION_TYPES, SEAT_ACTION_TYPES, modeAllows, validateShape, handSize, emptyHand, cleanHand, actionKey, catalogue } from "./core/actions.js";
+// </group core+odds>
+
+// rules: maps, Seafarers; core: the engine API
+// <group rules>
+//~ export { MAP_BOARDS, isMapBoard, MAP_MAX_BOTS, MAP_HEX_COUNT, RAND_SEA, isSeaBoard, mapName, lakeHexes, isthmusHexes, extent, randomShapeHexes, mapLayout, newShapeSeed, desertHex, assignMapTiles, coastWalk, assignMapPorts } from "./rules/maps.js";
+//~ export { ROWS, ISLAND_TILES, ISLANDS, ISLAND_NAMES, PIRATE_START, WIN_POINTS, layoutHexes, mainCenter } from "./rules/seafarers/scenario.js";
+//~ export { SEA_STYLES, SEA_STYLE_NAME, SEA_STYLE_NL, frameShape, randSeaHomeCell, startSpots, randSeaMap, randSeaStyle, randSeaIslandName, randSeaLayout, randSeaSave, boardKind } from "./rules/seafarers/randsea.js";
+//~ export { Seafarers } from "./rules/seafarers/rules.js";
+//~ export { Engine, createEngine, settingsFor, newGame, replay } from "./core/engine.js";
+// </group rules>
+
+// bots: registry, probe, host, rule bots; core: load
+// <group bots>
+//~ export { registerBot, setBotFactory, setBotVisibility, getBot, listBots, botIds, presetStrategies, presetInfo, REFERENCE_BOT, referenceStrategy, isSearchBot, byLevel, attachProfiles, profileFor, createBot } from "./bots/registry.js";
+//~ export { rushToTurns, loadPosition, loadRecord } from "./core/load.js";
+//~ export { probeHooks, probe, suspended } from "./bots/probe.js";
+//~ export { nextPrompt, hostStep, newHost, runSync, runUntilHuman, startLabGame } from "./bots/host.js";
+//~ export { isRulesBot, RULES, RulesMixin } from "./bots/ai-rules.js";
+//~ export { TreeMixin, TERM_COLOR, stackHtml, stepStripHtml, stepCardHtml, stepsHtml, raceStats, masterVerdict, masterLetters, masterSteps, masterLineHtml } from "./bots/ai-tree.js";
+// </group bots>
+
+// mc: futures, determinize, simulate, collectors, runners, tasks; bots: the feature tracer
+// <group mc>
+//~ export { checkpoints, traceStart, featuresOf } from "./bots/trace.js";
+//~ export { hash32, futureSeeds, futures } from "./mc/futures.js";
+//~ export { determinize, shuffle, reshuffleDeck } from "./mc/determinize.js";
+//~ export { capture, reinstate, playTurns, rollFuture, simulate } from "./mc/simulate.js";
+//~ export { winCounts, points, leafSamples, meanSe, eventTally, featureTrace } from "./mc/collectors.js";
+//~ export { TASKS } from "./mc/tasks.js";
+//~ export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from "./mc/runners.js";
+// </group mc>
+
+export {}; // an ES module even while every block is off (a file without module syntax would load as CommonJS in Node)

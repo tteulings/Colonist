@@ -8,6 +8,7 @@
 //   shape    a random connected shape of 19 hexes, new every game (a seed makes it reproducible; the saved game keeps the hex list itself).
 // The shape is a layout the board geometry is built from (createBoardGeometry), exactly like the Seafarers scenario and the 5-6 player island.
 import { RESOURCES } from "./core/constants.js";
+import { mulberry32 } from "./master/sim.js";
 
 export const MAP_BOARDS = ["lake", "isthmus", "shape"];
 export const isMapBoard = (b) => MAP_BOARDS.includes(b);
@@ -21,7 +22,7 @@ export const mapName = (b) => ({ lake: "Lake", isthmus: "Isthmus", shape: "Rando
 const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const key = (q, r) => `${q},${r}`;
 
-export function mulberry32(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export { mulberry32 }; // one binding for the package (src/master/sim.js, the same generator)
 
 /** Lake: the 19 hexes of the classic island, in the classic order; the centre is the lake. */
 export function lakeHexes() {
