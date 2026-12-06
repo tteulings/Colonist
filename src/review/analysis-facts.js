@@ -7,7 +7,7 @@
 // unbalanced (luckBalance / balanceLuck exist but are NOT used for display); (7) every number of the Numbers sheet is finite or null; (8) v1.99 scope: no ports,
 // no longest road / largest army race, no trades fed to others and no robber targeting anywhere in the output.
 import { decide, totals, SEVERE, SETUP_LIMITS, seOf, vcMeta, CLASSES } from "./score.js";
-import { rescoreReview, summarize, FMT } from "./evaluate.js";
+import { rescoreReview, summarize, FMT } from "../sim/index.js";
 import { R5, incomeAt } from "./ai-mech.js";
 import { PIPS } from "../sim/index.js";
 import { stdGeo, boardOf } from "../lessons-geo.js";

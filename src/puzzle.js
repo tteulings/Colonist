@@ -2,7 +2,7 @@
 // The positions and their scores are made ahead of time (tools/puzzles/gen.mjs + build.mjs: seeded bot games, the post-game review's Monte Carlo on every
 // decision, only positions where the best move clearly beats the next one) and shipped as src/puzzles/bank.json, so the phone does no search.
 //   the day -> the bank index (Amsterdam date, the same for everyone), grading a pick (the review's classes and limits), the streak, the storage.
-import { dayIdOf, streakOf } from "./daily.js";
+import { dayIdOf, streakOf } from "./sim/index.js";
 export { grade } from "./sim/index.js"; // S5: the grade lives in the package (src/sim/review/grade.js); this path keeps exporting it
 
 export const BANK_URL = "./src/puzzles/bank.json";

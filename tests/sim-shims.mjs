@@ -61,7 +61,7 @@ export const MOVES = [
   { group: "review-eval", old: "src/review/bands.js", new: "src/sim/review/bands.js" },
   { group: "review-eval", old: "src/review/why.js", new: "src/sim/review/why.js" },
   { group: "review-eval", old: "src/review/why-mc.js", new: "src/sim/review/why-mc.js", drop: ["checkpoints","traceStart","featuresOf"] },
-  { group: "review-eval", old: "src/review/evaluate.js", new: "src/sim/review/evaluate.js", drop: ["vcOf","seOf","VERDICTS","SEVERE","WORSE","FMT","LIMITS","SETUP_LIMITS","GREAT","BEST_LEAD","CLASSES","clsOf","markOfCls","gpOf","tradeShow","decide","totals"] },
+  { group: "review-eval", old: "src/review/evaluate.js", new: "src/sim/review/evaluate.js", keep: ["reviewModel"], drop: ["vcOf","seOf","VERDICTS","SEVERE","WORSE","FMT","LIMITS","SETUP_LIMITS","GREAT","BEST_LEAD","CLASSES","clsOf","markOfCls","gpOf","tradeShow","decide","totals"] },
   { group: "daily", old: "src/daily.js", new: "src/sim/rules/daily.js", keep: ["dayLink", "loadDays", "saveDay", "patchDay", "loadRunMeta", "clearRun", "introSeen", "markIntroSeen", "loadBot", "saveBot", "stateOf"], rename: { DAILY_TURN_LIMIT: "TURN_LIMIT", DAILY_WIN_POINTS: "WIN_POINTS", DAILY_TZ: "TZ", dailyNowMs: "nowMs", dailyMulberry32: "mulberry32", compareDays: "compare", encodeDay: "encode", decodeDay: "decode", DAILY_KEYS: "KEYS" } }, // R1: the page keeps the storage and the share link
   { group: "daily", old: "src/daily-bot.js", new: "src/sim/bots/daily-bot.js" },
   { group: "bots-play", old: "src/bots/legacy.js", new: "src/sim/bots/legacy.js" },

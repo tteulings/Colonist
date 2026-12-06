@@ -3,7 +3,7 @@
 //   Tier 2 (the review engine in its worker, seconds): simulate_moves, can_still_win. Planned here (aiSimPlan), run by review-ai.js.
 // Every number a tool returns comes from the stored review or from the engine; nothing is invented.
 import { aiFacts, aiSeries, wcChange } from "./ai-facts.js";
-import { decide } from "./evaluate.js";
+import { decide } from "../sim/index.js";
 import { vcOf, seOf, vcMeta, vcFields, VC_WORDS } from "./score.js";
 export { vcMeta, vcFields, VC_WORDS };
 import { decMoves, moveOf } from "./ai-blocks.js";

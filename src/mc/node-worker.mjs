@@ -1,7 +1,7 @@
 // Monte Carlo toolkit: a Node worker thread for WorkerPool (nodeSpawner). Boots one headless game, then answers { type:"mc", id, task, args }.
 import { parentPort } from "node:worker_threads";
 const { bootCore } = await import("../sim/node.js");
-const { TASKS } = await import("./tasks.js");
+const { TASKS } = await import("../sim/index.js");
 const g = bootCore();
 parentPort.on("message", (m) => {
   if (m.type !== "mc") return;

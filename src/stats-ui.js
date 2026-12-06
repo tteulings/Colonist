@@ -19,7 +19,7 @@ import * as MGR from "./themes/manager.js"; // namespace import: a stale cached 
 import { SEAT_PERSONAS } from "./themes/portraits.js";
 const charOf = (seat) => MGR.charOf?.(seat) ?? seat, personaOf = (seat) => SEAT_PERSONAS[charOf(seat)];
 import { TERRAIN_NAME } from "./themes/art-util.js";
-import { RES, computeStats } from "./stats.js";
+import { RES, computeStats } from "./sim/index.js";
 import { gameOdds } from "./replay-odds.js";
 import { placesOf } from "./post-facts.js";
 

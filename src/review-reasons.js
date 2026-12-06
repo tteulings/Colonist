@@ -4,7 +4,7 @@
 // chance become up to 3 typed reasons, saved with the stored decision (x.rsn) so it is never computed twice. Never during bot play.
 import { reviewRequest, reviewAvailable } from "./master.js";
 import { aiCacheReset, aiPick } from "./review/ai-tools.js";
-import { REVIEW_ENGINE } from "./review/evaluate.js";
+import { REVIEW_ENGINE } from "./sim/index.js";
 import { vcOf } from "./review/score.js";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());

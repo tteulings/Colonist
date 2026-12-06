@@ -4,7 +4,7 @@ import { withoutAgents, futures, simulate, capture, loadPosition, mulberry32, ca
 import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
 import { leafOf } from "./luck-mc.js";
 import { packW } from "./ledger.js";
-import { playedMove, REVIEW_BUDGET } from "./evaluate.js";
+import { playedMove, REVIEW_BUDGET } from "../sim/index.js";
 export const STEP_MC = { futures: 50, depth: 7, seed: 131 };
 /** { v: [seats], se: [seats], F } ; rec.st is the position BEFORE the record. */
 export function valueAt(g, base, rec, opts = {}) {

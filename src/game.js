@@ -7,13 +7,13 @@ import { TERRAIN_NAME, DEV_NAME, CARD_TEXT, harbourBadges, harbourScale, harbour
 import { Onboarding, introSeen } from "./themes/onboarding.js";
 import { Home, GameMenu, openNewGame } from "./shell.js"; // v1.99 the shell: Play tab, tab bar, New game sheet, Pause sheet
 import { SoundEngine } from "./sound.js";
-import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, randomShapeHexes, newShapeSeed } from "./maps.js"; // v1.99.3 Lake, Isthmus, Random shape
-import { isBigTable, bigAxialHexes, BIG_CENTER_SHIFT, BIG_BANK_SIZE, BIG_RUSH_INTERVAL, assignBigTiles, assignBigPorts, createBigDevDeck, SbpMixin } from "./six.js";
+import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, randomShapeHexes, newShapeSeed } from "./sim/index.js"; // v1.99.3 Lake, Isthmus, Random shape
+import { isBigTable, bigAxialHexes, BIG_CENTER_SHIFT, BIG_BANK_SIZE, BIG_RUSH_INTERVAL, assignBigTiles, assignBigPorts, createBigDevDeck, SbpMixin } from "./sim/index.js";
 import { SixUiMixin } from "./six-ui.js";
 import { HotseatMixin } from "./hotseat.js";
 import { HotseatUiMixin } from "./hotseat-ui.js";
 import { Names, cleanName, sameName, openNamesSheet, dispName, openCharacterSheet, charGridHtml, pickChar, charLabel } from "./names.js";
-import { StatsMixin, installStats } from "./stats.js"; // end-of-game statistics: the recorder
+import { StatsMixin, installStats } from "./sim/index.js"; // end-of-game statistics: the recorder
 import { StatsUiMixin } from "./stats-ui.js"; // … the stats screen, heatmaps and the replay
 import { LiveStatsMixin, installLiveStats } from "./live-stats.js"; // … and the same cards during the game
 import { ReviewMixin, installReview } from "./review.js"; // v1.02 post-game review: the decision recorder
@@ -38,8 +38,8 @@ import { ReviewRefineMixin } from "./review-refine.js"; // v1.81 refine close / 
 import { ReviewReasonsMixin } from "./review-reasons.js"; // v1.82 why A beats B, from the futures
 import { ReviewAgainMixin } from "./review-again.js"; // v1.41 … Review again (a saved game with today's engine)
 import { AnalysisMixin, LabMixin } from "./ai-analysis.js";
-import { TreeMixin } from "./ai-tree.js"; // v0.87 AI Lab decision tree
-import { RulesMixin, isRulesBot } from "./ai-rules.js"; // v0.87 "Simple" rulebook bot
+import { TreeMixin } from "./sim/index.js"; // v0.87 AI Lab decision tree
+import { RulesMixin, isRulesBot } from "./sim/index.js"; // v0.87 "Simple" rulebook bot
 import { presetHighlight, BOT_PROFILES } from "./bot-profiles.js";
 import { presetStrategies, presetInfo } from "./bots/registry.js"; // step 4: the one list of bots // v1.04 Settings › Bots: which preset chip is lit
 import { framedAvatar, profileLabel, profileOf, openProfileSheet, pickerExtras, tableList, presetCards, dots, superOff, byStrength } from "./bot-profile-ui.js"; // v1.04 bot profile frames + sheet
@@ -50,10 +50,12 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
 import { createUiEngine } from "./ui/intent.js?v=2039"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
-import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
-import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
+import { randSeaMap, randSeaSave } from "./sim/index.js";
+import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
+import { SeaGame } from "./seafarers/ui.js";
+import { drawClassicSea } from "./seafarers/render.js";
 
-import { RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_SIZE, DICE_WAYS as DICE_WEIGHT, DEV_CARD_TYPES, DEV_DECK, deckList } from "./core/constants.js"; // (COSTS / PIECE_LIMITS carry the Seafarers ship: it is only looked up when this.sea)
+import { RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_SIZE, DICE_WAYS as DICE_WEIGHT, DEV_CARD_TYPES, DEV_DECK, deckList } from "./sim/index.js"; // (COSTS / PIECE_LIMITS carry the Seafarers ship: it is only looked up when this.sea)
 import { GameCore, rulePresets, rulePresetInfo, PLAYER_CONFIG, TURN_LIMIT, AI_STRATEGY_CATEGORIES, DEFAULT_AI_STRATEGY, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, aiW, aiPlanWeights,
   DEFAULT_SETTINGS, RUSH_INTERVALS, RUSH_DISCARD_LIMIT, discardLimitFor, FRIENDLY_ROBBER_VP, normalizeSettings, hotseatOn, seatSpec, presetForStrategy, createDiceDeck,
   shuffled as shuffle, makeEmptyResources, makeFullBank, makeEmptyDevCards, resourceString, copyResources, missingCostString, payCost, createBoardGeometry, assignTiles,

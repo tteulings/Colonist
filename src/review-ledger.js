@@ -5,7 +5,7 @@ import { reviewRequest, reviewLaneCount, reviewAvailable, SEA_LEAF } from "./mas
 import { makeLedger, ledgerMode, wOk, refineRound, creditRound, LG } from "./review/ledger.js";
 import { ledgerModel, segsText, midName, ledgerRoute, ledgerAnswer } from "./review/ai-ledger.js";
 import { mechRaw } from "./review/ai-mech.js";
-import { REVIEW } from "./review/evaluate.js";
+import { REVIEW } from "./sim/index.js";
 import { stateOfSpec } from "./review/ai-board.js";
 import { recapLang } from "./review-recap.js";
 import { gameOdds } from "./replay-odds.js";

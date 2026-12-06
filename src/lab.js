@@ -22,8 +22,8 @@ import { KNOBS, CB_BASES, CB_ICONS, CB_COLORS, strategyOf, knobPos, knobSay, loa
 import { lang, startLocalizer } from "./i18n.js"; // v2.0.18 the lab in Dutch too (the app's localizer + tx() for the Tournament's own lines)
 import { byStrength } from "./bot-stats.js?v=2039";
 import { botIds, byLevel, isSearchBot } from "./bots/registry.js"; // step 4: the one list of bots
-/** Step 4: games of the sim frame played by the bot host (src/bots/index.js) instead of the old loop. Opt-in: localStorage colonist.labHost = "1". Same games, same records (tests/lab197.js). */
-const labHost = async () => { try { return localStorage.getItem("colonist.labHost") === "1" ? await import("./bots/index.js") : null; } catch (_) { return null; } };
+/** Step 4: games of the sim frame played by the bot host (the package's labSession, src/sim/bots/play.js) instead of the old loop. Opt-in: localStorage colonist.labHost = "1". Same games, same records (tests/lab197.js). */
+const labHost = async () => { try { return localStorage.getItem("colonist.labHost") === "1" ? await import("./sim/index.js") : null; } catch (_) { return null; } };
 import { labStore, recordOn, replayScript, entryOf, clearStore, reviewGame } from "./lab-games.js?v=2039";
 import { createWatch } from "./lab-watch.js?v=2039"; // v2.0.23 Watch bots play: the spectator theatre
 

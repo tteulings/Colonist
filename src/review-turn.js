@@ -5,7 +5,7 @@
 // figures agree everywhere. A decision opened from anywhere (key moment, Moves list, Biggest slip, a player's page) lands on its turn
 // with that player's row already open and the move on the board; the turn overview is the closed state.
 import { esc, IC } from "./review-ui.js";
-import { decide, tradeShow, clsOf } from "./review/evaluate.js";
+import { decide, tradeShow, clsOf } from "./sim/index.js";
 import { luckKey, wpText } from "./review-luck.js";
 import { gameOdds } from "./replay-odds.js";
 import { tr, t } from "./i18n.js";

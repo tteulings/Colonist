@@ -21,15 +21,15 @@
 //   ← { type: "daily", id, day, turns, vp, end, ms }               (turns: its own turns at 10 points, null when it did not win)
 //   ← { type: "ready" } once loaded, { type: "error", id, message } on failure
 const { bootCore } = await import("../sim/node.js"); // the headless game (no page, no saving)
-const { makeMaster } = await import("./search.js");
+const { makeMaster } = await import("../sim/index.js");
 const { detectMissed } = await import("../review/detect.js");
-const { loadPosition, loadRecord } = await import("../review/engine.js");
-const { evaluateRecord } = await import("../review/evaluate.js");
+const { loadPosition, loadRecord } = await import("../sim/index.js");
+const { evaluateRecord } = await import("../sim/index.js");
 const { luckEvent } = await import("../review/luck-mc.js");
 const { posValue } = await import("../review/step-mc.js");
-const { snapshot, restore, rollout, withoutAgents, mulberry32 } = await import("./sim.js");
-const { gbmProbs } = await import("./leaf-gbm.js");
-const { playDay } = await import("../daily-bot.js");
+const { snapshot, restore, rollout, withoutAgents, mulberry32 } = await import("../sim/index.js");
+const { gbmProbs } = await import("../sim/index.js");
+const { playDay } = await import("../sim/index.js");
 const g = bootCore(); // prepared for the search; v1.02: this copy never records a review (bootCore sets _rvOff and the analysis state)
 const H = g.constructor.labHelpers;
 

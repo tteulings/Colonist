@@ -13,8 +13,8 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { g, playGame, stateHash, randomCalls, hostMode } from "../golden/lib.mjs";
 import { GAMES } from "../golden/games.mjs";
-import { createEngine } from "../../src/api/engine.js";
-import { actionKey } from "../../src/api/actions.js";
+import { createEngine } from "../../src/sim/index.js";
+import { actionKey } from "../../src/sim/index.js";
 
 const here = new URL("./", import.meta.url).pathname;
 const arg = (k) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null);

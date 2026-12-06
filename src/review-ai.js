@@ -5,7 +5,7 @@
 import { RESOURCES } from "./sim/index.js";
 import { CI } from "./ui-icons.js";
 import { aiFacts, aiSeries, aiTimeline, aiPlan, aiNearMiss, aiStart, aiRoute, wcAt, wcChange } from "./review/ai-facts.js";
-import { decide } from "./review/evaluate.js";
+import { decide } from "./sim/index.js";
 import { REFINE_TOOL, aiIndex, aiToolRun, aiSimPlan, aiSimResult, aiIntent, aiIntentArgs, aiCantMsg, aiSlimDecision, aiKindOf, aiDecList, TIER2, CAPS } from "./review/ai-tools.js";
 import { reviewRequest, reviewLaneCount, reviewAvailable } from "./master.js";
 import { RECAP_URL, recapLang } from "./review-recap.js";

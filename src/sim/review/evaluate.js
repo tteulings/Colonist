@@ -73,8 +73,7 @@ export const REVIEW_MODELS = {
   standard: { eng: "full", label: "Standard" },
   deep: { eng: "deep", label: "Deep" },
 };
-/** The model the person chose (Settings, a device preference); Standard by default. */
-export function reviewModel() { try { const m = localStorage.getItem("colonist_review_model"); return REVIEW_MODELS[m] ? m : "standard"; } catch (_) { return "standard"; } }
+// (reviewModel(), the model the person chose, is a device preference in the page's storage: it stays at src/review/evaluate.js)
 export const modelOfId = (id) => (!id ? null : /-direct$/.test(id) ? "quick" : /-deep-/.test(id) ? "deep" : "standard");
 /** The evaluate options of one decision: the engine, plus its boost on several lanes. */
 export function analysisOpts(eng, lanes = 1) {

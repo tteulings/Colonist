@@ -4,7 +4,8 @@
 //   Deep review: automatically once the review is complete. Standard: lazily when the move is opened (or the AI asks, tool refine_decision).
 //   Quick: only on request. Never while a bot is being checked; the total extra time of a review is capped (REFINE_CAP_MS).
 import { reviewRequest, reviewAvailable } from "./master.js";
-import { vcOf, REFINE_N, refineOpts, refineResult, liftReview, modelOfId, reviewModel } from "./review/evaluate.js";
+import { vcOf, REFINE_N, refineOpts, refineResult, liftReview, modelOfId } from "./sim/index.js";
+import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { aiCacheReset, aiPick } from "./review/ai-tools.js";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());

@@ -1,7 +1,7 @@
 // v1.99 Post-game UI: swaps the v1.98 review screens (Overview, Win chance, Luck, Moves, player page, end-screen scorecard, (i)) for the v1.99 ones.
 // Loaded after installReviewGame in src/game.js; nothing else in the v1.98 review changes (step view, AI tab, progress, saving).
 import { esc } from "./review-ui.js";
-import { summarize, modelOfId } from "./review/evaluate.js";
+import { summarize, modelOfId } from "./sim/index.js";
 import { modelOf } from "./post-model.js";
 import { f, scoreHtml, overviewTab, infoSheet, numbersSheet } from "./post-ui.js";
 import { movesTab, startTab, strategyTab, luckTab, playerTab } from "./post-tabs.js";

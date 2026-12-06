@@ -20,7 +20,7 @@ export const labStore = new HistoryStore(LAB_DB, LAB_LIMITS);
 
 let applyMainFn = null;
 async function applyMain() {
-  if (!applyMainFn) { const { makeMaster } = await import("./master/search.js?v=2039"); applyMainFn = makeMaster({}).applyMain; }
+  if (!applyMainFn) { const { makeMaster } = await import("./sim/index.js"); applyMainFn = makeMaster({}).applyMain; }
   return applyMainFn;
 }
 

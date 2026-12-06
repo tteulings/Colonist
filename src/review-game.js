@@ -12,8 +12,9 @@ import { qualityOf } from "./review/coach-rules.js";
 import { esc, IC, cmpHtml, whyHtml, aimHtml, morph, morphKids } from "./review-ui.js";
 import { oicon } from "./ui-icons.js";
 import { isNL } from "./i18n.js";
-import { reviewModel, REVIEW_MODELS, modelOfId } from "./review/evaluate.js";
-import { summarize, REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./review/evaluate.js";
+import { REVIEW_MODELS, modelOfId } from "./sim/index.js";
+import { reviewModel } from "./review/evaluate.js"; // the page's device preference
+import { summarize, REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./sim/index.js";
 import { reviewAvailable } from "./master.js";
 import { cardsText, topText, tileOf, sentence } from "./review/luck.js";
 import { segsText } from "./review/ai-ledger.js";

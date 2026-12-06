@@ -4,7 +4,7 @@
 // localizer (src/i18n-nl-199p.js). Blocks whose data is missing (old saved reviews, Rush, Seafarers, 5-6 players) are simply not drawn.
 import { esc, IC } from "./review-ui.js";
 import { oicon, cicon } from "./ui-icons.js";
-import { CLASSES } from "./review/evaluate.js";
+import { CLASSES } from "./sim/index.js";
 import { moveFull, whyLine, whyChips } from "./post-text.js";
 import { isNL } from "./i18n.js";
 import * as MGR from "./themes/manager.js"; // namespace: charOf may be missing in a stale cached manager.js

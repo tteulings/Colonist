@@ -29,7 +29,7 @@ import * as MG from "./themes/manager.js"; // namespace: a stale manager.js with
 const seatAv = (m, i, cls, live) => (MG.avatarChar ? MG.avatarChar((m.look || [0, 1, 2, 3, 4, 5])[i] ?? i, cls, live) : live ? avatarLive(i, cls) : avatarSvg(i, cls));
 import { BOT_PROFILES, profileMini } from "./bot-profiles.js";
 import { profileOf } from "./bot-profile-ui.js";
-import { summarize, clsOf, ACC, FMT, rescoreReview, reviewStatus } from "./review/evaluate.js";
+import { summarize, clsOf, ACC, FMT, rescoreReview, reviewStatus } from "./sim/index.js";
 import { reviewAvailable } from "./master.js";
 import { packRecs, unpackRecs } from "./review/pack.js";
 import { Names, dispName } from "./names.js";

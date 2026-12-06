@@ -11,7 +11,7 @@ const check = (ok, msg, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${
 (async () => {
   const lib = await import("./golden/lib.mjs");
   const API = await import("../src/sim/index.js");
-  const BOTS = await import("../src/bots/index.js");
+  const BOTS = await import("../src/sim/index.js");
   const { g, H } = lib;
   const RES = ["wood", "brick", "sheep", "wheat", "ore"];
   const SEED = 5;

@@ -12,7 +12,7 @@
 // Public information only: other players' points without their hidden VP cards, no hand contents, no
 // development card identities, stolen cards only as counts. In pass & play "you" = the phone holder.
 // Styles: themes/stats.css (the .ls-* block).
-import { RES, computeStats } from "./stats.js";
+import { RES, computeStats } from "./sim/index.js";
 import { oicon } from "./ui-icons.js";
 
 import { DICE_WAYS as PIPS, DEV_CARD_TYPES } from "./sim/index.js";

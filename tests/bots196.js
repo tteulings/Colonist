@@ -16,7 +16,7 @@ const check = (ok, msg, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${
 (async () => {
   const lib = await import("./golden/lib.mjs");
   const { GAMES } = await import("./golden/games.mjs");
-  const BOTS = await import("../src/bots/index.js");
+  const BOTS = await import("../src/sim/index.js");
   const API = await import("../src/sim/index.js");
   const { loadPosition } = await import("../src/sim/index.js");
   const { makeMaster } = await import("../src/sim/index.js");

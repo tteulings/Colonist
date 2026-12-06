@@ -121,7 +121,7 @@ export { StatsMixin, installStats, computeStats } from "./review/stats.js";
 export { BOT_BANDS, botBand } from "./review/bands.js";
 export { nodeFacts, ownPips, parseMove, recMove, roadCard, hexCard, setupCard, explain, niceWords, niceWhy } from "./review/why.js";
 export { RESN, FEATURE_ICON, attribute, reasonSentence, NO_REASON } from "./review/why-mc.js";
-export { REVIEW_ENGINES, REVIEW_ENGINE, REVIEW, REVIEW_BUDGET, ANALYSIS_BOOST, engineId, REVIEW_MODELS, reviewModel, modelOfId, analysisOpts, ACC, SCORED_KINDS, TRIVIAL, SE_SHRINK, EVAL_KINDS, accuracyOf, playedMove, evaluateRecord, gameAccuracy, summarize, needsFull, todoOf, reviewStatus, rescoreReview, liftReview, REFINE_N, refineOpts, refineResult } from "./review/evaluate.js";
+export { REVIEW_ENGINES, REVIEW_ENGINE, REVIEW, REVIEW_BUDGET, ANALYSIS_BOOST, engineId, REVIEW_MODELS, modelOfId, analysisOpts, ACC, SCORED_KINDS, TRIVIAL, SE_SHRINK, EVAL_KINDS, accuracyOf, playedMove, evaluateRecord, gameAccuracy, summarize, needsFull, todoOf, reviewStatus, rescoreReview, liftReview, REFINE_N, refineOpts, refineResult } from "./review/evaluate.js";
 // </group review-eval>
 
 // rules: the daily puzzle's pure part, its game side and its benchmark bot (moved from src/daily.js, src/daily-game.js, src/daily-bot.js; the page keeps the storage, the share link and the run's screens)
