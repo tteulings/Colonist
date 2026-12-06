@@ -141,8 +141,11 @@ islands, harbors, beginnerLayout, randomShape, shipMove, setupOn), `winPoints` {
 | id)` looks one up (unknown -> island); `checkVariant(board, players)` / `assertVariant` refuse unsupported combinations (an unknown board,
 Seafarers or a map board for 5-6, fewer than 2 seats) instead of clamping them. Derived helpers: `maxBotsOf`, `layoutFor(V, n)` ("big" for
 the 5-6 island), `winPointsOf(V, settings)`, `costsOf` / `limitsOf`, `variantHasShips` / `variantIsMap` / `variantShortName` (the same
-answers as maps.js isSeaBoard / isMapBoard / mapName) and `variantLabel(meta, lang)` (= randsea.js boardKind in English). tests/variants2040.mjs
-checks every old predicate against the registry.
+answers as maps.js isSeaBoard / isMapBoard / mapName) and `variantLabel(meta, lang)` (= randsea.js boardKind in English). The old
+predicates are now views of the registry (isSeaBoard / isMapBoard / mapName for string ids, boardKind = variantLabel; costsFor / limitsFor
+also take a variant id or descriptor); tests/variants2040.mjs checks them against literal copies of the old definitions. The registry reads
+`board.kind`, the Random Seafarers styles and the Seafarers target when asked (getters), so the import cycle through maps.js / constants.js
+never makes a module loaded first see an unfinished registry (every module under src/sim loads first in a fresh process).
 
 **rule-modules** (`rules/modules.js`; V2). What differs between the variants' rules, behind fixed hooks GameCore calls as
 `game.rules.<hook>(game, ...)`: `CLASSIC_RULES` (classic island, map boards, 5-6 seats) or `SEA_RULES` (where `caps.ships`; its state is
@@ -151,7 +154,8 @@ stateless (the game is passed in). Hooks: scoring and route (`bonusVP`, `routeLe
 placement (`roadRule`, `roadBlocked`, `nodeAllowed`, `setupFilter`, `onSettlement`, `onSetupRoad`), production (`afterProduce`), the thief
 (`thiefHexes`, `thiefAllowed`, `victims`, `placeThief`, `onThiefPlaced`, `onThiefPrompt`, `thiefNote`, `ownsThiefPick`, `chooseThief`), the
 bots' pieces (`freePieces`, `aiFreePiece`, `aiSetupPiece`, `placeShip`, `aiShip`, `aiBuildShip`, `aiMoveStep`, `addGoals`, `seaStatic`,
-`planKey`), the deal (`dealt`) and the saved game (`toJSON`, `shipEdges`, `playerJSON`). Each hook keeps the exact call order of the inline
+`planKey`), the deal (`dealt`), the saved game (`toJSON`, `shipEdges`, `playerJSON`) and the search snapshot's variant part (`snapState`,
+`restoreState`: core/state.js; the review's aims read `bonusVP`). Each hook keeps the exact call order of the inline
 branch it replaced (golden counts Math.random calls). The board layout comes from `layoutOf(V, shape)` in variants.js.
 
 Not in the package yet (later packages): the base-game rules' page half (`src/game.js`; R3-R4 finish the split), the search bots (`src/master/search.js`,
