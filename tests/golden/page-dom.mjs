@@ -1,5 +1,6 @@
-// v0.90 Master: a minimal "anything goes" DOM so src/game.js can run headless inside the Web Worker
-// (from the research branch, research/dom.mjs). Every property is a callable stub.
+// Test fixture: a minimal "anything goes" DOM so the page's src/game.js can be built in Node (the golden harness, tests/golden/lib.mjs, checks
+// the page's class itself). Every property is a callable stub. Until lane R4 this was src/master/dom.js, the Master worker's boot; the
+// app's headless games now come from bootCore() (src/sim/node.js) and need no DOM.
 const handler = {
   get(t, k) {
     if (k === Symbol.toPrimitive) return (hint) => (hint === "number" ? 0 : "");

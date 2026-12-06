@@ -5,7 +5,7 @@ and the Monte Carlo toolkit. The package is DOM-free (no `document`, `window`, `
 `tests/sim-boundary.mjs`), so a page, a Web Worker and Node load the same code.
 
 **One door.** Files outside `src/sim` import the package only through `src/sim/index.js` (named exports, no default export, imported
-without a `?v=` query). `src/sim/node.js` (R3) will be the second door, for Node / worker adapters that boot a headless game. The old
+without a `?v=` query). `src/sim/node.js` (R3) is the second door, for Node / worker adapters that boot a headless game (`bootCore()`). The old
 paths (`src/maps.js`, `src/master/sim.js`, ...) stay valid as one-line shims over the index with their exact old export lists
 (`tests/sim-shims.mjs`); S3 moves their importers to the index.
 
@@ -91,7 +91,7 @@ their runners: `futures({seed})`, `futureSeeds`, `hash32`; `determinize(g, me, r
 `rollFuture`, `playTurns`, `capture`, `reinstate`; collectors `winCounts`, `points`, `leafSamples`, `eventTally`, `featureTrace`,
 `meanSe`; runners `InlineRunner`, `WorkerPool`, `nodeSpawner`, `webSpawner`, `runFutures`; the named jobs `TASKS`. Two outward links stay
 until later packages: `mc/tasks.js` imports the review's luck (`src/review/luck-mc.js`, W6) and `mc/runners.js` boots Node games through
-`src/api/headless.js` and spawns `src/mc/node-worker.mjs` (both adapters; R3 replaces them with `src/sim/node.js`).
+`bootCore()` (`src/sim/node.js`) and spawns `src/mc/node-worker.mjs` (an adapter that boots the same way).
 
 **rules: boards** (`rules/boards.js`, `rules/six-board.js`; S2b). One seeded generator interface for every board the game deals:
 `makeBoard({ kind, seed | rng, players = 4, map = "random", mapSeed, width, height })` -> `{ kind, board, players, big, map, mapSeed, shape,
@@ -128,10 +128,12 @@ that GameCore defines as a no-op and the page overrides. The rules kit beside it
 the page reads it when game.js loads, after its Grandmaster switch), the planner weights (`AI_PLAN_WEIGHTS`, `aiW`, `aiPlanWeights`), hand
 helpers (`makeEmptyResources`, `copyResources`, `payCost`, `resourceString`, ...), `createDiceDeck`, `createDevelopmentDeck`,
 `shuffled`, `chooseRandomWeighted`, `prodRes`, `clamp` and the Rush timing constants. resetGame deals its board with `makeBoard` (rules:
-boards). Still to come (R3/R4): `src/sim/node.js bootCore()` builds a GameCore with the headless host and the rules mixins (Sbp, Seafarers
-incl. `installSeaAI`, the rule bots, the Master), replacing src/master/dom.js. Variants still reach the rules through `this.sea` (58 sites in
-game-core.js), `this.bigBoard` / Sbp, `this.daily` and `this.rush`; the variant descriptor and rule modules behind fixed hooks (V0/V2) replace
-those after R2.
+boards). **headless boot** (`node.js`; R3/R4). `bootCore()` returns the process's (or worker's) headless game: `HeadlessGame extends GameCore` with
+the headless host and the game-side mixins in the page's order (Sbp, Analysis, Lab, Tree, Rules, Master, the Seafarers game side, Hotseat,
+Stats, Review, Daily; the screen-only mixins are left out), prepared by `prepareEngine` (`_rvOff`, analysis off). `bootCore({ fresh: true })`
+builds another. The Master worker, `src/api/headless.js` (`bootHeadless()`, now a thin door), `src/mc/node-worker.mjs`, `mc/runners.js` and
+`scripts/ledger/node-engine.mjs` boot this way; src/master/dom.js is gone (R4: its Proxy DOM is the golden harness's fixture,
+`tests/golden/page-dom.mjs`, which builds the page's own class). The mixins still live outside the package and are composed here.
 
 **variants** (`rules/variants.js`; V0). The variant registry: one frozen descriptor per board choice (`VARIANTS.island | lake | isthmus |
 shape | seafarers | randsea`) with `family`, `players` [min, max], `board.kind` (the makeBoard kind), `caps` (pieces, thieves, ships, gold,

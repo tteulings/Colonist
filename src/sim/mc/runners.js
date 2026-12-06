@@ -6,7 +6,7 @@ import { TASKS } from "./tasks.js";
 
 export class InlineRunner {
   constructor({ game = null, tasks = TASKS } = {}) { this.game = game; this.tasks = tasks; }
-  async _game() { if (!this.game) { const { bootHeadless } = await import("../../api/headless.js"); this.game = await bootHeadless(); } return this.game; }
+  async _game() { if (!this.game) { const { bootCore } = await import("../node.js"); this.game = bootCore(); } return this.game; }
   async map(jobs) { const g = await this._game(), out = []; for (const j of jobs) out.push(this.tasks[j.task](g, j.args)); return out; }
   async close() {}
 }

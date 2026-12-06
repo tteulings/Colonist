@@ -1,5 +1,5 @@
 // Golden safety net (architecture step 0): a headless, fully seeded Node harness around the real src/game.js.
-// Same boot as scripts/ledger/node-engine.mjs (master/dom.js Proxy DOM + prepareEngine). Nothing here may read the clock for a decision:
+// The page's game (src/game.js on the Proxy DOM of ./page-dom.mjs) + prepareEngine: the class the app runs, not bootCore's HeadlessGame. Nothing here may read the clock for a decision:
 // Math.random is one seeded stream (counted), timers (Rush) are virtual, search budgets are counted rollouts (rollClock) never milliseconds.
 import crypto from "node:crypto";
 
@@ -37,7 +37,7 @@ export const vclock = {
 
 // ── the engine, booted once ──
 globalThis.self = globalThis.self || globalThis;
-await import("../../src/master/dom.js");
+await import("./page-dom.mjs");
 await import("../../src/game.js");
 const SR = await import("../../src/master/search.js");
 const MA = await import("../../src/master.js");

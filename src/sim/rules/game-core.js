@@ -5,7 +5,7 @@
 // Two seams keep the rules free of the browser:
 //  1. `this.host`: the environment services the rules need (timers, a frame callback, "is the tab hidden", local / session storage). The page
 //     passes `browserHost()` of src/game.js (the window / document / localStorage of the page, looked up at call time); a worker or Node gets
-//     `headlessHost()` below (the global timers, no frames, in-memory storage), which is what the Proxy DOM of src/master/dom.js answered.
+//     `headlessHost()` below (the global timers, no frames, in-memory storage), which is what the old Proxy DOM (src/master/dom.js, removed in R4) answered.
 //  2. Presentation hooks: every place where a rule used to touch the screen calls a method instead (`render()`, `_softRender()`, `_ui*()`, ...).
 //     GameCore defines each as a no-op; the page's class overrides it with the drawing code. A rule never reads the DOM back, so a game without
 //     a screen plays exactly the same moves (and draws the same Math.random numbers, in the same order) as one with a screen.
