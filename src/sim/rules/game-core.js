@@ -27,8 +27,8 @@ import { CLASSIC_RULES, rulesFor } from "./modules.js"; // the variants' rule mo
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { createBoardGeometry, assignTiles, assignPorts, makeBoard } from "./boards.js"; // the board dealer (S2b: makeBoard and its classic generators)
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "./six-board.js"; // the 5-6 player island
-import { RES_EN as RESOURCE_LABEL } from "../../resources.js";
-import { createEmitter, eventToText } from "../../core/events.js"; // the journal's English line per event (src/core/events.js: not in the package yet) // the English card names of the log lines (pure data)
+import { RES_NAME_EN as RESOURCE_LABEL } from "../core/constants.js"; // (= src/resources.js RES_EN, checked by tests/sim-shims.mjs)
+import { createEmitter, eventToText } from "../../core/events.js"; // the journal's English line per event (src/core/events.js: not in the package yet)
 
 // ── The rules kit: settings, hands, the board and its generators (moved from src/game.js; the page imports them back from the index) ──
 
