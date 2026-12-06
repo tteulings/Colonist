@@ -90,4 +90,6 @@ export { CLASSIC_RULES, SEA_RULES, rulesFor } from "./rules/modules.js";
 // <group w>
 export { W_MC, W_ID, finishSetup, sampleHidden, outcome, setPolicy, loadForW, wStats, neymanTarget, wHere, wAt, wDiff, wPack, wUnpack } from "./mc/w.js";
 export { W_PAIR, WB_ID, pairRule, diffSettled, pairSettled } from "./mc/w.js";
+export { wId } from "./mc/w.js";
+export { sampleView } from "./mc/determinize.js";
 // </group w>

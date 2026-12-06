@@ -99,5 +99,33 @@ const results = (E) => Object.values(E.rv.reviews).flatMap((r) => r.results || [
   check(!led.complete() && p === w[30].i && led.ready(p - 1) && !led.ready(p) && led.ready(recs.length), "    led.prefix: the line is exact up to the first position without its own W", `prefix ${p} of ${recs.length}`);
 }
 
+// (4) the information model (view): one determinize; "decider" keeps the judged seat's cards true, "public" samples every seat, "omni" none;
+//     w: entries carry the reader, wd: / wb: the decider, and the pair partner of a wb: is always of the decider's view
+{
+  const CS = await import(U("src/sim/core/state.js")), MD = await import(U("src/sim/mc/determinize.js"));
+  check(CS.determinize === MD.determinize && S.determinize === S.determinizeLegacy, "(4) one determinize: core/state.js and mc/determinize.js are the same function (the search's and W's)");
+  check(W_ID === S.wId("decider") && W_ID.endsWith("vdecider") && S.wId("public") !== W_ID && S.W_MC.view === "decider", "    the view is part of the id; the review's W is \"decider\"", W_ID);
+  // a mid-game position with hidden cards in several hands
+  const i = C1.recs.findIndex((r, k) => k > 60 && r.trk && JSON.parse(r.st).players.filter((p) => Object.values(p.resources).reduce((a, b) => a + b, 0) >= 2).length >= 3);
+  S.loadForW(g, C1.base, C1.recs[i]); const world = S.capture(g), hands = () => g.players.map((p) => JSON.stringify(p.resources) + JSON.stringify(p.devCards));
+  const truth = hands(), me = C1.recs[i].pid, K = 24, cnt = { decider: [0, 0], public: [0, 0], omni: [0, 0] };
+  for (const view of Object.keys(cnt)) for (let j = 0; j < K; j++) { S.reinstate(g, world); S.sampleView(g, view, me, S.mulberry32(500 + j)); const h = hands(); if (h[me] === truth[me]) cnt[view][0]++; if (h.some((x, q) => q !== me && x !== truth[q])) cnt[view][1]++; }
+  S.reinstate(g, world);
+  check(cnt.decider[0] === K && cnt.decider[1] > 0 && cnt.public[0] < K && cnt.omni[0] === K && cnt.omni[1] === 0, "    sampleView: decider keeps its own cards and samples the others; public samples it too; omni samples none", JSON.stringify(cnt));
+  const a = S.wAt(g, C1.base, C1.recs[i], { F: 8 }), b = S.wAt(g, C1.base, C1.recs[i], { F: 8, me }), c = S.wAt(g, C1.base, C1.recs[i], { F: 8, view: "public" });
+  check(a.me === me && wPack(a) === wPack(b) && a.id === W_ID && c.id === S.wId("public"), "    wAt: the decider defaults to the record's seat; the entry names its id and view");
+  // the store: w: of reader 0, wd: of another seat's decision, wb: paired with the partner of the decider's view
+  const wb = L.wbEvents(C1.recs, C1.E.rv.reviews, { viewers: [0] }), wd = L.wdEvents(C1.recs, wb, 0);
+  check(wd.length === wb.filter((e) => !e.reuse && e.rec.pid !== 0 && e.i + 1 < C1.recs.length).length && wd.every((e) => e.kind === "wd" && e.me === wb.find((x) => x.i === e.i).rec.pid && e.rec.st === C1.recs[e.i + 1].st), "    wdEvents: W after the played move in the decider's view, only for the other seats' computed best moves", `${wd.length}`);
+  const own = wb.find((e) => !e.reuse && e.rec.pid === 0), oth = wb.find((e) => !e.reuse && e.rec.pid !== 0), al = L.aliasOf(C1.recs), res = {};
+  const wOwn = SM.wValue(g, C1.base, { kind: "w", me: 0, rec: recOf(C1.recs[al[own.i + 1]]), F: 8 }); res[`w:${al[own.i + 1]}`] = { ...wOwn, k: "w" };
+  const wOth = SM.wValue(g, C1.base, { kind: "w", me: 0, rec: recOf(C1.recs[al[oth.i + 1]]), F: 8 }); res[`w:${al[oth.i + 1]}`] = { ...wOth, k: "w" };
+  check(L.wbPair(C1.recs, res, own, 0) === wOwn.o && L.wbPair(C1.recs, res, oth, 0) === null, "    wbPair: the reader's own decision pairs with the line's W; another seat's not with the reader's view");
+  const d = SM.posValue(g, C1.base, wd.find((e) => e.i === oth.i)); res[`wd:${oth.i}`] = { ...d, k: "wd" };
+  check(d.kind === "wd" && d.me === oth.rec.pid && L.wbPair(C1.recs, res, oth, 0) === d.o && L.ldHave(res, wd.find((e) => e.i === oth.i), `wd:${oth.i}`) && !L.ldHave({ [`w:${al[own.i + 1]}`]: { ...wOwn, me: 2 } }, { kind: "w", me: 0 }, `w:${al[own.i + 1]}`), "    wd: is the partner of another seat's wb:; a w: of another reader is computed again", `wd:${oth.i} me ${d.me}`);
+  const led = L.makeLedger({ recs: C1.recs, n: 4, winner: C1.winner, res, mode: "w" });
+  check(led.played(oth.i, 0)?.o === d.o && led.played(own.i, 0)?.o === wOwn.o, "    led.played(i): the decider's-view W after the played move");
+}
+
 console.log(fails ? `WEFF2040 ${fails} FAILED` : "WEFF2040 ALL PASS");
 process.exit(fails ? 1 : 0);

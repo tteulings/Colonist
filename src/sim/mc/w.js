@@ -7,9 +7,13 @@
 //                 game still open there is scored by points, the leader wins (lowest seat on a tie); `capped` counts those futures.
 //   - policy:     every seat plays its own bot strategy (a person's seat, or a seat without one: the review's reference player), weights
 //                 jittered per future by W_MC.jitter exactly like the review's futures (simulate.js playTurns).
-//   - hidden:     what the table cannot see is SAMPLED per future from public information (sampleHidden): every seat's hand from the public
-//                 card tracker (hand sizes kept), unplayed development cards and hidden point cards dealt again from the unseen pool, the deck
-//                 shuffled (determinize(g, -1, rng)). Without a recorded tracker only the deck order is sampled.
+//   - hidden:     what is hidden is SAMPLED per future (sampleHidden) by the evaluation's information model, `view` (mc/determinize.js
+//                 sampleView; v2.0.40 user decision): "decider" (the default) = the seat being judged (opts.me: the deciding seat, or the
+//                 reader of a line) keeps its true hand and development cards, every other seat's hand is drawn from the public card tracker
+//                 (hand sizes kept), their unplayed development cards and hidden point cards dealt again from the unseen pool with the deck
+//                 (determinize(g, me, rng), the very function the Grandmaster's search samples with); "public" = every seat sampled
+//                 (determinize(g, -1)); "omni" = the true cards, the deck shuffled (measurement only). Without a recorded tracker only the
+//                 deck order is sampled. wAt's me defaults to the seat of the record (rec.pid). The view is part of the id (wId(view)).
 //   - seeding:    future j owns the streams futures({ seed: W_MC.seed }).at(j) in EVERY position (common random numbers): two positions (before /
 //                 after a roll, best / played move) are compared future by future (wDiff).
 //   - precision:  adaptive: W_MC.min futures, then batches of W_MC.batch until every seat's standard error is at most W_MC.seMax, or the
@@ -22,13 +26,16 @@
 // The leaf of the search (odds/leaf-gbm.js) is NOT part of W: measured against W it is off by 10-30 points in mixed-skill tables.
 import { futures } from "./futures.js";
 import { capture, reinstate, simulate } from "./simulate.js";
-import { determinize, shuffle } from "./determinize.js";
+import { sampleView } from "./determinize.js";
 import { referenceStrategy } from "../bots/registry.js";
 import { loadPosition } from "../core/load.js";
 
-export const W_MC = { seed: 131, min: 24, batch: 8, cap: 64, seMax: 0.02, ney: 240, jitter: 0.15, turnCap: 250, ver: "w1" };
-/** The id of the estimator (stored with every value; a stored value of another id is computed again). */
-export const W_ID = `${W_MC.ver}-s${W_MC.seed}-n${W_MC.min}+${W_MC.batch}-${W_MC.cap}e${W_MC.seMax}k${W_MC.ney}j${W_MC.jitter}t${W_MC.turnCap}`;
+export const W_MC = { seed: 131, min: 24, batch: 8, cap: 64, seMax: 0.02, ney: 240, jitter: 0.15, turnCap: 250, view: "decider", ver: "w2" };
+/** The id of the estimator with information model `view` (stored with every value; a stored value of another id is computed again).
+ *  v2.0.40 w2: the view is part of it (w1 sampled every seat: today's "public"). */
+export const wId = (view = W_MC.view) => `${W_MC.ver}-s${W_MC.seed}-n${W_MC.min}+${W_MC.batch}-${W_MC.cap}e${W_MC.seMax}k${W_MC.ney}j${W_MC.jitter}t${W_MC.turnCap}v${view}`;
+/** The id of the review's W (the default view, "decider"). */
+export const W_ID = wId();
 /** The playout cost model of the Neyman target: ms per playout ~ a + b x turn ends (calibration fit; only the ratio between positions matters). */
 const COST = { a: 0.43, b: 0.235 };
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -39,10 +46,8 @@ export function finishSetup(g, rng) {
   const o = Math.random; Math.random = rng;
   try { let k = 0; while (g.setupPhase && !g.winner && k++ < 80) { g.setupAction = null; g.processSetupQueue(); } } finally { Math.random = o; }
 }
-/** The hidden-information sampler of W: public information only (every seat, as the table sees it). */
-export function sampleHidden(g, rng) {
-  if (g._aiCardTrack) determinize(g, -1, rng); else shuffle(g.devDeck, rng);
-}
+/** The hidden-information sampler of W: view (default W_MC.view) seen by seat me (mc/determinize.js sampleView; without me: "public"). */
+export function sampleHidden(g, rng, view = W_MC.view, me = -1) { sampleView(g, view, me, rng); }
 /** The score of a playout: the winner 1, the others 0; a game still open (the turn cap) goes to the points leader (lowest seat on a tie). */
 export function outcome(g) {
   const n = g.players.length;
@@ -80,21 +85,24 @@ export function neymanTarget(W, te, o) {
 
 /** W of the position the engine is on now. opts (all optional): F (a fixed number of futures; else adaptive; with j0: only futures j0..F-1, so a
  *  stored W of j0 futures is extended to F without playing its futures again: W2's refinement), min, batch, cap, seMax, ney (0:
- *  no Neyman target), seed, jitter, turnCap, until(W, te) (v2.0.40 W-eff: a further stopping rule, asked after every batch: true stops; the futures
+ *  no Neyman target), seed, jitter, turnCap, view ("decider" | "public" | "omni"), me (the decider: the seat whose hand
+ *  stays true; -1: none, as "public"), until(W, te) (v2.0.40 W-eff: a further stopping rule, asked after every batch: true stops; the futures
  *  played are the same either way, only fewer of them; pairSettled below), start(g, rng) (a move played first in every future, before the set-up is finished and the hidden
  *  cards are sampled), memo (default true), stats (default false: g.stats off during the playouts), collect (extra simulate collectors).
- *  Returns { v, se, F, W (per future: every seat's one-hot), te (turn ends per future), capped (futures scored at the turn cap), ms }.
+ *  Returns { v, se, F, W (per future: every seat's one-hot), te (turn ends per future), capped (futures scored at the turn cap), ms, id (wId of
+ *  the view), view, me }.
  *  The position and Math.random are kept. */
 export function wHere(g, opts = {}) {
   const o = { ...W_MC, ...opts }, t0 = now(), n = g.players.length;
-  if (g.winner) return { v: outcome(g), se: Array(n).fill(0), F: 0, W: [], te: [], capped: 0, ms: 0 };
+  const vw = { id: wId(o.view), view: o.view, me: o.me ?? -1 };
+  if (g.winner) return { v: outcome(g), se: Array(n).fill(0), F: 0, W: [], te: [], capped: 0, ms: 0, ...vw };
   const world = capture(g), F = futures({ seed: o.seed }), keepR = Math.random, keepStats = g.stats, W = [], te = [];
   let cnt = 0, capped = 0;
   const count = { begin() { cnt = 0; }, hook() { cnt += 1; }, add() { te.push(cnt); } };
   const leaf = (gg) => { if (!gg.winner) capped += 1; return outcome(gg); };
   const run = (j0, j1) => W.push(...simulate({ g, world, F, j0, j1, turns: o.turnCap * n, jitter: o.jitter, headless: false, leaf, planMemo: o.memo !== false, stats: !!o.stats,
     collect: [count, ...(o.collect || [])], branches: [{ start: (gg, rng) => { if (o.start) o.start(gg, rng); finishSetup(gg, rng); } }],
-    determinize: sampleHidden, when: (gg) => !gg.winner }).samples[0]);
+    determinize: (gg, rng) => sampleView(gg, o.view, vw.me, rng), when: (gg) => !gg.winner }).samples[0]);
   try {
     if (!o.stats) g.stats = null;
     if (o.F) run(o.j0 || 0, o.F);
@@ -103,10 +111,11 @@ export function wHere(g, opts = {}) {
       while (W.length < Math.min(o.cap, neymanTarget(W, te, o)) && Math.max(...wStats(W, n).se) > o.seMax && !(o.until && o.until(W, te))) run(W.length, Math.min(o.cap, W.length + o.batch));
     }
   } finally { Math.random = keepR; g.stats = keepStats; reinstate(g, world); }
-  return { ...wStats(W, n), F: W.length, W, te, capped, ms: now() - t0 };
+  return { ...wStats(W, n), F: W.length, W, te, capped, ms: now() - t0, ...vw };
 }
-/** W of a recorded position (the position before record `rec`), optionally after a move `opts.start` played there. */
-export function wAt(g, base, rec, opts = {}) { loadForW(g, base, rec); return wHere(g, opts); }
+/** W of a recorded position (the position before record `rec`), optionally after a move `opts.start` played there. The decider (opts.me)
+ *  defaults to the record's seat. */
+export function wAt(g, base, rec, opts = {}) { loadForW(g, base, rec); return wHere(g, { me: rec.pid ?? -1, ...opts }); }
 /** Paired difference B - A of two W results over the futures they share (common random numbers), per seat: { d, se, F }. */
 export function wDiff(A, B) {
   const F = Math.min(A.W.length, B.W.length), n = (A.v || B.v).length;

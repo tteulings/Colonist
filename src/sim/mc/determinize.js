@@ -1,6 +1,7 @@
 // Monte Carlo toolkit: determinization of what a seat cannot see. `determinize` is a bit-for-bit port of src/master/sim.js determinize (the Master's
 // hidden-information sampler): same draws from rng in the same order, so a seed gives the same world as before. It works on the game object
-// (the headless engine's private copy); `view`-based, rule-exact versions come later (design 5.1).
+// (the headless engine's private copy). v2.0.40: the ONLY implementation (src/sim/core/state.js re-exports it: the Grandmaster's search and
+// W share one information model), and `sampleView` names the information model of an evaluation (W's `view`).
 import { RESOURCES, DEV_CARD_TYPES } from "../core/constants.js";
 const sumRes = (r) => RESOURCES.reduce((a, k) => a + r[k], 0);
 
@@ -37,6 +38,17 @@ export function determinize(g, me, rng) {
     deal(p.devCards, c.vp);
   });
   g.devDeck = pool;
+}
+
+/** v2.0.40 THE INFORMATION MODEL of an evaluation (`view`), one sample of what is hidden:
+ *    "decider": the seat `me` (whose decision or position is judged) keeps its true hand and development cards; every other seat's hidden
+ *               cards and the deck are sampled from public information (determinize(g, me)); me < 0: as "public";
+ *    "public":  every seat's hidden cards are sampled (determinize(g, -1));
+ *    "omni":    the true cards, only the deck order is shuffled (measurement only).
+ *  Without a public card tracker (g._aiCardTrack) only the deck order is shuffled, whatever the view. */
+export function sampleView(g, view, me, rng) {
+  if (!g._aiCardTrack || view === "omni") { shuffle(g.devDeck, rng); return; }
+  determinize(g, view === "decider" ? (me ?? -1) : -1, rng);
 }
 
 /** Fisher-Yates in place (the review's deck reshuffle: the post-game view knows every hand, only the deck's order is hidden). */

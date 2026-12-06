@@ -44,9 +44,10 @@ const wellFormed = (x, n) => {
 
 // (2) W at a position: the entry is the shipped W (wAt with the same options), well formed, deterministic; adaptive (no F) = wAt's default
 {
-  const r = C1.recs[60], x = SM.wValue(g, C1.base, { kind: "w", rec: recOf(r), F: 8 }), y = wAt(g, C1.base, r, { F: 8 }), x2 = SM.wValue(g, C1.base, { kind: "w", rec: recOf(r), F: 8 });
-  check(wellFormed(x, 4) && x.o === wPack(y) && x2.o === x.o && x.kind === "w", "(2) wValue = wAt (same futures), well formed, deterministic", `o ${x.o}, v ${x.v}`);
-  const a = SM.wValue(g, C1.base, { kind: "w", rec: recOf(C1.recs[200]) }), b = wAt(g, C1.base, C1.recs[200]);
+  // (v2.0.40 view: the store's w: is seen by the line's reader, ev.me; wAt's decider defaults to the record's seat, so both name the reader, seat 0)
+  const r = C1.recs[60], x = SM.wValue(g, C1.base, { kind: "w", me: 0, rec: recOf(r), F: 8 }), y = wAt(g, C1.base, r, { F: 8, me: 0 }), x2 = SM.wValue(g, C1.base, { kind: "w", me: 0, rec: recOf(r), F: 8 });
+  check(wellFormed(x, 4) && x.o === wPack(y) && x2.o === x.o && x.kind === "w" && x.me === 0, "(2) wValue = wAt (same futures, same view), well formed, deterministic", `o ${x.o}, v ${x.v}`);
+  const a = SM.wValue(g, C1.base, { kind: "w", me: 0, rec: recOf(C1.recs[200]) }), b = wAt(g, C1.base, C1.recs[200], { me: 0 });
   check(wellFormed(a, 4) && a.o === wPack(b) && a.F === b.F && a.F >= S.W_MC.min, "    adaptive (no F): the shipped W (W_MC)", `F ${a.F}`);
   const fin = SM.wValue(g, C1.base, { kind: "w", rec: { ...recOf(C1.recs[0]), st: JSON.stringify(C1.E.state) } });
   check(fin.F === 0 && fin.o === "" && fin.v[C1.winner] === 1, "    a finished position: no futures, the one-hot result");

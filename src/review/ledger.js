@@ -51,10 +51,20 @@ export const roundOf = (r) => (r.k === "setup" ? 0 : r.t);
 
 /** v2.0.40 a stored W entry of the current estimator (id W_ID, the winner chars present). */
 export const wOk = (e) => (e && e.id === W_ID && Array.isArray(e.v) && typeof e.o === "string" ? e : null);
-/** v2.0.40 W2: the events of W at every distinct position ("w:<i>"; the luck run adds them, src/review-luck.js). */
-export function wEvents(recs) {
+/** v2.0.40 W2: the events of W at every distinct position ("w:<i>"; the luck run adds them, src/review-luck.js). me: the reader of the line
+ *  (the information model "decider": that seat's own cards stay true; -1 / none: every seat sampled). */
+export function wEvents(recs, { me = -1 } = {}) {
   const al = aliasOf(recs), out = [];
-  al.forEach((c, i) => { if (c === i) out.push({ kind: "w", s: 0, i, e: 1e6 + i, rec: { st: recs[i].st, trk: recs[i].trk, ts: recs[i].ts, pid: recs[i].pid } }); });
+  al.forEach((c, i) => { if (c === i) out.push({ kind: "w", s: 0, i, e: 1e6 + i, me, rec: { st: recs[i].st, trk: recs[i].trk, ts: recs[i].ts, pid: recs[i].pid } }); });
+  return out;
+}
+/** v2.0.40 view: another seat's decision is judged from ITS view: W after its played move seen by that seat ("wd:<i>", the position before
+ *  record i+1, me = the decider), the partner of its "wb:<i>" (the line's own W of that position is the reader's view). Only for the decisions
+ *  whose W after the best move is computed (not reused) and whose decider is not the reader. wb: wbEvents' list. */
+export function wdEvents(recs, wb, me = -1) {
+  const out = [];
+  (wb || []).forEach((e) => { const j = e.i + 1, r = recs[j]; if (e.reuse || e.rec.pid === me || !r || typeof r.st !== "string") return;
+    out.push({ kind: "wd", s: 0, i: e.i, e: 3e6 + e.i, me: e.rec.pid, pri: e.pri, loss: e.loss, rec: { st: r.st, trk: r.trk, ts: r.ts, pid: r.pid } }); });
   return out;
 }
 /** v2.0.40 W2: the events of W after the best move ("wb:<i>"): every reviewed decision (any seat) whose result has a best move other than the played one.
@@ -78,12 +88,13 @@ export function wbEvents(recs, reviews, { viewers = null } = {}) {
 }
 /** v2.0.40 W-eff: the stored entry of a reused "wb:" (W after the best move = W after the played move: the next position's W). */
 export const wbReuse = (ev) => ({ k: "wb", id: W_ID, pv: WB_ID, label: ev.label, same: 1 });
-/** v2.0.40 W-eff: the winner chars of the position after the played move of decision ev.i (its pairing partner), or null (not valued yet,
- *  another W, the end of the game). */
-export function wbPair(recs, res, ev) {
-  const j = ev.i + 1; if (j >= recs.length) return null;
+/** v2.0.40 W-eff: the winner chars of the position after the played move of decision ev.i (its pairing partner), in the DECIDER's view, or
+ *  null (not valued yet, another W or view, the end of the game): the line's own W of that position when the decider is the line's reader
+ *  (me), else its "wd:<i>". */
+export function wbPair(recs, res, ev, me = -1) {
+  const j = ev.i + 1, q = ev.rec.pid; if (j >= recs.length) return null;
   const c = aliasOf(recs)[j]; if (c == null) return null;
-  const e = wOk(res?.[`w:${c}`]); return e && e.o.length ? e.o : null;
+  const e = q === me ? wOk(res?.[`w:${c}`]) : wOk(res?.[`wd:${ev.i}`]); return e && e.o.length && (e.me ?? -1) === q ? e.o : null;
 }
 /** v2.0.40 W-eff PROGRESSIVE ORDER of the background run (the luck run's events and the ledger's): what the review is read for first.
  *    0  the viewing seats' own decisions: W of the positions before and after each of their decision records, then W after their best moves;
@@ -96,16 +107,17 @@ export function ledgerOrder(events, recs, viewers = []) {
   (recs || []).forEach((r, i) => { if (r && vw.has(r.pid) && r.k !== "roll" && r.k !== "turn") { own.add(i); own.add(i + 1); } });
   const at = (i) => { const r = recs?.[i]; return r && typeof r.e === "number" ? r.e : i; };
   const key = (ev) => {
-    if (ev.kind === "wb") { if (ev.reuse) return [-1, ev.i, 0]; if (ev.pri === 0) return [0, 1e9 + ev.i, 0]; return [2, ev.pri === 1 ? 0 : 1, -(ev.loss || 0)]; }
-    if (ev.kind === "w") return own.has(ev.i) ? [0, ev.i, 0] : [1, at(ev.i), 0];
-    return [1, typeof ev.e === "number" ? ev.e : 0, 1]; // a luck event at global event index e (after the position before it)
+    if (ev.kind === "wb" || ev.kind === "wd") { // (another seat's "wd:" right before its "wb:", the pair partner first)
+      if (ev.reuse) return [-1, ev.i, 0, 0]; if (ev.pri === 0) return [0, 1e9 + ev.i, 0, 1]; return [2, ev.pri === 1 ? 0 : 1, -(ev.loss || 0), ev.i + (ev.kind === "wd" ? 0 : 0.5)]; }
+    if (ev.kind === "w") return own.has(ev.i) ? [0, ev.i, 0, 0] : [1, at(ev.i), 0, 0];
+    return [1, typeof ev.e === "number" ? ev.e : 0, 1, 0]; // a luck event at global event index e (after the position before it)
   };
-  return events.map((ev, k) => ({ ev, k, key: key(ev) })).sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.key[2] - b.key[2] || a.k - b.k).map((x) => x.ev);
+  return events.map((ev, k) => ({ ev, k, key: key(ev) })).sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.key[2] - b.key[2] || a.key[3] - b.key[3] || a.k - b.k).map((x) => x.ev);
 }
 /** v2.0.40 is the stored result of a ledger event valid (computed with this W; wb: for this best label)? */
 export function ldHave(res, ev, key) {
   const e = res?.[key]; if (!e) return false;
-  if (ev.kind === "w") return e.id === W_ID;
+  if (ev.kind === "w" || ev.kind === "wd") return e.id === W_ID && (e.me ?? -1) === (ev.me ?? -1); // (v2.0.40 view: another reader, another W)
   if (ev.kind === "wb") return e.id === W_ID && e.label === ev.label && e.pv === WB_ID && !!e.same === !!ev.reuse; // (W-eff: the paired rule's id; a reuse stays a reuse)
   return true;
 }
@@ -140,6 +152,9 @@ export function makeLedger({ recs, n, winner, res = {}, mode = null }) {
     if (r && r.id === W_ID && r.same) { if (label != null && r.label !== label) return null; const a = ent(i + 1); return a ? { label: r.label, same: true, F: a.F, v: a.v, se: a.se || Array(n).fill(0), o: a.o || "", W: a.fin ? [] : led.unpack(a) } : null; } // v2.0.40 W-eff: reused (= after the played move)
     const e = wOk(r); if (!e || (label != null && e.label !== label)) return null; return { ...e, W: led.unpack(e) };
   };
+  /** v2.0.40 view: W after the PLAYED move of decision i in the decider's view (the partner of led.best): the line's own entry of position i+1
+   *  when the decider reads the line (me), else the "wd:<i>" entry; null when not valued. */
+  led.played = (i, me = -1) => { const q = recs[i]?.pid; if (q === me) { const a = ent(i + 1); return a ? { ...a, W: a.fin ? [] : led.unpack(a) } : null; } const e = wOk(res[`wd:${i}`]); return e && (e.me ?? -1) === q ? { ...e, W: led.unpack(e) } : null; };
   const Wof = (e) => led.unpack(e);
   /** the seats' win chances at position i (0 .. N): the last valued position at or before i; null before the first. */
   led.v = (i) => { for (let k = Math.min(i, N); k >= 0; k--) { const e = ent(k); if (e) return e.v; } return null; };

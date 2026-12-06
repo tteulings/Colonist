@@ -32,7 +32,7 @@ const pad = (s, n) => String(s).padEnd(n), lpad = (s, n) => String(s).padStart(n
 /** rows of one variant: per game, per position, the vectors of every method */
 function rowsOf(v) {
   const games = D.games.filter((g) => g.v === v && g.win != null);
-  return games.map((g, gi) => g.p.map(([tag, pid, t, w, tB, wB, mm, F, nt = -1, nw = -1, wO = null]) => ({ gi, tag: TAGS[tag], n: g.n, y: g.win, cls: g.c, P: { today: vec(t), w: vec(w), tB: vec(tB), wB: vec(wB), wO: vec(wO) }, N: { today: nt / 1e6, w: nw / 1e6 }, mm, F })));
+  return games.map((g, gi) => g.p.map(([tag, pid, t, w, tB, wB, mm, F, nt = -1, nw = -1, wO = null, wP = null]) => ({ gi, tag: TAGS[tag], n: g.n, y: g.win, cls: g.c, P: { today: vec(t), w: vec(w), tB: vec(tB), wB: vec(wB), wO: vec(wO), wP: vec(wP) }, N: { today: nt / 1e6, w: nw / 1e6 }, mm, F })));
 }
 /** bootstrap over games of a statistic built from per-game sums: sums(gameRows) -> number[]; stat(totals) -> number */
 function boot(G, sums, stat, B = BOOT, seed = 7) {
@@ -156,6 +156,21 @@ for (const v of VORDER) {
   for (const [a, b, what] of [["w", "wO", "wO - W (value of seeing the hidden cards)"], ["today", "wO", "wO - today (estimator, same information)"]]) { const d = pairedDiff(G, a, b); o[b + "-" + a] = d; P(`  ${pad(what, 44)} Brier ${fmtS(d.brier)}  log loss ${fmtS(d.ll)}`); }
   const rows = G.flat();
   P("  per position, Brier today / W / wO: " + TAGS.map((t) => { const R = rows.filter((r) => r.tag === t); if (!R.length) return null; const m = (k) => R.reduce((a, r) => a + brier(r.P[k], r.y), 0) / R.length; return `${t} ${f3(m("today"))}/${f3(m("w"))}/${f3(m("wO"))}`; }).filter(Boolean).join("  "));
+}
+// W's information model (view): wP = every hand sampled ("public"), w = the seat to move keeps its true cards ("decider", the review's W)
+for (const v of VORDER) {
+  const G = rowsOf(v).map((rows) => rows.filter((r) => r.P.wP)).filter((rows) => rows.length);
+  if (!G.length) continue;
+  const o = ((out.view ||= {})[v] = { games: G.length }), last = G.map((rows) => rows.filter((r) => r.tag === "last")).filter((rows) => rows.length);
+  P("");
+  P(`Information model (${VNAME[v]}, ${G.length} games): wP = W with every hand sampled (public), w = the seat to move keeps its own cards (decider)${G.some((rows) => rows.some((r) => r.P.wO)) ? ", wO = true cards (omni)" : ""}.`);
+  for (const [k, GG] of [["all", G], ["last", last]]) {
+    const ms = ["today", "wP", "w", ...(GG.some((rows) => rows.some((r) => r.P.wO)) && GG.every((rows) => rows.every((r) => r.P.wO)) ? ["wO"] : [])];
+    for (const m of ms) { const s = scores(GG, m); (o[k] ||= {})[m] = { brier: s.brier, ll: s.ll, n: s.n }; P(`  ${pad(k, 5)} ${pad(m, 6)} ${lpad(s.n, 6)}  Brier ${fmtS(s.brier)}  log loss ${fmtS(s.ll)}`); }
+    const d = pairedDiff(GG, "wP", "w"); o[k].diff = d; P(`  ${pad(k, 5)} ${pad("w - wP", 6)} ${lpad("", 6)}  Brier ${fmtS(d.brier)}  log loss ${fmtS(d.ll)}`);
+  }
+  const c = ["wP", "w"].map((m) => { const f = calfit(G.flat(), m); o[m + "Cal"] = f; return `${m}: a ${f.a.toFixed(2)} [${f.aCI[0].toFixed(2)},${f.aCI[1].toFixed(2)}] b ${f.b.toFixed(2)} [${f.bCI[0].toFixed(2)},${f.bCI[1].toFixed(2)}]`; });
+  P(`  calibration ${c.join("   ")}`);
 }
 if (detail) {
   P(""); P("Reliability (10 bins; mean predicted / observed [Wilson 95%] (pairs)):");

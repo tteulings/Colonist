@@ -27,7 +27,7 @@ const norm = (v) => { const s = v.reduce((a, c) => a + c, 0); return s > 0 ? v.m
 /** v1.90 one ledger position for the page: { v, se, F, w } with w = the futures (every one normalised to 100%) packed as 2 base-36 characters a value (src/review/ledger.js packW),
  *  so two positions of a game can be paired future by future (same seeds). ev = { rec, F, pass? }; pass: value of "end the turn instead" (progress credit). */
 export function posValue(g, base, ev, opts = {}) {
-  if (ev.kind === "w") return wValue(g, base, ev); // v2.0.40 W2: the worker's "luck" message routes the W kinds through here (src/master/worker.js)
+  if (ev.kind === "w" || ev.kind === "wd") return wValue(g, base, ev); // v2.0.40 W2: the worker's "luck" message routes the W kinds through here (src/master/worker.js)
   if (ev.kind === "wb") return wBest(g, base, ev);
   const o = { futures: ev.F || STEP_MC.futures, ...(ev.pass ? { pass: true } : {}), ...(opts.leaf ? { leaf: opts.leaf } : {}) };
   const x = valueAt(g, base, ev.rec, o), W = x.W.length ? x.W.map(norm) : Array.from({ length: o.futures }, () => x.v), F = W.length, n = W[0]?.length || 0;
@@ -37,25 +37,29 @@ export function posValue(g, base, ev, opts = {}) {
 }
 
 // ── v2.0.40 W2: the ledger on THE win-chance estimator W (src/sim/mc/w.js). One stored entry per position:
-//   { kind, id: W_ID, F, v, se, o, capped, ms }  o = the winner of every future, one char each (wPack); futures j share their seeds in every
-//   position (common random numbers), so two entries pair future by future (wDiff / the ledger's steps).
+//   { kind, id: W_ID, F, v, se, o, capped, ms, me }  o = the winner of every future, one char each (wPack); futures j share their seeds in every
+//   position (common random numbers), so two entries pair future by future (wDiff / the ledger's steps). me: the seat whose view it is (the
+//   information model "decider", w.js): the line's reader for w: / wr: / wp: (ev.me), the deciding seat for wb: and wd: (two entries that are
+//   paired are always of the same view).
 const r6 = (x) => Math.round(x * 1e6) / 1e6, r4w = (x) => Math.round(x * 1e4) / 1e4;
 /** W of the position the engine stands on, as a stored entry. ev.F (+ ev.o0, the winner chars of futures 0..j0-1 already stored): a fixed
  *  number of futures, only j0..F-1 played (the refinement extends a stored W; the result is the same as F futures from scratch). */
 function wEntry(g, kind, ev, extra = {}, adapt = {}) {
-  const n = g.players.length, o0 = typeof ev.o0 === "string" && ev.F > ev.o0.length ? ev.o0 : "";
-  const r = wHere(g, ev.F ? { F: ev.F, j0: o0.length } : adapt);
+  const n = g.players.length, o0 = typeof ev.o0 === "string" && ev.F > ev.o0.length ? ev.o0 : "", vw = { me: ev.me ?? -1, ...(ev.view ? { view: ev.view } : {}) };
+  const r = wHere(g, ev.F ? { F: ev.F, j0: o0.length, ...vw } : { ...adapt, ...vw });
   const W = o0 && r.F ? [...wUnpack(o0, n), ...r.W] : r.W, s = W.length ? wStats(W, n) : { v: r.v, se: r.se };
-  return { kind, id: W_ID, F: W.length, v: s.v.map(r6), se: s.se.map(r4w), o: o0 && r.F ? o0 + wPack(r) : wPack(r), capped: r.capped, ms: Math.round(r.ms), ...extra };
+  return { kind, id: r.id, me: r.me, F: W.length, v: s.v.map(r6), se: s.se.map(r4w), o: o0 && r.F ? o0 + wPack(r) : wPack(r), capped: r.capped, ms: Math.round(r.ms), ...extra };
 }
-/** `w:<i>` (and `wr:` / `wp:`): W at the position before record ev.rec. ev.pass: "end the turn instead" first (the progress credit, `wp:`).
+/** `w:<i>` (and `wr:` / `wp:`): W at the position before record ev.rec, seen by seat ev.me (the line's reader; -1: none). ev.pass: "end the
+ *  turn instead" first (the progress credit, `wp:`). `wd:<i>` (kind "wd"): W after the played move of another seat's decision i (the position
+ *  before record i+1) seen by that seat (ev.me = the decider), the partner of its "wb:".
  *  v2.0.40 W-eff: a `wp:` (ev.pass, adaptive) with ev.pair (the winner chars of the position after the turn's last action, ev.q the player)
  *  stops as soon as the credit (that position - "end the turn instead") is settled for the player (paired sequential stopping). */
 export function wValue(g, base, ev) {
   loadForW(g, base, ev.rec);
   if (ev.pass && g.phase === "main" && !g.winner) withoutAgents(g, () => g.endTurn());
   const P = ev.pass && !ev.F && typeof ev.pair === "string" && ev.pair.length && ev.q != null ? wUnpack(ev.pair, g.players.length) : null;
-  return wEntry(g, "w", ev, P ? { pv: WB_ID } : {}, P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.q) } : {}); // (|d| and its SE do not depend on the sign: pass - after or after - pass)
+  return wEntry(g, ev.kind === "wd" ? "wd" : "w", ev, P ? { pv: WB_ID } : {}, P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.q) } : {}); // (|d| and its SE do not depend on the sign: pass - after or after - pass)
 }
 /** v2.0.40 put the engine on decision record ev.rec with the review's BEST move (ev.label) played: the review's candidate list at that position
  *  (candidatesFor with the review's budget, the mover planning as the reference player, as evaluate's loadRecord has it) gives the move by
@@ -86,8 +90,8 @@ export function applyBest(g, base, ev) {
  *  without a pair, W's own adaptive rule. The entry carries pv: WB_ID (the rule it was computed under). */
 export function wBest(g, base, ev) {
   const skip = applyBest(g, base, ev);
-  if (skip) return { kind: "wb", id: W_ID, pv: WB_ID, label: ev.label, skip };
+  if (skip) return { kind: "wb", id: W_ID, pv: WB_ID, me: ev.rec.pid, label: ev.label, skip };
   const n = g.players.length, P = !ev.F && typeof ev.pair === "string" && ev.pair.length ? wUnpack(ev.pair, n) : null;
   const adapt = P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.rec.pid, pairRule(ev.pri)) } : {}; // (pri 2, a routine decision of another seat: the looser rule)
-  return wEntry(g, "wb", { F: ev.F }, { label: ev.label, pv: WB_ID }, adapt); // (ev.F: a fixed number of futures, tests; the app: adaptive)
+  return wEntry(g, "wb", { F: ev.F, me: ev.rec.pid, ...(ev.view ? { view: ev.view } : {}) }, { label: ev.label, pv: WB_ID }, adapt); // (ev.F: a fixed number of futures, tests; the app: adaptive). The decider's view (w.js)
 }

@@ -9,8 +9,10 @@
 // value as a person: W / today assume the reference player, the Expert, for it = the human-seat path).
 // --omni: value only W, with the hidden information NOT sampled (rec.trk = null: W's futures play from the true hands and development
 // cards, only the deck order is shuffled, as today's valueAt does); rows carry wO instead of today / w (pack.mjs --omni merges them).
+// W's information model (W_MC.view, part of W_ID): "decider" = the seat to move keeps its true cards, the other hands and the deck are sampled
+// from public information; --public: also value W with every hand sampled (view "public", W before v2.0.40's view), as wP.
 // --mmB: also value every position with the table's strongest rule bot (Expert/Builder) told to the estimators as a Beginner (policy mismatch).
-// One JSON line per game: { v, seed, n, seats, cls, winner, rounds, ms, pos: [{ tag, turn, pid, today, w, (tB, wB, mmSeat) }] }.
+// One JSON line per game: { v, seed, n, seats, cls, winner, rounds, ms, pos: [{ tag, turn, pid, today, w, (wP), (tB, wB, mmSeat) }] }.
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const U = (p) => pathToFileURL(path.join(ROOT, p)).href;
@@ -79,12 +81,12 @@ function recWith(rec, q, o) {
   return { ...rec, st: JSON.stringify(st) };
 }
 const pack = (x) => ({ v: x.v.map(r4), se: x.se.map(r4), F: x.F, ms: Math.round(x.ms) });
-function value(rec) {
-  const t = valueAt(g, {}, rec, { futures: 25 }), w = SIM.wAt(g, null, rec);
-  return { today: pack(t), w: pack(w) };
+function value(rec, pub = false) {
+  const t = valueAt(g, {}, rec, { futures: 25 }), w = SIM.wAt(g, null, rec); // W in the review's view (W_MC.view): the seat to move decides
+  return { today: pack(t), w: pack(w), ...(pub ? { wP: pack(SIM.wAt(g, null, rec, { view: "public" })) } : {}) };
 }
 
-const vid = arg("--variant", "c4"), from = +arg("--from", 1), N = +arg("--n", 1), out = arg("--out"), mmB = flag("--mmB"), omni = flag("--omni");
+const vid = arg("--variant", "c4"), from = +arg("--from", 1), N = +arg("--n", 1), out = arg("--out"), mmB = flag("--mmB"), omni = flag("--omni"), pub = flag("--public");
 if (!VARIANTS[vid]) throw new Error("unknown variant " + vid);
 const fd = out ? fs.openSync(out, "a") : null;
 for (let seed = from; seed < from + N; seed++) {
@@ -95,7 +97,7 @@ for (let seed = from; seed < from + N; seed++) {
   for (const p of G.pos) {
     const rec = xs >= 0 ? recWith(p.rec, xs, { human: true }) : p.rec; // m4: the Master seat is valued as a person (reference player in the futures)
     if (omni) { rows.push({ tag: p.tag, turn: p.turn, pid: p.pid, wO: pack(SIM.wAt(g, null, { ...rec, trk: null })) }); continue; }
-    const row = { tag: p.tag, turn: p.turn, pid: p.pid, ...value(rec) };
+    const row = { tag: p.tag, turn: p.turn, pid: p.pid, ...value(rec, pub) };
     if (mmB && ss >= 0) { const b = value(recWith(p.rec, ss, { strategy: P.beginner })); row.tB = b.today; row.wB = b.w; row.mmSeat = ss; }
     rows.push(row);
   }
