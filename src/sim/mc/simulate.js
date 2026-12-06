@@ -47,17 +47,19 @@ export function playTurns(g, turns, rng, dice, jitter = 0.15, onEnd = null) {
 /** One future from the current position of g, with the agents off (a search never nests a search; timers muted): `start(g)` first (a branch's
  *  first move or forced chance outcome), then the hidden deck is re-dealt (`determinize(g, rng)`; false: not), then `turns` turn ends of play when
  *  `when(g)` holds (default: nobody has won). `planMemo` (v2.0.40, opt-in, used by W): a fresh plan memo (game.js _aiPlan, the search
- *  rollouts' own eng-130 memo) for this future only; decisions are identical with and without it (measured: every turn end hashed), only faster. */
-export function rollFuture(g, { rng, dice, turns = 7, jitter = 0.15, start = null, determinize = (gg, r) => shuffle(gg.devDeck, r), when = null, onEnd = null, planMemo = false }) {
-  const pm = g._planMemo;
+ *  rollouts' own eng-130 memo) for this future only; decisions are identical with and without it (measured: every turn end hashed), only faster.
+ *  `stats` (v2.0.41, default false): the statistics recorder (g.stats) is off during the future and put back after; no decision reads it. */
+export function rollFuture(g, { rng, dice, turns = 7, jitter = 0.15, start = null, determinize = (gg, r) => shuffle(gg.devDeck, r), when = null, onEnd = null, planMemo = false, stats = false }) {
+  const pm = g._planMemo, ks = g.stats;
   if (planMemo) g._planMemo = [];
+  if (!stats) g.stats = null; // speed: the statistics recorder off in a future (no decision reads it; its board diff ran after every build)
   try {
     withoutAgents(g, () => {
       if (start) start(g, rng);
       if (determinize) determinize(g, rng);
       if (when ? when(g) : !g.winner) playTurns(g, turns, rng, dice, jitter, onEnd);
     });
-  } finally { if (planMemo) g._planMemo = pm; }
+  } finally { if (planMemo) g._planMemo = pm; g.stats = ks; }
 }
 
 /** futures j0 .. j1-1 of every branch from the position `world`. The Math.random of the caller is kept. Returns { samples, j0, j1, ms }.
@@ -65,7 +67,7 @@ export function rollFuture(g, { rng, dice, turns = 7, jitter = 0.15, start = nul
  *  turns = 7, jitter = 0.15, determinize (see rollFuture), when, leaf(g) → number[] (default: the winner's one-hot), collect = [collectors],
  *  headless = true (detach the presentation: nothing is shown, heard or animated), planMemo = false (see rollFuture). */
 export function simulate(o) {
-  const { g, world, F, branches = [{}], turns = 7, jitter = 0.15, determinize, when, collect = [], headless = true, planMemo = false } = o;
+  const { g, world, F, branches = [{}], turns = 7, jitter = 0.15, determinize, when, collect = [], headless = true, planMemo = false, stats = false } = o;
   const j0 = o.j0 ?? 0, j1 = o.j1 ?? (j0 + (o.n ?? 1));
   const leaf = o.leaf || ((gg) => gg.players.map((p) => (gg.winner && gg.winner.id === p.id ? 1 : 0)));
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -80,7 +82,7 @@ export function simulate(o) {
         reinstate(g, world);
         collect.forEach((c) => c.begin?.(g, b, j)); // (after the position is back, before the branch's first move: a tracer installs its observers here)
         const hooks = collect.map((c) => c.hook).filter(Boolean), onEnd = hooks.length ? (pl) => hooks.forEach((h) => h(pl)) : null;
-        try { rollFuture(g, { rng: mulberry32(fut.policy), dice: mulberry32(fut.dice), turns, jitter, determinize, when, start: br.start, onEnd, planMemo }); } catch (e) { collect.forEach((c) => c.abort?.(g)); throw e; }
+        try { rollFuture(g, { rng: mulberry32(fut.policy), dice: mulberry32(fut.dice), turns, jitter, determinize, when, start: br.start, onEnd, planMemo, stats }); } catch (e) { collect.forEach((c) => c.abort?.(g)); throw e; }
         const v = leaf(g);
         samples[b].push(v);
         collect.forEach((c) => c.add(b, j, g, v));
