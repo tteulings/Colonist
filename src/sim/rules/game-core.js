@@ -20,7 +20,7 @@ import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
 import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
-import { createBoardGeometry, assignTiles, assignPorts } from "./boards.js"; // the board dealer (S2b: makeBoard and its classic generators)
+import { createBoardGeometry, assignTiles, assignPorts, makeBoard } from "./boards.js"; // the board dealer (S2b: makeBoard and its classic generators)
 import { WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/scenario.js";
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "./six-board.js"; // the 5-6 player island
 import { RES_EN as RESOURCE_LABEL } from "../../resources.js";
@@ -2929,16 +2929,19 @@ export class GameCore {
     this.removeGameOverOverlay();
     this.clearStorage();
     this._seaNew(); // ⚓ game.sea (null unless the board is Seafarers)
-    // 5–6 players: the 30-hex island, 24 cards of each resource, 34 development cards (src/six.js)
-    this.bigBoard = !this.sea && !isMapBoard(this.settings.board) && isBigTable(this.settings.numBots + 1);
-    this.mapShape = null; this.mapSeed = null;
-    if (this.settings.board === "randsea") { this.mapSeed = this._seaSeedOverride ?? newShapeSeed(); this._seaSeedOverride = null; this.mapShape = randSeaMap(this.mapSeed).cells; } // (_seaSeedOverride: tests pick the seed) // v2.0.1 a new archipelago every game (seeded; the save keeps the seed and the layout)
-    if (this.settings.board === "shape") { this.mapSeed = newShapeSeed(); this.mapShape = randomShapeHexes(this.mapSeed); } // a new land every game; the saved game keeps the hex list
-    this.geometry = this._newGeometry();
-    this.robberHexId = this.sea ? this._seaAssignBoard(this.settings.map, createBoardGeometry, assignTiles)
-      : this._mapBoard() ? assignMapTiles(this.geometry, this.settings.map)
-      : this.bigBoard ? assignBigTiles(this.geometry, this.settings.map) : assignTiles(this.geometry, this.settings.map);
-    this.ports = this.sea ? this._seaPorts() : this._mapBoard() ? assignMapPorts(this.geometry) : this.bigBoard ? assignBigPorts(this.geometry) : assignPorts(this.geometry);
+    // The board comes from the package's one dealer (src/sim/rules/boards.js makeBoard), drawing from the game's own stream (Math.random, in
+    // the same order as before: shape seed, tiles, ports). 5–6 players: the 30-hex island, 24 cards of each resource, 34 development cards.
+    // A random shape / Random Seafarers gets a new land every game (seeded; the save keeps the seed and the layout); _seaSeedOverride: tests pick it.
+    const randsea = this.settings.board === "randsea";
+    const B = makeBoard({ kind: this.settings.board, rng: Math.random, players: this.settings.numBots + 1, map: this.settings.map,
+      mapSeed: randsea ? this._seaSeedOverride ?? null : null, width: this.boardWidth, height: this.boardHeight });
+    if (randsea) this._seaSeedOverride = null;
+    this.bigBoard = B.big;
+    this.mapShape = B.shape; this.mapSeed = B.mapSeed;
+    this.geometry = B.geometry;
+    this.robberHexId = B.robber;
+    if (this.sea && (B.pirate != null || !randsea)) this.sea.pirateHexId = B.pirate; // ⚓ the pirate's sea hex
+    this.ports = B.ports;
     this.devDeck = this.bigBoard ? createBigDevDeck() : createDevelopmentDeck();
     this.bankSize = this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE;
     this.bank = makeFullBank(this.bankSize);
