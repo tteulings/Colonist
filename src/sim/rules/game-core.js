@@ -18,7 +18,7 @@ import { RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_S
 import { hasResources, sumResources } from "../core/state.js"; // (the same two helpers the page's game.js had its own copies of)
 import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
-import { isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
+import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/scenario.js";
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "../../six.js"; // the 5-6 player island (src/six.js; outside the package until the variant work moves it)
@@ -714,12 +714,16 @@ export function headlessHost() {
   };
 }
 
+/** Sound effects without a screen: every effect is silent. */
+const SILENT_SFX = new Proxy({}, { get: () => () => {} });
+
 export class GameCore {
   /** The host the class's static helpers use (saved settings); the page sets its browser host here. */
   static host = null;
 
   constructor(host = null) {
     this.host = host || new.target.host || headlessHost();
+    this.sfx = SILENT_SFX; // the page's class replaces it with its sound effects (a class field, set right after this constructor)
   }
 
   // ── Presentation hooks: where a rule used to touch the screen. Nothing to show without one; the page's class (src/game.js) draws. ──
@@ -740,6 +744,7 @@ export class GameCore {
   _uiBoardResync() {}
   _uiCursor(c) {}
   _uiVictimPanelHide() {}
+  _uiDiscardPanelHide() {}
   /** A saved game was loaded (the page refits the board once its layout settles). */
   _uiResumed() {}
   /** The screen's event subscribers (sound, animation); none without a screen. */
@@ -4329,6 +4334,280 @@ export class GameCore {
   /** Can this offer still happen: you hold what the bot wants and the bot holds what it gives? */
   _offerPossible(fromPlayer, give, want, human = this._me()) {
     return !!(human && fromPlayer && hasResources(human.resources, want) && hasResources(fromPlayer.resources, give));
+  }
+
+  // ── The engine's doors: set-up / build / robber commits, discards and card picks, the card swap of a trade ──
+  /** v1.99.3 the hex list of a map board (Lake, Isthmus, Random shape) or null. */
+  _mapBoard() { return mapLayout(this.settings?.board, this.mapShape); }
+
+  /** The board's geometry from its layout: the Seafarers scenario, a map board's shape, the 5-6 player island or the classic 19 hexes. */
+  _newGeometry() {
+    const sea = this._seaLayout(), map = sea ? null : this._mapBoard();
+    return createBoardGeometry(this.boardWidth, this.boardHeight, sea || map, this.bigBoard, !!map);
+  }
+
+  /** Place a setup settlement or road. */
+  _commitSetup(player, cb) {
+    this.confirmBuild = null;
+    { const p = this.getBuildPosition(cb); if (p) this._lastBuild = { t: performance.now(), x: p.x, y: p.y }; }
+    if (cb.type === "settlement" && this.setupAction === "settlement") {
+      const ev = this._undoAlways() && this.stats && !this._replay ? (this._stSync(), this.stats.ev.length) : null; // Undo always: the statistics log goes back with it
+      if (!this.placeSettlement(player, cb.id, true)) return;
+      this.emit({ type: "built", seat: player.id, piece: "settlement", at: cb.id, how: "setup", log: false });
+      this.lastSetupNodeId = cb.id;
+      this.setupAction = "road";
+      if (this.sea) this.sea.setupPiece = "road"; // ⚓
+      const logLen = this.logEntries.length;
+      this.emit({ type: "note", key: "placeRoad" });
+      // Undo stays offered until the road is placed (no time limit)
+      this._setUndo({ kind: "setup", id: cb.id, pid: player.id, icon: "settlement", label: "Settlement placed", noun: "", logLen, ev }, 0);
+      this.render();
+      return;
+    }
+    if ((cb.type === "road" || cb.type === "ship") && this.setupAction === "road") {
+      const placed = cb.type === "ship" ? this.sea?.placeShip(player, cb.id, { free: true, setupNode: this.lastSetupNodeId }) // ⚓
+        : this.placeRoad(player, cb.id, { free: true, setupNode: this.lastSetupNodeId });
+      if (!placed) return;
+      this._dropUndo();
+      this.emit({ type: "built", seat: player.id, piece: cb.type, at: cb.id, how: "setup", log: false });
+      if (this.setupStep >= this.players.length) {
+        this.geometry.nodes[this.lastSetupNodeId].adjacentHexes.forEach((hexId) => {
+          const hex = this.geometry.hexes[hexId];
+          if (RESOURCES.includes(hex.resource)) this.takeFromBank(player, hex.resource, 1);
+        });
+      }
+      this.setupStep++;
+      this.setupAction = null;
+      this.lastSetupNodeId = null;
+      this.saveToStorage();
+      this.processSetupQueue();
+      this.render();
+    }
+  }
+
+  _robberInProgress() {
+    return this.robberBusy || this.pendingAction === "robber" || !!this.pendingDiscard || this.robberVictimOptions?.length > 0;
+  }
+
+  /** Build the piece (pay, place, score). Offers Undo for a few seconds unless the game just ended. */
+  _commitBuild(player, cb) {
+    const before = { pa: this.pendingAction, tray: this.trayMode, free: this.freeRoadsRemaining,
+      lr: this.longestRoadHolder, la: this.largestArmyHolder, logLen: this.logEntries.length };
+    const always = this._undoAlways();
+    this._keepUndo();
+    if (always) Object.assign(before, this._undoSnap(player), { sOrder: [...player.settlements] }); // the public card tracker and the statistics log, to put back exactly
+    this._autoPick = false;
+    let built = false;
+    let paid = null;
+    let isle = null; // ⚓ island bonus earned by this settlement
+    if (cb.type === "ship") { // ⚓ Seafarers
+      const isFree = this.freeRoadsRemaining > 0;
+      if (this.sea?.placeShip(player, cb.id, { free: isFree })) {
+        if (!isFree) { this.payToBank(player, COSTS.ship); paid = COSTS.ship; this.emit({ type: "built", seat: player.id, piece: "ship", at: cb.id, how: "paid" }); }
+        else {
+          this.freeRoadsRemaining -= 1;
+          if (this.freeRoadsRemaining > 0 && !this._hasLegalRoad(player, true)) this.freeRoadsRemaining = 0;
+          this.emit({ type: "built", seat: player.id, piece: "ship", at: cb.id, how: "free", remaining: this.freeRoadsRemaining, i: 0 });
+        }
+        built = true;
+      }
+    } else if (cb.type === "road") {
+      const isFreeRoad = this.freeRoadsRemaining > 0;
+      if (this.placeRoad(player, cb.id, { free: isFreeRoad })) {
+        if (!isFreeRoad) { this.payToBank(player, COSTS.road); paid = COSTS.road; }
+        else {
+          this.freeRoadsRemaining -= 1;
+          // No pieces or legal spots left — forfeit the remaining free road
+          if (this.freeRoadsRemaining > 0 && !this._hasLegalRoad(player, true)) this.freeRoadsRemaining = 0;
+          this.emit({ type: "built", seat: player.id, piece: "road", at: cb.id, how: "free", remaining: this.freeRoadsRemaining, i: 0 });
+        }
+        if (!isFreeRoad) this.emit({ type: "built", seat: player.id, piece: "road", at: cb.id, how: "paid" });
+        built = true;
+      }
+    } else if (cb.type === "settlement") {
+      if (this.placeSettlement(player, cb.id, false)) {
+        this.payToBank(player, COSTS.settlement); paid = COSTS.settlement;
+        this.emit({ type: "built", seat: player.id, piece: "settlement", at: cb.id, how: "paid" });
+        if (this.sea) isle = this._seaOnSettlement(player, cb.id); // ⚓ +2 for a new island
+        built = true;
+      }
+    } else if (cb.type === "city") {
+      if (this.placeCity(player, cb.id, false)) {
+        this.payToBank(player, COSTS.city); paid = COSTS.city;
+        this.emit({ type: "built", seat: player.id, piece: "city", at: cb.id, how: "paid" });
+        built = true;
+      }
+    }
+    this.confirmBuild = null;
+    if (!built) {
+      if (this.rush) this.emit({ type: "note", key: "tooSlow" });
+      this.render();
+      return false;
+    }
+    const animPos = this.getBuildPosition(cb);
+    if (animPos) this._lastBuild = { t: performance.now(), x: animPos.x, y: animPos.y };
+    if (animPos) this.placementAnims.push({ ...animPos, type: cb.type, startTime: Date.now() });
+    // Road Building: stay in road mode while free roads remain; otherwise leave build mode
+    if (this.freeRoadsRemaining > 0) this.pendingAction = "road";
+    else { this.pendingAction = null; this._uiCursor("grab"); }
+    this.trayMode = null;
+    if (this.devPlayed?.type === "roadBuilding") this.devPlayed = null; // the card took effect
+    const undo = { kind: "build", type: cb.type, id: cb.id, pid: player.id, paid, ...before, isle, dock: !!isle && !always, // ⚓ a new island: Undo / OK in the dock (Undo always: the Undo pill, End turn stays)
+      icon: cb.type, noun: cb.type === "settlement" ? "" : cb.type, label: { road: before.free ? "Free road placed" : "Road built", ship: before.free ? "Free ship placed" : "Ship built", settlement: isle ? "+2 points · New island" : "Settlement built", city: "City built" }[cb.type] };
+    if (this.rush) {
+      this._rushAfterAction(player);
+    } else {
+      if (this.sbp) this._sbpAfterHumanBuild();
+      this.recomputeScores();
+      this.checkForWinner(player);
+      this.saveToStorage();
+      this.render();
+    }
+    undo.logs = this.logEntries.slice(before.logLen);
+    if (this.winner) this._dropUndo();
+    else if (always) this._setUndo(undo, 0); // no time limit: until a roll, a card, a trade, a steal or End turn
+    else if (this._confirmLevel() !== "always") this._setUndo(undo);
+    return true;
+  }
+
+  /** Move the robber to a chosen (legal) tile and steal — the confirm step of robber mode. */
+  _commitRobber(player, hexId, chosenVictim = null) {
+    if (this.pendingAction !== "robber" || !this._robberHexAllowed(hexId, player)) return;
+    if (!this._rvNoRec) this._cancelRobberTimer();
+    this.confirmBuild = null;
+    this.devPlayed = null; // a Knight can no longer be taken back
+    const hex = this.geometry.hexes[hexId];
+    const pirate = !!this.sea && hex.resource === "sea"; // ⚓
+    if (pirate) this.sea.pirateHexId = hexId; else this.robberHexId = hexId;
+    if (this.sea) this.sea.thief = null;
+    this.emit({ type: "robberMoved", seat: player.id, hex: hexId, pirate });
+    this.pendingAction = null;
+
+    // Check for steal victims
+    const victims = this._stealVictims(hexId, player);
+    if (victims.length === 0) {
+      if (!this._rvNoRec) this.emit({ type: "noVictim", seat: player.id }); // _rvNoRec: the Rush auto move, silent as v1.96's moveRobberAndSteal
+      this.robberContext = null;
+    } else if (victims.length === 1 || victims.includes(chosenVictim)) {
+      this.stealFromVictim(player, victims.includes(chosenVictim) ? chosenVictim : victims[0]);
+      this.robberContext = null;
+    } else {
+      // Multiple victims — show selection panel
+      this.robberVictimOptions = victims;
+      if (!this._rvNoRec) this._rushPickExtend();
+      this.showVictimPanel(player, victims);
+    }
+    if (this._rvNoRec) return; // the Rush auto move saves and renders afterwards, as v1.96 did
+    this.saveToStorage();
+    this.render();
+  }
+
+  // A player trade is only valid on the proposer's own main phase, in the same turn it was
+  // proposed, with nothing blocking and both sides still holding the cards.
+  _playerTradeStillValid(proposer, turnSerial, partner, proposerGives, partnerGives) {
+    return !this.winner && this.phase === "main" && this.currentPlayer === proposer
+      && this.turnSerial === turnSerial && !this._robberInProgress()
+      && hasResources(proposer.resources, proposerGives) && hasResources(partner.resources, partnerGives);
+  }
+
+  _swapCards(a, aGives, b, bGives) {
+    if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
+    RESOURCES.forEach((r) => {
+      a.resources[r] += (bGives[r] || 0) - (aGives[r] || 0);
+      b.resources[r] += (aGives[r] || 0) - (bGives[r] || 0);
+    });
+  }
+
+  _confirmDiscard() {
+    const pd = this.pendingDiscard;
+    if (!pd) return;
+    if (this._applyDepth > 0) return this._confirmDiscardNow(); // called by apply() itself (an engine driving the game): the action is already being applied
+    const cards = {};
+    RESOURCES.forEach((r) => { if (pd.selected[r] > 0) cards[r] = pd.selected[r]; });
+    if (sumResources(cards) !== pd.count) { this._confirmDiscardNow(); return; } // not a count the dock lets through (a script, an auto-discard): handed back as marked, as before
+    const r = this.api.act({ actor: pd.player.id, type: "discard", cards }, this._autoNow ? { auto: true } : null);
+    if (!r.ok) { this._flashPrompt(this._say(r.reason)); this.sfx.error?.(); }
+  }
+
+  /** Hand the marked cards back (UiEngine._do_discard). */
+  _confirmDiscardNow() {
+    if (!this.pendingDiscard) return;
+    const { player, selected, resolve } = this.pendingDiscard;
+    this.payToBank(player, selected);
+    const total = sumResources(selected);
+    this.emit({ type: "discarded", seat: player.id, n: total });
+    this.pendingDiscard = null;
+    this._uiDiscardPanelHide();
+    this.sfx.click();
+    this.render();
+    resolve();
+  }
+
+  /** Year of Plenty / Monopoly pick in the dock. */
+  _pickTap(res) {
+    const dp = this.devPick;
+    const player = this.currentPlayer;
+    if (!dp || !player?.isHuman) return;
+    if (dp.type === "monopoly") {
+      dp.picks = dp.picks[0] === res ? [] : [res];
+      this.sfx.click();
+      this.render();
+      return;
+    }
+    const n = dp.picks.filter((r) => r === res).length;
+    if (dp.picks.length >= dp.count || this.bank[res] - n <= 0) return;
+    dp.picks.push(res);
+    this.sfx.click();
+    if (dp.picks.length === dp.count) this._finishPick();
+    else this.render();
+  }
+
+  _finishPick() {
+    const dp = this.devPick;
+    const player = this.currentPlayer;
+    if (!dp || !player?.isHuman || dp.picks.length !== dp.count) return;
+    if (this._applyDepth > 0) return this._humanPickNow(player); // called by apply() itself
+    const a = dp.type === "yearOfPlenty" ? { actor: player.id, type: "pick", resources: dp.picks.slice() } : { actor: player.id, type: "pick", resource: dp.picks[0] };
+    const r = this.api.act(a);
+    if (!r.ok) this._flashPrompt(this._say(r.reason));
+  }
+
+  /** Take the picked cards (UiEngine._do_pick): Year of Plenty from the bank, Monopoly from the table. */
+  _humanPickNow(player) {
+    const dp = this.devPick;
+    this.devPick = null;
+    this.devPlayed = null;
+    const logLen = this.logEntries.length;
+    if (dp.type === "yearOfPlenty") {
+      const gained = dp.picks.filter((resource) => this.takeFromBank(player, resource, 1) > 0);
+      this.emit({ type: "devPlayed", seat: player.id, card: "yearOfPlenty", gained, interactive: true });
+      if (this.rush) this.pushToast(`Year of Plenty: ${this._plusList(gained)}`, "dev-result");
+      if (!this.confirmPlacements) this._setUndo({ kind: "yop", pid: player.id, picks: gained, logs: this.logEntries.slice(logLen), icon: "devcard", label: `Took ${gained.map((r) => RESOURCE_LABEL[r]).join(" + ")}` });
+    } else {
+      const target = dp.picks[0];
+      let collected = 0, donors = 0;
+      this.players.forEach((other) => {
+        if (other.id === player.id) return;
+        collected += other.resources[target];
+        if (other.resources[target] > 0) donors += 1;
+        other.resources[target] = 0;
+      });
+      player.resources[target] += collected;
+      this.emit({ type: "devPlayed", seat: player.id, card: "monopoly", res: target, collected, interactive: true });
+      // v1.95 Rush keeps toasts for the big moments: the result of your own card is one of them
+      if (this.rush) this.pushToast(collected ? `Monopoly: +${collected} ${RESOURCE_LABEL[target]} from ${donors} player${donors === 1 ? "" : "s"}` : `Monopoly: nobody had any ${RESOURCE_LABEL[target]}`, "dev-result");
+    }
+    this.recomputeScores();
+    if (this.rush) this._rushAfterAction(player);
+    else { this.checkForWinner(player); this.saveToStorage(); this.render(); }
+  }
+
+  /** Preselected victim for a robber tile: the one with most points, then most cards. */
+  _defaultRobberVictim(hexId, mover) {
+    const v = this._stealVictims(hexId, mover);
+    if (!v.length) return null;
+    const key = (id) => this.displayVictoryPoints(this.players[id]) * 100 + sumResources(this.players[id].resources);
+    return v.slice().sort((a, b) => key(b) - key(a))[0];
   }
 
   // <<rules: next group>>
