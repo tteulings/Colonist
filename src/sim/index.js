@@ -10,13 +10,13 @@
 
 // core: constants, state, actions; odds: the search leaf models
 // <group core+odds>
-//~ export { RESOURCES, DEV_CARD_TYPES, DEV_KEYS, SHIP_COST, COSTS, COSTS_SEA, costsFor, SHIP_LIMIT, PIECE_LIMITS, PIECE_LIMITS_SEA, limitsFor, BANK_SIZE, BIG_BANK_SIZE, PIPS, DICE_WAYS, DEV_DECK, BIG_DEV_DECK, deckList } from "./core/constants.js";
-//~ export { FIT_NAMES, FIT_W, FIT2_ADJ } from "./odds/leaf-fit.js";
-//~ export { GBM_MODEL } from "./odds/leaf-gbm-model.js";
-//~ export { GBM_SEA_MODEL } from "./odds/leaf-gbm-sea-model.js";
-//~ export { setSeaModel, BASE_NAMES, CTX_NAMES, REL_BASE, REL_NAMES, GBM_NAMES, SEA_NAMES, gbmFeaturesSea, gbmFeatures, gbmScore, gbmProbs } from "./odds/leaf-gbm.js";
-//~ export { hasResources, sumResources, mulberry32, snapshot, restore, determinize as determinizeLegacy, seatValues, winProb, winProbs, rollout, withoutAgents, FEATURE_NAMES, seatFeatures, fitProbs } from "./core/state.js";
-//~ export { RES, DEV_TYPES, PROMPTS, ACTIONS, ACTION_TYPES, SEAT_ACTION_TYPES, modeAllows, validateShape, handSize, emptyHand, cleanHand, actionKey, catalogue } from "./core/actions.js";
+export { RESOURCES, DEV_CARD_TYPES, DEV_KEYS, SHIP_COST, COSTS, COSTS_SEA, costsFor, SHIP_LIMIT, PIECE_LIMITS, PIECE_LIMITS_SEA, limitsFor, BANK_SIZE, BIG_BANK_SIZE, PIPS, DICE_WAYS, DEV_DECK, BIG_DEV_DECK, deckList } from "./core/constants.js";
+export { FIT_NAMES, FIT_W, FIT2_ADJ } from "./odds/leaf-fit.js";
+export { GBM_MODEL } from "./odds/leaf-gbm-model.js";
+export { GBM_SEA_MODEL } from "./odds/leaf-gbm-sea-model.js";
+export { setSeaModel, BASE_NAMES, CTX_NAMES, REL_BASE, REL_NAMES, GBM_NAMES, SEA_NAMES, gbmFeaturesSea, gbmFeatures, gbmScore, gbmProbs } from "./odds/leaf-gbm.js";
+export { hasResources, sumResources, mulberry32, snapshot, restore, determinize as determinizeLegacy, seatValues, winProb, winProbs, rollout, withoutAgents, FEATURE_NAMES, seatFeatures, fitProbs } from "./core/state.js";
+export { RES, DEV_TYPES, PROMPTS, ACTIONS, ACTION_TYPES, SEAT_ACTION_TYPES, modeAllows, validateShape, handSize, emptyHand, cleanHand, actionKey, catalogue } from "./core/actions.js";
 // </group core+odds>
 
 // rules: maps, Seafarers; core: the engine API
