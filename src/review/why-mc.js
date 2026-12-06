@@ -7,7 +7,7 @@
 import { RESOURCES as RES } from "../core/constants.js";
 import { RES_EN } from "../resources.js";
 export const RESN = RES_EN;
-import { checkpoints, traceStart, featuresOf } from "../mc/trace.js"; // the tracer itself (package: src/sim/bots/trace.js)
+import { checkpoints, traceStart, featuresOf } from "../sim/index.js"; // the tracer itself (package: src/sim/bots/trace.js)
 export { checkpoints, traceStart, featuresOf };
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;

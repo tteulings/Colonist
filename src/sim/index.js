@@ -40,13 +40,13 @@ export { TreeMixin, TERM_COLOR, stackHtml, stepStripHtml, stepCardHtml, stepsHtm
 
 // mc: futures, determinize, simulate, collectors, runners, tasks; bots: the feature tracer
 // <group mc>
-//~ export { checkpoints, traceStart, featuresOf } from "./bots/trace.js";
-//~ export { hash32, futureSeeds, futures } from "./mc/futures.js";
-//~ export { determinize, shuffle, reshuffleDeck } from "./mc/determinize.js";
-//~ export { capture, reinstate, playTurns, rollFuture, simulate } from "./mc/simulate.js";
-//~ export { winCounts, points, leafSamples, meanSe, eventTally, featureTrace } from "./mc/collectors.js";
-//~ export { TASKS } from "./mc/tasks.js";
-//~ export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from "./mc/runners.js";
+export { checkpoints, traceStart, featuresOf } from "./bots/trace.js";
+export { hash32, futureSeeds, futures } from "./mc/futures.js";
+export { determinize, shuffle, reshuffleDeck } from "./mc/determinize.js";
+export { capture, reinstate, playTurns, rollFuture, simulate } from "./mc/simulate.js";
+export { winCounts, points, leafSamples, meanSe, eventTally, featureTrace } from "./mc/collectors.js";
+export { TASKS } from "./mc/tasks.js";
+export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from "./mc/runners.js";
 // </group mc>
 
 export {}; // an ES module even while every block is off (a file without module syntax would load as CommonJS in Node)
