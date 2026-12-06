@@ -1,4 +1,4 @@
-// The one table of rule constants (architecture step 1). Pure data, no DOM and no imports: the game, the bots, the Master search worker, the review
+// The one table of rule constants (architecture step 1). Pure data, no DOM; one import (the variant registry, for costsFor / limitsFor): the game, the bots, the Master search worker, the review
 // and the Node harness (tests/golden, scripts) all read these instead of keeping their own copies. Display data (names, colours, icons) stays in
 // src/resources.js; this file is what the RULES need. One exception: RES_NAME_EN, the English resource names the bots write into their move
 // labels and explanations (search records, decision trees); it is the same table as resources.js RES_EN (tests/sim-shims.mjs checks that).
@@ -8,6 +8,8 @@
 // changes a result; code that can see a Seafarers game (the game class, the review's evaluate, replay-odds) uses COSTS_SEA / costsFor(sea),
 // code that is Classic-only keeps COSTS. (Before this file review/evaluate.js was the only copy that carried the ship; the others had none.)
 // Nothing exported here is frozen on purpose: callers pass these objects around freely and none may mutate them (tests/golden would show it).
+
+import { costsOf, limitsOf, variantById } from "../rules/variants.js"; // (called, never read at load: safe inside the import cycle)
 
 export const RESOURCES = ["wood", "brick", "sheep", "wheat", "ore"];
 /** English resource names in the bots' labels ("Bank trade Lumber → 1 Ore"); key order = RESOURCES. Equal to src/resources.js RES_EN. */
@@ -26,13 +28,16 @@ export const COSTS = {
   development: { sheep: 1, wheat: 1, ore: 1 },
 };
 export const COSTS_SEA = { ...COSTS, ship: SHIP_COST };
-/** The cost table of a mode: sea = a Seafarers game. */
-export const costsFor = (sea) => (sea ? COSTS_SEA : COSTS);
+/** The cost table of a variant (id or descriptor: the registry's costsOf), or of the old flag (truthy = a Seafarers game). */
+export const costsFor = (x) => (isVariantRef(x) ? costsOf(x) : x ? COSTS_SEA : COSTS);
 
 export const SHIP_LIMIT = 15;
 export const PIECE_LIMITS = { road: 15, settlement: 5, city: 4 };
 export const PIECE_LIMITS_SEA = { ...PIECE_LIMITS, ship: SHIP_LIMIT };
-export const limitsFor = (sea) => (sea ? PIECE_LIMITS_SEA : PIECE_LIMITS);
+/** The piece limits of a variant (limitsOf) or of the old flag. */
+export const limitsFor = (x) => (isVariantRef(x) ? limitsOf(x) : x ? PIECE_LIMITS_SEA : PIECE_LIMITS);
+// a board id or a registry descriptor (an object like game.sea, a settings object or a boolean keeps the old truthiness)
+const isVariantRef = (x) => (typeof x === "string" ? x !== "" : !!x && typeof x === "object" && variantById(x) === x);
 
 export const BANK_SIZE = 19;      // cards of each resource: 3-4 players
 export const BIG_BANK_SIZE = 24;  // 5-6 players

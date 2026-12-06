@@ -32,8 +32,17 @@ const SEA_CAPS = Object.freeze({
   islands: true, harbors: "scenario", beginnerLayout: false, shipMove: true, setupOn: "main",
 });
 const EDIT_POINTS = Object.freeze({ def: 10, edit: Object.freeze([5, 15]) });
+const SEA_POINTS = Object.freeze({ get def() { return SEA_WIN_POINTS; }, edit: null }); // fixed target (read when asked: see def below)
 
-const def = (v) => Object.freeze({ scenario: null, styles: null, ...v, board: Object.freeze({ kind: BOARD_KINDS[v.id] }), players: Object.freeze(v.players) });
+// board.kind and the Random Seafarers styles are read when asked, not at load: boards.js and randsea.js reach this registry through maps.js /
+// constants.js (the old predicates are views of it), so a module that is loaded first must not find this file reading theirs.
+const getter = (o, k, f) => Object.defineProperty(o, k, { enumerable: true, get: f });
+const def = (v) => {
+  const d = { scenario: null, styles: null, ...v, board: getter({}, "kind", () => BOARD_KINDS[v.id]), players: Object.freeze(v.players) };
+  Object.freeze(d.board);
+  if (typeof v.styles === "function") { let s = null; getter(d, "styles", () => (s ??= Object.freeze([...v.styles()]))); }
+  return Object.freeze(d);
+};
 
 /** Every variant, in the order the game offers them. */
 export const VARIANTS = Object.freeze({
@@ -41,8 +50,8 @@ export const VARIANTS = Object.freeze({
   lake: def({ id: "lake", family: "maps", players: [2, 4], name: { en: "Lake", nl: "Meer" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "map" }), winPoints: EDIT_POINTS, terms: "classic" }),
   isthmus: def({ id: "isthmus", family: "maps", players: [2, 4], name: { en: "Isthmus", nl: "Landengte" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "map" }), winPoints: EDIT_POINTS, terms: "classic" }),
   shape: def({ id: "shape", family: "maps", players: [2, 4], name: { en: "Random shape", nl: "Willekeurige vorm" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "map", randomShape: true }), winPoints: EDIT_POINTS, terms: "classic" }),
-  seafarers: def({ id: "seafarers", family: "seafarers", players: [2, 4], name: { en: "Seafarers", nl: "Zeevaarders" }, caps: SEA_CAPS, winPoints: Object.freeze({ def: SEA_WIN_POINTS, edit: null }), terms: "sea", scenario: "newShores" }),
-  randsea: def({ id: "randsea", family: "seafarers", players: [2, 4], name: { en: "Random Seafarers", nl: "Willekeurige Zeevaarders" }, caps: Object.freeze({ ...SEA_CAPS, randomShape: true }), winPoints: Object.freeze({ def: SEA_WIN_POINTS, edit: null }), terms: "sea", styles: Object.freeze([...SEA_STYLES]) }),
+  seafarers: def({ id: "seafarers", family: "seafarers", players: [2, 4], name: { en: "Seafarers", nl: "Zeevaarders" }, caps: SEA_CAPS, winPoints: SEA_POINTS, terms: "sea", scenario: "newShores" }),
+  randsea: def({ id: "randsea", family: "seafarers", players: [2, 4], name: { en: "Random Seafarers", nl: "Willekeurige Zeevaarders" }, caps: Object.freeze({ ...SEA_CAPS, randomShape: true }), winPoints: SEA_POINTS, terms: "sea", styles: () => SEA_STYLES }),
 });
 export const VARIANT_IDS = Object.freeze(Object.keys(VARIANTS));
 export const DEFAULT_VARIANT = "island";

@@ -10,7 +10,8 @@
 // different islands, every island is separated from the others by sea (no two lands touch), the sea is one piece (every island can be reached by ship),
 // the pirate starts on open sea. Home island = island id 0 (set-up and no island bonus there); the other islands are 1, 2, ... (+2 points for the first settlement).
 // A cell is { q, r, i, res, n, p }: i = island id (0 home, -1 sea), res/n = tile, p = the pirate's start hex.
-import { mulberry32, isSeaBoard, isMapBoard, mapName } from "../maps.js";
+import { mulberry32 } from "../maps.js";
+import { variantLabel } from "../variants.js";
 
 export const SEA_STYLES = ["home", "sister", "many", "far"];
 export const SEA_STYLE_NAME = { home: "Home island", sister: "Sister isles", many: "Many isles", far: "Far shores" };
@@ -253,4 +254,4 @@ export function randSeaLayout(cells) {
 export const randSeaSave = (cells) => cells.map((c) => ({ q: c.q, r: c.r, i: c.i, ...(c.p ? { p: 1 } : {}) }));
 
 /** The kind line of a past game ("Classic", "Rush · Lake", "Seafarers", "Seafarers · Random · Many isles") from its meta { mode, board, sty }. */
-export const boardKind = (m) => (isSeaBoard(m.board) ? "Seafarers" : m.mode === "rush" ? "Rush" : "Classic") + (isMapBoard(m.board) ? " · " + mapName(m.board) : m.board === "randsea" ? " · Random" + (SEA_STYLE_NAME[m.sty] ? " · " + SEA_STYLE_NAME[m.sty] : "") : "");
+export const boardKind = (m) => variantLabel(m); // V0: the registry's label (English)

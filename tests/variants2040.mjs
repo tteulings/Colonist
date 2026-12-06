@@ -5,14 +5,28 @@ import * as P from "../src/sim/index.js";
 let fails = 0;
 const ok = (c, msg) => { console.log(`${c ? "PASS" : "FAIL"} ${msg}`); if (!c) fails += 1; };
 const ids = ["island", "lake", "isthmus", "shape", "seafarers", "randsea", "six", "", null, undefined, "Island", "sea:newShores"];
+// the old predicates as they were written before they became views of the registry (src/maps.js, randsea.js boardKind, constants.js)
+const OLD = {
+  isSeaBoard: (b) => b === "seafarers" || b === "randsea",
+  isMapBoard: (b) => ["lake", "isthmus", "shape"].includes(b),
+  mapName: (b) => ({ lake: "Lake", isthmus: "Isthmus", shape: "Random shape", randsea: "Random" }[b] || ""),
+  costsFor: (sea) => (sea ? P.COSTS_SEA : P.COSTS),
+  limitsFor: (sea) => (sea ? P.PIECE_LIMITS_SEA : P.PIECE_LIMITS),
+};
+OLD.boardKind = (m) => (OLD.isSeaBoard(m.board) ? "Seafarers" : m.mode === "rush" ? "Rush" : "Classic") + (OLD.isMapBoard(m.board) ? " · " + OLD.mapName(m.board) : m.board === "randsea" ? " · Random" + (P.SEA_STYLE_NAME[m.sty] ? " · " + P.SEA_STYLE_NAME[m.sty] : "") : "");
 
 ids.forEach((b) => {
-  ok(P.variantHasShips(b) === P.isSeaBoard(b), `ships(${b}) = isSeaBoard`);
-  ok(P.variantIsMap(b) === P.isMapBoard(b), `map(${b}) = isMapBoard`);
-  ok(P.variantShortName(b) === P.mapName(b), `short name(${b}) = mapName`);
-  ok(P.costsOf(b) === P.costsFor(P.isSeaBoard(b)), `costsFor(${b})`);
-  ok(P.limitsOf(b) === P.limitsFor(P.isSeaBoard(b)), `limitsFor(${b})`);
+  ok(P.variantHasShips(b) === OLD.isSeaBoard(b) && P.isSeaBoard(b) === OLD.isSeaBoard(b), `ships(${b}) = isSeaBoard`);
+  ok(P.variantIsMap(b) === OLD.isMapBoard(b) && P.isMapBoard(b) === OLD.isMapBoard(b), `map(${b}) = isMapBoard`);
+  ok(P.variantShortName(b) === OLD.mapName(b) && P.mapName(b) === OLD.mapName(b), `short name(${b}) = mapName`);
+  ok(P.costsOf(b) === OLD.costsFor(OLD.isSeaBoard(b)), `costsOf(${b})`);
+  ok(P.limitsOf(b) === OLD.limitsFor(OLD.isSeaBoard(b)), `limitsOf(${b})`);
+  if (P.isVariant(b)) ok(P.costsFor(b) === P.costsOf(b) && P.limitsFor(b) === P.limitsOf(b) && P.costsFor(P.VARIANTS[b]) === P.costsOf(b), `costsFor / limitsFor take the variant ${b}`);
 });
+// the old flag form keeps its truthiness (a boolean, the game's sea object, no game)
+[true, false, null, undefined, 0, 1, { pirateHexId: 3 }].forEach((x) => ok(P.costsFor(x) === OLD.costsFor(x) && P.limitsFor(x) === OLD.limitsFor(x), `costsFor / limitsFor(${JSON.stringify(x)}) as before`));
+// non-string inputs to the old predicates stay false / ""
+[{ board: "seafarers" }, { board: "lake" }, P.VARIANTS.lake].forEach((x) => ok(P.isSeaBoard(x) === false && P.isMapBoard(x) === false && P.mapName(x) === "", `old predicates on an object: as before`));
 // normalizeSettings: the same board whitelist and the same bot cap as the registry
 ids.forEach((b) => [0, 1, 3, 4, 5, 9].forEach((n) => {
   const s = P.normalizeSettings({ board: b, numBots: n });
@@ -26,7 +40,7 @@ ok(P.maxBotsOf("lake") === P.MAP_MAX_BOTS, "map boards seat MAP_MAX_BOTS bots");
 const metas = [];
 ["island", "lake", "isthmus", "shape", "seafarers", "randsea", undefined].forEach((board) => ["classic", "rush", undefined].forEach((mode) =>
   [undefined, ...P.SEA_STYLES, "nope"].forEach((sty) => metas.push({ board, mode, sty }))));
-ok(metas.every((m) => P.variantLabel(m) === P.boardKind(m)), `variantLabel = boardKind for ${metas.length} metas`);
+ok(metas.every((m) => P.variantLabel(m) === OLD.boardKind(m) && P.boardKind(m) === OLD.boardKind(m)), `variantLabel = boardKind for ${metas.length} metas`);
 // win target
 ok(P.winPointsOf("seafarers", { winPoints: 8 }) === 14 && P.winPointsOf("randsea", {}) === 14, "Seafarers target is fixed at 14");
 ok(P.winPointsOf("island", { winPoints: 8 }) === 8 && P.winPointsOf("lake", {}) === 10, "classic and map targets follow the settings");

@@ -9,15 +9,16 @@
 // The shape is a layout the board geometry is built from (createBoardGeometry), exactly like the Seafarers scenario and the 5-6 player island.
 import { RESOURCES } from "../core/constants.js";
 import { mulberry32 } from "../core/state.js";
+import { variantIsMap, variantHasShips, variantShortName } from "./variants.js"; // V0: the predicates below are views of the variant registry
 
 export const MAP_BOARDS = ["lake", "isthmus", "shape"];
-export const isMapBoard = (b) => MAP_BOARDS.includes(b);
-export const MAP_MAX_BOTS = 3; // 2-4 players, like Seafarers: the 5-6 player extension has its own, bigger island
+export const isMapBoard = (b) => typeof b === "string" && variantIsMap(b); // = MAP_BOARDS.includes(b)
+export const MAP_MAX_BOTS = 3; // 2-4 players, like Seafarers: the 5-6 player extension has its own, bigger island (= maxBotsOf("lake"); a literal: read at load, inside the registry's import cycle)
 export const MAP_HEX_COUNT = 19;
 // v2.0.1 Random Seafarers: board "randsea" is a Seafarers game on a seeded archipelago (src/seafarers/randsea.js); it is not a map board (isMapBoard) but a sea board (isSeaBoard)
 export const RAND_SEA = "randsea";
-export const isSeaBoard = (b) => b === "seafarers" || b === RAND_SEA;
-export const mapName = (b) => ({ lake: "Lake", isthmus: "Isthmus", shape: "Random shape", randsea: "Random" }[b] || "");
+export const isSeaBoard = (b) => typeof b === "string" && variantHasShips(b); // = seafarers | randsea
+export const mapName = (b) => (typeof b === "string" ? variantShortName(b) : ""); // Lake, Isthmus, Random shape, Random (randsea), else ""
 
 const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const key = (q, r) => `${q},${r}`;
