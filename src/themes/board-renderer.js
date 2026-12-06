@@ -851,7 +851,22 @@ export class SvgBoardRenderer {
     const busy = nodes.length + cities.length > 20 ? [0.8, 0.85] : [1, 1];
     // v0.84: one piece chosen on the build card: its spots a little stronger (ring, dot, dashes)
     const k = !g.setupPhase && ["road", "settlement", "city", "ship"].includes(type) ? 1.35 : 1;
+    // v2.0.38 your turn's build spots (not set-up's many corners) read clearly on every theme and palette: a soft light halo, a dark
+    // outline under the white ring (light tiles: wheat, pasture, desert) and your colour's dot in a white rim (it sat on your own road unseen)
+    const strong = !g.setupPhase;
     const ring = (x, y, r, dot) => {
+      if (strong) {
+        const R = dot ? 9 * px * (k > 1 ? 1.12 : 1) : r, w = (dot ? 1 : 1.25) * px;
+        ctx.save(); ctx.translate(x, y); ctx.globalAlpha = fade;
+        const halo = ctx.createRadialGradient(0, 0, R * 0.4, 0, 0, R + 7 * px);
+        halo.addColorStop(0, "rgba(255,255,255,.55)"); halo.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, R + 7 * px, 0, Math.PI * 2); if (!dot) ctx.arc(0, 0, R, 0, Math.PI * 2, true); ctx.fill(); // a city: the house stays clear
+        ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.lineWidth = 4.6 * w; ctx.strokeStyle = "rgba(16,22,28,.62)"; ctx.stroke();
+        ctx.lineWidth = 2.6 * w; ctx.strokeStyle = "#fff"; ctx.stroke();
+        if (dot) { ctx.beginPath(); ctx.arc(0, 0, 4.2 * px, 0, Math.PI * 2); ctx.fillStyle = c.base; ctx.fill(); ctx.lineWidth = 1.6 * px; ctx.strokeStyle = "#fff"; ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 5 * px, 0, Math.PI * 2); ctx.lineWidth = 0.9 * px; ctx.strokeStyle = "rgba(16,22,28,.55)"; ctx.stroke(); }
+        ctx.restore();
+        return;
+      }
       ctx.save(); ctx.translate(x, y); ctx.globalAlpha = fade;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.lineWidth = 2.2 * k * px; ctx.strokeStyle = k > 1 ? "rgba(255,255,255,.95)" : "rgba(255,255,255,.85)"; ctx.stroke();
       if (dot) { ctx.globalAlpha = fade * busy[0]; ctx.beginPath(); ctx.arc(0, 0, 3 * busy[1] * (k > 1 ? 1.2 : 1) * px, 0, Math.PI * 2); ctx.fillStyle = c.base; ctx.fill(); ctx.lineWidth = 0.8 * px; ctx.strokeStyle = c.line || c.dark || "rgba(0,0,0,.4)"; ctx.stroke(); }
