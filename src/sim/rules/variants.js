@@ -19,6 +19,9 @@ import { BOARD_KINDS } from "./boards.js";
 import { WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/scenario.js";
 import { SEA_STYLES, SEA_STYLE_NAME, SEA_STYLE_NL } from "./seafarers/randsea.js";
 import { BIG_MIN_PLAYERS } from "./six-board.js";
+import { mapLayout } from "./maps.js";
+import { layoutHexes } from "./seafarers/scenario.js";
+import { randSeaLayout } from "./seafarers/randsea.js";
 
 const CLASSIC_CAPS = Object.freeze({
   pieces: Object.freeze(["road", "settlement", "city"]), thieves: Object.freeze(["robber"]), ships: false, gold: false, islands: false,
@@ -71,6 +74,14 @@ export function assertVariant(board, players) {
 export const maxBotsOf = (V) => variantOf(V).players[1] - 1;
 /** The table layout for n seats: "big" is the 30-hex island of the 5-6 player extension (classic family only). */
 export const layoutFor = (V, n) => (variantOf(V).family === "classic" && n >= BIG_MIN_PLAYERS ? "big" : "standard");
+/** The hex layout of the variant's board: { hexes, shaped }. hexes null = the classic island (19 hexes, or the 30-hex 5-6 player island);
+ *  shape = the game's random shape / archipelago (game.mapShape), needed for Random shape and Random Seafarers. shaped: a map board's shape. */
+export function layoutOf(V, shape = null) {
+  V = variantOf(V);
+  if (V.caps.ships) return { hexes: V.scenario === "newShores" ? layoutHexes() : shape ? randSeaLayout(shape) : null, shaped: false };
+  if (V.family === "maps") { const hexes = mapLayout(V.id, shape); return { hexes, shaped: !!hexes }; }
+  return { hexes: null, shaped: false };
+}
 /** The win target of a game of this variant with these settings (Seafarers: fixed 14; the others: settings.winPoints, default 10). */
 export const winPointsOf = (V, settings) => { const W = variantOf(V).winPoints; return W.edit ? Number(settings?.winPoints ?? W.def) : W.def; };
 /** Costs and piece limits of the variant (constants.js tables; the ship only where caps.ships). */

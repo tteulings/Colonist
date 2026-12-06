@@ -83,7 +83,7 @@ export { SeaAI, installSeaAI } from "./bots/seafarers-ai.js";
 // rules: the variant registry (V0): one descriptor per board choice (family, seats, board kind, caps, win target); unsupported combinations refused
 // <group variants>
 export { VARIANTS, VARIANT_IDS, DEFAULT_VARIANT, variantById, variantOf, isVariant, checkVariant, assertVariant, maxBotsOf, layoutFor, winPointsOf, costsOf, limitsOf,
-  variantHasShips, variantIsMap, variantShortName, variantLabel } from "./rules/variants.js";
+  variantHasShips, variantIsMap, variantShortName, variantLabel, layoutOf } from "./rules/variants.js";
 // </group variants>
 
 // rules: the variants' rule modules behind GameCore's fixed hooks (V2)

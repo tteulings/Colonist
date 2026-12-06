@@ -37,6 +37,14 @@ ok(P.winPointsOf("island", { winPoints: 8 }) === 8 && P.winPointsOf("lake", {}) 
   ok(threw, `assertVariant throws for ${b}/${n}`);
 });
 P.VARIANT_IDS.forEach((b) => ok(P.variantOf(P.VARIANTS[b]) === P.VARIANTS[b] && P.winPointsOf(P.VARIANTS[b], { winPoints: 8 }) === P.winPointsOf(b, { winPoints: 8 }), `a descriptor names itself (${b})`));
+// layouts: layoutOf = the old chain (game._seaLayout || game._mapBoard) for every board, with and without a shape
+[null, 7, 123456].forEach((seed) => ids.forEach((b) => {
+  const shape = seed == null ? null : b === "randsea" ? P.randSeaMap(seed).cells : P.randomShapeHexes(seed);
+  const sea = b === "seafarers" ? P.layoutHexes() : b === "randsea" && shape ? P.randSeaLayout(shape) : null;
+  const map = sea ? null : P.mapLayout(b, shape);
+  const L = P.layoutOf(b, shape);
+  ok(JSON.stringify(L.hexes) === JSON.stringify(sea || map) && L.shaped === !!map, `layoutOf(${b}, seed ${seed})`);
+}));
 ok(P.layoutFor("island", 5) === "big" && P.layoutFor("island", 4) === "standard" && P.layoutFor("lake", 4) === "standard", "layoutFor");
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);

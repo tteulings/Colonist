@@ -20,7 +20,7 @@ import { hasResources, sumResources } from "../core/state.js"; // (the same two 
 import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
 import { mapLayout, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
-import { variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
+import { layoutOf, variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
 import { Seafarers } from "./seafarers/rules.js"; // the Seafarers rule module (game.sea)
 import { installSeaAI } from "../bots/seafarers-ai.js"; // its bots, installed where a Seafarers game is dealt
 import { CLASSIC_RULES, rulesFor } from "./modules.js"; // the variants' rule modules behind fixed hooks (V2)
@@ -3523,7 +3523,7 @@ export class GameCore {
     this.mapShape = this.settings.board === "randsea" && Array.isArray(data.shape) ? data.shape.map((c) => ({ q: c.q, r: c.r, i: c.i, ...(c.p ? { p: 1 } : {}) })) : this.settings.board === "shape" && Array.isArray(data.shape) ? data.shape.map((c) => ({ q: c.q, r: c.r })) : null; // v1.99.3 a random shape comes back from the save
     this.mapSeed = this.mapShape ? data.shapeSeed ?? null : null;
     if ((this.settings.board === "shape" || this.settings.board === "randsea") && !this.mapShape) { this.clearStorage(); return false; }
-    this.bigBoard = data.hexes?.length === 30 && !this._seaLayout() && !this._mapBoard();
+    this.bigBoard = data.hexes?.length === 30 && !layoutOf(this.settings, this.mapShape).hexes; // no variant layout: the classic (or 5-6) island
     this.bankSize = this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE;
     this.sbp = null;
     this.sbpRecent = null;
@@ -4198,8 +4198,8 @@ export class GameCore {
 
   /** The board's geometry from its layout: the Seafarers scenario, a map board's shape, the 5-6 player island or the classic 19 hexes. */
   _newGeometry() {
-    const sea = this._seaLayout(), map = sea ? null : this._mapBoard();
-    return createBoardGeometry(this.boardWidth, this.boardHeight, sea || map, this.bigBoard, !!map);
+    const L = layoutOf(this.settings, this.mapShape); // the variant's layout (src/sim/rules/variants.js)
+    return createBoardGeometry(this.boardWidth, this.boardHeight, L.hexes, this.bigBoard, L.shaped);
   }
 
   /** Place a setup settlement or road. */
