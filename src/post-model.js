@@ -13,6 +13,7 @@ import { lang } from "./i18n.js";
 import { inScope } from "./review/coach-rules.js";
 import { themesForAI } from "./review/verdict.js";
 import { buildFacts, headPlan, register, buildKindAt, swings } from "./post-facts.js";
+import { setupChain, setupLineOf } from "./review/setup-line.js";
 
 export const ERR = ["mistake", "blunder", "missed"]; // a clear error (the review only gives these classes to clear gaps)
 export const FAMILY = { best: "strong", great: "strong", good: "strong", close: "close", lean: "close", could: "costly", mistake: "costly", blunder: "costly", missed: "costly" };
@@ -178,6 +179,7 @@ function build(g, pid, rv, tab) {
   m.A = analysis(g, pid);
   m.tempo = tempoOf(g, st, tab, T);
   m.timeline = timelineOf(g, pid, T, won, m.A);
+  setupOf(g, m);
   m.measures = measuresOf(tab, pid);
   m.income = incomeOf(g, st, tab);
   m.builds = buildsOf(g, st, T);
@@ -289,6 +291,18 @@ function timelineOf(g, pid, T, won, A) {
   pins.sort((a, b) => a.T - b.T);
   const lastT = Math.max(T, ...lines[pid].map((q) => q[0])), mkS = (x) => ({ T: x.T, S: x.S, k: `mom.${x.S}`, d: x.d, actor: x.actor, move: x.actor === pid, b: x.b, a: x.a, e: x.e, dice: x.dice });
   return { lines, pins: pins.map((x, k) => ({ n: k + 1, ...x })), all: sw.slice(0, 15).sort((a, b) => a.T - b.T), steps: forcedS.map(mkS), T: lastT, phases: phaseLimits(lastT) };
+}
+/** v2.0.39 the set-up line (src/review/setup-line.js): the chain of every seat's reviewed set-up picks, no extra rollouts. m.su = this seat's line in whole percent (prior, picks, after,
+ *  mine, rest), m.timeline.su = every seat's points for the chart; m.suWait = the set-up picks are not all reviewed yet (the chart then shows the fair share, "still computing"). */
+export function setupChainOf(g) {
+  const R = g?._rv; if (!R?.recs?.length || !R.revs) return null;
+  try { return setupChain(R.revs, R.recs, g.players.length); } catch (_) { return null; }
+}
+function setupOf(g, m) {
+  const chain = setupChainOf(g), tl = m.timeline, hasSu = !!g._rv?.recs?.some((r) => r && r.k === "setup");
+  const after = tl?.lines?.[m.pid]?.length ? r0(tl.lines[m.pid][0][1] * 100) : null;
+  m.su = chain ? setupLineOf(chain, m.pid, after) : null; m.suWait = !chain && hasSu; m.suAll = chain ? g.players.map((p) => setupLineOf(chain, p.id)) : null;
+  if (tl) { tl.su = m.suAll; tl.suWait = m.suWait; tl.fair = 1 / g.players.length; }
 }
 // ── measures: the player against the table ──
 function measuresOf(tab, pid) {

@@ -31,6 +31,8 @@ export function themeFactsFor(S, vd, names = []) {
   add(`vd.after:${me}`, "your win chance right after the set-up (compare with fair: below it the start was behind, at or above it the start was not)");
   add(`vd.peak:${me}`, "your highest win chance after the set-up");
   add(`fair:${me}`, "a fair share of win chance (100 / players)");
+  add(`su.prior:${me}`, "your win chance before any set-up pick, measured on this board (board and seat order); when present, compare vd.after with THIS, not with fair");
+  add(`su.mine:${me}`, "what your own set-up picks moved your win chance (= minus startCost: each pick against the best pick of its own check)");
   add(`pts:${me}`, "your points at the end");
   add("target:-", "points needed to win");
   add(`acc:${me}`, "your Accuracy");
@@ -93,7 +95,7 @@ export function claimsBadStart(t, S) {
   return about && (t.tone === "bad" || BEHIND_RE.test(text));
 }
 /** the start was NOT behind: the measured win chance after the set-up is at least the fair share minus START_MARGIN (false when a number is missing) */
-const startFine = (S) => { const a = S.v?.(`vd.after:${S.seat}`), f = S.v?.(`fair:${S.seat}`); return fin(a) && fin(f) && a >= f - START_MARGIN; };
+const startFine = (S) => { const a = S.v?.(`vd.after:${S.seat}`), p = S.v?.(`su.prior:${S.seat}`), f = fin(p) ? p : S.v?.(`fair:${S.seat}`); return fin(a) && fin(f) && a >= f - START_MARGIN; }; // v2.0.39 against the measured prior when there is one
 export function validAiThemes(list, S, o = {}) {
   const out = [], lang = o.lang === "nl" ? "nl" : "en", seen = new Set((o.shownTitles || []).map((t) => String(t).toLowerCase().trim()));
   if (!Array.isArray(list) || !S) return out;

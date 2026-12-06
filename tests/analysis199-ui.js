@@ -78,7 +78,10 @@ const nums = () => {
         const cn = await G(() => (document.querySelector(".px-cn")?.innerText || "").replace(/\s+/g, " ") + " | " + (document.querySelector(".px-t3.e")?.innerText || "").replace(/\s+/g, " ")); ok(/\d+ (Accuracy|Precisie)/.test(cn) && /(\d+ (real errors?|echte fouten?)|no real errors|geen echte fouten|echte fout)/i.test(cn) && !/\+ moves|zetten \d/.test(cn) && !(await G(() => /in total|in totaal/.test(document.querySelector(".px-cost")?.innerText || ""))), `${k}: the Accuracy ring and the real-errors tile (no sum of per-move losses, no "in total")`, cn);
         ok(await G(() => !!document.querySelector(".px-wf .px-wfr.oth")), `${k}: "Others" is a visible waterfall row`);
         { const wf = await G(() => { const v = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, " ").trim() : ""; }; return { fair: v(".px-wfr.fair .wcv"), start: v(".px-wfr.start .px-d"), moves: v(".px-wfr.moves .px-d"), luck: v(".px-wfr.luck .px-d"), oth: v(".px-wfr.oth .px-d"), aft: v(".px-wfr.aft .px-d"), end: v(".px-wfr.end .wcv") }; });
-          const nv = (t) => (t ? num(t) : 0); ok(wf.fair && wf.end && nv(wf.fair) + nv(wf.start) + nv(wf.moves) + nv(wf.luck) + nv(wf.oth) + nv(wf.aft) === nv(wf.end), `${k}: Fair share + Start + Moves + Luck + Others + After the last move = End`, wf); }
+          const nv = (t) => (t ? num(t) : 0); // v2.0.39 with the set-up line the rows start at the measured prior (the fair share is a reference row) and the other set-up picks are a row
+          const wf2 = await G(() => { const v = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, " ").trim() : ""; }; return { brd: v(".px-wfr.brd .wcv"), srest: v(".px-wfr.srest .px-d") }; });
+          if (wf2.brd) ok(wf.end && nv(wf2.brd) + nv(wf.start) + nv(wf2.srest) + nv(wf.moves) + nv(wf.luck) + nv(wf.oth) + nv(wf.aft) === nv(wf.end), `${k}: Start (board and seat order) + Start picks + Other set-up picks + Moves + Luck + Others + After the last move = End`, { ...wf, ...wf2 });
+          else ok(wf.fair && wf.end && nv(wf.fair) + nv(wf.start) + nv(wf.moves) + nv(wf.luck) + nv(wf.oth) + nv(wf.aft) === nv(wf.end), `${k}: Fair share + Start + Moves + Luck + Others + After the last move = End`, wf); }
         { const hr = await G((sel) => { const hd = document.querySelector(sel); const mine = [...hd.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact); const other = new Set([...document.querySelectorAll(".rv-scroll [data-fact], .rv-scroll [data-fact] *")].filter((e) => !hd.contains(e)).flatMap((e) => (e.dataset?.fact || "").split(/\s+/))); return { mine, miss: mine.filter((x) => !other.has(x) && !x.startsWith("vd.")), /* vd.after = fair share + start, the why-verdict's own number */  txt: hd.innerText }; }, HSEL);
           ok(hr.mine.length > 0 && !hr.miss.length, `${k}: every number of the headline is a fact shown again below (waterfall, key moments)`, hr);
           HL[short] = [...(/(?:turns?|beurt(?:en)?)\s+(\d+)(?:\s+(?:and|en)\s+(\d+))?/gi.exec(hr.txt) || []).slice(1).filter(Boolean).map(Number)]; }
@@ -123,6 +126,16 @@ const nums = () => {
         ok(S.cards.every((c) => /win chance|winkans/i.test(c.txt) && /win chance|winkans/i.test(c.sent) && c.head && c.you <= 1), `${k}: every % has a win-chance label (sentence and column header), one You tag`);
         ok(S.dk === 1, `${k}: the dots key and the why-line are shown once`, S.dk);
         ok(S.lab && (S.ic === 0 || S.ic > 0), `${k}: resource tiles are named for screen readers`);
+        // v2.0.39 the set-up line card: prior, own pick steps and after the set-up are the same numbers as the Overview's (waterfall, line note, pick cost chips and the verdict's after)
+        const U = await G(() => { const PF = window.__postFacts, me = window.__colonistGame._rvPid, c = document.querySelector(".px-sucard"); if (!c) return null; const tx = (sel) => c.querySelector(sel)?.textContent.trim() ?? null;
+          return { st: c.dataset.su, prior: tx("[data-sur=prior] .px-n"), after: tx("[data-sur=after] .px-n"), wantPrior: PF.text(`su.prior:${me}`), wantAfter: PF.text(`vd.after:${me}`), picks: [...c.querySelectorAll("[data-sur=pick]")].map((r, i) => ({ d: r.querySelector(".px-d")?.textContent.trim(), want: PF.text(`pick${i + 1}.cost:${me}`) })),
+            mine: PF.fact(`su.mine:${me}`)?.value, start: PF.fact(`startCost:${me}`)?.value, a: PF.fact(`su.after:${me}`)?.value, p: PF.fact(`su.prior:${me}`)?.value, r: PF.fact(`su.rest:${me}`)?.value, wf1: PF.fact(`wf.run.1:${me}`)?.value }; });
+        if (U && U.st === "1") {
+          ok(U.prior === U.wantPrior && U.wf1 === U.p, `${k}: set-up line: the prior is the waterfall's start (one fact)`, U);
+          ok(U.after === U.wantAfter, `${k}: set-up line: after the set-up = the verdict's and the line's first point`, U);
+          ok(U.picks.length >= 1 && U.picks.every((x) => x.d.replace(/[▲▼\s]/g, "") === x.want.replace(/\s/g, "")), `${k}: set-up line: each own pick's step = that pick's cost on the Overview`, U.picks);
+          ok(U.mine === U.start && U.a - U.p === U.mine + U.r, `${k}: set-up line: after - prior = own picks (= start picks) + the rest`, U);
+        } else ok(!!U, `${k}: the Start tab has the set-up line card`, U);
       }
       }
       if (tab === "moves") {

@@ -25,4 +25,25 @@ export const NL_201 = [
   ["More for this game", "Meer voor dit spel"], ["Game actions", "Spelacties"], ["Final standings", "Eindstand"], ["Winner", "Winnaar"],
   // v2.0.37 a tap on a corner before the roll
   ["Roll the dice first, then build.", "Gooi eerst de dobbelstenen, dan kun je bouwen."],
+  // v2.0.39 the set-up line: the start prior (board and seat order) and every set-up pick as a step of the win chance
+  ["Fair share (reference)", "Eerlijk deel (referentie)"], ["Start: board and seat order", "Start: bord en stoelvolgorde"], ["Other set-up picks", "Overige startkeuzes"],
+  ["the others’ picks and re-measuring between picks; vs best play", "keuzes van de anderen en opnieuw meten tussen keuzes; t.o.v. beste spel"], ["seat order is in the start; with it {x}", "stoelvolgorde zit in de start; samen {x}"],
+  ["The rows add up: from {a} before any pick to {b} at the end. The fair share {c} is only a reference.", "De rijen tellen op: van {a} vóór de eerste keuze tot {b} aan het eind. Het eerlijk deel {c} is alleen een referentie."],
+  ["Start: board and seat order is the win chance before any pick, measured on this board.", "Start: bord en stoelvolgorde is de winkans vóór de eerste keuze, gemeten op dit bord."],
+  ["Other set-up picks is what the others’ picks did, plus the re-measuring between two picks.", "Overige startkeuzes is wat de keuzes van de anderen deden, plus het opnieuw meten tussen twee keuzes."],
+  ["Luck is rolls, steals and card draws (the seat order is in the start).", "Geluk is worpen, gepakte kaarten en getrokken kaarten (de stoelvolgorde zit in de start)."],
+  ["Start {a}: board and seat order (fair share {b}, dashed).", "Start {a}: bord en stoelvolgorde (eerlijk deel {b}, gestippeld)."],
+  ["Set-up {c}: your picks {p} vs best play, rest {e}.", "Beginopstelling {c}: je keuzes {p} t.o.v. beste spel, rest {e}."], ["Set-up {c}: own picks {p} vs best play, rest {e}.", "Beginopstelling {c}: eigen keuzes {p} t.o.v. beste spel, rest {e}."],
+  ["Start: fair share {b} for now (still computing: the set-up picks are being checked).", "Start: voorlopig eerlijk deel {b} (wordt nog berekend: de startkeuzes worden gecheckt)."],
+  ["Win chance of every player from before the set-up to the end, you from {a} before any pick to {n2}", "Winkans van elke speler van vóór de beginopstelling tot het eind, jij van {a} vóór de eerste keuze tot {n2}"],
+  ["Win chance through the set-up", "Winkans tijdens de beginopstelling"], ["every set-up pick", "elke startkeuze"],
+  ["Win chance of every player through the set-up, you from {a} before any pick to {b} after it", "Winkans van elke speler tijdens de beginopstelling, jij van {a} vóór de eerste keuze tot {b} erna"],
+  ["before any pick", "vóór de eerste keuze"], ["after the set-up", "na de beginopstelling"], ["fair share {b} (dashed line), only a reference", "eerlijk deel {b} (gestippelde lijn), alleen een referentie"],
+  ["the best pick found: the line stays level", "de beste gevonden keuze: de lijn blijft gelijk"], ["the best pick found: the line stays level (margin {s})", "de beste gevonden keuze: de lijn blijft gelijk (marge {s})"],
+  ["vs the best pick found: {b} instead of {a}", "t.o.v. de beste gevonden keuze: {b} i.p.v. {a}"], ["vs the best pick found: {b} instead of {a} (margin {s})", "t.o.v. de beste gevonden keuze: {b} i.p.v. {a} (marge {s})"],
+  ["Just before it the chance was measured again by this pick’s own check: {j} (two separate checks of one position).", "Vlak ervoor is de kans opnieuw gemeten door de eigen check van deze keuze: {j} (twee aparte checks van één stelling)."],
+  ["Your pick {n}", "Jouw keuze {n}"], ["Other picks and re-measuring", "Overige keuzes en opnieuw meten"], ["the others’ picks {o}, between picks {j}", "keuzes van de anderen {o}, tussen keuzes {j}"],
+  ["After the set-up", "Na de beginopstelling"], ["{a} + picks {b} + the rest {c} = {f} after the set-up.", "{a} + keuzes {b} + de rest {c} = {f} na de beginopstelling."],
+  ["A pick’s step: played minus best, in one check.", "De stap van een keuze: gespeeld min beste, in één check."],
+
 ];

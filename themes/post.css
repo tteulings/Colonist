@@ -235,7 +235,7 @@
 .px-wf .px-wfr .lb { grid-column: 2; grid-row: 1; font: 800 14px/1.25 var(--font-body); color: var(--heading); min-width: 0; }
 .px-wf .px-wfr > .px-d, .px-wf .px-wfr > .wcv { grid-column: 3; grid-row: 1; justify-self: end; text-align: right; font-variant-numeric: tabular-nums; }
 .px-wf .px-wfr > .wcv { font: 800 15px/1.2 var(--font-body); color: var(--heading); }
-.px-wf .px-wfr:is(.fair, .end) { grid-template-columns: minmax(0, 1fr) auto; } .px-wf .px-wfr:is(.fair, .end) .lb { grid-column: 1; }
+.px-wf .px-wfr:is(.fair, .end, .brd) { grid-template-columns: minmax(0, 1fr) auto; } .px-wf .px-wfr:is(.fair, .end, .brd) .lb { grid-column: 1; }
 .px-wf .px-wfr .bar { grid-column: 1 / -1; grid-row: 2; position: relative; display: block; height: 8px; border-radius: 6px; background: var(--px-soft); overflow: hidden; }
 .px-wf .px-wfr .bar > i { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--ink-soft); opacity: .7; } .px-wf .px-wfr .bar.own > i { background: var(--accent, var(--primary)); opacity: .85; }
 .px-wf .px-wfr.oth .bar > i { background: repeating-linear-gradient(45deg, var(--ink-soft) 0 3px, transparent 3px 6px); opacity: .55; } .px-wf .px-wfr.oth .px-d { background: var(--px-soft); color: var(--ink-soft); }
@@ -581,3 +581,12 @@
 /* v2.0.35 Move quality: a rough Accuracy (few moves scored) reads "~37" in a softer colour; Moves scored shows "4" over "of 19" */
 .qt tfoot td.few b.prov { color: var(--ink-soft); font-weight: 700; } .qt tr.mv td small { display: block; margin-top: 1px; font: 600 11.5px/1.1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
 .qt tr.mv td, .qt tr.mv th { height: 38px; }
+/* v2.0.39 the set-up band of the win chance line: the fair share is a dashed reference, your set-up picks are dots */
+.px-tl .fair { stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; } .px-tl text.su { font-size: 11.5px; font-weight: 700; }
+.px-tl .sp { fill: var(--pc); stroke: var(--sheet); stroke-width: 1.4; }
+.px-sul .ln { fill: none; stroke: var(--pc); stroke-width: 1.6; stroke-linejoin: round; opacity: .8; } .px-sul .ln.me { stroke-width: 3.2; opacity: 1; }
+.px-sul { display: block; width: 100%; height: auto; } .px-sul text { font: 650 12.6px var(--font-body); fill: var(--ink-soft); } .px-sul .g { stroke: var(--px-soft); stroke-width: 1; }
+.px-sul .fair { stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; } .px-sul .sp { fill: var(--pc); stroke: var(--sheet); stroke-width: 1.4; } .px-sul .mk { fill: var(--px-soft); }
+.px-sur { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--px-soft); font-size: 14px; }
+.px-sur > span { min-width: 0; } .px-sur small { grid-column: 1 / -1; color: var(--ink-soft); font-size: 12.5px; } .px-sur.me > span { font-weight: 750; }
+.px-bcap.su b { font-size: 11.5px; letter-spacing: 0; } .px-bcap.su small { font-size: 11.5px; }
