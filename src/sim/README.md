@@ -98,7 +98,24 @@ rules class once (idempotent; true the first time). Nothing installs it at impor
 (`_seaNew` in src/seafarers/ui.js; lane R's headless core will call it the same way). `src/seafarers/index.js` is a page-side barrel only
 (the package's Seafarers names plus the UI mixin `SeaGame` and `drawClassicSea`).
 
-Not in the package yet (later packages): the base-game rules (`src/game.js`, R1-R4), the search bots (`src/master/search.js`,
+**rules-core** (`rules/game-core.js`; lane R). `GameCore`, the base-game rules class the page's game extends (`class ColonistFullGame
+extends GameCore` in src/game.js): state and the set-up queue, rolls and production, builds, bank and player trades, robber and steals,
+development cards, scoring and the winner, `endTurn` and the bot turn loop, Rush, the saved game (`serializeState`, `loadFromStorage`), the
+legacy bots' planner (`executeAiMainPhase`, `_aiPlan`, ...) and the engine's doors (`_commitSetup`, `_commitBuild`, `_commitRobber`,
+`_confirmDiscard`, `_pickTap` / `_finishPick`, `_swapCards`). Two seams keep it DOM-free: `this.host` (timers, frames, `hidden()`,
+`local` / `session` storage: the page passes its browser host, everything else gets `headlessHost()` with `memoryStorage()`), and the
+presentation hooks: every place a rule touched the screen calls a method (`render()`, `_ui*()`, `_installPresentation()`, `_inAppOn()`, ...)
+that GameCore defines as a no-op and the page overrides. The rules kit beside it: `PLAYER_CONFIG`, `DEFAULT_SETTINGS`, `normalizeSettings`,
+`seatSpec`, `hotseatOn`, `presetForStrategy`, `discardLimitFor`, `rulePresets()` / `rulePresetInfo()` (the preset table, read once:
+the page reads it when game.js loads, after its Grandmaster switch), the planner weights (`AI_PLAN_WEIGHTS`, `aiW`, `aiPlanWeights`), hand
+helpers (`makeEmptyResources`, `copyResources`, `payCost`, `resourceString`, ...), `createDiceDeck`, `createDevelopmentDeck`,
+`shuffled`, `chooseRandomWeighted`, `prodRes`, `clamp` and the Rush timing constants. resetGame deals its board with `makeBoard` (rules:
+boards). Still to come (R3/R4): `src/sim/node.js bootCore()` builds a GameCore with the headless host and the rules mixins (Sbp, Seafarers
+incl. `installSeaAI`, the rule bots, the Master), replacing src/master/dom.js. Variants still reach the rules through `this.sea` (58 sites in
+game-core.js), `this.bigBoard` / Sbp, `this.daily` and `this.rush`; the variant descriptor and rule modules behind fixed hooks (V0/V2) replace
+those after R2.
+
+Not in the package yet (later packages): the base-game rules' page half (`src/game.js`; R3-R4 finish the split), the search bots (`src/master/search.js`,
 `parallel.js`, `src/review/aims.js`, `src/bots/search.js`, `src/daily-bot.js`: S2), the estimator W (W1),
 review evaluate and puzzle grade (S5 and later), the Special Building Phase of `src/six.js`, `src/daily.js`, `src/stats.js` and the event types of `src/core/events.js`
 (they hold DOM or wording that has to be split first).
