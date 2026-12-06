@@ -49,6 +49,7 @@ export const MOVES = [
   { group: "mc", old: "src/mc/index.js", new: null, kind: "shim" },
   // S2b: six.js keeps the Special Building Phase (keep) and re-exports its board half; seafarers/ai.js moves whole and gains installSeaAI
   { group: "boards", old: "src/six.js", new: "src/sim/rules/six-board.js" }, // R1: the Special Building Phase moved too (src/sim/rules/six-sbp.js, group "sbp")
+  { group: "hotseat", old: "src/hotseat.js", new: "src/sim/rules/hotseat.js" }, // R1: the page's cover and hand-off stay in src/hotseat-ui.js
   { group: "boards", old: "src/seafarers/ai.js", new: "src/sim/bots/seafarers-ai.js", adds: ["installSeaAI"] },
   // S2 (after S1): the search bots; their index block "bots-search" is appended active (no staging)
   { group: "bots-search", old: "src/master/search.js", new: "src/sim/bots/search.js", adds: ["candidatesFor"] },

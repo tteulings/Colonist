@@ -11,6 +11,7 @@ import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, rand
 import { isBigTable, bigAxialHexes, BIG_CENTER_SHIFT, BIG_BANK_SIZE, BIG_RUSH_INTERVAL, assignBigTiles, assignBigPorts, createBigDevDeck, SbpMixin } from "./six.js";
 import { SixUiMixin } from "./six-ui.js";
 import { HotseatMixin } from "./hotseat.js";
+import { HotseatUiMixin } from "./hotseat-ui.js";
 import { Names, cleanName, sameName, openNamesSheet, dispName, openCharacterSheet, charGridHtml, pickChar, charLabel } from "./names.js";
 import { StatsMixin, installStats } from "./stats.js"; // end-of-game statistics: the recorder
 import { StatsUiMixin } from "./stats-ui.js"; // … the stats screen, heatmaps and the replay
@@ -7543,8 +7544,9 @@ Object.assign(ColonistFullGame.prototype, SbpMixin, SixUiMixin, AnalysisMixin, L
 ColonistFullGame.labHelpers = { normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, AI_PRESETS, AI_PRESET_INFO, AI_STRATEGY_CATEGORIES, AI_LEVEL_LABEL, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS };
 Object.assign(ColonistFullGame.prototype, LiveBarMixin);
 Object.assign(ColonistFullGame.prototype, SeaGame); // ⚓ Seafarers game-side methods (src/seafarers/ui.js)
-// Pass & play (src/hotseat.js): defineProperties keeps its `hotseat` getter a getter
+// Pass & play (the package's src/sim/rules/hotseat.js, then the page's src/hotseat-ui.js): defineProperties keeps its `hotseat` getter a getter
 Object.defineProperties(ColonistFullGame.prototype, Object.getOwnPropertyDescriptors(HotseatMixin));
+Object.defineProperties(ColonistFullGame.prototype, Object.getOwnPropertyDescriptors(HotseatUiMixin));
 // End-of-game statistics: recorder (src/stats.js) + stats screen and replay (src/stats-ui.js)
 Object.assign(ColonistFullGame.prototype, StatsMixin, StatsUiMixin);
 installStats(ColonistFullGame);

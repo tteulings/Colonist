@@ -103,3 +103,8 @@ export { WALL_CAP_MS, MASTER_BUDGET, SUPER_BUDGET, SUPER_PLUS_BUDGET, GRANDMASTE
 // <group sbp>
 export { BIG_RUSH_INTERVAL, SBP_WINDOW_MS, SbpMixin } from "./rules/six-sbp.js";
 // </group sbp>
+
+// rules: pass & play's game half (moved from src/hotseat.js; the page's cover is src/hotseat-ui.js)
+// <group hotseat>
+export { HotseatMixin } from "./rules/hotseat.js";
+// </group hotseat>

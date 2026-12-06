@@ -439,6 +439,8 @@ export class GameCore {
   _uiDiscardPanelHide() {}
   /** A modal dialog is open on the page (the Special Building window's countdown waits). */
   _uiModalOpen() { return false; }
+  /** Pass & play: a steal names the card to the thief and the victim only (the page's toasts and covers, src/hotseat-ui.js). */
+  _hsStealNotes(thief, victim, label) {}
   /** A saved game was loaded (the page refits the board once its layout settles). */
   _uiResumed() {}
 

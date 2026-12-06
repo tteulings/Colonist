@@ -6,10 +6,9 @@
 // Master search and the lab's "sim" run prepare a game (prepareEngine: synchronous, no presentation). The screen-only mixins (six-ui,
 // live-bar, stats-ui, live-stats, the review screens, past games, the Bots page, Back navigation) are left out.
 // The mixins still live outside the package (src/six.js, src/ai-analysis.js, ...); they move in later, this file is where they are composed.
-import { SbpMixin, TreeMixin, RulesMixin, GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
+import { SbpMixin, TreeMixin, RulesMixin, HotseatMixin, GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
 import { AnalysisMixin, LabMixin } from "../ai-analysis.js";
 import { SeaGame } from "../seafarers/ui.js";
-import { HotseatMixin } from "../hotseat.js";
 import { StatsMixin, installStats } from "../stats.js";
 import { ReviewMixin, installReview } from "../review.js";
 import { installDaily } from "../daily-game.js";
