@@ -4,6 +4,7 @@
 // the game (the Web Worker in src/master/worker.js, or the Node harness), never on the game you play.
 import { FIT_W } from "../odds/leaf-fit.js";
 import { RESOURCES, DEV_CARD_TYPES, PIPS } from "./constants.js";
+import { CLASSIC_RULES } from "../rules/modules.js";
 export { RESOURCES, DEV_CARD_TYPES };
 export const hasResources = (res, cost) => Object.entries(cost).every(([t, a]) => res[t] >= a);
 export const sumResources = (r) => RESOURCES.reduce((a, k) => a + r[k], 0);
@@ -21,7 +22,7 @@ export function snapshot(g) {
   for (let i = 0; i < nodes.length; i++) { no[i] = nodes[i].owner ?? -1; ns[i] = nodes[i].structure === "city" ? 2 : nodes[i].structure === "settlement" ? 1 : 0; }
   for (let i = 0; i < edges.length; i++) eo[i] = edges[i].owner ?? -1;
   // v1.19 Seafarers: ships (edge flag + player set), pirate, this turn's ship moves, island bonuses, pending gold picks
-  const sea = g.sea ? { es: Uint8Array.from(edges, (e) => (e.ship ? 1 : 0)), pirate: g.sea.pirateHexId, built: [...g.sea.builtThisTurn], moved: [...g.sea.moved], bonus: JSON.parse(JSON.stringify(g.sea.bonus)), bonusNode: { ...g.sea.bonusNode }, gold: JSON.parse(JSON.stringify(g.sea.gold)), thief: g.sea.thief } : null;
+  const sea = (g.rules ?? CLASSIC_RULES).snapState(g); // the variant module's part (V2; Seafarers: ships, pirate, turn moves, island bonuses, gold picks)
   return { sea, sbp: g.sbp ? JSON.parse(JSON.stringify(g.sbp)) : null, no, ns, eo, bank: { ...g.bank }, devDeck: g.devDeck.slice(), winner: g.winner ? g.winner.id : -1, sc: SCAL.map((k) => g[k]),
     rh: g.rollHistory ? { ...g.rollHistory } : null, // eng-124: edited in place by every roll (and saved with the game)
     trk: g._aiCardTrack?.players === g.players ? g._aiCardTrack.est.map((e) => ({ ...e })) : null,
@@ -32,11 +33,7 @@ export function restore(g, s) {
   const nodes = g.geometry.nodes, edges = g.geometry.edges;
   for (let i = 0; i < nodes.length; i++) { const o = s.no[i]; nodes[i].owner = o < 0 ? null : o; nodes[i].structure = s.ns[i] === 2 ? "city" : s.ns[i] === 1 ? "settlement" : null; }
   for (let i = 0; i < edges.length; i++) edges[i].owner = s.eo[i] < 0 ? null : s.eo[i];
-  if (s.sea && g.sea) {
-    for (let i = 0; i < edges.length; i++) edges[i].ship = !!s.sea.es[i];
-    const q = g.sea; q.pirateHexId = s.sea.pirate; q.builtThisTurn = new Set(s.sea.built); q.moved = new Set(s.sea.moved);
-    q.bonus = JSON.parse(JSON.stringify(s.sea.bonus)); q.bonusNode = { ...s.sea.bonusNode }; q.gold = JSON.parse(JSON.stringify(s.sea.gold)); q.thief = s.sea.thief;
-  }
+  if (s.sea) (g.rules ?? CLASSIC_RULES).restoreState(g, s.sea); // V2: the module puts its part back (classic: nothing)
   g.sbp = s.sbp ? JSON.parse(JSON.stringify(s.sbp)) : null; // 5–6 players: a build window is never open at a decision, but a cut-off rollout must not leave one behind
   g.bank = { ...s.bank }; g.devDeck = s.devDeck.slice(); g.winner = s.winner < 0 ? null : g.players[s.winner];
   SCAL.forEach((k, i) => { g[k] = s.sc[i]; });

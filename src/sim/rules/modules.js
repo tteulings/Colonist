@@ -36,6 +36,7 @@
 //   onSetupRoad(g)       the set-up asks for the road after a settlement (Seafarers: road or ship, "road" first)
 //   dealt(g, board, seeded)  the board was dealt (Seafarers: the pirate's hex)
 //   toJSON(g) / shipEdges(g) / playerJSON(g, p)  the module's part of the saved game (null / undefined / {} without ships)
+//   snapState(g) / restoreState(g, x)  the module's part of a search snapshot (core/state.js snapshot / restore; null / nothing without ships)
 
 import { COSTS_SEA } from "../core/constants.js";
 import { hasResources } from "../core/state.js";
@@ -77,6 +78,8 @@ export const CLASSIC_RULES = Object.freeze({
   toJSON: () => null,
   shipEdges: () => undefined,
   playerJSON: () => ({}),
+  snapState: () => null,
+  restoreState: () => {},
 });
 const hexKind = (g, hexId) => (g.geometry.hexes[hexId]?.resource === "sea" ? "pirate" : "robber"); // = the page's _seaHexKind
 
@@ -131,6 +134,16 @@ export const SEA_RULES = Object.freeze({
   toJSON: (g) => g.sea.toJSON(),
   shipEdges: (g) => g.geometry.edges.filter((e) => e.ship).map((e) => e.id),
   playerJSON: (g, p) => ({ ships: [...p.ships] }),
+  snapState: (g) => {
+    const edges = g.geometry.edges;
+    return { es: Uint8Array.from(edges, (e) => (e.ship ? 1 : 0)), pirate: g.sea.pirateHexId, built: [...g.sea.builtThisTurn], moved: [...g.sea.moved], bonus: JSON.parse(JSON.stringify(g.sea.bonus)), bonusNode: { ...g.sea.bonusNode }, gold: JSON.parse(JSON.stringify(g.sea.gold)), thief: g.sea.thief };
+  },
+  restoreState: (g, x) => {
+    const edges = g.geometry.edges;
+    for (let i = 0; i < edges.length; i++) edges[i].ship = !!x.es[i];
+    const q = g.sea; q.pirateHexId = x.pirate; q.builtThisTurn = new Set(x.built); q.moved = new Set(x.moved);
+    q.bonus = JSON.parse(JSON.stringify(x.bonus)); q.bonusNode = { ...x.bonusNode }; q.gold = JSON.parse(JSON.stringify(x.gold)); q.thief = x.thief;
+  },
 });
 
 /** The rule module of a variant descriptor. */

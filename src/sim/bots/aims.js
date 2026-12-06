@@ -6,7 +6,7 @@ export const SRC = ["s", "c", "lr", "la", "dv", "is"];
 export const SRC_NAME = { s: "Settlements", c: "Cities", lr: "Longest road", la: "Largest army", dv: "point cards", is: "New islands" };
 const comps = (g, me) => {
   const p = g.players[me];
-  return [p.settlements.size, p.cities.size, g.longestRoadHolder === me ? 1 : 0, g.largestArmyHolder === me ? 1 : 0, p.devVictoryPoints || 0, g.sea ? g.sea.bonusVP(p) : 0];
+  return [p.settlements.size, p.cities.size, g.longestRoadHolder === me ? 1 : 0, g.largestArmyHolder === me ? 1 : 0, p.devVictoryPoints || 0, g.rules.bonusVP(g, p)]; // the variant module's extra points (V2; Seafarers: new islands)
 };
 /** At the root position: the mover's pieces and awards. */
 export const aimRoot = (g, me) => comps(g, me);
