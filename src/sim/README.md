@@ -74,6 +74,18 @@ to its seats' agents), `shipBuildLabel`, `shipMoveLabel` (bots/search.js); `cand
 `SRC`, `SRC_NAME`); `RES_NAME_EN` (core/constants.js), the English resource names in the bots' labels (= `src/resources.js` RES_EN,
 checked by tests/sim-shims.mjs), so the package no longer imports `src/resources.js`.
 
+**bots: candidatesFor** (`bots/search.js`). `candidatesFor(g, p, kind, played, opts = {})` -> `{ named: [{ c, label, focus }], apply(gg, c) }` or
+`null`: the moves the review races at one decision, without racing them (`agent.evaluate` is now `candidatesFor` + the race; the same as
+`makeMaster(opts).candidatesFor(g, p, kind, played)`). `kind` "setup" | "robber" | "main"; `played` = the review's played move
+(`src/review/evaluate.js` playedMove: `{ apply(gg, seat) -> true | "ended" | false, label, focus?, node? (setup), hex? (robber), dev? }`).
+`named[0]` is always the played move (`c = { kind: "played" }`); then set-up `{ kind: "spot", node }` (the top `topSetup - 1` spots
+other than the played one), robber `{ kind: "hex", hex }` (top `topRobber - 1` land tiles plus up to 2 pirate sea hexes in Seafarers),
+main phase the Master's labelled candidates (`policy`, `end`, `dev` (t), `build` / `tradebuild` (goal key g, incl. Seafarers
+settlements by ship: g.via "ship"), `shipmove` (from, to)) minus those with the played move's outcome, at most `maxCands`. `apply(gg, c)`
+plays `named[k].c` for seat p.id on a game standing on the same position (call it inside `withoutAgents`, with a seeded `Math.random`, as
+the search does). `opts.only` (refinement) is applied by evaluate, not here. `g` and `Math.random` are left as they were. Seat count and
+board come from `g` (no fixed number of seats). `null`: a main-phase played move that is illegal on this position.
+
 **mc** (`mc/futures.js`, `mc/determinize.js`, `mc/simulate.js`, `mc/collectors.js`, `mc/runners.js`, `mc/tasks.js`). Paired futures and
 their runners: `futures({seed})`, `futureSeeds`, `hash32`; `determinize(g, me, rng)`, `shuffle`, `reshuffleDeck`; `simulate({...})`,
 `rollFuture`, `playTurns`, `capture`, `reinstate`; collectors `winCounts`, `points`, `leafSamples`, `eventTally`, `featureTrace`,

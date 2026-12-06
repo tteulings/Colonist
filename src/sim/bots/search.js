@@ -447,7 +447,12 @@ export function makeMaster(opts = {}) {
   // would consider here, on the same futures. `played`: { apply(g, seat) → true | "ended" | false, label }.
   // Returns the race record (rec.paired[k].m = candidate k's win-chance gain over the played move) or null
   // when there is nothing to compare (the played move is the only one). ──
-  agent.evaluate = (g, p, kind, played) => {
+  /** S2: the moves the review races at one decision and how to play each, without racing them. named[0] is the played move
+   *  ({ c: { kind: "played" }, label: played.label, focus }), then the Master's own candidates: set-up "spot" / robber "hex" (the played
+   *  spot / tile left out), main phase the labelled candidates of labelMain minus those with the played move's outcome (and the played
+   *  dev card). apply(gg, c) plays named[k].c on a game gg standing on the same position (seat p.id): true | "ended" | false, as the
+   *  search's apply. null: a main-phase played move that is illegal here. g is left as it was (Math.random too). */
+  agent.candidatesFor = (g, p, kind, played) => {
     let named;
     const playedC = { kind: "played" };
     if (kind === "setup") {
@@ -477,10 +482,7 @@ export function makeMaster(opts = {}) {
       } finally { restore(g, root); Math.random = orig; }
       if (ps == null) return null;
     }
-    if (o.only != null) named = named.filter((x, i) => i === 0 || x.label === o.only); // v1.81 refinement: the played move against ONE other move (o.only = its label), more futures
-    if (named.length <= 1) return null;
-    seedRng(g, p);
-    const rec = search(g, p.id, named.map((x) => x.c), (gg, c) => {
+    const apply = (gg, c) => {
       const q = gg.players[p.id];
       if (c.kind === "played") return played.apply(gg, q);
       if (c.kind === "spot") {
@@ -496,7 +498,17 @@ export function makeMaster(opts = {}) {
       const r = applyMain(gg, q, c);
       if (r === "noop") { gg.endTurn(); return "ended"; }
       return r;
-    }, kind === "setup" ? o.setupDepth : o.depth);
+    };
+    return { named, apply };
+  };
+  agent.evaluate = (g, p, kind, played) => {
+    const C = agent.candidatesFor(g, p, kind, played);
+    if (!C) return null;
+    let named = C.named;
+    if (o.only != null) named = named.filter((x, i) => i === 0 || x.label === o.only); // v1.81 refinement: the played move against ONE other move (o.only = its label), more futures
+    if (named.length <= 1) return null;
+    seedRng(g, p);
+    const rec = search(g, p.id, named.map((x) => x.c), C.apply, kind === "setup" ? o.setupDepth : o.depth);
     rec.kind = kind;
     rec.cands = named;
     return rec;
@@ -568,6 +580,9 @@ export function makeMaster(opts = {}) {
   };
   return agent;
 }
+
+/** S2: the review's candidates at one decision (agent.candidatesFor of a Master with opts, MASTER_OPTS by default): { named, apply } or null. */
+export function candidatesFor(g, p, kind, played, opts = {}) { return makeMaster(opts).candidatesFor(g, p, kind, played); }
 
 /** Make a constructed game headless and synchronous (the lab's "sim" stubs) and route a seat's set-up,
  *  robber and main phase to its agent (p.agent) when it has one. Plain bots are untouched. */

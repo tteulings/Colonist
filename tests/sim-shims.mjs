@@ -48,7 +48,7 @@ export const MOVES = [
   { group: "mc", old: "src/mc/runners.js", new: "src/sim/mc/runners.js" },
   { group: "mc", old: "src/mc/index.js", new: null, kind: "shim" },
   // S2 (after S1): the search bots; their index block "bots-search" is appended active (no staging)
-  { group: "bots-search", old: "src/master/search.js", new: "src/sim/bots/search.js" },
+  { group: "bots-search", old: "src/master/search.js", new: "src/sim/bots/search.js", adds: ["candidatesFor"] },
   { group: "bots-search", old: "src/master/parallel.js", new: "src/sim/bots/parallel.js" },
   { group: "bots-search", old: "src/review/aims.js", new: "src/sim/bots/aims.js", rename: { AIM_SRC: "SRC", AIM_SRC_NAME: "SRC_NAME" } },
 ];
