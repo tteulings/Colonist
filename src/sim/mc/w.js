@@ -91,7 +91,7 @@ export function wHere(g, opts = {}) {
   let cnt = 0, capped = 0;
   const count = { begin() { cnt = 0; }, hook() { cnt += 1; }, add() { te.push(cnt); } };
   const leaf = (gg) => { if (!gg.winner) capped += 1; return outcome(gg); };
-  const run = (j0, j1) => W.push(...simulate({ g, world, F, j0, j1, turns: o.turnCap * n, jitter: o.jitter, headless: false, leaf, planMemo: o.memo !== false,
+  const run = (j0, j1) => W.push(...simulate({ g, world, F, j0, j1, turns: o.turnCap * n, jitter: o.jitter, headless: false, leaf, planMemo: o.memo !== false, stats: !!o.stats,
     collect: [count, ...(o.collect || [])], branches: [{ start: (gg, rng) => { if (o.start) o.start(gg, rng); finishSetup(gg, rng); } }],
     determinize: sampleHidden, when: (gg) => !gg.winner }).samples[0]);
   try {

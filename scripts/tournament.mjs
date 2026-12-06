@@ -37,7 +37,7 @@ export function planGame(o, i) {
 // ───────────────────────── worker ─────────────────────────
 async function worker() {
   const L = await import("../tests/golden/lib.mjs");
-  const F = workerData.o.dump ? await import("../src/master/leaf-gbm.js") : null;
+  const F = workerData.o.dump ? await import("../src/sim/index.js") : null;
   parentPort.on("message", (job) => {
     if (!job) process.exit(0);
     const o = workerData.o, rows = [];
@@ -149,7 +149,7 @@ async function main() {
   if (done.size && !o.quiet) console.error(`resuming: ${done.size} games already in ${o.out}, ${total} to go`);
   const statesPath = o.dump ? o.out.replace(/\.jsonl$/, "") + ".states.jsonl" : null;
   if (o.dump) {
-    const F = await import("../src/master/leaf-gbm.js");
+    const F = await import("../src/sim/index.js");
     fs.writeFileSync(statesPath.replace(/\.jsonl$/, ".names.json"), JSON.stringify({ names: F.GBM_NAMES, seaNames: [...F.GBM_NAMES, ...F.SEA_NAMES], note: "x = gbmFeatures (island) or gbmFeaturesSea (rows with sea:true, seaNames); one row per seat per sampled turn; y = 1 if that seat won" }));
     if (!done.size) fs.writeFileSync(statesPath, "");
   }

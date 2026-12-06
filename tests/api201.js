@@ -14,8 +14,8 @@ const pad = (s, n) => String(s).padEnd(n);
 (async () => {
   const lib = await import("./golden/lib.mjs");
   const { GAMES } = await import("./golden/games.mjs");
-  const API = await import("../src/api/engine.js");
-  const ACT = await import("../src/api/actions.js");
+  const API = await import("../src/sim/index.js");
+  const ACT = await import("../src/sim/index.js");
   const { g, H, vclock, mulberry32, SIM } = lib;
   const { createEngine, newGame, replay, settingsFor } = API;
   const RES = ["wood", "brick", "sheep", "wheat", "ore"];

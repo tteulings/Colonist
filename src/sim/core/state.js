@@ -125,6 +125,7 @@ export function rollout(g, turns, rng, { jitter = 0.15, maxRounds = 250, onEnd =
   const keep = g.players.map((p) => [p.strategy, p.agent]);
   g.players.forEach((p) => { p.agent = null; if (jitter) { const w = { ...(p.strategy.w || {}) }; ["num", "variety", "scarcity", "port", "road", "prod", "patience", "card", "leader"].forEach((k) => { w[k] = (w[k] ?? 1) * Math.exp((rng() * 2 - 1) * jitter); }); p.strategy = { ...p.strategy, w }; } });
   g._planMemo = []; // eng-130: the plan memo (game.js _aiPlan), fresh for this rollout
+  const keepStats = g.stats; g.stats = null; // speed: the statistics recorder off in a rollout (no decision reads it); put back after
   try {
     let ended = 0;
     while (!g.winner && g.turn <= maxRounds) {
@@ -138,7 +139,7 @@ export function rollout(g, turns, rng, { jitter = 0.15, maxRounds = 250, onEnd =
       if (++ended >= turns) break;
     }
   } finally {
-    g._planMemo = null;
+    g._planMemo = null; g.stats = keepStats;
     Math.random = orig;
     if (ownDice) g.rollDice = saveDice; else delete g.rollDice;
     g.players.forEach((p, i) => { p.strategy = keep[i][0]; p.agent = keep[i][1]; });

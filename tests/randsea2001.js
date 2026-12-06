@@ -14,7 +14,7 @@ const STYLES = ["home", "sister", "many", "far"];
 const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 
 async function headless() {
-  const R = await import("../src/seafarers/randsea.js");
+  const R = await import("../src/sim/index.js");
   const { g, playGame, hostMode } = await import("./golden/lib.mjs");
   // ── 1. the pure maps ──
   const SEEDS = 600, bad = {}, styleCount = {}, outerSizes = {}, signature = new Set();

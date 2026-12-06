@@ -17,7 +17,7 @@ const FRAME_SIZES = ["6x10", "6x9", "7x10", "7x9", "7x8", "8x8", "8x7"];
 const count = (a, f) => a.reduce((o, x) => { const k = f(x); o[k] = (o[k] || 0) + 1; return o; }, {});
 
 async function headless() {
-  const R = await import("../src/seafarers/randsea.js"), V1 = await import("./fixtures/randsea-v2001.mjs");
+  const R = await import("../src/sim/index.js"), V1 = await import("./fixtures/randsea-v2001.mjs");
   const { g, playGame, hostMode } = await import("./golden/lib.mjs");
   // ── 1. the rules over 600 seeds ──
   const SEEDS = 600, bad = {}, maps = [];
@@ -147,7 +147,7 @@ async function headless() {
 async function browser() {
   const { chromium } = require("playwright");
   const T = require("./tlib-human.js");
-  const R = await import("../src/seafarers/randsea.js");
+  const R = await import("../src/sim/index.js");
   const b = await chromium.launch();
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   // a map of every shape x style, picked in node
