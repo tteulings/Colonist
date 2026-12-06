@@ -50,3 +50,8 @@ export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from ".
 // </group mc>
 
 export {}; // an ES module even while every block is off (a file without module syntax would load as CommonJS in Node)
+
+// W: the win-chance estimator (mc/w.js; v2.0.40, W1): to-the-end playouts, set-up finished, public hidden info, CRN seeds, adaptive N
+// <group w>
+export { W_MC, W_ID, finishSetup, sampleHidden, outcome, setPolicy, loadForW, wStats, neymanTarget, wHere, wAt, wDiff, wPack, wUnpack } from "./mc/w.js";
+// </group w>
