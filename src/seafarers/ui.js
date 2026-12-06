@@ -261,7 +261,7 @@ export const SeaGame = {
     if (!this.sea.moveShip(player, from, to)) { this._seaCancelMove(); return; }
     this.sea.moveSel = null;
     this.pendingAction = null;
-    this.canvas.style.cursor = "grab";
+    this._uiCursor("grab");
     this.emit({ type: "shipMoved", seat: player.id, from, to });
     const pos = this.getBuildPosition({ type: "road", id: to });
     this.placementAnims.push({ ...pos, type: "road", startTime: Date.now() });

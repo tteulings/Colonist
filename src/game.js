@@ -6301,10 +6301,6 @@ class ColonistFullGame extends GameCore {
     return btns.length >= 3 ? `<div class="vgrid" data-n="${btns.length}">${btns.join("")}</div>` : btns.join("");
   }
 
-  /** The old boolean: true only when "Always" was chosen on purpose (robber / Year of Plenty keep their own quick flow otherwise). */
-  get confirmPlacements() { return this.confirmMode === "always"; }
-  set confirmPlacements(on) { this.confirmMode = on ? "always" : "unsure"; }
-
   _setConfirmMode(mode) {
     if (!CONFIRM_MODES.includes(mode)) return;
     this.confirmMode = mode;

@@ -4555,6 +4555,12 @@ export class GameCore {
     this._robberTimer = null;
   }
 
+  // ── Confirm builds: the old boolean ──
+  /** The old boolean: true only when "Always" was chosen on purpose (robber / Year of Plenty keep their own quick flow otherwise). */
+  get confirmPlacements() { return this.confirmMode === "always"; }
+
+  set confirmPlacements(on) { this.confirmMode = on ? "always" : "unsure"; }
+
   // <<rules: next group>>
 
   /** The static helpers' host (no instance yet: the saved settings are read before the game is built). */

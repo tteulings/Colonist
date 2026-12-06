@@ -1,5 +1,5 @@
-// v0.90 Master bot: the Web Worker. It owns a private, headless copy of the game (src/game.js against a stub
-// DOM, made synchronous by the lab's "sim" stubs) and runs the search there, so the page keeps animating.
+// v0.90 Master bot: the Web Worker. It owns a private, headless copy of the game (lane R: bootCore() of src/sim/node.js, the rules
+// engine without a page, made synchronous by the lab's "sim" stubs) and runs the search there, so the page keeps animating.
 // It never sees more than the bot may: opponents' hands, dev cards and the deck are re-dealt in every
 // future from the public card tracker (sent along as `trk`).
 //   → { type: "decide", id, kind: "setup" | "main" | "robber", state, trk, turnSerial, seat, opts, lab }
@@ -20,9 +20,8 @@
 //   → { type: "daily", id, day }                                 (v1.99.5 Daily puzzle: the reference bot plays the day headless)
 //   ← { type: "daily", id, day, turns, vp, end, ms }               (turns: its own turns at 10 points, null when it did not win)
 //   ← { type: "ready" } once loaded, { type: "error", id, message } on failure
-import "./dom.js";
-await import("../game.js"); // constructs a stub game as self.__colonistGame (no page, no saving)
-const { makeMaster, prepareEngine } = await import("./search.js");
+const { bootCore } = await import("../sim/node.js"); // the headless game (no page, no saving)
+const { makeMaster } = await import("./search.js");
 const { detectMissed } = await import("../review/detect.js");
 const { loadPosition, loadRecord } = await import("../review/engine.js");
 const { evaluateRecord } = await import("../review/evaluate.js");
@@ -31,10 +30,8 @@ const { posValue } = await import("../review/step-mc.js");
 const { snapshot, restore, rollout, withoutAgents, mulberry32 } = await import("./sim.js");
 const { gbmProbs } = await import("./leaf-gbm.js");
 const { playDay } = await import("../daily-bot.js");
-const g = prepareEngine(self.__colonistGame);
-g._rvOff = true; // v1.02: this copy never records a review
+const g = bootCore(); // prepared for the search; v1.02: this copy never records a review (bootCore sets _rvOff and the analysis state)
 const H = g.constructor.labHelpers;
-g.analysis = { on: false, paused: false, budget: 0, parked: null, last: null, seq: 0, min: false, lab: null, capture: false };
 
 /** Load the page's position (src/review/engine.js; the review's detectors use the same loader). */
 const load = (m) => loadPosition(g, m);
