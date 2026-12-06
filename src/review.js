@@ -31,7 +31,7 @@ const KEY = "colonist_review_v1";
 // v2.0.35 policy "all" (user: "where are the moves?", no limited analysis): every non-forced decision of every bot gets the deep check, like yours. "real" left a bot's
 // quick-round "no real choice" results unchecked (about 30 decisions a 4-player game); measured (4 cores, 3 lanes): a 33-turn game 97 -> 100 s, a 17-turn game 57 -> 66 s; the bots scored 88 -> 116 moves there.
 export const OTHERS = { deep: "all", top: 6, minLoss: 0.02, policy: "all", engine: REVIEW_ENGINE };
-import { RESOURCES as RES5 } from "./core/constants.js";
+import { RESOURCES as RES5 } from "./sim/index.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hiddenTab = () => typeof document !== "undefined" && (document.hidden || document.visibilityState === "hidden");
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());

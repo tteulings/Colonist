@@ -84,7 +84,7 @@ export function aiTimeline(g) {
   return out;
 }
 
-import { RESOURCES as R5, COSTS, PIPS } from "../core/constants.js";
+import { RESOURCES as R5, COSTS, PIPS } from "../sim/index.js";
 const COST = { settlement: COSTS.settlement, city: COSTS.city, road: COSTS.road, dev: COSTS.development };
 const scale = (c, k) => Object.fromEntries(Object.entries(c).map(([r, a]) => [r, a * k]));
 /** The start position: dice dots per resource of the two set-up settlements, the plan that FITS it (computed here) and how much of the real building

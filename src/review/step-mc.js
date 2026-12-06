@@ -1,10 +1,7 @@
 // v1.90 STEP LEDGER (worker side): the value (every seat's win chance) of a recorded position, on the SAME scale as luck-mc.js (same leaf, depth, play, dice streams),
 // so that the change between two consecutive positions telescopes. Futures j use the same seeds in every position (common random numbers).
-import { withoutAgents } from "../master/sim.js";
-import { futures } from "../mc/futures.js";
-import { simulate, capture } from "../mc/simulate.js"; // step 6: the futures run on the Monte Carlo toolkit
+import { withoutAgents, futures, simulate, capture, loadPosition } from "../sim/index.js"; // step 6: the futures run on the Monte Carlo toolkit
 import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
-import { loadPosition } from "./engine.js";
 import { leafOf } from "./luck-mc.js";
 import { packW } from "./ledger.js";
 export const STEP_MC = { futures: 50, depth: 7, seed: 131 };

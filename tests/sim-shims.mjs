@@ -50,6 +50,10 @@ export const MOVES = [
   // S2b: six.js keeps the Special Building Phase (keep) and re-exports its board half; seafarers/ai.js moves whole and gains installSeaAI
   { group: "boards", old: "src/six.js", new: "src/sim/rules/six-board.js", keep: ["BIG_RUSH_INTERVAL", "SBP_WINDOW_MS", "SbpMixin", "BIG_BANK_SIZE"] },
   { group: "boards", old: "src/seafarers/ai.js", new: "src/sim/bots/seafarers-ai.js", adds: ["installSeaAI"] },
+  // S2 (after S1): the search bots; their index block "bots-search" is appended active (no staging)
+  { group: "bots-search", old: "src/master/search.js", new: "src/sim/bots/search.js", adds: ["candidatesFor"] },
+  { group: "bots-search", old: "src/master/parallel.js", new: "src/sim/bots/parallel.js" },
+  { group: "bots-search", old: "src/review/aims.js", new: "src/sim/bots/aims.js", rename: { AIM_SRC: "SRC", AIM_SRC_NAME: "SRC_NAME" } },
 ];
 
 // export names of a module's source, statically (comments stripped; strings kept)
@@ -171,6 +175,9 @@ async function main() {
     const adds = (row.adds || []).filter((n) => !idxNames.has(n));
     if (miss.length || adds.length) check(false, `${row.old}: every name is in the index`, [...miss, ...adds].join(" "));
   }
+  // S2: the bots' English resource names (src/sim/core/constants.js RES_NAME_EN) are the page's table (src/resources.js RES_EN), same keys in the same order
+  { const a = (await imp("src/sim/core/constants.js")).RES_NAME_EN, b = (await imp("src/resources.js")).RES_EN;
+    check(JSON.stringify(a) === JSON.stringify(b), "RES_NAME_EN (src/sim/core/constants.js) = RES_EN (src/resources.js)", JSON.stringify(a)); }
   console.log(`\n${moved} moved, ${waiting} not moved yet, ${MOVES.filter((r) => r.kind === "new").length} new file(s)`);
   console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);
 }

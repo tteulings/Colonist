@@ -6,7 +6,7 @@
 // then ONE background worker (src/master/worker.js "live") plays futures of the position (20 turns of normal bot play each, the gbm leaf at
 // the end, the Standard review's way) in batches of 10 up to 400 and posts the running average; the bar moves toward it and its end says
 // how many futures it stands on. A new position cancels the job; a searching bot or a hidden tab pauses it. The worker has its own RNG.
-import { gbmProbs } from "./master/leaf-gbm.js";
+import { gbmProbs } from "./sim/index.js";
 import { t } from "./i18n.js";
 import { avatarSvg } from "./themes/manager.js";
 

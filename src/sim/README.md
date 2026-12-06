@@ -66,7 +66,25 @@ page-side `src/bots/registry.js` does `setBotVisibility(gmFlag)` when it is impo
 `masterLetters`, `raceStats` and the HTML-string builders `stackHtml`, `stepsHtml`, `stepCardHtml`, `stepStripHtml`,
 `masterLineHtml`, `TERM_COLOR` (ai-tree; strings only, no DOM). The feature tracer of the "why is A better than B" reading:
 `traceStart(g, me)`, `featuresOf(tr, end)`, `checkpoints(t0)` (bots/trace.js; attribution and wording stay in
-`src/review/why-mc.js`). The search bots (makeMaster, prepareEngine, evaluate, candidatesFor) join in S2.
+`src/review/why-mc.js`). The search bots (S2, block "bots-search"): `makeMaster(opts)` -> the search agent (decisions, `agent.evaluate` for the review,
+`agent.candidatesFor`, `agent.race`, the Grandmaster's `session` / `sessionRun`), `MASTER_OPTS`, `prepareEngine(g)` (a headless game routed
+to its seats' agents), `shipBuildLabel`, `shipMoveLabel` (bots/search.js); `candidatesFor(g, p, kind, played, opts)` (below);
+`parallelDecide` (bots/parallel.js, the Grandmaster's coordinator over workers); the review's "Aims at" bookkeeping `aimRoot`, `aimNew`,
+`aimStart`, `aimHook`, `aimAdd`, `aimPack`, `AIM_SRC`, `AIM_SRC_NAME` (bots/aims.js; the shim `src/review/aims.js` calls the last two
+`SRC`, `SRC_NAME`); `RES_NAME_EN` (core/constants.js), the English resource names in the bots' labels (= `src/resources.js` RES_EN,
+checked by tests/sim-shims.mjs), so the package no longer imports `src/resources.js`.
+
+**bots: candidatesFor** (`bots/search.js`). `candidatesFor(g, p, kind, played, opts = {})` -> `{ named: [{ c, label, focus }], apply(gg, c) }` or
+`null`: the moves the review races at one decision, without racing them (`agent.evaluate` is now `candidatesFor` + the race; the same as
+`makeMaster(opts).candidatesFor(g, p, kind, played)`). `kind` "setup" | "robber" | "main"; `played` = the review's played move
+(`src/review/evaluate.js` playedMove: `{ apply(gg, seat) -> true | "ended" | false, label, focus?, node? (setup), hex? (robber), dev? }`).
+`named[0]` is always the played move (`c = { kind: "played" }`); then set-up `{ kind: "spot", node }` (the top `topSetup - 1` spots
+other than the played one), robber `{ kind: "hex", hex }` (top `topRobber - 1` land tiles plus up to 2 pirate sea hexes in Seafarers),
+main phase the Master's labelled candidates (`policy`, `end`, `dev` (t), `build` / `tradebuild` (goal key g, incl. Seafarers
+settlements by ship: g.via "ship"), `shipmove` (from, to)) minus those with the played move's outcome, at most `maxCands`. `apply(gg, c)`
+plays `named[k].c` for seat p.id on a game standing on the same position (call it inside `withoutAgents`, with a seeded `Math.random`, as
+the search does). `opts.only` (refinement) is applied by evaluate, not here. `g` and `Math.random` are left as they were. Seat count and
+board come from `g` (no fixed number of seats). `null`: a main-phase played move that is illegal on this position.
 
 **mc** (`mc/futures.js`, `mc/determinize.js`, `mc/simulate.js`, `mc/collectors.js`, `mc/runners.js`, `mc/tasks.js`). Paired futures and
 their runners: `futures({seed})`, `futureSeeds`, `hash32`; `determinize(g, me, rng)`, `shuffle`, `reshuffleDeck`; `simulate({...})`,
@@ -127,6 +145,10 @@ checks every old predicate against the registry.
 Not in the package yet (later packages): the base-game rules' page half (`src/game.js`; R3-R4 finish the split), the search bots (`src/master/search.js`,
 `parallel.js`, `src/review/aims.js`, `src/bots/search.js`, `src/daily-bot.js`: S2), the estimator W (W1),
 review evaluate and puzzle grade (S5 and later), the Special Building Phase of `src/six.js`, `src/daily.js`, `src/stats.js` and the event types of `src/core/events.js`
+Not in the package yet (later packages): the base-game rules (`src/game.js`, R1-R4), the bot adapters `src/bots/search.js` /
+`legacy.js` / `index.js` (they need the page's budgets, `src/master.js` budgetFor), `src/daily-bot.js` (needs `src/daily.js`, which moves
+first), the Seafarers bot mixin `src/seafarers/ai.js` (S2b), the estimator W (W1),
+review evaluate and puzzle grade (S5 and later), `src/six.js`, `src/daily.js`, `src/stats.js` and the event types of `src/core/events.js`
 (they hold DOM or wording that has to be split first).
 
 ## S1-moves

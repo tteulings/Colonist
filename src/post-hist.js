@@ -5,8 +5,7 @@ import { f, pl, RES_NAME, spotTiles, causeText } from "./post-ui.js";
 import { histProgress, histRow, botsFacts } from "./post-facts.js";
 import { modelOf, tableOf, ptsAtStep, boardFor, momentFor } from "./post-model.js";
 import { stdGeo, hexCorners } from "./lessons-geo.js";
-import { isMapBoard, mapName, isSeaBoard } from "./maps.js"; // v1.99.3
-import { boardKind } from "./seafarers/randsea.js";
+import { isMapBoard, mapName, isSeaBoard, boardKind } from "./sim/index.js"; // v1.99.3
 import { RES_COLOR } from "./resources.js";
 import { youVsLevels, wilsonPct } from "./review/analysis-facts.js";
 import { BOT_PROFILES as P, profileMini } from "./bot-profiles.js";

@@ -25,7 +25,7 @@ import { wpText, luckKey } from "./review-luck.js";
 import { currentEngineId } from "./review-again.js";
 import { resName } from "./resources.js";
 import { recapLang } from "./review-recap.js";
-import { RESOURCES as RKEYS } from "./core/constants.js";
+import { RESOURCES as RKEYS } from "./sim/index.js";
 /** v1.87 a resource in review prose: the shared table's name (Lumber / Brick / Wool / Grain / Ore, NL Hout / Baksteen / Wol / Graan / Erts), also for logs saved before v1.86 that say sheep / wheat. */
 const rname = (k) => (RKEYS.includes(k) ? resName(k, recapLang()) : k);
 import { niceWhy, niceWords } from "./review/why.js";

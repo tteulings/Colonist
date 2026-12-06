@@ -11,7 +11,7 @@
 // The game runs in two iframes in lab mode (index.html?lab=view draws the board, ?lab=sim plays the
 // headless games in short chunks so the page stays responsive). Lab mode never writes the saved game.
 
-import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml, masterVerdict } from "./ai-tree.js?v=2039";
+import { stepStripHtml, stepCardHtml, stackHtml, TERM_COLOR, masterSteps, masterLineHtml, masterVerdict } from "./sim/index.js";
 import { masterRequest, masterAvailable, MASTER_BUDGET, budgetFor, labGameRequest, labGameCancel, reviewRequest } from "./master.js?v=2039";
 import { BOT_PROFILES, profileMini, levelFrame } from "./bot-profiles.js?v=2039";
 import { drawSeats, seatKeys, aggregate, verdict, compareRuns, diffSig, winnerYet, winCurve, standOut } from "./lab-stats.js?v=2039";

@@ -4,7 +4,7 @@
 //   fx.ledger / fx.behind  the same, for the composer and the chat (refs lg.*)
 // Words are segments (strings and { pl: seat } a name, { pos: seat } a possessive, { d: points, q: seat, se, est } a signed number, { x: text } bold), so the page can colour them and the chat can
 // flatten them. Wording lives in src/review/ai-lang.js (lg). Mechanism claims (C) are only made when ai-mech.js can PROVE them from the board and the event log; else the line is left out.
-import { RESOURCES } from "../core/constants.js";
+import { RESOURCES } from "../sim/index.js";
 import { LG, roundSteps, bigRounds, shownSteps, describeStep, actionTurns, progressOf, roundMaxSe } from "./ledger.js";
 import * as M from "./ai-mech.js";
 

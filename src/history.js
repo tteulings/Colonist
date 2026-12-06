@@ -17,8 +17,7 @@
 // "Past games" in the top-left puts your running game back (it stays in localStorage untouched).
 // Styles: themes/history.css.
 import { histCounts } from "./post-facts.js";
-import { isMapBoard, mapName, isSeaBoard } from "./maps.js"; // v1.99.3
-import { boardKind, randSeaStyle } from "./seafarers/randsea.js"; // v2.0.1
+import { isMapBoard, mapName, isSeaBoard, boardKind, randSeaStyle } from "./sim/index.js"; // v1.99.3 // v2.0.1
 import { decide } from "./review/score.js";
 import { tallyKinds } from "./review/coach-rules.js";
 import { upgradeSpots } from "./review/spot-names.js";

@@ -58,6 +58,14 @@ export { GameCore, headlessHost, memoryStorage, rulePresets, rulePresetInfo, PLA
   RUSH_ROBBER_PICK_SECONDS, RUSH_CHOICE_MAX_MS, RUSH_OFFER_MS, RUSH_READY_CAP_MS, RUSH_HURRY_TICK_MS, RUSH_TICK_MS, OFFER_QUEUE_MAX } from "./rules/game-core.js";
 // </group rules-core>
 
+// bots-search: the search bots (Master, Super Expert(+), Grandmaster, the review's evaluate) and their bookkeeping (S2)
+// <group bots-search>
+export { RES_NAME_EN } from "./core/constants.js";
+export { SRC as AIM_SRC, SRC_NAME as AIM_SRC_NAME, aimRoot, aimNew, aimStart, aimHook, aimAdd, aimPack } from "./bots/aims.js";
+export { MASTER_OPTS, shipBuildLabel, shipMoveLabel, makeMaster, prepareEngine, candidatesFor } from "./bots/search.js";
+export { parallelDecide } from "./bots/parallel.js";
+// </group bots-search>
+
 export {}; // an ES module even while every block is off (a file without module syntax would load as CommonJS in Node)
 
 // review: the Daily puzzle's grade (S5)
@@ -82,3 +90,8 @@ export { VARIANTS, VARIANT_IDS, DEFAULT_VARIANT, variantById, variantOf, isVaria
 // <group rule-modules>
 export { CLASSIC_RULES, SEA_RULES, rulesFor } from "./rules/modules.js";
 // </group rule-modules>
+
+// W: the win-chance estimator (mc/w.js; v2.0.40, W1): to-the-end playouts, set-up finished, public hidden info, CRN seeds, adaptive N
+// <group w>
+export { W_MC, W_ID, finishSetup, sampleHidden, outcome, setPolicy, loadForW, wStats, neymanTarget, wHere, wAt, wDiff, wPack, wUnpack } from "./mc/w.js";
+// </group w>

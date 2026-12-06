@@ -43,7 +43,7 @@
 //   note         {key, ...}   see NOTES / the switch below
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-import { RESOURCES } from "./constants.js";
+import { RESOURCES } from "../sim/index.js";
 import { RES_EN as RESOURCE_LABEL } from "../resources.js";
 import { tr } from "../i18n.js";
 
