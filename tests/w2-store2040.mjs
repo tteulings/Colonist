@@ -15,7 +15,7 @@ const S = await import(U("src/sim/index.js"));
 const { unpackRecs } = await import(U("src/review/pack.js"));
 const SM = await import(U("src/review/step-mc.js"));
 const L = await import(U("src/review/ledger.js"));
-const { REVIEW_BUDGET } = await import(U("src/review/evaluate.js"));
+const { REVIEW_BUDGET } = await import(U("src/sim/index.js"));
 const { W_ID, wAt, wHere, wPack, wUnpack, wStats, loadForW, newGame, loadPosition, setPolicy, mulberry32, candidatesFor, withoutAgents, referenceStrategy } = S;
 
 let fails = 0;

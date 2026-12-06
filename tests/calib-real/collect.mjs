@@ -21,9 +21,9 @@ const flag = (k) => process.argv.includes(k);
 
 const { bootCore } = await import(U("src/sim/node.js"));
 const SIM = await import(U("src/sim/index.js"));
-const BOTS = await import(U("src/bots/index.js"));
+const BOTS = SIM; // botForStrategy: the package index
 const { valueAt } = await import(U("src/review/step-mc.js"));
-const { makeMaster } = await import(U("src/master/search.js"));
+const { makeMaster } = SIM;
 const g = bootCore();
 const P = SIM.presetStrategies();
 
