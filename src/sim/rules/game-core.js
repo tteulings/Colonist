@@ -438,6 +438,36 @@ export class GameCore {
   /** A journal line pops up as a toast (the page decides which). */
   shouldToast(text) { return false; }
   pushToast(text, cls) {}
+  // The page's drawing / panel / animation methods the rules call by name (src/game.js and its UI mixins override every one of them). Without
+  // a screen they do nothing; the few that answer return what "nothing on screen" means (no undo history, no finger on a tray, no reason text).
+  render() {}
+  fitView() {}
+  renderScoreboard() {}
+  hideTradePanel() {}
+  hideDevCardPicker() {}
+  removeGameOverOverlay() {}
+  showGameOverOverlay() {}
+  _applyThemeToPlayers() {}
+  _renderRushOffers() {}
+  _renderRushHud() {}
+  _updateOfferTimers() {}
+  _updateTrayCountdown() {}
+  _flashPrompt() {}
+  _palCalmTick() {}
+  _refreshTradeGrids() {}
+  _clearTradeAnswers() {}
+  _tradeHint() {}
+  _animateTradeCards() {}
+  _devDrawn() {}
+  _releaseOnboarding() {}
+  _cancelRobberTimer() {}
+  _dropUndo() {}
+  _undoBarrier() {}
+  _undoAlways() { return false; }
+  _trayIsHeld() { return false; }
+  _offerCardEl() { return null; }
+  _say() { return ""; }
+
   /** The bot speed slider ({min, max, value}) or null: without a screen, the default pace. */
   _speedSlider() { return null; }
 
