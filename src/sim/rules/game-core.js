@@ -22,6 +22,7 @@ import { mapLayout, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHex
 import { variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
 import { Seafarers } from "./seafarers/rules.js"; // the Seafarers rule module (game.sea)
 import { installSeaAI } from "../bots/seafarers-ai.js"; // its bots, installed where a Seafarers game is dealt
+import { CLASSIC_RULES, rulesFor } from "./modules.js"; // the variants' rule modules behind fixed hooks (V2)
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { createBoardGeometry, assignTiles, assignPorts, makeBoard } from "./boards.js"; // the board dealer (S2b: makeBoard and its classic generators)
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "./six-board.js"; // the 5-6 player island
@@ -405,6 +406,7 @@ export class GameCore {
     this._timers = new Set();
     this.settings = normalizeSettings(this.constructor.loadLastSettings());
     this.rush = null; // Rush-mode state (null in Classic)
+    this.rules = CLASSIC_RULES; // the variant's rule module (set per game by _seaNew)
     this.diceDeck = [];
     this.lastDiceTotal = null;
     this.bank = makeFullBank();
@@ -1758,7 +1760,8 @@ export class GameCore {
   }
 
   computeLongestRoadLength(player) {
-    if (this.sea) return this.sea.tradeRouteLength(player); // ⚓ Longest trade route: roads + ships
+    const route = this.rules.routeLength(this, player); // Seafarers: the longest trade route, roads + ships
+    if (route != null) return route;
     if (!player.roads.size) return 0;
     // eng-130 speed: the answer depends only on the road edges and on which of their end nodes a rival holds; memoised on exactly
     // that (the bots' searches recompute every player's road after every build, ~20 % of their time)
@@ -1886,7 +1889,7 @@ export class GameCore {
   }
 
   piecesLeft(player, type) {
-    if (type === "ship") return this.sea ? this.sea.shipsLeft(player) : 0; // ⚓
+    if (type === "ship") return this.rules.shipsLeft(this, player);
     const used = type === "road" ? player.roads.size : type === "settlement" ? player.settlements.size : player.cities.size;
     return PIECE_LIMITS[type] - used;
   }
@@ -2648,7 +2651,7 @@ export class GameCore {
     } else if (type === "roadBuilding") {
       if (this._isInteractive(player)) {
         // Human: enter interactive free-road-placement mode
-        this.freeRoadsRemaining = Math.min(2, this.piecesLeft(player, "road") + (this.sea ? this.sea.shipsLeft(player) : 0)); // ⚓ roads or ships
+        this.freeRoadsRemaining = Math.min(2, this.piecesLeft(player, "road") + this.piecesLeft(player, "ship")); // roads or ships (none without ships)
         this.pendingAction = "road";
         this.emit({ type: "devPlayed", seat: player.id, card: "roadBuilding", interactive: true });
         this.render();
@@ -2754,7 +2757,7 @@ export class GameCore {
     }
 
     this.players.forEach((player, idx) => {
-      const base = player.settlements.size + player.cities.size * 2 + player.devVictoryPoints + (this.sea ? this.sea.bonusVP(player) : 0); // ⚓ +2 per new island
+      const base = player.settlements.size + player.cities.size * 2 + player.devVictoryPoints + this.rules.bonusVP(this, player); // Seafarers: +2 per new island
       const roadBonus = this.longestRoadHolder === idx ? 2 : 0;
       const armyBonus = this.largestArmyHolder === idx ? 2 : 0;
       player.victoryPoints = base + roadBonus + armyBonus;
@@ -2844,7 +2847,7 @@ export class GameCore {
     this.currentTurnPlayedDevCard = false;
     this.freeRoadsRemaining = 0;
     this.lastRoll = null;
-    this.sea?.onNewTurn(); // ⚓ ship move + "built this turn" reset
+    this.rules.onTurnStart(this); // Seafarers: ship move + "built this turn" reset
     // Invalidate any trade confirm/accept buttons left over from this turn
     this.turnSerial += 1;
     this._uiTurnEnded(); // the page: last turn's trade hint and proposal result go
@@ -2962,6 +2965,7 @@ export class GameCore {
     const V = (this.variant = variantOf(this.settings));
     if (V.caps.ships) installSeaAI(Seafarers);
     this.sea = V.caps.ships ? new Seafarers(this, saved) : null;
+    this.rules = rulesFor(V); // the hooks the rules below call (src/sim/rules/modules.js)
     this._uiVariant(V);
   }
 
@@ -3090,7 +3094,7 @@ export class GameCore {
       this.phase = "pre_roll";
       this.confirmBuild = null;
       this.hoverTooltip = ""; // drop a stale "Confirm" tooltip from the last setup placement
-      this.sea?.onNewTurn(); // ⚓ set-up ships may move from the first turn on
+      this.rules.onTurnStart(this); // Seafarers: set-up ships may move from the first turn on
       this.emit({ type: "note", key: "initialPlacementDone" });
       this.recomputeScores(); // v0.81: the chips show both set-up settlements at once
       this._tickerPromptKey = null; this._tickerPrompt = ""; this._lastLogKey = null; // and the ticker drops "Now place a road…"
@@ -3740,11 +3744,7 @@ export class GameCore {
     });
     r.offeredBy = []; // v0.86: a new roll interval: each bot may make you one offer again
     r.declined = [];
-    if (this.sea) { // ⚓ a new roll interval: one ship move each again; an unpicked gold choice is made for you
-      if (this.pendingAction === "moveShip") { this.pendingAction = null; this.sea.moveSel = null; }
-      this.sea.onNewTurn();
-      this.players.forEach((p) => { if (this.sea.goldFor(p.id)) this._goldAuto(p); });
-    }
+    this.rules.onRushInterval(this); // Seafarers: one ship move each again; an unpicked gold choice is made for you
     this._palCalmTick(); // v1.04 proposal: in Rush, Auto · time of day switches on a roll
     this.emit({ type: "rolled", rush: true, rollNo: r.rollNo, total: res.total, d1: res.d1, d2: res.d2 });
     this._uiRushRolled(res.total); // the page: the dice flash; on a 7 the tumbling dice go under the 7-pause panel

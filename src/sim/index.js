@@ -77,3 +77,8 @@ export { SeaAI, installSeaAI } from "./bots/seafarers-ai.js";
 export { VARIANTS, VARIANT_IDS, DEFAULT_VARIANT, variantById, variantOf, isVariant, checkVariant, assertVariant, maxBotsOf, layoutFor, winPointsOf, costsOf, limitsOf,
   variantHasShips, variantIsMap, variantShortName, variantLabel } from "./rules/variants.js";
 // </group variants>
+
+// rules: the variants' rule modules behind GameCore's fixed hooks (V2)
+// <group rule-modules>
+export { CLASSIC_RULES, SEA_RULES, rulesFor } from "./rules/modules.js";
+// </group rule-modules>
