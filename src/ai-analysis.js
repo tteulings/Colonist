@@ -9,12 +9,11 @@
 //
 // The AI Lab (lab.html) uses the same explain functions + overlay on its own board (see _lab*).
 
-import { stepStripHtml, stepCardHtml } from "./ai-tree.js";
+import { stepStripHtml, stepCardHtml, RESOURCES as R5, COSTS, PIPS as DICE } from "./sim/index.js";
 
 export const AI_DIMS = [
   ["placement", "Placement"], ["expansion", "Expansion"], ["trading", "Trading"], ["devCards", "Dev Cards"], ["awareness", "Awareness"],
 ];
-import { RESOURCES as R5, COSTS, PIPS as DICE } from "./core/constants.js";
 import { RES_EN as RES_LABEL } from "./resources.js";
 const COST = { road: COSTS.road, settlement: COSTS.settlement, city: COSTS.city, development: COSTS.development };
 const DEV_TITLE = { knight: "Knight", monopoly: "Monopoly", yearOfPlenty: "Year of Plenty", roadBuilding: "Road Building" };

@@ -39,7 +39,7 @@ export function wrap(text, n) {
   return out;
 }
 
-import { RESOURCES, DEV_KEYS } from "../core/constants.js";
+import { RESOURCES, DEV_KEYS } from "../sim/index.js";
 export const RESOURCE_KEYS = RESOURCES;
 export { DEV_KEYS };
 

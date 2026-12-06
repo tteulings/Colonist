@@ -9,9 +9,7 @@
 // nothing, `apply` for every committed move. No rule is rewritten: UiEngine runs the same commit methods the handlers always ran (_commitBuild,
 // _commitSetup, _commitRobber, buyDevelopmentCard, playDevelopmentCard, performBankTrade, ...), so behaviour, animations, sounds, Undo and the
 // Math.random order are the same as before.
-import { Engine } from "../api/engine.js";
-import { RESOURCES as RES, COSTS_SEA as COSTS } from "../core/constants.js";
-import { cleanHand } from "../api/actions.js";
+import { Engine, RESOURCES as RES, COSTS_SEA as COSTS, cleanHand } from "../sim/index.js";
 
 const PLACE = new Set(["build", "place"]);
 
