@@ -62,3 +62,8 @@ export { BIG_MIN_PLAYERS, BIG_HEX_COUNT, isBigTable, bigAxialHexes, BIG_CENTER_S
 export { BOARD_KINDS, boardKindFor, boardPlayers, makeBoard, createBoardGeometry, BEGINNER_LAYOUT, assignTiles, assignPorts, seaAssignBoard, seaAssignRand, seaPorts, seaPortsRand } from "./rules/boards.js";
 export { SeaAI, installSeaAI } from "./bots/seafarers-ai.js";
 // </group boards>
+
+// W: the win-chance estimator (mc/w.js; v2.0.40, W1): to-the-end playouts, set-up finished, public hidden info, CRN seeds, adaptive N
+// <group w>
+export { W_MC, W_ID, finishSetup, sampleHidden, outcome, setPolicy, loadForW, wStats, neymanTarget, wHere, wAt, wDiff, wPack, wUnpack } from "./mc/w.js";
+// </group w>
