@@ -10,9 +10,10 @@
 //     GameCore defines each as a no-op; the page's class overrides it with the drawing code. A rule never reads the DOM back, so a game without
 //     a screen plays exactly the same moves (and draws the same Math.random numbers, in the same order) as one with a screen.
 //
-// Variants (Seafarers, the 5-6 player table, the daily puzzle, Rush) reach the rules through their own hooks: `this.sea` (the Seafarers rules
-// object, null on a classic board), the Sbp mixin (src/six.js), `this.daily`, `this.rush`. The list of those hook points is in src/sim/README.md
-// ("rules-core").
+// Variants reach the rules through the variant descriptor and its rule module (V2): `this.variant` (src/sim/rules/variants.js: seats, board
+// kind, caps, win target) and `this.rules` (src/sim/rules/modules.js: fixed hooks for placement, the thief, production, scoring, the turn,
+// the bots' pieces and the saved game; CLASSIC_RULES or SEA_RULES, whose state is `this.sea`, the Seafarers rules object, null on a board
+// without ships). Other variants keep their own hooks: the Sbp mixin (src/six.js), `this.daily`, `this.rush` (src/sim/README.md, "rules-core").
 
 import { RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_SIZE, BIG_BANK_SIZE, DICE_WAYS as DICE_WEIGHT, DEV_CARD_TYPES, DEV_DECK, deckList } from "../core/constants.js"; // (COSTS / PIECE_LIMITS carry the Seafarers ship: it is only looked up when this.sea)
 import { hasResources, sumResources } from "../core/state.js"; // (the same two helpers the page's game.js had its own copies of)
@@ -670,7 +671,7 @@ export class GameCore {
       rec("settlement", () => this.tryBuildSettlement(player)),
       rec("city", () => this.tryBuildCity(player)),
       rec("road", () => this.tryBuildRoad(player)),
-      rec("ship", () => (this.sea ? this.sea.aiSimpleShip(player) : false)), // ⚓
+      rec("ship", () => this.rules.aiShip(this, player)), // Seafarers
       rec("dev", dev),
       rec("bank", () => this.tryTradeForGoal(player)),
     ];
@@ -792,7 +793,7 @@ export class GameCore {
   }
 
   shouldPlayRoadBuilding(player) {
-    if (this.sea) return !!this.sea.aiFreePiece(player); // ⚓
+    if (this.rules.freePieces) return !!this.rules.aiFreePiece(this, player); // Seafarers: a road or a ship
     if (this._aiStrat(player).devCards !== "strategic") return this.chooseStrategicRoadEdge(player, true) != null;
     // Strategic: save it for roads the plan actually needs (toward a spot, or Longest road)
     const planned = this._aiPlan(player).goals.find((g) => g.edge != null);
@@ -810,7 +811,7 @@ export class GameCore {
     if (!this.placeSettlement(player, best.nodeId, false)) return false;
     this.payToBank(player, COSTS.settlement);
     this.emit({ type: "built", seat: player.id, piece: "settlement", at: best.nodeId, how: "paid" });
-    if (this.sea) this._seaOnSettlement(player, best.nodeId); // ⚓ +2 for a new island
+    this.rules.onSettlement(this, player, best.nodeId); // Seafarers: +2 for a new island
     this._aiLog(player, `Chose settlement at node ${best.nodeId} (score ${best.score.toFixed(2)}, ${candidates.length} options)`);
     this.recomputeScores();
     this.checkForWinner(player);
@@ -965,7 +966,7 @@ export class GameCore {
     const queue = this._rrBuf && this._rrBuf.length === cap ? this._rrBuf : (this._rrBuf = new Int32Array(cap));
     let head = cap >> 1, tail = head;
     net.forEach((n) => { dist[n] = 0; queue[tail++] = n; });
-    const seaK = this.sea ? this.sea._seaStatic() : null;
+    const seaK = this.rules.seaStatic(this);
     while (head < tail) {
       if (head <= 0 || tail >= cap) return this._aiRoadReachArr(player);
       const u = queue[head++];
@@ -1069,7 +1070,7 @@ export class GameCore {
       k += `|${q.settlements.size},${q.cities.size},${q.roads.size},${q.publicVictoryPoints},${q.victoryPoints},${q.knightsPlayed},${q.longestRoadLength}`;
       if (q.ships) { k += ":"; for (const e of q.ships) k += e + ","; }
     }
-    if (this.sea) k += `|${this.sea.pirateHexId}`;
+    k += this.rules.planKey(this); // Seafarers: the pirate
     return k;
   }
 
@@ -1130,7 +1131,7 @@ export class GameCore {
     const SC = this._planMemo ? this._spotCache(player) : null;
     const roadReach = () => (SC ? (SC.reach || (SC.reach = this._aiRoadReach(player))) : this._aiRoadReach(player));
     // ⚓ Seafarers: coastal spots reached by ships (new islands score their +2)
-    if (this.sea) this.sea.addSeaGoals(player, { add, inc, strat, profile: this.getResourceIncomeProfile(player), roadReach: roadReach() });
+    this.rules.addGoals(this, player, () => ({ add, inc, strat, profile: this.getResourceIncomeProfile(player), roadReach: roadReach() }));
     // Settlement spots in reach (a few best by the placement level's own judgement)
     const roadsLeft = this.piecesLeft(player, "road");
     let lastSpots = null; // every spot in reach with its ranking score (analysis mode shows them)
@@ -1301,7 +1302,7 @@ export class GameCore {
   _aiTryGoal(player, goal) {
     switch (goal.type) {
       case "city": return this.tryBuildCity(player, goal.nodeId);
-      case "settlement": return goal.dist > 0 ? (goal.via === "ship" ? this.sea.aiBuildShip(player, goal.edge) : this._aiBuildRoad(player, goal.edge)) : this.tryBuildSettlement(player, goal.nodeId); // ⚓ via ship
+      case "settlement": return goal.dist > 0 ? (goal.via === "ship" ? this.rules.aiBuildShip(this, player, goal.edge) : this._aiBuildRoad(player, goal.edge)) : this.tryBuildSettlement(player, goal.nodeId); // ⚓ via ship
       case "road": return this._aiBuildRoad(player, goal.edge);
       case "dev": return this.devDeck.length > 0 && hasResources(player.resources, COSTS.development) && this.buyDevelopmentCard(player);
       default: return false;
@@ -1316,7 +1317,7 @@ export class GameCore {
     const snap = this._aiRec() ? this._aiPlanSnap(player, plan) : null;
     if (snap) snap.steps = this._aiStepsNow("build", player); // v0.87 Step through (analysis on only)
     const done = (goal, act) => { if (snap) this._aiNotePlan(player, snap, goal, act); return true; };
-    if (this.sea && this.sea.aiMoveStep(player, plan)) return done(null, "ship"); // ⚓ a free ship move toward a target
+    if (this.rules.aiMoveStep(this, player, plan)) return done(null, "ship"); // Seafarers: a free ship move toward a target
     const [goal, ...rest] = plan.goals;
     if (!goal) return false;
     if (hasResources(player.resources, this._aiStepCost(goal)) && this._aiTryGoal(player, goal)) return done(goal, "build");
@@ -2784,10 +2785,10 @@ export class GameCore {
       }
       let built = 0;
       for (let i = 0; i < 2; i += 1) {
-        if (this.sea) { // ⚓ Seafarers: 2 roads, 2 ships or one of each (rulebook p. 5 §8)
-          const pc = this.sea.aiFreePiece(player);
+        if (this.rules.freePieces) { // Seafarers: 2 roads, 2 ships or one of each (rulebook p. 5 §8)
+          const pc = this.rules.aiFreePiece(this, player);
           if (!pc) break;
-          if (pc.type === "ship" ? this.sea.placeShip(player, pc.id, { free: true }) : this.placeRoad(player, pc.id, { free: true })) { built += 1; this.emit({ type: "built", seat: player.id, piece: pc.type === "ship" ? "ship" : "road", at: pc.id, how: "free", i, log: false, sfx: false }); this.recomputeScores(); this.checkForWinner(player); if (this.winner) break; } // Longest Road is counted after each free road (as _commitBuild does for a person)
+          if (pc.type === "ship" ? this.rules.placeShip(this, player, pc.id, { free: true }) : this.placeRoad(player, pc.id, { free: true })) { built += 1; this.emit({ type: "built", seat: player.id, piece: pc.type === "ship" ? "ship" : "road", at: pc.id, how: "free", i, log: false, sfx: false }); this.recomputeScores(); this.checkForWinner(player); if (this.winner) break; } // Longest Road is counted after each free road (as _commitBuild does for a person)
           continue;
         }
         const edgeId = this.chooseStrategicRoadEdge(player, true);
@@ -3112,7 +3113,7 @@ export class GameCore {
     this.mapShape = B.shape; this.mapSeed = B.mapSeed;
     this.geometry = B.geometry;
     this.robberHexId = B.robber;
-    if (this.sea && (B.pirate != null || !randsea)) this.sea.pirateHexId = B.pirate; // ⚓ the pirate's sea hex
+    this.rules.dealt(this, B, randsea); // Seafarers: the pirate's sea hex
     this.ports = B.ports;
     this.devDeck = this.bigBoard ? createBigDevDeck() : createDevelopmentDeck();
     this.bankSize = this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE;
@@ -3245,7 +3246,7 @@ export class GameCore {
       if (pend != null) {
         this.setupAction = "road";
         this.lastSetupNodeId = pend;
-        if (this.sea) this.sea.setupPiece = "road"; // ⚓
+        this.rules.onSetupRoad(this); // Seafarers: road or ship
         this.confirmBuild = null;
         this.render();
         return;
@@ -3293,9 +3294,9 @@ export class GameCore {
   _aiSetupRoad(player, nodeId) {
     this._later(() => this._aiGate(() => {
       let piece = "road", at = null;
-      if (this.sea) { // ⚓ Seafarers: a road, or a ship from a coastal settlement
-        const pc = this.sea.aiSetupPiece(player, nodeId);
-        if (pc?.type === "ship") { this.sea.placeShip(player, pc.id, { free: true, setupNode: nodeId }); piece = "ship"; }
+      if (this.rules.freePieces) { // Seafarers: a road, or a ship from a coastal settlement
+        const pc = this.rules.aiSetupPiece(this, player, nodeId);
+        if (pc?.type === "ship") { this.rules.placeShip(this, player, pc.id, { free: true, setupNode: nodeId }); piece = "ship"; }
         else if (pc) this.placeRoad(player, pc.id, { free: true, setupNode: nodeId });
         at = pc ? pc.id : null;
       } else {
@@ -3393,14 +3394,14 @@ export class GameCore {
       edges: this.geometry.edges
         .filter(e => e.owner != null)
         .map(e => ({ id: e.id, owner: e.owner })),
-      sea: this.sea ? this.sea.toJSON() : null, // ⚓ Seafarers: pirate, bonuses, moves, gold picks
-      shipEdges: this.sea ? this.geometry.edges.filter((e) => e.ship).map((e) => e.id) : undefined,
+      sea: this.rules.toJSON(this), // Seafarers: pirate, bonuses, moves, gold picks
+      shipEdges: this.rules.shipEdges(this),
       players: this.players.map(p => ({
         isHuman: !!p.isHuman, // pass & play: who is a person
         name: p.name,
         resources: { ...p.resources },
         roads: [...p.roads],
-        ...(this.sea ? { ships: [...p.ships] } : {}),
+        ...this.rules.playerJSON(this, p),
         settlements: [...p.settlements],
         cities: [...p.cities],
         devCards: { ...p.devCards },
@@ -4211,7 +4212,7 @@ export class GameCore {
       this.emit({ type: "built", seat: player.id, piece: "settlement", at: cb.id, how: "setup", log: false });
       this.lastSetupNodeId = cb.id;
       this.setupAction = "road";
-      if (this.sea) this.sea.setupPiece = "road"; // ⚓
+      this.rules.onSetupRoad(this); // Seafarers: road or ship
       const logLen = this.logEntries.length;
       this.emit({ type: "note", key: "placeRoad" });
       // Undo stays offered until the road is placed (no time limit)
@@ -4220,7 +4221,7 @@ export class GameCore {
       return;
     }
     if ((cb.type === "road" || cb.type === "ship") && this.setupAction === "road") {
-      const placed = cb.type === "ship" ? this.sea?.placeShip(player, cb.id, { free: true, setupNode: this.lastSetupNodeId }) // ⚓
+      const placed = cb.type === "ship" ? this.rules.placeShip(this, player, cb.id, { free: true, setupNode: this.lastSetupNodeId })
         : this.placeRoad(player, cb.id, { free: true, setupNode: this.lastSetupNodeId });
       if (!placed) return;
       this._dropUndo();
@@ -4257,7 +4258,7 @@ export class GameCore {
     let isle = null; // ⚓ island bonus earned by this settlement
     if (cb.type === "ship") { // ⚓ Seafarers
       const isFree = this.freeRoadsRemaining > 0;
-      if (this.sea?.placeShip(player, cb.id, { free: isFree })) {
+      if (this.rules.placeShip(this, player, cb.id, { free: isFree })) {
         if (!isFree) { this.payToBank(player, COSTS.ship); paid = COSTS.ship; this.emit({ type: "built", seat: player.id, piece: "ship", at: cb.id, how: "paid" }); }
         else {
           this.freeRoadsRemaining -= 1;
@@ -4283,7 +4284,7 @@ export class GameCore {
       if (this.placeSettlement(player, cb.id, false)) {
         this.payToBank(player, COSTS.settlement); paid = COSTS.settlement;
         this.emit({ type: "built", seat: player.id, piece: "settlement", at: cb.id, how: "paid" });
-        if (this.sea) isle = this._seaOnSettlement(player, cb.id); // ⚓ +2 for a new island
+        isle = this.rules.onSettlement(this, player, cb.id); // Seafarers: +2 for a new island
         built = true;
       }
     } else if (cb.type === "city") {

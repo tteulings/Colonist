@@ -25,6 +25,17 @@
 //   onThiefPrompt(g)     a person is asked to move the thief (Seafarers: robber or pirate is chosen again)
 //   thiefNote            the note key of that prompt
 //   ownsThiefPick(g) / chooseThief(g, p)  the bots' thief move comes from the module (Seafarers, except inside its own evaluation)
+//   freePieces           free pieces (Road Building, set-up) are the module's choice of road or ship (Seafarers: true); then
+//     aiFreePiece(g, p) / aiSetupPiece(g, p, node)  the bot's free piece { type, id } (null: none)
+//   placeShip(g, p, edge, opts)  place a ship (undefined without ships)
+//   aiShip(g, p)         the simple bots' ship step (false without ships); aiBuildShip(g, p, edge) a planned ship; aiMoveStep(g, p, plan) a free ship move
+//   addGoals(g, p, ctx)  extra plan goals (ctx() gives { add, inc, strat, profile, roadReach }; Seafarers: coastal spots by ship)
+//   seaStatic(g)         the static sea classes for the bots' road reach (null without sea)
+//   planKey(g)           extra state in the plan memo key (Seafarers: the pirate)
+//   onSettlement(g, p, node)  a settlement was built (Seafarers: the island bonus; returns it, else null)
+//   onSetupRoad(g)       the set-up asks for the road after a settlement (Seafarers: road or ship, "road" first)
+//   dealt(g, board, seeded)  the board was dealt (Seafarers: the pirate's hex)
+//   toJSON(g) / shipEdges(g) / playerJSON(g, p)  the module's part of the saved game (null / undefined / {} without ships)
 
 import { COSTS_SEA } from "../core/constants.js";
 import { hasResources } from "../core/state.js";
@@ -50,6 +61,22 @@ export const CLASSIC_RULES = Object.freeze({
   thiefNote: "moveRobber",
   ownsThiefPick: () => false,
   chooseThief: () => null,
+  freePieces: false,
+  aiFreePiece: () => null,
+  aiSetupPiece: () => null,
+  placeShip: () => undefined,
+  aiShip: () => false,
+  aiBuildShip: () => false,
+  aiMoveStep: () => false,
+  addGoals: () => {},
+  seaStatic: () => null,
+  planKey: () => "",
+  onSettlement: () => null,
+  onSetupRoad: () => {},
+  dealt: () => {},
+  toJSON: () => null,
+  shipEdges: () => undefined,
+  playerJSON: () => ({}),
 });
 const hexKind = (g, hexId) => (g.geometry.hexes[hexId]?.resource === "sea" ? "pirate" : "robber"); // = the page's _seaHexKind
 
@@ -88,6 +115,22 @@ export const SEA_RULES = Object.freeze({
   thiefNote: "moveRobberSea",
   ownsThiefPick: (g) => !g.sea._evalRobber,
   chooseThief: (g, p) => g.sea.chooseThiefHex(p),
+  freePieces: true,
+  aiFreePiece: (g, p) => g.sea.aiFreePiece(p),
+  aiSetupPiece: (g, p, node) => g.sea.aiSetupPiece(p, node),
+  placeShip: (g, p, edge, opts) => g.sea.placeShip(p, edge, opts),
+  aiShip: (g, p) => g.sea.aiSimpleShip(p),
+  aiBuildShip: (g, p, edge) => g.sea.aiBuildShip(p, edge),
+  aiMoveStep: (g, p, plan) => g.sea.aiMoveStep(p, plan),
+  addGoals: (g, p, ctx) => g.sea.addSeaGoals(p, ctx()),
+  seaStatic: (g) => g.sea._seaStatic(),
+  planKey: (g) => `|${g.sea.pirateHexId}`,
+  onSettlement: (g, p, node) => g._seaOnSettlement(p, node), // src/seafarers/ui.js: the bonus + its note
+  onSetupRoad: (g) => { g.sea.setupPiece = "road"; },
+  dealt: (g, B, seeded) => { if (B.pirate != null || !seeded) g.sea.pirateHexId = B.pirate; },
+  toJSON: (g) => g.sea.toJSON(),
+  shipEdges: (g) => g.geometry.edges.filter((e) => e.ship).map((e) => e.id),
+  playerJSON: (g, p) => ({ ships: [...p.ships] }),
 });
 
 /** The rule module of a variant descriptor. */
