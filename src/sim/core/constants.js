@@ -1,6 +1,7 @@
 // The one table of rule constants (architecture step 1). Pure data, no DOM and no imports: the game, the bots, the Master search worker, the review
 // and the Node harness (tests/golden, scripts) all read these instead of keeping their own copies. Display data (names, colours, icons) stays in
-// src/resources.js; this file is what the RULES need.
+// src/resources.js; this file is what the RULES need. One exception: RES_NAME_EN, the English resource names the bots write into their move
+// labels and explanations (search records, decision trees); it is the same table as resources.js RES_EN (tests/sim-shims.mjs checks that).
 //
 // Modes. The base game (Classic, Rush, 5-6 players) has four things to build and buy: road, settlement, city, development card. Seafarers adds the
 // ship (1 lumber + 1 wool, 15 of them). Anything that reads a cost by key looks up only the pieces its mode has, so COSTS_SEA ⊇ COSTS never
@@ -9,6 +10,8 @@
 // Nothing exported here is frozen on purpose: callers pass these objects around freely and none may mutate them (tests/golden would show it).
 
 export const RESOURCES = ["wood", "brick", "sheep", "wheat", "ore"];
+/** English resource names in the bots' labels ("Bank trade Lumber → 1 Ore"); key order = RESOURCES. Equal to src/resources.js RES_EN. */
+export const RES_NAME_EN = { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" };
 /** The four development cards that are played; victoryPoint is only held (DEV_KEYS has all five). */
 export const DEV_CARD_TYPES = ["knight", "roadBuilding", "yearOfPlenty", "monopoly"];
 export const DEV_KEYS = [...DEV_CARD_TYPES, "victoryPoint"];

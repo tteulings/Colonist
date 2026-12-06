@@ -22,6 +22,7 @@ const SHELL = [
   "./assets/avatars/avatar-human.svg", "./assets/avatars/avatar-pioneer.svg", "./assets/avatars/avatar-sage.svg",
   "./assets/avatars/avatar-vector.svg", "./assets/pwa/apple-touch-icon.png", "./assets/pwa/icon-192.png",
   "./src/sim/review/grade.js",
+  "./src/sim/bots/search.js", "./src/sim/bots/parallel.js", "./src/sim/bots/aims.js",
 ];
 
 // v1.34: the page asks a new worker which version it brings (index.html), so a cold launch that already runs
