@@ -66,7 +66,13 @@ page-side `src/bots/registry.js` does `setBotVisibility(gmFlag)` when it is impo
 `masterLetters`, `raceStats` and the HTML-string builders `stackHtml`, `stepsHtml`, `stepCardHtml`, `stepStripHtml`,
 `masterLineHtml`, `TERM_COLOR` (ai-tree; strings only, no DOM). The feature tracer of the "why is A better than B" reading:
 `traceStart(g, me)`, `featuresOf(tr, end)`, `checkpoints(t0)` (bots/trace.js; attribution and wording stay in
-`src/review/why-mc.js`). The search bots (makeMaster, prepareEngine, evaluate, candidatesFor) join in S2.
+`src/review/why-mc.js`). The search bots (S2, block "bots-search"): `makeMaster(opts)` -> the search agent (decisions, `agent.evaluate` for the review,
+`agent.candidatesFor`, `agent.race`, the Grandmaster's `session` / `sessionRun`), `MASTER_OPTS`, `prepareEngine(g)` (a headless game routed
+to its seats' agents), `shipBuildLabel`, `shipMoveLabel` (bots/search.js); `candidatesFor(g, p, kind, played, opts)` (below);
+`parallelDecide` (bots/parallel.js, the Grandmaster's coordinator over workers); the review's "Aims at" bookkeeping `aimRoot`, `aimNew`,
+`aimStart`, `aimHook`, `aimAdd`, `aimPack`, `AIM_SRC`, `AIM_SRC_NAME` (bots/aims.js; the shim `src/review/aims.js` calls the last two
+`SRC`, `SRC_NAME`); `RES_NAME_EN` (core/constants.js), the English resource names in the bots' labels (= `src/resources.js` RES_EN,
+checked by tests/sim-shims.mjs), so the package no longer imports `src/resources.js`.
 
 **mc** (`mc/futures.js`, `mc/determinize.js`, `mc/simulate.js`, `mc/collectors.js`, `mc/runners.js`, `mc/tasks.js`). Paired futures and
 their runners: `futures({seed})`, `futureSeeds`, `hash32`; `determinize(g, me, rng)`, `shuffle`, `reshuffleDeck`; `simulate({...})`,
@@ -75,8 +81,9 @@ their runners: `futures({seed})`, `futureSeeds`, `hash32`; `determinize(g, me, r
 until later packages: `mc/tasks.js` imports the review's luck (`src/review/luck-mc.js`, W6) and `mc/runners.js` boots Node games through
 `src/api/headless.js` and spawns `src/mc/node-worker.mjs` (both adapters; R3 replaces them with `src/sim/node.js`).
 
-Not in the package yet (later packages): the base-game rules (`src/game.js`, R1-R4), the search bots (`src/master/search.js`,
-`parallel.js`, `src/review/aims.js`, `src/bots/search.js`, `src/seafarers/ai.js`, `src/daily-bot.js`: S2), the estimator W (W1),
+Not in the package yet (later packages): the base-game rules (`src/game.js`, R1-R4), the bot adapters `src/bots/search.js` /
+`legacy.js` / `index.js` (they need the page's budgets, `src/master.js` budgetFor), `src/daily-bot.js` (needs `src/daily.js`, which moves
+first), the Seafarers bot mixin `src/seafarers/ai.js` (S2b), the estimator W (W1),
 review evaluate and puzzle grade (S5 and later), `src/six.js`, `src/daily.js`, `src/stats.js` and the event types of `src/core/events.js`
 (they hold DOM or wording that has to be split first).
 

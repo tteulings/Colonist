@@ -9,8 +9,7 @@
 //
 // Node: { id, label, sub, v, vt: "score"|"signed"|"div"|"none", text, bar, w, chosen, tag, focus, children }
 
-import { RESOURCES as R5, COSTS } from "../core/constants.js";
-import { RES_EN as RES_LABEL } from "../../resources.js";
+import { RESOURCES as R5, COSTS, RES_NAME_EN as RES_LABEL } from "../core/constants.js";
 const COST = { road: COSTS.road, settlement: COSTS.settlement, city: COSTS.city, development: COSTS.development };
 const DEV = { knight: "Knight", monopoly: "Monopoly", yearOfPlenty: "Year of Plenty", roadBuilding: "Road Building" };
 // getNodeProductionScore terms: [key, label, lab weight]

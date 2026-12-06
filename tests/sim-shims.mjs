@@ -47,6 +47,10 @@ export const MOVES = [
   { group: "mc", old: "src/mc/tasks.js", new: "src/sim/mc/tasks.js" },
   { group: "mc", old: "src/mc/runners.js", new: "src/sim/mc/runners.js" },
   { group: "mc", old: "src/mc/index.js", new: null, kind: "shim" },
+  // S2 (after S1): the search bots; their index block "bots-search" is appended active (no staging)
+  { group: "bots-search", old: "src/master/search.js", new: "src/sim/bots/search.js" },
+  { group: "bots-search", old: "src/master/parallel.js", new: "src/sim/bots/parallel.js" },
+  { group: "bots-search", old: "src/review/aims.js", new: "src/sim/bots/aims.js", rename: { AIM_SRC: "SRC", AIM_SRC_NAME: "SRC_NAME" } },
 ];
 
 // export names of a module's source, statically (comments stripped; strings kept)
@@ -168,6 +172,9 @@ async function main() {
     const adds = (row.adds || []).filter((n) => !idxNames.has(n));
     if (miss.length || adds.length) check(false, `${row.old}: every name is in the index`, [...miss, ...adds].join(" "));
   }
+  // S2: the bots' English resource names (src/sim/core/constants.js RES_NAME_EN) are the page's table (src/resources.js RES_EN), same keys in the same order
+  { const a = (await imp("src/sim/core/constants.js")).RES_NAME_EN, b = (await imp("src/resources.js")).RES_EN;
+    check(JSON.stringify(a) === JSON.stringify(b), "RES_NAME_EN (src/sim/core/constants.js) = RES_EN (src/resources.js)", JSON.stringify(a)); }
   console.log(`\n${moved} moved, ${waiting} not moved yet, ${MOVES.filter((r) => r.kind === "new").length} new file(s)`);
   console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);
 }
