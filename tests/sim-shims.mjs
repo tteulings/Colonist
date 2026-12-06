@@ -55,6 +55,9 @@ export const MOVES = [
   { group: "bots-search", old: "src/master/search.js", new: "src/sim/bots/search.js", adds: ["candidatesFor"] },
   { group: "bots-search", old: "src/master/parallel.js", new: "src/sim/bots/parallel.js" },
   { group: "bots-search", old: "src/review/aims.js", new: "src/sim/bots/aims.js", rename: { AIM_SRC: "SRC", AIM_SRC_NAME: "SRC_NAME" } },
+  { group: "review-stats", old: "src/review/luck.js", new: "src/sim/review/luck.js", rename: {"LUCK_PIPS":"PIPS"} },
+  { group: "review-stats", old: "src/review/score.js", new: "src/sim/review/score.js", rename: {"scoreLimitsFor":"limitsFor","SCORE_TRIVIAL":"TRIVIAL","SCORE_SE_SHRINK":"SE_SHRINK"} },
+  { group: "review-stats", old: "src/stats.js", new: "src/sim/review/stats.js", drop: ["RES"] },
 ];
 
 // export names of a module's source, statically (comments stripped; strings kept)
@@ -74,6 +77,19 @@ export function exportNames(src) {
   const s = stripComments(src), out = [];
   if (/\bexport\s*\*/.test(s)) throw new Error("export * is not supported by the static reader");
   for (const m of s.matchAll(/\bexport\s+(?:default\s+)?(?:async\s+)?(?:function\s*\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) out.push(m[1]);
+  // more declarators in one `export const a = ..., b = ...;` statement (commas at bracket depth 0, strings skipped)
+  for (const m of s.matchAll(/\bexport\s+(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=/g)) {
+    let i = m.index + m[0].length, d = 0, q = null;
+    for (; i < s.length; i++) {
+      const c = s[i];
+      if (q) { if (c === "\\") i++; else if (c === q) q = null; continue; }
+      if (c === '"' || c === "'" || c === "`") q = c;
+      else if ("([{".includes(c)) d++;
+      else if (")]}".includes(c)) d--;
+      else if (d === 0 && (c === ";" || (c === "\n" && !/^\s*[.,?:+\-*/|&]/.test(s.slice(i + 1, i + 40))))) break;
+      else if (d === 0 && c === ",") { const n = s.slice(i + 1).match(/^\s*([A-Za-z_$][\w$]*)\s*=(?!=)/); if (n) out.push(n[1]); }
+    }
+  }
   for (const m of s.matchAll(/\bexport\s+(?:const|let|var)\s*[{[]/g)) throw new Error("destructuring export is not supported by the static reader");
   for (const m of s.matchAll(/\bexport\s*\{([^}]*)\}/g)) m[1].split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => out.push(x.split(/\s+as\s+/).pop().trim()));
   if (/\bexport\s+default\b/.test(s)) out.push("default");
