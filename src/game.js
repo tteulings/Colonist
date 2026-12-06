@@ -798,6 +798,21 @@ class ColonistFullGame extends GameCore {
     if (this.rushOffersEl) this.rushOffersEl.innerHTML = "";
   }
 
+  /** The characters at this table (v1.99.3: colours, portraits, names of the theme). */
+  _uiLook(look) { setLook(look); }
+  /** A new game / a loaded game: the victim, proposal-result and incoming-trade panels close. */
+  _uiPanelsReset() {
+    if (this.victimPanel) this.victimPanel.style.display = "none";
+    if (this.tradeProposalResult) this.tradeProposalResult.innerHTML = "";
+    if (this.incomingTradePanel) this.incomingTradePanel.style.display = "none";
+  }
+  /** The board renderer follows a new board. */
+  _uiBoardResync() { this.boardRenderer?.resync(); }
+  /** The board's pointer cursor. */
+  _uiCursor(c) { this.canvas.style.cursor = c; }
+  /** A journal line was added: a build, a big payout, a robbery or a 7 makes that portrait react (v1.91). */
+  _uiLogAdded(text) { avatarLogEvent(this, text); }
+
   /** The bot speed slider (Settings), read by botStepMs(). */
   _speedSlider() { return this.speedRange; }
 
@@ -857,110 +872,6 @@ class ColonistFullGame extends GameCore {
     this._animateView(this._fitTarget(true), 300); // v0.96: the Fit button always shows the whole land
   }
 
-  resetGame() {
-    this._api?.reset(); // the API's action log and open offer belong to the game that ended
-    this._cancelPendingWork();
-    this.removeGameOverOverlay();
-    this.clearStorage();
-    this._seaNew(); // ⚓ game.sea (null unless the board is Seafarers)
-    // 5–6 players: the 30-hex island, 24 cards of each resource, 34 development cards (src/six.js)
-    this.bigBoard = !this.sea && !isMapBoard(this.settings.board) && isBigTable(this.settings.numBots + 1);
-    this.mapShape = null; this.mapSeed = null;
-    if (this.settings.board === "randsea") { this.mapSeed = this._seaSeedOverride ?? newShapeSeed(); this._seaSeedOverride = null; this.mapShape = randSeaMap(this.mapSeed).cells; } // (_seaSeedOverride: tests pick the seed) // v2.0.1 a new archipelago every game (seeded; the save keeps the seed and the layout)
-    if (this.settings.board === "shape") { this.mapSeed = newShapeSeed(); this.mapShape = randomShapeHexes(this.mapSeed); } // a new land every game; the saved game keeps the hex list
-    this.geometry = this._newGeometry();
-    this.robberHexId = this.sea ? this._seaAssignBoard(this.settings.map, createBoardGeometry, assignTiles)
-      : this._mapBoard() ? assignMapTiles(this.geometry, this.settings.map)
-      : this.bigBoard ? assignBigTiles(this.geometry, this.settings.map) : assignTiles(this.geometry, this.settings.map);
-    this.ports = this.sea ? this._seaPorts() : this._mapBoard() ? assignMapPorts(this.geometry) : this.bigBoard ? assignBigPorts(this.geometry) : assignPorts(this.geometry);
-    this.devDeck = this.bigBoard ? createBigDevDeck() : createDevelopmentDeck();
-    this.bankSize = this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE;
-    this.bank = makeFullBank(this.bankSize);
-    this.diceDeck = [];
-    this.lastDiceTotal = null;
-    this.rush = null;
-    this.sbp = null;
-    this.sbpRecent = null;
-
-    const strategies = this._strategiesFromSettings();
-    this.viewerId = 0; // pass & play: the human holding the phone
-    this._hsLastAck = null; // v0.86: nobody has tapped "I'm …" in this game yet
-    this.handHidden = false;
-    this._hsNote = null;
-    this._hsSecrets = null;
-    setLook(this.settings.look); // v1.99.3: the characters at this table (colours, portraits, names)
-    this.players = PLAYER_CONFIG.slice(0, this.settings.numBots + 1).map((_, id) => {
-      const config = PLAYER_CONFIG[this.settings.look[id]];
-      const seat = seatSpec(this.settings, id);
-      return {
-      id,
-      name: seat.name,
-      fullName: config.fullName,
-      short: seat.short,
-      color: config.color,
-      isHuman: seat.isHuman,
-      avatar: config.avatar,
-      personality: seat.isHuman ? null : strategies[id].personality,
-      resources: makeEmptyResources(),
-      roads: new Set(),
-      ships: new Set(), // ⚓ Seafarers
-      settlements: new Set(),
-      cities: new Set(),
-      devCards: makeEmptyDevCards(),
-      newDevCards: makeEmptyDevCards(),
-      devVictoryPoints: 0,
-      knightsPlayed: 0,
-      longestRoadLength: 0,
-      victoryPoints: 0,
-      publicVictoryPoints: 0,
-      strategy: seat.isHuman ? null : { ...strategies[id].strategy },
-      rushDevPlayed: false,   // Rush: a dev card was played this roll interval
-      rushTradeTried: false,  // Rush (bots): already tried a player trade this roll interval
-    }; });
-    this.handHidden = this.hotseat; // pass & play: the first placement starts behind the cover
-
-    this.logEntries = [];
-    this.rollHistory = {}; // { 2: 0, 3: 0, ... 12: 0 }
-    for (let i = 2; i <= 12; i++) this.rollHistory[i] = 0;
-    this.turn = 1;
-    this.currentPlayerIndex = 0;
-    this.phase = "pre_roll";
-    this.lastRoll = null;
-    this.winner = null;
-    this.pendingAction = null;
-    this.robberContext = null;
-    this.robberVictimOptions = [];
-    this.confirmBuild = null; // { type: "road"|"settlement"|"city", id: edgeId|nodeId }
-    this.freeRoadsRemaining = 0; // Road Building dev card
-    this.turnSerial = 0;
-    if (this.victimPanel) this.victimPanel.style.display = "none";
-    if (this.tradeProposalResult) this.tradeProposalResult.innerHTML = "";
-    if (this.incomingTradePanel) this.incomingTradePanel.style.display = "none";
-    this.pendingIncomingTrade = null;
-    this.tradeOffer = makeEmptyResources();
-    this.tradeRequest = makeEmptyResources();
-    this.hideTradePanel();
-    this.currentTurnPlayedDevCard = false;
-    this.longestRoadHolder = null;
-    this.largestArmyHolder = null;
-    this.fitView();
-    this.boardRenderer?.resync();
-    this._applyThemeToPlayers();
-    this.hoverHexId = null;
-    this.hoverNodeId = null;
-    this.hoverEdgeId = null;
-    this.hoverTooltip = "";
-    this.canvas.style.cursor = "grab";
-
-    this._stReset(); // the end-of-game statistics log (src/stats.js)
-    this._masterBusy = null; this._rushMasterBusy = null;
-    this._masterWarm(); // v0.90: load the Master's worker before its first decision
-    this.initialPlacement();
-    this.recomputeScores();
-    this.emit({ type: "gameStarted", sea: !!this.sea, rush: this.isRush(), winPoints: this.sea ? this.winPoints : this.settings.winPoints });
-    this.render();
-  }
-
   // Start a fresh game with the given settings
   startNewGame(settings) {
     this._releaseOnboarding(false);
@@ -970,124 +881,6 @@ class ColonistFullGame extends GameCore {
     this._hostBroken = false; // a new game gets the host's in-app bots again
     this.resetGame();
     this._buildStrategyUI();
-  }
-
-  initialPlacement() {
-    this.setupPhase = true;
-    const order = this.daily ? this.players.map((p) => p.id) : shuffle(this.players.map((p) => p.id)); // the daily puzzle: you set up first
-    this.setupQueue = [...order, ...order.slice().reverse()];
-    this.currentPlayerIndex = order[0];
-    this.setupStep = 0;
-    this.setupAction = null;
-    this.lastSetupNodeId = null;
-    this.processSetupQueue();
-  }
-
-  processSetupQueue() {
-    if (this.setupStep >= this.setupQueue.length) {
-      this.setupPhase = false;
-      this.setupAction = null;
-      this.currentPlayerIndex = this.setupQueue[0]; // first player in setup order starts the game
-      this.phase = "pre_roll";
-      this.confirmBuild = null;
-      this.hoverTooltip = ""; // drop a stale "Confirm" tooltip from the last setup placement
-      this.sea?.onNewTurn(); // ⚓ set-up ships may move from the first turn on
-      this.emit({ type: "note", key: "initialPlacementDone" });
-      this.recomputeScores(); // v0.81: the chips show both set-up settlements at once
-      this._tickerPromptKey = null; this._tickerPrompt = ""; this._lastLogKey = null; // and the ticker drops "Now place a road…"
-      if (this.isRush()) {
-        this._startRush();
-        return;
-      }
-      this.saveToStorage();
-      this.render();
-      if (!this.currentPlayer.isHuman && !this.autoplayInterval) {
-        this.scheduleAiTurnsUntilHuman();
-      }
-      return;
-    }
-
-    const playerId = this.setupQueue[this.setupStep];
-    const player = this.players[playerId];
-    this.currentPlayerIndex = playerId;
-
-    if (this._isInteractive(player)) {
-      // a resumed save may stop between the set-up settlement and its road (or ship): carry on with that piece
-      const pend = this.setupAction === "road" && this.lastSetupNodeId != null && this._setupNodeOpen(player, this.lastSetupNodeId) ? this.lastSetupNodeId : this._setupNodeWaiting(player);
-      if (pend != null) {
-        this.setupAction = "road";
-        this.lastSetupNodeId = pend;
-        if (this.sea) this.sea.setupPiece = "road"; // ⚓
-        this.confirmBuild = null;
-        this.render();
-        return;
-      }
-      this.setupAction = "settlement";
-      this.emit({ type: "note", key: "placeSettlement" });
-      this.render();
-      return;
-    }
-    if (this.onboardingHold) { this.render(); return; } // first launch: wait for the welcome sheet
-    if (this._aiHeld()) { this._aiPark(() => this.processSetupQueue()); this.render(); return; } // analysis mode: wait for Step
-
-    // a resumed save may stop after a bot's set-up settlement but before its road / ship: finish that piece, no second settlement
-    const waiting = this._setupNodeWaiting(player);
-    if (waiting != null) { this._aiSetupRoad(player, waiting); return; }
-
-    // v0.90 Master: the spot is searched in the worker; the placement continues when it answers
-    if (this._masterLive(player) && this._masterSetup(player)) { this.render(); return; }
-    this._aiSetupPlace(player, this.getBestInitialSettlementNode(player));
-  }
-
-  /** True when the settlement at `nodeId` has no road or ship of `player` on any side yet. */
-  _setupNodeOpen(player, nodeId) {
-    return player.settlements.has(nodeId) && !this.geometry.nodes[nodeId].edgeIds.some((e) => this.geometry.edges[e].owner === player.id);
-  }
-  /** The set-up settlement that still waits for its first road / ship (same rule as the engine's _setupNode), or null. */
-  _setupNodeWaiting(player) {
-    for (const n of player.settlements) if (this._setupNodeOpen(player, n)) return n;
-    return null;
-  }
-
-  // A bot's set-up settlement (then, after a short pause, its road)
-  _aiSetupPlace(player, nodeId) {
-    if (nodeId == null) { this.setupStep++; this.processSetupQueue(); return; }
-    if (this._aiRec()) this._aiNoteSetup(player, nodeId);
-    this.placeSettlement(player, nodeId, true);
-    this.emit({ type: "built", seat: player.id, piece: "settlement", at: nodeId, how: "setup" });
-    this.recomputeScores();
-    this.render();
-    this._aiSetupRoad(player, nodeId);
-  }
-
-  /** The road (or ship) half of a bot's set-up turn, with the round-2 resources (given here, at road time) and the step advance. */
-  _aiSetupRoad(player, nodeId) {
-    this._later(() => this._aiGate(() => {
-      let piece = "road", at = null;
-      if (this.sea) { // ⚓ Seafarers: a road, or a ship from a coastal settlement
-        const pc = this.sea.aiSetupPiece(player, nodeId);
-        if (pc?.type === "ship") { this.sea.placeShip(player, pc.id, { free: true, setupNode: nodeId }); piece = "ship"; }
-        else if (pc) this.placeRoad(player, pc.id, { free: true, setupNode: nodeId });
-        at = pc ? pc.id : null;
-      } else {
-        const cands = this._aiRec() ? [] : null;
-        const roadId = this.getBestRoadFromNode(player, nodeId, cands);
-        if (cands) this._aiNoteSetupRoad(player, nodeId, roadId, cands);
-        if (roadId != null) this.placeRoad(player, roadId, { free: true, setupNode: nodeId });
-        at = roadId;
-      }
-      if (this.setupStep >= this.players.length) {
-        this.geometry.nodes[nodeId].adjacentHexes.forEach((hexId) => {
-          const hex = this.geometry.hexes[hexId];
-          if (RESOURCES.includes(hex.resource)) this.takeFromBank(player, hex.resource, 1);
-        });
-      }
-      this.emit({ type: "built", seat: player.id, piece, at, how: "setup" });
-      this.recomputeScores();
-      this.render();
-      this.setupStep++;
-      this._later(() => this.processSetupQueue(), 350);
-    }), 400);
   }
 
   /** The Action API the UI plays through (src/ui/intent.js): legal spots for the highlights, apply() for every committed move. */
@@ -1258,35 +1051,9 @@ class ColonistFullGame extends GameCore {
     this._softRT = window.setTimeout(() => { this._softRT = null; if (this.geometry) this.render(); }, 60);
   }
 
-  /**
-   * The subscribers every game starts with. "trk" is the public card tracker (bots read it, so headless games keep it); "log", "sfx", "fx" and "anim"
-   * are presentation: a headless engine (prepareEngine) simply removes them.
-   */
-  _installEventSubscribers() {
+  /** The screen's subscribers: sound, card flights / dice, the pop-in of a placed piece (a headless game has none; detachPresentation() drops them). */
+  _installPresentation() {
     const bus = this.events;
-    // the public card tracker: what any seat could know about the others' hands (builds, bank trades, discards, payouts, steals, Monopoly, bot trades)
-    bus.on("trk", (e) => {
-      switch (e.type) {
-        case "paid": this._aiTrkNote(this.players[e.seat], e.cost, -1); break;
-        case "received": this._aiTrkNote(this.players[e.seat], e.cards, 1); break;
-        case "stole": this._aiTrkSteal(this.players[e.victim], this.players[e.seat], e.res); break; // before the card moves: the card itself stays hidden from the others
-        case "devPlayed": if (e.card === "monopoly") this._aiTrkMonopoly(this.players[e.seat], e.res, e.collected); break;
-        case "traded":
-          if (e.style !== "ai") { // the estimate never noted these; the certain part does (a trade is public)
-            if (!this.__noTrk && this.players[e.seat] && this.players[e.partner]) {
-              this._aiLbNote(this.players[e.seat], e.gave, -1); this._aiLbNote(this.players[e.seat], e.got, 1);
-              this._aiLbNote(this.players[e.partner], e.got, -1); this._aiLbNote(this.players[e.partner], e.gave, 1);
-            }
-            break;
-          }
-          this._aiTrkNote(this.players[e.seat], e.gave, -1); this._aiTrkNote(this.players[e.seat], e.got, 1);
-          this._aiTrkNote(this.players[e.partner], e.got, -1); this._aiTrkNote(this.players[e.partner], e.gave, 1);
-          break;
-        default:
-      }
-    });
-    bus.on("stats", (e) => this._stOnEvent(e)); // the end-of-game statistics recorder (src/stats.js)
-    this.attachLog();
     bus.on("sfx", (e) => {
       switch (e.type) {
         case "built": if (e.sfx !== false) { if (e.piece === "settlement") this.sfx.buildSettlement(); else if (e.piece === "city") this.sfx.buildCity(); else this.sfx.buildRoad(); } break;
@@ -1328,32 +1095,6 @@ class ColonistFullGame extends GameCore {
         this.placementAnims.push({ x: node.x, y: node.y, type: e.piece, startTime: Date.now(), color });
       }
     });
-  }
-
-  /** (Re)attach the journal: one line of English per event that has one (the display translates it). A headless engine detaches it; a harness that wants the text attaches it again. */
-  attachLog() {
-    this.events.on("log", (e) => {
-      const text = eventToText(e, "en", this);
-      if (text != null) this.addLog(text, e.type === "buildWindow" ? { sbp: true } : null);
-      if (e.type === "stole" && this.hotseat) this._hsStealNotes(this.players[e.seat], this.players[e.victim], RESOURCE_LABEL[e.res]);
-    });
-  }
-
-  /** Headless: nothing is shown, heard or animated. The card tracker stays (the bots read it); `keepLog` keeps the journal too. */
-  detachPresentation({ keepLog = false, keepStats = false } = {}) {
-    ["sfx", "fx", "anim", ...(keepStats ? [] : ["stats"])].forEach((n) => this.events.off(n));
-    if (!keepLog) this.events.off("log");
-  }
-
-  addLog(text, meta = null) {
-    const entry = { text, meta, time: Date.now() };
-    if (this.rush) entry.clock = this.rush.clockMs; // Rush feed timestamp (mm:ss of game time)
-    this.logEntries.push(entry);
-    avatarLogEvent(this, text); // v1.91: a build, a big payout, a robbery or a 7 makes that portrait react
-    if (this.logEntries.length > this.maxLogEntries) {
-      this.logEntries = this.logEntries.slice(-this.maxLogEntries);
-    }
-    if (this.shouldToast(text)) this.pushToast(text);
   }
 
   shouldToast(text) {
