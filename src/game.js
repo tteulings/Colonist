@@ -53,6 +53,21 @@ import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { Seafarers, SeaGame, drawClassicSea, WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/index.js";
 
 import { RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_LIMITS, BANK_SIZE, DICE_WAYS as DICE_WEIGHT, DEV_CARD_TYPES, DEV_DECK, deckList } from "./core/constants.js"; // (COSTS / PIECE_LIMITS carry the Seafarers ship: it is only looked up when this.sea)
+import { GameCore } from "./sim/index.js"; // lane R: the DOM-free rules engine this page's game extends (src/sim/rules/game-core.js)
+// lane R: the page's environment for the rules (GameCore's `this.host`): the window's timers and frames, the document's visibility, the page's
+// storage, each looked up at call time (a test may swap them after the game is built). A worker / Node game gets headlessHost() instead.
+const BROWSER_HOST = {
+  kind: "browser",
+  setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+  clearTimeout: (id) => window.clearTimeout(id),
+  setInterval: (fn, ms) => window.setInterval(fn, ms),
+  clearInterval: (id) => window.clearInterval(id),
+  frame: (fn) => window.requestAnimationFrame(fn),
+  hidden: () => document.hidden,
+  wide: () => window.innerWidth > 1080,
+  get local() { return localStorage; },
+  get session() { return sessionStorage; },
+};
 /** Sunny Island colour palette from <html data-palette> (default light; v0.85: + night). */
 const currentPalette = () => { const p = document.documentElement.dataset.palette; return p === "vivid" || p === "night" || p === "dusk" ? p : "light"; };
 const RESOURCE_SHORT = { wood: "Wd", brick: "Br", sheep: "Sh", wheat: "Wh", ore: "Or" };
@@ -825,8 +840,10 @@ function pointInPolygon(x, y, polygon) {
   return inside;
 }
 
-class ColonistFullGame {
+class ColonistFullGame extends GameCore {
+  static host = BROWSER_HOST; // the static helpers (saved settings) read the page's storage
   constructor() {
+    super(BROWSER_HOST);
     this.events = createEmitter(); // step 5: every fact the rules produce goes through this one emitter (src/core/events.js)
     this._installEventSubscribers();
     this.canvas = document.querySelector("#board");
@@ -1398,7 +1415,7 @@ class ColonistFullGame {
   // Tracked, generation-guarded setTimeout for game-flow callbacks.
   _later(fn, ms) {
     const guarded = this._guard(fn);
-    const id = window.setTimeout(() => {
+    const id = this.host.setTimeout(() => {
       this._timers.delete(id);
       guarded();
     }, ms);
@@ -1409,7 +1426,7 @@ class ColonistFullGame {
   // Cancel timers, loops and pending prompts belonging to the current game.
   _cancelPendingWork() {
     this.gameGen += 1;
-    this._timers.forEach((id) => window.clearTimeout(id));
+    this._timers.forEach((id) => this.host.clearTimeout(id));
     this._timers.clear();
     this.stopAutoplay();
     this.stopAiTurnLoop();
@@ -1419,10 +1436,8 @@ class ColonistFullGame {
     this.pendingRobberFlow = null;
     this.diceResult = null;
     this.pendingDiscard = null;
-    if (this.discardPanel) this.discardPanel.style.display = "none";
     this.pendingIncomingTrade = null;
-    if (this.incomingTradePanel) this.incomingTradePanel.style.display = "none";
-    document.querySelectorAll(".dice-overlay, #resourcePickerOverlay").forEach((el) => el.remove());
+    this._uiDropPending(); // the page: the discard and incoming-trade panels close, the dice and picker overlays go
     this._dropUndo?.();
     this._cancelRobberTimer?.();
     this.devPick = null;
@@ -1434,6 +1449,38 @@ class ColonistFullGame {
     this._lastVotersKey = null;
     this._lastNext7Key = null;
     if (this.rushOffersEl) this.rushOffersEl.innerHTML = "";
+  }
+
+  // ── Presentation hooks (lane R): the rules (GameCore, src/sim/rules/game-core.js) call these where they used to touch the screen; GameCore's
+  // versions do nothing, these draw. They only write to the DOM, never read game state back into the rules.
+  /** A game's pending work was cancelled: the discard and incoming-trade panels close, the dice and picker overlays go. */
+  _uiDropPending() {
+    if (this.discardPanel) this.discardPanel.style.display = "none";
+    if (this.incomingTradePanel) this.incomingTradePanel.style.display = "none";
+    document.querySelectorAll(".dice-overlay, #resourcePickerOverlay").forEach((el) => el.remove());
+  }
+
+  /** endTurn(): last turn's "✓ Traded …" hint and the proposal result belong to the turn they happened in (v0.92). */
+  _uiTurnEnded() {
+    { const h = typeof document !== "undefined" && document.querySelector?.("#tradeHint"); if (h && h.classList?.contains("ok")) this._tradeHint("", ""); }
+    if (this.tradeProposalResult) this.tradeProposalResult.innerHTML = "";
+  }
+
+  /** Watch-bots-play started / stopped: the button's label. */
+  _uiAutoplay(on) { this.autoplayBtn.textContent = on ? "Stop watching" : "Watch bots play"; }
+
+  /** A Rush game started: the live feed is part of the Rush HUD on wide screens. */
+  _uiRushStarted() { if (this.host.wide() && this.railLog && !this.railLog.classList.contains("open")) this.toggleLog(); }
+
+  /** A Rush roll: the dice flash (v2.0.28 the class is taken off after it, so the next roll needs no forced reflow to restart it); on a 7 the
+   *  7-pause panel (with its discard buttons) opens right away, so the tumbling dice go underneath it instead of over the buttons. */
+  _uiRushRolled(total) {
+    if (this.lastDiceDisplay) this._pulseClass(this.lastDiceDisplay, "rush-flash", 950);
+    if (total === 7) {
+      document.body.classList.add("fx-under-sheets");
+      window.clearTimeout(this._fxUnderTimer);
+      this._fxUnderTimer = window.setTimeout(() => document.body.classList.remove("fx-under-sheets"), 2200);
+    }
   }
 
   // ── Bank & piece supply ──
@@ -1619,13 +1666,13 @@ class ColonistFullGame {
 
   static loadLastSettings() {
     try {
-      const raw = localStorage.getItem(ColonistFullGame.LAST_SETTINGS_KEY);
+      const raw = this.envHost().local.getItem(ColonistFullGame.LAST_SETTINGS_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (_) { return null; }
   }
 
   static saveLastSettings(settings) {
-    try { localStorage.setItem(ColonistFullGame.LAST_SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {}
+    try { this.envHost().local.setItem(ColonistFullGame.LAST_SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {}
   }
 
   // Start a fresh game with the given settings
@@ -6437,7 +6484,7 @@ class ColonistFullGame {
 
   endTurn() {
     if (this.undoState && this._undoAlways()) this._undoBarrier(); // Undo always: from here on nothing before can be taken back
-    window.setTimeout(() => this._palCalmTick(), 0); // v1.04 proposal: Auto · time of day switches between turns
+    this.host.setTimeout(() => this._palCalmTick(), 0); // v1.04 proposal: Auto · time of day switches between turns
     if (this.winner) return;
     const player = this.currentPlayer;
     this.emit({ type: "turnEnded", seat: player.id, turn: this.turn });
@@ -6457,9 +6504,8 @@ class ColonistFullGame {
     this.sea?.onNewTurn(); // ⚓ ship move + "built this turn" reset
     // Invalidate any trade confirm/accept buttons left over from this turn
     this.turnSerial += 1;
-    { const h = typeof document !== "undefined" && document.querySelector?.("#tradeHint"); if (h && h.classList?.contains("ok")) this._tradeHint("", ""); } // v0.92: "✓ Traded …" belongs to the turn it happened in
+    this._uiTurnEnded(); // the page: last turn's trade hint and proposal result go
     this.tradeLocked = false;
-    if (this.tradeProposalResult) this.tradeProposalResult.innerHTML = "";
 
     // 5–6 players: the others may build first (Special Building Phase, src/six.js); it ends in _advanceTurn()
     if (this._sbpBegin(player)) return;
@@ -6526,11 +6572,11 @@ class ColonistFullGame {
     this._releaseOnboarding();
     this.stopAiTurnLoop();
     const delay = this.botStepMs("autoplay");
-    this.autoplayInterval = window.setInterval(this._guard(() => {
+    this.autoplayInterval = this.host.setInterval(this._guard(() => {
       this.autoPlayCurrentTurn();
       this.render();
     }), delay);
-    this.autoplayBtn.textContent = "Stop watching";
+    this._uiAutoplay(true);
     // Rush: the human seat joins the bot ticks while autoplay runs
     if (this.rush && !this.setupPhase) {
       const human = this._me();
@@ -6546,14 +6592,14 @@ class ColonistFullGame {
 
   stopAutoplay() {
     if (!this.autoplayInterval) return;
-    window.clearInterval(this.autoplayInterval);
+    this.host.clearInterval(this.autoplayInterval);
     this.autoplayInterval = null;
-    this.autoplayBtn.textContent = "Watch bots play";
+    this._uiAutoplay(false);
   }
 
   stopAiTurnLoop() {
     if (!this.aiTurnTimeout) return;
-    window.clearTimeout(this.aiTurnTimeout);
+    this.host.clearTimeout(this.aiTurnTimeout);
     this.aiTurnTimeout = null;
   }
 
@@ -6575,10 +6621,10 @@ class ColonistFullGame {
       if (this._aiDiceAnimating) return;
       this.render();
       if (!this.winner && !this.autoplayInterval && !this.currentPlayer.isHuman) {
-        this.aiTurnTimeout = window.setTimeout(step, cadence);
+        this.aiTurnTimeout = this.host.setTimeout(step, cadence);
       }
     });
-    this.aiTurnTimeout = window.setTimeout(step, this._botsFast() ? 250 : 500); // v1.99 Fast: the beat before the first bot of a round 500 -> 250 ms
+    this.aiTurnTimeout = this.host.setTimeout(step, this._botsFast() ? 250 : 500); // v1.99 Fast: the beat before the first bot of a round 500 -> 250 ms
   }
 
   // ══ Rush mode ═══════════════════════════════════════════════════════
@@ -6621,7 +6667,7 @@ class ColonistFullGame {
     this._readyAtWall = human && this.rush.ready.includes(human.id) ? performance.now() : null; // resumed while Ready: roll soon
     if (!saved) this.emit({ type: "rushStarted", interval: this.settings.rushInterval });
     // The live feed is part of the Rush HUD on wide screens
-    if (window.innerWidth > 1080 && this.railLog && !this.railLog.classList.contains("open")) this.toggleLog();
+    this._uiRushStarted();
     this._rushLastTs = performance.now();
     this._later(() => this._rushLoop(), 200);
     this.players.forEach((p, i) => {
@@ -6657,7 +6703,7 @@ class ColonistFullGame {
     const dt = Math.min(1000, now - (this._rushLastTs || now));
     this._rushLastTs = now;
     // Everything freezes while the tab is hidden or the new-game screen is open
-    if (document.hidden || this.uiPaused || this._aiHeld()) return; // analysis mode Pause freezes Rush too
+    if (this.host.hidden() || this.uiPaused || this._aiHeld()) return; // analysis mode Pause freezes Rush too
     this._rushSaveMs = (this._rushSaveMs || 0) + dt;
     if (this._rushSaveMs >= 3000) {
       this._rushSaveMs = 0;
@@ -6826,13 +6872,8 @@ class ColonistFullGame {
     }
     this._palCalmTick(); // v1.04 proposal: in Rush, Auto · time of day switches on a roll
     this.emit({ type: "rolled", rush: true, rollNo: r.rollNo, total: res.total, d1: res.d1, d2: res.d2 });
-    if (this.lastDiceDisplay) this._pulseClass(this.lastDiceDisplay, "rush-flash", 950); // the flash animation (900 ms); v2.0.28 the class is taken off after it, so the next roll needs no forced reflow to restart it
+    this._uiRushRolled(res.total); // the page: the dice flash; on a 7 the tumbling dice go under the 7-pause panel
     if (res.total === 7) {
-      // the 7-pause panel (with its discard buttons) opens right away: the tumbling dice go
-      // underneath it instead of over the buttons
-      document.body.classList.add("fx-under-sheets");
-      window.clearTimeout(this._fxUnderTimer);
-      this._fxUnderTimer = window.setTimeout(() => document.body.classList.remove("fx-under-sheets"), 2200);
       this._rushBeginSeven();
     } else {
       this.highlightRoll = { number: res.total, startTime: Date.now() };
@@ -6988,7 +7029,7 @@ class ColonistFullGame {
     const r = this.rush;
     if (!r || this.winner || !this.players.includes(player)) return;
     if (!this._rushIsBot(player)) return; // human seat left autoplay
-    if (document.hidden || r.paused || this.uiPaused || this._aiHeld() || this._rushChoiceOpen()) { // v1.95: not while you choose
+    if (this.host.hidden() || r.paused || this.uiPaused || this._aiHeld() || this._rushChoiceOpen()) { // v1.95: not while you choose
       this._scheduleBotTick(player, 600);
       return;
     }
@@ -7019,7 +7060,7 @@ class ColonistFullGame {
     this.players.forEach((p, i) => {
       if (!this._rushIsBot(p)) return;
       const id = this._botTicks.get(p.id);
-      if (id != null) { window.clearTimeout(id); this._timers.delete(id); this._botTicks.delete(p.id); }
+      if (id != null) { this.host.clearTimeout(id); this._timers.delete(id); this._botTicks.delete(p.id); }
       this._scheduleBotTick(p, 80 + i * 260); // staggered: each bot's piece lands on its own beat
     });
   }
@@ -7588,7 +7629,7 @@ class ColonistFullGame {
   }
 
   saveToStorage() {
-    if (this._saveTimer) { window.clearTimeout(this._saveTimer); this._saveTimer = null; }
+    if (this._saveTimer) { this.host.clearTimeout(this._saveTimer); this._saveTimer = null; }
     if (!this.geometry || !this.players?.length || this.onboardingHold) return;
     try {
       const json = JSON.stringify(this.serializeState());
@@ -7608,22 +7649,23 @@ class ColonistFullGame {
    *  A removal that does not make the save fit is put back, so nothing is deleted for nothing. */
   _setSave(json) {
     const K = ColonistFullGame.STORAGE_KEY;
-    try { localStorage.setItem(K, json); return true; } catch (_) { /* quota: make room */ }
+    const ls = this.host.local;
+    try { ls.setItem(K, json); return true; } catch (_) { /* quota: make room */ }
     for (const k of ["colonist.lab.runs", "colonist_review_v1"]) {
       let old = null;
-      try { old = localStorage.getItem(k); } catch (_) { continue; }
+      try { old = ls.getItem(k); } catch (_) { continue; }
       if (old == null) continue;
       if (k === "colonist_review_v1") { // only this running game's own recording, which is still in memory
         let id = null; try { id = JSON.parse(old)?.id; } catch (_) { /* unreadable: leave it */ }
         if (!this._rv?.id || id !== this._rv.id) continue;
       }
       try {
-        localStorage.removeItem(k);
-        localStorage.setItem(K, json);
+        ls.removeItem(k);
+        ls.setItem(K, json);
         if (k === "colonist_review_v1" && this._rv) this._rv.bytes = 0;
         return true;
       } catch (_) { // still full: put it back
-        try { localStorage.setItem(k, old); } catch (_2) { /* nothing more to do */ }
+        try { ls.setItem(k, old); } catch (_2) { /* nothing more to do */ }
       }
     }
     return false;
@@ -7635,7 +7677,7 @@ class ColonistFullGame {
   // are not rewritten; pagehide / going to the background flush it immediately.
   _queueSave() {
     if (this._saveTimer) return;
-    this._saveTimer = window.setTimeout(() => { this._saveTimer = null; this.saveToStorage(); }, 250);
+    this._saveTimer = this.host.setTimeout(() => { this._saveTimer = null; this.saveToStorage(); }, 250);
   }
 
   // Strategy persistence — survives game resets
@@ -7650,27 +7692,27 @@ class ColonistFullGame {
     try {
       const data = {};
       this.players.forEach(p => { if (p.strategy) data[p.id] = { ...p.strategy }; });
-      localStorage.setItem(ColonistFullGame.STRATEGY_KEY, JSON.stringify(data));
+      this.host.local.setItem(ColonistFullGame.STRATEGY_KEY, JSON.stringify(data));
     } catch (_) {}
   }
 
   _loadStrategies() {
     try {
-      const raw = localStorage.getItem(ColonistFullGame.STRATEGY_KEY);
+      const raw = this.host.local.getItem(ColonistFullGame.STRATEGY_KEY);
       return raw ? JSON.parse(raw) : {};
     } catch (_) { return {}; }
   }
 
   clearStorage() {
-    if (this._saveTimer) { window.clearTimeout(this._saveTimer); this._saveTimer = null; }
+    if (this._saveTimer) { this.host.clearTimeout(this._saveTimer); this._saveTimer = null; }
     this._lastSavedJson = null;
-    try { localStorage.removeItem(ColonistFullGame.STORAGE_KEY); } catch (_) {}
+    try { this.host.local.removeItem(ColonistFullGame.STORAGE_KEY); } catch (_) {}
   }
 
   /** Restore the saved game; `state` (a serializeState() object) restores that instead (AI Lab: watching quick games). */
   loadFromStorage(state = null) {
     let raw;
-    if (!state) try { raw = localStorage.getItem(ColonistFullGame.STORAGE_KEY); } catch (_) { return false; }
+    if (!state) try { raw = this.host.local.getItem(ColonistFullGame.STORAGE_KEY); } catch (_) { return false; }
     if (!state && !raw) return false;
     let data = state;
     if (!data) try { data = JSON.parse(raw); } catch (_) { this.clearStorage(); return false; }

@@ -49,4 +49,9 @@ export { TASKS } from "./mc/tasks.js";
 export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from "./mc/runners.js";
 // </group mc>
 
+// rules-core (lane R): the DOM-free rules engine the page's game extends, and the environment of a game without a screen
+// <group rules-core>
+export { GameCore, headlessHost, memoryStorage } from "./rules/game-core.js";
+// </group rules-core>
+
 export {}; // an ES module even while every block is off (a file without module syntax would load as CommonJS in Node)
