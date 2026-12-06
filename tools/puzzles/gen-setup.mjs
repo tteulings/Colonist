@@ -8,7 +8,7 @@
 import fs from "node:fs";
 const seed = +process.argv[2] || 1, out = process.argv[3] || "setup.jsonl";
 const lib = await import("../../tests/golden/lib.mjs");
-const { loadRecord } = await import("../../src/review/engine.js");
+const { loadRecord } = await import("../../src/sim/index.js");
 const { evaluateRecord } = await import("../../src/review/evaluate.js");
 const { explain } = await import("../../src/review/why.js");
 const { packGeo, expandGeo } = await import("../../src/puzzle.js");

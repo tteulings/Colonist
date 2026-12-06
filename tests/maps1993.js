@@ -15,7 +15,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function headless() {
   const { g, playGame, hostMode } = await import("./golden/lib.mjs");
-  const M = await import("../src/maps.js");
+  const M = await import("../src/sim/index.js");
   // ── 1. the boards ──
   const SEEDS = 200, bad = {};
   const note = (map, why) => { bad[map + ": " + why] = (bad[map + ": " + why] || 0) + 1; };

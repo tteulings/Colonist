@@ -3,8 +3,7 @@
 // the apply produces: snapshot() of every field the sim copies, the whole serializeState() (time stamps dropped), the card tracker and the Math.random call count.
 //   node tests/adopt199.mjs [games-per-shape=20]
 import { g, playGame, hostMode, randomCalls } from "./golden/lib.mjs";
-import { probeHooks } from "../src/bots/probe.js";
-import { snapshot } from "../src/master/sim.js";
+import { probeHooks, snapshot } from "../src/sim/index.js";
 
 const N = +(process.argv[2] || 20);
 const strip = (k, v) => (k === "time" || k === "agent" || k === "strategy" ? undefined : v);

@@ -2,7 +2,7 @@
 // handful of mutated copies (other hex, victim, card, hand, a stray field) twice: as is, and with `_quick` switched off (the scan). Any difference is a failure.
 //   node tests/quick199.mjs [games=20]
 import { g, playGame, hostMode } from "./golden/lib.mjs";
-import { Engine } from "../src/api/engine.js";
+import { Engine } from "../src/sim/index.js";
 const N = +(process.argv[2] || 20);
 const quick = Engine.prototype._quick;
 let n = 0, yes = 0; const bad = [];
