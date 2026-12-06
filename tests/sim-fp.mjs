@@ -11,6 +11,14 @@
 //           omniscient view at the end and of the action log.
 //   page    Playwright: the AI Lab sim (index.html?lab=sim), lab197's quickest run (heuristic loop, no host, recorder off), 2 strategy sets x seeds 11/12:
 //           winner, turns, vp per game.
+//   variants  (S2b) seeded bot games on every board kind and seat count through the golden harness (tests/golden/lib.mjs: one counted Math.random
+//           stream, Rush on its virtual clock): Seafarers scenario (4 seats; 3 seats Rush, where a 7 must move the robber or the pirate), Random
+//           Seafarers (lab loop and bot host), Lake, Isthmus, Random shape, classic 3 / 5 / 6 seats. Each: winner|turns|vp|moves hash|state hash|random calls
+//           (the Rush game adds the count of 7s and of robber / pirate placements).
+//   boards  (S2b) the board a game's reset deals, per board kind x seeds 101/202/303 (Math.random = mulberry32(seed), as newGame / the Lab do): tiles,
+//           numbers, harbours, robber, pirate, the shape seed, the topology, and the dev deck that is shuffled right after the board (so the board's
+//           number of random draws is pinned too). makeBoard (src/sim/rules/boards.js) with the same seed must deal the same board (topology, pixels,
+//           shape) and leave its stream where the game's was (the same dev deck next): "makeBoard" = "same as the game's reset".
 // The ledger entries (pos*) are the only ones the W packages may change, explicitly, in their own commit.
 import fs from "node:fs"; import zlib from "node:zlib"; import crypto from "node:crypto"; import path from "node:path"; import http from "node:http";
 import { spawnSync } from "node:child_process"; import { fileURLToPath, pathToFileURL } from "node:url"; import { createRequire } from "node:module";
@@ -20,7 +28,7 @@ const U = (p) => pathToFileURL(path.join(ROOT, p)).href;
 const H = (x) => crypto.createHash("sha1").update(JSON.stringify(x)).digest("hex").slice(0, 12);
 const noMs = (x) => JSON.parse(JSON.stringify(x ?? null, (k, v) => (k === "ms" ? undefined : v)));
 const arg = (k) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null);
-const PARTS = ["worker", "engine", "page"];
+const PARTS = ["worker", "engine", "page", "variants", "boards"];
 
 async function worker() {
   globalThis.self = globalThis; const msgs = []; self.postMessage = (m) => msgs.push(m);
@@ -89,9 +97,75 @@ async function page() {
   } finally { await b.close(); await new Promise((ok) => srv.close(ok)); }
 }
 
+// S2b: every board kind and seat count, played by the golden harness (one seeded, counted Math.random; Rush on virtual timers)
+const VARIANT_GAMES = [
+  ["seaClassic", { seed: 61, seats: ["expert", "intermediate", "simple", "beginner"], sea: true }],
+  ["seaRush", { seed: 62, seats: ["expert", "intermediate", "expert"], sea: true, mode: "rush" }],
+  ["randsea", { seed: 63, seats: ["expert", "intermediate", "expert", "simple"], board: "randsea" }],
+  ["randseaHost", { seed: 64, seats: ["expert", "expert", "intermediate"], board: "randsea", host: true }],
+  ["lake", { seed: 65, seats: ["expert", "intermediate", "simple", "beginner"], board: "lake" }],
+  ["isthmus", { seed: 66, seats: ["expert", "intermediate", "expert"], board: "isthmus", map: "balanced" }],
+  ["shape", { seed: 67, seats: ["expert", "intermediate", "simple", "expert"], board: "shape" }],
+  ["classic3", { seed: 68, seats: ["expert", "intermediate", "simple"] }],
+  ["classic5", { seed: 69, seats: ["expert", "intermediate", "simple", "beginner", "expert"] }],
+  ["classic6", { seed: 70, seats: ["expert", "intermediate", "simple", "beginner", "trader", "shark"], map: "balanced" }],
+];
+async function variants() {
+  const L = await import(U("tests/golden/lib.mjs"));
+  const out = {};
+  for (const [id, spec] of VARIANT_GAMES) {
+    L.hostMode.on = !!spec.host;
+    const r = L.playGame({ id, ...spec });
+    let tail = "";
+    if (spec.mode === "rush") { // the 7s of a Rush game and where the thief went (robber on land, pirate on the sea)
+      const sevens = r.log.filter((t) => typeof t === "string" && /\brolled 7\b/.test(t)).length;
+      const moves = r.log.map((t) => /^\d+ robber (\d+)$/.exec(t)).filter(Boolean).map((m) => L.g.geometry.hexes[+m[1]].resource === "sea" ? "P" : "R");
+      tail = `|7x${sevens}|R${moves.filter((x) => x === "R").length}P${moves.filter((x) => x === "P").length}`;
+    }
+    out[`v_${id}`] = `${r.winner}|${r.turns}|${JSON.stringify(r.vp)}|${r.movesHash}|${r.stateHash}|${r.randomCalls}${tail}`;
+  }
+  L.hostMode.on = false;
+  return out;
+}
+
+// S2b: the board a reset deals, per kind x seed (the same reset newGame and the Lab run after Math.random = mulberry32(seed))
+const BOARD_KINDS = [
+  ["classic", { board: "island", seats: 4 }], ["classicBalanced", { board: "island", seats: 4, map: "balanced" }], ["six", { board: "island", seats: 6 }],
+  ["lake", { board: "lake", seats: 4 }], ["isthmus", { board: "isthmus", seats: 3 }], ["shape", { board: "shape", seats: 4 }],
+  ["seafarers", { board: "seafarers", seats: 4 }], ["randsea", { board: "randsea", seats: 4 }],
+];
+const BOARD_SEEDS = [101, 202, 303];
+const boardPrint = (b) => H([b.hexes.map((h) => [h.q, h.r, h.resource, h.number ?? null, h.kind ?? null, h.key ?? null, h.island ?? null, !!h.lake, !!h.neck, h.nodes, h.edges]),
+  b.ports.map((p) => [p.edgeId, p.type, p.nodes]), b.robber, b.pirate ?? null, b.mapSeed ?? null, b.nodes.length, b.edges.length, b.deck ?? null]);
+async function boards() {
+  const L = await import(U("tests/golden/lib.mjs"));
+  const { g, H: LH } = L;
+  const { makeBoard, createBigDevDeck, deckList, DEV_DECK } = await import(U("src/sim/index.js"));
+  const shuffleWith = (list, rand) => { const a = [...list]; for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }; // game.js shuffle
+  const out = {}, diff = [];
+  for (const [kind, o] of BOARD_KINDS) for (const seed of BOARD_SEEDS) {
+    Math.random = L.mulberry32(seed >>> 0);
+    g.settings = LH.normalizeSettings({ ...LH.DEFAULT_SETTINGS, mode: "classic", map: o.map || "random", dice: "random", board: o.board, numBots: o.seats - 1, botStyleMode: "all", allPreset: "intermediate", allStrategy: { ...LH.AI_PRESETS.intermediate } });
+    g.onboardingHold = true; g.resetGame(); g.onboardingHold = false;
+    const G = g.geometry;
+    out[`b_${kind}_${seed}`] = boardPrint({ hexes: G.hexes, ports: g.ports, robber: g.robberHexId, pirate: g.sea?.pirateHexId, mapSeed: g.mapSeed, nodes: G.nodes, edges: G.edges, deck: g.devDeck });
+    // the package's makeBoard, same seed: the same board to the pixel, and its stream's next draws shuffle the same dev deck as the game's did
+    const b = makeBoard({ kind: o.board, seed, players: o.seats, map: o.map || "random", width: g.boardWidth, height: g.boardHeight });
+    const deck = b.big ? createBigDevDeck(b.rng) : shuffleWith(deckList(DEV_DECK), b.rng);
+    const px = (G) => H([G.hexSize, G.centerX, G.centerY, G.hexes.map((h) => [h.center, h.corners]), G.nodes.map((n) => [n.x, n.y, n.adjacentHexes, n.edgeIds, n.neighbors, n.ports]), G.edges.map((e) => [e.nodes, e.hexIds])]);
+    const same = boardPrint({ hexes: b.hexes, ports: b.ports, robber: b.robber, pirate: b.pirate ?? undefined, mapSeed: b.mapSeed, nodes: b.geometry.nodes, edges: b.geometry.edges, deck }) === out[`b_${kind}_${seed}`]
+      && px(b.geometry) === px(G) && JSON.stringify(b.shape ?? null) === JSON.stringify(g.mapShape ?? null);
+    if (!same) diff.push(`${kind}/${seed}`);
+  }
+  out.makeBoard = diff.length ? "differs: " + diff.join(" ") : "same as the game's reset";
+  const refused = [["seafarers", 5], ["lake", 6], ["island", 7], ["island", 1], ["fog", 4]].filter(([kind, players]) => { try { makeBoard({ kind, seed: 1, players }); return false; } catch (_) { return true; } });
+  out.makeBoardRefuses = refused.map((x) => x.join(":")).join(" ");
+  return out;
+}
+
 const part = arg("--part");
 if (part) {
-  const out = await ({ worker, engine, page }[part])();
+  const out = await ({ worker, engine, page, variants, boards }[part])();
   process.stdout.write(JSON.stringify(out) + "\n", () => process.exit(0)); // (a game can leave a timer behind: exit once the line is out)
 } else {
   const only = arg("--only") ? arg("--only").split(",") : PARTS, print = process.argv.includes("--print");

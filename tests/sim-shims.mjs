@@ -19,7 +19,7 @@ export const BASE = "ac22e6e"; // v2.0.39, the tree before the package
 //       "new" = a file added by S1-api (not in BASE): git mv only, no shim (its one importer is edited instead).
 // rename: index name -> the old name the shim exports it as. drop: old names the index takes from another module (same binding). adds: names
 // the module gained in S1-api (exported by the index, not by the shim). keep: names the shim defines itself (page-only code).
-export const GROUPS = ["core+odds", "rules", "bots", "mc"];
+export const GROUPS = ["core+odds", "rules", "bots", "mc", "boards"]; // "boards": S2b (boards API, the 5-6 board half of six.js, the Seafarers bot mixin)
 export const MOVES = [
   { group: "core+odds", old: "src/core/constants.js", new: "src/sim/core/constants.js" },
   { group: "core+odds", old: "src/master/leaf-fit.js", new: "src/sim/odds/leaf-fit.js" },
@@ -47,6 +47,9 @@ export const MOVES = [
   { group: "mc", old: "src/mc/tasks.js", new: "src/sim/mc/tasks.js" },
   { group: "mc", old: "src/mc/runners.js", new: "src/sim/mc/runners.js" },
   { group: "mc", old: "src/mc/index.js", new: null, kind: "shim" },
+  // S2b: six.js keeps the Special Building Phase (keep) and re-exports its board half; seafarers/ai.js moves whole and gains installSeaAI
+  { group: "boards", old: "src/six.js", new: "src/sim/rules/six-board.js", keep: ["BIG_RUSH_INTERVAL", "SBP_WINDOW_MS", "SbpMixin", "BIG_BANK_SIZE"] },
+  { group: "boards", old: "src/seafarers/ai.js", new: "src/sim/bots/seafarers-ai.js", adds: ["installSeaAI"] },
 ];
 
 // export names of a module's source, statically (comments stripped; strings kept)

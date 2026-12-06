@@ -3,7 +3,7 @@
 // decision, only positions where the best move clearly beats the next one) and shipped as src/puzzles/bank.json, so the phone does no search.
 //   the day -> the bank index (Amsterdam date, the same for everyone), grading a pick (the review's classes and limits), the streak, the storage.
 import { dayIdOf, streakOf } from "./daily.js";
-import { LIMITS, SETUP_LIMITS } from "./review/score.js";
+export { grade } from "./sim/index.js"; // S5: the grade lives in the package (src/sim/review/grade.js); this path keeps exporting it
 
 export const BANK_URL = "./src/puzzles/bank.json";
 let bankP = null;
@@ -16,15 +16,6 @@ export function loadBank(url = BANK_URL) {
 export const indexOf = (day, n) => (n > 0 ? (((day - 1) % n) + n) % n : 0);
 export const today = () => dayIdOf();
 
-/** The grade of option ci of puzzle p: { cls: best | good | could | mistake | blunder, loss (whole win-chance points, ≥ 0), best: index of the best }. */
-export function grade(p, ci) {
-  const c = p.c || [], best = 0, pick = c[ci];
-  if (!pick) return null;
-  const loss = Math.max(0, c[best].w - pick.w); // in win-% points (the bank stores %)
-  const lim = p.k === "setup" ? SETUP_LIMITS : LIMITS;
-  const cls = ci === best ? "best" : lim.find(([at]) => loss < at)[1];
-  return { cls, loss: Math.round(loss), best };
-}
 export const GOOD = new Set(["best", "good"]);
 
 // ── storage (localStorage, every access in try/catch) ──

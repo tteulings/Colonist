@@ -121,7 +121,7 @@ export function mapLayout(board, shape = null) {
   if (board === "shape") return Array.isArray(shape) && shape.length ? shape.map((c) => ({ q: c.q, r: c.r })) : null;
   return null;
 }
-export const newShapeSeed = () => Math.floor(Math.random() * 4294967296) >>> 0;
+export const newShapeSeed = (rand = Math.random) => Math.floor(rand() * 4294967296) >>> 0; // rand: the caller's stream (makeBoard passes its seeded one)
 
 // ── tiles ──
 const POOL = [...Array(4).fill("wood"), ...Array(3).fill("brick"), ...Array(4).fill("sheep"), ...Array(4).fill("wheat"), ...Array(3).fill("ore")]; // + the desert / lake
