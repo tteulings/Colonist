@@ -20,7 +20,7 @@ import { hasResources, sumResources } from "../core/state.js"; // (the same two 
 import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
 import { mapLayout, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
-import { layoutOf, variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
+import { VARIANTS, layoutOf, variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
 import { Seafarers } from "./seafarers/rules.js"; // the Seafarers rule module (game.sea)
 import { installSeaAI } from "../bots/seafarers-ai.js"; // its bots, installed where a Seafarers game is dealt
 import { CLASSIC_RULES, rulesFor } from "./modules.js"; // the variants' rule modules behind fixed hooks (V2)
@@ -147,7 +147,7 @@ export function aiPlanWeights(w) {
 // ── Game settings (new-game screen) ──
 export const DEFAULT_SETTINGS = {
   mode: "classic",          // "classic" | "rush"
-  winPoints: 10,            // 5-15
+  winPoints: VARIANTS[DEFAULT_VARIANT].winPoints.def, // 10 (the registry: 5-15 where the variant lets the player set it)
   discardLimit: 7,          // 7-12: holding more than this on a 7 discards half
   friendlyRobber: false,    // robber can't hit players with <= 2 public VP
   dice: "random",           // "random" | "balanced" | "deck"
@@ -180,7 +180,8 @@ export function normalizeSettings(raw) {
   rulePresets();
   const s = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === "object" ? raw : {}) };
   s.mode = s.mode === "rush" ? "rush" : "classic";
-  s.winPoints = clamp(Math.round(Number(s.winPoints)) || 10, 5, 15);
+  const WP = VARIANTS[DEFAULT_VARIANT].winPoints; // the editable target's default and range (Seafarers ignores it: winPointsOf)
+  s.winPoints = clamp(Math.round(Number(s.winPoints)) || WP.def, WP.edit[0], WP.edit[1]);
   s.discardLimit = clamp(Math.round(Number(s.discardLimit)) || 7, 7, 12);
   s.friendlyRobber = !!s.friendlyRobber;
   if (!["random", "balanced", "deck"].includes(s.dice)) s.dice = "random";
