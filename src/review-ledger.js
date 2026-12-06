@@ -2,7 +2,7 @@
 // refinement of the steps that are shown (more futures, in the worker, until their +-se is at most 2 points), the progress credit B (lazily, on opening the AI tab), and the
 // card block and the round view (tap a round). The numbers are src/review/ledger.js + ai-ledger.js; this file only schedules, draws and binds.
 import { reviewRequest, reviewLaneCount, reviewAvailable, SEA_LEAF } from "./master.js";
-import { makeLedger, refineRound, creditRound, LG } from "./review/ledger.js";
+import { makeLedger, ledgerMode, wOk, refineRound, creditRound, LG } from "./review/ledger.js";
 import { ledgerModel, segsText, midName, ledgerRoute, ledgerAnswer } from "./review/ai-ledger.js";
 import { mechRaw } from "./review/ai-mech.js";
 import { REVIEW } from "./review/evaluate.js";
@@ -40,7 +40,9 @@ export const ReviewLedgerMixin = {
   /** The ledger of this review (null: not valued completely yet, or a game the review cannot value). Rebuilt when the store was replaced. */
   _ldLed() {
     const R = this._rv, L = tryv(() => this._lkStore()); if (!R?.recs?.length || !L || !this.winner) return null;
-    let c = R._ldC; if (!c || c.res !== L.res || c.N !== R.recs.length) { c = { res: L.res, N: R.recs.length, led: makeLedger({ recs: R.recs, n: this.players.length, winner: this.winner.id, res: L.res }) }; Object.defineProperty(R, "_ldC", { value: c, configurable: true, writable: true, enumerable: false }); }
+    // v2.0.40 W2: the ledger reads W once every position has it (until then a review saved before v2.0.40 keeps its old ledger): rebuilt when that changes
+    const mode = R._ldC?.mode === "w" && R._ldC.res === L.res && R._ldC.N === R.recs.length ? "w" : ledgerMode(R.recs, L.res); // (W once, W for good)
+    let c = R._ldC; if (!c || c.res !== L.res || c.N !== R.recs.length || c.mode !== mode) { c = { res: L.res, N: R.recs.length, mode, led: makeLedger({ recs: R.recs, n: this.players.length, winner: this.winner.id, res: L.res, mode }) }; Object.defineProperty(R, "_ldC", { value: c, configurable: true, writable: true, enumerable: false }); }
     return c.led;
   },
   /** v1.91 the Overview waits for the same final numbers: start the refinement from there too (once the ledger is complete). */
@@ -96,7 +98,13 @@ export const ReviewLedgerMixin = {
     const R = this._rv, leaf = this.sea ? SEA_LEAF : REVIEW.budget.leaf || "gbm", id = R.id;
     return async (c, F, o = {}) => {
       const r = R.recs[c]; if (!r || this._rv !== R || R.id !== id) return null;
-      const m = await reviewRequest({ type: "luck", base: R.base, ev: { kind: "pos", s: 0, rec: { st: r.st, trk: r.trk, ts: r.ts, pid: r.pid }, F, ...(o.pass ? { pass: true } : {}) }, opts: { leaf } }, 120000, o.lane ? o.lane % Math.max(1, lanes) : 0);
+      const led = tryv(() => this._ldLed()), rec = { st: r.st, trk: r.trk, ts: r.ts, pid: r.pid }, lane = o.lane ? o.lane % Math.max(1, lanes) : 0;
+      if (led?.mode === "w") { // v2.0.40 W2: W at F futures (null: adaptive); the stored W of this position is extended (its futures are not played again)
+        const cur = wOk(o.pass ? led.res[`wp:${c}`] : led.entry(c)), o0 = F && cur && cur.o.length < F ? cur.o : null;
+        const m = await reviewRequest({ type: "luck", base: R.base, ev: { kind: "w", s: 0, rec, ...(F ? { F } : {}), ...(o0 ? { o0 } : {}), ...(o.pass ? { pass: true } : {}) }, opts: {} }, 120000, lane);
+        return wOk(m?.result) ? m.result : null;
+      }
+      const m = await reviewRequest({ type: "luck", base: R.base, ev: { kind: "pos", s: 0, rec, F, ...(o.pass ? { pass: true } : {}) }, opts: { leaf } }, 120000, lane);
       return m?.result?.w ? m.result : null;
     };
   },

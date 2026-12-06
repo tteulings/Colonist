@@ -78,7 +78,8 @@ export function neymanTarget(W, te, o) {
   return Math.max(o.min, Math.min(o.cap, m));
 }
 
-/** W of the position the engine is on now. opts (all optional): F (a fixed number of futures; else adaptive), min, batch, cap, seMax, ney (0:
+/** W of the position the engine is on now. opts (all optional): F (a fixed number of futures; else adaptive; with j0: only futures j0..F-1, so a
+ *  stored W of j0 futures is extended to F without playing its futures again: W2's refinement), min, batch, cap, seMax, ney (0:
  *  no Neyman target), seed, jitter, turnCap, start(g, rng) (a move played first in every future, before the set-up is finished and the hidden
  *  cards are sampled), memo (default true), stats (default false: g.stats off during the playouts), collect (extra simulate collectors).
  *  Returns { v, se, F, W (per future: every seat's one-hot), te (turn ends per future), capped (futures scored at the turn cap), ms }.
@@ -95,7 +96,7 @@ export function wHere(g, opts = {}) {
     determinize: sampleHidden, when: (gg) => !gg.winner }).samples[0]);
   try {
     if (!o.stats) g.stats = null;
-    if (o.F) run(0, o.F);
+    if (o.F) run(o.j0 || 0, o.F);
     else {
       run(0, o.min);
       while (W.length < Math.min(o.cap, neymanTarget(W, te, o)) && Math.max(...wStats(W, n).se) > o.seMax) run(W.length, Math.min(o.cap, W.length + o.batch));

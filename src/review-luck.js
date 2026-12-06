@@ -8,7 +8,8 @@
 import { reviewRequest, reviewAvailable, reviewLaneCount, SEA_LEAF } from "./master.js";
 import { REVIEW, decide, totals } from "./review/evaluate.js";
 import { luckEvents, LUCK_MC } from "./review/luck-mc.js";
-import { posEvents } from "./review/ledger.js";
+import { wEvents, wbEvents, ldHave } from "./review/ledger.js";
+import { W_ID } from "./sim/index.js";
 
 /** Version of the numbers: results of another version or budget are computed again. */
 /** v1.31 time limit: when the run would take longer than LITE_AFTER_S (measured over its first events, late events cost ~1.5x the
@@ -20,7 +21,9 @@ import { posEvents } from "./review/ledger.js";
 export const LUCK_BOOST = null; // v1.42 the 7 turns are the fixed budget now (LUCK_MC.depth)
 export const LITE = { futures: 15, maxFutures: 45 }, LITE_AFTER_S = Infinity; // v1.42 no switch on time any more (the user's rule: a fixed budget); kept for saved runs that used it
 export const LUCK_ID = `v2c-f${LUCK_MC.futures}-${LUCK_MC.maxFutures}e${LUCK_MC.seMax}d${LUCK_MC.depth}s${LUCK_MC.seed}`;
-const keyOf = (ev) => (ev.kind === "pos" ? `pos:${ev.i}` : `${ev.kind}:${ev.s}:${ev.e}`);
+const keyOf = (ev) => (ev.kind === "pos" || ev.kind === "w" || ev.kind === "wb" ? `${ev.kind}:${ev.i}` : `${ev.kind}:${ev.s}:${ev.e}`); // v2.0.40 W2: "w:<i>", "wb:<i>" (src/review/ledger.js)
+/** Has this event a valid stored result? (a luck event: any result; a W event: one of the current W, a "wb" one for the current best move) */
+const haveRes = (L, ev) => (ev.kind === "w" || ev.kind === "wb" ? ldHave(L.res, ev, keyOf(ev)) : !!L.res[keyOf(ev)]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hiddenTab = () => typeof document !== "undefined" && (document.hidden || document.visibilityState === "hidden");
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -42,6 +45,9 @@ export const luckKey = keyOf;
 export function luckRecord(ev, x) {
   const r4 = (v) => Math.round(v * 1e4) / 1e4;
   if (ev.kind === "pos") return x && x.w && x.v ? { k: "pos", F: x.F, v: x.v, w: x.w } : { k: "pos", skip: "error" }; // v1.90 a ledger position (src/review/ledger.js)
+  // v2.0.40 W2: W at a position / after the best move (src/review/step-mc.js); a failed one keeps the id (not tried again with the same W)
+  if (ev.kind === "w") return x && x.id && typeof x.o === "string" && x.v ? { k: "w", id: x.id, F: x.F, v: x.v, se: x.se, o: x.o, ...(x.capped ? { cap: x.capped } : {}) } : { k: "w", id: x?.id || W_ID, skip: x?.skip || "error" };
+  if (ev.kind === "wb") return x && x.id && typeof x.o === "string" && x.v ? { k: "wb", id: x.id, label: ev.label, F: x.F, v: x.v, se: x.se, o: x.o, ...(x.capped ? { cap: x.capped } : {}) } : { k: "wb", id: x?.id || W_ID, label: ev.label, skip: x?.skip || "error" };
   if (ev.kind === "seat") return x && !x.skip && x.v ? { k: "seat", s: 0, e: ev.e, v: x.v, se: x.se } : { k: "seat", s: 0, e: ev.e, skip: x?.skip || "error" };
   return x && !x.skip && x.luck ? { k: ev.kind, s: ev.s, e: ev.e, l: x.luck, se: x.se, ...(x.cs ? { cs: x.cs, bt: x.bt, ox: x.ox } : {}), b: x.b || x.luck.map((_, q) => r4(x.groups.reduce((a, gr) => a + gr.p * (gr.v?.[q] ?? 0), 0))), F: x.F, g: x.groups.length } : { k: ev.kind, s: ev.s, e: ev.e, skip: x?.skip || "error" };
 }
@@ -96,18 +102,23 @@ export const ReviewLuckMixin = {
     if (!R || R.lrun || R.noLuck || !reviewAvailable() || this._lkNa()) return false; // (noLuck: the AI Lab's review of its own games)
     const L = this._lkStore();
     if (L.stopped) return false;
-    return this._lkEvents().some((ev) => !L.res[keyOf(ev)]) || this._ldEvents().some((ev) => !L.res[keyOf(ev)]);
+    return this._lkEvents().some((ev) => !L.res[keyOf(ev)]) || this._ldEvents().some((ev) => !haveRes(L, ev));
   },
-  /** v1.90 the step ledger's positions of this game (one per distinct recorded position; none for a game without a winner). */
+  /** v1.90 the step ledger's positions of this game (one per distinct recorded position; none for a game without a winner). v2.0.40 W2: W at every
+   *  distinct position ("w"), then W after the best move of every reviewed decision with a better move ("wb", any seat: the list grows as the
+   *  reviews come in, and a decision whose best move changed is computed again). */
   _ldEvents() {
     const R = this._rv;
     if (!R?.recs?.length || !this.winner) return [];
     try { if (localStorage.getItem("colonist_ledger") === "0") return []; } catch (_) { /* no storage: on */ } // (a switch for measuring and for a bad day: colonist_ledger = 0 skips the step ledger)
-    if (R._ldEv && R._ldEv.n === R.recs.length) return R._ldEv.list;
-    let list = [];
-    try { list = posEvents(R.recs); } catch (e) { console.warn("ledger events", e); list = []; }
-    Object.defineProperty(R, "_ldEv", { value: { n: R.recs.length, list }, configurable: true, writable: true, enumerable: false });
-    return list;
+    if (!R._ldEv || R._ldEv.n !== R.recs.length) {
+      let list = [];
+      try { list = wEvents(R.recs); } catch (e) { console.warn("ledger events", e); list = []; }
+      Object.defineProperty(R, "_ldEv", { value: { n: R.recs.length, list }, configurable: true, writable: true, enumerable: false });
+    }
+    let wb = [];
+    try { wb = wbEvents(R.recs, R.revs || {}); } catch (e) { console.warn("ledger best-move events", e); wb = []; }
+    return [...R._ldEv.list, ...wb];
   },
   /** Run the events without a result, one at a time in the review's worker. */
   _lkRun() {
@@ -119,7 +130,7 @@ export const ReviewLuckMixin = {
     R.lrun = run;
     const live = () => this._rv === R && R.id === id && !run.stop;
     run.promise = (async () => {
-      const todo = [...this._lkEvents(), ...this._ldEvents()].filter((ev) => !L.res[keyOf(ev)]); // v1.90 the luck events first, then the ledger's positions
+      const todo = [...this._lkEvents(), ...this._ldEvents()].filter((ev) => !haveRes(L, ev)); // v1.90 the luck events first, then the ledger's positions (v2.0.40: W, then W after the best moves)
       this._rvTick?.();
       // v1.40 the events on several review lanes at once (src/master.js reviewLaneCount); each event is computed on its own (own seeds),
       // so the results are the same as one after the other. run.times: the time between two finished events.

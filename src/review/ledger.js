@@ -6,8 +6,16 @@
 //                       "ref:<i>" { F, v, w }  the same position again at more futures (the steps that are shown are refined until their +-se is at most SE_MAX)
 //                       "pas:<i>" { F, v, w }  B, the position "end the turn instead" before the first action of a player-turn (the progress credit, an estimate, never in a total)
 // A step's +-se comes from the futures of its two positions (futures j of both positions share their seeds, so the difference is much steadier than either value).
-export const LG = { F: 25, REF: [100, 300, 800], LAST_STEPS: 3, SE_MAX: 0.02, SHOW_MIN: 0.025, REFINE_MIN: 0.02, TOP: 5, ROWS: 3, ROW_MIN: 0.1, PASS_F: 25, PASS_MIN: 0.02 };
-
+// v2.0.40 W2: the ledger reads THE win-chance estimator W (src/sim/mc/w.js, step-mc.js wValue / wBest) instead. Same store, new keys (the old ones stay as they are):
+//                       "w:<i>"  { k: "w", id: W_ID, F, v, se, o }   W at every distinct position (o: the winner of every future, one char each; adaptive F)
+//                       "wr:<i>" the same W at more futures (F fixed, LG.WREF; futures 0..F-1, the first ones those of "w:")
+//                       "wp:<i>" W of "end the turn instead" (the progress credit)
+//                       "wb:<i>" { k: "wb", id, label, F, v, se, o }  W after the review's BEST move of decision record i (any seat; only where the review
+//                                found a better move: result.best), the move applied once by its label (src/sim candidatesFor)
+//   An entry of another id (another W) is not read and is computed again. makeLedger reads W ("w") once W is complete, or while the store has no
+//   complete set of the old entries; a store with only the old ones (a review saved before v2.0.40, the tests' fixtures) keeps its old ledger ("pos").
+export const LG = { F: 25, REF: [100, 300, 800], LAST_STEPS: 3, SE_MAX: 0.02, SHOW_MIN: 0.025, REFINE_MIN: 0.02, TOP: 5, ROWS: 3, ROW_MIN: 0.1, PASS_F: 25, PASS_MIN: 0.02,
+  WREF: [128], WPASS: 128 }; // W: one refinement level (a W future is a whole game: ~60x a 7-turn one), and the pass credit's second level
 // ── packing: the futures of one position (futures x seats, every future normalised to 100%) as 2 base-36 characters a value ──
 export function packW(W) {
   let s = "";
@@ -41,24 +49,69 @@ export function posEvents(recs) {
 }
 export const roundOf = (r) => (r.k === "setup" ? 0 : r.t);
 
-/** The ledger of a game. recs: the records ({ k, pid, t, st? }), n seats, winner (a seat), res: the stored entries (see above). */
-export function makeLedger({ recs, n, winner, res = {} }) {
+/** v2.0.40 a stored W entry of the current estimator (id W_ID, the winner chars present). */
+export const wOk = (e) => (e && e.id === W_ID && Array.isArray(e.v) && typeof e.o === "string" ? e : null);
+/** v2.0.40 W2: the events of W at every distinct position ("w:<i>"; the luck run adds them, src/review-luck.js). */
+export function wEvents(recs) {
+  const al = aliasOf(recs), out = [];
+  al.forEach((c, i) => { if (c === i) out.push({ kind: "w", s: 0, i, e: 1e6 + i, rec: { st: recs[i].st, trk: recs[i].trk, ts: recs[i].ts, pid: recs[i].pid } }); });
+  return out;
+}
+/** v2.0.40 W2: the events of W after the best move ("wb:<i>"): every reviewed decision (any seat) whose result has a best move other than the played one.
+ *  reviews: { pid: { results } } (or a list of results). */
+export function wbEvents(recs, reviews) {
+  const out = [], seen = new Set(), all = Array.isArray(reviews) ? reviews : Object.values(reviews || {}).flatMap((rv) => rv?.results || []);
+  all.forEach((x) => {
+    const r = x && recs[x.i], lab = x?.best?.label;
+    if (!r || typeof r.st !== "string" || !lab || lab === x.label || seen.has(x.i)) return;
+    seen.add(x.i);
+    out.push({ kind: "wb", s: 0, i: x.i, e: 2e6 + x.i, label: lab, rec: { st: r.st, trk: r.trk, ts: r.ts, pid: r.pid, k: r.k, a: r.a, t: r.t, s: r.s, e: r.e } });
+  });
+  return out.sort((a, b) => a.i - b.i);
+}
+/** v2.0.40 is the stored result of a ledger event valid (computed with this W; wb: for this best label)? */
+export function ldHave(res, ev, key) {
+  const e = res?.[key]; if (!e) return false;
+  if (ev.kind === "w") return e.id === W_ID;
+  if (ev.kind === "wb") return e.id === W_ID && e.label === ev.label;
+  return true;
+}
+/** v2.0.40 which entries a ledger of this store reads: "w" (W) when every distinct position has its W, or when the old set is not complete either; else "pos". */
+export function ledgerMode(recs, res = {}) {
+  const al = aliasOf(recs), heads = al.filter((c, i) => c === i);
+  if (heads.every((c) => res[`w:${c}`]?.id === W_ID)) return "w";
+  return heads.length && heads.every((c) => !!res[`pos:${c}`]) ? "pos" : "w";
+}
+
+/** The ledger of a game. recs: the records ({ k, pid, t, st? }), n seats, winner (a seat), res: the stored entries (see above). mode: "w" | "pos"
+ *  (default ledgerMode: W once it is complete). led.mode, led.K (the keys it reads: pos / ref / pas), led.best(i) the "wb:" entry of decision i. */
+export function makeLedger({ recs, n, winner, res = {}, mode = null }) {
   const N = recs.length, alias = aliasOf(recs), fin = Array.from({ length: n }, (_, q) => (q === winner ? 1 : 0)), unp = new Map();
-  const led = { N, n, winner, recs, res, alias, fin };
+  const W = (mode || ledgerMode(recs, res)) === "w";
+  const K = W ? { pos: "w:", ref: "wr:", pas: "wp:" } : { pos: "pos:", ref: "ref:", pas: "pas:" };
+  const led = { N, n, winner, recs, res, alias, fin, mode: W ? "w" : "pos", K };
+  const okE = W ? wOk : (e) => (e && Array.isArray(e.v) && e.w ? e : null);
   const ent = (i) => { // the best entry of position i (null: not valued yet)
     if (i >= N) return { F: Infinity, v: fin, fin: true };
     const c = alias[i]; if (c == null) return null;
-    const ok = (e) => (e && Array.isArray(e.v) && e.w ? e : null), r = ok(res[`ref:${c}`]), p = ok(res[`pos:${c}`]);
+    const r = okE(res[`${K.ref}${c}`]), p = okE(res[`${K.pos}${c}`]);
     return r && p ? (r.F >= p.F ? r : p) : r || p || null;
   };
-  const Wof = (e) => { if (!e) return null; if (e.fin) return null; let w = unp.get(e); if (!w) { w = unpackW(e.w, n); unp.set(e, w); } return w; };
+  /** the futures of a stored entry (W: one-hot rows from the winner chars; the old: normalised rows) */
+  led.unpack = (e) => { if (!e || e.fin) return null; let w = unp.get(e); if (!w) { w = W ? wUnpack(e.o, n) : unpackW(e.w, n); unp.set(e, w); } return w; };
+  /** the form a valued position is stored in (value results -> store) */
+  led.keep = (x) => (W ? { k: "w", id: x.id, F: x.F, v: x.v, se: x.se, o: x.o } : { F: x.F, v: x.v, w: x.w });
+  /** v2.0.40 W after the best move of decision record i: { label, F, v, se, o, W } or null (none stored, another W, or (label given) another best) */
+  led.best = (i, label) => { const e = wOk(res[`wb:${i}`]); if (!e || (label != null && e.label !== label)) return null; return { ...e, W: led.unpack(e) }; };
+  const Wof = (e) => led.unpack(e);
   /** the seats' win chances at position i (0 .. N): the last valued position at or before i; null before the first. */
   led.v = (i) => { for (let k = Math.min(i, N); k >= 0; k--) { const e = ent(k); if (e) return e.v; } return null; };
   /** the win chances at a moment inside the game: after the events before global event index `upto` (the first record that starts at or after it; the final result when none does) */
   led.atEvent = (upto) => { let k = N; for (let i = 0; i < N; i++) { const r = recs[i]; if (r && typeof r.e === "number" && r.e >= upto) { k = i; break; } } return led.v(k); };
   led.F = (i) => { const e = ent(i); return e ? e.F : 0; };
-  led.complete = () => alias.every((c, i) => c == null || c !== i || !!res[`pos:${i}`]) && !!ent(0);
-  led.valued = () => alias.filter((c, i) => c === i && res[`pos:${i}`]).length;
+  const has = (i) => (W ? res[`w:${i}`]?.id === W_ID : !!res[`pos:${i}`]);
+  led.complete = () => alias.every((c, i) => c == null || c !== i || has(i)) && !!ent(0);
+  led.valued = () => alias.filter((c, i) => c === i && has(i)).length;
   led.total = () => alias.filter((c, i) => c === i).length;
   /** step i (record i): { d: change per seat (value(i+1) - value(i)), se: per seat, F } */
   led.step = (i) => {
@@ -98,7 +151,7 @@ export function roundSteps(led, t) {
 }
 
 // ── what a step was (page side data: the records, the statistics log, the hexes) ──
-import { RESOURCES as RES5 } from "../sim/index.js";
+import { RESOURCES as RES5, W_ID, wUnpack } from "../sim/index.js";
 /** { i, k, pid, type, chance, ... }: type roll (sum, prod: seat -> [resources], hexes), robber (hex, steal), build (what, at), dev (card), play (card), bank, ptrade, setup, other. */
 export function describeStep(i, ctx) {
   const { recs, steps, ev, hexes } = ctx, r = recs[i], it = { i, k: r.k, pid: r.pid, chance: false };
@@ -145,17 +198,17 @@ export function roundMaxSe(led, t, seats) { return Math.max(0, ...shownSteps(led
  *  until the +-se of every one of them is at most SE_MAX or the budget is used. value(i, F) -> Promise<{ v, se, F, w }>; store(key, entry) keeps it. live(): false stops.
  *  Returns { positions, maxSe, capped } (capped: steps still above SE_MAX at the end: the card says so). */
 export async function refineRound(led, t, seats, value, store, { live = () => true, lanes = 1 } = {}) {
-  let positions = 0;
+  let positions = 0; const REF = led.mode === "w" ? LG.WREF : LG.REF; // v2.0.40 W: its own levels, stored as "wr:"
   const need = () => { const rs = roundSteps(led, t); return rs ? rs.steps.filter((s) => Math.max(...seats.map((q) => Math.abs(s.d[q]))) >= LG.REFINE_MIN) : []; };
   const bad = (s) => Math.max(...seats.map((q) => s.se[q])) > LG.SE_MAX;
-  for (const F of LG.REF) {
+  for (const F of REF) {
     let todo = need().filter((s) => bad(s) && led.F(s.i) < F || bad(s) && led.F(s.i + 1) < F); const pos = new Set();
-    if (F === LG.REF[LG.REF.length - 1]) todo = todo.sort((a, b) => Math.max(...seats.map((q) => Math.abs(b.d[q]))) - Math.max(...seats.map((q) => Math.abs(a.d[q])))).slice(0, LG.LAST_STEPS); // the last, costly level: the biggest few only
+    if (F === REF[REF.length - 1] && REF.length > 1) todo = todo.sort((a, b) => Math.max(...seats.map((q) => Math.abs(b.d[q]))) - Math.max(...seats.map((q) => Math.abs(a.d[q])))).slice(0, LG.LAST_STEPS); // the last, costly level: the biggest few only
     todo.forEach((s) => { [s.i, s.i + 1].forEach((p) => { const c = p >= led.N ? null : led.alias[p]; if (c != null && led.F(p) < F) pos.add(c); }); });
     // the first pass also refines the steps that are shown but already steady, so the two positions of a step carry the same number of futures
-    if (F === LG.REF[0]) need().forEach((s) => { [s.i, s.i + 1].forEach((p) => { const c = p >= led.N ? null : led.alias[p]; if (c != null && led.F(p) < F && shownLike(s, seats)) pos.add(c); }); });
+    if (F === REF[0]) need().forEach((s) => { [s.i, s.i + 1].forEach((p) => { const c = p >= led.N ? null : led.alias[p]; if (c != null && led.F(p) < F && shownLike(s, seats)) pos.add(c); }); });
     const list = [...pos]; let next = 0;
-    const lane = async (w) => { while (next < list.length && live()) { const c = list[next++]; const x = await value(c, F, { lane: w }); if (!x || !live()) return; store(`ref:${c}`, { F: x.F, v: x.v, w: x.w }); positions++; } };
+    const lane = async (w) => { while (next < list.length && live()) { const c = list[next++]; const x = await value(c, F, { lane: w }); if (!x || !live()) return; store(`${led.K.ref}${c}`, led.keep(x)); positions++; } };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(lanes, list.length)) }, (_, w) => lane(w)));
     if (!live()) break;
     if (!need().some(bad)) break;
@@ -175,8 +228,8 @@ export function actionTurns(led, t, ctx) {
 /** B, the progress credit of a player-turn: the position after its last action against "end the turn instead" right before its first action (same futures), per seat:
  *  { d, se, F, pid, from, to } or null (not valued yet). An estimate: it never enters a total. */
 export function progressOf(led, turn) {
-  const p = led.res[`pas:${turn.from}`]; if (!p) return null;
-  const Wp = unpackW(p.w, led.n), Wb = led.W(turn.to + 1), n = led.n, fin = led.fin, F = Math.min(Wp.length, Wb ? Wb.length : Infinity);
+  const p = led.res[`${led.K.pas}${turn.from}`]; if (!p || (led.mode === "w" && !wOk(p))) return null;
+  const Wp = led.unpack(p), Wb = led.W(turn.to + 1), n = led.n, fin = led.fin, F = Math.min(Wp.length, Wb ? Wb.length : Infinity);
   if (!Number.isFinite(F) || F < 2) return null;
   const d = [], se = [];
   for (let q = 0; q < n; q++) { const x = Array.from({ length: F }, (_, j) => (Wb ? Wb[j][q] : fin[q]) - Wp[j][q]), m = mean(x); d.push(m); se.push(Math.sqrt(x.reduce((s, y) => s + (y - m) ** 2, 0) / (F - 1) / F)); }
@@ -188,9 +241,10 @@ export async function creditRound(led, t, seats, ctx, value, store, { live = () 
   for (const turn of actionTurns(led, t, ctx)) {
     if (!live()) break;
     const c0 = led.alias[turn.from]; if (c0 == null) continue;
-    if (!led.res[`pas:${turn.from}`]) { const x = await value(turn.from, LG.PASS_F, { pass: true }); if (!x || !live()) break; store(`pas:${turn.from}`, { F: x.F, v: x.v, w: x.w }); }
+    const W = led.mode === "w", key = `${led.K.pas}${turn.from}`, F2 = W ? LG.WPASS : 100; // v2.0.40 W: "wp:", first the adaptive W, then F2 futures
+    if (W ? !wOk(led.res[key]) : !led.res[key]) { const x = await value(turn.from, W ? null : LG.PASS_F, { pass: true }); if (!x || !live()) break; store(key, led.keep(x)); }
     let c = progressOf(led, turn);
-    if (c && Math.max(...seats.map((q) => c.se[q])) > LG.SE_MAX && c.F < 100) { const x = await value(turn.from, 100, { pass: true }); if (x && live()) { store(`pas:${turn.from}`, { F: x.F, v: x.v, w: x.w }); c = progressOf(led, turn); } }
+    if (c && Math.max(...seats.map((q) => c.se[q])) > LG.SE_MAX && c.F < F2) { const x = await value(turn.from, F2, { pass: true }); if (x && live()) { store(key, led.keep(x)); c = progressOf(led, turn); } }
     if (c) out.push(c);
   }
   return out;
