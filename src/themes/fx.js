@@ -5,7 +5,7 @@
 // Effects never block input: game flow is driven by the game's own timers, not by these animations.
 import { motionReduced, dieSvg, cardSvg, cardBackSvg, icon } from "./manager.js";
 import { DEV_NAME } from "./art-util.js";
-import { RESOURCES } from "../core/constants.js";
+import { RESOURCES } from "../sim/index.js";
 
 const rect = (el) => el?.getBoundingClientRect?.();
 const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });

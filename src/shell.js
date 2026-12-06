@@ -11,7 +11,7 @@ import { toast } from "./toast.js";
 import { reviewAvailable } from "./master.js";
 import { isNL } from "./i18n.js";
 import { mapThumb } from "./map-thumbs.js";
-import { isSeaBoard } from "./maps.js";
+import { isSeaBoard } from "./sim/index.js";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const store = {

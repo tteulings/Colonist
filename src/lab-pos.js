@@ -3,7 +3,7 @@
 // position from a bot game played on the spot (same seed every time). A position: { key, base, rec, res, title, gameId, turn }.
 import { HistoryStore } from "./history.js?v=2039";
 import { unpackRecs } from "./review/pack.js?v=2039";
-import { isSeaBoard } from "./maps.js?v=2039";
+import { isSeaBoard } from "./sim/index.js";
 
 const hist = new HistoryStore(); // "colonist_history": read only here
 const KINDS = ["build", "bank", "buy", "play", "end", "setup", "robber"];

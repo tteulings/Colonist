@@ -7,8 +7,7 @@
 //
 // Analysis mode: a Master decision is noted with the Expert's own steps plus the Race and the Verdict
 // (src/ai-tree.js masterSteps), and the panel shows a one-line verdict.
-import { masterSteps, masterLineHtml } from "./ai-tree.js";
-import { parallelDecide } from "./master/parallel.js";
+import { masterSteps, masterLineHtml, parallelDecide, RESOURCES as RES5, DEV_CARD_TYPES as DEV5 } from "./sim/index.js";
 
 // v1.42 every budget is a fixed amount of work a move ("depth, not time"): so a bot is as strong on every device as it was measured.
 // Time is only the emergency brake (wallCapMs, a very slow device). capMs: the expected think time on a phone, for the "thinking" ring.
@@ -59,7 +58,6 @@ const READY_TIMEOUT_MS = 8000;
 // Pacing: the Expert makes all its builds of a turn at once; a Master shows each searched step, a short
 // beat apart (the search itself takes ~0.2–0.5 s), so its turn takes only a little longer
 const STEP_GAP_MS = 120; // the worker loads the whole game code once (~0.4 s on a laptop)
-import { RESOURCES as RES5, DEV_CARD_TYPES as DEV5 } from "./core/constants.js";
 const RUSH_TICK = [1000, 2000], RUSH_HURRY_MS = 300; // as RUSH_TICK_MS / RUSH_HURRY_TICK_MS in game.js
 const shared = { worker: null, ready: null, broken: false, seq: 0, waiting: new Map() };
 

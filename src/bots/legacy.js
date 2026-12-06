@@ -7,8 +7,7 @@
 // decider directly. The main phase is a plan: each planner step is probed (probe.js), its actions queue up, and the queue is played one
 // action per call, each re-judged by ctx.isLegal before it is returned. Phase 1 plays against ctx.game, the one legacy game object (so it
 // declares view:false, legal:false: the host does not build a redacted view or enumerate the legal set for it).
-import { probe, suspended } from "./probe.js";
-import { isRulesBot } from "../ai-rules.js";
+import { probe, suspended, isRulesBot } from "../sim/index.js";
 
 const DEALS = new Set(); // deals a planner agreed with its partner and queued: "from:to:give:want"
 const dealKey = (from, to, give, want) => `${from}:${to}:${JSON.stringify(give)}:${JSON.stringify(want)}`;

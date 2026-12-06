@@ -2,7 +2,7 @@
 // Colours are CSS variables (--mt-*, defined in themes/shell.css for light and for night/dusk), so a palette change repaints them without a redraw.
 // Rows: x offset in half-hex widths, then one char per hex: f forest p pasture w wheat b brick o ore d desert, "." = sea, "~" = the lake of the Lake map.
 // v1.99.3 Lake, Isthmus and Random shape: the Isthmus and the Random shape card are drawn from the same hex lists the game builds them from (src/maps.js).
-import { isthmusHexes, randomShapeHexes } from "./maps.js";
+import { isthmusHexes, randomShapeHexes } from "./sim/index.js";
 /** Hex list [{q, r}] -> rows; the terrain letters cycle so that no two neighbours match, `d` where `desert(c)`. */
 const rowsOf = (cells, desert) => {
   const r0 = Math.min(...cells.map((c) => c.r)), x0 = Math.min(...cells.map((c) => c.q + c.r / 2)), rows = [];

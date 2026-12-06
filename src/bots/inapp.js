@@ -11,10 +11,8 @@
 //
 // Flag: window.__HOST_INAPP or localStorage "colonist.hostInApp": "0" (old driver everywhere), "1" (every mode this module supports), or a list of
 // modes "classic,sea,six". Unset: HOST_DEFAULT.
-import { Engine } from "../api/engine.js";
+import { Engine, hostStep, newHost, probeHooks } from "../sim/index.js";
 import { legacyBot } from "./legacy.js";
-import { hostStep, newHost } from "./host.js";
-import { probeHooks } from "./probe.js";
 import { getBot } from "./registry.js";
 
 /** Modes whose in-app bot turns are proven identical to the old driver (tests/inapp197.js); the rest never leaves it. */
