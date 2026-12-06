@@ -1,5 +1,6 @@
 // v2.0.40 W1: unit tests of the win-chance estimator W (src/sim/mc/w.js) through the package entry. Node, headless engine.
 //   node tests/w2040.mjs            (exit 1 on any failure; prints ms per playout)
+// Variants: (10) covers classic 3/4/5/6 seats, a 12-point game, Lake, Isthmus, Random shape, Seafarers 3/4 and Random Seafarers 3/4.
 // Positions: calib199 s1 (classic, random layout), tests/fixtures/board2010 sea (Seafarers), shape (Random shape) and six (5-6 player island),
 // plus fresh boards from newGame (random sea board "randsea", Random shape) at seed 5.
 import fs from "node:fs"; import zlib from "node:zlib"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
@@ -110,6 +111,40 @@ console.log("W_ID", W_ID, JSON.stringify(W_MC));
     const A = hasher(), B = hasher();
     tally(wAt(g, G.base, G.recs[i], { F: 4, collect: [A] })); tally(wAt(g, G.base, G.recs[i], { F: 4, memo: false, stats: true, collect: [B] }));
     check(A.all.length === 4 && A.all.join() === B.all.join(), `(9) speedups decision-identical (${name} rec ${i}, every turn end hashed)`, A.all.join(" "));
+  }
+}
+
+// (10) every variant and player count, fresh from newGame (set-up open) and mid-game (the set-up finished and 5 rounds played by the bots, then
+//      saved and loaded as a position): set-up finished in every future, every future played to a real win (none at the turn cap) with the
+//      winner at or above the game's own target (g.winPoints: 14 on Seafarers boards, the settings' winPoints otherwise; one classic case at 12),
+//      v over n seats, packing of up to 6 seats
+{
+  const variants = [["classic 3 seats", { seats: 3 }], ["classic 4 seats", { seats: 4 }], ["classic 5 seats (5-6 island)", { seats: 5 }], ["classic 6 seats (5-6 island)", { seats: 6 }],
+    ["classic 4 seats, 12 points", { seats: 4, winPoints: 12 }], ["map Lake 4 seats", { seats: 4, board: "lake" }], ["map Isthmus 3 seats", { seats: 3, board: "isthmus" }],
+    ["Random shape 4 seats", { seats: 4, board: "shape" }], ["Seafarers 3 seats", { seats: 3, board: "seafarers" }], ["Seafarers 4 seats", { seats: 4, board: "seafarers" }],
+    ["Random Seafarers 4 seats", { seats: 4, board: "randsea" }], ["Random Seafarers 3 seats", { seats: 3, board: "randsea" }]];
+  for (const [name, spec] of variants) {
+    const keep = Math.random; let st0, err = null;
+    try { const e = newGame(g, { ...spec, seed: 21 }); st0 = g.serializeState(); e.release(); } catch (x) { err = x; } finally { Math.random = keep; }
+    if (err) { check(false, `(10) ${name}: newGame`, String(err && err.stack || err).split("\n").slice(0, 3).join(" | ")); continue; }
+    const load = (st) => { loadPosition(g, { state: st, seat: 0 }); setPolicy(g, null); return g; };
+    // the mid-game position: finish the set-up and play 5 rounds on the loaded fresh board, then save it
+    load(st0); const n = g.players.length;
+    S.rollFuture(g, { rng: mulberry32(77), dice: mulberry32(78), turns: 5 * n, start: (gg, r) => S.finishSetup(gg, r), determinize: false });
+    const mid = g.serializeState(), midOpen = !g.winner && !g.setupPhase;
+    for (const [phase, st] of [["fresh", st0], ["mid-game", mid]]) {
+      try {
+        load(st);
+        const target = g.winPoints, want = g.sea ? 14 : spec.winPoints || 10, wasSetup = g.setupPhase, c = setupCheck();
+        let won = 0, low = 0; const top = { add(b, j, gg) { if (gg.winner) { won++; if (gg.winner.victoryPoints < gg.winPoints) low++; } } };
+        const r = tally(wHere(g, { F: 6, collect: phase === "fresh" ? [c, top] : [top] })), pk = wPack(r), u = wUnpack(pk, n);
+        const ok = g.players.length === spec.seats && target === want && r.v.length === n && r.capped === 0 && won === 6 && low === 0 && Math.abs(r.v.reduce((a, b) => a + b, 0) - 1) < 1e-9 &&
+          pk.length === 6 && [...pk].every((ch) => +ch < n) && u.every((w, j) => w.every((x, q) => x === r.W[j][q])) &&
+          (phase === "fresh" ? wasSetup && c.seen === 6 && c.bad === 0 : midOpen);
+        check(ok, `(10) ${name}, ${phase}: ${n} seats, target ${target}, set-up finished, played to a win >= target in every future, packing`,
+          `v ${f2(r.v)}, winners ${pk}, ${(r.ms / r.F).toFixed(1)} ms/playout, ${(r.te.reduce((a, b) => a + b, 0) / r.F).toFixed(0)} turn ends, won ${won}/6, below target ${low}`);
+      } catch (x) { check(false, `(10) ${name}, ${phase}: W threw`, String(x && x.stack || x).split("\n").slice(0, 4).join(" | ")); }
+    }
   }
 }
 
