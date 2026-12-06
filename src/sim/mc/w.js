@@ -80,7 +80,8 @@ export function neymanTarget(W, te, o) {
 
 /** W of the position the engine is on now. opts (all optional): F (a fixed number of futures; else adaptive; with j0: only futures j0..F-1, so a
  *  stored W of j0 futures is extended to F without playing its futures again: W2's refinement), min, batch, cap, seMax, ney (0:
- *  no Neyman target), seed, jitter, turnCap, start(g, rng) (a move played first in every future, before the set-up is finished and the hidden
+ *  no Neyman target), seed, jitter, turnCap, until(W, te) (v2.0.40 W-eff: a further stopping rule, asked after every batch: true stops; the futures
+ *  played are the same either way, only fewer of them; pairSettled below), start(g, rng) (a move played first in every future, before the set-up is finished and the hidden
  *  cards are sampled), memo (default true), stats (default false: g.stats off during the playouts), collect (extra simulate collectors).
  *  Returns { v, se, F, W (per future: every seat's one-hot), te (turn ends per future), capped (futures scored at the turn cap), ms }.
  *  The position and Math.random are kept. */
@@ -99,7 +100,7 @@ export function wHere(g, opts = {}) {
     if (o.F) run(o.j0 || 0, o.F);
     else {
       run(0, o.min);
-      while (W.length < Math.min(o.cap, neymanTarget(W, te, o)) && Math.max(...wStats(W, n).se) > o.seMax) run(W.length, Math.min(o.cap, W.length + o.batch));
+      while (W.length < Math.min(o.cap, neymanTarget(W, te, o)) && Math.max(...wStats(W, n).se) > o.seMax && !(o.until && o.until(W, te))) run(W.length, Math.min(o.cap, W.length + o.batch));
     }
   } finally { Math.random = keepR; g.stats = keepStats; reinstate(g, world); }
   return { ...wStats(W, n), F: W.length, W, te, capped, ms: now() - t0 };
@@ -116,6 +117,41 @@ export function wDiff(A, B) {
     d.push(m); se.push(Math.sqrt(x.reduce((a, y) => a + (y - m) ** 2, 0) / (F - 1) / F));
   }
   return { d, se, F };
+}
+/** v2.0.40 W-eff: PAIRED SEQUENTIAL STOPPING. W of a position B is often wanted only through its difference with a position A whose futures are
+ *  stored (A: the position after the played move, B: after the review's best move). Futures j of both share their seeds (common random numbers),
+ *  so the difference is estimated future by future (its variance 2 s^2 (1 - rho) / F, rho measured 0.2..0.8) and B's futures stop as soon as
+ *  the difference is settled for what it is used for, by its own standard error, never by the variant. The difference that decides is the
+ *  deciding seat's (the mover's: W after the best move enters only the mover's own decisions, the other seats' steps of that record do not read
+ *  it); its SE is floored at 1 / F (a seat that never won in F paired futures has an SE of 0 but is not known to be equal: about one future):
+ *    - precise:     the seat's paired SE at most seD;
+ *    - negligible:  |d| + z SE at most eps (the best move is no better than the played one by more than eps);
+ *    - clearly large: |d| - z SE at least eps and SE at most rel |d| (the gap is known to about +-rel of itself; a routine decision, another
+ *                   seat's that the review marked good (pri 2), at relRoutine: it changes little of the review).
+ *  Asked after every batch from `min` futures on (and only on the futures the two share); W's own rules (Neyman target, cap) still end it at
+ *  the latest, so it never plays more futures than W alone. Values are the plain W of B over the futures played (unbiased). */
+export const W_PAIR = { min: 16, seD: 0.03, z: 2, eps: 0.02, rel: 0.3, relRoutine: 0.5, ver: "p1" };
+/** The id of the paired stopping rule (stored with an entry that used it, next to W_ID). */
+export const WB_ID = `${W_PAIR.ver}-m${W_PAIR.min}d${W_PAIR.seD}z${W_PAIR.z}e${W_PAIR.eps}r${W_PAIR.rel}/${W_PAIR.relRoutine}`;
+/** The rule for an event of priority pri (0 / 1: the full rule, 2: routine). */
+export const pairRule = (pri) => (pri === 2 ? { ...W_PAIR, rel: W_PAIR.relRoutine } : W_PAIR);
+/** Is a paired difference settled? d, se: per seat (wDiff), q: the deciding seat, F: the paired futures, p: the rule. */
+export function diffSettled(d, se, q, F, p = W_PAIR) {
+  if (!(F >= 2)) return false;
+  const a = Math.abs(d[q]), s = Math.max(se[q], 1 / F);
+  return s <= p.seD || a + p.z * s <= p.eps || (a - p.z * s >= p.eps && s <= p.rel * a);
+}
+/** Is B - A settled? W: B's futures so far (one-hot rows), P: A's stored futures (rows), q: the seat whose difference decides (the mover),
+ *  p: W_PAIR (or pairRule(pri)). */
+export function pairSettled(W, P, q, p = W_PAIR) {
+  const F = Math.min(W.length, P ? P.length : 0); if (F < Math.max(2, p.min)) return false;
+  const n = W[0].length, d = [], se = [];
+  for (let k = 0; k < n; k++) {
+    let m = 0; for (let j = 0; j < F; j++) m += W[j][k] - P[j][k]; m /= F;
+    let s = 0; for (let j = 0; j < F; j++) s += (W[j][k] - P[j][k] - m) ** 2;
+    d.push(m); se.push(Math.sqrt(s / (F - 1) / F));
+  }
+  return diffSettled(d, se, q, F, p);
 }
 /** Pack a W result's futures as one winner char per future ("0".."5"); a finished position (no futures) packs to "". */
 export function wPack(r) { return (r.W || []).map((w) => String(w.indexOf(1))).join(""); }

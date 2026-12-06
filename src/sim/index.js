@@ -89,4 +89,5 @@ export { CLASSIC_RULES, SEA_RULES, rulesFor } from "./rules/modules.js";
 // W: the win-chance estimator (mc/w.js; v2.0.40, W1): to-the-end playouts, set-up finished, public hidden info, CRN seeds, adaptive N
 // <group w>
 export { W_MC, W_ID, finishSetup, sampleHidden, outcome, setPolicy, loadForW, wStats, neymanTarget, wHere, wAt, wDiff, wPack, wUnpack } from "./mc/w.js";
+export { W_PAIR, WB_ID, pairRule, diffSettled, pairSettled } from "./mc/w.js";
 // </group w>

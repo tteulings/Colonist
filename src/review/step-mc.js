@@ -1,6 +1,6 @@
 // v1.90 STEP LEDGER (worker side): the value (every seat's win chance) of a recorded position, on the SAME scale as luck-mc.js (same leaf, depth, play, dice streams),
 // so that the change between two consecutive positions telescopes. Futures j use the same seeds in every position (common random numbers).
-import { withoutAgents, futures, simulate, capture, loadPosition, mulberry32, candidatesFor, W_ID, wHere, loadForW, wStats, wPack, wUnpack } from "../sim/index.js"; // step 6: the futures run on the Monte Carlo toolkit; v2.0.40 W
+import { withoutAgents, futures, simulate, capture, loadPosition, mulberry32, candidatesFor, W_ID, wHere, loadForW, wStats, wPack, wUnpack, W_PAIR, WB_ID, pairRule, pairSettled } from "../sim/index.js"; // step 6: the futures run on the Monte Carlo toolkit; v2.0.40 W
 import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
 import { leafOf } from "./luck-mc.js";
 import { packW } from "./ledger.js";
@@ -42,17 +42,20 @@ export function posValue(g, base, ev, opts = {}) {
 const r6 = (x) => Math.round(x * 1e6) / 1e6, r4w = (x) => Math.round(x * 1e4) / 1e4;
 /** W of the position the engine stands on, as a stored entry. ev.F (+ ev.o0, the winner chars of futures 0..j0-1 already stored): a fixed
  *  number of futures, only j0..F-1 played (the refinement extends a stored W; the result is the same as F futures from scratch). */
-function wEntry(g, kind, ev, extra = {}) {
+function wEntry(g, kind, ev, extra = {}, adapt = {}) {
   const n = g.players.length, o0 = typeof ev.o0 === "string" && ev.F > ev.o0.length ? ev.o0 : "";
-  const r = wHere(g, ev.F ? { F: ev.F, j0: o0.length } : {});
+  const r = wHere(g, ev.F ? { F: ev.F, j0: o0.length } : adapt);
   const W = o0 && r.F ? [...wUnpack(o0, n), ...r.W] : r.W, s = W.length ? wStats(W, n) : { v: r.v, se: r.se };
   return { kind, id: W_ID, F: W.length, v: s.v.map(r6), se: s.se.map(r4w), o: o0 && r.F ? o0 + wPack(r) : wPack(r), capped: r.capped, ms: Math.round(r.ms), ...extra };
 }
-/** `w:<i>` (and `wr:` / `wp:`): W at the position before record ev.rec. ev.pass: "end the turn instead" first (the progress credit, `wp:`). */
+/** `w:<i>` (and `wr:` / `wp:`): W at the position before record ev.rec. ev.pass: "end the turn instead" first (the progress credit, `wp:`).
+ *  v2.0.40 W-eff: a `wp:` (ev.pass, adaptive) with ev.pair (the winner chars of the position after the turn's last action, ev.q the player)
+ *  stops as soon as the credit (that position - "end the turn instead") is settled for the player (paired sequential stopping). */
 export function wValue(g, base, ev) {
   loadForW(g, base, ev.rec);
   if (ev.pass && g.phase === "main" && !g.winner) withoutAgents(g, () => g.endTurn());
-  return wEntry(g, "w", ev);
+  const P = ev.pass && !ev.F && typeof ev.pair === "string" && ev.pair.length && ev.q != null ? wUnpack(ev.pair, g.players.length) : null;
+  return wEntry(g, "w", ev, P ? { pv: WB_ID } : {}, P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.q) } : {}); // (|d| and its SE do not depend on the sign: pass - after or after - pass)
 }
 /** v2.0.40 put the engine on decision record ev.rec with the review's BEST move (ev.label) played: the review's candidate list at that position
  *  (candidatesFor with the review's budget, the mover planning as the reference player, as evaluate's loadRecord has it) gives the move by
@@ -77,8 +80,14 @@ export function applyBest(g, base, ev) {
   } finally { Math.random = keepR; p.strategy = keepS; }
 }
 /** `wb:<i>`: W after the BEST move of decision record ev.rec (ev.label = the review's best.label, any seat; applyBest), as a stored entry;
- *  { skip } when the move cannot be played there. ev.F: a fixed number of futures (tests); the app's are adaptive like "w:". */
+ *  { skip } when the move cannot be played there. ev.F: a fixed number of futures (tests); the app's are adaptive like "w:".
+ *  v2.0.40 W-eff: ev.pair = the winner chars of the position after the PLAYED move (the next position's stored W, ledger.js wbPair): the
+ *  futures stop as soon as the difference best - played of the mover is settled (paired sequential stopping, w.js pairSettled / W_PAIR);
+ *  without a pair, W's own adaptive rule. The entry carries pv: WB_ID (the rule it was computed under). */
 export function wBest(g, base, ev) {
   const skip = applyBest(g, base, ev);
-  return skip ? { kind: "wb", id: W_ID, label: ev.label, skip } : wEntry(g, "wb", { F: ev.F }, { label: ev.label }); // (ev.F: a fixed number of futures, tests; the app: adaptive)
+  if (skip) return { kind: "wb", id: W_ID, pv: WB_ID, label: ev.label, skip };
+  const n = g.players.length, P = !ev.F && typeof ev.pair === "string" && ev.pair.length ? wUnpack(ev.pair, n) : null;
+  const adapt = P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.rec.pid, pairRule(ev.pri)) } : {}; // (pri 2, a routine decision of another seat: the looser rule)
+  return wEntry(g, "wb", { F: ev.F }, { label: ev.label, pv: WB_ID }, adapt); // (ev.F: a fixed number of futures, tests; the app: adaptive)
 }
