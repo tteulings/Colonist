@@ -93,3 +93,8 @@ export { W_PAIR, WB_ID, pairRule, diffSettled, pairSettled } from "./mc/w.js";
 export { wId } from "./mc/w.js";
 export { sampleView } from "./mc/determinize.js";
 // </group w>
+
+// bots: the search bots' budgets (moved from src/master.js; the page keeps its worker pools there)
+// <group budgets>
+export { WALL_CAP_MS, MASTER_BUDGET, SUPER_BUDGET, SUPER_PLUS_BUDGET, GRANDMASTER_BUDGET, SEA_LEAF, budgetFor, RUSH_BUDGET, isSearchPolicy, isSuperPolicy } from "./bots/budgets.js";
+// </group budgets>
