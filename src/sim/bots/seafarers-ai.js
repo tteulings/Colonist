@@ -84,6 +84,56 @@ export const SeaAI = {
     }
     return { dist, first };
   },
+  /** v2.0.41 (chooseThiefHex speed): the hexes a pirate would have to sit on to change any of this seat's ship distances up to its range
+   *  (min(6, ships left), the range _seaPotential reads). Exact: shortest ship distances with NO pirate (label-correcting 0-1 BFS, the same
+   *  graph as shipReach: rival buildings are not passed, land edges and rivals' pieces are closed, own ships cost 0), and the edge that last
+   *  improved each node (a shortest-path tree). A pirate blocks only non-own edges of its hex; when none of the tree edges leading to the
+   *  nodes within range is blocked, every such node keeps its distance (the tree path survives; blocking can only lengthen paths), and nodes
+   *  beyond the range stay beyond it. So _seaPotential (spot distances <= range; first[] is non-null exactly when 0 < d < Infinity) is equal.
+   *  Only the tree paths of the two `spots` (the _seaSpotList the potential reads) that give its best two values count: a pirate can only
+   *  lower the other spots' values (other nodes' distances are never read). Returns a Set of hex ids. */
+  _shipTreeHexes(player, spots) {
+    const g = this.g, nodes = g.geometry.nodes, edges = g.geometry.edges, K = this._seaStatic(), N = nodes.length, pid = player.id;
+    const maxD = Math.min(6, this.shipsLeft(player));
+    const dist = new Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), dq = [];
+    const seed = (n) => { if (dist[n] !== 0) { dist[n] = 0; dq.push(n); } };
+    for (const n of player.settlements) if (K.coast[n]) seed(n);
+    for (const n of player.cities) if (K.coast[n]) seed(n);
+    if (player.ships) for (const id of player.ships) for (const n of edges[id].nodes) { const o = nodes[n].owner; if (!(o != null && o !== pid)) seed(n); }
+    while (dq.length) {
+      const u = dq.shift(), ou = nodes[u].owner;
+      if (ou != null && ou !== pid) continue;
+      for (const id of nodes[u].edgeIds) {
+        const e = edges[id], own = e.owner === pid && e.ship;
+        if (!own && (e.owner != null || K.land[id])) continue;
+        const v = e.nodes[0] === u ? e.nodes[1] : e.nodes[0], w = own ? 0 : 1;
+        if (dist[u] + w >= dist[v]) continue;
+        dist[v] = dist[u] + w; par[v] = id;
+        if (w) dq.push(v); else dq.unshift(v);
+      }
+    }
+    // the potential is b1 + 0.3 b2 (the best two spot values, as _seaPotential's loop picks them); a pirate only lowers values, so when the
+    // two spots that give b1 and b2 keep their distance, b1 and b2 stay: only their tree paths count
+    let b1 = 0, b2 = 0, s1 = -1, s2 = -1;
+    for (const sp of spots) {
+      const d = dist[sp.nodeId];
+      if (!(d <= maxD)) continue;
+      const v = sp.worth - 2 * d;
+      if (v > b1) { b2 = b1; s2 = s1; b1 = v; s1 = sp.nodeId; } else if (v > b2) { b2 = v; s2 = sp.nodeId; }
+    }
+    const out = new Set(), done = new Uint8Array(N);
+    for (const sn of [s1, s2]) { // the tree paths from those spots back to a seed
+      let v = sn;
+      if (v < 0) continue;
+      while (par[v] >= 0 && !done[v]) {
+        done[v] = 1;
+        const e = edges[par[v]];
+        if (!(e.owner === pid && e.ship)) for (const h of e.hexIds) out.add(h); // an own ship is never blocked by the pirate
+        v = e.nodes[0] === v ? e.nodes[1] : e.nodes[0];
+      }
+    }
+    return out;
+  },
   /** eng-130: per-board constants for shipReach: land[edge] (edgeKind "land"), coast[node] (nodeIsCoast), a deque buffer. Rebuilt
    *  when the board or any hex's resource changes (new game, load, lab edit). */
   _seaStatic() {
@@ -363,11 +413,15 @@ export const SeaAI = {
     const P0 = this.pirateHexId;
     const players = g.players.filter((p) => p.ships && (p.ships.size > 0 || [...p.settlements, ...p.cities].some((n) => this.nodeIsCoast(n))) && this.shipsLeft(p) > 0);
     const spotsOf = new Map(players.map((p) => [p.id, this._seaSpotList(p)]));
+    // v2.0.41 speed (same result): a pirate hex that touches no edge of a seat's free shortest-path tree within its ship range leaves that
+    // seat's distances there unchanged (see _shipTreeHexes), so its free potential is reused instead of a new search.
+    const treeHex = new Map(players.map((p) => [p.id, this._shipTreeHexes(p, spotsOf.get(p.id))]));
+    let freeV = null;
     const potWith = (hexId) => {
       this.pirateHexId = hexId;
-      try { return new Map(players.map((p) => [p.id, this._seaPotential(p, spotsOf.get(p.id)).v])); } finally { this.pirateHexId = P0; }
+      try { return new Map(players.map((p) => [p.id, freeV && hexId != null && !treeHex.get(p.id).has(hexId) ? freeV.get(p.id) : this._seaPotential(p, spotsOf.get(p.id)).v])); } finally { this.pirateHexId = P0; }
     };
-    const free = potWith(null);
+    const free = (freeV = potWith(null));
     const routeBlock = (hexId) => {
       if (hexId == null) return 0;
       const pot = potWith(hexId);
