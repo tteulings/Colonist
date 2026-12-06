@@ -44,7 +44,7 @@ agent off), `mulberry32(seed)` (the one seeded generator), `rollout(g, turns, rn
 **rules** (`rules/maps.js`, `rules/seafarers/{scenario,randsea,rules}.js`). Board shapes and generators: `MAP_BOARDS`, `mapLayout`,
 `mapName`, `isMapBoard`, `isSeaBoard`, `RAND_SEA`, `assignMapTiles`, `assignMapPorts`, `desertHex`, `coastWalk`, `lakeHexes`,
 `isthmusHexes`, `extent`, `randomShapeHexes`, `newShapeSeed`, `MAP_MAX_BOTS`, `MAP_HEX_COUNT`. Seafarers: the rules class `Seafarers`
-(the bot mixin `SeaAI` is still mixed in by `src/seafarers/index.js`, a page-side barrel that stays), scenario data (`ISLANDS`,
+(its bot mixin `SeaAI` is in `bots/seafarers-ai.js`, see **bots: Seafarers**), scenario data (`ISLANDS`,
 `ISLAND_TILES`, `ISLAND_NAMES`, `PIRATE_START`, `WIN_POINTS`, `ROWS`, `layoutHexes`, `mainCenter`) and the random sea boards
 (`randSeaMap`, `randSeaLayout`, `randSeaStyle`, `randSeaSave`, `randSeaHomeCell`, `randSeaIslandName`, `startSpots`, `frameShape`,
 `boardKind`, `SEA_STYLES`, `SEA_STYLE_NAME`, `SEA_STYLE_NL`). The base-game rules class follows in R2 (`rules/game-core.js`).
@@ -75,9 +75,32 @@ their runners: `futures({seed})`, `futureSeeds`, `hash32`; `determinize(g, me, r
 until later packages: `mc/tasks.js` imports the review's luck (`src/review/luck-mc.js`, W6) and `mc/runners.js` boots Node games through
 `src/api/headless.js` and spawns `src/mc/node-worker.mjs` (both adapters; R3 replaces them with `src/sim/node.js`).
 
+**rules: boards** (`rules/boards.js`, `rules/six-board.js`; S2b). One seeded generator interface for every board the game deals:
+`makeBoard({ kind, seed | rng, players = 4, map = "random", mapSeed, width, height })` -> `{ kind, board, players, big, map, mapSeed, shape,
+layout, geometry, hexes, ports, robber, pirate, rng }`. Kinds: `"classic"` (19 hexes; 5-6 players: the extension's 30-hex island),
+`"map:lake"`, `"map:isthmus"`, `"random-shape"`, `"sea:newShores"` (the Seafarers scenario), `"sea-random"` (Random Seafarers); the game's
+`settings.board` ids (`island`, `lake`, `isthmus`, `shape`, `seafarers`, `randsea`) are accepted too (`BOARD_KINDS`, `boardKindFor(b)`).
+`boardPlayers(kind)` is the seat range a kind is dealt for (classic 2-6, every other board 2-4); makeBoard refuses anything else (RangeError),
+never clamps. Randomness: one generator, `rng` if given (a game passes its own stream) else `mulberry32(seed)`, drawn in the game's own order
+(shape seed, tiles, harbours), so `makeBoard({ kind, seed })` deals exactly the board of a game reset right after `Math.random =
+mulberry32(seed)` (newGame, the Lab and the golden games seed so) and the returned `rng`'s next draw is the game's next one (the dev deck).
+`tests/sim-fp.mjs` part "boards" checks this for 8 kinds x 3 seeds (topology, pixels, shape, the deck after). No generator calls
+`Math.random` itself any more: the lower-level ones take `rand` (default `Math.random`, the game's stream, so a game draws what it always drew):
+`createBoardGeometry`, `assignTiles`, `assignPorts`, `BEGINNER_LAYOUT` (a copy of src/game.js's own until lane R's R2 makes resetGame call
+makeBoard; sim-fp is the check that they stay the same), the Seafarers board `seaAssignBoard`, `seaAssignRand`, `seaPorts`, `seaPortsRand`
+(the only copies: src/seafarers/ui.js delegates to them), the 5-6 island `isBigTable`, `bigAxialHexes`, `BIG_CENTER_SHIFT`, `assignBigTiles`,
+`assignBigPorts`, `createBigDevDeck`, `BIG_MIN_PLAYERS`, `BIG_HEX_COUNT` (moved from src/six.js, which keeps the Special Building Phase and
+re-exports them), and `newShapeSeed(rand)` of maps.js.
+
+**bots: Seafarers** (`bots/seafarers-ai.js`, was `src/seafarers/ai.js`; S2b). `SeaAI`, the Seafarers bot mixin (sea goals, ship steps, ship
+moves, pirate or robber, gold picks; `this` is the game's `Seafarers` object), and `installSeaAI(Cls = Seafarers)`, which mixes it into the
+rules class once (idempotent; true the first time). Nothing installs it at import: the game calls it where it deals a Seafarers game
+(`_seaNew` in src/seafarers/ui.js; lane R's headless core will call it the same way). `src/seafarers/index.js` is a page-side barrel only
+(the package's Seafarers names plus the UI mixin `SeaGame` and `drawClassicSea`).
+
 Not in the package yet (later packages): the base-game rules (`src/game.js`, R1-R4), the search bots (`src/master/search.js`,
-`parallel.js`, `src/review/aims.js`, `src/bots/search.js`, `src/seafarers/ai.js`, `src/daily-bot.js`: S2), the estimator W (W1),
-review evaluate and puzzle grade (S5 and later), `src/six.js`, `src/daily.js`, `src/stats.js` and the event types of `src/core/events.js`
+`parallel.js`, `src/review/aims.js`, `src/bots/search.js`, `src/daily-bot.js`: S2), the estimator W (W1),
+review evaluate and puzzle grade (S5 and later), the Special Building Phase of `src/six.js`, `src/daily.js`, `src/stats.js` and the event types of `src/core/events.js`
 (they hold DOM or wording that has to be split first).
 
 ## S1-moves
@@ -572,9 +595,9 @@ After group 4 also: `node tests/sim-boundary.mjs --verbose --no-browser | grep "
 - `src/bots/registry.js` stays a real page-side module after S1 (shim plus the kill switch). S3 may point its importers at the index,
   but the page must still import `src/bots/registry.js` (or another module that calls `setBotVisibility(gmFlag)`) once, or `?gm=0`
   stops hiding the Grandmaster. Workers and Node never had the switch (no `localStorage`; the default shows every bot).
-- `src/seafarers/index.js` does not move: it mixes the bot logic (`src/seafarers/ai.js`, S2) into `Seafarers` and re-exports the UI
-  (`SeaGame`, `drawClassicSea`). It stays a page-side barrel, so `tests/sim-boundary.mjs` (d) keeps counting its importers until S2/S3
-  decide where that mixin lives.
+- `src/seafarers/index.js` does not move: since S2b it is a page-side barrel (the package's Seafarers names plus the UI mixin `SeaGame` and
+  `drawClassicSea`); the bot mixin moved to `bots/seafarers-ai.js` and is installed by `installSeaAI()` where a Seafarers game is dealt.
+  `tests/sim-boundary.mjs` (d) still counts its importers (game.js, stats.js: lanes R / S3).
 - `src/mc/index.js` (barrel) becomes a shim in place; there is no `src/sim/mc/index.js` (the package index is the barrel).
 - `src/mc/node-worker.mjs` stays (Node adapter, imports `src/mc/tasks.js` through its shim); `mc/runners.js` reaches it with
   `new URL("../../mc/node-worker.mjs", import.meta.url)`.
