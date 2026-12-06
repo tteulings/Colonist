@@ -147,7 +147,7 @@ function diceOwn(g, ev, B, S0, o, leaf, evSeed, n, t0) {
     const run = (adj) => {
       back(g, SA);
       if (adj) { const P = g.players[adj.q]; RES.forEach((r, k) => { if (!adj.d[k]) return; P.resources[r] = Math.max(0, P.resources[r] + adj.d[k]); if (g.bank) g.bank[r] = Math.max(0, (g.bank[r] || 0) - adj.d[k]); }); }
-      rollFuture(g, { rng: mulberry32(fut.deck), dice: mulberry32(fut.dice), turns: o.depth });
+      rollFuture(g, { rng: mulberry32(fut.deck), dice: mulberry32(fut.dice), turns: o.depth, planMemo: true });
       return leaf(g);
     };
     const A = run(null);
@@ -237,7 +237,7 @@ export function luckEvent(g, base, ev, opts = {}) {
       });
       let F = 0, target = o.futures;
       for (;;) {
-      const run = simulate({ g, world: S0, F: FU, j0: F, j1: target, branches: groups.map((gr) => ({ start: (gg, rng) => gr.b.make(rng) })), turns: o.depth, leaf, headless: false });
+      const run = simulate({ g, world: S0, F: FU, j0: F, j1: target, branches: groups.map((gr) => ({ start: (gg, rng) => gr.b.make(rng) })), turns: o.depth, leaf, headless: false, planMemo: true });
       run.samples.forEach((ws, i) => { W[i].push(...ws); });
       F = target;
       if (F >= (o.maxFutures || F) || Math.max(...seOf(F)) <= (o.seMax ?? 1)) break;
@@ -265,7 +265,7 @@ export function luckSeats(g, base, rec, opts = {}) {
     if (!g.setupPhase) return { skip: "no set-up" };
     g.players.forEach((p) => { p.strategy = referenceStrategy(); }); // equal players: only the seat (the turn order on this board) differs
     const n = g.players.length, S0 = snap(g), seed = hash(`${o.seed}|seat|${rec.e}`);
-    const W = simulate({ g, world: S0, F: futures({ seed }), n: o.futures, turns: o.depth, leaf, headless: false,
+    const W = simulate({ g, world: S0, F: futures({ seed }), n: o.futures, turns: o.depth, leaf, headless: false, planMemo: true,
       branches: [{ start: (gg, rng) => { const orig = Math.random; Math.random = rng; try { let k = 0; while (gg.setupPhase && k++ < 40) { gg.setupAction = null; gg.processSetupQueue(); } } finally { Math.random = orig; } } }],
       when: (gg) => !gg.setupPhase && !gg.winner }).samples[0];
     const F = W.length, v = Array.from({ length: n }, (_, q) => W.reduce((a, w) => a + w[q], 0) / F);

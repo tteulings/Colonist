@@ -17,7 +17,7 @@ export function valueAt(g, base, rec, opts = {}) {
   if (g.winner) return { v: Array.from({ length: n }, (_, q) => (q === g.winner.id ? 1 : 0)), se: Array(n).fill(0), F: 0, W: [], ms: 0 };
   const S0 = capture(g), keepR = Math.random, leaf = leafOf(o.leaf);
   let W;
-  try { W = simulate({ g, world: S0, F: futures({ seed: o.seed, offset: o.jOff || 0 }), n: o.futures, turns: o.depth, leaf, headless: false }).samples[0]; } finally { Math.random = keepR; }
+  try { W = simulate({ g, world: S0, F: futures({ seed: o.seed, offset: o.jOff || 0 }), n: o.futures, turns: o.depth, leaf, headless: false, planMemo: true }).samples[0]; } finally { Math.random = keepR; }
   const F = W.length, v = Array.from({ length: n }, (_, q) => W.reduce((a, w) => a + w[q], 0) / F);
   const se = v.map((m, q) => Math.sqrt(W.reduce((a, w) => a + (w[q] - m) ** 2, 0) / Math.max(1, F - 1) / F));
   return { v, se, F, W, ms: performance.now() - t0 };
