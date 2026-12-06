@@ -226,8 +226,6 @@ class ColonistFullGame extends GameCore {
   static host = BROWSER_HOST; // the static helpers (saved settings) read the page's storage
   constructor() {
     super(BROWSER_HOST);
-    this.events = createEmitter(); // step 5: every fact the rules produce goes through this one emitter (src/core/events.js)
-    this._installEventSubscribers();
     this.canvas = document.querySelector("#board");
     this.ctx = this.canvas.getContext("2d");
     this.logContainer = document.querySelector("#log");
@@ -283,24 +281,16 @@ class ColonistFullGame extends GameCore {
     this.incomingTradeBody = document.querySelector("#incomingTradeBody");
     this.acceptTradeBtn = document.querySelector("#acceptTradeBtn");
     this.rejectTradeBtn = document.querySelector("#rejectTradeBtn");
-    this.pendingIncomingTrade = null;
-    this.tradeOffer = makeEmptyResources();
-    this.tradeRequest = makeEmptyResources();
-    this.tradeLocked = false; // set while a player-trade proposal awaits confirmation
-    this.pendingRobberFlow = null; // { rollerId, discards: [{ playerId, count }] } during a 7
     // Supply overview
     this.supplyOverview = document.querySelector("#supplyOverview");
     // Persistent dice display
     this.lastDiceDisplay = document.querySelector("#lastDiceDisplay");
-    this.lastDice = null; // { d1, d2 }
-    this.lastRollPlayer = null;
     // Discard panel
     this.discardPanel = document.querySelector("#discardPanel");
     this.discardInfo = document.querySelector("#discardInfo");
     this.discardCards = document.querySelector("#discardCards");
     this.discardSelected = document.querySelector("#discardSelected");
     this.discardConfirmBtn = document.querySelector("#discardConfirmBtn");
-    this.pendingDiscard = null; // { player, count, selected: {} }
     // Build cost reference
     this.costReference = document.querySelector("#costReference");
     this.costRefItems = document.querySelector("#costRefItems");
@@ -357,26 +347,13 @@ class ColonistFullGame extends GameCore {
     this.undoState = null; // the last placement that can still be taken back (see undoLast)
     this.undoStack = [];   // "Undo always": the placements before it, oldest first (undoState is the newest)
     this.trayMode = null;  // phones: "build" | "cards" while that tray replaces the dock buttons
-    this.devPick = null;   // Year of Plenty / Monopoly picks in the dock: { type, count, picks, limits }
 
-    this.maxLogEntries = 260;
     this.maxToasts = 4;
-    this.autoplayInterval = null;
-    this.aiTurnTimeout = null;
-    this.gameGen = 0; // bumped on reset/load; delayed callbacks from older games are ignored
-    this._timers = new Set();
-    this.settings = normalizeSettings(ColonistFullGame.loadLastSettings());
-    this.rush = null; // Rush-mode state (null in Classic)
-    this.diceDeck = [];
-    this.lastDiceTotal = null;
     this.rushHud = document.querySelector("#rushHud");
     this.rushReadyBtn = document.querySelector("#rushReadyBtn");
     this.rushOffersEl = document.querySelector("#rushOffers");
     this.rushSevenPanel = document.querySelector("#rushSevenPanel");
     this.modeBadge = document.querySelector("#modeBadge");
-    this.bank = makeFullBank();
-    this.robberBusy = false; // true while a 7/Knight robber flow waits on the human
-    this.turnSerial = 0; // bumped each endTurn; used to invalidate stale trade buttons
     this.animTime = 0;
     this.lastAnimationTs = 0;
     this.animationFrame = null;

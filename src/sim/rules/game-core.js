@@ -23,7 +23,7 @@ import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/scenario.js";
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "../../six.js"; // the 5-6 player island (src/six.js; outside the package until the variant work moves it)
 import { RES_EN as RESOURCE_LABEL } from "../../resources.js";
-import { eventToText } from "../../core/events.js"; // the journal's English line per event (src/core/events.js: not in the package yet) // the English card names of the log lines (pure data)
+import { createEmitter, eventToText } from "../../core/events.js"; // the journal's English line per event (src/core/events.js: not in the package yet) // the English card names of the log lines (pure data)
 
 // ── The rules kit: settings, hands, the board and its generators (moved from src/game.js; the page imports them back from the index) ──
 
@@ -724,6 +724,30 @@ export class GameCore {
   constructor(host = null) {
     this.host = host || new.target.host || headlessHost();
     this.sfx = SILENT_SFX; // the page's class replaces it with its sound effects (a class field, set right after this constructor)
+    this.events = createEmitter(); // step 5: every fact the rules produce goes through this one emitter (src/core/events.js)
+    this._installEventSubscribers();
+    // the rules' state before the first game (resetGame / loadFromStorage fill in the rest)
+    this.pendingIncomingTrade = null;
+    this.tradeOffer = makeEmptyResources();
+    this.tradeRequest = makeEmptyResources();
+    this.tradeLocked = false; // set while a player-trade proposal awaits confirmation
+    this.pendingRobberFlow = null; // { rollerId, discards: [{ playerId, count }] } during a 7
+    this.lastDice = null; // { d1, d2 }
+    this.lastRollPlayer = null;
+    this.pendingDiscard = null; // { player, count, selected: {} }
+    this.devPick = null;   // Year of Plenty / Monopoly picks in the dock: { type, count, picks, limits }
+    this.maxLogEntries = 260;
+    this.autoplayInterval = null;
+    this.aiTurnTimeout = null;
+    this.gameGen = 0; // bumped on reset/load; delayed callbacks from older games are ignored
+    this._timers = new Set();
+    this.settings = normalizeSettings(this.constructor.loadLastSettings());
+    this.rush = null; // Rush-mode state (null in Classic)
+    this.diceDeck = [];
+    this.lastDiceTotal = null;
+    this.bank = makeFullBank();
+    this.robberBusy = false; // true while a 7/Knight robber flow waits on the human
+    this.turnSerial = 0; // bumped each endTurn; used to invalidate stale trade buttons
   }
 
   // ── Presentation hooks: where a rule used to touch the screen. Nothing to show without one; the page's class (src/game.js) draws. ──
