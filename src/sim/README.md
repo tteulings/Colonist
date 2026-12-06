@@ -142,6 +142,16 @@ the 5-6 island), `winPointsOf(V, settings)`, `costsOf` / `limitsOf`, `variantHas
 answers as maps.js isSeaBoard / isMapBoard / mapName) and `variantLabel(meta, lang)` (= randsea.js boardKind in English). tests/variants2040.mjs
 checks every old predicate against the registry.
 
+**rule-modules** (`rules/modules.js`; V2). What differs between the variants' rules, behind fixed hooks GameCore calls as
+`game.rules.<hook>(game, ...)`: `CLASSIC_RULES` (classic island, map boards, 5-6 seats) or `SEA_RULES` (where `caps.ships`; its state is
+`game.sea`), picked by `rulesFor(V)` in GameCore._seaNew, which also sets `game.variant` and installs the Seafarers bots. The modules are
+stateless (the game is passed in). Hooks: scoring and route (`bonusVP`, `routeLength`, `shipsLeft`), turn (`onTurnStart`, `onRushInterval`),
+placement (`roadRule`, `roadBlocked`, `nodeAllowed`, `setupFilter`, `onSettlement`, `onSetupRoad`), production (`afterProduce`), the thief
+(`thiefHexes`, `thiefAllowed`, `victims`, `placeThief`, `onThiefPlaced`, `onThiefPrompt`, `thiefNote`, `ownsThiefPick`, `chooseThief`), the
+bots' pieces (`freePieces`, `aiFreePiece`, `aiSetupPiece`, `placeShip`, `aiShip`, `aiBuildShip`, `aiMoveStep`, `addGoals`, `seaStatic`,
+`planKey`), the deal (`dealt`) and the saved game (`toJSON`, `shipEdges`, `playerJSON`). Each hook keeps the exact call order of the inline
+branch it replaced (golden counts Math.random calls). The board layout comes from `layoutOf(V, shape)` in variants.js.
+
 Not in the package yet (later packages): the base-game rules' page half (`src/game.js`; R3-R4 finish the split), the search bots (`src/master/search.js`,
 `parallel.js`, `src/review/aims.js`, `src/bots/search.js`, `src/daily-bot.js`: S2), the estimator W (W1),
 review evaluate and puzzle grade (S5 and later), the Special Building Phase of `src/six.js`, `src/daily.js`, `src/stats.js` and the event types of `src/core/events.js`
