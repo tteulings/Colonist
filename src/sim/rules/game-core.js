@@ -441,6 +441,8 @@ export class GameCore {
   _uiModalOpen() { return false; }
   /** Pass & play: a steal names the card to the thief and the victim only (the page's toasts and covers, src/hotseat-ui.js). */
   _hsStealNotes(thief, victim, label) {}
+  /** Analysis mode: the panel shows the last bot decision (src/ai-analysis.js draws it; nothing without a page). */
+  _renderAnalysis() {}
   /** A saved game was loaded (the page refits the board once its layout settles). */
   _uiResumed() {}
 

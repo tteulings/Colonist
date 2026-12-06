@@ -135,3 +135,8 @@ export { playDay } from "./bots/daily-bot.js";
 // <group sea-game>
 export { SeaGameRules } from "./rules/seafarers/game.js";
 // </group sea-game>
+
+// bots: analysis mode's decision notes and the AI Lab's headless quick games (moved from src/ai-analysis.js; the page keeps the panel and the overlay)
+// <group analysis>
+export { AnalysisCore, LabCore } from "./bots/analysis.js";
+// </group analysis>
