@@ -4,9 +4,9 @@
 // 5-6 player build window, the bots' analysis and lab loop, the rule bots, the Seafarers game side, pass & play seats, the
 // statistics recorder and the daily puzzle's game side), in the page's order, then prepares it the way the
 // Master search and the lab's "sim" run prepare a game (prepareEngine: synchronous, no presentation). The screen-only mixins (six-ui,
-// live-bar, stats-ui, live-stats, the review screens, past games, the Bots page, Back navigation) are left out, and so is the review
-// recorder (src/review.js): a headless game never records a review (_rvOff; prepareEngine's lab boot already made its wraps inert).
-// The mixins still live outside the package (src/six.js, src/ai-analysis.js, ...); they move in later, this file is where they are composed.
+// live-bar, stats-ui, live-stats, the review screens, past games, the Bots page, Back navigation) are left out, and so are the review
+// recorder (src/review.js: a headless game never records a review, _rvOff) and the page's Master (GameCore answers "not live").
+// Every mixin here is the package's logic half and comes from ./index.js (lane R1); this file imports nothing outside src/sim.
 import { SbpMixin, TreeMixin, RulesMixin, HotseatMixin, StatsMixin, installStats, installDailyCore, SeaGameRules, AnalysisCore, LabCore, GameCore, headlessHost, normalizeSettings, discardLimitFor, DEFAULT_SETTINGS, rulePresets, rulePresetInfo, AI_STRATEGY_CATEGORIES, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, createBoardGeometry, assignTiles, prepareEngine } from "./index.js";
 
 /** A game without a screen: GameCore, the headless host and the game-side mixins (same order as the page's class in src/game.js). */

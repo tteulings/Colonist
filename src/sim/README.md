@@ -129,11 +129,27 @@ the page reads it when game.js loads, after its Grandmaster switch), the planner
 helpers (`makeEmptyResources`, `copyResources`, `payCost`, `resourceString`, ...), `createDiceDeck`, `createDevelopmentDeck`,
 `shuffled`, `chooseRandomWeighted`, `prodRes`, `clamp` and the Rush timing constants. resetGame deals its board with `makeBoard` (rules:
 boards). **headless boot** (`node.js`; R3/R4). `bootCore()` returns the process's (or worker's) headless game: `HeadlessGame extends GameCore` with
-the headless host and the game-side mixins in the page's order (Sbp, Analysis, Lab, Tree, Rules, Master, the Seafarers game side, Hotseat,
-Stats, Review, Daily; the screen-only mixins are left out), prepared by `prepareEngine` (`_rvOff`, analysis off). `bootCore({ fresh: true })`
-builds another. The Master worker, `src/api/headless.js` (`bootHeadless()`, now a thin door), `src/mc/node-worker.mjs`, `mc/runners.js` and
-`scripts/ledger/node-engine.mjs` boot this way; src/master/dom.js is gone (R4: its Proxy DOM is the golden harness's fixture,
-`tests/golden/page-dom.mjs`, which builds the page's own class). The mixins still live outside the package and are composed here.
+the headless host and the game-side mixins in the page's order (Sbp, Analysis, Lab, Tree, Rules, the Seafarers game side, Hotseat, Stats,
+the daily puzzle's game side; the screen-only mixins, the review recorder and the page's Master are left out), prepared by `prepareEngine`
+(`_rvOff`, analysis off). `bootCore({ fresh: true })` builds another. The Master worker, `src/api/headless.js` (`bootHeadless()`, now a thin
+door), `src/mc/node-worker.mjs`, `mc/runners.js`, `scripts/ledger/node-engine.mjs`, tests/weff2040 and tests/calib-real/collect boot this
+way; src/master/dom.js is gone (R4: its Proxy DOM is the golden harness's fixture, `tests/golden/page-dom.mjs`, which builds the page's own
+class). Every mixin it composes comes from the package index (R1): node.js imports nothing outside src/sim.
+
+**game-side mixins** (R1). The logic halves of the page's mixins; the page builds its mixin from the package half plus its screen half
+(`Object.defineProperties`), or installs a screen mixin after it. `rules/six-sbp.js`: `SbpMixin`, `SBP_WINDOW_MS`, `BIG_RUSH_INTERVAL` (the
+5-6 Special Building Phase; was src/six.js). `rules/hotseat.js`: `HotseatMixin` (pass & play seats; the page adds `HotseatUiMixin`,
+src/hotseat-ui.js). `rules/seafarers/game.js`: `SeaGameRules` (board set-up, ship moves, gold, restore; the page's `SeaGame` adds the
+screen). `rules/daily.js`: the daily puzzle's pure part (`DAILY_RULES`, `DAILY_*`, `compareDays`, `encodeDay` / `decodeDay`); the page's
+src/daily.js keeps its storage and `dayLink`. `rules/daily-game.js`: `installDailyCore` (reads the host's storage). `bots/daily-bot.js`:
+`playDay`. `bots/analysis.js`: `AnalysisCore` (the bots' analysis) and `LabCore` (the lab's boot and sim / rush loops). `bots/legacy.js`,
+`bots/search-bot.js`, `bots/play.js`: the bot adapters (`legacyBot`, `searchBot`, `botForStrategy`, `labSession`; the factories are bound
+when the index loads). `bots/budgets.js`: the search bots' budgets (`MASTER_BUDGET`, `GRANDMASTER_BUDGET`, ...). Review: `review/stats.js`
+(`StatsMixin`, `installStats`, `computeStats`), `review/luck.js` (`LUCK_PIPS`, ...), `review/score.js` (`scoreLimitsFor`, `SCORE_TRIVIAL`,
+`SCORE_SE_SHRINK`, the verdicts), `review/evaluate.js`, `review/why.js`, `review/why-mc.js`, `review/bands.js`. `reviewModel()` (the device's
+review model preference) stays page-side at src/review/evaluate.js. The presentation hooks these call have quiet defaults on GameCore
+(`_uiModalOpen`, `_hsStealNotes`, `_renderAnalysis`, `_masterLive` / `_masterWarm` / `_masterPrefetch`). Outward imports left under src/sim:
+rules/game-core.js -> src/core/events.js (the event texts, i18n) and mc/tasks.js -> src/review/luck-mc.js.
 
 **variants** (`rules/variants.js`; V0). The variant registry: one frozen descriptor per board choice (`VARIANTS.island | lake | isthmus |
 shape | seafarers | randsea`) with `family`, `players` [min, max], `board.kind` (the makeBoard kind), `caps` (pieces, thieves, ships, gold,
