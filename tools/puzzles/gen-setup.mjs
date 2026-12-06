@@ -10,7 +10,7 @@ const seed = +process.argv[2] || 1, out = process.argv[3] || "setup.jsonl";
 const lib = await import("../../tests/golden/lib.mjs");
 const { loadRecord } = await import("../../src/sim/index.js");
 const { evaluateRecord } = await import("../../src/sim/index.js");
-const { explain } = await import("../../src/review/why.js");
+const { explain } = await import("../../src/sim/index.js");
 const { packGeo, expandGeo } = await import("../../src/puzzle.js");
 const { g } = lib;
 let gid = 0;

@@ -7,7 +7,7 @@
 //     the AI Lab's own table (same terms, colours and letters as its Choice step).
 // Pass & play: each person gets their own lines under their name. Styles: themes/review.css.
 import { summarize, decide, totals } from "./sim/index.js";
-import { tileOf } from "./review/luck.js";
+import { tileOf } from "./sim/index.js";
 const R5 = [["wood", "Lumber"], ["brick", "Brick"], ["sheep", "Wool"], ["wheat", "Grain"], ["ore", "Ore"]];
 const TERM_COLOR = { vp: "#C0548A", prod: "#6E9A2A", win: "#E0A82E", eta: "#8A8F94", block: "#5B6B8C", leader: "#D9714E", own: "#8A8F94", steal: "#C99A2E", sets: "#C99A2E", build: "#3C75C6" };
 export const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

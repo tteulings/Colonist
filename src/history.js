@@ -18,7 +18,7 @@
 // Styles: themes/history.css.
 import { histCounts } from "./post-facts.js";
 import { isMapBoard, mapName, isSeaBoard, boardKind, randSeaStyle } from "./sim/index.js"; // v1.99.3 // v2.0.1
-import { decide } from "./review/score.js";
+import { decide } from "./sim/index.js";
 import { tallyKinds } from "./review/coach-rules.js";
 import { upgradeSpots } from "./review/spot-names.js";
 import { oicon } from "./ui-icons.js";

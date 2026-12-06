@@ -17,7 +17,7 @@ export function spotFocus(g, at) {
   if (k === "e") return g.edges?.[i] ? { edge: i } : null;
   return g.hexes?.[i] ? { hex: i } : null;
 }
-import { vcOf, seOf } from "./score.js";
+import { vcOf, seOf } from "../sim/index.js";
 import { moveLabel } from "./ai-lang.js";
 const sameF = (a, b) => !!a && !!b && (a.node ?? a.city ?? null) === (b.node ?? b.city ?? null) && (a.edge ?? null) === (b.edge ?? null) && (a.hex ?? null) === (b.hex ?? null);
 

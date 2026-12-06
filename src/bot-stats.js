@@ -8,7 +8,7 @@
 // Super Expert+ (MODE_STATS); every other bot there is "not measured".
 // To re-measure (the scoring bots' figures are from the v1.03 code; Master and the Super Experts from bot-125): replace the entry, keep the set-up text honest, change code/date.
 // Review accuracy lives in review/bands.js (one source with the review screen); its SE and n are read from there.
-import { botBand } from "./review/bands.js";
+import { botBand } from "./sim/index.js";
 
 export const SETUPS = {
   vs3int: "One bot against 3 Medium bots, Classic island, 4 players, 10 points. 2000 games (500 boards x 4 seats, paired seeds, seat rotated). 95% interval.",

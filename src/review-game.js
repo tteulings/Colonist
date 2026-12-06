@@ -16,11 +16,11 @@ import { REVIEW_MODELS, modelOfId } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { summarize, REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./sim/index.js";
 import { reviewAvailable } from "./master.js";
-import { cardsText, topText, tileOf, sentence } from "./review/luck.js";
+import { cardsText, topText, tileOf, sentence } from "./sim/index.js";
 import { segsText } from "./review/ai-ledger.js";
 import { BOT_PROFILES } from "./bot-profiles.js";
 import { profileOf } from "./bot-profile-ui.js";
-import { botBand } from "./review/bands.js";
+import { botBand } from "./sim/index.js";
 import { gameOdds } from "./replay-odds.js";
 import { wpText, luckKey } from "./review-luck.js";
 import { currentEngineId } from "./review-again.js";
@@ -29,7 +29,7 @@ import { recapLang } from "./review-recap.js";
 import { RESOURCES as RKEYS } from "./sim/index.js";
 /** v1.87 a resource in review prose: the shared table's name (Lumber / Brick / Wool / Grain / Ore, NL Hout / Baksteen / Wol / Graan / Erts), also for logs saved before v1.86 that say sheep / wheat. */
 const rname = (k) => (RKEYS.includes(k) ? resName(k, recapLang()) : k);
-import { niceWhy, niceWords } from "./review/why.js";
+import { niceWhy, niceWords } from "./sim/index.js";
 import { LUCK_MC } from "./review/luck-mc.js";
 
 // The bots' accuracy with the review engine in use (src/review/evaluate.js REVIEW_ENGINES), if measured.

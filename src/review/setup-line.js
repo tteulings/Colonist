@@ -7,7 +7,7 @@
 // Between two picks (after j -> before j+1) the line is re-measured at the same position by the next decision's own rollouts: that junction is evaluation noise plus the
 // rollouts' default play (the bots pick for the next seat there, the next seat's best pick is on average better: measured +10 points for the next picker, 39 games).
 // The last pick joins the round line at its first point (the step ledger right after the set-up). Old reviews without all seats' chances: null (the screens then keep the fair share).
-import { decide } from "./score.js";
+import { decide } from "../sim/index.js";
 
 /** The set-up line of a game, or null while a set-up decision is not reviewed (or lacks the seats' chances). revs: { [seat]: { results } }, recs: the review records, n: seats.
  *  { prior: [n], picks: [{ i (record), pid, k (1|2: that seat's first or second pick), j (0-based pick index), before: [n], after: [n], gp (whole %), se (fraction or null), best (bool) }] }.

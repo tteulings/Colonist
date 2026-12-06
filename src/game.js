@@ -10,7 +10,7 @@ import { SoundEngine } from "./sound.js";
 import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, randomShapeHexes, newShapeSeed } from "./sim/index.js"; // v1.99.3 Lake, Isthmus, Random shape
 import { isBigTable, bigAxialHexes, BIG_CENTER_SHIFT, BIG_BANK_SIZE, BIG_RUSH_INTERVAL, assignBigTiles, assignBigPorts, createBigDevDeck, SbpMixin } from "./sim/index.js";
 import { SixUiMixin } from "./six-ui.js";
-import { HotseatMixin } from "./hotseat.js";
+import { HotseatMixin } from "./sim/index.js";
 import { HotseatUiMixin } from "./hotseat-ui.js";
 import { Names, cleanName, sameName, openNamesSheet, dispName, openCharacterSheet, charGridHtml, pickChar, charLabel } from "./names.js";
 import { StatsMixin, installStats } from "./sim/index.js"; // end-of-game statistics: the recorder

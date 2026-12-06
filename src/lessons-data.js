@@ -1,7 +1,7 @@
 // v1.71 Lessons: what your reviewed games teach. Pure data code (no DOM): every decision that was marked could be better / mistake /
 // blunder / missed is filed under a category by its move kind, summed per category, and compared over time. The UI is src/lessons.js.
 import { decide, rescoreReview } from "./sim/index.js";
-import { tradeShow } from "./review/score.js";
+import { tradeShow } from "./sim/index.js";
 
 export const CATS = [
   { id: "setup", name: "Set-up placement", kinds: ["setup"], recap: ["placement"],

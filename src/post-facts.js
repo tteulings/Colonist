@@ -7,7 +7,7 @@
 // units: wc (win chance, %) · wcDelta (a change of win chance, signed %) · lead (how far a best move was ahead of the next option; NEVER win chance) · pts (game points)
 //        count · cards (signed card difference) · acc (Accuracy/Precisie 0-100) · turn · margin (the ± of a move) · rate (win chance per move, 1 decimal)
 import { isNL } from "./i18n.js";
-import { seOf, TRIVIAL } from "./review/score.js";
+import { seOf, SCORE_TRIVIAL as TRIVIAL } from "./sim/index.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
 import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startWeak } from "./review/verdict.js";
 import { measureThemes } from "./review/verdict-data.js";

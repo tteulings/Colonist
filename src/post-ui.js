@@ -9,7 +9,7 @@ import { moveFull, whyLine, whyChips } from "./post-text.js";
 import { isNL } from "./i18n.js";
 import * as MGR from "./themes/manager.js"; // namespace: charOf may be missing in a stale cached manager.js
 import { tr as atr } from "./review/analysis-text.js";
-import { seOf } from "./review/score.js";
+import { seOf } from "./sim/index.js";
 import { decisionMap } from "./post-map.js";
 import { QUALITY, qualityOf } from "./review/coach-rules.js";
 import { stdGeo } from "./lessons-geo.js";

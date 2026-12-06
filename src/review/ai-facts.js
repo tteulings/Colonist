@@ -1,7 +1,7 @@
 // v1.73 AI tab: the data the tab shows and sends. Series = win chance of every player after each turn (luck run when it covers the game,
 // else the seats of the reviewed player's decisions); timeline = what each player built / took on which turn. Facts = the recap facts
 // plus explicit decisions, per-player win chance per turn and the points timeline. Nothing here is guessed: a part we lack is left out.
-import { vcFields, vcMeta } from "./score.js";
+import { vcFields, vcMeta } from "../sim/index.js";
 import { decide } from "../sim/index.js";
 import { luckKey } from "../review-luck.js";
 import { recapFacts } from "./recap-facts.js";

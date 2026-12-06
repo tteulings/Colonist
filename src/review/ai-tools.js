@@ -4,7 +4,7 @@
 // Every number a tool returns comes from the stored review or from the engine; nothing is invented.
 import { aiFacts, aiSeries, wcChange } from "./ai-facts.js";
 import { decide } from "../sim/index.js";
-import { vcOf, seOf, vcMeta, vcFields, VC_WORDS } from "./score.js";
+import { vcOf, seOf, vcMeta, vcFields, VC_WORDS } from "../sim/index.js";
 export { vcMeta, vcFields, VC_WORDS };
 import { decMoves, moveOf } from "./ai-blocks.js";
 import { spotTable, spotsForModel } from "./ai-spots.js";

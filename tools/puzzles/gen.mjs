@@ -7,7 +7,7 @@ const [from, to, out] = [+process.argv[2] || 1, +process.argv[3] || 2, process.a
 const lib = await import("../../tests/golden/lib.mjs");
 const { loadRecord } = await import("../../src/sim/index.js");
 const { evaluateRecord } = await import("../../src/sim/index.js");
-const { explain } = await import("../../src/review/why.js");
+const { explain } = await import("../../src/sim/index.js");
 const { g } = lib;
 let gid = 0;
 g._rvOff = false; g._stSync = () => {};
