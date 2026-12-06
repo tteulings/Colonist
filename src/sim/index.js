@@ -123,3 +123,10 @@ export { nodeFacts, ownPips, parseMove, recMove, roadCard, hexCard, setupCard, e
 export { RESN, FEATURE_ICON, attribute, reasonSentence, NO_REASON } from "./review/why-mc.js";
 export { REVIEW_ENGINES, REVIEW_ENGINE, REVIEW, REVIEW_BUDGET, ANALYSIS_BOOST, engineId, REVIEW_MODELS, reviewModel, modelOfId, analysisOpts, ACC, SCORED_KINDS, TRIVIAL, SE_SHRINK, EVAL_KINDS, accuracyOf, playedMove, evaluateRecord, gameAccuracy, summarize, needsFull, todoOf, reviewStatus, rescoreReview, liftReview, REFINE_N, refineOpts, refineResult } from "./review/evaluate.js";
 // </group review-eval>
+
+// rules: the daily puzzle's pure part, its game side and its benchmark bot (moved from src/daily.js, src/daily-game.js, src/daily-bot.js; the page keeps the storage, the share link and the run's screens)
+// <group daily>
+export { DAILY_RULES, TURN_LIMIT as DAILY_TURN_LIMIT, WIN_POINTS as DAILY_WIN_POINTS, TZ as DAILY_TZ, nowMs as dailyNowMs, xmur3, mulberry32 as dailyMulberry32, amsterdam, dayIdOf, dateOfDay, dayIdOfDate, msToNextDay, seedOf, dayDef, DAY_SETTINGS, dayLook, kindOf, rankOf, compare as compareDays, streakOf, encode as encodeDay, decode as decodeDay, dayLabel, monthName, resultLine, shareText, KEYS as DAILY_KEYS } from "./rules/daily.js";
+export { installDailyCore } from "./rules/daily-game.js";
+export { playDay } from "./bots/daily-bot.js";
+// </group daily>
