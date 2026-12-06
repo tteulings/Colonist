@@ -115,6 +115,15 @@ incl. `installSeaAI`, the rule bots, the Master), replacing src/master/dom.js. V
 game-core.js), `this.bigBoard` / Sbp, `this.daily` and `this.rush`; the variant descriptor and rule modules behind fixed hooks (V0/V2) replace
 those after R2.
 
+**variants** (`rules/variants.js`; V0). The variant registry: one frozen descriptor per board choice (`VARIANTS.island | lake | isthmus |
+shape | seafarers | randsea`) with `family`, `players` [min, max], `board.kind` (the makeBoard kind), `caps` (pieces, thieves, ships, gold,
+islands, harbors, beginnerLayout, randomShape, shipMove, setupOn), `winPoints` { def, edit } and `terms`. `variantOf(settings | meta | state
+| id)` looks one up (unknown -> island); `checkVariant(board, players)` / `assertVariant` refuse unsupported combinations (an unknown board,
+Seafarers or a map board for 5-6, fewer than 2 seats) instead of clamping them. Derived helpers: `maxBotsOf`, `layoutFor(V, n)` ("big" for
+the 5-6 island), `winPointsOf(V, settings)`, `costsOf` / `limitsOf`, `variantHasShips` / `variantIsMap` / `variantShortName` (the same
+answers as maps.js isSeaBoard / isMapBoard / mapName) and `variantLabel(meta, lang)` (= randsea.js boardKind in English). tests/variants2040.mjs
+checks every old predicate against the registry.
+
 Not in the package yet (later packages): the base-game rules' page half (`src/game.js`; R3-R4 finish the split), the search bots (`src/master/search.js`,
 `parallel.js`, `src/review/aims.js`, `src/bots/search.js`, `src/daily-bot.js`: S2), the estimator W (W1),
 review evaluate and puzzle grade (S5 and later), the Special Building Phase of `src/six.js`, `src/daily.js`, `src/stats.js` and the event types of `src/core/events.js`

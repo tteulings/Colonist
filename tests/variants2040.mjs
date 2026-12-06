@@ -1,0 +1,41 @@
+// V0: the variant registry (src/sim/rules/variants.js) gives the same answers as the old predicates for every board id and saved-meta shape,
+// and refuses unsupported combinations explicitly. Run: node tests/variants2040.mjs
+import * as P from "../src/sim/index.js";
+
+let fails = 0;
+const ok = (c, msg) => { console.log(`${c ? "PASS" : "FAIL"} ${msg}`); if (!c) fails += 1; };
+const ids = ["island", "lake", "isthmus", "shape", "seafarers", "randsea", "six", "", null, undefined, "Island", "sea:newShores"];
+
+ids.forEach((b) => {
+  ok(P.variantHasShips(b) === P.isSeaBoard(b), `ships(${b}) = isSeaBoard`);
+  ok(P.variantIsMap(b) === P.isMapBoard(b), `map(${b}) = isMapBoard`);
+  ok(P.variantShortName(b) === P.mapName(b), `short name(${b}) = mapName`);
+  ok(P.costsOf(b) === P.costsFor(P.isSeaBoard(b)), `costsFor(${b})`);
+  ok(P.limitsOf(b) === P.limitsFor(P.isSeaBoard(b)), `limitsFor(${b})`);
+});
+// normalizeSettings: the same board whitelist and the same bot cap as the registry
+ids.forEach((b) => [0, 1, 3, 4, 5, 9].forEach((n) => {
+  const s = P.normalizeSettings({ board: b, numBots: n });
+  const V = P.variantOf(b);
+  ok(s.board === V.id && s.numBots <= P.maxBotsOf(V) && s.numBots + 1 >= V.players[0], `normalize(${b}, ${n}) -> ${s.board}/${s.numBots}`);
+  ok(P.checkVariant(s.board, s.numBots + 1).ok, `normalized (${b}, ${n}) is a supported combination`);
+}));
+P.VARIANT_IDS.forEach((b) => ok(P.boardPlayers(b).join() === P.variantOf(b).players.join(), `players(${b}) = boardPlayers`));
+ok(P.maxBotsOf("lake") === P.MAP_MAX_BOTS, "map boards seat MAP_MAX_BOTS bots");
+// labels: boardKind for every meta shape
+const metas = [];
+["island", "lake", "isthmus", "shape", "seafarers", "randsea", undefined].forEach((board) => ["classic", "rush", undefined].forEach((mode) =>
+  [undefined, ...P.SEA_STYLES, "nope"].forEach((sty) => metas.push({ board, mode, sty }))));
+ok(metas.every((m) => P.variantLabel(m) === P.boardKind(m)), `variantLabel = boardKind for ${metas.length} metas`);
+// win target
+ok(P.winPointsOf("seafarers", { winPoints: 8 }) === 14 && P.winPointsOf("randsea", {}) === 14, "Seafarers target is fixed at 14");
+ok(P.winPointsOf("island", { winPoints: 8 }) === 8 && P.winPointsOf("lake", {}) === 10, "classic and map targets follow the settings");
+// explicit refusals
+[["seafarers", 5], ["randsea", 6], ["lake", 5], ["shape", 1], ["island", 7], ["nope", 4], ["island", 3.5]].forEach(([b, n]) => {
+  ok(!P.checkVariant(b, n).ok, `refused: ${b} for ${n} (${P.checkVariant(b, n).error})`);
+  let threw = false; try { P.assertVariant(b, n); } catch (e) { threw = e instanceof RangeError; }
+  ok(threw, `assertVariant throws for ${b}/${n}`);
+});
+ok(P.layoutFor("island", 5) === "big" && P.layoutFor("island", 4) === "standard" && P.layoutFor("lake", 4) === "standard", "layoutFor");
+console.log(fails ? `${fails} FAILED` : "ALL PASS");
+process.exit(fails ? 1 : 0);

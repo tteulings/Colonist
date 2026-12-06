@@ -71,3 +71,9 @@ export { BIG_MIN_PLAYERS, BIG_HEX_COUNT, isBigTable, bigAxialHexes, BIG_CENTER_S
 export { BOARD_KINDS, boardKindFor, boardPlayers, makeBoard, createBoardGeometry, BEGINNER_LAYOUT, assignTiles, assignPorts, seaAssignBoard, seaAssignRand, seaPorts, seaPortsRand } from "./rules/boards.js";
 export { SeaAI, installSeaAI } from "./bots/seafarers-ai.js";
 // </group boards>
+
+// rules: the variant registry (V0): one descriptor per board choice (family, seats, board kind, caps, win target); unsupported combinations refused
+// <group variants>
+export { VARIANTS, VARIANT_IDS, DEFAULT_VARIANT, variantById, variantOf, isVariant, checkVariant, assertVariant, maxBotsOf, layoutFor, winPointsOf, costsOf, limitsOf,
+  variantHasShips, variantIsMap, variantShortName, variantLabel } from "./rules/variants.js";
+// </group variants>
