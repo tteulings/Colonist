@@ -954,6 +954,11 @@ export const ReviewGameMixin = {
   /** v2.0.36 the review frame never blanks the app (live v2.0.35: a render error left an empty overlay over a hidden end screen: only the sea).
    *  A failed draw shows a small card with Back (to the results) and, when it was a tab, the tabs and Overview, so the person can go on. */
   _rvDrawReview(selI = null) {
+    // v2.0.40 View board (src/post-hist.js) lies inside the review frame: a redraw under it (the luck / W run's tick, a refine, a recap) replaced the
+    // frame's content and took the board away within a second (longer W runs since v2.0.40). Under an open board the draw waits; it runs when the board closes.
+    const bd = this._pxBoardEl;
+    if (bd && this._rvEl && bd.parentNode === this._rvEl) { this._rvDrawHeld = { selI: selI ?? this._rvDrawHeld?.selI ?? null }; return; }
+    this._rvDrawHeld = null;
     try { return this._rvDrawReviewRaw(selI); } catch (e) {
       console.error("review draw", e);
       try { this._rvDrawFail(e); } catch (e2) { console.error("review fallback", e2); this._rvBlankGuard(); }

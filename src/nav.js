@@ -39,6 +39,7 @@ const LAYERS = [
   ["build", (g) => !g.home?.open && g.app?.classList.contains("build-open"), (g) => g.toggleBuildSheet(false)],
   ["log", (g) => !g.home?.open && g.isMobileLayout && g.railLog?.classList.contains("open"), (g) => g.toggleLog(false)],
   ["tray", (g) => !g.home?.open && !g.winner && g.trayMode, (g) => g.closeTray()],
+  ["board", (g) => g._rvEl && g._pxBoardEl?.isConnected, () => tap(".px-board [data-pxbx]")], // v2.0.40 View board over the review: Back closes the board first
   ["playbyplay", (g) => g._rvEl && g._rvPbp && q("[data-rvpbpx]"), () => tap("[data-rvpbpx]")],
   ["rpinfo", (g) => g._rpUi && q(".gs-rp-note:not([hidden])"), () => tap("[data-rpinfo]")],
   ["replay", (g) => g._rpUi, (g) => g._rpExit()],
