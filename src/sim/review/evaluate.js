@@ -37,13 +37,13 @@ export const REVIEW_ENGINES = {
   // judged by the old leaf ("fit") is provisional and gets Re-check (needsFull / reviewStatus.stale).
   // v1.42 a fixed budget on every device (the user's rule: depth, never a time cap; the lanes only make it faster): 100 futures a move,
   // 20 turns (24 in set-up), the look-ahead v1.40 measured best for its cost (ANALYSIS_BOOST had it on several lanes only)
-  // w41 steady grades: 70 futures a move in the race (was 100), then up to 105 more a move (steady.per x moves, a fixed cap counted in
-  // rollouts) for the best move and the played move while the gap sits within 1.5 se of a class limit (score.js moreAsk; up to 400 futures);
-  // "no real choice" only when sure (score.js TRIVIAL_Z). Measured on 443 decisions x 3 search seeds against a reference of 8x the futures
-  // (scratchpad w41g, the same compute: 0.98x the rollouts of v2.0.40): decisions that flip between scored and not 16.0 % -> 5.0 %,
-  // class changes 49.7 % -> 35.8 % (two classes or more apart: 8.5 % -> 4.7 %), the same class as the reference 61.8 % -> 69.7 %, a class
-  // that contradicts it 7.1 % -> 4.8 %.
-  full: { budget: { nPer: 70, timeMs: 0, depth: 20, setupDepth: 24, leaf: "gbm" }, steady: { z: 1.5, batch: 25, nMax: 400, per: 105 }, trivialZ: TRIVIAL_Z, sec: 6, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], // eng-130 shipmove: Seafarers
+  // w41 steady grades: 60 futures a move in the race (was 100), then 25 more at a time for the best move and the played move while the
+  // loss sits within 1 se of a class limit (score.js moreAsk; up to 300 futures; at most steady.per x moves extra, a cap counted in
+  // rollouts, never in time); "no real choice" only when sure (score.js TRIVIAL_Z). Measured on 443 decisions x 3 search seeds against a
+  // reference of 8x the futures (scratchpad w41g): decisions that flip between scored and not 16.0 % -> 4.3 %, class changes 49.7 % ->
+  // 37.2 % (two classes or more apart: 8.5 % -> 4.7 %), the same class as the reference 61.8 % -> 67.9 %, a class that contradicts it
+  // 7.1 % -> 4.6 %; rollouts 0.83x over all decisions, 0.96x over the real choices (the bench's review proxy).
+  full: { budget: { nPer: 60, timeMs: 0, depth: 20, setupDepth: 24, leaf: "gbm" }, steady: { z: 1, batch: 25, nMax: 300, per: 150 }, trivialZ: TRIVIAL_Z, sec: 6, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], // eng-130 shipmove: Seafarers
     // v1.16: k 0.10 (stricter curve, was 0.06) and Best = any move under 1 point. Bands: every preset's own moves scored like a
     // human's (the seat plays on as Expert), the same 300 positions as v1.21, now with the gbm leaf (eng-124). [name, accuracy, SE]
     bands: BOT_BANDS },
@@ -54,9 +54,9 @@ export const REVIEW_ENGINES = {
   // futures a move to the end): best move found (truth gap > 2 pp) Quick 46 %, Standard 57 %, Deep 59 %; loss MAE 3.36 / 3.06 / 3.00 pp
   // (Deep - Standard -0.06 [-0.25, +0.15]); r(loss) 0.68 / 0.73 / 0.78; time 6 ms / 5.9 s / 15.8 s a decision (Deep 2.7x).
   direct: { budget: { nPer: 2, timeMs: 0, depth: 0, setupDepth: 0, leaf: "gbm" }, sec: 0.05, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
-  // w41 Deep: the same steady design scaled (200 futures a move in the race, up to 300 more a move, up to 1000 for the best pair): the same
-  // rollouts as v2.0.40's Deep on the protocol's 443 decisions (replayed, one seed: 1.000x); its stability was not measured (Standard was)
-  deep: { budget: { nPer: 200, timeMs: 0, depth: 24, setupDepth: 28, leaf: "gbm" }, steady: { z: 1.5, batch: 50, nMax: 1000, per: 300 }, trivialZ: TRIVIAL_Z, sec: 16, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
+  // w41 Deep: the same steady design scaled (190 futures a move in the race, the best pair up to 750 in steps of 50): rollouts 0.87x of
+  // v2.0.40's Deep over the protocol's 443 decisions, 0.96x over the real choices (replayed, one seed); its stability was not measured
+  deep: { budget: { nPer: 190, timeMs: 0, depth: 24, setupDepth: 28, leaf: "gbm" }, steady: { z: 1, batch: 50, nMax: 750, per: 375 }, trivialZ: TRIVIAL_Z, sec: 16, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
   m100: { budget: { n: 160, timeMs: 0, leaf: "fit" }, sec: 0.5, k: 0.08, trivial: 0.02, scored: ["setup", "build", "bank", "robber", "end", "shipmove"], bands: [["Simple", 85], ["Beginner", 86], ["Intermediate", 88], ["Expert", 89]] },
 };
 export const REVIEW_ENGINE = "full";
@@ -294,7 +294,7 @@ export function liftReview(rv) { if (rv?.results) liftSameStep(rv.results, (l) =
 
 // ── v1.81 targeted refinement: a close / lean decision of the person is re-run with the played move against its best alternative only,
 // on more paired futures (REFINE_N); the gap, se and class follow. Pure: no engine here. ──
-export const REFINE_N = 800; // w41: 800 (400 before): the move check itself now plays up to 400 futures where the class hangs on noise
+export const REFINE_N = 800; // w41: 800 (400 before): the move check itself now plays up to 300 futures where the class hangs on noise
 /** The `opts` of the refinement request for a stored result (null: nothing to refine). */
 /** w41 the index of the stored best move among the candidates (several moves can share a label): the one derive() picked. */
 const bestIdx = (x) => { const k = x?.cands?.length ? derive(x.cands).best : 0; return k && x.cands[k].label === x.best?.label ? k : x?.cands?.findIndex((c, i) => i && c.label === x.best?.label) ?? -1; };
