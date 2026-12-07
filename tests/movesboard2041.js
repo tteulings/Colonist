@@ -12,6 +12,9 @@
 //     - while the review is still computing (results cut to the first few): the card draws what is ready, no errors
 //   Start tab ("Start on the board"): every set-up pick of the player on its recorded vertex (with its road or ship), the best spots of each pick = the Start tab's own shortlist (top 3, same win
 //     chance text as the pick card's rows, the gold "Best" marker of the pick card's map on the same vertex), a pick that was the best spot is marked as best; drawn before the model exists too.
+//   Polish: no two verdict badges closer than 24 px (collision avoidance), no badge on a better spot; the start tag only when the box's own numbers agree (a hard start below the
+//     fair share, a strong one above it); every spot labelled by rank ("1a" = best), the pick's own token too, no rank missing; the pick cards have no map of their own and their rows
+//     carry the board's labels and light their spot on the board (ranks 4 and 5 too).
 //   No console errors.
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
 const port = +process.argv[2] || 8792, SHOTS = process.env.SHOTS, FX = path.join(__dirname, "fixtures");
@@ -63,7 +66,7 @@ const SCAN = (sel) => {
         const loc = (x) => !!x && (x.node != null || x.city != null || x.edge != null), at = (x) => (x.edge != null ? `e${x.edge}` : `n${x.city ?? x.node}`);
         const marks = m.ds.filter((d) => d.k !== "robber" && C.qualityOf(d) && loc(d.x?.focus)).map((d) => ({ i: d.i, q: C.qualityOf(d), at: at(d.x.focus) }));
         const ghosts = m.ds.filter((d) => d.k !== "robber" && ["weak", "mistake", "blunder"].includes(C.qualityOf(d)) && !d.same && loc(d.x?.best?.focus) && (!loc(d.x?.focus) || at(d.x.best.focus) !== at(d.x.focus))).map((d) => ({ i: d.i, at: at(d.x.best.focus) }));
-        const picks = (m.start?.picks || []).map((p) => ({ n: p.n, i: p.i, node: p.node, good: !!(p.followed || p.shortlist?.[0]?.played), sl: (p.shortlist || []).slice(0, 3).map((c) => ({ node: c.node, played: !!c.played })) }));
+        const picks = (m.start?.picks || []).map((p) => ({ n: p.n, i: p.i, node: p.node, good: !!(p.followed || p.shortlist?.[0]?.played), sl: (p.shortlist || []).slice(0, 3).map((c) => ({ node: c.node, played: !!c.played })), rk: (p.shortlist || []).findIndex((c) => c.played), more: (p.shortlist || []).slice(3, 5).map((c, j) => ({ k: j + 3, node: c.node, played: !!c.played })) }));
         const recs = g._rv.recs.map((r, i) => ({ i, k: r.k, pid: r.pid, n: r.a?.n, e: r.e })).filter((r) => r.k === "setup" && r.pid === g._rvPid);
         const land = g.geometry.hexes.filter((h) => h.resource !== "sea" && !h.lake).length;
         return { pid: g._rvPid, marks, ghosts, picks, recs, land, sea: !!g.sea, n: g.players.length, std: !!I.boardFor(g) };
@@ -81,12 +84,20 @@ const SCAN = (sel) => {
         const walk = Object.fromEntries([...document.querySelectorAll(".px-walk [data-rvj]")].map((r) => [r.dataset.rvj, (/q-(\w+)/.exec(r.querySelector(".qi")?.className || "") || [])[1] || null]));
         const facts = Object.fromEntries([...c.querySelectorAll("[data-mbstart] [data-fact]")].flatMap((e) => e.dataset.fact.split(" ").length === 1 ? [[e.dataset.fact, e.textContent.trim()]] : []));
         const ph = [...c.querySelectorAll("[data-mbstart] .px-ph")].map((e) => ({ keys: e.dataset.fact.split(" "), text: e.textContent }));
+        const hits = [...c.querySelectorAll("g.mbk > circle.hit")].map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width]; });
+        let near = Infinity, hitMin = Infinity; hits.forEach((a, i) => { hitMin = Math.min(hitMin, a[2]); hits.forEach((b, j) => { if (j > i) near = Math.min(near, Math.hypot(a[0] - b[0], a[1] - b[1])); }); });
+        const gh = [...c.querySelectorAll("g.mbg > circle.hit")].filter((e) => !e.parentElement.querySelector("line")).map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+        let nearG = Infinity; hits.forEach((a) => gh.forEach((b) => { nearG = Math.min(nearG, Math.hypot(a[0] - b[0], a[1] - b[1])); }));
+        const st = c.querySelector("[data-mbstart]"), PF = window.__postFacts, pid = +c.dataset.mbcard, v = (k) => PF.fact(`${k}:${pid}`)?.value;
+        const theme = { t: st?.dataset.mbtheme || null, tag: !!st?.querySelector(".mb-vt"), after: v("su.after") ?? v("vd.after"), fair: v("su.fair") ?? v("fair") };
         const chips = [...c.querySelectorAll("[data-mbsel]")].map((b) => ({ i: +b.dataset.mbsel, n: +(/\d+/.exec(b.innerText) || [])[0], cost: b.querySelector(".px-d")?.textContent.trim() || null }));
-        return { first: document.querySelector(".rv-scroll > section")?.hasAttribute("data-mbcard") || document.querySelector(".rv-scroll > section.px-qfc + section")?.hasAttribute("data-mbcard"), hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0, marks, ghosts, lg, walk, facts, ph, chips };
+        return { near, nearG, hitMin, theme, first: document.querySelector(".rv-scroll > section")?.hasAttribute("data-mbcard") || document.querySelector(".rv-scroll > section.px-qfc + section")?.hasAttribute("data-mbcard"), hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0, marks, ghosts, lg, walk, facts, ph, chips };
       });
       ok(!!M, `${tag}: the Moves tab has the board card`);
       if (M) {
         ok(M.first, `${tag}: the board card is at the top of the Moves tab`);
+        ok(M.near >= 23.5, `${tag}: no two verdict badges closer than 24 px (each keeps its own tap target)`, M.near); ok(M.nearG >= 23.5, `${tag}: no badge on a better spot`, M.nearG); ok(M.hitMin >= 23.5, `${tag}: badge tap targets >= 24 px`, M.hitMin);
+        ok(!!M.theme.t === M.theme.tag && (M.theme.t !== "start" || M.theme.after < M.theme.fair) && (M.theme.t !== "strong" || M.theme.after > M.theme.fair), `${tag}: the start tag agrees with the box's own numbers (a hard start only below the fair share, a strong one only above it)`, M.theme);
         ok(M.hexes === E.land, `${tag}: every land hex of the game is drawn`, [M.hexes, E.land]);
         const key = (l) => l.map((x) => `${x.i}:${x.q || ""}:${x.at}`).sort().join(",");
         ok(key(M.marks) === key(E.marks), `${tag}: one verdict mark per located move, its quality, on its recorded spot`, [M.marks.length, E.marks.length]);
@@ -160,9 +171,9 @@ const SCAN = (sel) => {
       await tab("start");
       const S = await G(() => {
         const c = document.querySelector("[data-sbcard]"); if (!c) return null;
-        const tok = [...c.querySelectorAll("g[data-sbk]")].map((e) => ({ k: e.dataset.sbk, node: +e.dataset.node, best: e.classList.contains("isbest") }));
+        const tok = [...c.querySelectorAll("g[data-sbk]")].map((e) => ({ k: e.dataset.sbk, node: +e.dataset.node, best: e.classList.contains("isbest"), xtra: e.classList.contains("xtra"), label: e.querySelector("text")?.textContent }));
         const chips = Object.fromEntries([...c.querySelectorAll("button.sb-c[data-sbk]")].map((b) => [b.dataset.sbk + (b.classList.contains("me") ? "me" : ""), b.querySelector("b")?.textContent.trim()]));
-        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, best: (/^n(\d+)$/.exec(pc.querySelector('.mk[data-role="best"]')?.dataset.at || "") || [])[1], rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => r.querySelector(":scope > b")?.textContent.trim()) }));
+        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => r.querySelector(":scope > b")?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })) }));
         const sv = c.querySelector("svg.px-mapsvg"), pid = +c.dataset.sbcard, roads = sv ? sv.querySelectorAll(`[data-piece="road"][data-seat="${pid}"], [data-piece="ship"][data-seat="${pid}"]`).length : 0;
         return { first: document.querySelector(".rv-scroll > section")?.hasAttribute("data-sbcard"), tok, chips, cards, roads, hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0 };
       });
@@ -172,17 +183,30 @@ const SCAN = (sel) => {
         ok(S.hexes === E.land, `${tag}: start board: every land hex`, [S.hexes, E.land]);
         ok(E.recs.every((r, k) => S.tok.some((t) => t.k === `p${k + 1}` && t.node === r.n)), `${tag}: every set-up pick on its recorded vertex`, [E.recs.map((r) => r.n), S.tok.filter((t) => t.k[0] === "p")]);
         ok(S.roads >= E.recs.length, `${tag}: the picks' roads / ships are drawn`, [S.roads, E.recs.length]);
-        const R = "abc";
+        const R = "abcdef";
         E.picks.forEach((p) => {
-          const want = p.sl.map((c, k) => (c.played ? null : `b${p.n}${R[k]}@${c.node}`)).filter(Boolean).sort().join(","), got = S.tok.filter((t) => t.k.startsWith(`b${p.n}`)).map((t) => `${t.k}@${t.node}`).sort().join(",");
+          const want = p.sl.map((c, k) => (c.played ? null : `b${p.n}${R[k]}@${c.node}`)).filter(Boolean).sort().join(","), got = S.tok.filter((t) => !t.xtra && t.k.startsWith(`b${p.n}`)).map((t) => `${t.k}@${t.node}`).sort().join(",");
           ok(want === got, `${tag} pick ${p.n}: the best spots on the board = the review's top 3 for the pick`, [want, got]);
           const pt = S.tok.find((t) => t.k === `p${p.n}`); ok(!!pt && pt.best === !!p.sl[0]?.played, `${tag} pick ${p.n}: a pick that was the best spot is marked as best`, pt);
+          ok(!!pt && pt.label === (p.rk >= 0 ? `${p.n}${R[p.rk]}` : String(p.n)), `${tag} pick ${p.n}: the pick's own token carries its rank (${p.rk >= 0 ? p.n + R[p.rk] : "not listed"})`, [pt?.label, p.rk]);
+          const top = S.tok.filter((t) => !t.xtra && (t.k === `p${p.n}` || t.k.startsWith(`b${p.n}`))).map((t) => t.label).sort().join(",");
+          const wantTop = p.sl.filter((c) => c.played || c.node != null).map((c) => `${p.n}${R[p.sl.indexOf(c)]}`).concat(p.rk >= 3 ? [`${p.n}${R[p.rk]}`] : p.rk < 0 ? [String(p.n)] : []).sort().join(",");
+          ok(top === wantTop, `${tag} pick ${p.n}: no rank is missing (the top 3 and the pick, every label once)`, [top, wantTop]);
+          ok(S.tok.filter((t) => t.k.startsWith(`b${p.n}`)).every((t) => t.label === `${p.n}${t.k.slice(1 + String(p.n).length)}`), `${tag} pick ${p.n}: every gold label is its key's rank`);
           const card = S.cards.find((c) => c.n === p.n);
           if (card) {
-            if (!p.sl[0]?.played) ok(card.best === String(p.sl[0]?.node) && S.tok.some((t) => t.k === `b${p.n}a` && String(t.node) === card.best), `${tag} pick ${p.n}: 1a = the pick card's own best spot`, [card.best, p.sl[0]]);
+            ok(card.maps === 0, `${tag} pick ${p.n}: the pick card has no map of its own (the board at the top shows it)`, card.maps);
+            ok(card.keys.every((r, k) => r.rn === `${p.n}${R[k]}` || (r.you && r.rn === `${p.n}${R[p.rk]}`)), `${tag} pick ${p.n}: the pick card's rows use the board's rank labels`, card.keys.map((r) => r.rn));
+            ok(card.keys.every((r) => r.k === (r.you ? `p${p.n}` : `b${r.rn}`)), `${tag} pick ${p.n}: the rows carry the board's keys`, card.keys);
+            if (!p.sl[0]?.played) ok(S.tok.some((t) => t.k === `b${p.n}a` && t.node === p.sl[0]?.node), `${tag} pick ${p.n}: ${p.n}a = the pick card's own best spot`, p.sl[0]);
             p.sl.forEach((c, k) => { const t = S.chips[c.played ? `p${p.n}me` : `b${p.n}${R[k]}`]; ok(t != null && t === card.rows[k], `${tag} pick ${p.n} spot ${k + 1}: the same win chance as the pick card's row`, [t, card.rows[k]]); });
           }
         });
+        // a pick card's row lights its spot on the board (ranks 4 and 5 appear only then)
+        const rl = await G(async () => { const out = []; for (const pc of document.querySelectorAll("[data-pick]")) { if (pc.hidden) document.querySelector(`[data-pxpick="${pc.dataset.pick}"]`)?.click(); await new Promise((r) => setTimeout(r, 400)); const card = document.querySelector(`[data-pick="${pc.dataset.pick}"]`); for (const r of card.querySelectorAll(".px-sl[data-sbk]")) { const k = r.dataset.sbk; r.click(); const t = document.querySelector(`[data-sbcard] g[data-sbk="${k}"]`); out.push([k, r.classList.contains("on"), !t || (t.classList.contains("on") && getComputedStyle(t).display !== "none")]); r.click(); } } return out; });
+        ok(rl.length > 0 && rl.every((x) => x[1] && x[2]), `${tag}: a tap on a pick card's row lights its spot on the board (ranks 4 and 5 too)`, rl.filter((x) => !(x[1] && x[2])).slice(0, 3));
+        ok(rl.every((x) => x[2] !== false) && rl.filter((x) => /^b\d[de]$/.test(x[0])).every((x) => x[2]), `${tag}: ranks 4 and 5 are on the board when lit`);
+        await tab("start");
         const tp2 = await G(() => { const b = document.querySelector("[data-sbcard] button.sb-c[data-sbk^='b']"); if (!b) return { skip: true }; b.click(); const k = b.dataset.sbk; return { on: b.classList.contains("on") && document.querySelector(`[data-sbcard] g[data-sbk="${k}"]`)?.classList.contains("on") }; });
         ok(tp2.skip || tp2.on, `${tag}: a tap on a best-spot chip lights it on the board`, tp2);
         const pre = await G(async () => { const B = await import("/src/post-board.js"), g = window.__colonistGame, h = B.startBoard(g, null, g._rvPid); return { tok: new Set(h.match(/data-sbk="p\d"/g) || []).size, wait: /still being checked/.test(h) }; });

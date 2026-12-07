@@ -72,6 +72,7 @@ export function boardMap(g, o = {}) {
 
   // harbours: a small pill outside the coast edge, with a thread to its two nodes
   const landIds = new Set(land.map((h) => h.id));
+  const pills = []; // v2.0.41 where the harbour pills sit ({ x, y, r }), for the overlay's collision avoidance
   const ports = (g.ports || []).map((p) => {
     const ed = geo.edges[p.edgeId]; if (!ed) return "";
     const [a, b] = edgeEnds(p.edgeId), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, lh = (ed.hexIds || []).map((id) => geo.hexes[id]).find((h) => landIds.has(h.id));
@@ -79,7 +80,7 @@ export function boardMap(g, o = {}) {
     const [cx, cy] = pt(lh.center), dx = mx - cx, dy = my - cy, dl = Math.hypot(dx, dy) || 1, px = mx + (dx / dl) * 17, py = my + (dy / dl) * 17;
     const any = p.type === "any", col = any ? "#3B4A5A" : RES_COLOR[p.type] || "#3B4A5A", t = any ? "3:1" : "2:1";
     const pw = 14 * z, ph = 8.5 * z;
-    grow(px, py, pw);
+    grow(px, py, pw); pills.push({ x: px, y: py, r: pw });
     if (o.fit) return `<g class="hb"><line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(px)}" y2="${f1(py)}" stroke="#fff" stroke-opacity=".75" stroke-width="1.4"/><line x1="${f1(b[0])}" y1="${f1(b[1])}" x2="${f1(px)}" y2="${f1(py)}" stroke="#fff" stroke-opacity=".75" stroke-width="1.4"/><rect x="${f1(px - pw)}" y="${f1(py - ph)}" width="${f1(2 * pw)}" height="${f1(2 * ph)}" rx="${f1(ph)}" fill="${col}" stroke="#fff" stroke-width="1.6"/><text x="${f1(px)}" y="${f1(py + 4.2 * z)}" text-anchor="middle" font-size="${f1(11.5 * z)}" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${t}</text></g>`;
     return `<g class="hb"><line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(px)}" y2="${f1(py)}" stroke="#fff" stroke-opacity=".75" stroke-width="1.4"/><line x1="${f1(b[0])}" y1="${f1(b[1])}" x2="${f1(px)}" y2="${f1(py)}" stroke="#fff" stroke-opacity=".75" stroke-width="1.4"/><rect x="${f1(px - 14)}" y="${f1(py - 8.5)}" width="28" height="17" rx="8.5" fill="${col}" stroke="#fff" stroke-width="1.6"/><text x="${f1(px)}" y="${f1(py + 4.2)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${t}</text></g>`;
   }).join("");
@@ -132,7 +133,7 @@ export function boardMap(g, o = {}) {
     return { svg: `<g class="mk ${m.role}" data-pmk="${key}" data-role="${m.role}" data-at="${f.edge != null ? "e" + f.edge : f.hex != null ? "h" + f.hex : "n" + (f.city ?? f.node)}"${m.road != null && geo.edges[m.road] ? ` data-road="e${m.road}"` : ""}${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(cx)},${f1(cy)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${rr + 7}" fill="none"/><circle class="hit" r="20" fill="transparent"/>${body}</g>`, lab, role: m.role, cx, cy };
   }).filter(Boolean);
   // v2.0.41 o.overlay({ nodeP, edgeEnds, hexP, grow, z }) -> svg: marks of the caller (the Moves and Start overview boards, src/post-board.js), drawn over the pieces
-  let ovl = ""; if (o.overlay) { try { ovl = o.overlay({ nodeP, edgeEnds, hexP: (id) => (geo.hexes[id] ? pt(geo.hexes[id].center) : null), grow, z, k: o.fit ? o.fit / lw0 : 1, geo }) || ""; } catch (e) { console.error("board overlay", e); ovl = ""; } }
+  let ovl = ""; if (o.overlay) { try { ovl = o.overlay({ nodeP, edgeEnds, hexP: (id) => (geo.hexes[id] ? pt(geo.hexes[id].center) : null), grow, z, k: o.fit ? o.fit / lw0 : 1, geo, pills }) || ""; } catch (e) { console.error("board overlay", e); ovl = ""; } }
   if (!mk.length && !o.always && !ovl) return "";
   mk.sort((a, b) => (a.role === "cand" ? 0 : a.role === "best" ? 1 : 2) - (b.role === "cand" ? 0 : b.role === "best" ? 1 : 2)); // candidates under, you on top
 

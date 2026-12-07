@@ -53,7 +53,7 @@ export const NL_201 = [
   ["{a} before any pick · picks {c} vs best", "{a} vóór de eerste keuze · keuzes {c} t.o.v. beste"], ["picks {c} vs best", "keuzes {c} t.o.v. beste"], ["fair share {b} for now", "voorlopig eerlijk deel {b}"],
   ["Better spot", "Betere plek"], ["Find it in the list", "Zoek hem in de lijst"], ["Still checking: more marks appear as moves are checked.", "Wordt nog gecheckt: er komen markeringen bij zodra zetten gecheckt zijn."],
   ["Start on the board", "Start op het bord"], ["win chance per spot", "winkans per plek"], ["the pick", "de keuze"], ["Best spots: still being checked", "Beste plekken: worden nog gecheckt"],
-  ["{a}: the picks, in the player’s colour. Gold {b}: the best spots for pick 1, best first.", "{a}: de keuzes, in de kleur van de speler. Goud {b}: de beste plekken voor keuze 1, beste eerst."],
-  ["1: the pick. Gold 1a, 1b, 1c: the best spots, best first.", "1: de keuze. Goud 1a, 1b, 1c: de beste plekken, beste eerst."],
+  ["In the player’s colour: the picks. Gold: the best spots. The letter is the rank: {a} is the best spot for pick 1, then {b}.", "In de kleur van de speler: de keuzes. Goud: de beste plekken. De letter is de rang: {a} is de beste plek voor keuze 1, dan {b}."],
+  ["your pick, no. {r}", "jouw keuze, nr. {r}"], ["the pick, no. {r}", "de keuze, nr. {r}"], ["tap a row: it lights up on the board at the top", "tik op een rij: hij licht op in het bord bovenaan"],
   ["The board after the set-up with your picks and the best spots", "Het bord na de beginopstelling met jouw keuzes en de beste plekken"], ["The board after the set-up with {x}’s picks and the best spots", "Het bord na de beginopstelling met de keuzes van {x} en de beste plekken"],
 ];
