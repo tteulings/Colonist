@@ -54,12 +54,29 @@ export function langOk(s, lang) {
 }
 const NUMWORD = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twice|dozens?|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|tweemaal|driemaal)\b/i;
 
+// v2.0.41 a ref written OUTSIDE its braces (live v2.0.40, en: "vd.after:0 was above fair:0, and startCost:0 was 0"): its seat digit was read as a written number, matched to the
+// one cited fact shown as 0 (startCost) and drawn as "vd.after:±0% was above fair:±0%". A bare "id:seat" (or "id:-"), or a fact id of the store that no prose word looks like
+// (dotted or camelCase: vd.after, startCost, su.prior) written as a word, drops the text: never a raw id, never a fact filled in where another was meant.
+const BARE_REF = /[A-Za-z_][\w.]*:\s?(?:\d+|-)(?![\w.])/;
+const ID_LIKE = /^[a-z][\w]*(?:\.[\w]+)+$|^[a-z]+[A-Z]\w*$/;
+const idsOf = (S) => { const c = S.__vdaiIds; if (c && c.n === S.map?.size) return c.ids; const ids = new Set((S.all?.() || []).map((f) => String(f.id)).filter((id) => ID_LIKE.test(id))); try { Object.defineProperty(S, "__vdaiIds", { value: { n: S.map?.size, ids }, configurable: true, writable: true }); } catch (_) { /* frozen: no memo */ } return ids; };
+/** the text (placeholders taken out) names a ref or a fact id as a word: "fair:0", "vd.after:", "startCost" */
+export function rawRef(s, S) {
+  const t = String(s ?? "").replace(/\{[^{}]*\}/g, " ");
+  if (BARE_REF.test(t)) return true;
+  if (/[A-Za-z_]\w*\.[A-Za-z_][\w.]*:/.test(t)) return true; // a dotted id with its colon ("vd.after:"), whatever follows
+  const ids = S ? idsOf(S) : null; if (!ids?.size) return false;
+  return (t.match(/[A-Za-z_][\w.]*[A-Za-z_\d]/g) || []).some((w) => ids.has(w) || ids.has(w.replace(/:$/, "")));
+}
+
 /** One text (a title or a line) cut into parts, or null when it fails. refs: the theme's cited refs (already checked). S: the store.
- *  {ref} placeholders become that fact; a written number must equal a cited fact as the app shows it (a % only for a percentage fact), else the text fails. */
+ *  {ref} placeholders become that fact; a written number must equal a cited fact as the app shows it (a % only for a percentage fact), else the text fails.
+ *  A ref or fact id written as a word (outside braces) fails the text (rawRef). */
 export function textParts(s, refs, S, max) {
   if (typeof s !== "string") return null;
   s = s.replace(/\s+/g, " ").trim();
   if (!s || s.length > max || /[—–]/.test(s) || /[<>*_#`\\[\]]/.test(s) || NUMWORD.test(s)) return null;
+  if (rawRef(s, S)) return null;
   const parts = []; let rest = "", i = 0, bad = false;
   const push = (txt) => { if (txt) { parts.push({ s: txt }); rest += txt; } };
   const re = /\{([^{}]{1,60})\}|[+\-−±]?\d+(?:[.,]\d+)?(?:\s?%)?/g; let m;
