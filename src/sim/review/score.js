@@ -9,6 +9,7 @@
 // Everything below is derived from the stored candidates (`cands`), so a saved review can be re-scored without the engine.
 
 export const FMT = 6; // stamp on a review (`rv.fmt`) and on its history entry: numbers, classes and labels of this file (v1.29: 4, liftSameStep; w41: 6, TRIVIAL_Z)
+// (w42 the shown classes, GRADES below, are mapped from the stored candidates on every load: no stored number changes, so no new FMT)
 
 // Classes on the gap in whole percent. The upper bound of each class (the gap must be under it). Best: under 1 (0).
 export const LIMITS = [[1, "best"], [3, "good"], [6, "could"], [12, "mistake"], [Infinity, "blunder"]];
@@ -41,6 +42,24 @@ export const vcMeta = (x) => { const vc = vcOf(x), se = seOf(x); return vc ? { v
 export const vcFields = (x, n = 80) => (x.best ? { [vcOf(x) === "close" ? "otherOption" : "better"]: clipS(x.best.label, n) } : {});
 export const SEVERE = ["could", "mistake", "blunder", "missed"], WORSE = ["lean", ...SEVERE]; // WORSE: what counts as a (possible) mistake
 export const TRIVIAL = 0.02; // every option within 2 points of the played one: no real choice
+// w42 the classes a person sees (choice B): Great / Good / Weaker / Mistake / Blunder. Best, Close and Good are ONE class, Good: their limits were 1-3
+// points wide while the noise of a move's gap is 1-2 points, so a re-check changed the class of 37 % of the decisions (w41 protocol: 443 decisions
+// x 3 search seeds, reference 8x the futures); with the merge 12 %. Great stays (the best move with the next option 8+ points behind: rare and stable).
+// The internal classes above (clsOf) stay as they are: the verdict words, the errors and the marks read them; coach-rules qualityOf maps them to these.
+export const GRADES = ["great", "good", "weak", "mistake", "blunder"];
+/** What a model may say of each (the recap prompt reads these through contract.json; scripts/sync-contract.mjs). */
+export const GRADE_WORDS = { great: "Great: the best move, the next option far behind (the only good move)", good: "Good: the best move or about as good as the best (within the noise); call it \"the best move\" ONLY when clearlyBest is true", weak: "Weaker: a weaker move that is not a clear error", mistake: "Mistake: a clear error (a gap of at least twice its own margin)", blunder: "Blunder: a very large clear error" };
+// w42 the star on a Good move: ONLY when it was CLEARLY the best: every other option at least STAR_MIN behind AND by more than STAR_Z of that option's own
+// standard error (z 2 = the "clear" rule of vcOf). Tuned on 5 of the 10 protocol games (z 2: star changes 12 %, 93 % of the stars confirmed by the 8x
+// reference), checked on the other 5 (5 %, 73 %); all 10: the star changes between re-checks on 8 % of the Good decisions (z 1: 17 %) and 86 % of the
+// stars are confirmed by the reference (z 1: 68 %). Saved results without a se: the 2 points alone.
+export const STAR_Z = 2, STAR_MIN = 0.02;
+/** Was the played move clearly the best? (the star of a Good move). From the stored candidates, so a saved review gets it on load. */
+export function starOf(x) {
+  if (!x || x.trivial || x.skip || !x.cands?.length) return false;
+  const alts = x.cands.filter((c, k) => k && c.n >= 2);
+  return alts.length > 0 && alts.every((c) => -c.m >= STAR_MIN - 1e-9 && -c.m > STAR_Z * (c.se ?? 0));
+}
 // w41 "no real choice" only when it is SURE: every option within TRIVIAL of the played one by at least TRIVIAL_Z of its own standard errors
 // (|gap| + z·se < 2 points). A decision whose options only look within 2 points (the plain spread) but are not sure gets its class (mostly
 // Best / Close) and stays out of the accuracy as before (derive: small). Measured on 443 decisions x 3 search seeds (scratchpad w41g): the

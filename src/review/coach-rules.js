@@ -8,7 +8,7 @@
 //  Scope (v1.99): nothing here reads ports, the longest road / largest army race, trades or the robber's target.
 import { R5, incomeAt } from "./ai-mech.js";
 import { kindOf } from "../lessons-row.js";
-import { SEVERE } from "../sim/index.js";
+import { SEVERE, GRADES, starOf as starOfResult } from "../sim/index.js";
 
 /** Rule thresholds, RELATIVE to the target points (so a game to 8 or to 12 reads the same). A separate calibration pass will tune these on more games. */
 export const THRESHOLDS = { half: 0.5, lastGap: 2 };
@@ -167,31 +167,41 @@ export function tallyKinds(ds) {
   return n;
 }
 
-// ── v2.1 the QUALITY rows of the per-player table (Best / Great / Good / Close / Weaker / Mistake / Blunder): ONE place, built on the kinds above so the rows add up to the scored decisions
-//   Best, Great, Good  the legacy class of a move that cost nothing (kind strong)
-//   Close              kind close: a close call / better option, or a Best / Great / Good move that still cost win chance
-//   Weaker             kind could: every other weaker move that is not a clear error; also a set-up pick or an out-of-scope move that was a mistake / blunder / missed (they are counted elsewhere: Start picks, outside this analysis)
-//   Mistake            kind err (a REAL error: clear gap, in scope) of class could / mistake / missed (a missed chance is a mistake of omission)
-//   Blunder            kind err of class blunder
-// So Mistake + Blunder = the real errors of the screens ("Echte fout"), and the seven rows add up to the scored decisions (no triv).
-export const QUALITY = ["best", "great", "good", "close", "weak", "mistake", "blunder"];
+// ── w42 the QUALITY rows of the per-player table (Great / Good / Weaker / Mistake / Blunder, score.js GRADES): ONE place, built on the kinds above so the rows add up to the scored decisions
+//   Great     kind strong of class great (the best move, the next option 8+ points behind)
+//   Good      kinds strong and close: the old Best, Good and Close rows in one (their 1-3 point limits sat inside the noise of a gap); a star (starOf) only when the move was CLEARLY the best
+//   Weaker    kind could: every other weaker move that is not a clear error; also a set-up pick or an out-of-scope move that was a mistake / blunder / missed (they are counted elsewhere: Start picks, outside this analysis)
+//   Mistake   kind err (a REAL error: clear gap, in scope) of class could / mistake / missed (a missed chance is a mistake of omission)
+//   Blunder   kind err of class blunder
+// So Mistake + Blunder = the real errors of the screens ("Echte fout"), and the five rows add up to the scored decisions (no triv).
+export const QUALITY = GRADES;
+/** A quality key of an older build (v2.1-w41: best / close rows) in today's rows: best, good, close -> good. null for an unknown key. */
+export const QUALITY_OLD = { best: "good", close: "good", good: "good", great: "great", weak: "weak", mistake: "mistake", blunder: "blunder" };
+export const normQuality = (k) => QUALITY_OLD[k] || null;
+const GOODCLS = ["best", "great", "good", "close", "lean"];
 export function qualityOf(d) {
   const k = kindOfDecision(d);
   if (k === "triv") return null;
   if (k === "err") return d.cls === "blunder" ? "blunder" : "mistake";
-  if (k === "strong") return d.cls;
-  if (k === "close") return "close";
+  if (k === "strong") return d.cls === "great" ? "great" : "good";
+  if (k === "close") return "good";
   if (k === "could") return "weak";
   // start picks and out-of-scope moves: by their class, but never an "error" row
-  if (d.cls === "best" || d.cls === "great" || d.cls === "good") return d.gp > 0 ? "close" : d.cls;
-  if (d.cls === "close" || d.cls === "lean") return "close";
+  if (GOODCLS.includes(d.cls)) return d.cls === "great" && !(d.gp > 0) ? "great" : "good";
   return "weak";
 }
+/** The star of a Good move: the played move was CLEARLY the best (score.js starOf on its candidates). false for every other row. */
+export const starOf = (d) => qualityOf(d) === "good" && starOfResult(d?.x);
 export function tallyQuality(ds) {
   const n = Object.fromEntries(QUALITY.map((k) => [k, 0]));
   (ds || []).forEach((d) => { const q = qualityOf(d); if (q) n[q] += 1; });
   return n;
 }
+/** w42 the class of a decision for the AI facts (the same words as the screens): { rating: great | good | weak | mistake | blunder (the Move quality row; the old
+ *  class when it has none, e.g. triv), clearlyBest: true only on a starred Good move }. The recap prompt reads the meaning of each from contract.json (score.js GRADE_WORDS). */
+export const ratingOf = (d) => { const q = qualityOf(d); return { rating: q || d?.cls || null, ...(starOf(d) ? { clearlyBest: true } : {}) }; };
+/** How many of those Good moves carry the star (clearly the best). */
+export const tallyStars = (ds) => (ds || []).filter(starOf).length;
 
 const missingAt = (raw, turn, me) => {
   if (!raw) return [];
