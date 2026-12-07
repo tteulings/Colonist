@@ -284,15 +284,17 @@ export function liftReview(rv) { if (rv?.results) liftSameStep(rv.results, (l) =
 // on more paired futures (REFINE_N); the gap, se and class follow. Pure: no engine here. ──
 export const REFINE_N = 400;
 /** The `opts` of the refinement request for a stored result (null: nothing to refine). */
-export const refineOpts = (x) => (x?.best?.label && x.cands?.length > 1 ? { engine: x.eng && x.eng !== REVIEW_ENGINE ? x.eng : undefined, budget: { only: x.best.label, nPer: REFINE_N, noHalve: true } } : null);
+/** w41 the index of the stored best move among the candidates (several moves can share a label): the one derive() picked. */
+const bestIdx = (x) => { const k = x?.cands?.length ? derive(x.cands).best : 0; return k && x.cands[k].label === x.best?.label ? k : x?.cands?.findIndex((c, i) => i && c.label === x.best?.label) ?? -1; };
+export const refineOpts = (x) => (x?.best?.label && x.cands?.length > 1 ? { engine: x.eng && x.eng !== REVIEW_ENGINE ? x.eng : undefined, budget: { only: x.best.label, onlyK: bestIdx(x), nPer: REFINE_N, noHalve: true } } : null);
 /** Fold the refined run `out` (an evaluate result) into the stored result x (same decision). Returns the new result (x itself is not changed), or null. */
 export function refineResult(x, out) {
-  if (!x?.best || !out?.cands?.length || out.skip) return null;
+  if (!x?.best || !out?.cands?.length || (out.skip && out.skip !== "trivial")) return null; // (w41 a refined gap under 2 points is a result too)
   const E = REVIEW_ENGINES[x.eng || REVIEW_ENGINE] || REVIEW;
   const was = { gap: gpOf(x), se: x.best.se, vc: vcOf(x), cls: clsOf(x) };
   const { lift0, lifted, ...y } = x; // the lift is applied afresh by the caller (liftReview)
   if (lift0) Object.assign(y, lift0);
-  const bi = y.cands.findIndex((c, k) => k && c.label === y.best.label), ri = out.cands.findIndex((c, k) => k && c.label === y.best.label);
+  const bi = bestIdx(y), ri = out.cands.length === 2 && out.cands[1].label === y.best.label ? 1 : out.cands.findIndex((c, k) => k && c.label === y.best.label);
   if (bi < 0 || ri < 0) return null;
   const r = out.cands[ri];
   y.cands = y.cands.map((c, k) => (k === bi ? { ...c, m: r.m, se: r.se, n: r.n, fin: true } : c));

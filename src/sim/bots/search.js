@@ -551,7 +551,10 @@ export function makeMaster(opts = {}) {
     const C = agent.candidatesFor(g, p, kind, played);
     if (!C) return null;
     let named = C.named;
-    if (o.only != null) named = named.filter((x, i) => i === 0 || x.label === o.only); // v1.81 refinement: the played move against ONE other move (o.only = its label), more futures
+    // v1.81 refinement: the played move against ONE other move (o.only = its label), more futures. w41 o.onlyK: its index in this same list
+    // (several moves can share a label, "Road"; the list is deterministic), used when the label there agrees
+    if (o.onlyK != null && o.onlyK > 0 && named[o.onlyK]?.label === o.only) named = [named[0], named[o.onlyK]];
+    else if (o.only != null) named = named.filter((x, i) => i === 0 || x.label === o.only);
     if (named.length <= 1) return null;
     seedRng(g, p);
     const rec = search(g, p.id, named.map((x) => x.c), C.apply, kind === "setup" ? o.setupDepth : o.depth);
