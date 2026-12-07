@@ -16,7 +16,7 @@ const { unpackRecs } = await import(U("src/review/pack.js"));
 const SM = await import(U("src/review/step-mc.js"));
 const L = await import(U("src/review/ledger.js"));
 const { REVIEW_BUDGET } = await import(U("src/sim/index.js"));
-const { W_ID, wAt, wHere, wPack, wUnpack, wStats, loadForW, newGame, loadPosition, setPolicy, mulberry32, candidatesFor, withoutAgents, referenceStrategy } = S;
+const { W_ID, wAt, wHere, wPack, wUnpack, wStats, wCount, wParse, loadForW, newGame, loadPosition, setPolicy, mulberry32, candidatesFor, withoutAgents, referenceStrategy } = S;
 
 let fails = 0;
 const check = (ok, m, x = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${m}${x !== "" ? "  (" + x + ")" : ""}`); if (!ok) fails++; };
@@ -25,9 +25,12 @@ const calib = (f) => { const E = JSON.parse(zlib.gunzipSync(fs.readFileSync(path
 const fixture = (f) => { const E = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/board2010", f + ".json"))); return { E, recs: unpackRecs(E.rv.recs), base: E.rv.base, winner: E.meta?.winner }; };
 const C1 = calib("s1-beginner+simple+intermediate-learner-p10.json.gz"), SEA = fixture("sea"), SHAPE = fixture("shape"), SIX = fixture("six");
 const recOf = (r) => ({ st: r.st, trk: r.trk, ts: r.ts, pid: r.pid });
-/** an entry is well formed: current id, F futures, v = the mean of its winner chars, se = their SE, v sums to 1 */
+/** an entry is well formed: current id, F futures, v = the mean of its futures' rows, se = their SE, v sums to 1 (v2.0.41: a future is its
+ *  winner digit and, with W's control variate, one character per seat but the last: wCount counts the futures, head(o, k) is the first k) */
+const head = (o, k) => { let i = 0, c = 0; for (; i < o.length; i++) if (o[i] >= "0" && o[i] <= "9" && c++ === k) break; return o.slice(0, i); };
+const rowsOk = (W) => W.every((w) => Math.abs(w.reduce((a, b) => a + b, 0) - 1) < 1e-9);
 const wellFormed = (x, n) => {
-  if (!x || x.id !== W_ID || typeof x.o !== "string" || x.o.length !== x.F || ![...x.o].every((c) => +c >= 0 && +c < n) || x.v.length !== n) return false;
+  if (!x || x.id !== W_ID || typeof x.o !== "string" || wCount(x.o) !== x.F || !wParse(x.o, n).y.every((c) => c >= 0 && c < n) || x.v.length !== n) return false;
   if (!x.F) return x.v.reduce((a, b) => a + b, 0) === 1;
   const s = wStats(wUnpack(x.o, n), n);
   return s.v.every((m, q) => Math.abs(m - x.v[q]) < 2e-6) && s.se.every((m, q) => Math.abs(m - x.se[q]) < 2e-4) && Math.abs(x.v.reduce((a, b) => a + b, 0) - 1) < 1e-5;
@@ -57,7 +60,7 @@ const wellFormed = (x, n) => {
 {
   const r = C1.recs[90], full = SM.wValue(g, C1.base, { kind: "w", rec: recOf(r), F: 16 }), first = SM.wValue(g, C1.base, { kind: "w", rec: recOf(r), F: 8 });
   const ext = SM.wValue(g, C1.base, { kind: "w", rec: recOf(r), F: 16, o0: first.o });
-  check(first.o === full.o.slice(0, 8) && ext.o === full.o && ext.F === 16 && wellFormed(ext, 4) && ext.v.every((v, q) => v === full.v[q]), "(3) refinement: W extended from 8 to 16 futures = 16 from scratch", `${first.o} + ${ext.o.slice(8)}`);
+  check(first.o === head(full.o, 8) && ext.o === full.o && ext.F === 16 && wellFormed(ext, 4) && ext.v.every((v, q) => v === full.v[q]), "(3) refinement: W extended from 8 to 16 futures = 16 from scratch", `${first.o} + ${ext.o.slice(first.o.length)}`);
 }
 
 // (4) the pass credit: W of "end the turn instead"
@@ -112,9 +115,9 @@ const fullStore = (G, F) => {
   const v0 = led.v(0), vN = led.v(led.N);
   check(!tele && sum.every((x, q) => Math.abs(x - (vN[q] - v0[q])) < 1e-9) && vN[C1.winner] === 1 && v0.every((x, q) => x === res["w:0"].v[q]), "    steps telescope from W at record 0 to the result");
   const s = led.step(60), Wa = led.W(60), Wb = led.W(61);
-  check(Wa.length === 4 && Wa.every((w) => w.reduce((a, b) => a + b, 0) === 1) && s.F === 4, "    the futures unpack to one-hot rows, steps paired over them", `step 60 d ${s.d.map((x) => x.toFixed(2))} se ${s.se.map((x) => x.toFixed(2))}`);
+  check(Wa.length === 4 && rowsOk(Wa) && s.F === 4, "    the futures unpack to rows (each sums to 1), steps paired over them", `step 60 d ${s.d.map((x) => x.toFixed(2))} se ${s.se.map((x) => x.toFixed(2))}`);
   const b0 = wb.find((e) => res[`wb:${e.i}`]), B = led.best(b0.i);
-  check(B && B.label === b0.label && B.W.length === B.F && B.W.every((w) => w.reduce((a, c) => a + c, 0) === 1) && led.best(b0.i, b0.label) && !led.best(b0.i, "another") && !led.best(1e9), "    led.best(i): the wb: entry (label, F, v, se, W one-hot)", `wb:${b0.i} "${B.label}" v ${B.v}`);
+  check(B && B.label === b0.label && B.W.length === B.F && rowsOk(B.W) && led.best(b0.i, b0.label) && !led.best(b0.i, "another") && !led.best(1e9), "    led.best(i): the wb: entry (label, F, v, se, W rows)", `wb:${b0.i} "${B.label}" v ${B.v}`);
   // another W's entries are not read; the old store keeps its ledger; a half-done W does not replace a complete old ledger
   const other = Object.fromEntries(Object.entries(res).map(([k, e]) => [k, { ...e, id: "w0-other" }]));
   check(!L.makeLedger({ recs: C1.recs, n, winner: C1.winner, res: other }).complete(), "    entries of another W id are not read");
@@ -127,12 +130,12 @@ const fullStore = (G, F) => {
 {
   const { res, n } = fullStore(C1, 4), led = L.makeLedger({ recs: C1.recs, n, winner: C1.winner, res });
   const keep = { WREF: L.LG.WREF, WPASS: L.LG.WPASS }; L.LG.WREF = [8]; L.LG.WPASS = 8;
-  const value = async (c, F, o = {}) => { const cur = L.wOk(o.pass ? res[`wp:${c}`] : led.entry(c)), o0 = F && cur && cur.o.length < F ? cur.o : undefined; return SM.wValue(g, C1.base, { kind: "w", rec: recOf(C1.recs[c]), F: F || 4, o0, pass: !!o.pass }); };
+  const value = async (c, F, o = {}) => { const cur = L.wOk(o.pass ? res[`wp:${c}`] : led.entry(c)), o0 = F && cur && wCount(cur.o) < F ? cur.o : undefined; return SM.wValue(g, C1.base, { kind: "w", rec: recOf(C1.recs[c]), F: F || 4, o0, pass: !!o.pass }); };
   const store = (k, e) => { res[k] = e; };
   const t = led.rounds().find((r) => r.t >= 3 && (L.roundSteps(led, r.t)?.steps || []).some((s) => Math.max(...s.d.map(Math.abs)) >= L.LG.REFINE_MIN)).t;
   const rr = await L.refineRound(led, t, [0, C1.winner], value, store);
   const wr = Object.entries(res).filter(([k]) => k.startsWith("wr:"));
-  check(rr.positions > 0 && wr.length === rr.positions && wr.every(([k, e]) => e.F === 8 && e.o.slice(0, 4) === res[`w:${k.slice(3)}`].o && L.wOk(e)) && !Object.keys(res).some((k) => /^(ref|pos|pas):/.test(k)), "(8) refineRound in W mode: wr:<i> at LG.WREF futures, extending w:<i>", `round ${t}: ${rr.positions} positions`);
+  check(rr.positions > 0 && wr.length === rr.positions && wr.every(([k, e]) => e.F === 8 && head(e.o, 4) === res[`w:${k.slice(3)}`].o && L.wOk(e)) && !Object.keys(res).some((k) => /^(ref|pos|pas):/.test(k)), "(8) refineRound in W mode: wr:<i> at LG.WREF futures, extending w:<i>", `round ${t}: ${rr.positions} positions`);
   check(led.F(+wr[0][0].slice(3)) === 8, "    the ledger reads the refined W");
   const ctx = { recs: C1.recs, steps: C1.E.state.stats?.steps || [], ev: C1.E.state.stats?.ev || [], hexes: [] };
   const turns = L.actionTurns(led, t, ctx); const cr = await L.creditRound(led, t, [0, C1.winner], ctx, value, store);
