@@ -1356,7 +1356,7 @@ export class GameCore {
     return this._aiCardTrack;
   }
 
-  // v2.0.41 The certain part, split by who knows it (the hand sampler's floor, src/sim/mc/determinize.js): fp[q][r] = the PUBLIC floor of seat q
+  // v2.0.40 The certain part, split by who knows it (the hand sampler's floor, src/sim/mc/determinize.js): fp[q][r] = the PUBLIC floor of seat q
   // (public events only; a steal takes one of every kind the victim is sure to hold, for everyone), fo[s][q][r] = seat s's own floor of seat q
   // (the public events plus the steals s made or suffered, whose card s saw). lb above stays the human's view (the picker) exactly as before.
   _aiFl() {

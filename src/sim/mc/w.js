@@ -32,7 +32,7 @@ import { loadPosition } from "../core/load.js";
 
 export const W_MC = { seed: 131, min: 24, batch: 8, cap: 64, seMax: 0.02, ney: 240, jitter: 0.15, turnCap: 250, view: "decider", ver: "w2", hand: "f1" };
 /** The id of the estimator with information model `view` (stored with every value; a stored value of another id is computed again).
- *  v2.0.40 w2: the view is part of it (w1 sampled every seat: today's "public"). v2.0.41 hand: the hand sampler (f1: the known floor first,
+ *  v2.0.40 w2: the view is part of it (w1 sampled every seat: today's "public"). v2.0.40 hand: the hand sampler (f1: the known floor first,
  *  mc/determinize.js; before it the id had no h part). */
 export const wId = (view = W_MC.view) => `${W_MC.ver}-s${W_MC.seed}-n${W_MC.min}+${W_MC.batch}-${W_MC.cap}e${W_MC.seMax}k${W_MC.ney}j${W_MC.jitter}t${W_MC.turnCap}h${W_MC.hand}v${view}`;
 /** The id of the review's W (the default view, "decider"). */

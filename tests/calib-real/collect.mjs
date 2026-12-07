@@ -60,7 +60,7 @@ function play(vid, seed) {
     r = SIM.runSync(engine, bots, { host, until: () => g.phase === "pre_roll" && !g.setupPhase && k() !== key });
     if (r.done) break;
     key = k();
-    const trk = g._aiTrkOut(); // the review's record format: estimates and (v2.0.41) the known floors
+    const trk = g._aiTrkOut(); // the review's record format: estimates and (v2.0.40) the known floors
     starts.push({ turn: g.turn, pid: g.currentPlayerIndex, rec: { st: JSON.stringify(g.serializeState()), trk, ts: g.turnSerial || 0, pid: g.currentPlayerIndex } });
   }
   engine.release(); g.players.forEach((p) => { p.agent = null; });

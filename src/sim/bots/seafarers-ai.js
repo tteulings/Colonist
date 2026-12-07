@@ -84,7 +84,7 @@ export const SeaAI = {
     }
     return { dist, first };
   },
-  /** v2.0.41 (chooseThiefHex speed): the hexes a pirate would have to sit on to change any of this seat's ship distances up to its range
+  /** v2.0.40 (chooseThiefHex speed): the hexes a pirate would have to sit on to change any of this seat's ship distances up to its range
    *  (min(6, ships left), the range _seaPotential reads). Exact: shortest ship distances with NO pirate (label-correcting 0-1 BFS, the same
    *  graph as shipReach: rival buildings are not passed, land edges and rivals' pieces are closed, own ships cost 0), and the edge that last
    *  improved each node (a shortest-path tree). A pirate blocks only non-own edges of its hex; when none of the tree edges leading to the
@@ -200,7 +200,7 @@ export const SeaAI = {
     if (g.piecesLeft(player, "settlement") <= 0) return [];
     const owned = new Set(this.bonus[player.id] || []);
     const out = [];
-    // v2.0.41 speed (same list, same sums in the same order): the board's coast flags from _seaStatic, plain loops
+    // v2.0.40 speed (same list, same sums in the same order): the board's coast flags from _seaStatic, plain loops
     const nodes = g.geometry.nodes, hexes = g.geometry.hexes, coast = this._seaStatic().coast;
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i];
@@ -419,7 +419,7 @@ export const SeaAI = {
     const P0 = this.pirateHexId;
     const players = g.players.filter((p) => p.ships && (p.ships.size > 0 || [...p.settlements, ...p.cities].some((n) => this.nodeIsCoast(n))) && this.shipsLeft(p) > 0);
     const spotsOf = new Map(players.map((p) => [p.id, this._seaSpotList(p)]));
-    // v2.0.41 speed (same result): a pirate hex that touches no edge of a seat's free shortest-path tree within its ship range leaves that
+    // v2.0.40 speed (same result): a pirate hex that touches no edge of a seat's free shortest-path tree within its ship range leaves that
     // seat's distances there unchanged (see _shipTreeHexes), so its free potential is reused instead of a new search.
     const treeHex = new Map(players.map((p) => [p.id, this._shipTreeHexes(p, spotsOf.get(p.id))]));
     let freeV = null;

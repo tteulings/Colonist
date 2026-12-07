@@ -48,7 +48,7 @@ export function playTurns(g, turns, rng, dice, jitter = 0.15, onEnd = null) {
  *  first move or forced chance outcome), then the hidden deck is re-dealt (`determinize(g, rng)`; false: not), then `turns` turn ends of play when
  *  `when(g)` holds (default: nobody has won). `planMemo` (v2.0.40, opt-in, used by W): a fresh plan memo (game.js _aiPlan, the search
  *  rollouts' own eng-130 memo) for this future only; decisions are identical with and without it (measured: every turn end hashed), only faster.
- *  `stats` (v2.0.41, default false): the statistics recorder (g.stats) is off during the future and put back after; no decision reads it. */
+ *  `stats` (v2.0.40, default false): the statistics recorder (g.stats) is off during the future and put back after; no decision reads it. */
 export function rollFuture(g, { rng, dice, turns = 7, jitter = 0.15, start = null, determinize = (gg, r) => shuffle(gg.devDeck, r), when = null, onEnd = null, planMemo = false, stats = false }) {
   const pm = g._planMemo, ks = g.stats;
   if (planMemo) g._planMemo = [];

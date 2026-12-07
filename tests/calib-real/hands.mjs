@@ -1,4 +1,4 @@
-// v2.0.41 How well does the hand sampler (src/sim/mc/determinize.js) guess the hidden hands? A direct measure against the TRUE hands, which the
+// v2.0.40 How well does the hand sampler (src/sim/mc/determinize.js) guess the hidden hands? A direct measure against the TRUE hands, which the
 // engine knows: seeded bot-vs-bot games (collect.mjs's lineups and boards, through the package host), at every turn start after set-up the
 // seat to move is the decider; for every other seat q holding cards the sampler's distribution of q's hand is computed EXACTLY from its per-card
 // weights (max(0.05, est - held), 0 where the bank is empty), with the bank as the sampler sees it when q is drawn first:

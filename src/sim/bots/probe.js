@@ -93,7 +93,7 @@ export function probe(g, fn, o) {
       if (adopted && V) V.pending = { a: rec.actions[0], rewind: () => { const trk = g._aiCardTrack; restore(g, rec.snap); putExtras(g, rec.x); g._aiCardTrack = trk; } }; // verify: the host plays it both ways and compares
       if (!adopted) { const trk = g._aiCardTrack; restore(g, rec.snap); putExtras(g, rec.x); g._aiCardTrack = trk; }
     }
-    g._aiFlProbeEnd?.(adopted); // v2.0.41 the tracker's floors keep the probe's notes only when its move is adopted (game-core _aiFlDo)
+    g._aiFlProbeEnd?.(adopted); // v2.0.40 the tracker's floors keep the probe's notes only when its move is adopted (game-core _aiFlDo)
     if (mute && probeHooks.leave) probeHooks.leave(g, mute);
   }
   return adopted ? { result, actions: rec.actions, adopted: true } : { result, actions: rec.actions };
