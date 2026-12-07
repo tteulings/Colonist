@@ -571,8 +571,14 @@ export function makeMaster(opts = {}) {
     };
     return { named, apply };
   };
-  agent.evaluate = (g, p, kind, played) => {
-    const C = agent.candidatesFor(g, p, kind, played);
+  // v2.0.41 listAs: the strategy the seat lists its candidates with AND plays the candidate move with (a main-phase candidate is a goal of that
+  // strategy's plan, "policy" its step); after the move the seat plays on with its own strategy (the review's table model, core/load.js TABLE).
+  agent.evaluate = (g, p, kind, played, listAs = null) => {
+    const keepS = p.strategy;
+    let C;
+    if (listAs) p.strategy = { ...listAs };
+    try { C = agent.candidatesFor(g, p, kind, played); } finally { p.strategy = keepS; }
+    if (C && listAs) { const ap = C.apply; C.apply = (gg, c) => { const q = gg.players[p.id], k = q.strategy; q.strategy = { ...listAs }; try { return ap(gg, c); } finally { q.strategy = k; } }; }
     if (!C) return null;
     let named = C.named;
     // v1.81 refinement: the played move against ONE other move (o.only = its label), more futures. w41 o.onlyK: its index in this same list

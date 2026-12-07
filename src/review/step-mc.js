@@ -4,7 +4,7 @@ import { withoutAgents, futures, simulate, capture, loadPosition, mulberry32, ca
 import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
 import { luckLeafOf as leafOf } from "../sim/index.js";
 import { packW } from "./ledger.js";
-import { playedMove, REVIEW_BUDGET } from "../sim/index.js";
+import { playedMove, REVIEW_BUDGET, searchStrategy } from "../sim/index.js";
 export const STEP_MC = { futures: 50, depth: 7, seed: 131 };
 /** { v: [seats], se: [seats], F } ; rec.st is the position BEFORE the record. */
 export function valueAt(g, base, rec, opts = {}) {
@@ -62,7 +62,7 @@ export function wValue(g, base, ev) {
   return wEntry(g, ev.kind === "wd" ? "wd" : "w", ev, P ? { pv: WB_ID } : {}, P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.q) } : {}); // (|d| and its SE do not depend on the sign: pass - after or after - pass)
 }
 /** v2.0.40 put the engine on decision record ev.rec with the review's BEST move (ev.label) played: the review's candidate list at that position
- *  (candidatesFor with the review's budget, the mover planning as the reference player, as evaluate's loadRecord has it) gives the move by
+ *  (candidatesFor with the review's budget, listed as evaluateRecord lists them: core/load.js TABLE.search) gives the move by
  *  its label; it is applied ONCE on the loaded position (Math.random = mulberry32(12345), as the search's outcome check), then the mover's W
  *  policy is put back. Returns null (applied) or why not: "n/a" (no such decision here), "label" (the label is not among the candidates:
  *  another engine's list), "illegal". */
@@ -71,7 +71,8 @@ export function applyBest(g, base, ev) {
   loadForW(g, base, rec);
   if (g.winner) return "n/a";
   const p = g.players[rec.pid], keepS = p.strategy, keepR = Math.random;
-  p.strategy = referenceStrategy(); // (loadRecord: the mover plans as the reference player while the review lists its candidates)
+  const ls = searchStrategy(); // (evaluateRecord: the mover lists and plays its candidates as the table model's search says, core/load.js TABLE; then plays on by its own strategy)
+  if (ls) p.strategy = { ...ls };
   try {
     if (rec.k === "robber") { g.pendingAction = null; g.robberContext = null; } // as evaluateRecord
     const played = playedMove(g, p, rec);

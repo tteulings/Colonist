@@ -31,7 +31,7 @@ export { Engine, createEngine, settingsFor, newGame, replay } from "./core/engin
 // bots: registry, probe, host, rule bots; core: load
 // <group bots>
 export { registerBot, setBotFactory, setBotVisibility, getBot, listBots, botIds, presetStrategies, presetInfo, REFERENCE_BOT, referenceStrategy, isSearchBot, byLevel, attachProfiles, profileFor, createBot } from "./bots/registry.js";
-export { rushToTurns, loadPosition, loadRecord } from "./core/load.js";
+export { rushToTurns, loadPosition, loadRecord, TABLE, searchStrategy, tablePolicy } from "./core/load.js";
 export { probeHooks, probe, suspended, headlessMute, headlessUnmute } from "./bots/probe.js";
 export { nextPrompt, hostStep, newHost, runSync, runUntilHuman, startLabGame } from "./bots/host.js";
 export { isRulesBot, RULES, RulesMixin } from "./bots/ai-rules.js";
