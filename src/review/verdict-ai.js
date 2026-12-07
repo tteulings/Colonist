@@ -5,7 +5,7 @@
 //   validAiThemes  the strict check (see VALIDATION below); returns the themes that pass, each with its text cut into parts { s } / { ref }
 //   aiThemeHtml    the parts as HTML: every number is the store's own fact element (data-fact)
 import { textOk } from "./ai-page.js";
-import { CONCRETE } from "./verdict.js";
+import { CONCRETE, START_MARGIN } from "./verdict.js";
 
 export const AI_MAX = 2;          // at most this many AI themes are drawn
 export const TITLE_MAX = 40;      // characters of a title
@@ -82,7 +82,7 @@ export function textParts(s, refs, S, max) {
  *  claim and no other digit (textOk of src/review/ai-page.js); in the asked language; not the title of a theme already shown, not two with the same title; tone one of TONES
  *  (else "mid"); about = a theme of the catalogue or "new"; no claim of a bad or behind start when vd.after >= fair - START_MARGIN (claimsBadStart). At most AI_MAX survive, in the model's order.
  *  list: the model's themes, S: the store, o: { lang, allowed: Set of refs (default: every store ref), shownTitles: titles drawn already (any language) } -> [{ about, tone, title: parts, line: parts, refs }] */
-export const START_MARGIN = 2; // a start within this many points of the fair share is not "behind"
+export { START_MARGIN }; // a start within this many points of the fair share is not "behind" (src/review/verdict.js, one rule for the verdict and the start tag)
 const START_IDS = new Set(["start", "hopeless", "despiteStart"]);
 const START_RE = /\b(start|set-?up|opening|starting|begin|beginopstelling|opzet|startplek(ken)?|startkeuzes?|startpositie)\b/i;
 const BEHIND_RE = /\b(behind|weak|poor|bad|hard|tough|cost|costs|hurt|left you|achter|achterstand|zwak(ke)?|slecht(e)?|lastig(e)?|moeilijk(e)?|kostte|kost)\b/i;

@@ -113,6 +113,11 @@ const SCAN = (sel) => {
         const sc = M.ph.find((p) => p.keys.some((k) => k.startsWith("startCost:"))); const hs = head.find(([k]) => k.includes("startCost:"));
         ok(!hs || (sc && sc.text.includes(hs[1].replace(/^Start picks |^Startkeuzes /, "").split(" ")[0])), `${tag}: the picks' cost = the Moves head's start picks`, [hs, sc]);
         ok(M.chips.length === E.picks.length, `${tag}: one chip per start pick`, [M.chips.length, E.picks.length]);
+        // one rule everywhere: the Overview's verdict never names a hard / strong start the start tag leaves out (and the other way round for the headline)
+        await tab("overview");
+        const OV = await G(async (lg) => { const V = await import("/src/review/verdict.js"), t = document.querySelector(".rv-scroll")?.innerText || ""; return { hard: t.includes(V.VD_WORDS[lg].th.start.t), strong: t.includes(V.VD_WORDS[lg].th.strong.t) }; }, lang);
+        ok((!OV.hard || M.theme.t === "start") && (!OV.strong || M.theme.t === "strong"), `${tag}: the Overview and the start tag agree on a hard / strong start`, [OV, M.theme]);
+        await tab("moves");
         await shot("moves");
         await tab("start");
         const ST = await G(() => ({ facts: Object.fromEntries([...document.querySelectorAll("[data-su] [data-fact]")].flatMap((e) => e.dataset.fact.split(" ").map((k) => [k, true]))), seg: [...document.querySelectorAll("[data-pxpick]")].map((b) => ({ n: +b.dataset.pxpick, good: !!b.querySelector(".px-ok"), cost: b.querySelector(".px-no, .px-d")?.textContent.trim() || null })) }));
@@ -173,7 +178,7 @@ const SCAN = (sel) => {
         const c = document.querySelector("[data-sbcard]"); if (!c) return null;
         const tok = [...c.querySelectorAll("g[data-sbk]")].map((e) => ({ k: e.dataset.sbk, node: +e.dataset.node, best: e.classList.contains("isbest"), xtra: e.classList.contains("xtra"), label: e.querySelector("text")?.textContent }));
         const chips = Object.fromEntries([...c.querySelectorAll("button.sb-c[data-sbk]")].map((b) => [b.dataset.sbk + (b.classList.contains("me") ? "me" : ""), b.querySelector("b")?.textContent.trim()]));
-        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => r.querySelector(":scope > b")?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })) }));
+        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => r.querySelector(":scope > b")?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })), cmp: [...pc.querySelectorAll(".px-cmp .px-map.zoom [data-pmk]")].map((e) => ({ role: e.dataset.role, rank: e.dataset.rank || null, text: e.querySelector(".nm.rk text")?.textContent || null, dot: !!e.querySelector(".nm circle") })) }));
         const sv = c.querySelector("svg.px-mapsvg"), pid = +c.dataset.sbcard, roads = sv ? sv.querySelectorAll(`[data-piece="road"][data-seat="${pid}"], [data-piece="ship"][data-seat="${pid}"]`).length : 0;
         return { first: document.querySelector(".rv-scroll > section")?.hasAttribute("data-sbcard"), tok, chips, cards, roads, hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0 };
       });
@@ -198,6 +203,7 @@ const SCAN = (sel) => {
             ok(card.maps === 0, `${tag} pick ${p.n}: the pick card has no map of its own (the board at the top shows it)`, card.maps);
             ok(card.keys.every((r, k) => r.rn === `${p.n}${R[k]}` || (r.you && r.rn === `${p.n}${R[p.rk]}`)), `${tag} pick ${p.n}: the pick card's rows use the board's rank labels`, card.keys.map((r) => r.rn));
             ok(card.keys.every((r) => r.k === (r.you ? `p${p.n}` : `b${r.rn}`)), `${tag} pick ${p.n}: the rows carry the board's keys`, card.keys);
+            if (card.cmp.length) ok(card.cmp.every((x) => x.rank && x.text === x.rank && !x.dot && x.rank === (x.role === "best" ? `${p.n}a` : `${p.n}${R[p.rk]}`)), `${tag} pick ${p.n}: the Compare maps use the rank labels`, card.cmp);
             if (!p.sl[0]?.played) ok(S.tok.some((t) => t.k === `b${p.n}a` && t.node === p.sl[0]?.node), `${tag} pick ${p.n}: ${p.n}a = the pick card's own best spot`, p.sl[0]);
             p.sl.forEach((c, k) => { const t = S.chips[c.played ? `p${p.n}me` : `b${p.n}${R[k]}`]; ok(t != null && t === card.rows[k], `${tag} pick ${p.n} spot ${k + 1}: the same win chance as the pick card's row`, [t, card.rows[k]]); });
           }

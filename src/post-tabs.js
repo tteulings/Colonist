@@ -79,7 +79,7 @@ function compareHtml(g, m, p, sl, top0, onTop) {
   const X = m.F, nn = p.n, nl = isNL(); if (!top0 || onTop || p.node == null || top0.node == null) return "";
   const num = (key) => { const k = sl.findIndex((c, j) => mapKey(c, j) === key); return k < 0 ? null : k + 1; };
   const inset = (role, node, label, key, ref, dref, spotLabel, col) => {
-    const mp = boardMap(g, { i: p.i, markers: [{ key, role, f: { node }, label: null, n: num(key) }], you: m.pid, id: `z${nn}${key}`, zoom: true, live: false, label });
+    const mp = boardMap(g, { i: p.i, markers: [{ key, role, f: { node }, label: null, rank: num(key) ? rankLabel(nn, num(key) - 1) : null }], you: m.pid, id: `z${nn}${key}`, zoom: true, live: false, label });
     return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span>${num(key) ? `<span data-i18n-skip> · ${rankLabel(nn, num(key) - 1)}</span>` : ""}</b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
   };
   const rb = X.slRef(nn, 0, p);

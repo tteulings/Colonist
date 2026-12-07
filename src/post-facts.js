@@ -9,7 +9,7 @@
 import { isNL } from "./i18n.js";
 import { seOf, SCORE_TRIVIAL as TRIVIAL } from "./sim/index.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
-import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startWeak } from "./review/verdict.js";
+import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startHard } from "./review/verdict.js";
 import { measureThemes } from "./review/verdict-data.js";
 import { setupChain, setupLineOf } from "./review/setup-line.js";
 
@@ -374,7 +374,8 @@ export function startBehind(g, pid, A) {
   let look = null; try { look = g._rvLook(); } catch (_) { look = null; }
   const b0 = look?.steps?.[0]?.b?.[pid], fair = A?.you?.ledger?.from ?? (g.players?.length ? r0(100 / g.players.length) : null), lk = A?.luck?.[pid];
   if (b0 == null) return false;
-  return startWeak(startPart({ after: r0(b0 * 100), fair, luck: lk ? lk.total : null, seat: lk ? lk.seat : null, prior: priorOf(g, pid) }), fair);
+  const after = r0(b0 * 100); // v2.0.41 the verdict's rule (startHard): a weak start part AND below the fair share by more than START_MARGIN
+  return startHard(startPart({ after, fair, luck: lk ? lk.total : null, seat: lk ? lk.seat : null, prior: priorOf(g, pid) }), fair, after);
 }
 /** the start picks are a REASON of the result (a "Start pick" or "Despite: start pick" row of the player page's Why card) only when they cost nothing or the start really was behind;
  *  else their cost is only a comparison with best play (a neutral row). cost: the startCost fact (<= 0). */

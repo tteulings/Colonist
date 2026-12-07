@@ -14,8 +14,7 @@ import { esc, IC } from "./review-ui.js";
 import { boardMap, startRoad, GOLD } from "./post-map.js";
 import { qiIcon, qLabel, QGLYPH, f } from "./post-ui.js";
 import { QUALITY, qualityOf } from "./review/coach-rules.js";
-import { TH, startWeak, VD_WORDS } from "./review/verdict.js";
-import { START_MARGIN } from "./review/verdict-ai.js";
+import { startHard, startGood, VD_WORDS } from "./review/verdict.js";
 import { isNL } from "./i18n.js";
 
 const f1 = (v) => (+v).toFixed(1);
@@ -94,9 +93,8 @@ function movesOverlay(ctx, marks, ghosts, sel, g) {
   void g; return lines.join("") + out.join("");
 }
 /** the start row: the start picks' verdict (the worst Move quality of the picks: the same icons as the list), the win chance after the set-up against the fair share, before any pick,
- *  the picks' cost against best play (startCost), every pick (the Start tab's own facts and its "Good pick" rule), and the why-verdict's own start theme when it fires AND agrees with the
- *  numbers in the same box: "A hard start" (src/review/verdict.js startWeak: the start part su.start = after - prior at most -F/3) only when the win chance after the set-up is also below
- *  the fair share by more than START_MARGIN (the rule of src/review/verdict-ai.js: at the fair share a start is not behind); "A strong start" (start part >= F) only when it is above it. */
+ *  the picks' cost against best play (startCost), every pick (the Start tab's own facts and its "Good pick" rule), and the why-verdict's own start theme when it fires: the same rule as
+ *  the Overview (src/review/verdict.js startHard / startGood: the start part AND the win chance after the set-up against the fair share, START_MARGIN), so the tag and the verdict agree. */
 function startRow(g, m) {
   const X = m.F, S = m.start, F = X.v("su.fair") ?? X.v("fair"), part = X.has("su.start") ? X.v("su.start") : null, lg = isNL() ? "nl" : "en";
   const pd = (S?.picks || []).map((p) => ({ p, d: m.ds.find((x) => x.i === p.i) })), qs = pd.map(({ d }) => (d ? qualityOf(d) : null)).filter(Boolean);
@@ -115,9 +113,8 @@ function startRow(g, m) {
 export function startTheme(part, F, after, fair) {
   if (part == null || !fin(F)) return null;
   const shown = fin(after) && fin(fair);
-  if (part >= F * TH.startStrong) return shown && after > fair + START_MARGIN ? "strong" : null;
-  if (startWeak(part, F)) return shown && after < fair - START_MARGIN ? "start" : null;
-  return null;
+  if (!shown) return null;
+  return startGood(part, fair, after) ? "strong" : startHard(part, fair, after) ? "start" : null;
 }
 /** the Moves tab's top card. rowOf(d): the html of the move's row (post-tabs mvRow), shown under the board for the selected mark */
 export function movesBoard(g, m, rowOf) {
