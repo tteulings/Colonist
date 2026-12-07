@@ -12,7 +12,7 @@
 // W's information model (W_MC.view, part of W_ID): "decider" = the seat to move keeps its true cards, the other hands and the deck are sampled
 // from public information; --public: also value W with every hand sampled (view "public", W before v2.0.40's view), as wP.
 // --mmB: also value every position with the table's strongest rule bot (Expert/Builder) told to the estimators as a Beginner (policy mismatch).
-// One JSON line per game: { v, seed, n, seats, cls, winner, rounds, ms, pos: [{ tag, turn, pid, today, w, (wP), (tB, wB, mmSeat) }] }.
+// One JSON line per game: { v, seed, n, seats, cls, winner, rounds, W_ID, hf (the hand sampler's floor counters so far in this process: seats, floored, fallback), ms, pos: [{ tag, turn, pid, today, w, (wP), (tB, wB, mmSeat) }] }.
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const U = (p) => pathToFileURL(path.join(ROOT, p)).href;
@@ -60,7 +60,7 @@ function play(vid, seed) {
     r = SIM.runSync(engine, bots, { host, until: () => g.phase === "pre_roll" && !g.setupPhase && k() !== key });
     if (r.done) break;
     key = k();
-    const trk = g._aiCardTrack?.players === g.players ? g._aiCardTrack.est.map((e) => ({ ...e })) : null;
+    const trk = g._aiTrkOut(); // the review's record format: estimates and (v2.0.41) the known floors
     starts.push({ turn: g.turn, pid: g.currentPlayerIndex, rec: { st: JSON.stringify(g.serializeState()), trk, ts: g.turnSerial || 0, pid: g.currentPlayerIndex } });
   }
   engine.release(); g.players.forEach((p) => { p.agent = null; });
@@ -101,7 +101,7 @@ for (let seed = from; seed < from + N; seed++) {
     if (mmB && ss >= 0) { const b = value(recWith(p.rec, ss, { strategy: P.beginner })); row.tB = b.today; row.wB = b.w; row.mmSeat = ss; }
     rows.push(row);
   }
-  const line = { v: vid, seed, n: G.n, seats: G.seats, cls: G.seats.map(clsOf), winner: G.winner, rounds: G.rounds, W_ID: SIM.W_ID, msPlay: Math.round(tPlay), ms: Math.round(performance.now() - t0), pos: rows };
+  const line = { v: vid, seed, n: G.n, seats: G.seats, cls: G.seats.map(clsOf), winner: G.winner, rounds: G.rounds, W_ID: SIM.W_ID, hf: { ...SIM.handFloorStats }, msPlay: Math.round(tPlay), ms: Math.round(performance.now() - t0), pos: rows };
   const s = JSON.stringify(line) + "\n";
   if (fd != null) fs.writeSync(fd, s); else process.stdout.write(s);
   if (!flag("--quiet")) process.stderr.write(`${vid} ${seed} winner ${G.winner} rounds ${G.rounds} pos ${rows.length} ms ${line.ms}\n`);

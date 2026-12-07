@@ -30,7 +30,7 @@ export function loadPosition(g, m) {
   g.onboardingHold = false;
   g.players.forEach((p) => { p.isHuman = false; p.agent = null; if (!p.strategy) p.strategy = { ...H.AI_PRESETS.intermediate }; });
   g.turnSerial = m.turnSerial || 0;
-  g._aiCardTrack = Array.isArray(m.trk) && m.trk.length === g.players.length ? { players: g.players, est: m.trk.map((e) => ({ ...e })) } : null;
+  g._aiTrkLoad(m.trk); // the estimates and (v2.0.41, when recorded) the floors; an old record: estimates only
   g.robberVictimOptions = [];
   g.pendingRobberFlow = null;
   const P = g.players[m.seat];

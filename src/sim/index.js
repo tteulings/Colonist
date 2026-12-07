@@ -96,7 +96,7 @@ export { CLASSIC_RULES, SEA_RULES, rulesFor } from "./rules/modules.js";
 export { W_MC, W_ID, finishSetup, sampleHidden, outcome, setPolicy, loadForW, wStats, neymanTarget, wHere, wAt, wDiff, wPack, wUnpack } from "./mc/w.js";
 export { W_PAIR, WB_ID, pairRule, diffSettled, pairSettled } from "./mc/w.js";
 export { wId } from "./mc/w.js";
-export { sampleView } from "./mc/determinize.js";
+export { sampleView, floorOf, handFloorStats } from "./mc/determinize.js";
 // </group w>
 
 // bots: the search bots' budgets (moved from src/master.js; the page keeps its worker pools there)
