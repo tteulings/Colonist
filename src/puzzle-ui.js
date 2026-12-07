@@ -19,7 +19,8 @@ const RES = { w: "wood", b: "brick", s: "sheep", g: "wheat", o: "ore", d: "deser
 const R5 = ["wood", "brick", "sheep", "wheat", "ore"];
 const RES_W = { wood: ["Lumber", "hout"], brick: ["Brick", "baksteen"], sheep: ["Wool", "wol"], wheat: ["Grain", "graan"], ore: ["Ore", "erts"] };
 const DEV_W = { knight: ["Knight", "Ridder"], roadBuilding: ["Road Building", "Wegenbouw"], yearOfPlenty: ["Year of Plenty", "Uitvinding"], monopoly: ["Monopoly", "Monopolie"] };
-const GRADE = { best: ["Best move", "Beste zet"], good: ["Good", "Goed"], could: ["Could be better", "Kan beter"], mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"] };
+const GRADE = { best: ["Best move ★", "Beste zet ★"], good: ["Good", "Goed"], could: ["Weaker", "Zwakker"], // w42 the review's classes: best = Good ★ (clearly the best)
+  mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"] };
 const GRADE_Q = { best: "best", good: "good", could: "weak", mistake: "mistake", blunder: "blunder" };
 const DIFF = [null, ["Easy", "Makkelijk"], ["Medium", "Gemiddeld"], ["Hard", "Moeilijk"]];
 const MAP_W = { island: ["Island", "Eiland"], balanced: ["Balanced island", "Evenwichtig eiland"], lake: ["Lake", "Meer"], isthmus: ["Isthmus", "Landengte"], shape: ["Random shape", "Willekeurige vorm"] }; // v2.0.21 the Start trainer's boards

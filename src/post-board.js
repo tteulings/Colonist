@@ -13,7 +13,7 @@
 import { esc, IC } from "./review-ui.js";
 import { boardMap, startRoad, GOLD } from "./post-map.js";
 import { qiIcon, qLabel, QGLYPH, f } from "./post-ui.js";
-import { QUALITY, qualityOf } from "./review/coach-rules.js";
+import { QUALITY, qualityOf, starOf } from "./review/coach-rules.js";
 import { startHard, startGood, VD_WORDS } from "./review/verdict.js";
 import { isNL } from "./i18n.js";
 
@@ -84,11 +84,11 @@ function movesOverlay(ctx, marks, ghosts, sel, g) {
     ...(ctx.pills || []).map((o) => ({ x: o.x, y: o.y, r: o.r + rN })), ...gpos.filter((p) => !p.e).map((p) => ({ x: p.cx, y: p.cy, r: D }))];
   spread(bs, fixed, D, 2.6 * D);
   bs.forEach(({ d, r, ax, ay, x: cx, y: cy }) => {
-    const q = qualityOf(d), on = sel === d.i ? " on" : "", far = Math.hypot(cx - ax, cy - ay) > r * 0.9;
+    const q = qualityOf(d), st = starOf(d), on = sel === d.i ? " on" : "", far = Math.hypot(cx - ax, cy - ay) > r * 0.9;
     ctx.grow(cx, cy, D / 2 + 2 / k);
     if (far) lines.push(`<g class="mbl" aria-hidden="true"><line x1="${f1(ax)}" y1="${f1(ay)}" x2="${f1(cx)}" y2="${f1(cy)}" stroke="var(--q-${q})" stroke-width="${f1(2 / k)}" stroke-linecap="round"/><circle cx="${f1(ax)}" cy="${f1(ay)}" r="${f1(2.6 / k)}" fill="var(--q-${q})" stroke="#fff" stroke-width="${f1(1 / k)}"/></g>`);
     const when = d.k === "setup" ? "Set-up" : f("Turn {n}", { n: d.t });
-    out.push(`<g class="mbk q-${q}${on}" data-mbk="${d.i}" data-q="${q}" data-at="${atKey(d.x.focus)}" transform="translate(${f1(cx)},${f1(cy)})" tabindex="0" role="button" aria-label="${esc(`${when}: ${qLabel(q)}`)}"><circle class="hit" r="${f1(D / 2)}" fill="transparent"/><circle class="rg" r="${f1(r + 3.4 / k)}" fill="none"/><circle r="${f1(r)}" fill="var(--q-${q})" stroke="#fff" stroke-width="${f1(sw)}"/><g transform="translate(${f1(-r)},${f1(-r)}) scale(${(2 * r / 24).toFixed(3)})" style="color:var(--q-ink)">${QGLYPH[q]}</g></g>`);
+    out.push(`<g class="mbk q-${q}${on}" data-mbk="${d.i}" data-q="${q}"${st ? ' data-star="1"' : ""} data-at="${atKey(d.x.focus)}" transform="translate(${f1(cx)},${f1(cy)})" tabindex="0" role="button" aria-label="${esc(`${when}: ${qLabel(st ? "star" : q)}`)}"><circle class="hit" r="${f1(D / 2)}" fill="transparent"/><circle class="rg" r="${f1(r + 3.4 / k)}" fill="none"/><circle r="${f1(r)}" fill="var(--q-${q})" stroke="#fff" stroke-width="${f1(sw)}"/><g transform="translate(${f1(-r)},${f1(-r)}) scale(${(2 * r / 24).toFixed(3)})" style="color:var(--q-ink)">${QGLYPH[st ? "star" : q]}</g></g>`);
   });
   void g; return lines.join("") + out.join("");
 }
@@ -106,7 +106,7 @@ function startRow(g, m) {
   const head = worst ? `<p class="mb-sth"><span class="mb-sv">${qiIcon(worst, 18)}<b>Start picks:</b> <span data-i18n-skip>${esc(qLabel(worst))}</span></span>${tag}</p>` : `<p class="mb-sth"><span class="mb-sv"><b>Start picks:</b> <span>still computing</span></span></p>`;
   const line = after ? `<p class="mb-sl">${X.ph("{a} after the set-up (fair share {b})", { a: [after[0]], b: [after[1]] })}</p>` : X.has("su.fair") ? `<p class="mb-sl">${X.ph("fair share {b} for now", { b: ["su.fair"] })}</p>` : "";
   const fn = X.has("startCost") ? `<p class="px-fn">${X.has("su.prior") && after ? X.ph("{a} before any pick · picks {c} vs best", { a: ["su.prior"], c: ["startCost"] }) : X.ph("picks {c} vs best", { c: ["startCost"] })}</p>` : "";
-  const picks = pd.map(({ p, d }) => { const q = d ? qualityOf(d) : null, good = p.followed || p.shortlist?.[0]?.played; return `<button type="button" class="mb-pc" data-mbsel="${p.i}" aria-pressed="false">${q ? qiIcon(q, 18) : ""}<b>${f("Pick {n}", { n: p.n })}</b>${good ? "" : X.d(`pick${p.n}.cost`)}</button>`; }).join("");
+  const picks = pd.map(({ p, d }) => { const q = d ? qualityOf(d) : null, good = p.followed || p.shortlist?.[0]?.played; return `<button type="button" class="mb-pc" data-mbsel="${p.i}" aria-pressed="false">${q ? qiIcon(q, 18, starOf(d)) : ""}<b>${f("Pick {n}", { n: p.n })}</b>${good ? "" : X.d(`pick${p.n}.cost`)}</button>`; }).join("");
   void g; return `<div class="mb-st" data-mbstart${theme ? ` data-mbtheme="${theme}"` : ""}>${head}${line}${fn}${picks ? `<div class="mb-pcs">${picks}</div>` : ""}</div>`;
 }
 /** the start theme shown in the start row: the verdict's own rule, and only when the box's own line (after vs the fair share) says the same */
@@ -121,9 +121,11 @@ export function movesBoard(g, m, rowOf) {
   const pid = m.pid, { marks, ghosts } = movesMarks(m), S = (g._mbSel ||= {}), sel = S.pid === pid ? S.i : null;
   const ev = g.stats?.ev || [], fit = fitPx(g);
   const map = boardMap(g, { upto: ev.length, fit, dim: pid, always: true, id: "mb", label: f("{x} moves on the board, each marked with its verdict", { x: m.you ? "Your" : esc(m.me.name) + "’s" }), overlay: (ctx) => movesOverlay(ctx, marks, ghosts, sel, g) });
-  const cnt = {}; marks.forEach((d) => { const q = qualityOf(d); cnt[q] = (cnt[q] || 0) + 1; });
-  QUALITY.forEach((q) => { if (cnt[q]) m.F.put(`mb.${q}`, pid, "count", cnt[q], "fact.mbMarks", "board marks"); }); // the legend's counts: the marks on the board per quality (facts, like every number on screen)
-  const lg = `<div class="mb-lg" data-mblg>${QUALITY.filter((q) => cnt[q]).map((q) => `<span data-mbq="${q}">${qiIcon(q, 16)}${m.F.n(`mb.${q}`)}<span data-i18n-skip>${esc(qLabel(q))}</span></span>`).join("")}${ghosts.length ? `<span class="gh"><i class="mb-gh" aria-hidden="true"></i>Better spot</span>` : ""}</div>`;
+  // w42 a starred Good mark (clearly the best) is counted in its own legend entry "Good ★", the other Good marks under "Good": every mark in one entry
+  const cnt = {}; marks.forEach((d) => { const q = starOf(d) ? "star" : qualityOf(d); cnt[q] = (cnt[q] || 0) + 1; });
+  const LEG = ["great", "star", ...QUALITY.filter((q) => q !== "great")];
+  LEG.forEach((q) => { if (cnt[q]) m.F.put(`mb.${q}`, pid, "count", cnt[q], "fact.mbMarks", "board marks"); }); // the legend's counts: the marks on the board per quality (facts, like every number on screen)
+  const lg = `<div class="mb-lg" data-mblg>${LEG.filter((q) => cnt[q]).map((q) => `<span data-mbq="${q}">${q === "star" ? qiIcon("good", 16, true) : qiIcon(q, 16)}${m.F.n(`mb.${q}`)}<span data-i18n-skip>${esc(qLabel(q))}</span></span>`).join("")}${ghosts.length ? `<span class="gh"><i class="mb-gh" aria-hidden="true"></i>Better spot</span>` : ""}</div>`;
   const all = [...new Map([...marks, ...ghosts].map((d) => [d.i, d])).values()].sort((a, b) => a.i - b.i);
   const rows = all.map((d) => `<div class="mb-row" data-mbrow="${d.i}"${d.i === sel ? "" : " hidden"}>${rowOf(d).replace(/ data-rvj="/g, ' data-mbgo="').replace(/ data-rvq="[^"]*"/g, "").replace(/ data-fam="[^"]*"/g, "")}<button type="button" class="px-link mb-find" data-mbfind="${d.i}">Find it in the list${IC.chev}</button></div>`).join("");
   const live = (() => { try { return g._rvReviewComplete(pid) ? "" : `<p class="px-fn mb-live">Still checking: more marks appear as moves are checked.</p>`; } catch (_) { return ""; } })();

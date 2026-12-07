@@ -7,7 +7,7 @@
 // units: wc (win chance, %) · wcDelta (a change of win chance, signed %) · lead (how far a best move was ahead of the next option; NEVER win chance) · pts (game points)
 //        count · cards (signed card difference) · acc (Accuracy/Precisie 0-100) · turn · margin (the ± of a move) · rate (win chance per move, 1 decimal)
 import { isNL } from "./i18n.js";
-import { seOf, SCORE_TRIVIAL as TRIVIAL } from "./sim/index.js";
+import { seOf, SCORE_TRIVIAL as TRIVIAL, STAR_MIN } from "./sim/index.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
 import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startHard } from "./review/verdict.js";
 import { measureThemes } from "./review/verdict-data.js";
@@ -138,7 +138,7 @@ export function tableFacts(S, g, tab, A) {
       // ONE kind per decision (coach-rules kindOfDecision): the tiles, the list, the Numbers sheet and the history sheet all count these
       // v2.1 the quality rows per seat (coach-rules qualityOf): "q.<row>:<seat>" and their sum "q.n:<seat>" (= that seat's scored decisions = fam.strong + close + could + err + out + start)
       if (bs.quality) { let tot = 0; Object.entries(bs.quality).forEach(([k, v]) => { P(`q.${k}`, q, "count", v, "fact.q", "decisions"); tot += v; }); P("q.n", q, "count", tot, "fact.q", "decisions"); if (bs.nAll != null) P("q.all", q, "count", Math.max(bs.nAll, tot), "fact.qAll", "recorder"); } // v2.0.35 q.all: every decision of that seat ("4 of 19": the rest had one option or no real choice)
-      if (bs.kinds) { const K = bs.kinds; ["strong", "close", "could", "err", "out", "start"].forEach((k) => P(`fam.${k}`, q, "count", K[k], "fact.fam", "decisions")); ["strong", "close", "could"].forEach((k) => P(`num.cls.${k}`, q, "count", K[k], `num.cls.${k}`, "decisions")); }
+      if (bs.kinds) { const K = bs.kinds; ["strong", "close", "could", "err", "out", "start"].forEach((k) => P(`fam.${k}`, q, "count", K[k], "fact.fam", "decisions")); P("fam.good", q, "count", K.strong + K.close, "fact.fam", "decisions"); P("num.cls.good", q, "count", K.strong + K.close, "num.cls.good", "decisions"); P("num.cls.could", q, "count", K.could, "num.cls.could", "decisions"); } // w42 Good = strong moves + close calls (one class)
     }
     const bf = A?.facts?.[q]; if (bf) ["settlement", "city", "road", "cards", "bank", "player"].forEach((k) => P(`num.${k === "settlement" ? "settlements" : k === "city" ? "cities" : k === "road" ? "roads" : k}`, q, "count", bf[k], `num.${k}`, "stats")), P("num.firstCity", q, "turn", bf.firstCity, "num.firstCity", "stats");
   });
@@ -166,6 +166,7 @@ export function buildFacts(g, m, tab) {
   const target = g.winPoints || 10; P("target", "-", "pts", target, "fact.target", "settings");
   P("lim.small", "-", "wc", 1, "fact.lim", "constant"); P("lim.err", "-", "wc", 6, "fact.lim", "constant"); P("lim.set1", "-", "wc", 5, "fact.lim", "constant"); P("lim.set2", "-", "wc", 10, "fact.lim", "constant"); P("lim.set3", "-", "wc", 18, "fact.lim", "constant"); P("lim.triv", "-", "wc", Math.round(TRIVIAL * 100), "fact.lim", "constant"); // v2.0.35 every option within this of the played one: no real choice, not scored
   if (A?.limits) { ["opening", "mid", "end"].forEach((k) => { P(`ph.${k}.from`, "-", "turn", A.limits[k][0], "fact.phRange", "limits"); P(`ph.${k}.to`, "-", "turn", A.limits[k][1], "fact.phRange", "limits"); }); P("lim.turns", "-", "count", A.limits.nTurns, "fact.lim", "limits"); }
+  P("lim.star", "-", "wc", Math.round(STAR_MIN * 100), "fact.lim", "constant"); // w42 the star of a Good move: every other option at least this far behind (and by twice its own margin)
   P("lim.dots", "-", "count", 6, "fact.lim", "constant"); P("lim.picks", "-", "count", 2, "fact.lim", "constant");
   // ── the viewing seat ──
   const me = pid, bsMe = A?.bySeat?.[me], ds = m.ds, errs = m.errs, c = m.counts;
@@ -186,7 +187,7 @@ export function buildFacts(g, m, tab) {
     const kind = {}; m.ds.forEach((d) => { const k = kindOfDecision(d); if (KIND4.includes(k)) kind[d.i] = k; });
     const others = m.other.filter((d) => d.cls !== "triv" && inScope(d)).sort((a, b) => b.gp - a.gp || a.i - b.i), top = others.filter((d) => d.gp >= 1).slice(0, 3);
     const miss = [...errs, ...top], shown = new Set(miss.map((d) => d.i)), rest = others.filter((d) => !shown.has(d.i));
-    if (!S.has(`fam.strong:${me}`)) { const K = tallyKinds(m.ds); KIND4.concat(["out", "start"]).forEach((k) => P(`fam.${k}`, me, "count", K[k], "fact.fam", "decisions")); }
+    if (!S.has(`fam.strong:${me}`)) { const K = tallyKinds(m.ds); KIND4.concat(["out", "start"]).forEach((k) => P(`fam.${k}`, me, "count", K[k], "fact.fam", "decisions")); P("fam.good", me, "count", K.strong + K.close, "fact.fam", "decisions"); }
     P("restN", me, "count", rest.length, "fact.restN", "decisions");
     // the small differences: close calls and could-be-better moves that cost 1% or more (the Overview list, the "other moves" pillar and the Moves tab are the same rows)
     const small = m.ds.filter((d) => (kind[d.i] === "close" || kind[d.i] === "could") && d.gp >= 1).sort((a, b) => b.gp - a.gp || a.i - b.i);
@@ -466,7 +467,7 @@ export function histProgress(rev, fin, sel, topKey) {
   setGlobal("hist", S); return S;
 }
 /** the v1.99 kinds of one saved game (real errors, could be better, close calls: the same counts the review's Moves tiles show, coach-rules kindOfDecision), for the game sheet. m.k99 is stored with the review's list entry. */
-export function histKinds(m) { const S = new Facts("-", "histk"), k = m?.k99; if (k) ["err", "could", "close"].forEach((x) => S.put(`h.k.${m.id}.${x}`, "-", "count", k[x], "fact.hK", "history")); setGlobal("histrows", S); return S; }
+export function histKinds(m) { const S = new Facts("-", "histk"), k = m?.k99; if (k) { ["err", "could"].forEach((x) => S.put(`h.k.${m.id}.${x}`, "-", "count", k[x], "fact.hK", "history")); S.put(`h.k.${m.id}.good`, "-", "count", (k.strong || 0) + (k.close || 0), "fact.hK", "history"); } setGlobal("histrows", S); return S; } // w42 a stored entry's old kinds (strong, close) read as the one Good class
 /** the counts on the Terugblik screen: all / won / lost games on this device */
 export function histCounts(pairs) { const S = new Facts("-", "histcnt"); pairs.forEach(([k, v]) => S.put(`h.cnt.${k}`, "-", "count", v, "fact.hCnt", "history")); setGlobal("histrows", S); return S; }
 /** one game row of Terugblik: the points of every seat, the Accuracy */
