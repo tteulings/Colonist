@@ -187,9 +187,9 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
           }
           if (tab === "moves") { // finding 1: the tiles and the list are one source: each tile equals the number of list rows of its kind, and no row word contradicts a zero tile
             const t = await G(() => { const tiles = {}; document.querySelectorAll("[data-famtile]").forEach((e) => { tiles[e.dataset.famtile] = +e.querySelector("b").textContent.replace(/\D/g, ""); }); const rows = {}; document.querySelectorAll(".px-card:not(.px-walk) .px-mv[data-fam]").forEach((e) => { rows[e.dataset.fam] = (rows[e.dataset.fam] || 0) + 1; }); const words = [...document.querySelectorAll(".px-mv[data-fam] .px-cls")].map((e) => e.textContent.trim()); return { tiles, rows, words }; });
-            ["strong", "close", "could", "err"].forEach((k) => ok((t.tiles[k] ?? -1) === (t.rows[k] || 0), `${lang} ${curGame} moves: tile "${k}" equals its list rows`, t));
-            if (!t.tiles.could) ok(!t.words.some((w) => /^(Could be better|Kan beter|Kon beter)$/.test(w)), `${lang} ${curGame} moves: no "Could be better" row next to a 0 tile`, t.words);
-            if (!t.tiles.close) ok(!t.words.some((w) => /^(Close call|Nipt verschil)$/.test(w)), `${lang} ${curGame} moves: no "Close call" row next to a 0 tile`, t.words);
+            ["good", "could", "err"].forEach((k) => ok((t.tiles[k] ?? -1) === (t.rows[k] || 0), `${lang} ${curGame} moves: tile "${k}" equals its list rows`, t)); // w42 three tiles: Good (strong + close), Weaker, Real errors
+            if (!t.tiles.could) ok(!t.words.some((w) => /^(Could be better|Kan beter|Kon beter|Weaker|Zwakker)$/.test(w)), `${lang} ${curGame} moves: no "Weaker" row next to a 0 tile`, t.words);
+            ok(!t.words.some((w) => /^(Close call|Nipt verschil|Nipte keuze|Best|Beste)$/.test(w)), `${lang} ${curGame} moves: no old class word (Close call, Best) on a row`, t.words);
           }
           if (tab === "overview") { // v1.99 r2: the header of Real errors and its cards reconcile; the small differences are the Moves rows; the loser's waterfall reads from the loser's side
             const o = await G(() => { const PF = window.__postFacts, me = window.__colonistGame._rvPid, val = (r) => PF.fact(r)?.value ?? null;

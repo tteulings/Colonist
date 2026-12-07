@@ -78,7 +78,7 @@ const SCAN = (sel) => {
       const M = await G(() => {
         const c = document.querySelector("[data-mbcard]"); if (!c) return null;
         const sv = c.querySelector("svg.px-mapsvg");
-        const marks = [...c.querySelectorAll("[data-mbk][data-q]")].map((e) => ({ i: +e.dataset.mbk, q: e.dataset.q, at: e.dataset.at }));
+        const marks = [...c.querySelectorAll("[data-mbk][data-q]")].map((e) => ({ i: +e.dataset.mbk, q: e.dataset.q, st: !!e.dataset.star, at: e.dataset.at }));
         const ghosts = [...c.querySelectorAll("[data-mbghost]")].map((e) => ({ i: +e.dataset.mbghost, at: e.dataset.at }));
         const lg = Object.fromEntries([...c.querySelectorAll("[data-mbq]")].map((e) => [e.dataset.mbq, +e.querySelector("[data-fact]").textContent]));
         const walk = Object.fromEntries([...document.querySelectorAll(".px-walk [data-rvj]")].map((r) => [r.dataset.rvj, (/q-(\w+)/.exec(r.querySelector(".qi")?.className || "") || [])[1] || null]));
@@ -102,7 +102,7 @@ const SCAN = (sel) => {
         const key = (l) => l.map((x) => `${x.i}:${x.q || ""}:${x.at}`).sort().join(",");
         ok(key(M.marks) === key(E.marks), `${tag}: one verdict mark per located move, its quality, on its recorded spot`, [M.marks.length, E.marks.length]);
         ok(M.marks.every((x) => M.walk[x.i] === x.q), `${tag}: every mark has the quality of the same move's row in the list`, M.marks.filter((x) => M.walk[x.i] !== x.q).slice(0, 3));
-        const per = {}; M.marks.forEach((x) => { per[x.q] = (per[x.q] || 0) + 1; }); const perList = {}; M.marks.forEach((x) => { const q = M.walk[x.i]; if (q) perList[q] = (perList[q] || 0) + 1; });
+        const per = {}; M.marks.forEach((x) => { const k = x.st ? "star" : x.q; per[k] = (per[k] || 0) + 1; }); // w42 a starred Good mark has its own legend entry (Good ★) const perList = {}; M.marks.forEach((x) => { const q = M.walk[x.i]; if (q) perList[q] = (perList[q] || 0) + 1; });
         ok(JSON.stringify(per) === JSON.stringify(Object.fromEntries(Object.keys(per).map((k) => [k, M.lg[k]]))) && Object.keys(M.lg).length === Object.keys(per).length, `${tag}: the legend counts = the marks per quality`, [per, M.lg]);
         ok(JSON.stringify(per) === JSON.stringify(perList), `${tag}: the marks per quality = the list rows of those moves per quality`, [per, perList]);
         ok(key(M.ghosts) === key(E.ghosts), `${tag}: a faint better spot for every Weaker / Mistake / Blunder move with a better spot elsewhere`, [M.ghosts, E.ghosts]);
