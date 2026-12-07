@@ -632,3 +632,9 @@
 .px-sl .px-rn.gd, [data-palette="night"] .px-sl .px-rn.gd { background: #F0B45C; color: #3a2a08; }
 .px-sl .px-rn.me, [data-palette="night"] .px-sl .px-rn.me { background: var(--c, #888); color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .sb-nr { font-style: normal; }
+/* v2.0.41 the Move quality table's Start row (the win chance right after the set-up vs the fair share): its own group above Accuracy, numbers at the class rows' size */
+.qt tfoot tr.st td, .qt tfoot tr.st th { height: 44px; } .qt tfoot tr.st td b { font: 750 15px/1 var(--font-body); }
+.qt tfoot tr.st + tr td, .qt tfoot tr.st + tr th { border-top-width: 1px; }
+.qt tr.st td.bad b { color: var(--px-dn); } .qt tr.st td.good b { color: var(--px-up); }
+.qt tr.st .qt-r svg { width: 16px; height: 16px; flex: none; color: var(--ink-soft); }
+.qt tfoot tr.st .you { border-radius: 0; }
