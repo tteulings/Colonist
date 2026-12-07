@@ -9,11 +9,16 @@ export const MASTER_BUDGET = { n: 100, timeMs: 0, wallCapMs: WALL_CAP_MS, capMs:
 // earlyZ/earlyMin: stop once one move leads all others by 3 standard errors after 40 futures (saves time in clear spots).
 // v1.42 545 futures a move (counted, rollClock; the time slices of the halving are slices of that work): what a phone did in the old 3 s
 // (estimate, speed125 / speed130), the Super Expert+ of the measured head to head with the Grandmaster.
-export const SUPER_BUDGET = { n: 1000, timeMs: 545, rollClock: true, timeSlice: true, depth: 14, setupDepth: 18, earlyZ: 3, earlyMin: 40, wallCapMs: WALL_CAP_MS, capMs: 3000 };
+// sv-depth: a set-up spot looks 34 turn ends ahead (18 before) and races the Expert's top 12 spots (6 before), at the same CPU: the set-up's
+// counted rollouts are setupWork x timeMs (438 of the Grandmaster's 1090: a 34-deep future costs ~2.5x an 18-deep one). Measured (paired
+// decision quality, W-scored to the end, equal CPU): +1.91 pp a set-up decision [+1.15, +2.57] classic, +3.05 [+1.79, +4.41] Seafarers,
+// +1.83 [+0.89, +2.83] 5-6 seats; it holds under judges with another policy (Builder) or jitter 0.4. Main turns stay 14 deep (8, 20, 30 and
+// to the end were not better).
+export const SUPER_BUDGET = { n: 1000, timeMs: 545, rollClock: true, timeSlice: true, depth: 14, setupDepth: 34, topSetup: 12, setupWork: 438 / 1090, earlyZ: 3, earlyMin: 40, wallCapMs: WALL_CAP_MS, capMs: 3000 };
 // bot-125 "Super Expert+" (working name): the Super Expert's budget, but every playout ends in the boosted value model
 // (src/master/leaf-gbm.js, the review's leaf) instead of the v1 score. Rush: the same small Rush cap, with the gbm leaf too.
 export const SUPER_PLUS_BUDGET = { ...SUPER_BUDGET, leaf: "gbm" };
-// eng-130 "Grandmaster": the Super Expert+ search (gbm leaf, 3 s, 14 turns, 18 in set-up) run by several Web Workers at once
+// eng-130 "Grandmaster": the Super Expert+ search (gbm leaf, 3 s, 14 turns, 18 in set-up; sv-depth: 34 in set-up) run by several Web Workers at once
 // (src/master/parallel.js; GM_WORKERS), each on its own share of the futures, plus the speed work of eng-130: about 3x the
 // futures of a Super Expert+ in the same 3 s. n is only the upper bound for fast machines.
 // v1.42 1090 futures a move, twice the Super Expert+ (as measured: +23 pp head to head); spread over GM_WORKERS workers.
@@ -32,6 +37,8 @@ export const budgetFor = (policy, rush = false, sea = false) => {
   // Rush in Seafarers: a Seafarers future costs ~3x an island one, so 250 ms buys only a handful on a phone (measured 9 on a busy
   // desktop): the search may only overrule the Expert with at least 8 shared futures
   if (sea && rush) b.minFut = 8;
+  // sv-depth: the set-up's own counted budget (the deeper set-up look-ahead at the main turn's CPU), on every board; Rush keeps its own
+  if (!rush && b.setupWork) b.setupTimeMs = Math.round(b.timeMs * b.setupWork);
   return b;
 };
 // v1.17 Rush: a bot moves every 1-2 s while the dice clock runs, so its search gets a small cap (the 7's robber too; set-up has no clock
