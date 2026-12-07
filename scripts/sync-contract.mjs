@@ -39,7 +39,7 @@ const POSTS = [
 ];
 
 function verdicts() {
-  const f = path.join(ROOT, "src/review/score.js"), s = fs.readFileSync(f, "utf8");
+  const f = path.join(ROOT, "src/sim/review/score.js"), s = fs.readFileSync(f, "utf8"); // the package file (src/review/score.js only re-exports it)
   // score.js has no imports; read it as data without loading the page's module graph
   const vs = /export const VERDICTS = (\[[^\]]*\])/.exec(s), vw = /export const VC_WORDS = (\{.*\});\s*$/m.exec(s);
   if (!vs || !vw) die(`VERDICTS / VC_WORDS not found in ${rel(f)}`);
