@@ -55,6 +55,15 @@ function earlyLead(alive, vals, z, nMin) {
   return true;
 }
 
+/** w41 the paired gap of move k over move 0 on the futures both played: { m, se, n } (se null under 2 futures). */
+function pairedOf(vals, k) {
+  if (k === 0) return { m: 0, se: 0, n: vals[0].length };
+  const d = []; vals[k].forEach((v, j) => { if (v != null && vals[0][j] != null) d.push(v - vals[0][j]); });
+  if (d.length < 2) return { m: d[0] || 0, se: null, n: d.length };
+  const m = d.reduce((a, b) => a + b, 0) / d.length;
+  return { m, se: Math.sqrt(d.reduce((a, b) => a + (b - m) ** 2, 0) / (d.length - 1) / d.length), n: d.length };
+}
+
 /** eng-130 Seafarers: pirate hexes that rob someone (legal for the mover, a rival's ship next to it). */
 function pirateHexes(g, p) {
   if (!g.sea) return [];
@@ -158,7 +167,7 @@ export function makeMaster(opts = {}) {
       if (ax) aimAdd(g, aimR, aims[k], ax);
     };
     const rounds = [];
-    let stop = "n";
+    let stop = "n", extra = 0;
     try {
       let alive = cands.map((_, i) => i);
       const R = o.noHalve ? 1 : Math.max(1, Math.ceil(Math.log2(K))); // o.noHalve: every candidate on every future (paired calibration)
@@ -191,6 +200,21 @@ export function makeMaster(opts = {}) {
           alive = next;
         }
       }
+      // w41 o.more (the review): after the race, more futures for the moves its verdict hinges on. o.more({ cands: [{ m, se, n, fin }] paired
+      // against move 0, n0 }) -> [[k, upto]] (move k plays futures n..upto-1, the same futures j as every other move) or null; at most
+      // o.moreCap (or o.morePer x moves) extra rollouts. Counted in rollouts, never in time: the result depends on the seed only.
+      const moreCap = o.moreCap ?? Math.round((o.morePer || 0) * K);
+      if (o.more && stop === "n" && moreCap > 0) {
+        const fin = rounds.length ? rounds[rounds.length - 1].alive : [0];
+        for (let it = 0; it < 1000 && extra < moreCap; it++) {
+          const ask = o.more({ cands: cands.map((_, k) => ({ ...pairedOf(vals, k), fin: fin.includes(k) })), n0: vals[0].length });
+          if (!ask || !ask.length) break;
+          let did = 0;
+          for (const [k, upto] of ask) for (let j = vals[k].length; j < upto && extra < moreCap; j++) { evalOne(k, j); used++; extra++; did++; }
+          if (!did) break;
+        }
+        if (rounds.length) rounds[rounds.length - 1].more = extra;
+      }
     } finally { restore(g, root); Math.random = orig; agent.busy = false; }
     stats.rollouts += used;
     // paired comparison against the Expert's pick on the futures both played. v0.91: only a move that is
@@ -211,7 +235,7 @@ export function makeMaster(opts = {}) {
     stats.ms.push(ms);
     const seats = seatW ? seatW.map((arr) => { const a = arr.filter(Boolean); return a.length ? a[0].map((_, q) => r4(a.reduce((x, w) => x + w[q], 0) / a.length)) : null; }) : null;
     return { K, seats, aims, feats, vals: vals.map((v) => v.map((x) => (x == null ? null : r4(x)))), vps: vps.map((v) => v.slice()), rounds, pick, paired: paired.map((p) => ({ m: r4(p.m), se: Number.isFinite(p.se) ? r4(p.se) : null, n: p.n })),
-      rule: { z: o.z, minAdv: o.minAdv }, finalists, ms: Math.round(ms), rollouts: used, budget: { n: NB, timeMs: o.timeMs }, stop, depth };
+      rule: { z: o.z, minAdv: o.minAdv }, finalists, ms: Math.round(ms), rollouts: used, ...(extra ? { more: extra } : {}), budget: { n: NB, timeMs: o.timeMs }, stop, depth };
   }
 
   // ── what a candidate does, in words, and where it is on the board ──
@@ -551,7 +575,10 @@ export function makeMaster(opts = {}) {
     const C = agent.candidatesFor(g, p, kind, played);
     if (!C) return null;
     let named = C.named;
-    if (o.only != null) named = named.filter((x, i) => i === 0 || x.label === o.only); // v1.81 refinement: the played move against ONE other move (o.only = its label), more futures
+    // v1.81 refinement: the played move against ONE other move (o.only = its label), more futures. w41 o.onlyK: its index in this same list
+    // (several moves can share a label, "Road"; the list is deterministic), used when the label there agrees
+    if (o.onlyK != null && o.onlyK > 0 && named[o.onlyK]?.label === o.only) named = [named[0], named[o.onlyK]];
+    else if (o.only != null) named = named.filter((x, i) => i === 0 || x.label === o.only);
     if (named.length <= 1) return null;
     seedRng(g, p);
     const rec = search(g, p.id, named.map((x) => x.c), C.apply, kind === "setup" ? o.setupDepth : o.depth);

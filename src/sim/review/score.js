@@ -8,7 +8,7 @@
 //   A − B is always the gap that the class uses, on every screen.
 // Everything below is derived from the stored candidates (`cands`), so a saved review can be re-scored without the engine.
 
-export const FMT = 5; // stamp on a review (`rv.fmt`) and on its history entry: numbers, classes and labels of this file (v1.29: 4, liftSameStep)
+export const FMT = 6; // stamp on a review (`rv.fmt`) and on its history entry: numbers, classes and labels of this file (v1.29: 4, liftSameStep; w41: 6, TRIVIAL_Z)
 
 // Classes on the gap in whole percent. The upper bound of each class (the gap must be under it). Best: under 1 (0).
 export const LIMITS = [[1, "best"], [3, "good"], [6, "could"], [12, "mistake"], [Infinity, "blunder"]];
@@ -41,13 +41,20 @@ export const vcMeta = (x) => { const vc = vcOf(x), se = seOf(x); return vc ? { v
 export const vcFields = (x, n = 80) => (x.best ? { [vcOf(x) === "close" ? "otherOption" : "better"]: clipS(x.best.label, n) } : {});
 export const SEVERE = ["could", "mistake", "blunder", "missed"], WORSE = ["lean", ...SEVERE]; // WORSE: what counts as a (possible) mistake
 export const TRIVIAL = 0.02; // every option within 2 points of the played one: no real choice
+// w41 "no real choice" only when it is SURE: every option within TRIVIAL of the played one by at least TRIVIAL_Z of its own standard errors
+// (|gap| + z·se < 2 points). A decision whose options only look within 2 points (the plain spread) but are not sure gets its class (mostly
+// Best / Close) and stays out of the accuracy as before (derive: small). Measured on 443 decisions x 3 search seeds (scratchpad w41g): the
+// plain rule flipped 16 % of the decisions between scored and not scored from seed to seed (the 2-point line cuts through the noise of a
+// 100-future gap, se 1-2 points); with z 2: 4.5 %. null (an engine without futures to speak of, Quick): the plain rule.
+export const TRIVIAL_Z = 2;
 export const SE_SHRINK = 1;
 export const limitsFor = (k) => (k === "setup" ? SETUP_LIMITS : LIMITS);
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 
-/** Re-derive the numbers of one result from its candidates (cands[0] is the move that was played). */
-export function derive(cands, trivialAt = TRIVIAL) {
+/** Re-derive the numbers of one result from its candidates (cands[0] is the move that was played). `tz`: TRIVIAL_Z of the engine
+ *  (null: the plain rule, spread < trivialAt). `small`: the plain spread is under trivialAt (no accuracy, as before w41). */
+export function derive(cands, trivialAt = TRIVIAL, tz = null) {
   let best = 0;
   cands.forEach((c, k) => { if (k && c.fin && c.n >= 2 && c.m > (best ? cands[best].m : 0)) best = k; });
   const b = cands[best];
@@ -55,7 +62,22 @@ export function derive(cands, trivialAt = TRIVIAL) {
   const lossRaw = best ? Math.max(0, b.m) : 0, loss = best ? Math.max(0, b.m - SE_SHRINK * (b.se || 0)) : 0;
   const spread = Math.max(0, ...alts.map((c) => Math.abs(c.m)));
   const lead = alts.length ? Math.max(0, -Math.max(...alts.map((c) => c.m))) : spread;
-  return { best, b, lossRaw: r4(lossRaw), loss: r4(loss), spread: r4(spread), lead: r4(lead), trivial: spread < trivialAt, win: cands[0].win };
+  const sure = tz == null ? spread : Math.max(0, ...alts.map((c) => Math.abs(c.m) + tz * (c.se ?? 0)));
+  return { best, b, lossRaw: r4(lossRaw), loss: r4(loss), spread: r4(spread), lead: r4(lead), trivial: sure < trivialAt, small: spread < trivialAt, win: cands[0].win };
+}
+
+/** w41 the review's extra futures (search.js o.more): after the race, which moves get more futures so that the class does not hang on noise.
+ *  view = { cands: [{ m, se, n, fin }] paired against cands[0] (the played move), n0 }; c = { z, batch, nMax, limits: class limits in whole
+ *  percent }. When the options are not all within TRIVIAL (plain spread) and the best finalist's loss (gap less one se, as the class reads it)
+ *  lies within z·se of a class limit: the best move and the played move get `batch` more futures (up to nMax). [[k, upto]] or null. Pure: the
+ *  search plays it on its own futures, counted in rollouts (a fixed cap a decision), so the result depends on the seed only, never on time. */
+export function moreAsk(view, c) {
+  const alts = view.cands.map((x, k) => ({ ...x, k })).filter((x) => x.k && x.n >= 2 && x.se != null);
+  if (!alts.length || Math.max(...alts.map((x) => Math.abs(x.m))) < (c.trivial ?? TRIVIAL)) return null;
+  let b = null; alts.forEach((x) => { if (x.fin && x.m > (b ? b.m : 0)) b = x; });
+  if (!b || b.n >= c.nMax) return null;
+  const loss = Math.max(0, b.m - SE_SHRINK * b.se), up = Math.min(c.nMax, b.n + c.batch);
+  return c.limits.some(([L]) => Number.isFinite(L) && Math.abs(loss - (L - 0.5) / 100) < c.z * b.se) ? [[b.k, up], [0, up]] : null;
 }
 
 /** The gap of a decision in whole percent (0 for forced / trivial / nothing better). */
@@ -166,17 +188,17 @@ export function tradeShow(l) {
   return RATE_KNOWN.test(l) ? `Gave ${m[1]} for ${m[2]}` : `Traded ${m[1]} for ${m[2]}`;
 }
 
-/** One saved result in the current format, from its own candidates; `cfg` = { trivial, acc(lossRaw) -> number, scored: [kinds] } for its engine.
+/** One saved result in the current format, from its own candidates; `cfg` = { trivial, trivialZ, acc(lossRaw) -> number, scored: [kinds] } for its engine.
  *  Returns the result itself when there is nothing to derive from (forced, not searched, error). */
 export function rescoreResult(x, cfg) {
   if (!x || !x.cands?.length || x.skip === "forced" || x.skip === "n/a" || x.skip === "error") return x;
-  const d = derive(x.cands, cfg.trivial);
+  const d = derive(x.cands, cfg.trivial, cfg.trivialZ ?? null);
   const label = x.k === "bank" ? unknownRateLabel(x.label) : x.label;
   const cands = x.k === "bank" ? x.cands.map((c) => ({ ...c, label: unknownRateLabel(c.label) })) : x.cands;
   const best = d.best ? { label: cands[d.best].label, focus: cands[d.best].focus || null, gain: r4(d.b.m), se: d.b.se, seats: x.best && x.best.label === cands[d.best].label ? x.best.seats ?? null : null } : null;
   const y = { ...x, label, cands, best, loss: d.loss, lossRaw: d.lossRaw, spread: d.spread, lead: d.lead, trivial: d.trivial, skip: d.trivial ? "trivial" : null,
     win: d.win == null ? x.win : r4(d.win),
-    acc: d.trivial || !cfg.scored.includes(x.k) ? null : Math.round(cfg.acc(d.lossRaw) * 10) / 10 };
+    acc: d.trivial || d.small || !cfg.scored.includes(x.k) ? null : Math.round(cfg.acc(d.lossRaw) * 10) / 10 };
   y.vc = vcOf(y);
   y.mark = d.trivial ? "good" : markOfCls(clsOf(y));
   return y;

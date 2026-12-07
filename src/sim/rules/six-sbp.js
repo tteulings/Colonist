@@ -192,7 +192,7 @@ export const SbpMixin = {
     if (this.pendingAction && this.pendingAction !== "robber") this.pendingAction = null;
     this.confirmBuild = null;
     this.trayMode = null;
-    this.canvas.style.cursor = "grab";
+    if (this.canvas) this.canvas.style.cursor = "grab"; // (a headless game has no canvas: the calib-real c56 games pass the window through the api)
     this._sbpMature(p);
     if (!s.human.built && !timedOut) this.sfx.click?.();
     delete s.human;
