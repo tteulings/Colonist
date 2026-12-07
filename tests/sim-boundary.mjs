@@ -10,7 +10,7 @@
 //     tests/sim-shims.mjs) from src/, scripts/, tools/, tests/, api/ outside src/sim. The files at those old paths (the shims) are not counted.
 //     Exempt: src/bots/registry.js (the page's registry keeps gmFlag and the bot visibility); an old path whose shim keeps page-only code (a MOVES
 //     row with keep) when the import takes only kept names, or is a namespace, side-effect or dynamic import. --verbose lists every hit and
-//     every exempt import; --strict-d is accepted and changes nothing.
+//     every exempt import; --strict-d is accepted and changes nothing. (b) and (d) also read a Node test's `await import(U("src/..."))`.
 import fs from "node:fs"; import path from "node:path"; import http from "node:http"; import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url"; import { createRequire } from "node:module";
 import { MOVES } from "./sim-shims.mjs";
@@ -71,6 +71,9 @@ function specifiers(src) {
   const s = stripComments(src), out = [];
   const res = [/\b(?:import|export)\s[^"'`;]*?\bfrom\s*(["'])([^"']+)\1/g, /\bimport\s*(["'])([^"']+)\1/g, /\bimport\s*\(\s*(["'`])([^"'`$]+)\1\s*\)/g, /\brequire\s*\(\s*(["'])([^"']+)\1\s*\)/g];
   for (const re of res) for (const m of s.matchAll(re)) out.push({ spec: m[2], line: s.slice(0, m.index).split("\n").length, text: m[0] });
+  // a Node test's root-relative helper, `const U = (p) => pathToFileURL(path.join(ROOT, p)).href` + `await import(U("src/..."))`: read as "/src/..."
+  if (/\bconst U = \(p\) => pathToFileURL\(path\.join\(ROOT, p\)\)/.test(s))
+    for (const m of s.matchAll(/\bimport\s*\(\s*U\(\s*(["'])([^"']+)\1\s*\)\s*\)/g)) out.push({ spec: "/" + m[2], line: s.slice(0, m.index).split("\n").length, text: m[0] });
   return out;
 }
 const resolve = (file, spec) => {

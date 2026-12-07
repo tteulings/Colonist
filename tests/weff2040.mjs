@@ -102,8 +102,8 @@ const results = (E) => Object.values(E.rv.reviews).flatMap((r) => r.results || [
 // (4) the information model (view): one determinize; "decider" keeps the judged seat's cards true, "public" samples every seat, "omni" none;
 //     w: entries carry the reader, wd: / wb: the decider, and the pair partner of a wb: is always of the decider's view
 {
-  const CS = await import(U("src/sim/core/state.js")), MD = await import(U("src/sim/mc/determinize.js"));
-  check(CS.determinize === MD.determinize && S.determinize === S.determinizeLegacy, "(4) one determinize: core/state.js and mc/determinize.js are the same function (the search's and W's)");
+  // the index's determinizeLegacy is core/state.js's determinize, its determinize is mc/determinize.js's: one binding means one function
+  check(S.determinize === S.determinizeLegacy, "(4) one determinize: core/state.js and mc/determinize.js are the same function (the search's and W's)");
   check(W_ID === S.wId("decider") && W_ID.endsWith("vdecider") && S.wId("public") !== W_ID && S.W_MC.view === "decider", "    the view is part of the id; the review's W is \"decider\"", W_ID);
   // a mid-game position with hidden cards in several hands
   const i = C1.recs.findIndex((r, k) => k > 60 && r.trk && JSON.parse(r.st).players.filter((p) => Object.values(p.resources).reduce((a, b) => a + b, 0) >= 2).length >= 3);

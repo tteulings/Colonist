@@ -33,7 +33,7 @@ const PARTS = ["worker", "engine", "page", "variants", "boards"];
 async function worker() {
   globalThis.self = globalThis; const msgs = []; self.postMessage = (m) => msgs.push(m);
   await import(U("src/master/worker.js"));
-  const { presetStrategies } = await import(U("src/bots/registry.js"));
+  const { presetStrategies } = await import(U("src/sim/index.js"));
   const { unpackRecs } = await import(U("src/review/pack.js"));
   const P = presetStrategies();
   const send = (m) => { msgs.length = 0; self.onmessage({ data: m }); return msgs.filter((x) => x.type !== "progress"); };
@@ -57,10 +57,9 @@ async function worker() {
 }
 
 async function engine() {
-  const { bootHeadless } = await import(U("src/api/headless.js"));
-  const { newGame } = await import(U("src/api/engine.js"));
-  const { createBot, runSync, newHost } = await import(U("src/bots/index.js"));
-  const g = await bootHeadless();
+  const { bootCore } = await import(U("src/sim/node.js"));
+  const { newGame, createBot, runSync, newHost } = await import(U("src/sim/index.js"));
+  const g = bootCore();
   const e = newGame(g, { seats: 4, seed: 7 });
   const bots = [0, 1, 2, 3].map(() => createBot("expert"));
   const r = runSync(e, bots, { host: newHost({ seed: 7 }) });
