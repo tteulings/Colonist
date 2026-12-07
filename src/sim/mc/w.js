@@ -20,8 +20,11 @@
 //                 position of the game the future starts from, and so are the bots' random choices of that part of the turn and the jitter;
 //                 the hidden cards are sampled with a stream per seat (and one for the deck), so one seat's hand does not move the others'.
 //                 Before it every stream was drawn in sequence from the position, so the futures of two positions one roll apart were
-//                 shifted by a roll and paired nothing. Measured (ui191 + calibration games, 3 seeds): the sd of a roll's step 6.2 / 4.4 /
-//                 4.2 -> 4.9 / 4.1 / 3.5 points; calibration unchanged (calib-real subset, 619 games: Brier +0.001 [-0.005, 0.007]).
+//                 shifted by a roll and paired nothing. Measured (ui191 + calib199 s1/s103/s108/s122, 3 seeds): the sd of a roll's step
+//                 6.2 / 4.4 / 4.2 / 3.7 / 5.6 -> 4.7 / 4.2 / 3.5 / 3.5 / 5.3 points; the bench's waterfall posts (error against the 256-future
+//                 reference) own 39 -> 26, others 61 -> 45 (classic games), 21 -> 15 / 38 -> 32 (Seafarers); the value of ONE position is as
+//                 noisy as before (a full-game future is a win or a loss: se ~ 0.5 / sqrt(F)); same speed per playout; calibration unchanged
+//                 (calib-real subset, 619 games, paired: Brier +0.001 [-0.005, 0.007], log loss +0.000 [-0.010, 0.011]).
 //                 crn: false = the old sequential streams.
 //   - precision:  adaptive: W_MC.min futures, then batches of W_MC.batch until every seat's standard error is at most W_MC.seMax, or the
 //                 position's Neyman target is reached, or W_MC.cap. Neyman target (wbetter: futures per position ~ sigma / sqrt(cost) keeps the
