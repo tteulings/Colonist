@@ -66,6 +66,7 @@ export const MOVES = [
   { group: "daily", old: "src/daily-bot.js", new: "src/sim/bots/daily-bot.js" },
   { group: "bots-play", old: "src/bots/legacy.js", new: "src/sim/bots/legacy.js" },
   { group: "bots-play", old: "src/bots/search.js", new: "src/sim/bots/search-bot.js" },
+  { group: "luck-mc", old: "src/review/luck-mc.js", new: "src/sim/mc/luck-mc.js", drop: ["shuffle"], rename: {"luckSnap":"snap","luckBack":"back","luckPlay":"play","luckHash":"hash","luckLoadEvent":"loadEvent","luckLeafOf":"leafOf"} },
 ];
 
 // export names of a module's source, statically (comments stripped; strings kept)

@@ -30,7 +30,7 @@ import { RESOURCES as RKEYS } from "./sim/index.js";
 /** v1.87 a resource in review prose: the shared table's name (Lumber / Brick / Wool / Grain / Ore, NL Hout / Baksteen / Wol / Graan / Erts), also for logs saved before v1.86 that say sheep / wheat. */
 const rname = (k) => (RKEYS.includes(k) ? resName(k, recapLang()) : k);
 import { niceWhy, niceWords } from "./sim/index.js";
-import { LUCK_MC } from "./review/luck-mc.js";
+import { LUCK_MC } from "./sim/index.js";
 
 // The bots' accuracy with the review engine in use (src/review/evaluate.js REVIEW_ENGINES), if measured.
 export const BANDS = REVIEW.bands || [];

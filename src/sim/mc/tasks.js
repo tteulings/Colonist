@@ -5,7 +5,7 @@ import { referenceStrategy } from "../bots/registry.js";
 import { futures } from "./futures.js";
 import { capture, simulate } from "./simulate.js";
 import { winCounts, points, leafSamples } from "./collectors.js";
-import { leafOf, luckEvent } from "../../review/luck-mc.js";
+import { leafOf, luckEvent } from "./luck-mc.js";
 
 export const TASKS = {
   /** The review's luck of one chance event (src/review/luck-mc.js). args: { base, ev, opts } */

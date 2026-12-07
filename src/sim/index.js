@@ -147,3 +147,8 @@ export { legacyBot, DEALS, dealKey } from "./bots/legacy.js";
 export { searchBot } from "./bots/search-bot.js";
 export { botForStrategy, labSession } from "./bots/play.js";
 // </group bots-play>
+
+// the review's luck in win chance (R1, was src/review/luck-mc.js)
+// <group luck-mc>
+export { LUCK_MC, diceOdds, luckEvent, luckSeats, luckEvents, snap as luckSnap, back as luckBack, play as luckPlay, hash as luckHash, loadEvent as luckLoadEvent, leafOf as luckLeafOf } from "./mc/luck-mc.js";
+// </group luck-mc>

@@ -13,7 +13,7 @@ import { bootCore } from "../src/sim/node.js";
 import { newGame, loadRecord } from "../src/sim/index.js";
 import * as IDX from "../src/sim/index.js";
 const SIM = { ...IDX, determinize: IDX.determinizeLegacy }; // src/master/sim.js's names: its determinize is the index's determinizeLegacy
-import { luckEvent, luckEvents, luckSeats } from "../src/review/luck-mc.js";
+import { luckEvent, luckEvents, luckSeats } from "../src/sim/index.js";
 import { posValue, valueAt } from "../src/review/step-mc.js";
 import { traceStart, featuresOf } from "../src/sim/index.js";
 import { unpackRecs } from "../src/review/pack.js";

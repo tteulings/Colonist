@@ -2,7 +2,7 @@
 // so that the change between two consecutive positions telescopes. Futures j use the same seeds in every position (common random numbers).
 import { withoutAgents, futures, simulate, capture, loadPosition, mulberry32, candidatesFor, W_ID, wHere, loadForW, wStats, wPack, wUnpack, W_PAIR, WB_ID, pairRule, pairSettled } from "../sim/index.js"; // step 6: the futures run on the Monte Carlo toolkit; v2.0.40 W
 import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
-import { leafOf } from "./luck-mc.js";
+import { luckLeafOf as leafOf } from "../sim/index.js";
 import { packW } from "./ledger.js";
 import { playedMove, REVIEW_BUDGET } from "../sim/index.js";
 export const STEP_MC = { futures: 50, depth: 7, seed: 131 };

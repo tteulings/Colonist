@@ -7,7 +7,7 @@
 // that bot's End turn the turn before (played again), which is close but not exact (a pre-roll Knight is missed).
 import { reviewRequest, reviewAvailable, reviewLaneCount, SEA_LEAF } from "./master.js";
 import { REVIEW, decide, totals } from "./sim/index.js";
-import { luckEvents, LUCK_MC } from "./review/luck-mc.js";
+import { luckEvents, LUCK_MC } from "./sim/index.js";
 import { wEvents, wbEvents, wdEvents, ldHave, wbReuse, wbPair, ledgerOrder } from "./review/ledger.js";
 import { W_ID, WB_ID } from "./sim/index.js";
 
