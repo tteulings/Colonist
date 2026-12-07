@@ -54,9 +54,9 @@ export const REVIEW_ENGINES = {
   // futures a move to the end): best move found (truth gap > 2 pp) Quick 46 %, Standard 57 %, Deep 59 %; loss MAE 3.36 / 3.06 / 3.00 pp
   // (Deep - Standard -0.06 [-0.25, +0.15]); r(loss) 0.68 / 0.73 / 0.78; time 6 ms / 5.9 s / 15.8 s a decision (Deep 2.7x).
   direct: { budget: { nPer: 2, timeMs: 0, depth: 0, setupDepth: 0, leaf: "gbm" }, sec: 0.05, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
-  // w41 Deep: the same steady design scaled (175 futures a move in the race, up to 262 more a move, up to 1000 for the best pair; not measured
-  // on the stability protocol, which ran Standard)
-  deep: { budget: { nPer: 175, timeMs: 0, depth: 24, setupDepth: 28, leaf: "gbm" }, steady: { z: 1.5, batch: 50, nMax: 1000, per: 262 }, trivialZ: TRIVIAL_Z, sec: 16, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
+  // w41 Deep: the same steady design scaled (200 futures a move in the race, up to 300 more a move, up to 1000 for the best pair): the same
+  // rollouts as v2.0.40's Deep on the protocol's 443 decisions (replayed, one seed: 1.000x); its stability was not measured (Standard was)
+  deep: { budget: { nPer: 200, timeMs: 0, depth: 24, setupDepth: 28, leaf: "gbm" }, steady: { z: 1.5, batch: 50, nMax: 1000, per: 300 }, trivialZ: TRIVIAL_Z, sec: 16, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
   m100: { budget: { n: 160, timeMs: 0, leaf: "fit" }, sec: 0.5, k: 0.08, trivial: 0.02, scored: ["setup", "build", "bank", "robber", "end", "shipmove"], bands: [["Simple", 85], ["Beginner", 86], ["Intermediate", 88], ["Expert", 89]] },
 };
 export const REVIEW_ENGINE = "full";
