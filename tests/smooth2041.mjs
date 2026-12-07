@@ -1,6 +1,6 @@
 // v2.0.41 the line smoother (src/review/line-smooth.js) and the ledger reading it (src/review/ledger.js led.v / led.vRaw). Pure, fast.
 //   node tests/smooth2041.mjs
-import { smoothSeat, smoothLine, stepKind, LS } from "../src/review/line-smooth.js";
+import { smoothSeat, smoothLine, stepKind, eventTaus, LS } from "../src/review/line-smooth.js";
 import { makeLedger } from "../src/review/ledger.js";
 import { W_ID, wPack } from "../src/sim/index.js";
 let fails = 0;
@@ -28,7 +28,14 @@ const rng = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>
 {
   const E = [{ v: [0.6, 0.4], se: [0.03, 0.03], F: 40 }, null, null, { v: [0.4, 0.6], se: [0.03, 0.03], F: 40 }], S = smoothLine(E, ["decision", "decision", "decision", "decision"], 2);
   check(S[1][0] < S[0][0] && S[1][0] > S[3][0] && S.every((v) => close(v[0] + v[1], 1)), "(3) a position without W lies between its neighbours");
-  check(stepKind("roll") === "chance" && stepKind("buy") === "chance" && stepKind("robber") === "chance" && stepKind("setup") === "setup" && stepKind("build") === "decision" && stepKind("end") === "decision", "    step kinds (chance: roll / turn / buy / robber)");
+  check(stepKind("roll") === "event" && stepKind("discard") === "event" && stepKind("play") === "event" && stepKind("robber", true) === "eventL" && stepKind("buy") === "chance" && stepKind("setup") === "setup" && stepKind("build") === "decision" && stepKind("end") === "decision", "    step kinds (events: roll / turn / robber / discard / play; chance: buy)");
+}
+// (3b) a jump at a known event (a roll) is kept on its step; the same jump at a decision step is spread (the smoother's prior)
+{
+  const r = rng(5), N = 60, n = 2, E = []; for (let k = 0; k < N; k++) { const u = k <= 30 ? 0.3 : 0.55, a = Math.min(0.97, Math.max(0.03, u + 0.03 * (r() - 0.5))); E.push({ v: [a, 1 - a], se: [0.03, 0.03], F: 48 }); }
+  const kE = Array(N).fill("decision"); kE[30] = "event"; const kD = Array(N).fill("decision");
+  const tE = eventTaus(E, kE, n, LS), sE = smoothLine(E, kE, n), sD = smoothLine(E, kD, n), jE = sE[31][0] - sE[30][0], jD = sD[31][0] - sD[30][0];
+  check(typeof tE[30] === "number" && tE[30] > 0.15 && jE > 0.18 && jE > 2 * jD && sE[29][0] < 0.36, "(3b) a jump at an event stays on its step (adaptive tau); at a decision it is spread", `event tau ${tE[30].toFixed(3)}, step ${(100 * jE).toFixed(1)} vs ${(100 * jD).toFixed(1)} pts; before it ${(100 * sE[29][0]).toFixed(1)}`);
 }
 // (4) the ledger in W mode reads the smoothed line; vRaw the stored W; steps telescope; the result after the last record
 {

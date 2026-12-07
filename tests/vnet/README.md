@@ -6,7 +6,8 @@ win-chance line more accurate than W with the control variate (cv) alone, at the
 Short answer: **V on its own does not** (its error, about 12 points of win chance against W, is four times W's own noise, so it
 adds almost nothing pointwise). What does is reading **the whole line** at once: W's noise at neighbouring positions is weakly
 correlated, so a state-space smoother of the stored W values (src/review/line-smooth.js, shipped) cuts the line's error from
-3.90 to 2.82 points at no worker cost. V is kept here as a measurement tool only; it is not shipped.
+3.90 to 2.82 points at no worker cost; with known events (rolls, the robber, discards, cards played) kept as change points, so key
+moments keep a roll's effect on its step, 3.02 (shipped, see "Steps, key moments and jumps"). V is kept here as a measurement tool only; it is not shipped.
 
 ## Files
 
@@ -64,11 +65,12 @@ error² = bias² + variance (variance: across seeds).
 | cv (current) | 3.90 | 2.98 | 14.4 | 0.8 |
 | V alone | 15.53 | 0 | 0 | 241 |
 | cv + V, inverse-variance blend per position | 4.14 | 2.72 | 11.7 | 5.4 |
-| **cv, smoothed (line-smooth.js, shipped)** | **2.82** | **1.97** | **6.0** | **2.0** |
+| cv, smoothed, one tau (ls1) | 2.82 | 1.97 | 6.0 | 2.0 |
+| **cv, smoothed, events adaptive (ls2, shipped)** | **3.02** | **2.26** | **8.0** | **1.2** |
 | cv, smoothed with V steps (kV 0.25 / 0.5 / 1) | 2.77 / 2.76 / 2.91 | | | |
 
-Smoothed by phase: set-up 3.91, early 2.97, mid ~2.7, late 2.3-2.6.
-Target (error ≤ v2.0.39 and < cv): met by the smoother (2.82 < 3.90 < 15.50); its variance is below every W line; its bias² (2.0)
+ls1 by phase: set-up 3.91, early 2.97, mid ~2.7, late 2.3-2.6.
+Target (error ≤ v2.0.39 and < cv): met by the smoother (ls2 3.02, ls1 2.82 < 3.90 < 15.50; ls2 measured with the full reference, where cv reads 3.89); its variance is below every W line; its bias² (2.0)
 is above cv's (0.8) but far below v2.0.39's.
 
 Change of the line over a gap (what a step or a turn reads), same reference:
@@ -84,6 +86,42 @@ ui191 3.33/4.68/5.69 -> 1.99/1.12/2.96; s1 2.42/3.73/3.02 -> 1.58/0.90/1.89; s10
 s108 2.25/3.42/2.78 -> 1.52/0.84/1.79; s122 3.45/4.69/4.40 -> 2.37/1.29/2.90.
 
 Reference-free check on 6 training games (two seeds): raw 4.03 -> smoothed 2.97 (the fit of tau / c; not the evaluation games).
+
+## Steps, key moments and jumps (v2.0.41 final: events)
+
+`led.v` feeds more than the drawn line: the round deltas, `rounds`, the key-moment decomposition (src/review-ledger.js: before the
+roll b, after it a, the turn's end e: dice a-b, the rest e-a) and `W.get` / `W.seat`. A smoother with one tau for every step spreads a
+real jump (a 7, a big roll) over the positions around it. Measured against the 1024-future reference, now also at the position before and
+after EVERY roll (367 more positions, seed 5151), 5 games x 3 seeds; error in points, the reference's noise taken out:
+
+| | raw cv (= led.vRaw) | one tau (ls1, first commit) | events adaptive (ls2, shipped) | events free (tau 1) |
+|---|---|---|---|---|
+| the line | 3.89 | 2.82 | 3.02 | 3.45 |
+| line variance / bias² / sd across seeds | 14.4 / 0.7 / 3.01 | 6.0 / 2.0 / 1.98 | 8.0 / 1.2 / 2.26 | 10.8 / 1.1 / 2.61 |
+| dice (a-b), all seats | 4.86 | 2.17 | 2.83 | 4.36 |
+| dice, true change >= 5 points (n 306) | 6.18 | 5.94 | 4.77 | 5.41 |
+| share of a big dice change shown on the roll's step | 78% | 27% | 56% | 79% |
+| the rest of the turn (e-a) | 3.99 | 1.97 | 1.99 | 2.52 |
+| the turn (e-b) | 5.09 | 2.60 | 3.27 | 4.53 |
+| a round | 5.41 | 3.42 | 3.95 | 4.54 |
+| the 20 largest one-step jumps: share shown 1 / 2 / 4 positions before | -1 / 4 / 6% | 36 / 21 / 12% | 12 / 6 / 9% | 9 / 1 / 7% |
+| ... still missing right after the jump | -1% | 26% | 9% | 2% |
+| the person's biggest key moment = the reference's (15 game-seeds) | 1 | 4 | 3 | 2 |
+| ... changes against raw cv | - | 9 / 15 | 9 / 15 | 6 / 15 |
+| top 3 key moments in the reference's top 3 | 0.67 | 1.47 | 1.00 | 0.53 |
+| roll-or-rest label of the top 10 as the reference's | 71% | 65% | 73% | 78% |
+
+(The anticipation shares carry a selection effect: the jumps are picked on the reference's own noise. Raw cv, which cannot anticipate,
+reads -1 / 4 / 6%, so that row is the baseline; ls2 anticipates ~13% of a big jump one position early, ls1 ~37%.)
+
+So one tau was worse for attribution: big rolls were moved off their step (27% shown on it), the line anticipated them (36%), and the
+roll / rest label of the top key moments got worse than raw (65% vs 71%). Shipped instead (ls2, `LS.ad 2, adW 3`): known events (roll,
+turn, robber, discard, card played) are change points whose tau grows with the change the raw line shows across them. Every delta and the
+line stay better than raw cv (above), big rolls are better than raw (4.77 vs 6.18), the label is no worse (73% vs 71%), and all of
+`led.v` / steps / rounds / key moments read the same line, so steps still add up to their round. Reading the deltas from `led.vRaw`
+instead would keep raw's 4.86 / 3.99 / 5.41 errors and break that sum; not done. Reference-free check on the 6 training games: raw 4.03 ->
+ls2 3.19 (ls1 2.97). Calibration on real winners, ls2 vs cv, 38 games: Brier -0.0037 [-0.0048, -0.0027], log loss -0.0083
+[-0.0091, -0.0074] (ls1: -0.0059 / -0.0121). Page cost: smoothLine 0.34 ms, a full ledger read ~2 ms (318 positions).
 
 ## Calibration on real winners (paired, 95% interval of the difference)
 
