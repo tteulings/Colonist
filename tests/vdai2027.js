@@ -37,6 +37,17 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
   ok(!keep(T(), { shownTitles: ["luck outweighed your moves"] }), "the title of a theme already shown is dropped");
   ok(A.validAiThemes([T(), T({ title: "Second theme here" }), T({ title: "Third theme here" })], S, { lang: "en" }).length === A.AI_MAX && A.AI_MAX === 2, "at most two themes");
   ok(A.validAiThemes([T({ tone: "angry" })], S, { lang: "en" })[0]?.tone === "mid" && A.validAiThemes([T({ about: "city" })], S, { lang: "en" })[0]?.about === "city", "tone falls back to mid, about is kept");
+  // v2.0.41 live v2.0.40 (en, a won game): the model wrote its refs without braces; the seat digits were read as written numbers equal to the one fact shown as 0 (startCost)
+  // and drawn as "vd.after:±0% was above fair:±0%, and startCost:±0% was ±0%". A ref or fact id written as a word drops the theme; the placeholders are filled.
+  { const S2 = new Facts(0); S2.put("vd.after", 0, "wc", 42); S2.put("fair", 0, "wc", 25); S2.put("startCost", 0, "wcDelta", -0.3); S2.put("luck", 0, "wcDelta", -15); S2.put("su.prior", 0, "wc", 39);
+    const L = (line, refs = ["vd.after:0", "fair:0", "startCost:0"]) => A.validAiThemes([{ about: "new", title: "A strong start right away", line, refs, tone: "good" }], S2, { lang: "en" });
+    const live = L("vd.after:0 was above fair:0, and startCost:0 was 0");
+    ok(live.length === 0 && !/±0%/.test(A.aiThemeHtml(live, S2)), "live v2.0.40: refs written without braces drop the theme (no raw id, no fake ±0%)", live);
+    ok(!L("vd.after: {vd.after:0} was above fair: {fair:0}").length && !L("startCost was {startCost:0}").length && !L("your vd.after {vd.after:0}").length && !L("{vd.after:0} above fair:0").length && !L("{vd.after:0} above fair:-").length && !L("{vd.after:0} above {fair:0}, su.prior:0", ["vd.after:0", "fair:0", "su.prior:0"]).length, "a bare ref, a bare dotted id with its colon, or a camelCase / dotted fact id as a word drops the theme");
+    ok(A.rawRef("vd.after:0 was above fair:0", S2) && !A.rawRef("your win chance {vd.after:0}, fair: {fair:0}", S2) && !A.rawRef("Your start: right away", S2), "rawRef: raw ids found, prose and placeholders not");
+    const good = L("your win chance {vd.after:0}, above the fair share {fair:0}", ["vd.after:0", "fair:0"]), h = A.aiThemeHtml(good, S2);
+    ok(good.length === 1 && /data-fact="vd.after:0">42%</.test(h) && /data-fact="fair:0">25%</.test(h) && !/vd\.after:|±0/.test(h.replace(/data-fact="[^"]*"/g, "")), "the documented placeholders are filled with the app's own values", h);
+    ok(!L("your win chance {vd.after:0} against {fair:1}", ["vd.after:0", "fair:1"]).length && !L("your win chance {vd.peak:0}", ["vd.peak:0"]).length, "a placeholder of a ref the store does not have (a value missing) drops the theme"); }
   ok(A.validAiThemes(null, S).length === 0 && A.validAiThemes([null, 3, "x"], S).length === 0, "garbage gives nothing");
   { const th = A.validAiThemes([T({ line: "luck +14% against your moves {moveCost:0}" })], S, { lang: "en" }), h = A.aiThemeHtml(th, S);
     ok(/data-fact="luck:0">−14%</.test(h) && /data-fact="moveCost:0">−6%</.test(h) && !/\+14/.test(h) && /class="px-aim"/.test(h), "drawn: every number is the store's own fact (its sign wins), with the AI marker", h); }
