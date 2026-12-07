@@ -113,7 +113,7 @@ const fullStore = (G, F) => {
   check(L.ledgerMode(C1.recs, res) === "w" && led.mode === "w" && led.K.pos === "w:" && led.complete() && led.valued() === L.wEvents(C1.recs).length, "(7) makeLedger reads W: mode w, complete", `${led.valued()} positions, ${((cpu.user + cpu.system) / 1e6).toFixed(1)} s CPU at 4 futures`);
   let tele = 0, sum = Array(n).fill(0); for (let i = 0; i < led.N; i++) { const s = led.step(i); if (!s) { tele++; continue; } s.d.forEach((x, q) => { sum[q] += x; }); }
   const v0 = led.v(0), vN = led.v(led.N);
-  check(!tele && sum.every((x, q) => Math.abs(x - (vN[q] - v0[q])) < 1e-9) && vN[C1.winner] === 1 && v0.every((x, q) => x === res["w:0"].v[q]), "    steps telescope from W at record 0 to the result");
+  check(!tele && sum.every((x, q) => Math.abs(x - (vN[q] - v0[q])) < 1e-9) && vN[C1.winner] === 1 && led.vRaw(0).every((x, q) => x === res["w:0"].v[q]) && Math.abs(v0.reduce((a, b) => a + b, 0) - 1) < 1e-9, "    steps telescope from W at record 0 to the result (v2.0.41: the smoothed line; led.vRaw = W as stored)");
   const s = led.step(60), Wa = led.W(60), Wb = led.W(61);
   check(Wa.length === 4 && rowsOk(Wa) && s.F === 4, "    the futures unpack to rows (each sums to 1), steps paired over them", `step 60 d ${s.d.map((x) => x.toFixed(2))} se ${s.se.map((x) => x.toFixed(2))}`);
   const b0 = wb.find((e) => res[`wb:${e.i}`]), B = led.best(b0.i);
