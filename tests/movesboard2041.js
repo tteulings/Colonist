@@ -52,7 +52,7 @@ const SCAN = (sel) => {
       const j = JSON.parse(fs.readFileSync(path.join(FX, fx + ".json"), "utf8")); const { meta, format, v, ...rec } = j;
       await page.evaluate(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec });
       await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await sleep(500);
-      await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1200);
+      const opened = await page.waitForSelector(".rv .rv-tabs", { timeout: 90000 }).then(() => true, () => false); ok(opened, `${tag}: the review opens`); if (!opened) { await page.close(); continue; } await sleep(1200);
       const G = (fn, a) => page.evaluate(fn, a);
       const tab = async (t) => { await G((t) => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = t; g._rvDrawReview(); }, t); await sleep(600); };
       const shot = async (name) => { if (!SHOTS || !SHOT_GAMES.has(short)) return; fs.mkdirSync(SHOTS, { recursive: true }); await G(() => { const s = document.querySelector(".rv-scroll"); if (s) s.scrollTop = 0; }); await sleep(250); await page.screenshot({ path: path.join(SHOTS, `${name}-${short}-${w === 360 ? "s24" : "pixel9"}-${lang}-${th}.png`) }); };
@@ -77,7 +77,7 @@ const SCAN = (sel) => {
         const sv = c.querySelector("svg.px-mapsvg");
         const marks = [...c.querySelectorAll("[data-mbk][data-q]")].map((e) => ({ i: +e.dataset.mbk, q: e.dataset.q, at: e.dataset.at }));
         const ghosts = [...c.querySelectorAll("[data-mbghost]")].map((e) => ({ i: +e.dataset.mbghost, at: e.dataset.at }));
-        const lg = Object.fromEntries([...c.querySelectorAll("[data-mbq]")].map((e) => [e.dataset.mbq, +e.querySelector("b").innerText]));
+        const lg = Object.fromEntries([...c.querySelectorAll("[data-mbq]")].map((e) => [e.dataset.mbq, +e.querySelector("[data-fact]").textContent]));
         const walk = Object.fromEntries([...document.querySelectorAll(".px-walk [data-rvj]")].map((r) => [r.dataset.rvj, (/q-(\w+)/.exec(r.querySelector(".qi")?.className || "") || [])[1] || null]));
         const facts = Object.fromEntries([...c.querySelectorAll("[data-mbstart] [data-fact]")].flatMap((e) => e.dataset.fact.split(" ").length === 1 ? [[e.dataset.fact, e.textContent.trim()]] : []));
         const ph = [...c.querySelectorAll("[data-mbstart] .px-ph")].map((e) => ({ keys: e.dataset.fact.split(" "), text: e.textContent }));

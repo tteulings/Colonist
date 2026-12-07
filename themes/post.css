@@ -609,7 +609,7 @@
 .mb-pc, .sb-c { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 9px; border: 1px solid var(--sep, rgba(0,0,0,.14)); border-radius: 12px; background: var(--sheet, #fff); color: var(--ink); font: 600 12.5px/1.2 var(--font-body); cursor: pointer; }
 .mb-pc.on, .sb-c.on, .sb-r.on { border-color: var(--ink, #1F2937); box-shadow: 0 0 0 1px var(--ink, #1F2937) inset; }
 .mb-lg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font: 600 11.5px/1.3 var(--font-body); color: var(--ink-soft); }
-.mb-lg > span { display: inline-flex; align-items: center; gap: 4px; } .mb-lg b { color: var(--ink); }
+.mb-lg > span { display: inline-flex; align-items: center; gap: 4px; } .mb-lg .px-n { color: var(--ink); font-weight: 800; }
 .mb-gh { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px dashed var(--gold, #E0A526); background: rgba(240,180,92,.3); }
 .mb-live { margin: 4px 0 0; }
 .mb-rows .mb-row { margin-top: 6px; } .mb-rows .px-mv { border-top: 0; }

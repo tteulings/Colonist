@@ -75,9 +75,10 @@ export function movesBoard(g, m, rowOf) {
   const ev = g.stats?.ev || [];
   const map = boardMap(g, { upto: ev.length, fit: fitPx(g), dim: pid, always: true, id: "mb", label: f("{x} moves on the board, each marked with its verdict", { x: m.you ? "Your" : esc(m.me.name) + "’s" }), overlay: (ctx) => movesOverlay(ctx, marks, ghosts, sel, g) });
   const cnt = {}; marks.forEach((d) => { const q = qualityOf(d); cnt[q] = (cnt[q] || 0) + 1; });
-  const lg = `<div class="mb-lg" data-mblg>${QUALITY.filter((q) => cnt[q]).map((q) => `<span data-mbq="${q}">${qiIcon(q, 16)}<b>${cnt[q]}</b><span data-i18n-skip>${esc(qLabel(q))}</span></span>`).join("")}${ghosts.length ? `<span class="gh"><i class="mb-gh" aria-hidden="true"></i>Better spot</span>` : ""}</div>`;
+  QUALITY.forEach((q) => { if (cnt[q]) m.F.put(`mb.${q}`, pid, "count", cnt[q], "fact.mbMarks", "board marks"); }); // the legend's counts: the marks on the board per quality (facts, like every number on screen)
+  const lg = `<div class="mb-lg" data-mblg>${QUALITY.filter((q) => cnt[q]).map((q) => `<span data-mbq="${q}">${qiIcon(q, 16)}${m.F.n(`mb.${q}`)}<span data-i18n-skip>${esc(qLabel(q))}</span></span>`).join("")}${ghosts.length ? `<span class="gh"><i class="mb-gh" aria-hidden="true"></i>Better spot</span>` : ""}</div>`;
   const all = [...new Map([...marks, ...ghosts].map((d) => [d.i, d])).values()].sort((a, b) => a.i - b.i);
-  const rows = all.map((d) => `<div class="mb-row" data-mbrow="${d.i}"${d.i === sel ? "" : " hidden"}>${rowOf(d).replace(/ data-rvj="/g, ' data-mbgo="').replace(/ data-rvq="[^"]*"/g, "")}<button type="button" class="px-link mb-find" data-mbfind="${d.i}">Find it in the list${IC.chev}</button></div>`).join("");
+  const rows = all.map((d) => `<div class="mb-row" data-mbrow="${d.i}"${d.i === sel ? "" : " hidden"}>${rowOf(d).replace(/ data-rvj="/g, ' data-mbgo="').replace(/ data-rvq="[^"]*"/g, "").replace(/ data-fam="[^"]*"/g, "")}<button type="button" class="px-link mb-find" data-mbfind="${d.i}">Find it in the list${IC.chev}</button></div>`).join("");
   const live = (() => { try { return g._rvReviewComplete(pid) ? "" : `<p class="px-fn mb-live">Still checking: more marks appear as moves are checked.</p>`; } catch (_) { return ""; } })();
   return `<section class="rv-card px-card px-mb bd-card" data-mbcard="${pid}"><div class="rv-gt"><b>${m.you ? "Your moves on the board" : f("{x}’s moves on the board", { x: esc(m.me.name) })}</b><small>tap a mark</small></div>${startRow(g, m)}${map || ""}${lg}${live}<div class="mb-rows">${rows}</div></section>`;
 }
