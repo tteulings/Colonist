@@ -46,4 +46,14 @@ export const NL_201 = [
   ["After the set-up", "Na de beginopstelling"], ["{a} + picks {b} + the rest {c} = {f} after the set-up.", "{a} + keuzes {b} + de rest {c} = {f} na de beginopstelling."],
   ["A pick’s step: played minus best, in one check.", "De stap van een keuze: gespeeld min beste, in één check."],
 
+  // v2.0.41 the overview boards: the moves on the board (Moves tab) and the picks with the best spots (Start tab)
+  ["Your moves on the board", "Jouw zetten op het bord"], ["{x}’s moves on the board", "Zetten van {x} op het bord"], ["tap a mark", "tik op een markering"],
+  ["Your moves on the board, each marked with its verdict", "Jouw zetten op het bord, elk met zijn oordeel"], ["{x}’s moves on the board, each marked with its verdict", "Zetten van {x} op het bord, elk met zijn oordeel"],
+  ["Start picks:", "Startkeuzes:"], ["still computing", "wordt nog berekend"], ["{a} after the set-up (fair share {b})", "{a} na de beginopstelling (eerlijk deel {b})"],
+  ["{a} before any pick · picks {c} vs best", "{a} vóór de eerste keuze · keuzes {c} t.o.v. beste"], ["picks {c} vs best", "keuzes {c} t.o.v. beste"], ["fair share {b} for now", "voorlopig eerlijk deel {b}"],
+  ["Better spot", "Betere plek"], ["Find it in the list", "Zoek hem in de lijst"], ["Still checking: more marks appear as moves are checked.", "Wordt nog gecheckt: er komen markeringen bij zodra zetten gecheckt zijn."],
+  ["Start on the board", "Start op het bord"], ["win chance per spot", "winkans per plek"], ["the pick", "de keuze"], ["Best spots: still being checked", "Beste plekken: worden nog gecheckt"],
+  ["Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", "Kleur van de speler: de keuzes. Goud: de beste plekken ({a} = de beste voor keuze 1, dan {b})."],
+  ["your pick, no. {r}", "jouw keuze, nr. {r}"], ["the pick, no. {r}", "de keuze, nr. {r}"], ["tap a row: it lights up on the board at the top", "tik op een rij: hij licht op in het bord bovenaan"],
+  ["The board after the set-up with your picks and the best spots", "Het bord na de beginopstelling met jouw keuzes en de beste plekken"], ["The board after the set-up with {x}’s picks and the best spots", "Het bord na de beginopstelling met de keuzes van {x} en de beste plekken"],
 ];

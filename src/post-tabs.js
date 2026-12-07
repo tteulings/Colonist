@@ -5,16 +5,17 @@ import { isNL } from "./i18n.js";
 import { tr as atr } from "./review/analysis-text.js";
 import { moveTerse, spotText } from "./post-text.js";
 import { stdGeo } from "./lessons-geo.js";
-import { boardMap, bindMap, startRoad, piecesAt } from "./post-map.js";
+import { boardMap, bindMap } from "./post-map.js";
 import { qiIcon, qLabel } from "./post-ui.js";
 import { qualityOf } from "./review/coach-rules.js";
 import { resIcon, cropSvg } from "./lessons-view.js";
 import { RES_COLOR } from "./resources.js";
-import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin, cards } from "./post-ui.js";
+import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin, cards, card } from "./post-ui.js";
 import { SRC_PARTS, FAMILY } from "./post-model.js";
 import { luckRows, tableStore, startIsReason } from "./post-facts.js";
 import { tableOf } from "./post-model.js";
 import { inScope } from "./review/coach-rules.js";
+import { movesBoard, bindMovesBoard, startBoard, bindStartBoard, RANK, rankLabel } from "./post-board.js";
 
 const accWord = "Accuracy";
 const SRC_NL = { road: "Langste weg", army: "Grootste riddermacht" }; // the glossary names of the two bonus score sources
@@ -59,7 +60,9 @@ export function movesTab(g, ds, res, rv) {
   const walk = m.ds.length ? `<section class="rv-card px-card px-walk"><div class="rv-gt"><b>All moves in order</b><small>tap one to step through</small></div>${[...m.ds].sort((a, b) => a.i - b.i).map((d) => (d.cls === "triv" || (d.k !== "setup" && !inScope(d)) ? `<button type="button" class="px-mv thin" data-rvj="${d.i}" data-rvq="walk"><span class="t">${when(g, d)}</span><span class="x"><small>forced, not counted</small></span>${IC.chev}</button>` : mvRow(g, m, d, "walk", d.k === "setup" ? (d.gp <= 2 ? "Good pick" : "Not the best spot") : ""))).join("")}</section>` : "";
   const Q = g._pxQual, qd = Q ? [...m.ds].filter((d) => qualityOf(d) === Q).sort((a, b) => a.i - b.i) : [];
   const qf = Q && qd.length ? `<section class="rv-card px-card px-qfc"><div class="px-qf">${qiIcon(Q, 24)}<b data-i18n-skip>${esc(qLabel(Q))}</b><span class="px-fn">${f("Showing {n} moves", { n: qd.length })}</span><button type="button" class="px-link" data-pxqclear>Show all moves</button></div>${qd.map((d) => mvRow(g, m, d, `q:${Q}`)).join("")}</section>` : "";
-  return { html: `${qf}${head}${go}${missCard}${best}${walk}`, bind: (el) => bindPost(g, el, m) };
+  // v2.0.41 the moves on the board (src/post-board.js), at the top (under the quality filter when one is on)
+  const rowOf = (d) => mvRow(g, m, d, "walk", d.k === "setup" ? (d.gp <= 2 ? "Good pick" : "Not the best spot") : ""), board = card("movesboard", () => movesBoard(g, m, rowOf));
+  return { html: `${qf}${board}${head}${go}${missCard}${best}${walk}`, bind: (el) => { bindPost(g, el, m); try { bindMovesBoard(g, el, m, rowOf); } catch (e) { console.error("moves board", e); } } };
 }
 
 // ───────────────────────── Strategy ─────────────────────────
@@ -71,27 +74,13 @@ const spotView = (m, pre, node, spot, label) => tilesIc(m.board, node) || spotMi
 const mapKey = (c, k) => (c.played ? "you" : k === 0 ? "best" : `c${k}`);
 /** v2.0.36 the pick's word: "Your pick" on your page, "Geelen’s pick" on another player's */
 const pickWord = (m) => (m.you ? "Your pick" : f("{x}’s pick", { x: esc(m.me.name) }));
-/** the whole board before this start pick: your pick (and its road), the best spot, the other listed spots as numbered dots (the numbers of the rows) */
-function startMap(g, m, p, sl, top0, onTop) {
-  try {
-    const mk = [], num = (key) => { const k = sl.findIndex((c, j) => mapKey(c, j) === key); return k < 0 ? null : k + 1; };
-    sl.forEach((c, k) => { if (c.node == null || c.played || k === 0 || k >= 5) return; mk.push({ key: mapKey(c, k), role: "cand", f: { node: c.node }, n: k + 1, aria: `${k + 1}` }); });
-    if (top0 && !onTop && top0.node != null) mk.push({ key: "best", role: "best", f: { node: top0.node }, n: 1, label: "Best" });
-    if (p.node != null) mk.push({ key: "you", role: "you", f: { node: p.node }, n: num("you"), label: m.you ? "You" : "Pick", road: startRoad(g, p.i) }); // v2.0.36 another player's page: "Pick", not "You"
-    const h = boardMap(g, { i: p.i, markers: mk, you: m.pid, id: `start${p.n}`, label: f("Start pick {n}: the board with your pick and the best spot", { n: p.n }) });
-    if (!h) return "";
-    const P = piecesAt(g, p.i), seats = [...new Set([...P.own.values(), ...P.edges].map((x) => x[0]))].filter((q) => q !== m.pid).sort((a, b) => a - b);
-    const lg = `<div class="bd-legend px-maplg"><span><i class="bd-dot" style="--c:var(--p${m.pid})"></i>${pickWord(m)}</span>${top0 && !onTop ? `<span><i class="bd-dot" style="--c:#F0B45C"></i>Best spot</span>` : ""}<span><i class="bd-n">3</i>Other candidates</span>${seats.length ? `<span class="pl">${seats.map((q) => g._av(g.players[q], "qt-av")).join("")}Already placed</span>` : ""}</div>`;
-    return `${h}${lg}`;
-  } catch (_) { return ""; }
-}
 /** the two zoom insets of "Compare": your spot and the best spot, each with its win chance, dots and resources (all numbers are facts) */
 function compareHtml(g, m, p, sl, top0, onTop) {
   const X = m.F, nn = p.n, nl = isNL(); if (!top0 || onTop || p.node == null || top0.node == null) return "";
   const num = (key) => { const k = sl.findIndex((c, j) => mapKey(c, j) === key); return k < 0 ? null : k + 1; };
   const inset = (role, node, label, key, ref, dref, spotLabel, col) => {
-    const mp = boardMap(g, { i: p.i, markers: [{ key, role, f: { node }, label: null, n: num(key) }], you: m.pid, id: `z${nn}${key}`, zoom: true, live: false, label });
-    return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span>${num(key) ? `<span data-i18n-skip> · #${num(key)}</span>` : ""}</b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
+    const mp = boardMap(g, { i: p.i, markers: [{ key, role, f: { node }, label: null, rank: num(key) ? rankLabel(nn, num(key) - 1) : null }], you: m.pid, id: `z${nn}${key}`, zoom: true, live: false, label });
+    return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span>${num(key) ? `<span data-i18n-skip> · ${rankLabel(nn, num(key) - 1)}</span>` : ""}</b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
   };
   const rb = X.slRef(nn, 0, p);
   const body = `<div class="bd-cmp">${inset("you", p.node, pickWord(m), "you", `pick${nn}.win`, p.spot ? `pick${nn}.dots` : null, p.label, "var(--p" + m.pid + ")")}${inset("best", top0.node, "Best spot", "best", rb.win, top0.spot ? rb.dots : null, top0.label, "#F0B45C")}</div>`;
@@ -101,12 +90,13 @@ function compareHtml(g, m, p, sl, top0, onTop) {
 function pickCard(g, m, p, on) {
   const X = m.F, lg = isNL() ? "nl" : "en", nn = p.n, sl = p.shortlist || [], top0 = sl[0], onTop = !!top0?.played;
   const shown = sl.map((c, k) => [c, k]).filter(([c, k]) => k < 5 || c.played);
-  const rows = shown.map(([c, k]) => { const rf = X.slRef(nn, k, p), tag = c.played ? `<em class="px-you">${m.you ? "You" : "Pick"}</em>` : k === 0 ? `<em class="px-bst">Best</em>` : ""; return `<button type="button" class="px-sl${c.played ? " me" : ""}${k === 0 && !c.played ? " bst" : ""}${c.node != null ? " sel" : ""}" data-pmr="${mapKey(c, k)}" aria-pressed="false"><i class="px-rn" aria-hidden="true">${k + 1}</i><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b>${X.n(rf.win)}</b></button>`; }).join("");
+  // v2.0.41 the rows carry the Start board's rank labels ("1a" = the best spot for pick 1; your own pick in the seat colour) and its keys: a tap lights the spot on the board at the top
+  const rows = shown.map(([c, k]) => { const rf = X.slRef(nn, k, p), tag = c.played ? `<em class="px-you">${m.you ? "You" : "Pick"}</em>` : k === 0 ? `<em class="px-bst">Best</em>` : ""; return `<button type="button" class="px-sl${c.played ? " me" : ""}${k === 0 && !c.played ? " bst" : ""}${c.node != null ? " sel" : ""}" data-sbk="${c.played ? `p${nn}` : `b${nn}${RANK[k] || ""}`}" aria-pressed="false"><i class="px-rn ${c.played ? "me" : "gd"}"${c.played ? ` style="--c:var(--p${m.pid})"` : ""} aria-hidden="true">${rankLabel(nn, k)}</i><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b>${X.n(rf.win)}</b></button>`; }).join("");
   const P = { n: nn, x: esc(m.me.name), y: `<span class="mx">${spotView(m, `pick${nn}`, p.node, p.spot, p.label)}</span>`, a: X.n(`pick${nn}.win`) };
   if (top0 && !onTop) { P.b = `<span class="mx">${spotView(m, `sl${nn}.0`, top0.node, top0.spot, top0.label)}</span>`; P.c = X.n(X.slRef(nn, 0, p).win); }
   const key = !top0 ? "s2.alone" : onTop ? "s2.top" : "s2.you", sent = atr(lg, m.you ? key : { "s2.you": "s2.3", "s2.top": "s2.top.3", "s2.alone": "s2.alone.3" }[key], P); // v2.0.36 another player's page: "s2.you.3" was no key (the raw key showed) and "alone" said "you took"
-  const map = startMap(g, m, p, sl, top0, onTop);
-  return `<section class="rv-card px-card px-pickc bd-card" data-pick="${nn}" data-pmcard${on ? "" : " hidden"}><p class="px-vs" data-i18n-skip>${sent}</p>${map}${rows ? `<div class="px-sls"><b class="px-slt">Top 5 spots for this pick</b><p class="px-fn">tap a row: it lights up on the board</p><div class="px-slh"><span></span><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Win chance</b></div>${rows}</div>` : ""}${compareHtml(g, m, p, sl, top0, onTop)}${startAdvice(m, p)}</section>`;
+  // v2.0.41 no map of its own: the Start board at the top of the tab shows this pick, its road and the best spots (the same rank labels as these rows)
+  return `<section class="rv-card px-card px-pickc bd-card" data-pick="${nn}" data-pmcard${on ? "" : " hidden"}><p class="px-vs" data-i18n-skip>${sent}</p>${rows ? `<div class="px-sls"><b class="px-slt">Top 5 spots for this pick</b><p class="px-fn">tap a row: it lights up on the board at the top</p><div class="px-slh"><span></span><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Win chance</b></div>${rows}</div>` : ""}${compareHtml(g, m, p, sl, top0, onTop)}${startAdvice(m, p)}</section>`;
 }
 function startCards(g, m) {
   const S = m.start; if (!S?.picks?.length) return "";
@@ -144,10 +134,11 @@ export function setupLineCard(g, m) {
   return `<section class="rv-card px-card px-sucard" data-su="1"><div class="rv-gt"><b>Win chance through the set-up</b><small>every set-up pick</small></div>${svg}${rows.join("")}${eq}<p class="px-fn">A pick’s step: played minus best, in one check.</p></section>`;
 }
 export function startTab(g, ds, rv) {
-  const r = ready(g, g._rvPid); if (!r.m) return { html: progressCard(g, g._rvPid) };
+  const r = ready(g, g._rvPid), sb = (m) => card("startboard", () => startBoard(g, m, g._rvPid)), sbind = (el, m) => { try { bindStartBoard(g, el, m); } catch (e) { console.error("start board", e); } };
+  if (!r.m) return { html: `${sb(null)}${progressCard(g, g._rvPid)}`, bind: (el) => sbind(el, null) }; // v2.0.41 the picks show before the check has a model
   const m = r.m, body0 = startCards(g, m), suc = (() => { try { return setupLineCard(g, m); } catch (e) { console.error("setup line", e); return ""; } })();
   const body = body0 ? body0.replace(/(<\/section>)/, `$1${suc}`) : suc;
-  return { html: body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`, bind: (el) => { bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
+  return { html: `${sb(m)}${body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`}`, bind: (el) => { sbind(el, m); bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
 }
 /** Strategy keeps one line that points to the Start tab (the start content lives there only) */
 function startLink(g, m) { return m.start?.picks?.length ? `<button type="button" class="rv-card px-card px-tz" data-pxtab="start"><b>Start</b><span>${m.you ? "Your start picks, the best spots and the board are on the Start tab." : f("{x}’s start picks, the best spots and the board are on the Start tab.", { x: esc(m.me.name) })}</span>${IC.chev}</button>` : ""; }
