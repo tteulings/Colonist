@@ -10,11 +10,12 @@ import { qiIcon, qLabel } from "./post-ui.js";
 import { qualityOf } from "./review/coach-rules.js";
 import { resIcon, cropSvg } from "./lessons-view.js";
 import { RES_COLOR } from "./resources.js";
-import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin, cards } from "./post-ui.js";
+import { seatNm, rowWord, rowCls, humanNm, pl, nErr, spotTiles, scoredNote, pm, startAdvice, DOT_KEY, f, CLS_NAME, PHASE_NAME, PLAN_NAME, RES_KEY, rname, infoBtn, fold, ready, progressCard, bindPost, who, whose, takeText, numbersSheet, chipText, waterSubs, hooks, isThin, cards, card } from "./post-ui.js";
 import { SRC_PARTS, FAMILY } from "./post-model.js";
 import { luckRows, tableStore, startIsReason } from "./post-facts.js";
 import { tableOf } from "./post-model.js";
 import { inScope } from "./review/coach-rules.js";
+import { movesBoard, bindMovesBoard, startBoard, bindStartBoard } from "./post-board.js";
 
 const accWord = "Accuracy";
 const SRC_NL = { road: "Langste weg", army: "Grootste riddermacht" }; // the glossary names of the two bonus score sources
@@ -59,7 +60,9 @@ export function movesTab(g, ds, res, rv) {
   const walk = m.ds.length ? `<section class="rv-card px-card px-walk"><div class="rv-gt"><b>All moves in order</b><small>tap one to step through</small></div>${[...m.ds].sort((a, b) => a.i - b.i).map((d) => (d.cls === "triv" || (d.k !== "setup" && !inScope(d)) ? `<button type="button" class="px-mv thin" data-rvj="${d.i}" data-rvq="walk"><span class="t">${when(g, d)}</span><span class="x"><small>forced, not counted</small></span>${IC.chev}</button>` : mvRow(g, m, d, "walk", d.k === "setup" ? (d.gp <= 2 ? "Good pick" : "Not the best spot") : ""))).join("")}</section>` : "";
   const Q = g._pxQual, qd = Q ? [...m.ds].filter((d) => qualityOf(d) === Q).sort((a, b) => a.i - b.i) : [];
   const qf = Q && qd.length ? `<section class="rv-card px-card px-qfc"><div class="px-qf">${qiIcon(Q, 24)}<b data-i18n-skip>${esc(qLabel(Q))}</b><span class="px-fn">${f("Showing {n} moves", { n: qd.length })}</span><button type="button" class="px-link" data-pxqclear>Show all moves</button></div>${qd.map((d) => mvRow(g, m, d, `q:${Q}`)).join("")}</section>` : "";
-  return { html: `${qf}${head}${go}${missCard}${best}${walk}`, bind: (el) => bindPost(g, el, m) };
+  // v2.0.41 the moves on the board (src/post-board.js), at the top (under the quality filter when one is on)
+  const board = card("movesboard", () => movesBoard(g, m, (d) => mvRow(g, m, d, "walk", d.k === "setup" ? (d.gp <= 2 ? "Good pick" : "Not the best spot") : "")));
+  return { html: `${qf}${board}${head}${go}${missCard}${best}${walk}`, bind: (el) => { bindPost(g, el, m); try { bindMovesBoard(g, el, m); } catch (e) { console.error("moves board", e); } } };
 }
 
 // ───────────────────────── Strategy ─────────────────────────
@@ -144,10 +147,11 @@ export function setupLineCard(g, m) {
   return `<section class="rv-card px-card px-sucard" data-su="1"><div class="rv-gt"><b>Win chance through the set-up</b><small>every set-up pick</small></div>${svg}${rows.join("")}${eq}<p class="px-fn">A pick’s step: played minus best, in one check.</p></section>`;
 }
 export function startTab(g, ds, rv) {
-  const r = ready(g, g._rvPid); if (!r.m) return { html: progressCard(g, g._rvPid) };
+  const r = ready(g, g._rvPid), sb = (m) => card("startboard", () => startBoard(g, m, g._rvPid)), sbind = (el) => { try { bindStartBoard(g, el); } catch (e) { console.error("start board", e); } };
+  if (!r.m) return { html: `${sb(null)}${progressCard(g, g._rvPid)}`, bind: sbind }; // v2.0.41 the picks show before the check has a model
   const m = r.m, body0 = startCards(g, m), suc = (() => { try { return setupLineCard(g, m); } catch (e) { console.error("setup line", e); return ""; } })();
   const body = body0 ? body0.replace(/(<\/section>)/, `$1${suc}`) : suc;
-  return { html: body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`, bind: (el) => { bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
+  return { html: `${sb(m)}${body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`}`, bind: (el) => { sbind(el); bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
 }
 /** Strategy keeps one line that points to the Start tab (the start content lives there only) */
 function startLink(g, m) { return m.start?.picks?.length ? `<button type="button" class="rv-card px-card px-tz" data-pxtab="start"><b>Start</b><span>${m.you ? "Your start picks, the best spots and the board are on the Start tab." : f("{x}’s start picks, the best spots and the board are on the Start tab.", { x: esc(m.me.name) })}</span>${IC.chev}</button>` : ""; }

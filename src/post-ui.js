@@ -182,7 +182,7 @@ export function connectLine(m) {
 /** the ± margin of a move (its own uncertainty) as a small muted tag, "" when the review has none */
 export const pm = (X, i) => (X.has(`mv.${i}.margin`) ? `<small class="px-pm" title="margin">${X.n(`mv.${i}.margin`)}</small>` : "");
 // ── v2.1 the quality icons (round badge + glyph: the colour is never the only signal) and the per-player table ──
-const QGLYPH = {
+export const QGLYPH = {
   best: `<path d="M12 5.4l1.9 4.1 4.5.6-3.3 3.1.9 4.4L12 15.3 8 17.6l.9-4.4-3.3-3.1 4.5-.6z" fill="currentColor"/>`,
   great: `<path d="M7.2 12.2l4.8-4.3 4.8 4.3M7.2 16.8l4.8-4.3 4.8 4.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   good: `<path d="M7.4 12.6l3.1 3.1 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
