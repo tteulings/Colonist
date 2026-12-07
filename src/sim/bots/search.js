@@ -13,13 +13,28 @@
 // the robber tile. Player-to-player trades, discards and the pre-roll Knight stay with the Expert.
 import { traceStart, featuresOf } from "./trace.js";
 import { aimNew, aimRoot, aimStart, aimHook, aimAdd } from "./aims.js";
-import { hasResources, mulberry32, snapshot, restore, determinize, rollout, winProb, winProbs, fitProbs, withoutAgents } from "../core/state.js";
-import { DEV_CARD_TYPES, RES_NAME_EN as RES } from "../core/constants.js";
+import { hasResources, mulberry32, snapshot, restore, rollout, winProb, winProbs, fitProbs, withoutAgents } from "../core/state.js";
+import { DEV_CARD_TYPES, RES_NAME_EN as RES, COSTS } from "../core/constants.js";
+import { sampleView } from "../mc/determinize.js";
+import { finishSetup } from "../mc/w.js";
 import { gbmProbs } from "../odds/leaf-gbm.js";
 import { GBM_MODEL } from "../odds/leaf-gbm-model.js";
 import { FIT2_ADJ } from "../odds/leaf-fit.js";
 
-export const MASTER_OPTS = { n: 100, timeMs: 0, depth: 8, setupDepth: 12, z: 1.0, minAdv: 0.002, jitter: 0.15, T: 1.2, topSetup: 6, topRobber: 4, maxCands: 7 };
+export const MASTER_OPTS = { n: 100, timeMs: 0, depth: 8, setupDepth: 12, z: 1.0, minAdv: 0.002, jitter: 0.15, T: 1.2, topSetup: 6, topRobber: 4, maxCands: 7,
+  select: "model", selDelta: 0.03, selMin: 4, selMax: 12 };
+// sv-search "model-first" main turns (o.select "model"; "order": the old cut, the first maxCands moves in list order): the candidate list is
+// every legal main-turn move (the Expert's plan moves, every affordable build, a development card, each bank trade, the rule module's own
+// moves: searchMoves), outcome-deduplicated; each gets a prior, the gbm leaf of the mover right after the move (no rollout), and the race
+// takes the Expert's step plus the moves whose prior is within selDelta of the best (at least selMin, at most selMax moves), best first.
+// Measured (scratchpad sv-depth, decision quality at the Grandmaster budget, W-scored to the end): +0.37 pp a main decision [0.08, 0.74].
+/** Play a "move" candidate (action data: { type: build | buyDev | tradeBank | a rule module's own }) on the game. true / false. */
+export function applySearchMove(g, p, a) {
+  if (a.type === "build") return !!g._commitBuild(p, { type: a.piece, id: a.node ?? a.edge });
+  if (a.type === "buyDev") { if (g.buyDevelopmentCard(p) === false) return false; g.recomputeScores(); g.checkForWinner(p); return true; }
+  if (a.type === "tradeBank") return !!g.performBankTrade(p, a.give, a.get);
+  return g.rules.playSearchMove(g, p, a) === true;
+}
 const DEV = { knight: "Knight", roadBuilding: "Road Building", yearOfPlenty: "Year of Plenty", monopoly: "Monopoly" };
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -123,10 +138,11 @@ export function makeMaster(opts = {}) {
       const r = mulberry32(base + j * 7919);
       Math.random = r;
       restore(g, root);
-      determinize(g, me, r);
+      sampleView(g, "decider", me, r); // the decider's view (one information model with W)
       const ts = feats ? traceStart(g, me) : null;
       let a;
       try { a = apply(g, cands[k]); } catch (e) { if (ts) ts.end(); throw e; }
+      if (a !== false && g.setupPhase) finishSetup(g, r); // a set-up spot: the rest of the set-up by the seats' own policies (W's finishSetup)
       let v = 0, ax = null;
       if (a !== false) {
         if (aims) ax = aimStart(g, me);
@@ -263,8 +279,9 @@ export function makeMaster(opts = {}) {
           const r = mulberry32(S.seed + j * 7919);
           Math.random = r;
           restore(g, S.root);
-          determinize(g, S.me, r);
+          sampleView(g, "decider", S.me, r);
           const a = S.P.apply(g, S.P.cands[k]);
+          if (a !== false && g.setupPhase) finishSetup(g, r);
           let v = 0;
           if (a !== false) {
             if (!g.winner) rollout(g, a === "ended" ? S.depth - 1 : S.depth, r, { jitter: o.jitter });
@@ -372,7 +389,22 @@ export function makeMaster(opts = {}) {
       }
     });
     if (g.sea) seaMoves(g, p, plan).forEach((m) => out.push({ kind: "shipmove", from: m.from, to: m.to }));
+    if (o.select === "model") moreMoves(g, p).forEach((a) => out.push({ kind: "move", a }));
     return { plan, cands: out };
+  };
+  /** sv-search: every legal main-turn move as action data, the same for every variant (the rule module adds its own: searchMoves). */
+  const moreMoves = (g, p) => {
+    const out = [], id = p.id;
+    if (hasResources(p.resources, COSTS.road)) g.geometry.edges.forEach((e) => { if (g.canBuildRoad(p, e.id)) out.push({ type: "build", piece: "road", edge: e.id }); });
+    if (hasResources(p.resources, COSTS.settlement)) g.geometry.nodes.forEach((n) => { if (g.canBuildSettlement(p, n.id, false)) out.push({ type: "build", piece: "settlement", node: n.id }); });
+    if (hasResources(p.resources, COSTS.city)) g.geometry.nodes.forEach((n) => { if (g.canBuildCity(p, n.id, false)) out.push({ type: "build", piece: "city", node: n.id }); });
+    if (g.devDeck.length > 0 && hasResources(p.resources, COSTS.development)) out.push({ type: "buyDev" });
+    Object.keys(RES).forEach((give) => {
+      if (p.resources[give] < g.getPlayerTradeRate(p, give)) return;
+      Object.keys(RES).forEach((get) => { if (get !== give && g.bank[get] >= 1) out.push({ type: "tradeBank", give, get }); });
+    });
+    out.push(...g.rules.searchMoves(g, p));
+    return out.map((a) => ({ actor: id, ...a }));
   };
   /** v1.19 Seafarers: the free ship move (once per turn) is a candidate too: the few moves that raise the sea potential
    *  (the Expert's own measure, src/seafarers/ai.js) most, or free a dead-end ship. Not a ship built this turn, never the pirate's. */
@@ -399,6 +431,7 @@ export function makeMaster(opts = {}) {
     if (c.kind === "policy") return g._aiPlannedStep(p) ? true : "noop";
     if (c.kind === "dev") return g.playDevelopmentCard(p, c.t) !== false;
     if (c.kind === "shipmove") return !!g.sea && g.sea.moveShip(p, c.from, c.to);
+    if (c.kind === "move") return applySearchMove(g, p, c.a);
     const goal = findGoal(g._aiPlan(p), c.g);
     if (!goal) return false;
     if (c.kind === "tradebuild") for (const [give, get] of c.tr) if (!g.performBankTrade(p, give, get)) return false;
@@ -425,7 +458,10 @@ export function makeMaster(opts = {}) {
         } else if (c.kind === "end") { label = "End turn"; }
         else if (c.kind === "dev") { label = `Play ${DEV[c.t]}`; }
         else if (c.kind === "shipmove") { label = shipMoveLabel(g, p, c.to); focus = { edge: c.to }; }
-        else {
+        else if (c.kind === "move") {
+          const d = c.a.type === "tradeBank" ? { label: `Bank trade ${RES[c.a.give]} → ${RES[c.a.get]}`, focus: null } : describeDiff(g, p, diffOf(g, p, root), plan);
+          label = d?.label || (c.a.type === "buyDev" ? "Dev card" : "Move"); focus = d?.focus || null;
+        } else {
           const goal = findGoal(plan, c.g);
           const gn = goal ? goalName(g, goal) : "Build";
           label = c.kind === "tradebuild" ? `Trade ${tradeText(c.tr)}, then ${gn}` : (goal?.type === "settlement" && goal.dist > 0 ? `Road toward ${g._spotLabel(goal.nodeId)}` : gn);
@@ -434,10 +470,20 @@ export function makeMaster(opts = {}) {
         }
         if (s && seen.has(s)) continue; // same outcome as an earlier candidate
         if (s) seen.set(s, true);
-        out.push({ c, label, focus });
+        const x = { c, label, focus };
+        if (o.select === "model") x.prior = gbmProbs(g)[p.id]; // the move's prior: the mover's gbm leaf right after it
+        out.push(x);
       }
     } finally { restore(g, root); Math.random = orig; }
-    return out.slice(0, o.maxCands);
+    return o.select === "model" ? preselect(out) : out.slice(0, o.maxCands);
+  };
+  /** sv-search model-first: the Expert's step (first) plus the moves whose prior is within selDelta of the best, best first (selMin..selMax). */
+  const preselect = (xs) => {
+    if (xs.length <= 1) return xs;
+    const rest = xs.slice(1).sort((a, b) => b.prior - a.prior), best = Math.max(...xs.map((x) => x.prior));
+    let k = rest.filter((x) => x.prior >= best - o.selDelta).length;
+    k = Math.min(Math.max(k, o.selMin - 1), o.selMax - 1, rest.length);
+    return [xs[0], ...rest.slice(0, k)];
   };
   /** One searched main-phase decision (not applied). null: nothing to choose between. */
   agent.decideMain = (g, p) => decide(g, p, "main");

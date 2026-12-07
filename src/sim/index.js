@@ -63,7 +63,7 @@ export { createEmitter, eventText, eventResourceString } from "./core/events.js"
 // <group bots-search>
 export { RES_NAME_EN, TERRAIN_NAME } from "./core/constants.js";
 export { SRC as AIM_SRC, SRC_NAME as AIM_SRC_NAME, aimRoot, aimNew, aimStart, aimHook, aimAdd, aimPack } from "./bots/aims.js";
-export { MASTER_OPTS, shipBuildLabel, shipMoveLabel, makeMaster, prepareEngine, candidatesFor } from "./bots/search.js";
+export { MASTER_OPTS, shipBuildLabel, shipMoveLabel, makeMaster, prepareEngine, candidatesFor, applySearchMove } from "./bots/search.js";
 export { parallelDecide } from "./bots/parallel.js";
 // </group bots-search>
 

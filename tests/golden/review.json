@@ -126,10 +126,10 @@
   {
    "i": 22,
    "label": "Settlement on Grain 9, Grain 3",
-   "win": 0.1944,
-   "loss": 0.0812,
+   "win": 0.1915,
+   "loss": 0.0688,
    "skip": null,
-   "cands": "b9579f8df4f82bce"
+   "cands": "cfb2b4ce96eac277"
   },
   {
    "i": 79,
@@ -142,10 +142,10 @@
   {
    "i": 131,
    "label": "City on Lumber 4, Ore 6, Wool 11",
-   "win": 0.2142,
+   "win": 0.2149,
    "loss": 0,
    "skip": null,
-   "cands": "2f132e50058261fc"
+   "cands": "faf6c80ca55d98dc"
   }
  ]
 }

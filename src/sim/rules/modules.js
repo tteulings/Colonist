@@ -37,6 +37,9 @@
 //   dealt(g, board, seeded)  the board was dealt (Seafarers: the pirate's hex)
 //   toJSON(g) / shipEdges(g) / playerJSON(g, p)  the module's part of the saved game (null / undefined / {} without ships)
 //   snapState(g) / restoreState(g, x)  the module's part of a search snapshot (core/state.js snapshot / restore; null / nothing without ships)
+//   searchMoves(g, p)    sv-search: the module's own main-turn moves for the search's candidate list, as action data (Seafarers: every
+//                        affordable ship, every free ship move); [] without. playSearchMove(g, p, a) plays one of them (true / false;
+//                        undefined: not a move of this module). The search's own moves (builds, a card, bank trades) are the same for all.
 
 import { COSTS_SEA } from "../core/constants.js";
 import { hasResources } from "../core/state.js";
@@ -80,12 +83,21 @@ export const CLASSIC_RULES = Object.freeze({
   playerJSON: () => ({}),
   snapState: () => null,
   restoreState: () => {},
+  searchMoves: () => [],
+  playSearchMove: () => undefined,
 });
 const hexKind = (g, hexId) => (g.geometry.hexes[hexId]?.resource === "sea" ? "pirate" : "robber"); // = the page's _seaHexKind
 
 export const SEA_RULES = Object.freeze({
   ...CLASSIC_RULES,
   id: "seafarers",
+  searchMoves: (g, p) => {
+    const out = [];
+    g.geometry.edges.forEach((e) => { if (g.canBuildShip(p, e.id, { free: false })) out.push({ type: "build", piece: "ship", edge: e.id }); });
+    g.sea.movableShips(p).forEach((from) => g.sea.moveTargets(p, from).forEach((to) => out.push({ type: "moveShip", from, to })));
+    return out;
+  },
+  playSearchMove: (g, p, a) => (a.type === "moveShip" ? !!g.sea.moveShip(p, a.from, a.to) : undefined),
   bonusVP: (g, p) => g.sea.bonusVP(p),
   routeLength: (g, p) => g.sea.tradeRouteLength(p),
   shipsLeft: (g, p) => g.sea.shipsLeft(p),

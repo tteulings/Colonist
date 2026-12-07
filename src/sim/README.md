@@ -74,6 +74,16 @@ to its seats' agents), `shipBuildLabel`, `shipMoveLabel` (bots/search.js); `cand
 `SRC`, `SRC_NAME`); `RES_NAME_EN` (core/constants.js), the English resource names in the bots' labels (= `src/resources.js` RES_EN,
 checked by tests/sim-shims.mjs), so the package no longer imports `src/resources.js`.
 
+**bots: model-first main turns** (sv-search, `bots/search.js`, every search bot and `candidatesFor`). A main-turn decision races moves the
+model picks, not the first `maxCands` of a rule-based list: the list is the Expert's plan moves plus every legal move (every affordable road,
+settlement and city, a development card, each one-for-n bank trade, and the rule module's own moves through the hook
+`rules.searchMoves(g, p)` / `rules.playSearchMove(g, p, a)`: Seafarers' ships and ship moves), deduplicated by outcome; each gets a prior,
+the gbm leaf of the mover right after the move (no rollout); the race takes the Expert's step plus the moves within `selDelta` (0.03) of the
+best prior, `selMin`..`selMax` (4..12) moves, and successive halving at the same budget as before. A `move` candidate is action data
+(`{ type: "build" | "buyDev" | "tradeBank" | a module's own, ... }`), played by `applySearchMove(g, p, a)` (exported: the page's Master path).
+Set-up and robber decisions are as before. The futures sample the hidden cards from the decider's view (`sampleView(g, "decider", me)`, the one
+information model with W), and a future that starts in an unfinished set-up finishes it first (W's `finishSetup`).
+
 **bots: candidatesFor** (`bots/search.js`). `candidatesFor(g, p, kind, played, opts = {})` -> `{ named: [{ c, label, focus }], apply(gg, c) }` or
 `null`: the moves the review races at one decision, without racing them (`agent.evaluate` is now `candidatesFor` + the race; the same as
 `makeMaster(opts).candidatesFor(g, p, kind, played)`). `kind` "setup" | "robber" | "main"; `played` = the review's played move
@@ -81,7 +91,8 @@ checked by tests/sim-shims.mjs), so the package no longer imports `src/resources
 `named[0]` is always the played move (`c = { kind: "played" }`); then set-up `{ kind: "spot", node }` (the top `topSetup - 1` spots
 other than the played one), robber `{ kind: "hex", hex }` (top `topRobber - 1` land tiles plus up to 2 pirate sea hexes in Seafarers),
 main phase the Master's labelled candidates (`policy`, `end`, `dev` (t), `build` / `tradebuild` (goal key g, incl. Seafarers
-settlements by ship: g.via "ship"), `shipmove` (from, to)) minus those with the played move's outcome, at most `maxCands`. `apply(gg, c)`
+settlements by ship: g.via "ship"), `shipmove` (from, to), and with `select: "model"` (the default since sv-search) `move` (a: action
+data)) minus those with the played move's outcome; `select: "order"` keeps the old cut, at most `maxCands` in list order. `apply(gg, c)`
 plays `named[k].c` for seat p.id on a game standing on the same position (call it inside `withoutAgents`, with a seeded `Math.random`, as
 the search does). `opts.only` (refinement) is applied by evaluate, not here. `g` and `Math.random` are left as they were. Seat count and
 board come from `g` (no fixed number of seats). `null`: a main-phase played move that is illegal on this position.

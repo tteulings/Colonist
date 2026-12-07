@@ -7,7 +7,7 @@
 //
 // Analysis mode: a Master decision is noted with the Expert's own steps plus the Race and the Verdict
 // (src/ai-tree.js masterSteps), and the panel shows a one-line verdict.
-import { masterSteps, masterLineHtml, parallelDecide, RESOURCES as RES5, DEV_CARD_TYPES as DEV5 } from "./sim/index.js";
+import { masterSteps, masterLineHtml, parallelDecide, RESOURCES as RES5, DEV_CARD_TYPES as DEV5, applySearchMove } from "./sim/index.js";
 
 // the budgets live in the package (src/sim/bots/budgets.js); re-exported here for the page's importers
 import { WALL_CAP_MS, MASTER_BUDGET, SUPER_BUDGET, SUPER_PLUS_BUDGET, GRANDMASTER_BUDGET, SEA_LEAF, budgetFor, RUSH_BUDGET, isSearchPolicy, isSuperPolicy } from "./sim/index.js";
@@ -375,6 +375,7 @@ export const MasterMixin = {
   _masterApply(player, c) {
     if (c.kind === "policy") return this._aiPlannedStep(player) ? true : "noop";
     if (c.kind === "dev") return this.canPlayDevelopmentCard(player, c.t) && this.playDevelopmentCard(player, c.t) !== false;
+    if (c.kind === "move") return applySearchMove(this, player, c.a); // sv-search: a model-first move (action data)
     const plan = this._aiPlan(player);
     const goal = plan.goals.find((x) => x.type === c.g.type && (x.nodeId ?? null) === c.g.nodeId && (x.edge ?? null) === c.g.edge && (x.via ?? null) === c.g.via);
     if (!goal) return this._aiPlannedStep(player) ? true : "noop"; // the position moved on: the Expert's step
