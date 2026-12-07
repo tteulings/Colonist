@@ -14,6 +14,7 @@ import { attribute } from "./why-mc.js";
 import { checkpoints } from "../bots/trace.js";
 import { aimPack } from "../bots/aims.js";
 import { BOT_BANDS } from "./bands.js";
+import { searchStrategy } from "../core/load.js";
 import { FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, TRIVIAL as TRIV, SE_SHRINK as SHRINK, clsOf, markOfCls, vcOf, derive, gpOf, avgLost, rescoreResult, unknownRateLabel, liftSameStep } from "./score.js";
 export { vcOf, seOf, VERDICTS, SEVERE, WORSE, FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, clsOf, markOfCls, gpOf, tradeShow, decide, totals } from "./score.js";
 
@@ -171,7 +172,7 @@ export function playedMove(g, p, rec) {
 
 const kindMain = (rec) => rec.k !== "robber" && rec.k !== "setup"; // v1.61 Aims at: the main phase (a set-up spot or a robber move has no build plan)
 
-/** Evaluate one record. `load(rec)` puts the engine on its position (the seat playing like the Expert). */
+/** Evaluate one record. `load(rec)` puts the engine on its position (loadRecord: the review's table model, core/load.js TABLE). */
 export function evaluateRecord(g, rec, load, opts = {}) {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const base = { k: rec.k, pid: rec.pid, t: rec.t, s: rec.s, e: rec.e };
@@ -192,7 +193,7 @@ export function evaluateRecord(g, rec, load, opts = {}) {
   base.leaf = (eng === REVIEW_ENGINE ? REVIEW_BUDGET : E.budget).leaf || "v1"; // which score function judged it
   const scored = eng === REVIEW_ENGINE ? SCORED_KINDS : E.scored; // the 8-turn look-ahead can't judge development cards
   const kind = rec.k === "setup" ? "setup" : rec.k === "robber" ? "robber" : "main";
-  const r = agent.evaluate(g, p, kind, played);
+  const r = agent.evaluate(g, p, kind, played, searchStrategy()); // v2.0.41 the table model (core/load.js TABLE): the candidates listed as the reference player, played on by the seat's own strategy
   const ms = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0);
   if (!r) return { ...base, skip: "forced", label: played.label, ms };
   const mean = (v) => { const x = v.filter((y) => y != null); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
