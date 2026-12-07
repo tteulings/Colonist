@@ -8,7 +8,7 @@
 // seat's strength against the other seats), the target and points still to win, the decider (whose cards W keeps true), the set-up, the
 // board family. { dv: true }: the decider's view (the other seats hold their EXPECTED hidden cards, as W samples them).
 // Trained by tests/vnet/train.mjs (models: a softmax-over-seats boosted-tree model or a small MLP; tests/vnet/lib.mjs).
-import { gbmFeatures, GBM_NAMES, SEA_NAMES, gbmFeaturesSea } from "../../src/sim/odds/leaf-gbm.js";
+import { gbmFeatures, GBM_NAMES, SEA_NAMES, gbmFeaturesSea } from "../../src/sim/index.js";
 
 const LV = { simple: 0, medium: 1, complex: 2 }, TR = { conservative: 0, balanced: 1, aggressive: 2 }, AW = { none: 0, basic: 1, advanced: 2 };
 export const POL_NAMES = ["polPlace", "polExp", "polTrade", "polDev", "polAware", "polSum", "polSum-mean", "polSum-max"];

@@ -6,7 +6,7 @@
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const U = (p) => pathToFileURL(path.join(ROOT, p)).href;
-const { wUnpack, wStats } = await import(U("src/sim/mc/w.js"));
+const { wUnpack, wStats } = await import(U("src/sim/index.js"));
 const { smoothLine, lineKinds, LS } = await import(U("src/review/line-smooth.js"));
 const dir = process.argv[2], files = fs.readdirSync(dir).filter((f) => /^L_.*_\d+\.json$/.test(f));
 const games = new Map(); for (const f of files) { const [, gm, s] = f.match(/^L_(.*)_(\d+)\.json$/); if (!games.has(gm)) games.set(gm, []); games.get(gm).push(path.join(dir, f)); }

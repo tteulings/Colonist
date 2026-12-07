@@ -10,8 +10,7 @@ import { flatten, trainGBM, truncGBM, scoreGBM, trainMLP, scoreMLP, probs, hashS
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const U = (p) => pathToFileURL(path.join(ROOT, p)).href;
 const arg = (k, d = null) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
-const { GBM_MODEL } = await import(U("src/sim/odds/leaf-gbm-model.js")), { GBM_SEA_MODEL } = await import(U("src/sim/odds/leaf-gbm-sea-model.js"));
-const { GBM_NAMES, SEA_NAMES, gbmScore } = await import(U("src/sim/odds/leaf-gbm.js"));
+const { GBM_MODEL, GBM_SEA_MODEL, GBM_NAMES, SEA_NAMES, gbmScore } = await import(U("src/sim/index.js"));
 const { phaseOf, groupOf } = await import(U("tests/vnet/vnet.js"));
 const D0 = JSON.parse(fs.readFileSync(process.argv[2]));
 const files = process.argv.slice(3).filter((a, i, A) => !a.startsWith("--") && !(A[i - 1] || "").startsWith("--") && a.endsWith(".json"));
