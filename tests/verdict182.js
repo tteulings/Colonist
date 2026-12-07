@@ -101,13 +101,13 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
     // pure: a fake refined run with a small se turns a lean into clear (and a big gap into close)
     const b = x.best.label, mkOut = (m, se) => ({ cands: x.cands.map((c, k) => (c.label === b && k ? { ...c, m, se, n: 400 } : c)) });
     const up = E.refineResult(x, mkOut(x.best.gain + 0.03, 0.01)), down = E.refineResult({ ...x, cands: x.cands.map((c, k) => (k && c.label !== b && c.m > 0.012 ? { ...c, m: 0.012 } : c)) }, mkOut(0.012, 0.02)) // the other alternatives shrink too (refineResult only replaces the best one);
-    return { i: x.i, before: { vc: S.vcOf(x), cls: S.clsOf(x), se: x.best.se, gap: S.gpOf(x) }, up: { vc: S.vcOf(up), cls: S.clsOf(up), refined: up.refined?.n, se: up.best.se }, down: { vc: S.vcOf(down), cls: S.clsOf(down) }, opts: E.refineOpts(x) };
+    return { i: x.i, before: { vc: S.vcOf(x), cls: S.clsOf(x), se: x.best.se, gap: S.gpOf(x) }, up: { vc: S.vcOf(up), cls: S.clsOf(up), refined: up.refined?.n, se: up.best.se }, down: { vc: S.vcOf(down), cls: S.clsOf(down) }, opts: E.refineOpts(x), rn: E.REFINE_N };
   });
   console.log(JSON.stringify(F));
   ok(!F.none && F.up.vc === "clear" && F.up.refined === 400 && F.up.se === 0.01 && ["could", "mistake", "blunder"].includes(F.up.cls), "refineResult: lean -> clear with the smaller se, marked refined", F);
   ok((F.down.vc === "close" || F.down.vc === null) && ["close", "best", "good", null].includes(F.down.cls), "refineResult: a shrinking gap becomes close (or no real choice)", F.down);
-  ok(F.opts?.budget?.nPer === 400 && F.opts.budget.only, "refine request: played move vs ONE alternative, 400 futures", F.opts);
-  // the real engine: Standard lazily on open, with the state, the cap and the cache in the saved review
+  ok(F.opts?.budget?.nPer === F.rn && F.rn === 800 && F.opts.budget.only && F.opts.budget.onlyK > 0, "refine request: played move vs ONE alternative (by index), REFINE_N (800) futures", F.opts);
+  // the real engine, on request (w41: no automatic runs), with the state, the count and the cache in the saved review
   await G(() => { const g = window.__colonistGame; g._rfAutoOk = g.__rfAuto; });
   const t0 = Date.now();
   const RR = await G(async (i) => {
@@ -116,18 +116,18 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
     const state1 = document.querySelector(".rs-rf")?.textContent || "";
     const t = performance.now(); const done = await g._rfRun(i); const ms = Math.round(performance.now() - t);
     const x1 = rv.results.find((y) => y.i === i), S = await import("./src/review/score.js");
-    return { before, state1, done, ms, refined: x1.refined?.n, se: x1.best?.se, n: x1.cands.find((c) => c.label === x1.best?.label)?.n, vc: S.vcOf(x1), cls: S.clsOf(x1), wasVc: x1.refined?.was?.vc, rfMs: Math.round(rv.rfMs), saved: JSON.stringify(g._rvOf(g._rvPid).results.find((y) => y.i === i).refined || null).length > 4, again: await g._rfRun(i) };
+    return { before, state1, done, ms, refined: x1.refined?.n, se: x1.best?.se, n: x1.cands.find((c) => c.label === x1.best?.label)?.n, vc: S.vcOf(x1), cls: S.clsOf(x1), wasVc: x1.refined?.was?.vc, rfMs: Math.round(rv.rfMs), rfN: rv.rfN, saved: JSON.stringify(g._rvOf(g._rvPid).results.find((y) => y.i === i).refined || null).length > 4, again: await g._rfRun(i) };
   }, F.i);
   console.log(JSON.stringify(RR), "wall", Date.now() - t0);
-  ok(/Refining/.test(RR.state1) || RR.done, "Standard: 'refining…' state while it runs", RR.state1);
-  ok(RR.done && RR.refined === 400 && RR.n === 400 && RR.se > 0 && RR.again === false, "refined once with 400 futures, cached (not run twice)", RR);
-  ok(RR.rfMs > 0 && RR.rfMs < 20000, "extra time counted against the cap (<20 s desktop)", RR.rfMs);
+  ok(/Refining/.test(RR.state1) || RR.done, "'refining…' state while it runs", RR.state1);
+  ok(RR.done && RR.refined === F.rn && RR.n === F.rn && RR.se > 0 && RR.again === false, "refined once with REFINE_N futures, cached (not run twice)", RR);
+  ok(RR.rfN === 1, "the re-check counted (a count per review, not a time cap)", RR.rfN);
   const aft = await step(F.i, "refined-card"); ok(/Refined/.test(aft.rf) || !!aft.head, "step view after refinement", aft.rf);
-  // Deep review: automatic, one after the other, until the cap
+  // Deep review: w41 no automatic re-checks (the move check plays its own extra futures where a class hangs on noise)
   const D = await G(async () => { const g = window.__colonistGame, S = await import("./src/review/score.js"), E = await import("./src/review/evaluate.js"), rv = g._rvOf(g._rvPid);
     rv.engId = E.engineId(1, "deep"); const left0 = rv.results.filter((x) => g._rfCan(x)).length, t = performance.now(), p = g._rfAuto(g._rvPid); if (p) await p;
     const left = rv.results.filter((x) => g._rfCan(x)).length; return { model: g._rfModel(), left0, left, ms: Math.round(performance.now() - t), cap: left === 0 || rv.rfMs > 18500, rfMs: Math.round(rv.rfMs), nRef: rv.results.filter((x) => x.refined).length }; });
-  console.log(JSON.stringify(D)); ok(D.model === "deep" && (D.left0 === 0 || D.left < D.left0) && D.cap, "Deep review: close / lean decisions refined automatically, within the cap", D);
+  console.log(JSON.stringify(D)); ok(D.model === "deep" && D.left === D.left0, "Deep review: nothing refined automatically", D);
   console.log("errors", errors);
   ok(errors.length === 0, "no page errors", errors);
   await b.close();
