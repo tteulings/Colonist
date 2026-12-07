@@ -10,7 +10,7 @@ const U = (p) => pathToFileURL(path.join(ROOT, p)).href;
 const { bootCore } = await import(U("src/sim/node.js"));
 const S = await import(U("src/sim/index.js"));
 const { unpackRecs } = await import(U("src/review/pack.js"));
-const { W_MC, W_ID, wHere, wAt, wDiff, wPack, wUnpack, loadForW, sampleHidden, outcome, setPolicy, capture, reinstate, mulberry32, hash32, newGame, loadPosition } = S;
+const { W_MC, W_ID, wHere, wAt, wDiff, wPack, wUnpack, wCount, loadForW, sampleHidden, outcome, setPolicy, capture, reinstate, mulberry32, hash32, newGame, loadPosition } = S;
 
 let fails = 0, plays = 0, playMs = 0;
 const check = (ok, m, x = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${m}${x !== "" ? "  (" + x + ")" : ""}`); if (!ok) fails++; };
@@ -65,7 +65,7 @@ console.log("W_ID", W_ID, JSON.stringify(W_MC));
   const d = wDiff(a, b);
   check(d.F === a.F && d.d.every((x) => x === 0) && d.se.every((x) => x === 0), "(4) CRN: wDiff(position, itself) = 0, SE 0");
   const u = wUnpack(wPack(a), a.v.length);
-  check(u.length === a.F && u.every((w, j) => w.every((x, q) => x === a.W[j][q])), "    packing: wUnpack(wPack(r)) = r.W (one char per future)");
+  check(u.length === a.F && wCount(wPack(a)) === a.F && u.every((w, j) => w.every((x, q) => Math.abs(x - a.W[j][q]) <= 1e-9)), "    packing: wUnpack(wPack(r)) = r.W (a winner digit per future; v2.0.41 cv: + its corrections)");
 }
 
 // (5) hidden information: the sampler W uses re-deals a non-acting seat's hand from the public tracker (hand size kept); with an uncertain
@@ -89,7 +89,7 @@ console.log("W_ID", W_ID, JSON.stringify(W_MC));
 {
   loadForW(g, C1.base, C1.recs[80]); g.settings.winPoints = 99;
   let lead = 0; const col = { add(b, j, gg, v) { const top = Math.max(...gg.players.map((p) => p.victoryPoints)); const w = gg.players.find((p) => p.victoryPoints === top).id; if (v[w] === 1 && v.reduce((a, x) => a + x, 0) === 1) lead++; } };
-  const r = tally(wHere(g, { F: 4, turnCap: 3, collect: [col] }));
+  const r = tally(wHere(g, { F: 4, turnCap: 3, cv: false, collect: [col] })); // (v2.0.41: the plain scores, the leader's 1)
   check(r.capped === 4 && lead === 4 && r.te.every((t) => t === 3 * g.players.length), "(6) turn cap: every future stops at turnCap rounds, the leader wins", `capped ${r.capped}, te ${r.te}`);
   g.settings.winPoints = 10;
 }
@@ -139,7 +139,7 @@ console.log("W_ID", W_ID, JSON.stringify(W_MC));
         let won = 0, low = 0; const top = { add(b, j, gg) { if (gg.winner) { won++; if (gg.winner.victoryPoints < gg.winPoints) low++; } } };
         const r = tally(wHere(g, { F: 6, collect: phase === "fresh" ? [c, top] : [top] })), pk = wPack(r), u = wUnpack(pk, n);
         const ok = g.players.length === spec.seats && target === want && r.v.length === n && r.capped === 0 && won === 6 && low === 0 && Math.abs(r.v.reduce((a, b) => a + b, 0) - 1) < 1e-9 &&
-          pk.length === 6 && [...pk].every((ch) => +ch < n) && u.every((w, j) => w.every((x, q) => x === r.W[j][q])) &&
+          wCount(pk) === 6 && r.y.every((c) => c >= 0 && c < n) && u.every((w, j) => w.every((x, q) => Math.abs(x - r.W[j][q]) <= 1e-9)) && r.v.every((x) => x >= 0 && x <= 1) &&
           (phase === "fresh" ? wasSetup && c.seen === 6 && c.bad === 0 : midOpen);
         check(ok, `(10) ${name}, ${phase}: ${n} seats, target ${target}, set-up finished, played to a win >= target in every future, packing`,
           `v ${f2(r.v)}, winners ${pk}, ${(r.ms / r.F).toFixed(1)} ms/playout, ${(r.te.reduce((a, b) => a + b, 0) / r.F).toFixed(0)} turn ends, won ${won}/6, below target ${low}`);

@@ -112,7 +112,7 @@ export const ReviewLedgerMixin = {
       const r = R.recs[c]; if (!r || this._rv !== R || R.id !== id) return null;
       const led = tryv(() => this._ldLed()), rec = { st: r.st, trk: r.trk, ts: r.ts, pid: r.pid }, lane = o.lane ? o.lane % Math.max(1, lanes) : 0;
       if (led?.mode === "w") { // v2.0.40 W2: W at F futures (null: adaptive); the stored W of this position is extended (its futures are not played again)
-        const cur = wOk(o.pass ? led.res[`wp:${c}`] : led.entry(c)), o0 = F && cur && cur.o.length < F ? cur.o : null;
+        const cur = wOk(o.pass ? led.res[`wp:${c}`] : led.entry(c)), o0 = F && cur && (cur.F ?? cur.o.length) < F ? cur.o : null; // (v2.0.41: the futures stored, not the chars: a future packs to more than one with the control variate)
         // v2.0.40 W-eff: "end the turn instead" paired with the position after the turn (o.pairAt): its futures stop once the credit is settled
         const pe = o.pass && !F && o.pairAt != null ? led.entry(o.pairAt) : null, pair = pe ? (pe.fin ? String(led.winner).repeat(64) : wOk(pe)?.o || null) : null;
         const m = await reviewRequest({ type: "luck", base: R.base, ev: { kind: "w", s: 0, rec, ...(F ? { F } : {}), ...(o0 ? { o0 } : {}), ...(o.pass ? { pass: true } : {}), ...(pair ? { pair, q: o.q } : {}), me: tryv(() => this._ldViewer(), -1) ?? -1 }, opts: {} }, 120000, lane); // (v2.0.40 view: the line's reader, as its w:)

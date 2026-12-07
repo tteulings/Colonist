@@ -26,6 +26,18 @@
 //                 noisy as before (a full-game future is a win or a loss: se ~ 0.5 / sqrt(F)); same speed per playout; calibration unchanged
 //                 (calib-real subset, 619 games, paired: Brier +0.001 [-0.005, 0.007], log loss +0.000 [-0.010, 0.011]).
 //                 crn: false = the old sequential streams.
+//   - luck:       v2.0.41 (cv "cv1", src/sim/mc/cv.js): a control variate. Each future's score y_q (1 = seat q won) becomes y_q - z_q, z_q the
+//                 luck of the future's chance events (every roll's dice, every development card drawn, the hidden point cards dealt) valued by a
+//                 linear model fitted offline per variant group (odds/cv-luck-model.js, tests/cv/). Every event's luck has mean 0 given what came
+//                 before, so W stays exactly unbiased whatever the model (tests/cv2041.mjs: the mean correction is 0 within its se); the z sum
+//                 to 0 over the seats, so a future's seats still sum to 1 (a seat's share of one future can leave [0, 1]; the mean is put back
+//                 on the simplex for display). Measured: the variance of a future's score 0.75-0.85 of the plain one (fit, by game, leave-one-
+//                 game-out); the line (ui191 + calib199 s1/s103/s108/s122, 3 seeds): the sd of a position 3.7/2.7/3.5/2.1/3.9 -> 3.3/2.4/3.3/
+//                 2.3/3.5 points, of a roll's step 4.7/4.2/3.5/3.5/5.3 -> 4.7/3.7/3.5/3.4/4.7. Most of a future's variance is the binary outcome
+//                 itself (an ANOVA of dice x bot choices: the dice alone 10-47% of it, the bots' choices ~0, the rest their interaction), so no
+//                 unbiased variate of the dice can take much more out. Stored per future: the winner digit and one character per seat but the
+//                 last (the correction, dithered to a grid of 0.027 with a stream per future and seat, so the stored rows are W exactly);
+//                 wCount counts the futures. cv: false = plain scores (digits only).
 //   - precision:  adaptive: W_MC.min futures, then batches of W_MC.batch until every seat's standard error is at most W_MC.seMax, or the
 //                 position's Neyman target is reached, or W_MC.cap. Neyman target (wbetter: futures per position ~ sigma / sqrt(cost) keeps the
 //                 line's variance at less cost): ney * sqrt(sum_q p_q (1 - p_q)) / sqrt(ms per playout), the cost estimated from the
@@ -38,14 +50,16 @@ import { futures, mulberry32 } from "./futures.js";
 import { capture, reinstate, simulate, mixKey } from "./simulate.js";
 import { sampleView } from "./determinize.js";
 import { referenceStrategy } from "../bots/registry.js";
+import { makeCV, cvGroup, CV_K } from "./cv.js";
+import { CV_MODEL } from "../odds/cv-luck-model.js";
 import { loadPosition } from "../core/load.js";
 
-export const W_MC = { seed: 131, min: 24, batch: 8, cap: 64, seMax: 0.02, ney: 240, jitter: 0.15, turnCap: 250, view: "decider", ver: "w2", hand: "f1", crn: "c2" };
+export const W_MC = { seed: 131, min: 24, batch: 8, cap: 64, seMax: 0.02, ney: 240, jitter: 0.15, turnCap: 250, view: "decider", ver: "w2", hand: "f1", crn: "c2", cv: CV_MODEL.ver || false };
 /** The id of the estimator with information model `view` (stored with every value; a stored value of another id is computed again).
  *  v2.0.40 w2: the view is part of it (w1 sampled every seat: today's "public"). v2.0.40 hand: the hand sampler (f1: the known floor first,
  *  mc/determinize.js; before it the id had no h part). v2.0.41 crn: the futures' random streams (c2: on the game's clock, below; before it
  *  the id had no c part: streams drawn in sequence from the position). */
-export const wId = (view = W_MC.view) => `${W_MC.ver}-s${W_MC.seed}-n${W_MC.min}+${W_MC.batch}-${W_MC.cap}e${W_MC.seMax}k${W_MC.ney}j${W_MC.jitter}t${W_MC.turnCap}h${W_MC.hand}${W_MC.crn ? W_MC.crn : ""}v${view}`;
+export const wId = (view = W_MC.view) => `${W_MC.ver}-s${W_MC.seed}-n${W_MC.min}+${W_MC.batch}-${W_MC.cap}e${W_MC.seMax}k${W_MC.ney}j${W_MC.jitter}t${W_MC.turnCap}h${W_MC.hand}${W_MC.crn ? W_MC.crn : ""}${W_MC.cv ? W_MC.cv : ""}v${view}`;
 /** The id of the review's W (the default view, "decider"). */
 export const W_ID = wId();
 /** The playout cost model of the Neyman target: ms per playout ~ a + b x turn ends (calibration fit; only the ratio between positions matters). */
@@ -80,11 +94,21 @@ export function loadForW(g, base, rec) {
   return g;
 }
 
-/** v (mean) and se per seat of per-future one-hot rows. */
+/** v2.0.41 the Euclidean projection of a vector onto the probability simplex (every value in 0..1, sum 1): unchanged when it is already a
+ *  distribution. With the control variate a seat's mean over few futures can fall just below 0 (a seat that almost never wins, whose
+ *  corrections came out negative); the projection is never farther from the true chances than the mean was (it is a projection onto a
+ *  convex set that contains them), and it moves only such values. */
+export function toSimplex(y) {
+  if (y.every((x) => x >= 0 && x <= 1)) return y;
+  const u = y.slice().sort((a, b) => b - a); let s = 0, th = 0;
+  for (let j = 0; j < u.length; j++) { s += u[j]; const t = (s - 1) / (j + 1); if (u[j] - t > 0) th = t; }
+  return y.map((x) => Math.max(0, x - th));
+}
+/** v (mean, on the simplex: toSimplex) and se per seat of per-future rows (one-hot, or with the control variate's corrections). */
 export function wStats(W, n) {
-  const F = W.length, v = Array.from({ length: n }, (_, q) => W.reduce((a, w) => a + w[q], 0) / Math.max(1, F));
-  const se = v.map((m, q) => (F < 2 ? 1 : Math.sqrt(W.reduce((a, w) => a + (w[q] - m) ** 2, 0) / (F - 1) / F)));
-  return { v, se };
+  const F = W.length, mu = Array.from({ length: n }, (_, q) => W.reduce((a, w) => a + w[q], 0) / Math.max(1, F));
+  const se = mu.map((m, q) => (F < 2 ? 1 : Math.sqrt(W.reduce((a, w) => a + (w[q] - m) ** 2, 0) / (F - 1) / F)));
+  return { v: n > 1 ? toSimplex(mu) : mu, se };
 }
 /** The Neyman target number of futures of a position from its futures so far (W rows, turn ends per future). */
 export function neymanTarget(W, te, o) {
@@ -111,19 +135,31 @@ export function wHere(g, opts = {}) {
   const world = capture(g), F = futures({ seed: o.seed }), keepR = Math.random, keepStats = g.stats, W = [], te = [];
   let cnt = 0, capped = 0;
   const count = { begin() { cnt = 0; }, hook() { cnt += 1; }, add() { te.push(cnt); } };
-  const leaf = (gg) => { if (!gg.winner) capped += 1; return outcome(gg); };
+  // v2.0.41 the control variate (cv.js): on when o.cv names the model and the model has this variant group's coefficients (o.cvTap: the raw
+  // features of every future, for fitting them: tests/cv/gen.mjs)
+  const model = !!(o.cv && o.cv === CV_MODEL.ver && CV_MODEL[cvGroup(g)]), cv = model || o.cvTap ? makeCV(g, model ? {} : { beta: new Array(CV_K).fill(0) }) : null, Y = [];
+  const leaf = (gg) => {
+    if (!gg.winner) capped += 1;
+    const y = outcome(gg); Y.push(y.indexOf(1));
+    if (!cv) return y;
+    if (o.cvTap) o.cvTap(cv.X.map((x) => Array.from(x)), y);
+    const z = zRound(cv.z(), o.seed, curJ); Zs.push(z); return y.map((x, q) => x - z[q]);
+  };
+  const Zs = [], who = !g._aiCardTrack || o.view === "omni" ? [] : g.players.map((p) => p.id).filter((q) => q !== (o.view === "decider" ? vw.me : -1));
+  let curJ = 0; const cvCol = cv ? [{ begin(gg, b, j) { curJ = j; cv.begin(); }, add() {} }] : [];
   const run = (j0, j1) => W.push(...simulate({ g, world, F, j0, j1, turns: o.turnCap * n, jitter: o.jitter, headless: false, leaf, planMemo: o.memo !== false, stats: !!o.stats,
-    collect: [count, ...(o.collect || [])], branches: [{ start: (gg, rng) => { if (o.start) o.start(gg, rng); finishSetup(gg, rng); } }],
-    determinize: (gg, rng, sy) => sampleView(gg, o.view, vw.me, rng, sy ? (q) => mulberry32(mixKey(sy.deck, 0x51ed + q)) : null), when: (gg) => !gg.winner, sync: o.crn === "c2" }).samples[0]);
+    collect: [count, ...cvCol, ...(o.collect || [])], branches: [{ start: (gg, rng) => { if (o.start) o.start(gg, rng); finishSetup(gg, rng); } }],
+    determinize: (gg, rng, sy) => { const b = cv && who.length ? cv.hiddenBefore(who) : null; sampleView(gg, o.view, vw.me, rng, sy ? (q) => mulberry32(mixKey(sy.deck, 0x51ed + q)) : null); if (b) cv.hiddenAfter(b); }, when: (gg) => !gg.winner, sync: o.crn === "c2" }).samples[0]);
   try {
     if (!o.stats) g.stats = null;
+    if (cv) cv.install();
     if (o.F) run(o.j0 || 0, o.F);
     else {
       run(0, o.min);
       while (W.length < Math.min(o.cap, neymanTarget(W, te, o)) && Math.max(...wStats(W, n).se) > o.seMax && !(o.until && o.until(W, te))) run(W.length, Math.min(o.cap, W.length + o.batch));
     }
-  } finally { Math.random = keepR; g.stats = keepStats; reinstate(g, world); }
-  return { ...wStats(W, n), F: W.length, W, te, capped, ms: now() - t0, ...vw };
+  } finally { Math.random = keepR; g.stats = keepStats; if (cv) cv.uninstall(); reinstate(g, world); }
+  return { ...wStats(W, n), F: W.length, W, te, capped, ms: now() - t0, ...vw, y: Y, ...(cv ? { z: Zs } : {}) };
 }
 /** W of a recorded position (the position before record `rec`), optionally after a move `opts.start` played there. The decider (opts.me)
  *  defaults to the record's seat. */
@@ -174,7 +210,37 @@ export function pairSettled(W, P, q, p = W_PAIR) {
   }
   return diffSettled(d, se, q, F, p);
 }
-/** Pack a W result's futures as one winner char per future ("0".."5"); a finished position (no futures) packs to "". */
-export function wPack(r) { return (r.W || []).map((w) => String(w.indexOf(1))).join(""); }
-/** Unpack winner chars to one-hot rows of n seats. */
-export function wUnpack(s, n) { return Array.from(s || "", (c) => Array.from({ length: n }, (_, q) => (q === +c ? 1 : 0))); }
+/** Pack a W result's futures as one winner char per future ("0".."5"; with the control variate, see below); a finished position (no futures)
+ *  packs to "". */
+export function wPack(r) {
+  const W = r.W || [];
+  if (r.z && r.y) return r.y.map((c, j) => String(c) + r.z[j].slice(0, -1).map(zEnc).join("")).join("");
+  if (W.every((w) => w.every((x) => x === 0 || x === 1))) return (r.y || W.map((w) => w.indexOf(1))).map((c) => String(c)).join("");
+  return W.map((w) => { const c = w.indexOf(Math.max(...w)); return String(c) + w.slice(0, -1).map((x, q) => zEnc((q === c ? 1 : 0) - x)).join(""); }).join(""); // (rows only: any winner digit with its corrections gives the same rows back)
+}
+// v2.0.41 cv: a future with a control variate packs as its winner digit and the corrections of seats 0..n-2 (the last seat's is minus their
+// sum), one character each: a step of ZS on -38..38 (+-1.03; the largest correction measured in 100k futures was 0.96), from 77 letters and
+// signs (no digits: an old entry has digits only, and wCount counts futures by them). W uses the stored value itself (zRound), so what is
+// stored is what was computed; the rounding is DITHERED (k = floor(z / ZS + u), u uniform from a hash of the future and the seat), so its
+// mean is z: W stays unbiased, and the rounding adds a variance of at most ZS^2/4 a seat (the futures' own: ~0.15).
+const ZA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%()*+,-./:;=?@[]^_{|}~", ZS = 0.027, ZH = 38;
+const zEnc = (z) => ZA[Math.max(0, Math.min(2 * ZH, Math.round(z / ZS) + ZH))];
+const zDec = (s, i) => (ZA.indexOf(s[i]) - ZH) * ZS;
+/** The corrections of a future as W uses and stores them: seats 0..n-2 dithered to the grid, the last seat minus their sum. */
+export function zRound(z, seed, j) {
+  const n = z.length, out = new Array(n); let t = 0;
+  for (let q = 0; q < n - 1; q++) { const u = (mixKey(mixKey(seed | 0, 0x2c1b + j), q) >>> 0) / 4294967296; out[q] = Math.max(-ZH, Math.min(ZH, Math.floor(z[q] / ZS + u))) * ZS; t += out[q]; }
+  out[n - 1] = -t; return out;
+}
+export const wCount = (s) => { let k = 0; for (const c of s || "") if (c >= "0" && c <= "9") k++; return k; };
+/** The winners (digits) and corrections of a packed string: { y, z } (z null: no control variate). */
+export function wParse(s, n) {
+  const y = [], z = []; let cv = false;
+  for (let i = 0; i < (s || "").length;) {
+    const c = +s[i++]; y.push(c);
+    if (i < s.length && !(s[i] >= "0" && s[i] <= "9")) { cv = true; const zz = []; let t = 0; for (let q = 0; q < n - 1; q++, i += 1) { const v = zDec(s, i); zz.push(v); t += v; } zz.push(-t); z.push(zz); } else z.push(null);
+  }
+  return { y, z: cv ? z.map((x) => x || new Array(n).fill(0)) : null };
+}
+/** Unpack a packed string to rows of n seats: the winner's one-hot, less the future's corrections when it has them. */
+export function wUnpack(s, n) { const { y, z } = wParse(s, n); return y.map((c, j) => Array.from({ length: n }, (_, q) => (q === c ? 1 : 0) - (z ? z[j][q] : 0))); }
