@@ -432,7 +432,9 @@ export function luckRows(S, g, m, q, unit, showOthers) {
     const t = e.t, inCards = cards && e.cards != null, v = inCards ? e.cards : e.win, sum = Math.round(v), id = `${pre}${tag}.${t}.${e.x.ev.e}`;
     const fr = S.put(id, q, inCards ? "cards" : "wcDelta", sum, "fact.lkRow", "luck");
     const ev0 = e.x.ev; let lab = null; if (fr && !inCards && ev0.kind === "dice") fr.roll = ev0.s + 1; // (the roll's step: every screen shows the same number for it)
-    if (ev0.kind === "dice") { const rid = `${id}.roll`; S.put(rid, q, "count", ev0.roll, "fact.roll", "luck"); lab = ev0.roll === 7 ? { k: "seven", n: `${rid}:${q}` } : { k: "dice", who: ev0.roller, n: `${rid}:${q}`, rush: !!ev0.rush }; }
+    if (ev0.kind === "dice") { const rid = `${id}.roll`; S.put(rid, q, "count", ev0.roll, "fact.roll", "luck"); lab = { k: "dice", who: ev0.roller, n: `${rid}:${q}`, rush: !!ev0.rush };
+      // a 7 is "cards lost" only when this seat really discarded on it (a "d" event of the seat in the roll's step, src/sim/review/stats.js); else it is worded as any other roll
+      if (ev0.roll === 7 && (g._st?.stepEvents?.[ev0.s + 1] || []).some((d) => d[1] === "d" && d[2] === q && d[3] > 0)) lab.lost = true; }
     else if (ev0.kind === "steal") lab = { k: "steal", thief: ev0.thief, victim: ev0.victim }; else if (ev0.kind === "dev") lab = { k: "dev", who: ev0.pid, vp: ev0.card === "victoryPoint" };
     return { t, S: ev0.kind === "dice" ? ev0.s + 1 : null, id: `${id}:${q}`, more: null, sum, lab, inCards };
   });

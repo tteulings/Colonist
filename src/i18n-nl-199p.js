@@ -3,7 +3,7 @@
 // (a win chance gap is "6% of meer"); bots pages say "Zetten", never "Jouw zetten"; no jargon.
 export const NL_199P = [
   ["Your win chance", "Jouw winkans"], ["pins = biggest swings", "pins = grootste uitslagen"], ["{n} misses", "{n} missers"], ["No errors", "Geen fouten"], ["NO ERRORS", "GEEN FOUTEN"], ["Only a clear gap counts as an error. How: see the (i) sheet.", "Alleen een duidelijk verschil is een fout. Hoe: zie het (i)-blad."],
-  ["All errors and moves", "Alle fouten en zetten"], ["All {n} moments", "Alle {n} momenten"], ["whole turn {x}", "hele beurt {x}"], ["dice {x}", "worp {x}"], ["rest {x}", "rest {x}"],
+  ["All errors and moves", "Alle fouten en zetten"], ["All {n} moments", "Alle {n} momenten"], ["your moves {x}", "jouw zetten {x}"], ["own moves {x}", "eigen zetten {x}"], ["dice {x}", "worpen {x}"], ["rest {x}", "rest {x}"],
   ["Real errors", "Echte fouten"], ["{n} dots", "{n} stippen"], ["YOU", "JIJ"], ["TOP", "TOP"], ["Start review in Strategy", "Startreview bij Strategie"], ["Why", "Waarom"], ["Why it ended {n}–{n2}", "Waarom het {n}–{n2} werd"],
   ["At this point in the game", "Op dit punt van het spel"], ["coach rules", "coachregels"], ["A rule shows only when you broke it. Points are visible points.", "Een regel verschijnt alleen als je hem brak. Punten zijn zichtbare punten."],
   ["1 rule for the next game", "1 regel voor volgend potje"], ["{n} rules for the next game", "{n} regels voor volgend potje"], ["Turn {n} cost {d}%", "Beurt {n} kostte {d}%"], ["Start pick {n} cost {d}%", "Startkeuze {n} kostte {d}%"], ["{x} cost {d}%", "{x} kostte {d}%"],
@@ -111,7 +111,7 @@ export const NL_199P = [
   ["Luck in win chance is not available for this game.", "Geluk in winkans is voor dit potje niet beschikbaar."], ["Luck per player", "Geluk per speler"], ["Unit", "Eenheid"], ["Cards", "Kaarten"],
   ["Each player is an independent estimate: dice, steals and card draws against what was expected.", "Elke speler is een eigen schatting: dobbelstenen, gepakte kaarten en getrokken kaarten tegenover wat je mocht verwachten."],
   ["Luck of {x}", "Geluk van {x}"], ["Seat order", "Zitplaats"], ["start", "start"], ["Total", "Totaal"], ["{n} more events", "{n} meer gebeurtenissen"], ["{n} events near ±0", "{n} gebeurtenissen rond ±0"],
-  ["Cards lost ({x} rolled)", "Kaarten kwijt ({x} gegooid)"], ["win chance", "winkans"], ["cards above or below expected", "kaarten boven of onder verwachting"], ["win chance, biggest first", "winkans, grootste eerst"],
+  ["{x} rolled {n}, cards lost", "{x} gooide {n}, kaarten kwijt"], ["Rolled {n}, cards lost", "Gegooid: {n}, kaarten kwijt"], ["win chance", "winkans"], ["cards above or below expected", "kaarten boven of onder verwachting"], ["win chance, biggest first", "winkans, grootste eerst"],
   ["dice only; steals, discards and the 7 stay in win chance", "alleen dobbelstenen; gepakte kaarten, afleggen en de 7 blijven in winkans"],
   ["{x} cards against expected", "{x} kaarten tegenover verwachting"], ["Where it could be better", "Waar het beter kon"], ["Their real errors", "Hun echte fouten"], ["{n} real errors", "{n} echte fouten"], ["No clear mistake.", "Geen duidelijke fout."],
   ["Why won", "Waarom gewonnen"], ["Why lost", "Waarom verloren"], ["Points", "Punten"], ["{n} points", "{n} punten"], ["winner", "winnaar"],

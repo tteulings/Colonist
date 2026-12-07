@@ -23,8 +23,8 @@ const stepText = (m) => (m.you ? "Step through your moves" : f("Step through {y}
 function lkLabel(g, X, lab, q) {
   const nm = (z) => (z === g._rvPid && g._rvIsYou?.(z) ? "You" : g.players[z]?.isHuman ? humanNm(g.players[z].name, z, false) : esc(g.players[z]?.name || "Someone"));
   if (!lab) return "";
+  if (lab.k === "dice" && lab.lost) return lab.rush ? X.ph("Rolled {n}, cards lost", { n: [lab.n] }) : X.ph("{x} rolled {n}, cards lost", { x: nm(lab.who), n: [lab.n] }); // a 7 this seat discarded on
   if (lab.k === "dice") return lab.rush ? X.ph("Rolled {n}", { n: [lab.n] }) : X.ph("{x} rolled {n}", { x: nm(lab.who), n: [lab.n] });
-  if (lab.k === "seven") return X.ph("Cards lost ({x} rolled)", { x: [lab.n] });
   if (lab.k === "steal") return f("{x} stole a card from {y}", { x: nm(lab.thief), y: nm(lab.victim) });
   if (lab.k === "dev") return lab.vp ? f("{x} drew a point card", { x: nm(lab.who) }) : f("{x} drew a development card", { x: nm(lab.who) });
   void q; return "";
