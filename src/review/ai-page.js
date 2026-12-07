@@ -8,6 +8,8 @@
 //  - DEDUPE: a primitive that shows the same fact binding as one already on the page is dropped (the same tile twice, the same bars twice).
 import { sxParts } from "./ai-surprise.js";
 import { gameShape, shapeTitle, shapeChart } from "./ai-shape.js";
+/** v2.0.42 the luck card shows when the reviewed player's own luck is at least this many win chance points. */
+export const LUCK_CARD = 5;
 export const LEVELS = ["Game", "Near miss", "Decision", "Strategy", "Luck"];
 export const PRIMS = ["line", "bars", "strip", "stack", "tiles", "compare", "board", "badge", "table", "text", "surprise", "ledger"];
 export const FMTS = ["player", "turn", "pct", "sgpct", "n", "x"];
@@ -260,8 +262,8 @@ export function recipePage(fx) {
       title: [r.wait.a, R(`strat.${Y}.waitRes`, "x"), r.wait.b, R(`rate.${res}.${Y}`), r.wait.c, R(`rate.${res}.top`), r.wait.d],
       blocks: [{ p: "strip", metric: "hand", player: Y }, { p: "bars", rows: [...others, Y].map((k) => ({ player: k, ref: `rate.${res}.${k}` })), unit: r.waitUnit(t.res[res]) }] });
   }
-  // 6. luck, only when it was big
-  if (fx.luck && Math.max(...fx.luck.tot.map(Math.abs)) >= 5) {
+  // 6. luck, only when YOUR luck was big (the title is about you: "Jij had +1% winkans door toeval" must never show because a rival had +23%)
+  if (fx.luck && Math.abs(fx.luck.tot[fx.me] ?? 0) >= LUCK_CARD) {
     const rows = fx.players.slice().sort((a, b) => (b.you ? 1 : 0) - (a.you ? 1 : 0) || Math.abs(fx.luck.tot[b.seat]) - Math.abs(fx.luck.tot[a.seat])).slice(0, CAPS.rows).map((p) => ({ player: p.key, ref: `luck.total.${p.key}` }));
     widgets.push({ id: "luck", level: "Luck", short: t.short_.luck, chip: { ref: `luck.total.${Y}`, fmt: "sgpct", tone: fx.luck.tot[fx.me] >= 0 ? "up" : "dn" },
       title: [P(Y), r.luck.a, R(`luck.total.${Y}`, "sgpct"), r.luck.b],
