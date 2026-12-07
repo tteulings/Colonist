@@ -156,8 +156,23 @@ export function makeLedger({ recs, n, winner, res = {}, mode = null }) {
    *  when the decider reads the line (me), else the "wd:<i>" entry; null when not valued. */
   led.played = (i, me = -1) => { const q = recs[i]?.pid; if (q === me) { const a = ent(i + 1); return a ? { ...a, W: a.fin ? [] : led.unpack(a) } : null; } const e = wOk(res[`wd:${i}`]); return e && (e.me ?? -1) === q ? { ...e, W: led.unpack(e) } : null; };
   const Wof = (e) => led.unpack(e);
-  /** the seats' win chances at position i (0 .. N): the last valued position at or before i; null before the first. */
-  led.v = (i) => { for (let k = Math.min(i, N); k >= 0; k--) { const e = ent(k); if (e) return e.v; } return null; };
+  /** v2.0.41 the line smoother (src/review/line-smooth.js): W of every valued position read together with its neighbours (W mode only); cached
+   *  until another entry is stored (a new position or a refinement). sm.at.get(c) = the smoothed chances of distinct position c. */
+  const heads = alias.map((c, i) => (c === i ? i : -1)).filter((i) => i >= 0), kinds = lineKinds(recs, heads);
+  let sm = null;
+  const smooth = (c0, e0) => { // (the store is checked once per task: entries arrive in tasks of their own (the worker's messages), and a draw reads
+    // hundreds of positions in one; recomputed too when the entry read is not the one the cache was built from)
+    if (sm && sm.fresh && sm.ent.get(c0) === e0) return sm;
+    const nk = Object.keys(res).length;
+    if (sm && sm.nk === nk && sm.ent.get(c0) === e0) { const m = sm; m.fresh = true; queueMicrotask(() => { m.fresh = false; }); return m; }
+    const E = heads.map((c) => { const e = ent(c); return e && !e.fin ? e : null; });
+    const out = E.some(Boolean) ? smoothLine(E, kinds, n) : []; // (the result is not an observation of the last position: the last step can be the winning move)
+    sm = { nk, fresh: true, ent: new Map(heads.map((c, k) => [c, E[k]])), at: new Map(heads.map((c, k) => [c, out[k]])) }; const m = sm; queueMicrotask(() => { m.fresh = false; }); return sm;
+  };
+  /** the seats' win chances at position i (0 .. N): the last valued position at or before i; null before the first. v2.0.41 W: the smoothed line. */
+  led.v = (i) => { for (let k = Math.min(i, N); k >= 0; k--) { const e = ent(k); if (e) return W && LS.on && !e.fin ? smooth(alias[k], e).at.get(alias[k]) || e.v : e.v; } return null; };
+  /** v2.0.41 W of position i as measured (the stored entry, not smoothed). */
+  led.vRaw = (i) => { for (let k = Math.min(i, N); k >= 0; k--) { const e = ent(k); if (e) return e.v; } return null; };
   /** the win chances at a moment inside the game: after the events before global event index `upto` (the first record that starts at or after it; the final result when none does) */
   led.atEvent = (upto) => { let k = N; for (let i = 0; i < N; i++) { const r = recs[i]; if (r && typeof r.e === "number" && r.e >= upto) { k = i; break; } } return led.v(k); };
   led.F = (i) => { const e = ent(i); return e ? e.F : 0; };
@@ -208,6 +223,7 @@ export function roundSteps(led, t) {
 
 // ── what a step was (page side data: the records, the statistics log, the hexes) ──
 import { RESOURCES as RES5, W_ID, WB_ID, wUnpack, diffSettled } from "../sim/index.js";
+import { smoothLine, lineKinds, LS } from "./line-smooth.js";
 /** { i, k, pid, type, chance, ... }: type roll (sum, prod: seat -> [resources], hexes), robber (hex, steal), build (what, at), dev (card), play (card), bank, ptrade, setup, other. */
 export function describeStep(i, ctx) {
   const { recs, steps, ev, hexes } = ctx, r = recs[i], it = { i, k: r.k, pid: r.pid, chance: false };
