@@ -6353,7 +6353,7 @@ class ColonistFullGame extends GameCore {
 
   /** What Undo must put back besides the pieces: the public card tracker of the builder and the statistics log (Undo always only). */
   _undoSnap(player) {
-    const t = this._aiTrk(), snap = { trk: { est: { ...t.est[player.id] }, lb: { ...this._aiLb(player.id) } } };
+    const t = this._aiFl(), snap = { trk: { est: { ...t.est[player.id] }, lb: { ...this._aiLb(player.id) }, fp: { ...t.fp[player.id] }, fo: t.fo.map((o) => ({ ...o[player.id] })) } };
     if (this.stats && !this._replay) { this._stSync(); snap.ev = this.stats.ev.length; }
     return snap;
   }
@@ -6440,7 +6440,7 @@ class ColonistFullGame extends GameCore {
       this.largestArmyHolder = u.la;
       dropLogs(u.logs);
       this.recomputeScores();
-      if (u.trk) { const t = this._aiTrk(); t.est[p.id] = { ...u.trk.est }; t.lb[p.id] = { ...u.trk.lb }; } // the tracker forgets the build: exactly as before it
+      if (u.trk) { const t = this._aiFl(); t.est[p.id] = { ...u.trk.est }; t.lb[p.id] = { ...u.trk.lb }; if (u.trk.fp) { t.fp[p.id] = { ...u.trk.fp }; t.fo.forEach((o, s) => { o[p.id] = { ...u.trk.fo[s] }; }); } } // the tracker forgets the build: exactly as before it
       this._undoStats(u); // and so does the statistics log
     } else if (u.kind === "moveShip") { // ⚓
       this._seaUndoMove(u);

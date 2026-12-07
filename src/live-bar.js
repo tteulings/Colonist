@@ -96,7 +96,7 @@ export const LiveBarMixin = {
     const st = this.serializeState();
     delete st.logEntries; delete st.stats;
     if (st.pendingAction) st.pendingAction = null;
-    const trk = this._aiCardTrack?.players === this.players ? this._aiCardTrack.est.map((e) => ({ ...e })) : null;
+    const trk = this._aiTrkOut();
     const humans = this.players.map((p) => !!p.isHuman);
     const msg = { type: "live", op: "start", job, state: st, trk, turnSerial: this.turnSerial, seat: this.currentPlayerIndex, humans, ...LIVE_MC };
     this._lbReady.then((ok) => {

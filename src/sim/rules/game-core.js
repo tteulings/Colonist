@@ -1356,6 +1356,67 @@ export class GameCore {
     return this._aiCardTrack;
   }
 
+  // v2.0.41 The certain part, split by who knows it (the hand sampler's floor, src/sim/mc/determinize.js): fp[q][r] = the PUBLIC floor of seat q
+  // (public events only; a steal takes one of every kind the victim is sure to hold, for everyone), fo[s][q][r] = seat s's own floor of seat q
+  // (the public events plus the steals s made or suffered, whose card s saw). lb above stays the human's view (the picker) exactly as before.
+  _aiFl() {
+    const t = this._aiTrk(), n = this.players.length;
+    if (!t.fp || t.fp.length !== n) t.fp = this.players.map(() => makeEmptyResources());
+    if (!t.fo || t.fo.length !== n) t.fo = this.players.map(() => this.players.map(() => makeEmptyResources()));
+    return t;
+  }
+
+  // The floors must hear every REAL event exactly once (a floor above the true hand is a wrong certainty). The bot host's probe (bots/probe.js)
+  // plays a planner step on the live game and the tracker hears its events; the game is then restored and the action applied for real (a
+  // second time: the estimate and lb skip some of those through __noTrk, not all: a bot-to-bot deal is noted as "ai" in the probe and as "api"
+  // when applied), or the probe's result is adopted as the move itself. So during a probe the floors' notes wait (__flPend) and are kept only
+  // when the probe is adopted (_aiFlProbeEnd); outside a probe every event is real and noted, whatever __noTrk says.
+  _aiFlDo(fn) { if (this.__probing) (this.__flPend ||= []).push(fn); else fn(); }
+
+  _aiFlProbeEnd(adopted) { const q = this.__flPend; this.__flPend = null; if (adopted && q) q.forEach((fn) => fn()); }
+
+  _aiFlNote(q, delta, sign) { const d = { ...delta }; this._aiFlDo(() => this._aiFlNote1(q, d, sign)); }
+
+  _aiFlNote1(q, delta, sign) {
+    const t = this._aiFl(), add = (f) => RESOURCES.forEach((r) => { if (delta[r]) f[r] = Math.max(0, f[r] + sign * delta[r]); });
+    add(t.fp[q]); t.fo.forEach((o) => add(o[q]));
+  }
+
+  _aiFlSteal(v, th, res) { this._aiFlDo(() => this._aiFlSteal1(v, th, res)); }
+
+  _aiFlSteal1(v, th, res) {
+    const t = this._aiFl(), all = (f) => RESOURCES.forEach((r) => { f[r] = Math.max(0, f[r] - 1); });
+    all(t.fp[v]);
+    t.fo.forEach((o, s) => {
+      if (res && RESOURCES.includes(res) && (s === v || s === th)) { o[v][res] = Math.max(0, o[v][res] - 1); o[th][res] += 1; } else all(o[v]);
+    });
+  }
+
+  /** The public card tracker as a record (rec.trk, the worker's trk, snapshot): per seat the estimate, plus `fl` when any floor is known:
+   *  { p: [public floor, RESOURCES order], o: [per observer seat: its floor, or null when it is the public one] }. Old records have no fl. */
+  _aiTrkOut() {
+    if (this._aiCardTrack?.players !== this.players) return null;
+    const t = this._aiCardTrack, A = (f) => RESOURCES.map((r) => f[r]);
+    return t.est.map((e, q) => {
+      const o = { ...e };
+      if (t.fp && t.fo) {
+        const p = A(t.fp[q]), os = t.fo.map((x) => { const a = A(x[q]); return a.every((v, i) => v === p[i]) ? null : a; });
+        if (p.some((v) => v) || os.some((a) => a)) o.fl = { p, o: os };
+      }
+      return o;
+    });
+  }
+
+  /** Put a recorded tracker back (_aiTrkOut's format, or an old record: estimates only, every floor 0). null: no tracker. */
+  _aiTrkLoad(trk) {
+    if (!Array.isArray(trk) || trk.length !== this.players.length) { this._aiCardTrack = null; return; }
+    const R = (a) => { const f = makeEmptyResources(); if (a) RESOURCES.forEach((r, i) => { f[r] = a[i] || 0; }); return f; };
+    const est = trk.map(({ fl, ...e }) => e);
+    const fp = trk.map((e) => R(e.fl?.p));
+    const fo = this.players.map((_, s) => trk.map((e) => R(e.fl ? e.fl.o?.[s] || e.fl.p : null)));
+    this._aiCardTrack = { players: this.players, est, fp, fo };
+  }
+
   // v2.00 The certain part of the public tracker: lb[seat][r] is a whole-number floor on what a seat holds, built only from public events
   // (payouts, builds, bank trades, discards, Monopoly, trades) and from the steals the single human was part of. The estimate (est) is a
   // probability spread and can be fractional; this is what the "Steal from..." picker shows. A tracker rebuilt without it starts at zero (all "?").
@@ -1396,6 +1457,7 @@ export class GameCore {
   }
 
   _aiTrkNote(player, delta, sign) {
+    if (player && this.players?.includes(player)) this._aiFlNote(player.id, delta, sign); // (the floors: every real event once, see _aiFlDo)
     if (this.__noTrk) return; // the bot host (bots/probe.js): the planner's probe has noted this move already
     if (!player || !this.players?.includes(player)) return;
     const e = this._aiTrk().est[player.id];
@@ -1406,6 +1468,7 @@ export class GameCore {
   _aiTrkSteal(victim, thief, res = null) {
     const humans = this.players.filter((p) => p.isHuman);
     this._aiLbSteal(victim, thief, !this.hotseat && humans.length === 1 && (humans[0] === victim || humans[0] === thief) ? res : null);
+    if (this.players.includes(victim) && this.players.includes(thief)) this._aiFlSteal(victim.id, thief.id, res);
     const est = this._aiEstimate(victim);
     const n = sumResources(est);
     if (n <= 0) return;
@@ -1419,6 +1482,8 @@ export class GameCore {
     trk.est[player.id][resource] += collected;
     this.players.forEach((p) => { if (p.id !== player.id) this._aiLb(p.id)[resource] = 0; });
     this._aiLb(player.id)[resource] += collected;
+    const id = player.id, mono = (f) => { f.forEach((x, q) => { if (q !== id) x[resource] = 0; }); f[id][resource] += collected; };
+    this._aiFlDo(() => { const t = this._aiFl(); mono(t.fp); t.fo.forEach(mono); });
   }
 
   // Estimated hand of a player, reconciled to their public card count
@@ -3346,6 +3411,9 @@ export class GameCore {
         case "devPlayed": if (e.card === "monopoly") this._aiTrkMonopoly(this.players[e.seat], e.res, e.collected); break;
         case "traded":
           if (e.style !== "ai") { // the estimate never noted these; the certain part does (a trade is public)
+            if (this.players[e.seat] && this.players[e.partner]) {
+              this._aiFlNote(e.seat, e.gave, -1); this._aiFlNote(e.seat, e.got, 1); this._aiFlNote(e.partner, e.got, -1); this._aiFlNote(e.partner, e.gave, 1);
+            }
             if (!this.__noTrk && this.players[e.seat] && this.players[e.partner]) {
               this._aiLbNote(this.players[e.seat], e.gave, -1); this._aiLbNote(this.players[e.seat], e.got, 1);
               this._aiLbNote(this.players[e.partner], e.got, -1); this._aiLbNote(this.players[e.partner], e.gave, 1);

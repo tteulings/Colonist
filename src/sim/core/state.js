@@ -25,7 +25,7 @@ export function snapshot(g) {
   const sea = (g.rules ?? CLASSIC_RULES).snapState(g); // the variant module's part (V2; Seafarers: ships, pirate, turn moves, island bonuses, gold picks)
   return { sea, sbp: g.sbp ? JSON.parse(JSON.stringify(g.sbp)) : null, no, ns, eo, bank: { ...g.bank }, devDeck: g.devDeck.slice(), winner: g.winner ? g.winner.id : -1, sc: SCAL.map((k) => g[k]),
     rh: g.rollHistory ? { ...g.rollHistory } : null, // eng-124: edited in place by every roll (and saved with the game)
-    trk: g._aiCardTrack?.players === g.players ? g._aiCardTrack.est.map((e) => ({ ...e })) : null,
+    trk: g._aiTrkOut(), // the public card tracker: estimates and (v2.0.41) floors
     pl: g.players.map((p) => ({ res: { ...p.resources }, roads: [...p.roads], sett: [...p.settlements], cities: [...p.cities], ships: p.ships ? [...p.ships] : null, dev: { ...p.devCards }, nd: { ...p.newDevCards }, num: PNUM.map((k) => p[k]), strategy: p.strategy, agent: p.agent })) };
 }
 
@@ -38,7 +38,7 @@ export function restore(g, s) {
   g.bank = { ...s.bank }; g.devDeck = s.devDeck.slice(); g.winner = s.winner < 0 ? null : g.players[s.winner];
   SCAL.forEach((k, i) => { g[k] = s.sc[i]; });
   if (s.rh) g.rollHistory = { ...s.rh };
-  if (s.trk) g._aiCardTrack = { players: g.players, est: s.trk.map((e) => ({ ...e })) }; else g._aiCardTrack = null;
+  g._aiTrkLoad(s.trk);
   g.players.forEach((p, i) => { const q = s.pl[i]; p.resources = { ...q.res }; p.roads = new Set(q.roads); p.settlements = new Set(q.sett); p.cities = new Set(q.cities); if (q.ships) p.ships = new Set(q.ships);
     p.devCards = { ...q.dev }; p.newDevCards = { ...q.nd }; PNUM.forEach((k, j) => { p[k] = q.num[j]; }); p.strategy = q.strategy; p.agent = q.agent; });
   if (g.placementAnims) g.placementAnims.length = 0;

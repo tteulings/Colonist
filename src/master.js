@@ -138,7 +138,7 @@ export const MasterMixin = {
 
   /** Ask the worker; resolves { choice, record } or null (then the Expert decides). */
   _masterReq(kind, player) {
-    const trk = this._aiCardTrack?.players === this.players ? this._aiCardTrack.est : null;
+    const trk = this._aiTrkOut(); // estimates and (v2.0.41) floors
     const state = this.serializeState();
     const { logEntries, stats, ...pos } = state; // (the log and the stats don't change a decision)
     const key = JSON.stringify([kind, player.id, pos, trk, this.turnSerial]);
