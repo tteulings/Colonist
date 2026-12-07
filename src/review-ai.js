@@ -80,8 +80,14 @@ export const ReviewAiMixin = {
   /** The Overview's "AI coach" row: the AI tab, asking for the insights when there are none yet. */
   _rvOpenAiTab() {
     if (!this._aiAvail()) return;
-    this._rvTab = "ai"; this._rvStep = null; this._rvDrawReview();
+    this._rvTab = "home"; this._hmChat = true; this._rvStep = null; this._rvDrawReview(); // v2.0.43 the AI tab is gone: its chat opens on the Key points page
   },
+  /** v2.0.43 the chat on the Key points page (opened there): the same answer store as the old AI tab; no page is composed and no ledger is kicked from here. */
+  _hmChatInit() {
+    if (this._pgLegacy()) return; const R = this._rv, pid = this._rvPid, lang = recapLang();
+    if (R && (!R.ai || R.ai.pid !== pid || R.ai.lang !== lang)) R.ai = { pid, lang, at: Date.now(), insights: null, answers: (R.ai?.answers || []).filter((a) => a.pinned) };
+  },
+  _aiTabOn() { return this._rvTab === "ai" || (this._rvTab === "home" && !!this._hmChat); },
 
   // ── the data the cards are checked against ──
   _aiCtx() {
@@ -848,7 +854,7 @@ export const ReviewAiMixin = {
     const C = this._aiCtx(), L = C.t, S = this._aiSaved(), U = this._aiUi || {}, R = this._rv;
     const ans = (R.ai?.pid === C.pid && R.ai?.lang === C.lang ? R.ai.answers : (R.ai?.answers || []).filter((a) => a.pinned)) || [];
     const out = [], seen = new Set(); this._aiSrc = new Map();
-    if (!this._pgLegacy()) out.push(this._pgHtml());
+    if (!this._pgLegacy()) out.push(this._rvTab === "home" ? `<div class="ap" data-pg><div class="ap-fu" data-pgfu>${tryv(() => this._pgFuHtml(), "")}</div></div>` : this._pgHtml()); // v2.0.43 on the Key points page only the answers (the items are the page)
     else if (S) {
       const hl = this._aiHeadline(S.insights.headline, C);
       if (hl) out.push(`<p class="ai-hl" data-aitx="hl" lang="${C.lang}">${this._aiFmt(hl, C)}</p>`); this._aiSrc.set("hl", { text: hl, card: null, max: 2 });
@@ -900,7 +906,7 @@ export const ReviewAiMixin = {
       <div class="ai-in"><input type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="${esc(L.ph)}" aria-label="${esc(L.ph)}" data-aiin${!S ? " disabled" : ""}><button type="submit" class="rv-btn pri"${busy || !S ? " disabled" : ""}>${L.ask}</button></div></form>`;
   },
   _aiRefresh() {
-    const el = this._rvEl; if (!el || this._rvTab !== "ai" || this._rvStep != null) return;
+    const el = this._rvEl; if (!el || !this._aiTabOn() || this._rvStep != null) return;
     const body = el.querySelector("[data-aibody]"), ask = el.querySelector("[data-aiask]"); if (!body || !ask) return;
     const kept = ask.querySelector("[data-aiin]")?.value, had = document.activeElement === ask.querySelector("[data-aiin]");
     body.innerHTML = this._aiBodyHtml(); ask.innerHTML = this._aiAskHtml();
@@ -914,7 +920,7 @@ export const ReviewAiMixin = {
   },
   /** Only the ask bar (chips, input) is redrawn: the typed text and the focus stay. */
   _aiRefreshAsk() {
-    const ask = this._rvEl?.querySelector("[data-aiask]"); if (!ask || this._rvTab !== "ai") return;
+    const ask = this._rvEl?.querySelector("[data-aiask]"); if (!ask || !this._aiTabOn()) return;
     const inp = ask.querySelector("[data-aiin]"), kept = inp?.value, had = document.activeElement === inp;
     ask.innerHTML = this._aiAskHtml();
     if (kept) { const i = ask.querySelector("[data-aiin]"); if (i && !i.disabled) i.value = kept; }

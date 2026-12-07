@@ -56,4 +56,6 @@ export const NL_201 = [
   ["Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", "Kleur van de speler: de keuzes. Goud: de beste plekken ({a} = de beste voor keuze 1, dan {b})."],
   ["your pick, no. {r}", "jouw keuze, nr. {r}"], ["the pick, no. {r}", "de keuze, nr. {r}"], ["tap a row: it lights up on the board at the top", "tik op een rij: hij licht op in het bord bovenaan"],
   ["The board after the set-up with your picks and the best spots", "Het bord na de beginopstelling met jouw keuzes en de beste plekken"], ["The board after the set-up with {x}’s picks and the best spots", "Het bord na de beginopstelling met de keuzes van {x} en de beste plekken"],
+  // v2.0.43 the Key points page (first tab)
+  ["Key points", "Kern"], ["Game review · Key points", "Spelreview · Kern"], ["AI coach · ask about this game", "AI-coach · vraag iets over dit spel"],
 ];

@@ -122,8 +122,9 @@ export const ReviewAiPageMixin = {
   _pgVerdict() { return tryv(() => { const m = ready(this, this._rvPid).m; return m ? vdBlock(m, { ai: true, llm: this._vdAiHtml?.(m) }) : ""; }, ""); },
   _pgHtml() {
     const { fx, page, src, fu } = this._pgState();
+    // v2.0.43 the verdict card shows at once (its facts exist before the luck run ends); the sub-line is no longer drawn as a quote (.ap-asked adds quote marks)
     // v1.91 not final yet (the luck run values the positions, the shown rounds are refined): nothing ranked is drawn, so nothing it says moves later
-    if (tryv(() => this._ldSettling?.(), false)) return `<div class="ap ap-settle" data-pg>${page.headline && src !== "ai" ? `<p class="ap-hl">${this._pgParts(page.headline, fx)}</p>` : ""}<section class="ap-c ap-sk" aria-busy="true" role="status"><div class="ap-skl"><i></i><i></i></div><div class="ap-skv"></div><span class="ap-skt">${esc(fx.t.settle)}…</span><p class="ap-asked ap-settle-sub">${esc(fx.t.settleSub)}</p>${this._pgSettleNote(fx)}</section></div>`;
+    if (tryv(() => this._ldSettling?.(), false)) return `<div class="ap ap-settle" data-pg>${this._pgVerdict()}${page.headline && src !== "ai" ? `<p class="ap-hl">${this._pgParts(page.headline, fx)}</p>` : ""}<section class="ap-c ap-sk" aria-busy="true" role="status"><div class="ap-skl"><i></i><i></i></div><div class="ap-skv"></div><span class="ap-skt">${esc(fx.t.settle)}…</span><p class="ap-settle-sub">${esc(fx.t.settleSub)}</p>${this._pgSettleNote(fx)}</section></div>`;
     this._pgOpenSet = this._pgOpenSet || new Set();
     const vd = this._pgVerdict(), hl = page.headline ? `<p class="ap-hl">${this._pgParts(page.headline, fx)}</p>` : "";
     const cards = page.widgets.map((w, i) => this._pgCardHtml(w, i, fx));

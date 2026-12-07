@@ -160,7 +160,7 @@ export function verdictLine(g, m, budget) { return verdictSpans(m, budget); }
 export const estChip = (g, m) => { try { return g._rvMid || g._rvReviewComplete(m.pid) ? "" : `<small class="px-est">quick estimate</small>`; } catch (_) { return ""; } };
 
 // ───────────────────────── Overview ─────────────────────────
-function resultLine(g, m) {
+export function resultLine(g, m) {
   const X = m.F, r = X.data.res; if (!r) return `${who(m)}`;
   const A = X.ph("{n}–{n2}", { n: [r.left], n2: [r.right] });
   // v2.0.36 on another player's page the line is about THAT player ("Geelen lost 10–4"), never "You won" (live v2.0.35: Blaauw's page read "You won 10–8")
@@ -246,12 +246,15 @@ export function vdBlock(m, o = {}) {
   const cap = (t) => t.replace(/^(\p{L})/u, (c) => c.toUpperCase());
   const hasP = X.has(`su.prior:${pid}`); if (hasP) base.prior = X.n(`su.prior:${pid}`); // v2.0.39 the start is read against the measured prior (board and seat order), not the fair share
   const parts = vdParts(vd, vd.hasLuck).map((k) => (k === "theme" ? f(words(vd.kind, "l"), vars(vd.kind)) : f(W[k === "after" && hasP ? "afterP" : k], base))), line = parts.join(" · ");
-  const sec = (vd.sec || []).map((t) => `<li class="px-vdt t-${themeTone(t.id, vd.won, t)}" data-vdt="${t.id}"><b>${title(t.id)}</b> · <span>${f(words(t.id, "s"), vars(t.id))}</span></li>`).join("");
+  if (o.theme) { const t = (vd.sec || []).find((x) => x.id === o.theme) || (vd.kind === o.theme ? { id: o.theme } : null); return t ? { title: title(t.id), line: cap(f(words(t.id, "l") || words(t.id, "s"), vars(t.id))), short: f(words(t.id, "s"), vars(t.id)), tone: themeTone(t.id, vd.won, t) } : null; } // v2.0.43 one theme's words for the Key points page
+  const sec = o.sec === false ? "" : (vd.sec || []).map((t) => `<li class="px-vdt t-${themeTone(t.id, vd.won, t)}" data-vdt="${t.id}"><b>${title(t.id)}</b> · <span>${f(words(t.id, "s"), vars(t.id))}</span></li>`).join("");
   const head = vd.show === "theme" ? title(vd.kind) : esc(vdHead(vd, lg));
-  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${head}</b><p class="px-vdl" data-i18n-skip>${cap(line)}</p>${sec ? `<ul class="px-vds" data-i18n-skip aria-label="${esc(W.more)}">${sec}</ul>` : ""}${o.llm || ""}</div>`;
+  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}${o.cls ? ` ${o.cls}` : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${head}</b><p class="px-vdl" data-i18n-skip>${cap(line)}</p>${sec ? `<ul class="px-vds" data-i18n-skip aria-label="${esc(W.more)}">${sec}</ul>` : ""}${o.llm || ""}</div>`;
 }
+/** v2.0.43 one verdict theme's words (title, its full line, its short line, tone) with every number a fact: the Key points page's pattern item. null when the theme did not fire. */
+export const vdTheme = (m, id) => vdBlock(m, { theme: id }) || null;
 /** v2.0.24 the final standings under the verdict (the game sheet of Past games is gone: its podium lives here): every seat in finishing order, bot level, points */
-function standings(g, m) {
+export function standings(g, m) {
   const X = m.F, tab = m.tab;
   if (!tab?.order?.length || !tab.order.every((id) => X.has(`pts:${id}`))) return "";
   const li = tab.order.map((id) => { const s = tab.seats[id], nm = s.you ? (m.you ? "You" : humanNm(s.name, id, false)) : esc(s.name); return `<li class="pc-${id}${s.won ? " win" : ""}${id === m.pid ? " me" : ""}">${g._av(s.p, "rt-av")}<span class="nm"><b>${nm}</b>${s.level ? `<small>${esc(s.level.label)}</small>` : ""}</span>${s.won ? `<span class="wn" title="Winner">${CROWN}</span>` : ""}<b class="pt">${X.n(`pts:${id}`)}</b></li>`; }).join("");

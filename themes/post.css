@@ -632,3 +632,40 @@
 .px-sl .px-rn.gd, [data-palette="night"] .px-sl .px-rn.gd { background: #F0B45C; color: #3a2a08; }
 .px-sl .px-rn.me, [data-palette="night"] .px-sl .px-rn.me { background: var(--c, #888); color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .sb-nr { font-style: normal; }
+
+/* v2.0.43 the Key points page (src/post-home.js): the headline card, 0-6 ranked items, links to the tabs, the chat (collapsed) */
+.hm { display: flex; flex-direction: column; gap: 10px; }
+.hm > .rv-card { margin: 0; }
+.hm-res b { white-space: normal; } .hm-res b > :not([data-i18n-skip]) { white-space: nowrap; }
+.px-vh .px-ph, .px-vh b > [data-fact] { white-space: nowrap; }
+.hm-lead { margin: 10px 0 0; font: 750 12px/1.3 var(--font-body); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
+.hm-c { --hmc: var(--ink-soft); }
+.hm-c.t-bad { --hmc: var(--danger, #A8402C); } .hm-c.t-good { --hmc: var(--good, #3A7324); } .hm-c.t-mid { --hmc: var(--heading); }
+.hm-kp { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.hm-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--hmc) 14%, transparent); color: var(--hmc); }
+.hm-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.hm-hd { min-width: 0; } .hm-k { display: block; font: 750 11.5px/1.25 var(--font-body); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .03em; }
+.hm-k .rk { font-style: normal; color: var(--hmc); }
+.hm-ti { display: block; font: 750 15.5px/1.25 var(--font-body); color: var(--heading); overflow-wrap: anywhere; }
+.hm-v { font: 800 17px/1 var(--font-body); color: var(--hmc); white-space: nowrap; }
+.hm-b { margin: 8px 0 0; font: 600 13.5px/1.4 var(--font-body); color: var(--ink); }
+.hm-ls { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--hmc) 9%, transparent); font: 600 13px/1.4 var(--font-body); color: var(--ink); }
+.hm-ls b { color: var(--heading); }
+.hm-ai { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; font: 600 13px/1.4 var(--font-body); color: var(--ink); }
+.hm-ai .px-aim { flex: none; }
+.hm-go { margin-top: 6px; }
+.hm-fb .hm-tag { display: block; margin-bottom: 6px; font: 750 12px/1.3 var(--font-body); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .03em; }
+.hm-fr { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line, rgba(0,0,0,.08)); font: 650 13.5px/1.3 var(--font-body); color: var(--ink); }
+.hm-fr:first-of-type { border-top: 0; } .hm-fr b { text-align: right; font-weight: 750; } .hm-fr small { font-weight: 600; color: var(--ink-soft); }
+.hm-pend { padding: 14px; border-radius: 14px; border: 1px dashed var(--line, rgba(0,0,0,.15)); color: var(--ink-soft); font: 650 13px/1.4 var(--font-body); }
+.hm-pend b { display: block; color: var(--heading); font-weight: 750; } .hm-pend p { margin: 4px 0 0; } .hm-pn { font-size: 12px; }
+.hm-sk { display: block; height: 10px; margin-top: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ink-soft) 18%, transparent); animation: hmPulse 1.4s ease-in-out infinite; } .hm-sk.s { width: 60%; }
+@keyframes hmPulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .hm-sk { animation: none; } }
+.hm-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+.hm-nb { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line, rgba(0,0,0,.1)); background: var(--sheet, transparent); color: var(--primary); font: 750 14px/1.2 var(--font-body); cursor: pointer; text-align: left; }
+.hm-chat { padding: 0; overflow: hidden; }
+.hm-cht { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; border: 0; background: none; color: var(--heading); font: 750 14.5px/1.2 var(--font-body); cursor: pointer; text-align: left; }
+.hm-cht span { flex: 1; } .hm-cht .px-chev { width: 16px; height: 16px; transition: transform .2s; } .hm-chat.open .hm-cht .px-chev { transform: rotate(180deg); }
+.hm-chb { padding: 0 12px 12px; }
+.hm-foot { align-self: center; margin: 2px 0 8px; padding: 5px 12px; border-radius: 999px; background: color-mix(in srgb, var(--sheet, #fff) 85%, transparent); text-align: center; font: 600 12px/1.4 var(--font-body); color: var(--ink-soft); }

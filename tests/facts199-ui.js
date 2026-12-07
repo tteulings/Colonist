@@ -160,7 +160,7 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
         await G((id) => { const g = window.__colonistGame; g._pxHopen = id; g._pxHmenu = null; return g._histDraw(); }, meta.id); await sleep(250);
         await page.evaluate((id) => document.querySelector(`[data-pxhopen="${id}"]`).click(), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 }); await sleep(1100);
         summary.games.add(gm.tag);
-        for (const tab of ["overview", "moves", "strategy", "luck"]) {
+        for (const tab of ["home", "overview", "moves", "strategy", "luck"]) { // v2.0.43 + the Key points page (the first tab)
           await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(550);
           if (tab === "overview") await page.waitForSelector(".px-verdict", { timeout: 20000 });
           if (tab === "overview") { // v1.99 r1 the luck headline: spread over many rolls (the Luck tab's own total, no roller named) or ONE large roll named with its roller (a roll of its own fact, at least 5% and half of the total)
@@ -232,20 +232,19 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
           const bad = Object.entries(by).filter(([, m]) => m.size > 1).map(([k, m]) => `${k}: ${[...m.entries()].map(([v, ids]) => `${v} (${ids.slice(0, 2).join(", ")})`).join(" vs ")}`);
           ok(bad.length === 0, `${lang} ${curGame} one value per roll on every screen`, bad.slice(0, 3)); summary.rolls = (summary.rolls || 0) + rl.length;
         }
-        if (gm.fixture) { // the AI tab: the roll steps of its rounds carry the luck run's number for that roll, every number of the ledger has a % and turns read "Turn n" / "Beurt n"
-          await G(() => { const g = window.__colonistGame; g._rvTab = "ai"; g._rvDrawReview(); });
-          await page.waitForFunction(() => !document.querySelector(".rv .ap-sk") && document.querySelector(".rv [data-lg]"), null, { timeout: 120000 }).catch(() => {});
-          await sleep(800);
-          const ai = await G(() => { const g = window.__colonistGame, fx = g._pgState().fx, M = fx.lg, out = { steps: 0, bad: [], txt: "", lg: "", coach: !!document.querySelector(".rv [data-rcai]"), M: !!M };
+        if (gm.fixture) { // v2.0.43 the AI tab is gone (its chat is on the Key points page): the ledger's model is still checked (the roll steps carry the luck run's number for that roll); the Key points page after the luck run is audited
+          await G(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); });
+          await page.waitForFunction(() => { const g = window.__colonistGame; try { const L = g._lkState?.(); return !!g._rvReviewComplete?.(g._rvPid) && (!L || L.na || L.done || L.stopped || !L.run); } catch (_) { return false; } }, null, { timeout: 120000 }).catch(() => {});
+          await G(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); }); await sleep(800);
+          await audit("home final", ".rv");
+          const ai = await G(() => { const g = window.__colonistGame, fx = g._pgState().fx, M = fx.lg, out = { steps: 0, bad: [], coach: !!document.querySelector(".rv [data-rcai]"), M: !!M, home: !!document.querySelector("[data-hm-page]") };
             if (M) { const recs = g._rv.recs, me = fx.me, lk = {}; Object.values(g._lkStore().res).forEach((r) => { if (r && r.k === "dice" && r.l) lk[r.s + 1] = Math.round(r.l[me] * 100); });
               M.focus().forEach((t) => { const v = M.view(t); (v ? v.shown : []).forEach((s) => { if (s.type === "roll" && Array.isArray(s.dl)) { out.steps += 1; const S = recs[s.i].s + 1; if (lk[S] !== s.pts) out.bad.push(`turn ${t} step ${S}: ${s.pts} vs luck ${lk[S]}`); } }); }); }
-            out.txt = document.querySelector(".rv")?.innerText || ""; out.lg = document.querySelector("[data-lg]")?.innerText || ""; return out; });
-          ok(ai.M, `${lang} ${curGame} AI tab: the ledger model is there`);
-          ok(!ai.bad.length, `${lang} ${curGame} AI tab: every roll step shows the luck run's number for that roll (${ai.steps} checked)`, ai.bad.slice(0, 3));
-          ok(!/(?:^|[\s(])[BT]\d+\b/.test(ai.txt.replace(/\bv\d+(?:\.\d+)+/g, "")), `${lang} ${curGame} AI tab: no B2 / T10 turn tokens`, (ai.txt.match(/(?:^|[\s(])[BT]\d+\b/g) || []).slice(0, 3));
-          ok(!/[+−±]\d+(?![\d%.,])/.test(ai.lg.replace(/\s+/g, " ")), `${lang} ${curGame} AI tab: every signed number of the ledger rows has a %`, (ai.lg.replace(/\s+/g, " ").match(/[+−±]\d+(?![\d%.,]).{0,10}/g) || []).slice(0, 3));
-          ok(!ai.coach, `${lang} ${curGame} AI tab: no "open the AI tab" row on the AI tab`);
-          ok(!/\b(?:Groens|Geelens|Blaauws|Groen’s|Geelen’s)\s+\d+\s*\(/i.test(ai.lg.replace(/\s+/g, " ")) && !/(?:gaven|gave) .*\(/.test(""), `${lang} ${curGame} AI tab: "who rolled what" has the roller as the subject, no possessive-before-a-number`, (ai.lg.match(/\S+[s’]\s+\d+\s*\(/g) || []).slice(0, 2));
+            return out; });
+          ok(ai.home, `${lang} ${curGame} Key points: the page is there`);
+          ok(ai.M, `${lang} ${curGame} ledger: the model is there`);
+          ok(!ai.bad.length, `${lang} ${curGame} ledger: every roll step carries the luck run's number for that roll (${ai.steps} checked)`, ai.bad.slice(0, 3));
+          ok(!ai.coach, `${lang} ${curGame} Key points: no "AI coach" row on it`);
           await G(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await sleep(300); }
         // Bekijk bord: every stop
         await G(() => window.__colonistGame._pxBoard(0)); await sleep(600);
