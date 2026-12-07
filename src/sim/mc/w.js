@@ -15,7 +15,14 @@
 //                 (determinize(g, -1)); "omni" = the true cards, the deck shuffled (measurement only). Without a recorded tracker only the
 //                 deck order is sampled. wAt's me defaults to the seat of the record (rec.pid). The view is part of the id (wId(view)).
 //   - seeding:    future j owns the streams futures({ seed: W_MC.seed }).at(j) in EVERY position (common random numbers): two positions (before /
-//                 after a roll, best / played move) are compared future by future (wDiff).
+//                 after a roll, best / played move) are compared future by future (wDiff). v2.0.41 (crn "c2", the noise of the line): the
+//                 streams run on the game's CLOCK (simulate.js playTurns sync): the dice of round r, seat s in future j are the same whichever
+//                 position of the game the future starts from, and so are the bots' random choices of that part of the turn and the jitter;
+//                 the hidden cards are sampled with a stream per seat (and one for the deck), so one seat's hand does not move the others'.
+//                 Before it every stream was drawn in sequence from the position, so the futures of two positions one roll apart were
+//                 shifted by a roll and paired nothing. Measured (ui191 + calibration games, 3 seeds): the sd of a roll's step 6.2 / 4.4 /
+//                 4.2 -> 4.9 / 4.1 / 3.5 points; calibration unchanged (calib-real subset, 619 games: Brier +0.001 [-0.005, 0.007]).
+//                 crn: false = the old sequential streams.
 //   - precision:  adaptive: W_MC.min futures, then batches of W_MC.batch until every seat's standard error is at most W_MC.seMax, or the
 //                 position's Neyman target is reached, or W_MC.cap. Neyman target (wbetter: futures per position ~ sigma / sqrt(cost) keeps the
 //                 line's variance at less cost): ney * sqrt(sum_q p_q (1 - p_q)) / sqrt(ms per playout), the cost estimated from the
@@ -24,17 +31,18 @@
 //   - speed:      two decision-identical speedups (wbetter, every turn end hashed): a fresh plan memo per future, and the engine's statistics
 //                 recorder off during the playouts (g.stats is put back afterwards). Opt out with { memo: false, stats: true }.
 // The leaf of the search (odds/leaf-gbm.js) is NOT part of W: measured against W it is off by 10-30 points in mixed-skill tables.
-import { futures } from "./futures.js";
-import { capture, reinstate, simulate } from "./simulate.js";
+import { futures, mulberry32 } from "./futures.js";
+import { capture, reinstate, simulate, mixKey } from "./simulate.js";
 import { sampleView } from "./determinize.js";
 import { referenceStrategy } from "../bots/registry.js";
 import { loadPosition } from "../core/load.js";
 
-export const W_MC = { seed: 131, min: 24, batch: 8, cap: 64, seMax: 0.02, ney: 240, jitter: 0.15, turnCap: 250, view: "decider", ver: "w2", hand: "f1" };
+export const W_MC = { seed: 131, min: 24, batch: 8, cap: 64, seMax: 0.02, ney: 240, jitter: 0.15, turnCap: 250, view: "decider", ver: "w2", hand: "f1", crn: "c2" };
 /** The id of the estimator with information model `view` (stored with every value; a stored value of another id is computed again).
  *  v2.0.40 w2: the view is part of it (w1 sampled every seat: today's "public"). v2.0.40 hand: the hand sampler (f1: the known floor first,
- *  mc/determinize.js; before it the id had no h part). */
-export const wId = (view = W_MC.view) => `${W_MC.ver}-s${W_MC.seed}-n${W_MC.min}+${W_MC.batch}-${W_MC.cap}e${W_MC.seMax}k${W_MC.ney}j${W_MC.jitter}t${W_MC.turnCap}h${W_MC.hand}v${view}`;
+ *  mc/determinize.js; before it the id had no h part). v2.0.41 crn: the futures' random streams (c2: on the game's clock, below; before it
+ *  the id had no c part: streams drawn in sequence from the position). */
+export const wId = (view = W_MC.view) => `${W_MC.ver}-s${W_MC.seed}-n${W_MC.min}+${W_MC.batch}-${W_MC.cap}e${W_MC.seMax}k${W_MC.ney}j${W_MC.jitter}t${W_MC.turnCap}h${W_MC.hand}${W_MC.crn ? W_MC.crn : ""}v${view}`;
 /** The id of the review's W (the default view, "decider"). */
 export const W_ID = wId();
 /** The playout cost model of the Neyman target: ms per playout ~ a + b x turn ends (calibration fit; only the ratio between positions matters). */
@@ -86,7 +94,7 @@ export function neymanTarget(W, te, o) {
 
 /** W of the position the engine is on now. opts (all optional): F (a fixed number of futures; else adaptive; with j0: only futures j0..F-1, so a
  *  stored W of j0 futures is extended to F without playing its futures again: W2's refinement), min, batch, cap, seMax, ney (0:
- *  no Neyman target), seed, jitter, turnCap, view ("decider" | "public" | "omni"), me (the decider: the seat whose hand
+ *  no Neyman target), seed, jitter, turnCap, crn ("c2" | false: the streams, see seeding), view ("decider" | "public" | "omni"), me (the decider: the seat whose hand
  *  stays true; -1: none, as "public"), until(W, te) (v2.0.40 W-eff: a further stopping rule, asked after every batch: true stops; the futures
  *  played are the same either way, only fewer of them; pairSettled below), start(g, rng) (a move played first in every future, before the set-up is finished and the hidden
  *  cards are sampled), memo (default true), stats (default false: g.stats off during the playouts), collect (extra simulate collectors).
@@ -103,7 +111,7 @@ export function wHere(g, opts = {}) {
   const leaf = (gg) => { if (!gg.winner) capped += 1; return outcome(gg); };
   const run = (j0, j1) => W.push(...simulate({ g, world, F, j0, j1, turns: o.turnCap * n, jitter: o.jitter, headless: false, leaf, planMemo: o.memo !== false, stats: !!o.stats,
     collect: [count, ...(o.collect || [])], branches: [{ start: (gg, rng) => { if (o.start) o.start(gg, rng); finishSetup(gg, rng); } }],
-    determinize: (gg, rng) => sampleView(gg, o.view, vw.me, rng), when: (gg) => !gg.winner }).samples[0]);
+    determinize: (gg, rng, sy) => sampleView(gg, o.view, vw.me, rng, sy ? (q) => mulberry32(mixKey(sy.deck, 0x51ed + q)) : null), when: (gg) => !gg.winner, sync: o.crn === "c2" }).samples[0]);
   try {
     if (!o.stats) g.stats = null;
     if (o.F) run(o.j0 || 0, o.F);
