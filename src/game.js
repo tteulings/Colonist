@@ -47,7 +47,7 @@ import { LiveBarMixin } from "./live-bar.js"; // v1.59 optional live win-chance 
 import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte Carlo search in a Web Worker
 // ⚓ Seafarers ("Heading for New Shores"): engine, bots, board and UI live in src/seafarers/*;
 // this file only calls in through hooks marked with ⚓.
-import { createEmitter, eventToText } from "./core/events.js"; // architecture step 5: the game talks in events
+import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
 import { createUiEngine } from "./ui/intent.js?v=2039"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";

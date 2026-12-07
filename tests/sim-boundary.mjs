@@ -1,7 +1,7 @@
 // Boundary of the simulation package src/sim (single-version plan, section 1). Exit 1 when a strict rule is broken.
 //   node tests/sim-boundary.mjs [--strict-d] [--verbose] [--no-browser] [--entry src/sim/index.js]   PORT=8912 (the (c) smoke page; not 8741/8901)
 // (a) strict: no file under src/sim references document, window, localStorage, sessionStorage, navigator, location, requestAnimationFrame, Audio,
-//     Image, HTMLElement, getComputedStyle (word boundary, comments stripped; a member access like `x.location` is not a reference, `self.location` /
+//     Image, HTMLElement, getComputedStyle (word boundary, comments and the text of string literals stripped; a member access like `x.location` is not a reference, `self.location` /
 //     `globalThis.window` are).
 // (b) strict: no file outside src/sim imports a path under src/sim/ other than src/sim/index.js and src/sim/node.js.
 // (c) strict: the entry loads in plain Node (no globals stubbed), and in a browser page both as a module script and inside a module Worker
@@ -47,6 +47,25 @@ function stripComments(s) {
   return o;
 }
 
+// (a) reads code, not text: the characters inside string and template literals (outside ${...}) become spaces, newlines kept
+function blankStrings(s) {
+  let o = "", i = 0; const st = []; // st: "'" / '"' (a string), "`" (template text), or a number (open braces of a ${...})
+  while (i < s.length) {
+    const c = s[i], top = st[st.length - 1];
+    if (top === "'" || top === '"' || top === "`") {
+      if (c === "\\") { o += "  "; i += 2; continue; }
+      if (c === top) { st.pop(); o += c; i++; continue; }
+      if (top === "`" && c === "$" && s[i + 1] === "{") { st.push(0); o += "${"; i += 2; continue; }
+      o += c === "\n" ? "\n" : " "; i++; continue;
+    }
+    if (c === "'" || c === '"' || c === "`") { st.push(c); o += c; i++; continue; }
+    if (typeof top === "number" && c === "{") st[st.length - 1]++;
+    else if (typeof top === "number" && c === "}") { if (top === 0) st.pop(); else st[st.length - 1]--; }
+    o += c; i++;
+  }
+  return o;
+}
+
 // import specifiers of a file: static import/export ... from, side-effect import, dynamic import(), require()
 function specifiers(src) {
   const s = stripComments(src), out = [];
@@ -68,7 +87,7 @@ console.log(`src/sim: ${fs.existsSync(SIM) ? simFiles.length + " script file(s)"
 const DOM = ["document", "window", "localStorage", "sessionStorage", "navigator", "location", "requestAnimationFrame", "Audio", "Image", "HTMLElement", "getComputedStyle"];
 const domRe = new RegExp(`(^|[^\\w$.]|\\b(?:self|globalThis)\\.)(${DOM.join("|")})(?![\\w$])`, "g");
 const aHits = [];
-for (const f of simFiles) stripComments(fs.readFileSync(f, "utf8")).split("\n").forEach((l, i) => { for (const m of l.matchAll(domRe)) aHits.push(`${rel(f)}:${i + 1} ${m[2]}`); });
+for (const f of simFiles) blankStrings(stripComments(fs.readFileSync(f, "utf8"))).split("\n").forEach((l, i) => { for (const m of l.matchAll(domRe)) aHits.push(`${rel(f)}:${i + 1} ${m[2]}`); });
 check(!aHits.length, `(a) no DOM globals under src/sim (${simFiles.length} files)`, aHits.slice(0, 20).join(", "));
 
 // (b) and (d) share one scan of every script outside src/sim

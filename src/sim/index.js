@@ -54,6 +54,11 @@ export { InlineRunner, WorkerPool, nodeSpawner, webSpawner, runFutures } from ".
 export { GameCore, headlessHost, memoryStorage, rulePresets, rulePresetInfo, PLAYER_CONFIG, TURN_LIMIT, AI_STRATEGY_CATEGORIES, DEFAULT_AI_STRATEGY, AI_PLAN_WEIGHTS, AI_WEIGHT_KEYS, aiW, aiPlanWeights, DEFAULT_SETTINGS, RUSH_INTERVALS, RUSH_DISCARD_LIMIT, discardLimitFor, FRIENDLY_ROBBER_VP, normalizeSettings, hotseatOn, seatSpec, presetForStrategy, createDiceDeck, shuffled, makeEmptyResources, makeFullBank, makeEmptyDevCards, resourceString, copyResources, missingCostString, payCost, createDevelopmentDeck, chooseRandomWeighted, prodRes, clamp, RUSH_DISCARD_SECONDS, RUSH_ROBBER_SECONDS, RUSH_ROBBER_PICK_SECONDS, RUSH_CHOICE_MAX_MS, RUSH_OFFER_MS, RUSH_READY_CAP_MS, RUSH_HURRY_TICK_MS, RUSH_TICK_MS, OFFER_QUEUE_MAX } from "./rules/game-core.js";
 // </group rules-core>
 
+// events: the game's event emitter and the journal's English sentence per event (R1, was src/core/events.js; the page keeps eventToText, the translation)
+// <group events>
+export { createEmitter, eventText, eventResourceString } from "./core/events.js";
+// </group events>
+
 // bots-search: the search bots (Master, Super Expert(+), Grandmaster, the review's evaluate) and their bookkeeping (S2)
 // <group bots-search>
 export { RES_NAME_EN, TERRAIN_NAME } from "./core/constants.js";

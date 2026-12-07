@@ -28,7 +28,7 @@ import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { createBoardGeometry, assignTiles, assignPorts, makeBoard } from "./boards.js"; // the board dealer (S2b: makeBoard and its classic generators)
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "./six-board.js"; // the 5-6 player island
 import { RES_NAME_EN as RESOURCE_LABEL } from "../core/constants.js"; // (= src/resources.js RES_EN, checked by tests/sim-shims.mjs)
-import { createEmitter, eventToText } from "../../core/events.js"; // the journal's English line per event (src/core/events.js: not in the package yet)
+import { createEmitter, eventText } from "../core/events.js"; // the journal's English line per event (the page translates it for display)
 
 // ── The rules kit: settings, hands, the board and its generators (moved from src/game.js; the page imports them back from the index) ──
 
@@ -3366,7 +3366,7 @@ export class GameCore {
   /** (Re)attach the journal: one line of English per event that has one (the display translates it). A headless engine detaches it; a harness that wants the text attaches it again. */
   attachLog() {
     this.events.on("log", (e) => {
-      const text = eventToText(e, "en", this);
+      const text = eventText(e, this);
       if (text != null) this.addLog(text, e.type === "buildWindow" ? { sbp: true } : null);
       if (e.type === "stole" && this.hotseat) this._hsStealNotes(this.players[e.seat], this.players[e.victim], RESOURCE_LABEL[e.res]);
     });

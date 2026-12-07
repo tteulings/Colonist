@@ -18,7 +18,8 @@ export const BASE = "ac22e6e"; // v2.0.39, the tree before the package
 // kind: "move" = git mv old new + shim at old; "shim" = no move, the old file becomes a shim (a barrel whose modules all moved);
 //       "new" = a file added by S1-api (not in BASE): git mv only, no shim (its one importer is edited instead).
 // rename: index name -> the old name the shim exports it as. drop: old names the index takes from another module (same binding). adds: names
-// the module gained in S1-api (exported by the index, not by the shim). keep: names the shim defines itself (page-only code).
+// the module gained in S1-api (exported by the index, not by the shim). keep: names the shim defines itself (page-only code). pageImports:
+// the page modules that kept code imports (besides the index).
 export const GROUPS = ["core+odds", "rules", "bots", "mc", "boards"]; // "boards": S2b (boards API, the 5-6 board half of six.js, the Seafarers bot mixin)
 export const MOVES = [
   { group: "core+odds", old: "src/core/constants.js", new: "src/sim/core/constants.js" },
@@ -66,6 +67,7 @@ export const MOVES = [
   { group: "daily", old: "src/daily-bot.js", new: "src/sim/bots/daily-bot.js" },
   { group: "bots-play", old: "src/bots/legacy.js", new: "src/sim/bots/legacy.js" },
   { group: "bots-play", old: "src/bots/search.js", new: "src/sim/bots/search-bot.js" },
+  { group: "events", old: "src/core/events.js", new: "src/sim/core/events.js", keep: ["eventToText"], pageImports: ["../i18n.js"], adds: ["eventText"] }, // R1: the page keeps the translation
   { group: "luck-mc", old: "src/review/luck-mc.js", new: "src/sim/mc/luck-mc.js", drop: ["shuffle"], rename: {"luckSnap":"snap","luckBack":"back","luckPlay":"play","luckHash":"hash","luckLoadEvent":"loadEvent","luckLeafOf":"leafOf"} },
 ];
 
@@ -174,7 +176,7 @@ async function main() {
     let ref; try { ref = exportNames(baseSource(row.old)); } catch (e) { check(false, `${row.old}: read ${BASE}:${row.old}`, e.message.split("\n")[0]); continue; }
     const refSet = new Set(ref), src = fs.readFileSync(path.join(ROOT, row.old), "utf8");
     const specs = [...stripComments(src).matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1] || m[2]);
-    const isShim = specs.length > 0 && specs.every((s) => s === shimSpec(row.old));
+    const isShim = specs.length > 0 && specs.every((s) => s === shimSpec(row.old) || (row.pageImports || []).includes(s)); // pageImports: what the kept page-only code needs
     const isMoved = row.kind === "shim" ? isShim : exists(row.new);
     const m = await imp(row.old), names = Object.keys(m);
     if (!isMoved) {
