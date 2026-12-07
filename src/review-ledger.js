@@ -172,7 +172,8 @@ export const ReviewLedgerMixin = {
     if (card) tryv(() => this._rvWinDraw?.(card, card.dataset.rvwho != null ? +card.dataset.rvwho : null));
   },
   /** The luck run ended: the ledger may be complete now; draw the card from it and start the refinement. */
-  _ldAfterRun() { this._pgMemo = null; if (this._rvTab === "win" && this._rvStep == null) tryv(() => this._rvWinRepaint?.()); if (this._rvTab === "ai" && this._rvStep == null && this._ldReady()) { this._ldPaint("final"); this._ldKick(); } else if (this._rvTab === "overview" && this._rvStep == null && this._ldReady()) this._ldKick(); },
+  _ldAfterRun() { this._pgMemo = null; this._ldPrT = 0; tryv(() => this._ldProgress()); // v2.0.40 the Result card's line is drawn once more at the end (the throttled progress may have dropped the last W result): its "rest of the line" note leaves
+    if (this._rvTab === "win" && this._rvStep == null) tryv(() => this._rvWinRepaint?.()); if (this._rvTab === "ai" && this._rvStep == null && this._ldReady()) { this._ldPaint("final"); this._ldKick(); } else if (this._rvTab === "overview" && this._rvStep == null && this._ldReady()) this._ldKick(); },
   /** Draw again what shows ledger numbers. "calc": only the wait line moves (the numbers change once, at the end, so the card does not flicker); "final": the card is swapped in softly, or the round view that is open is redrawn. */
   _ldPaint(mode = "final") {
     this._pgMemo = null; const el = this._rvEl; if (!el) return;
