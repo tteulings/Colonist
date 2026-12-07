@@ -195,8 +195,9 @@ export function evaluateRecord(g, rec, load, opts = {}) {
   const bud = { ...(opts.budget || {}) };
   if (opts.explain) { const dp = Math.min(100, Math.max(24, g.players.length * (checkpoints(g.turn)[1] - g.turn + 1))); bud.trace = true; bud.depth = bud.setupDepth = dp; bud.noHalve = true; bud.nPer = bud.nPer || 200; }
   if (bud.only != null && g._rushPos) bud.only = String(bud.only).replace(/^Wait/, "End turn"); // (the stored label says Wait, the engine End turn)
-  // w41 the steady extra futures (score.js moreAsk), not for a refinement (o.only) or an explain run
-  const st = E.steady && bud.only == null && !opts.explain && !bud.noHalve ? E.steady : null;
+  // w41 the steady extra futures (score.js moreAsk) on the engine's own budget only: not for a refinement (o.only), an explain run, or a
+  // caller that sets its own number of futures (tests, measurements)
+  const st = E.steady && bud.only == null && bud.nPer == null && bud.n == null && !opts.explain && !bud.noHalve ? E.steady : null;
   if (st) { const lim = limitsFor(rec.k); bud.more = (v) => moreAsk(v, { ...st, trivial: E.trivial ?? TRIV, limits: lim }); bud.morePer = st.per; }
   const agent = makeMaster({ ...(eng === REVIEW_ENGINE ? REVIEW_BUDGET : E.budget), seats: true, aims: kindMain(rec), ...bud }); // seats: every seat's win chance, no extra rollouts
   base.eng = eng;
