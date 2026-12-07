@@ -477,8 +477,27 @@ export function numbersSheet(g) {
   return sheet(g, "Numbers", body, "numbers");
 }
 
+/** v2.0.40 the phase names under the win chance line (.px-bcap): a phase of a few turns in a short game has too little room for its name at phone width
+ *  (360 px, Dutch: "MIDDENSPELEINDSPEL" ran together). A name that does not fit is set smaller ("tight"); still too wide, it is hidden ("no": the band and
+ *  its turns still show). Measured after layout and again when the width or the text changes (the Dutch words are put in after the draw). */
+export function fitPhaseCaps(root) {
+  const cap = root?.querySelector?.(".px-bcap"); if (!cap) return;
+  const over = (s, b) => b.scrollWidth > s.clientWidth + 0.5;
+  const fit = () => cap.querySelectorAll(":scope > span").forEach((s) => {
+    const b = s.querySelector(":scope > b"); if (!b || !s.clientWidth) return;
+    b.classList.remove("tight", "no"); if (!over(s, b)) return;
+    b.classList.add("tight"); if (!over(s, b)) return;
+    b.classList.remove("tight"); b.classList.add("no");
+  });
+  fit();
+  if (typeof ResizeObserver === "undefined") return;
+  let last = "";
+  const ro = new ResizeObserver(() => { if (!cap.isConnected) { ro.disconnect(); return; } const key = `${cap.clientWidth}|${cap.textContent}`; if (key === last) return; last = key; fit(); });
+  ro.observe(cap); cap.querySelectorAll(":scope > span > b").forEach((b) => { new MutationObserver((_, mo) => { if (!cap.isConnected) { mo.disconnect(); return; } last = ""; fit(); }).observe(b, { childList: true, characterData: true, subtree: true }); });
+}
 // ───────────────────────── wiring ─────────────────────────
 export function bindPost(g, el, m) {
+  fitPhaseCaps(el);
   if (m?.you) setTimeout(() => g._vdAiKick?.(), 0); // v2.0.27 the AI themes: asked in the background, drawn when they arrive
   el.querySelectorAll("[data-pxtog]").forEach((b) => b.addEventListener("click", () => {
     const key = b.dataset.pxtog, box = b.closest(".px-fold"), body = box.querySelector(":scope > .px-fb"), open = body.hidden;
