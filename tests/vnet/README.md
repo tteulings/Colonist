@@ -41,7 +41,7 @@ Label: W at F = 256 futures (c2 clock + cv1), mean label se 1.89 points. Real wi
 
 | model | RMSE net | r |
 |---|---|---|
-| shipped leaf model (as V) | 14.97 | .834 |
+| shipped leaf model (as V); on decider-view features | 14.97; 14.65 | .834; .841 |
 | GBM, leaf features | 15.34 | |
 | GBM, all features | 12.72 | .883 |
 | **GBM, all + decider view (best)** | **12.44** | **.888** |
