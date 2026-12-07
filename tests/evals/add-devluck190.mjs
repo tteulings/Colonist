@@ -3,7 +3,7 @@
 import fs from "fs";
 import { unpackRecs } from "../../src/review/pack.js";
 import { g } from "../../scripts/ledger/node-engine.mjs";
-import { luckEvent, luckEvents } from "../../src/review/luck-mc.js";
+import { luckEvent, luckEvents } from "../../src/sim/index.js";
 const args = process.argv.slice(2), OUT = new URL("./ledger/", import.meta.url).pathname;
 for (let k = 0; k < args.length; k += 2) {
   const E = JSON.parse(fs.readFileSync(args[k])), id = args[k + 1], recs = unpackRecs(E.rv.recs), base = E.rv.base, L = JSON.parse(fs.readFileSync(OUT + id + ".json"));

@@ -12,24 +12,25 @@ import { qualityOf } from "./review/coach-rules.js";
 import { esc, IC, cmpHtml, whyHtml, aimHtml, morph, morphKids } from "./review-ui.js";
 import { oicon } from "./ui-icons.js";
 import { isNL } from "./i18n.js";
-import { reviewModel, REVIEW_MODELS, modelOfId } from "./review/evaluate.js";
-import { summarize, REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./review/evaluate.js";
+import { REVIEW_MODELS, modelOfId } from "./sim/index.js";
+import { reviewModel } from "./review/evaluate.js"; // the page's device preference
+import { summarize, REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./sim/index.js";
 import { reviewAvailable } from "./master.js";
-import { cardsText, topText, tileOf, sentence } from "./review/luck.js";
+import { cardsText, topText, tileOf, sentence } from "./sim/index.js";
 import { segsText } from "./review/ai-ledger.js";
 import { BOT_PROFILES } from "./bot-profiles.js";
 import { profileOf } from "./bot-profile-ui.js";
-import { botBand } from "./review/bands.js";
+import { botBand } from "./sim/index.js";
 import { gameOdds } from "./replay-odds.js";
 import { wpText, luckKey } from "./review-luck.js";
 import { currentEngineId } from "./review-again.js";
 import { resName } from "./resources.js";
 import { recapLang } from "./review-recap.js";
-import { RESOURCES as RKEYS } from "./core/constants.js";
+import { RESOURCES as RKEYS } from "./sim/index.js";
 /** v1.87 a resource in review prose: the shared table's name (Lumber / Brick / Wool / Grain / Ore, NL Hout / Baksteen / Wol / Graan / Erts), also for logs saved before v1.86 that say sheep / wheat. */
 const rname = (k) => (RKEYS.includes(k) ? resName(k, recapLang()) : k);
-import { niceWhy, niceWords } from "./review/why.js";
-import { LUCK_MC } from "./review/luck-mc.js";
+import { niceWhy, niceWords } from "./sim/index.js";
+import { LUCK_MC } from "./sim/index.js";
 
 // The bots' accuracy with the review engine in use (src/review/evaluate.js REVIEW_ENGINES), if measured.
 export const BANDS = REVIEW.bands || [];
@@ -584,11 +585,11 @@ export const ReviewGameMixin = {
     const have = lines.some(Boolean);
     const grid = [0, 0.5, 1].map((p) => `<line x1="${x0}" x2="${x1}" y1="${Y(p).toFixed(1)}" y2="${Y(p).toFixed(1)}" class="g"/><text x="${x0 - 4}" y="${(Y(p) + 3).toFixed(1)}" text-anchor="end">${p * 100}%</text>`).join("");
     const sep = M >= 1 ? `<line x1="${(x0 + f * w + gap / 2).toFixed(1)}" x2="${(x0 + f * w + gap / 2).toFixed(1)}" y1="${top}" y2="${bot}" class="sep"/><text x="${x0}" y="${H - 2}">set-up</text>` : `<text x="${x0}" y="${H - 2}">start</text>`;
-    const html = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Win chance of every player, set-up and every ${this._stTurnWord?.() || "turn"}">${grid}${have ? lines.filter((l, i) => this.players[i].id !== me).join("") + lines.filter((l, i) => this.players[i].id === me).join("") : ""}${sep}<text x="${x1}" y="${H - 2}" text-anchor="end">${this.isRush?.() ? "roll" : "turn"} ${this.isRush?.() ? (this.rush?.rollNo ?? st.N) : this.turn}</text></svg>${have ? "" : `<p class="rsw-wait" role="status">Working out the win chance…</p>`}`;
+    const html = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Win chance of every player, set-up and every ${this._stTurnWord?.() || "turn"}">${grid}${have ? lines.filter((l, i) => this.players[i].id !== me).join("") + lines.filter((l, i) => this.players[i].id === me).join("") : ""}${sep}<text x="${x1}" y="${H - 2}" text-anchor="end">${this.isRush?.() ? "roll" : "turn"} ${this.isRush?.() ? (this.rush?.rollNo ?? st.N) : this.turn}</text></svg>${have ? "" : `<p class="rsw-wait" role="status">Working out the win chance…</p>`}${have && look?.partial ? `<p class="rsw-part" role="status">Calculating the rest of the line…</p>` : ""}`;
     // v2.0.x a new set of numbers moves the lines in place (no svg rebuilt, so nothing blinks while the estimate comes in)
     if (c.__h === html) return; c.__h = html;
     const tmp = document.createElement("div"); tmp.innerHTML = html;
-    if (c.firstElementChild?.tagName === "svg" && tmp.firstElementChild?.tagName === "svg" && morph(c.firstElementChild, tmp.firstElementChild)) { const w = c.querySelector(":scope > .rsw-wait"); if (have) w?.remove(); else if (!w) c.insertAdjacentHTML("beforeend", `<p class="rsw-wait" role="status">Working out the win chance…</p>`); return; } // v2.0.13 the "working out" note leaves once the lines are in (the svg morph kept it)
+    if (c.firstElementChild?.tagName === "svg" && tmp.firstElementChild?.tagName === "svg" && morph(c.firstElementChild, tmp.firstElementChild)) { const w = c.querySelector(":scope > .rsw-wait"); if (have) w?.remove(); else if (!w) c.insertAdjacentHTML("beforeend", `<p class="rsw-wait" role="status">Working out the win chance…</p>`); const pa = c.querySelector(":scope > .rsw-part"); if (!(have && look?.partial)) pa?.remove(); else if (!pa) c.insertAdjacentHTML("beforeend", `<p class="rsw-part" role="status">Calculating the rest of the line…</p>`); return; } // v2.0.13 the "working out" note leaves once the lines are in (the svg morph kept it)
     c.innerHTML = html;
   },
   /** Draw the win chance card and keep it current while the numbers come in (a worker, a few seconds). */
@@ -953,6 +954,11 @@ export const ReviewGameMixin = {
   /** v2.0.36 the review frame never blanks the app (live v2.0.35: a render error left an empty overlay over a hidden end screen: only the sea).
    *  A failed draw shows a small card with Back (to the results) and, when it was a tab, the tabs and Overview, so the person can go on. */
   _rvDrawReview(selI = null) {
+    // v2.0.40 View board (src/post-hist.js) lies inside the review frame: a redraw under it (the luck / W run's tick, a refine, a recap) replaced the
+    // frame's content and took the board away within a second (longer W runs since v2.0.40). Under an open board the draw waits; it runs when the board closes.
+    const bd = this._pxBoardEl;
+    if (bd && this._rvEl && bd.parentNode === this._rvEl) { this._rvDrawHeld = { selI: selI ?? this._rvDrawHeld?.selI ?? null }; return; }
+    this._rvDrawHeld = null;
     try { return this._rvDrawReviewRaw(selI); } catch (e) {
       console.error("review draw", e);
       try { this._rvDrawFail(e); } catch (e2) { console.error("review fallback", e2); this._rvBlankGuard(); }
@@ -1333,7 +1339,7 @@ export const ReviewGameMixin = {
       const cl = old.querySelector(".cur"); cl?.setAttribute("x1", cx.toFixed(1)); cl?.setAttribute("x2", cx.toFixed(1));
       const pts = old.querySelectorAll(".pt"); if (here) { const py = this._rvPtYs(g, here, me); this.players.forEach((p, k) => { const e = pts[k]; if (e) { e.setAttribute("cx", cx.toFixed(1)); e.setAttribute("cy", py[k].toFixed(1)); } }); }
     } else {
-    c.innerHTML = `<svg viewBox="0 0 304 190" role="img" aria-label="Win chance of every player, set-up and every ${this._stTurnWord?.() || "turn"}. Tap or drag to pick a moment">${grid}${lines.filter((l) => l.id !== me).map((l) => (l.d ? `<path class="pc-${l.id}" d="${l.d}"/>` : "")).join("")}${lines.filter((l) => l.id === me).map((l) => (l.d ? `<path class="pc-${l.id} me" d="${l.d}"/>` : "")).join("")}${dec}${sx ? `<line x1="${sx}" x2="${sx}" y1="${g.top}" y2="${g.bot}" class="sep"/>` : ""}<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${g.top - 2}" y2="${g.bot}" class="cur"/>${here ? (() => { const py = this._rvPtYs(g, here, me); return this.players.map((p, k) => `<circle cx="${cx.toFixed(1)}" cy="${py[k].toFixed(1)}" r="${p.id === me ? 5 : 3.4}" class="pc-${p.id} pt${p.id === me ? " me" : ""}"/>`).join(""); })() : ""}<text x="${g.x0}" y="186">${g.M >= 1 ? "set-up" : "start"}</text><text x="${g.x1}" y="186" text-anchor="end">${this.isRush?.() ? "roll" : "turn"} ${this.isRush?.() ? g.N : this.turn}</text></svg>${lines.some((l) => l.d) ? "" : `<p class="rsw-wait" role="status">Working out the win chance…</p>`}`;
+    c.innerHTML = `<svg viewBox="0 0 304 190" role="img" aria-label="Win chance of every player, set-up and every ${this._stTurnWord?.() || "turn"}. Tap or drag to pick a moment">${grid}${lines.filter((l) => l.id !== me).map((l) => (l.d ? `<path class="pc-${l.id}" d="${l.d}"/>` : "")).join("")}${lines.filter((l) => l.id === me).map((l) => (l.d ? `<path class="pc-${l.id} me" d="${l.d}"/>` : "")).join("")}${dec}${sx ? `<line x1="${sx}" x2="${sx}" y1="${g.top}" y2="${g.bot}" class="sep"/>` : ""}<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${g.top - 2}" y2="${g.bot}" class="cur"/>${here ? (() => { const py = this._rvPtYs(g, here, me); return this.players.map((p, k) => `<circle cx="${cx.toFixed(1)}" cy="${py[k].toFixed(1)}" r="${p.id === me ? 5 : 3.4}" class="pc-${p.id} pt${p.id === me ? " me" : ""}"/>`).join(""); })() : ""}<text x="${g.x0}" y="186">${g.M >= 1 ? "set-up" : "start"}</text><text x="${g.x1}" y="186" text-anchor="end">${this.isRush?.() ? "roll" : "turn"} ${this.isRush?.() ? g.N : this.turn}</text></svg>${lines.some((l) => l.d) ? (look?.partial ? `<p class="rsw-part" role="status">Calculating the rest of the line…</p>` : "") : `<p class="rsw-wait" role="status">Working out the win chance…</p>`}`;
     }
     if (!c.__pd) { // one set of handlers on the container, so the drag survives a redraw of the svg
       c.__pd = true;

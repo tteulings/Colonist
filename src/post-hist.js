@@ -5,8 +5,7 @@ import { f, pl, RES_NAME, spotTiles, causeText } from "./post-ui.js";
 import { histProgress, histRow, botsFacts } from "./post-facts.js";
 import { modelOf, tableOf, ptsAtStep, boardFor, momentFor } from "./post-model.js";
 import { stdGeo, hexCorners } from "./lessons-geo.js";
-import { isMapBoard, mapName, isSeaBoard } from "./maps.js"; // v1.99.3
-import { boardKind } from "./seafarers/randsea.js";
+import { isMapBoard, mapName, isSeaBoard, boardKind } from "./sim/index.js"; // v1.99.3
 import { RES_COLOR } from "./resources.js";
 import { youVsLevels, wilsonPct } from "./review/analysis-facts.js";
 import { BOT_PROFILES as P, profileMini } from "./bot-profiles.js";
@@ -217,7 +216,7 @@ function board(g, T0) {
     el.querySelector("[data-pxpv]")?.addEventListener("click", () => { cur = Math.max(0, cur - 1); draw(); });
     el.querySelector("[data-pxnx]")?.addEventListener("click", () => { cur = Math.min(stops.length - 1, cur + 1); draw(); });
     el.querySelector("[data-pxrev]")?.addEventListener("click", () => { el.remove(); g._pxBoardEl = null; g._rvTab = "strategy"; g._rvDrawReview?.(); });
-    el.querySelector("[data-pxbx]").addEventListener("click", () => { el.remove(); g._pxBoardEl = null; });
+    el.querySelector("[data-pxbx]").addEventListener("click", () => { el.remove(); g._pxBoardEl = null; const h = g._rvDrawHeld; if (h && g._rvEl) g._rvDrawReview?.(h.selI); }); // (a redraw held while the board was open)
     el.querySelector("[data-pxr]").addEventListener("input", (ev) => { cur = +ev.target.value; draw(); });
     el.querySelectorAll("[data-pxs]").forEach((b) => b.addEventListener("click", () => { cur = +b.dataset.pxs; draw(); }));
   };

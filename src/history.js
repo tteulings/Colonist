@@ -17,9 +17,8 @@
 // "Past games" in the top-left puts your running game back (it stays in localStorage untouched).
 // Styles: themes/history.css.
 import { histCounts } from "./post-facts.js";
-import { isMapBoard, mapName, isSeaBoard } from "./maps.js"; // v1.99.3
-import { boardKind, randSeaStyle } from "./seafarers/randsea.js"; // v2.0.1
-import { decide } from "./review/score.js";
+import { isMapBoard, mapName, isSeaBoard, boardKind, randSeaStyle } from "./sim/index.js"; // v1.99.3 // v2.0.1
+import { decide } from "./sim/index.js";
 import { tallyKinds } from "./review/coach-rules.js";
 import { upgradeSpots } from "./review/spot-names.js";
 import { oicon } from "./ui-icons.js";
@@ -30,7 +29,7 @@ import * as MG from "./themes/manager.js"; // namespace: a stale manager.js with
 const seatAv = (m, i, cls, live) => (MG.avatarChar ? MG.avatarChar((m.look || [0, 1, 2, 3, 4, 5])[i] ?? i, cls, live) : live ? avatarLive(i, cls) : avatarSvg(i, cls));
 import { BOT_PROFILES, profileMini } from "./bot-profiles.js";
 import { profileOf } from "./bot-profile-ui.js";
-import { summarize, clsOf, ACC, FMT, rescoreReview, reviewStatus } from "./review/evaluate.js";
+import { summarize, clsOf, ACC, FMT, rescoreReview, reviewStatus } from "./sim/index.js";
 import { reviewAvailable } from "./master.js";
 import { packRecs, unpackRecs } from "./review/pack.js";
 import { Names, dispName } from "./names.js";

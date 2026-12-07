@@ -4,14 +4,10 @@
 //   rollout              7 turn ends of bot play from a mid-game position (ms), and per turn end
 // bytes: v8.serialize size of the captured position (structured-clone size, what a worker message or a stored snapshot costs).
 import v8 from "node:v8";
-import { bootHeadless } from "../src/api/headless.js";
-import { newGame } from "../src/api/engine.js";
-import { mulberry32, rollout } from "../src/master/sim.js";
-import { capture, reinstate, playTurns } from "../src/mc/simulate.js";
-import { futures } from "../src/mc/futures.js";
-import { withoutAgents } from "../src/master/sim.js";
+import { bootCore } from "../src/sim/node.js";
+import { newGame, mulberry32, rollout, withoutAgents, capture, reinstate, playTurns, futures } from "../src/sim/index.js";
 
-const g = await bootHeadless();
+const g = bootCore();
 const now = () => performance.now();
 const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
 const time = (fn, reps, rounds = 7) => { for (let i = 0; i < reps; i++) fn(); const r = []; for (let k = 0; k < rounds; k++) { const t = now(); for (let i = 0; i < reps; i++) fn(); r.push(((now() - t) / reps) * 1000); } return med(r); }; // microseconds, median of rounds

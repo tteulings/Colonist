@@ -3,13 +3,16 @@
 // .six-up / [data-seats] / .sbp-* so the 2–4 player chrome is untouched.
 import { icon, avatarSvg, awardStat } from "./themes/manager.js";
 import { framedAvatar, profileLabel } from "./bot-profile-ui.js"; // v1.04 bot profile frame
-import { SBP_WINDOW_MS } from "./six.js";
-
-import { RESOURCES as RES, DEV_CARD_TYPES as DEV } from "./core/constants.js";
+import { SBP_WINDOW_MS, RESOURCES as RES, DEV_CARD_TYPES as DEV } from "./sim/index.js";
 const sum = (o) => RES.reduce((a, r) => a + (o[r] || 0), 0);
 const CROWN = `<svg class="sx-crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#FFD25A" stroke="#7A4B12" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 
 export const SixUiMixin = {
+  /** The new-game dialog is open: the Special Building window's countdown waits (src/sim/rules/six-sbp.js _sbpBusy). */
+  _uiModalOpen() {
+    return !!document.querySelector(".newgame-modal");
+  },
+
   /** 5–6 players: the strip shows six compact chips in one row. */
   _sixUp() {
     return (this.players?.length || 0) >= 5;

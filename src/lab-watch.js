@@ -6,7 +6,7 @@
 //  short floating labels (trades, steals, builds), a running commentary (EN + NL), Follow a bot (tap its chip: its hand face up and what
 //  it is aiming for), and an end card (winner, final scores, the win-chance graph, Rematch / New line-up / Watch again).
 //  Nothing here changes how a bot plays: the sim frame runs the same calls as _labSimStep(1), only paused between the roll and the builds.
-import { gbmProbs } from "./master/leaf-gbm.js";
+import { gbmProbs } from "./sim/index.js";
 import { RESOURCES as RESTAB, RES_ICON_URL } from "./resources.js";
 
 const RKEYS = ["wood", "brick", "sheep", "wheat", "ore"];

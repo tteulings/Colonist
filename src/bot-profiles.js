@@ -12,7 +12,7 @@
 //   review accuracy: src/review/bands.js (one source with the review screen's bot band; the bots' own moves scored by the
 //         deep Monte Carlo check, k 0.10, [accuracy, SE]). v1.21: the old 78-91 figures were from the first calibration.
 
-import { botBand } from "./review/bands.js";
+import { botBand } from "./sim/index.js";
 
 export const BOT_STRENGTH_SOURCE = "One bot vs 3 Medium bots, 4 players, 10 points, 2000 games (500 seeds x 4 seats), v1.03 code. Equal bots win 25% each.";
 

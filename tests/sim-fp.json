@@ -1,0 +1,61 @@
+{
+ "about": "Expected values of tests/sim-fp.mjs, captured on v2.0.39 (ac22e6e). Edited by hand only. worker.pos* are the ledger entries (the W packages may change them, explicitly, in their own commit); everything else must never change in a refactor. game13's last field hashes the game stats without their 'ms' timings (the plan's fp-before.txt hashed them with the timings, which differ per run). variants.* and boards.* (S2b: every board kind and seat count, board deals per kind x 3 seeds) were captured on claude/wip-singlev before the S2b moves and checked identical on v2.0.39 (ac22e6e).",
+ "worker": {
+  "game11": "1|22|[6,10,5,8]|97d170e1550e|2e5aa337513b",
+  "game12": "3|9|[3,5,4,10]|97d170e1550e|2e5aa337513b",
+  "game13": "2|20|[9,9,10,3]|d72aab02d150|05b16074d1c5",
+  "pos0": "33cbd51a4ec7",
+  "pos40": "166ee9e232d5",
+  "pos120": "cac80d312313",
+  "evaluate": "03cf40e604c9"
+ },
+ "engine": {
+  "engine7": "0|15|[10,3,5,7]|3af4c5448c0e|9f24ebb1af33|0"
+ },
+ "page": {
+  "lab0s11": "0|18|[10,6,6,5]",
+  "lab0s12": "1|20|[6,11,7,7]",
+  "lab1s11": "0|19|[10,7,9,7]",
+  "lab1s12": "3|21|[7,9,8,10]"
+ },
+ "variants": {
+  "v_seaClassic": "1|25|[11,14,3,8]|0b70e021006ee594|9179abd0|466",
+  "v_seaRush": "1|90|[8,15,11]|8bb3c648a049a69a|b6ec7532|819|7x17|R29P2",
+  "v_randsea": "1|25|[13,14,7,6]|572870aacc9735bd|dad81ea0|246",
+  "v_randseaHost": "2|22|[8,9,14]|2401e8ba1f742951|911ce21a|180",
+  "v_lake": "0|14|[10,8,6,3]|b0c49ddf9a2ed6d4|69f424ff|330",
+  "v_isthmus": "2|22|[6,7,10]|8b9b921176dd6657|28debb80|2916",
+  "v_shape": "0|15|[10,4,5,6]|a082e5c70a1f961b|d34ac400|335",
+  "v_classic3": "1|20|[9,10,5]|d26e9b65e726f401|ae6c143e|544",
+  "v_classic5": "4|12|[8,8,5,3,10]|6bbb1222e0625675|24c87ae4|844",
+  "v_classic6": "0|11|[10,5,5,2,5,4]|e5295446479335e1|bd93ee40|5350"
+ },
+ "boards": {
+  "b_classic_101": "44edbabc03f1",
+  "b_classic_202": "6a815bd332a0",
+  "b_classic_303": "b182781920d7",
+  "b_classicBalanced_101": "fab232359de4",
+  "b_classicBalanced_202": "03125283bd3d",
+  "b_classicBalanced_303": "cdd7e3312beb",
+  "b_six_101": "f3c14a359349",
+  "b_six_202": "b24255cdd7fe",
+  "b_six_303": "3c557ec7554e",
+  "b_lake_101": "bfadca7d3f33",
+  "b_lake_202": "100bc6595adc",
+  "b_lake_303": "276efed4e555",
+  "b_isthmus_101": "87cdbc03c200",
+  "b_isthmus_202": "32bcb9739c35",
+  "b_isthmus_303": "3a02ce25ebed",
+  "b_shape_101": "8de3920da66e",
+  "b_shape_202": "03d0c982c4b1",
+  "b_shape_303": "4fc88e39d644",
+  "b_seafarers_101": "bee058f21c0e",
+  "b_seafarers_202": "9c0ebe679103",
+  "b_seafarers_303": "6ae4ce03f53c",
+  "b_randsea_101": "e09bef9f9ff1",
+  "b_randsea_202": "7a88fac1716c",
+  "b_randsea_303": "0765230bd65d",
+  "makeBoard": "same as the game's reset",
+  "makeBoardRefuses": "seafarers:5 lake:6 island:7 island:1 fog:4"
+ }
+}

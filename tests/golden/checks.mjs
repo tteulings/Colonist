@@ -5,10 +5,10 @@ import fs from "node:fs";
 import { g, hash, stateHash, playGame, playOn } from "./lib.mjs";
 import { GAMES } from "./games.mjs";
 import { unpackRecs } from "../../src/review/pack.js";
-import { loadRecord, loadPosition } from "../../src/review/engine.js";
+import { loadRecord, loadPosition } from "../../src/sim/index.js";
 import { makeLedger, roundSteps } from "../../src/review/ledger.js";
 import { posValue } from "../../src/review/step-mc.js";
-import { evaluateRecord } from "../../src/review/evaluate.js";
+import { evaluateRecord } from "../../src/sim/index.js";
 
 const here = new URL("./", import.meta.url).pathname, repo = new URL("../../", import.meta.url).pathname;
 const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8"));

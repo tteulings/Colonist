@@ -5,7 +5,8 @@
 // Each review and the luck carry a stamp (the app version and an id of the engine): "reviewed with v1.40", and the button gets more
 // weight when the engine has changed since.
 import { reviewRequest, reviewLaneCount, GM_WORKERS, SEA_LEAF } from "./master.js";
-import { REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, FMT, needsFull, liftReview, analysisOpts, engineId, REVIEW_MODELS, reviewModel, modelOfId } from "./review/evaluate.js";
+import { REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, FMT, needsFull, liftReview, analysisOpts, engineId, REVIEW_MODELS, modelOfId } from "./sim/index.js";
+import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { OTHERS } from "./review.js";
 import { LUCK_ID, luckKey, luckRecord } from "./review-luck.js";
 import { APP_VERSION } from "./themes/settings-ui.js";

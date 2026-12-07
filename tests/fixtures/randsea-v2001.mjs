@@ -10,7 +10,7 @@
 // different islands, every island is separated from the others by sea (no two lands touch), the sea is one piece (every island can be reached by ship),
 // the pirate starts on open sea. Home island = island id 0 (set-up and no island bonus there); the other islands are 1, 2, ... (+2 points for the first settlement).
 // A cell is { q, r, i, res, n, p }: i = island id (0 home, -1 sea), res/n = tile, p = the pirate's start hex.
-import { mulberry32, isSeaBoard, isMapBoard, mapName } from "../../src/maps.js";
+import { mulberry32, isSeaBoard, isMapBoard, mapName } from "../../src/sim/index.js";
 
 export const SEA_STYLES = ["home", "sister", "many", "far"];
 export const SEA_STYLE_NAME = { home: "Home island", sister: "Sister isles", many: "Many isles", far: "Far shores" };

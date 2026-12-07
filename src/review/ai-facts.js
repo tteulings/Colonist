@@ -1,8 +1,8 @@
 // v1.73 AI tab: the data the tab shows and sends. Series = win chance of every player after each turn (luck run when it covers the game,
 // else the seats of the reviewed player's decisions); timeline = what each player built / took on which turn. Facts = the recap facts
 // plus explicit decisions, per-player win chance per turn and the points timeline. Nothing here is guessed: a part we lack is left out.
-import { vcFields, vcMeta } from "./score.js";
-import { decide } from "./evaluate.js";
+import { vcFields, vcMeta } from "../sim/index.js";
+import { decide } from "../sim/index.js";
 import { luckKey } from "../review-luck.js";
 import { recapFacts } from "./recap-facts.js";
 import { finalScore } from "./ai-strat.js";
@@ -84,7 +84,7 @@ export function aiTimeline(g) {
   return out;
 }
 
-import { RESOURCES as R5, COSTS, PIPS } from "../core/constants.js";
+import { RESOURCES as R5, COSTS, PIPS } from "../sim/index.js";
 const COST = { settlement: COSTS.settlement, city: COSTS.city, road: COSTS.road, dev: COSTS.development };
 const scale = (c, k) => Object.fromEntries(Object.entries(c).map(([r, a]) => [r, a * k]));
 /** The start position: dice dots per resource of the two set-up settlements, the plan that FITS it (computed here) and how much of the real building

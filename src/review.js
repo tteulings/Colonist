@@ -14,7 +14,8 @@
 // After the game the records go to the Master Web Worker (src/master/worker.js), which runs the detectors
 // in src/review/detect.js on its private headless engine; the end screen never waits for them.
 import { masterRequest, masterAvailable, reviewRequest, reviewLaneCount } from "./master.js";
-import { REVIEW_ENGINE, REVIEW, FMT, needsFull, rescoreReview, liftReview, analysisOpts, engineId, reviewModel, REVIEW_MODELS } from "./review/evaluate.js";
+import { REVIEW_ENGINE, REVIEW, FMT, needsFull, rescoreReview, liftReview, analysisOpts, engineId, REVIEW_MODELS } from "./sim/index.js";
+import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { packRecs, unpackRecs } from "./review/pack.js";
 
 const KEY = "colonist_review_v1";
@@ -31,7 +32,7 @@ const KEY = "colonist_review_v1";
 // v2.0.35 policy "all" (user: "where are the moves?", no limited analysis): every non-forced decision of every bot gets the deep check, like yours. "real" left a bot's
 // quick-round "no real choice" results unchecked (about 30 decisions a 4-player game); measured (4 cores, 3 lanes): a 33-turn game 97 -> 100 s, a 17-turn game 57 -> 66 s; the bots scored 88 -> 116 moves there.
 export const OTHERS = { deep: "all", top: 6, minLoss: 0.02, policy: "all", engine: REVIEW_ENGINE };
-import { RESOURCES as RES5 } from "./core/constants.js";
+import { RESOURCES as RES5 } from "./sim/index.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hiddenTab = () => typeof document !== "undefined" && (document.hidden || document.visibilityState === "hidden");
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -77,7 +78,7 @@ export const ReviewMixin = {
       if (!this._rv.base) this._rv.base = { hexes: s.hexes, ports: s.ports, settings: s.settings, ...(s.shape ? { shape: s.shape, shapeSeed: s.shapeSeed } : {}) }; // v1.99.3 a Random shape belongs to the board, kept once
       s.hexes = s.ports = s.settings = s.stats = s.logEntries = s.shape = s.shapeSeed = undefined;
       if (s.rush) s.rush = null; // Rush: the clock, offers and Ready votes are not part of a position (the search plays it turn by turn)
-      const trk = this._aiCardTrack?.players === this.players ? this._aiCardTrack.est.map((e) => ({ ...e })) : null;
+      const trk = this._aiTrkOut(); // the public card tracker: estimates and (v2.0.40) the floors (fl)
       const pre = { pid: player.id, t: this.turn, s: this.stats.steps.length, e: this.stats.ev.length, ts: this.rush ? this.rush.rollNo : this.turnSerial, st: JSON.stringify(s), trk };
       const dt = now() - t0;
       this._rv.ms += dt;

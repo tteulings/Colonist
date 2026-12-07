@@ -118,63 +118,63 @@
   ]
  },
  "classic-master": {
-  "moves": 378,
-  "movesHash": "e19ba6ebc0036bc3",
-  "decisionsHash": "808492d359eac7d0",
-  "stateHash": "422aa93d",
-  "randomCalls": 1303,
+  "moves": 362,
+  "movesHash": "eea17018928c4232",
+  "decisionsHash": "8e0f5c8d1663e6d9",
+  "stateHash": "e7decbe8",
+  "randomCalls": 1062,
   "winner": 2,
-  "turns": 21,
+  "turns": 22,
   "vp": [
-   8,
-   8,
+   6,
+   6,
    10,
-   3
+   6
   ]
  },
  "classic-super": {
-  "moves": 221,
-  "movesHash": "e11250a6536919c6",
-  "decisionsHash": "25807aa5698fbb4f",
-  "stateHash": "c2c1e9f0",
-  "randomCalls": 640,
-  "winner": 0,
-  "turns": 14,
-  "vp": [
-   10,
-   7,
-   4,
-   4
-  ]
- },
- "classic-superplus": {
-  "moves": 269,
-  "movesHash": "09ca03c0fbf44da1",
-  "decisionsHash": "7bed9e3a1ce34328",
-  "stateHash": "d7e19419",
-  "randomCalls": 1639,
-  "winner": 0,
+  "moves": 258,
+  "movesHash": "faa0669371b6cdaa",
+  "decisionsHash": "56bff9d9416de80a",
+  "stateHash": "b0e077b7",
+  "randomCalls": 1401,
+  "winner": 2,
   "turns": 16,
   "vp": [
+   3,
+   6,
    10,
-   4,
-   7,
    5
   ]
  },
+ "classic-superplus": {
+  "moves": 280,
+  "movesHash": "5b5620ffb1086b11",
+  "decisionsHash": "82fedd18381eaaa4",
+  "stateHash": "b3fa389b",
+  "randomCalls": 1865,
+  "winner": 1,
+  "turns": 16,
+  "vp": [
+   6,
+   10,
+   5,
+   2
+  ]
+ },
  "classic-grandmaster": {
-  "moves": 225,
-  "movesHash": "87fdd9f9cb56aeb4",
-  "decisionsHash": "d871f54c407044aa",
-  "stateHash": "93c6bd3c",
-  "randomCalls": 839,
+  "moves": 270,
+  "movesHash": "5e45aebb47dd092f",
+  "decisionsHash": "758bc0fad6eb043b",
+  "stateHash": "33de0456",
+  "randomCalls": 970,
   "winner": 0,
-  "turns": 14,
+  "turns": 18,
   "vp": [
    10,
-   4,
-   4,
-   3
+   5,
+   5,
+   4
   ]
  },
  "rush-expert": {
@@ -208,18 +208,18 @@
   ]
  },
  "rush-master": {
-  "moves": 192,
-  "movesHash": "c4e520b893eca735",
-  "decisionsHash": "30f01883d9da9f11",
-  "stateHash": "2cf78e44",
-  "randomCalls": 945,
-  "winner": 0,
-  "turns": 50,
+  "moves": 190,
+  "movesHash": "383a9c52d6928c92",
+  "decisionsHash": "d2e1af39edc95415",
+  "stateHash": "ee37547e",
+  "randomCalls": 952,
+  "winner": 2,
+  "turns": 52,
   "vp": [
+   8,
+   5,
    10,
-   4,
-   7,
-   5
+   6
   ]
  },
  "rush-6p": {
@@ -269,17 +269,17 @@
   ]
  },
  "sea-master": {
-  "moves": 430,
-  "movesHash": "ee5da2c4c07cb648",
-  "decisionsHash": "90fc7dbec7faf597",
-  "stateHash": "514285a6",
-  "randomCalls": 2110,
+  "moves": 247,
+  "movesHash": "8dbe48780e77ab87",
+  "decisionsHash": "14f5a270a06412a9",
+  "stateHash": "e59dbb3a",
+  "randomCalls": 1332,
   "winner": 0,
-  "turns": 33,
+  "turns": 21,
   "vp": [
    14,
-   10,
-   7
+   5,
+   6
   ]
  },
  "sea-rush": {
@@ -347,20 +347,20 @@
   ]
  },
  "six-master": {
-  "moves": 327,
-  "movesHash": "b8b446ca92564ea8",
-  "decisionsHash": "0110509bb1ec41ba",
-  "stateHash": "0243dd90",
-  "randomCalls": 1795,
-  "winner": 1,
-  "turns": 11,
+  "moves": 383,
+  "movesHash": "1ff65d1ee6d87ed6",
+  "decisionsHash": "623a50e8476b427a",
+  "stateHash": "bb062a77",
+  "randomCalls": 1691,
+  "winner": 0,
+  "turns": 12,
   "vp": [
-   6,
    10,
-   7,
-   3,
-   4,
-   7
+   8,
+   9,
+   5,
+   5,
+   5
   ]
  }
 }

@@ -4,12 +4,12 @@
 // localizer (src/i18n-nl-199p.js). Blocks whose data is missing (old saved reviews, Rush, Seafarers, 5-6 players) are simply not drawn.
 import { esc, IC } from "./review-ui.js";
 import { oicon, cicon } from "./ui-icons.js";
-import { CLASSES } from "./review/evaluate.js";
+import { CLASSES } from "./sim/index.js";
 import { moveFull, whyLine, whyChips } from "./post-text.js";
 import { isNL } from "./i18n.js";
 import * as MGR from "./themes/manager.js"; // namespace: charOf may be missing in a stale cached manager.js
 import { tr as atr } from "./review/analysis-text.js";
-import { seOf } from "./review/score.js";
+import { seOf } from "./sim/index.js";
 import { decisionMap } from "./post-map.js";
 import { QUALITY, qualityOf } from "./review/coach-rules.js";
 import { stdGeo } from "./lessons-geo.js";
@@ -477,8 +477,27 @@ export function numbersSheet(g) {
   return sheet(g, "Numbers", body, "numbers");
 }
 
+/** v2.0.40 the phase names under the win chance line (.px-bcap): a phase of a few turns in a short game has too little room for its name at phone width
+ *  (360 px, Dutch: "MIDDENSPELEINDSPEL" ran together). A name that does not fit is set in lower case without letter spacing ("tight", still 11.5 px: the legibility floor); still too wide, it is hidden ("no": the band and
+ *  its turns still show). Measured after layout and again when the width or the text changes (the Dutch words are put in after the draw). */
+export function fitPhaseCaps(root) {
+  const cap = root?.querySelector?.(".px-bcap"); if (!cap) return;
+  const over = (s, b) => b.scrollWidth > s.clientWidth + 0.5;
+  const fit = () => {
+    const sp = [...cap.querySelectorAll(":scope > span")].map((s) => [s, s.querySelector(":scope > b")]).filter(([s, b]) => b && s.clientWidth); if (!sp.length) return;
+    sp.forEach(([, b]) => b.classList.remove("tight", "no")); if (!sp.some(([s, b]) => over(s, b))) return;
+    sp.forEach(([, b]) => b.classList.add("tight")); // (all three alike: one style per line)
+    sp.forEach(([s, b]) => { if (over(s, b)) { b.classList.remove("tight"); b.classList.add("no"); } });
+  };
+  fit();
+  if (typeof ResizeObserver === "undefined") return;
+  let last = "";
+  const ro = new ResizeObserver(() => { if (!cap.isConnected) { ro.disconnect(); return; } const key = `${cap.clientWidth}|${cap.textContent}`; if (key === last) return; last = key; fit(); });
+  ro.observe(cap); cap.querySelectorAll(":scope > span > b").forEach((b) => { new MutationObserver((_, mo) => { if (!cap.isConnected) { mo.disconnect(); return; } last = ""; fit(); }).observe(b, { childList: true, characterData: true, subtree: true }); });
+}
 // ───────────────────────── wiring ─────────────────────────
 export function bindPost(g, el, m) {
+  fitPhaseCaps(el);
   if (m?.you) setTimeout(() => g._vdAiKick?.(), 0); // v2.0.27 the AI themes: asked in the background, drawn when they arrive
   el.querySelectorAll("[data-pxtog]").forEach((b) => b.addEventListener("click", () => {
     const key = b.dataset.pxtog, box = b.closest(".px-fold"), body = box.querySelector(":scope > .px-fb"), open = body.hidden;

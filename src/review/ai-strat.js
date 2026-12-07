@@ -3,10 +3,10 @@
 // while holding >= 4 cards), what they were waiting for, whether the start could feed the plan, and a verdict with an honest confidence.
 // Pure: reads g._st (stats.js computeStats) and the win-chance series; no DOM.
 import { aiStart, wcAt } from "./ai-facts.js";
-import { finalScore as finalScoreOf } from "./score.js";
+import { finalScore as finalScoreOf } from "../sim/index.js";
 
 const tryv = (f, d = null) => { try { return f(); } catch (_) { return d; } };
-import { RESOURCES } from "../core/constants.js";
+import { RESOURCES } from "../sim/index.js";
 export const R5 = RESOURCES;
 const COST = { s: [1, 1, 1, 1, 0], c: [0, 0, 0, 2, 3], r: [1, 1, 0, 0, 0], h: [1, 0, 1, 0, 0], d: [0, 0, 1, 1, 1] }; // wood brick sheep wheat ore
 export const STALL_HAND = 4, STALL_SHARE = 0.25, SD_UNIT = 3;

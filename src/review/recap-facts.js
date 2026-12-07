@@ -1,7 +1,7 @@
 // v1.62 AI recap: the facts of a finished game, as compact JSON for the recap Function (azure/recap-fn). Everything comes from
 // what the review screens already know (no new analysis); a part the review does not have (no luck run, a bot not checked, an
 // old review without "aims") is left out, never guessed. The Function writes the story from these facts only.
-import { totals, decide } from "./evaluate.js";
+import { totals, decide } from "../sim/index.js";
 import { luckKey } from "../review-luck.js";
 
 export const FACTS_MAX = 12000; // aim for a normal game; the Function accepts 40000

@@ -1,5 +1,5 @@
-// v0.90 Master bot: the Web Worker. It owns a private, headless copy of the game (src/game.js against a stub
-// DOM, made synchronous by the lab's "sim" stubs) and runs the search there, so the page keeps animating.
+// v0.90 Master bot: the Web Worker. It owns a private, headless copy of the game (lane R: bootCore() of src/sim/node.js, the rules
+// engine without a page, made synchronous by the lab's "sim" stubs) and runs the search there, so the page keeps animating.
 // It never sees more than the bot may: opponents' hands, dev cards and the deck are re-dealt in every
 // future from the public card tracker (sent along as `trk`).
 //   → { type: "decide", id, kind: "setup" | "main" | "robber", state, trk, turnSerial, seat, opts, lab }
@@ -13,27 +13,25 @@
 //   ← { type: "evaluate", id, result }
 //   → { type: "sprep" | "srun" | "send", sid, ... }               (eng-130 Grandmaster: a share of one parallel search, src/master/parallel.js)
 //   → { type: "luck", id, base, ev, opts }                      (v1.31 luck in win chance: one chance event, src/review/luck-mc.js; v1.90 ev.kind "pos": one position of the step ledger, step-mc.js)
+//                                                                (v2.0.40 ev.kind "w": W at a position, "wb": W after the review's best move, "wd": W after the played move in the decider's view, step-mc.js wValue / wBest)
 //   ← { type: "luck", id, result }
 //   → { type: "live", op: "start" | "pause" | "resume" | "stop", job, ... }   (v1.60 the live win-chance bar keeps refining: futures in batches)
 //   ← { type: "live", job, n, p }                                 (running average of the seats' win chances after n futures)
 //   → { type: "daily", id, day }                                 (v1.99.5 Daily puzzle: the reference bot plays the day headless)
 //   ← { type: "daily", id, day, turns, vp, end, ms }               (turns: its own turns at 10 points, null when it did not win)
 //   ← { type: "ready" } once loaded, { type: "error", id, message } on failure
-import "./dom.js";
-await import("../game.js"); // constructs a stub game as self.__colonistGame (no page, no saving)
-const { makeMaster, prepareEngine } = await import("./search.js");
+const { bootCore } = await import("../sim/node.js"); // the headless game (no page, no saving)
+const { makeMaster } = await import("../sim/index.js");
 const { detectMissed } = await import("../review/detect.js");
-const { loadPosition, loadRecord } = await import("../review/engine.js");
-const { evaluateRecord } = await import("../review/evaluate.js");
-const { luckEvent } = await import("../review/luck-mc.js");
+const { loadPosition, loadRecord } = await import("../sim/index.js");
+const { evaluateRecord } = await import("../sim/index.js");
+const { luckEvent } = await import("../sim/index.js");
 const { posValue } = await import("../review/step-mc.js");
-const { snapshot, restore, rollout, withoutAgents, mulberry32 } = await import("./sim.js");
-const { gbmProbs } = await import("./leaf-gbm.js");
-const { playDay } = await import("../daily-bot.js");
-const g = prepareEngine(self.__colonistGame);
-g._rvOff = true; // v1.02: this copy never records a review
+const { snapshot, restore, rollout, withoutAgents, mulberry32 } = await import("../sim/index.js");
+const { gbmProbs } = await import("../sim/index.js");
+const { playDay } = await import("../sim/index.js");
+const g = bootCore(); // prepared for the search; v1.02: this copy never records a review (bootCore sets _rvOff and the analysis state)
 const H = g.constructor.labHelpers;
-g.analysis = { on: false, paused: false, budget: 0, parked: null, last: null, seq: 0, min: false, lab: null, capture: false };
 
 /** Load the page's position (src/review/engine.js; the review's detectors use the same loader). */
 const load = (m) => loadPosition(g, m);
@@ -154,7 +152,7 @@ self.onmessage = (e) => {
     else if (m.type === "game") { loadedSid = null; self.postMessage({ type: "game", id: m.id, ...playGame(m) }); }
     else if (m.type === "daily") { loadedSid = null; self.postMessage({ type: "daily", id: m.id, day: m.day, ...playDay(g, m.day) }); } // v1.99.5 the Daily puzzle's "Slimme bot"
     else if (m.type === "detect") { loadedSid = null; self.postMessage({ type: "detect", id: m.id, ...detect(m) }); }
-    else if (m.type === "luck") { loadedSid = null; self.postMessage({ type: "luck", id: m.id, result: m.ev?.kind === "pos" ? posValue(g, m.base, m.ev, m.opts || {}) : luckEvent(g, m.base, m.ev, m.opts || {}) }); } // v1.90 kind "pos": one ledger position (src/review/step-mc.js)
+    else if (m.type === "luck") { loadedSid = null; self.postMessage({ type: "luck", id: m.id, result: ["pos", "w", "wb", "wd"].includes(m.ev?.kind) ? posValue(g, m.base, m.ev, m.opts || {}) : luckEvent(g, m.base, m.ev, m.opts || {}) }); } // v1.90 kind "pos": one ledger position (src/review/step-mc.js); v2.0.40 "w" / "wb": W at a position / after the best move (step-mc.js wValue / wBest)
     else if (m.type === "evaluate") { loadedSid = null; self.postMessage({ type: "evaluate", id: m.id, result: evaluateRecord(g, m.rec, (rec) => loadRecord(g, m.base, rec), m.opts || {}) }); }
   } catch (err) {
     self.postMessage({ type: "error", id: m.id, message: String(err && err.stack || err) });

@@ -8,7 +8,7 @@
 // Super Expert+ (MODE_STATS); every other bot there is "not measured".
 // To re-measure (the scoring bots' figures are from the v1.03 code; Master and the Super Experts from bot-125): replace the entry, keep the set-up text honest, change code/date.
 // Review accuracy lives in review/bands.js (one source with the review screen); its SE and n are read from there.
-import { botBand } from "./review/bands.js";
+import { botBand } from "./sim/index.js";
 
 export const SETUPS = {
   vs3int: "One bot against 3 Medium bots, Classic island, 4 players, 10 points. 2000 games (500 boards x 4 seats, paired seeds, seat rotated). 95% interval.",
@@ -153,7 +153,7 @@ export const rangesOverlap = (a, ah, b, bh) => a - ah <= b + bh && b - bh <= a +
 export const FAIR = { classic: 25, rush: 25, five: 20, six: 16.7, sea: 25 };
 
 /** Which tab a finished game belongs to. v1.34: 5 and 6 players are two tabs. */
-import { isMapBoard, isSeaBoard } from "./maps.js"; // v1.99.3 Lake, Isthmus, Random shape games are in no strength tab
+import { isMapBoard, isSeaBoard } from "./sim/index.js"; // v1.99.3 Lake, Isthmus, Random shape games are in no strength tab
 export const tabOf = (m) => (isSeaBoard(m.board) ? "sea" : isMapBoard(m.board) ? "map" : m.n >= 6 ? "six" : m.n === 5 ? "five" : m.mode === "rush" ? "rush" : "classic");
 /** Tabs with the full measurement (every bot, accuracy, charts). The others have MODE_STATS for a few bots. */
 export const MEASURED_TABS = new Set(["classic"]);

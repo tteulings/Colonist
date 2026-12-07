@@ -5,9 +5,9 @@
 import fs from "node:fs";
 const [from, to, out] = [+process.argv[2] || 1, +process.argv[3] || 2, process.argv[4] || "puzzles.jsonl"];
 const lib = await import("../../tests/golden/lib.mjs");
-const { loadRecord } = await import("../../src/review/engine.js");
-const { evaluateRecord } = await import("../../src/review/evaluate.js");
-const { explain } = await import("../../src/review/why.js");
+const { loadRecord } = await import("../../src/sim/index.js");
+const { evaluateRecord } = await import("../../src/sim/index.js");
+const { explain } = await import("../../src/sim/index.js");
 const { g } = lib;
 let gid = 0;
 g._rvOff = false; g._stSync = () => {};

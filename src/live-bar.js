@@ -6,7 +6,7 @@
 // then ONE background worker (src/master/worker.js "live") plays futures of the position (20 turns of normal bot play each, the gbm leaf at
 // the end, the Standard review's way) in batches of 10 up to 400 and posts the running average; the bar moves toward it and its end says
 // how many futures it stands on. A new position cancels the job; a searching bot or a hidden tab pauses it. The worker has its own RNG.
-import { gbmProbs } from "./master/leaf-gbm.js";
+import { gbmProbs } from "./sim/index.js";
 import { t } from "./i18n.js";
 import { avatarSvg } from "./themes/manager.js";
 
@@ -81,7 +81,7 @@ export const LiveBarMixin = {
     if (key !== this._lbKey || !this._lbCanDeep()) return;
     if (!this._lbWorker) {
       try {
-        const w = new Worker(new URL("./master/worker.js?v=2039", import.meta.url), { type: "module" });
+        const w = new Worker(new URL("./master/worker.js?v=2040", import.meta.url), { type: "module" });
         w.addEventListener("message", (e) => {
           const m = e.data;
           if (m.type === "live" && m.job === this._lbJob) { this._lbN = m.n; this._lbDraw(m.p, m.n); const s = (window.__lbStats ||= { n: 0, ms: 0, max: 0, last: null }); s.deep = { n: m.n, p: m.p }; }
@@ -96,7 +96,7 @@ export const LiveBarMixin = {
     const st = this.serializeState();
     delete st.logEntries; delete st.stats;
     if (st.pendingAction) st.pendingAction = null;
-    const trk = this._aiCardTrack?.players === this.players ? this._aiCardTrack.est.map((e) => ({ ...e })) : null;
+    const trk = this._aiTrkOut();
     const humans = this.players.map((p) => !!p.isHuman);
     const msg = { type: "live", op: "start", job, state: st, trk, turnSerial: this.turnSerial, seat: this.currentPlayerIndex, humans, ...LIVE_MC };
     this._lbReady.then((ok) => {

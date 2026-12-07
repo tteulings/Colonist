@@ -250,6 +250,7 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
         // Bekijk bord: every stop
         await G(() => window.__colonistGame._pxBoard(0)); await sleep(600);
         const nStops = await G(() => document.querySelectorAll(".px-stops button").length);
+        ok(nStops > 0, `${lang} ${curGame} View board is open with its stops (a redraw of the review under it must not take it away)`); // v2.0.40 (before: a board gone within the 600 ms left 0 stops and audited nothing)
         for (let i = 0; i < nStops; i += 1) { await sheet(`[data-pxs="${i}"]`); await audit(`board stop ${i}`, ".px-board"); }
         await page.evaluate(() => document.querySelector("[data-pxbx]")?.click()); await sleep(200);
         // the end screen

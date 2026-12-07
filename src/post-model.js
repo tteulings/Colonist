@@ -3,8 +3,8 @@
 // It reads the review's own results (src/review/score.js decide / totals), the luck run and the stats digest (game._st). When the analysis data
 // layer (src/review/analysis-facts.js `analyseGame`, built on claude/wip-ana199) is present, its decision splits, start review and coach rules
 // are used instead of the local fallbacks below (see `analysis()`).
-import { summarize, decide, totals } from "./review/evaluate.js";
-import { tileOf } from "./review/luck.js";
+import { summarize, decide, totals } from "./sim/index.js";
+import { tileOf } from "./sim/index.js";
 import { stdGeo, boardOf } from "./lessons-geo.js";
 import { spotInfo, R5 } from "./lessons-view.js";
 import { analyseGame, luckSplit, headline as headlineParts } from "./review/analysis-facts.js";

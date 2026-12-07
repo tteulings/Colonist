@@ -7,59 +7,18 @@
 //
 // Analysis mode: a Master decision is noted with the Expert's own steps plus the Race and the Verdict
 // (src/ai-tree.js masterSteps), and the panel shows a one-line verdict.
-import { masterSteps, masterLineHtml } from "./ai-tree.js";
-import { parallelDecide } from "./master/parallel.js";
+import { masterSteps, masterLineHtml, parallelDecide, RESOURCES as RES5, DEV_CARD_TYPES as DEV5, applySearchMove } from "./sim/index.js";
 
-// v1.42 every budget is a fixed amount of work a move ("depth, not time"): so a bot is as strong on every device as it was measured.
-// Time is only the emergency brake (wallCapMs, a very slow device). capMs: the expected think time on a phone, for the "thinking" ring.
-export const WALL_CAP_MS = 6000;
-export const MASTER_BUDGET = { n: 100, timeMs: 0, wallCapMs: WALL_CAP_MS, capMs: 500 };
-// v1.10 "Super Expert": the same search, up to 1000 rollouts in an anytime, time-sliced search (about 3 s cap per decision),
-// 14 turns deep (18 in set-up). `leaf` is the one place that picks the position evaluator at the end of a rollout (v1 now).
-// earlyZ/earlyMin: stop once one move leads all others by 3 standard errors after 40 futures (saves time in clear spots).
-// v1.42 545 futures a move (counted, rollClock; the time slices of the halving are slices of that work): what a phone did in the old 3 s
-// (estimate, speed125 / speed130), the Super Expert+ of the measured head to head with the Grandmaster.
-export const SUPER_BUDGET = { n: 1000, timeMs: 545, rollClock: true, timeSlice: true, depth: 14, setupDepth: 18, earlyZ: 3, earlyMin: 40, wallCapMs: WALL_CAP_MS, capMs: 3000 };
-// bot-125 "Super Expert+" (working name): the Super Expert's budget, but every playout ends in the boosted value model
-// (src/master/leaf-gbm.js, the review's leaf) instead of the v1 score. Rush: the same small Rush cap, with the gbm leaf too.
-export const SUPER_PLUS_BUDGET = { ...SUPER_BUDGET, leaf: "gbm" };
-// eng-130 "Grandmaster": the Super Expert+ search (gbm leaf, 3 s, 14 turns, 18 in set-up) run by several Web Workers at once
-// (src/master/parallel.js; GM_WORKERS), each on its own share of the futures, plus the speed work of eng-130: about 3x the
-// futures of a Super Expert+ in the same 3 s. n is only the upper bound for fast machines.
-// v1.42 1090 futures a move, twice the Super Expert+ (as measured: +23 pp head to head); spread over GM_WORKERS workers.
-export const GRANDMASTER_BUDGET = { ...SUPER_PLUS_BUDGET, n: 3000, timeMs: 1090 };
+// the budgets live in the package (src/sim/bots/budgets.js); re-exported here for the page's importers
+import { WALL_CAP_MS, MASTER_BUDGET, SUPER_BUDGET, SUPER_PLUS_BUDGET, GRANDMASTER_BUDGET, SEA_LEAF, budgetFor, RUSH_BUDGET, isSearchPolicy, isSuperPolicy } from "./sim/index.js";
+export { WALL_CAP_MS, MASTER_BUDGET, SUPER_BUDGET, SUPER_PLUS_BUDGET, GRANDMASTER_BUDGET, SEA_LEAF, budgetFor, RUSH_BUDGET, isSearchPolicy, isSuperPolicy };
 /** Workers for one Grandmaster decision: the cores past the page's own, at most 3 (a Galaxy S24 has 8). */
 export const GM_WORKERS = () => Math.max(1, Math.min(3, ((typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2) - 1));
-// eng-130 Seafarers: the leaf every search bot uses there. The hand-made v1 score is worse than a uniform guess on Seafarers
-// positions (log-loss 1.404 vs 1.318, 300 played-out games); "gbm" there is the Seafarers model (src/master/leaf-gbm-sea-model.js, 1.043).
-export const SEA_LEAF = "gbm";
-/** The search budget of a policy ("master" | "super" | "superplus" | "grandmaster"); sea: a Seafarers game (eng-130). */
-export const budgetFor = (policy, rush = false, sea = false) => {
-  const b = rush ? { ...RUSH_BUDGET, ...(policy === "superplus" || policy === "grandmaster" ? { leaf: "gbm" } : {}), ...(policy === "grandmaster" ? { timeMs: 40 } : {}) }
-    : { ...(policy === "grandmaster" ? GRANDMASTER_BUDGET : policy === "superplus" ? SUPER_PLUS_BUDGET : policy === "super" ? SUPER_BUDGET : MASTER_BUDGET) };
-  if (sea) b.leaf = SEA_LEAF;
-  // v1.42 a Seafarers future costs ~3x an island one (ships, the sea reach): a third of the futures keeps the think time of the island
-  // board (measured: 545 Seafarers futures took 6-9 s a move on a busy desktop, the emergency brake): Super Expert(+) 182, Grandmaster 363
-  if (sea && !rush && b.rollClock) b.timeMs = Math.round(b.timeMs / 3);
-  // Rush in Seafarers: a Seafarers future costs ~3x an island one, so 250 ms buys only a handful on a phone (measured 9 on a busy
-  // desktop): the search may only overrule the Expert with at least 8 shared futures
-  if (sea && rush) b.minFut = 8;
-  return b;
-};
-// v1.17 Rush: a bot moves every 1-2 s while the dice clock runs, so its search gets a small cap (the 7's robber too; set-up has no clock
-// and keeps the full budget). Master and Super Expert search alike there (a Super Expert's longer look-ahead needs the time it doesn't get).
-// v1.42 a fixed 20 futures a move (the Grandmaster 40), what a phone did in the old quarter second (estimate), as in the Rush ratings;
-// the emergency brake 1.5 s (the dice clock runs).
-export const RUSH_BUDGET = { n: 100, timeMs: 20, rollClock: true, depth: 8, setupDepth: 12, wallCapMs: 1500, capMs: 250 };
-export const isSearchPolicy = (policy) => policy === "master" || policy === "super" || policy === "superplus" || policy === "grandmaster";
-/** The policies with the Super Expert's long search (3 s, 14 turns). */
-export const isSuperPolicy = (policy) => policy === "super" || policy === "superplus" || policy === "grandmaster";
 const ASK_TIMEOUT_MS = 6000;   // a decision that takes longer falls back to the Expert (the cap + 3 s: Super Expert 3 s + 3 s)
 const READY_TIMEOUT_MS = 8000;
 // Pacing: the Expert makes all its builds of a turn at once; a Master shows each searched step, a short
 // beat apart (the search itself takes ~0.2–0.5 s), so its turn takes only a little longer
 const STEP_GAP_MS = 120; // the worker loads the whole game code once (~0.4 s on a laptop)
-import { RESOURCES as RES5, DEV_CARD_TYPES as DEV5 } from "./core/constants.js";
 const RUSH_TICK = [1000, 2000], RUSH_HURRY_MS = 300; // as RUSH_TICK_MS / RUSH_HURRY_TICK_MS in game.js
 const shared = { worker: null, ready: null, broken: false, seq: 0, waiting: new Map() };
 
@@ -68,7 +27,7 @@ function poolWorker(pool) {
   if (pool.broken || typeof Worker === "undefined") return null;
   if (pool.worker) return pool.ready;
   try {
-    pool.worker = new Worker(new URL("./master/worker.js?v=2039", import.meta.url), { type: "module" });
+    pool.worker = new Worker(new URL("./master/worker.js?v=2040", import.meta.url), { type: "module" });
   } catch (_) { pool.broken = true; return null; }
   pool.ready = new Promise((resolve) => {
     const t = setTimeout(() => { pool.broken = true; resolve(null); }, READY_TIMEOUT_MS);
@@ -179,7 +138,7 @@ export const MasterMixin = {
 
   /** Ask the worker; resolves { choice, record } or null (then the Expert decides). */
   _masterReq(kind, player) {
-    const trk = this._aiCardTrack?.players === this.players ? this._aiCardTrack.est : null;
+    const trk = this._aiTrkOut(); // estimates and (v2.0.40) floors
     const state = this.serializeState();
     const { logEntries, stats, ...pos } = state; // (the log and the stats don't change a decision)
     const key = JSON.stringify([kind, player.id, pos, trk, this.turnSerial]);
@@ -416,6 +375,7 @@ export const MasterMixin = {
   _masterApply(player, c) {
     if (c.kind === "policy") return this._aiPlannedStep(player) ? true : "noop";
     if (c.kind === "dev") return this.canPlayDevelopmentCard(player, c.t) && this.playDevelopmentCard(player, c.t) !== false;
+    if (c.kind === "move") return applySearchMove(this, player, c.a); // sv-search: a model-first move (action data)
     const plan = this._aiPlan(player);
     const goal = plan.goals.find((x) => x.type === c.g.type && (x.nodeId ?? null) === c.g.nodeId && (x.edge ?? null) === c.g.edge && (x.via ?? null) === c.g.via);
     if (!goal) return this._aiPlannedStep(player) ? true : "noop"; // the position moved on: the Expert's step

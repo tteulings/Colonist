@@ -3,8 +3,8 @@
 //   Tier 2 (the review engine in its worker, seconds): simulate_moves, can_still_win. Planned here (aiSimPlan), run by review-ai.js.
 // Every number a tool returns comes from the stored review or from the engine; nothing is invented.
 import { aiFacts, aiSeries, wcChange } from "./ai-facts.js";
-import { decide } from "./evaluate.js";
-import { vcOf, seOf, vcMeta, vcFields, VC_WORDS } from "./score.js";
+import { decide } from "../sim/index.js";
+import { vcOf, seOf, vcMeta, vcFields, VC_WORDS } from "../sim/index.js";
 export { vcMeta, vcFields, VC_WORDS };
 import { decMoves, moveOf } from "./ai-blocks.js";
 import { spotTable, spotsForModel } from "./ai-spots.js";
@@ -19,7 +19,7 @@ export const TIER2 = new Set(["simulate_moves", "can_still_win"]);
 export const REFINE_TOOL = "refine_decision"; // v1.81 more futures on the played move and its best alternative (run by src/review-refine.js)
 export const TOOL_NAMES = ["get_decision", "get_turn", "get_luck", "get_plan", "get_lessons", "list_swings", "simulate_moves", "can_still_win", "refine_decision"];
 export const CAPS = { rounds: 6, calls: 12, sims: { insights: 2, game: 3 }, moves: 4 };
-import { RESOURCES as R5, COSTS_SEA, PIPS } from "../core/constants.js";
+import { RESOURCES as R5, COSTS_SEA, PIPS } from "../sim/index.js";
 
 const nameOf = (g, q) => (g._rvIsYou(q) ? "You" : unesc(g.players[q]?.name || `Player ${q + 1}`));
 /** A player name (as in the index) to a seat; "You", "me", the player's name, or a seat number. */

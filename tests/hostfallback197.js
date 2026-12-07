@@ -12,7 +12,7 @@ const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split
   await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
   const r = await page.evaluate(async () => {
     const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: "island", map: "balanced", numBots: 3 });
-    const { Engine } = await import("/src/api/engine.js"), apply = Engine.prototype.apply; let threw = 0;
+    const { Engine } = await import("/src/sim/index.js"), apply = Engine.prototype.apply; let threw = 0;
     const errs = []; const ce = console.error; console.error = (...a) => { errs.push(String(a[0])); };
     Engine.prototype.apply = function (...a) { if (!threw) { threw++; throw new Error("boom"); } return apply.apply(this, a); };
     const bot = g.players.find((p) => !p.isHuman); g.setupPhase = false; g.phase = "main"; g.currentPlayerIndex = bot.id;

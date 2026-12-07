@@ -1,5 +1,5 @@
 // Golden safety net (architecture step 0): a headless, fully seeded Node harness around the real src/game.js.
-// Same boot as scripts/ledger/node-engine.mjs (master/dom.js Proxy DOM + prepareEngine). Nothing here may read the clock for a decision:
+// The page's game (src/game.js on the Proxy DOM of ./page-dom.mjs) + prepareEngine: the class the app runs, not bootCore's HeadlessGame. Nothing here may read the clock for a decision:
 // Math.random is one seeded stream (counted), timers (Rush) are virtual, search budgets are counted rollouts (rollClock) never milliseconds.
 import crypto from "node:crypto";
 
@@ -37,11 +37,12 @@ export const vclock = {
 
 // ── the engine, booted once ──
 globalThis.self = globalThis.self || globalThis;
-await import("../../src/master/dom.js");
+await import("./page-dom.mjs");
 await import("../../src/game.js");
-const SR = await import("../../src/master/search.js");
+const SR = await import("../../src/sim/index.js"); // (prepareEngine, makeMaster)
 const MA = await import("../../src/master.js");
-const SIM = await import("../../src/master/sim.js");
+const IDX = await import("../../src/sim/index.js");
+const SIM = { ...IDX, determinize: IDX.determinizeLegacy }; // src/master/sim.js's names: its determinize is the index's determinizeLegacy
 export const g = SR.prepareEngine(self.__colonistGame);
 g._rvOff = true;
 g.analysis = { on: false, paused: false, budget: 0, parked: null, last: null, seq: 0, min: false, lab: null, capture: false };
@@ -53,7 +54,7 @@ const noopAddLog = g.addLog;
 const simLater = g._later; // the lab sim stub (calls at once); Rush needs the real, timer-based one
 
 // ── the move log ──
-const SEA = await import("../../src/seafarers/rules.js");
+const SEA = await import("../../src/sim/index.js"); // (Seafarers)
 let LOG = null, quiet = 0;
 const pushLog = (e) => { LOG.push(e); if (RC) RC.push(calls); };
 export const RC = process.env.RC ? [] : null; // debugging two ways of playing: with RC=1 the Math.random call count at each log entry is kept here
@@ -142,7 +143,7 @@ function agentsFor(spec, record) {
 }
 
 export const hostMode = { on: process.argv.includes("--host") }; // --host: play the non-Rush games through the bot host (src/bots/host.js) instead of the legacy loop
-const BOTS = await import("../../src/bots/index.js");
+const BOTS = await import("../../src/sim/index.js"); // (the bot host and adapters)
 function playHost(spec, strategies, agents, decisions) {
   const engine = BOTS.startLabGame(g, strategies, { players: spec.seats.length, map: spec.map || "random", seed: spec.seed });
   const bots = strategies.map((st, i) => (agents[i] ? BOTS.botForStrategy(st, { agent: agents[i] }) : BOTS.botForStrategy(st)));
@@ -202,7 +203,7 @@ export const stateHash = (st) => hash(JSON.stringify(st, (k, v) => (k === "time"
 
 /** Continue a loaded saved position as a seeded all-bot game for `turns` turns (review/engine.js loadPosition: Rush becomes turn play). */
 export async function playOn(state, { seat, turns = 30, seed = 1 }) {
-  const { loadPosition } = await import("../../src/review/engine.js");
+  const { loadPosition } = await import("../../src/sim/index.js");
   wrapGame(); wrapSea(); LOG = []; quiet = 0; resetRandomCalls();
   try {
     loadPosition(g, { state, seat, trk: null, turnSerial: 0 });

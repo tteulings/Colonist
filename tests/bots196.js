@@ -16,10 +16,10 @@ const check = (ok, msg, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${
 (async () => {
   const lib = await import("./golden/lib.mjs");
   const { GAMES } = await import("./golden/games.mjs");
-  const BOTS = await import("../src/bots/index.js");
-  const API = await import("../src/api/engine.js");
-  const { loadPosition } = await import("../src/review/engine.js");
-  const { makeMaster } = await import("../src/master/search.js");
+  const BOTS = await import("../src/sim/index.js");
+  const API = await import("../src/sim/index.js");
+  const { loadPosition } = await import("../src/sim/index.js");
+  const { makeMaster } = await import("../src/sim/index.js");
   const { BOT_PROFILES } = await import("../src/bot-profiles.js");
   const { byStrength } = await import("../src/bot-stats.js");
   const { g, H, mulberry32 } = lib;

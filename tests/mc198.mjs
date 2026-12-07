@@ -9,19 +9,19 @@
 //     each result, made by the pristine v1.97 tree; --full runs every stored event, the default a representative subset)
 import fs from "node:fs";
 import crypto from "node:crypto";
-import { bootHeadless } from "../src/api/headless.js";
-import { newGame } from "../src/api/engine.js";
-import * as SIM from "../src/master/sim.js";
-import { luckEvent, luckEvents, luckSeats } from "../src/review/luck-mc.js";
+import { bootCore } from "../src/sim/node.js";
+import { newGame, loadRecord } from "../src/sim/index.js";
+import * as IDX from "../src/sim/index.js";
+const SIM = { ...IDX, determinize: IDX.determinizeLegacy }; // src/master/sim.js's names: its determinize is the index's determinizeLegacy
+import { luckEvent, luckEvents, luckSeats } from "../src/sim/index.js";
 import { posValue, valueAt } from "../src/review/step-mc.js";
-import { traceStart, featuresOf } from "../src/review/why-mc.js";
+import { traceStart, featuresOf } from "../src/sim/index.js";
 import { unpackRecs } from "../src/review/pack.js";
-import { loadRecord } from "../src/review/engine.js";
-import * as MC from "../src/mc/index.js";
+import * as MC from "../src/sim/index.js";
 
 let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); if (!c) fails++; };
 const full = process.argv.includes("--full");
-const g = await bootHeadless();
+const g = bootCore();
 const root = new URL("../", import.meta.url).pathname;
 const E = JSON.parse(fs.readFileSync(root + "tests/fixtures/ui191-game.json", "utf8"));
 const recs = unpackRecs(E.rv.recs), base = E.rv.base;

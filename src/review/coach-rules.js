@@ -8,7 +8,7 @@
 //  Scope (v1.99): nothing here reads ports, the longest road / largest army race, trades or the robber's target.
 import { R5, incomeAt } from "./ai-mech.js";
 import { kindOf } from "../lessons-row.js";
-import { SEVERE } from "./score.js";
+import { SEVERE } from "../sim/index.js";
 
 /** Rule thresholds, RELATIVE to the target points (so a game to 8 or to 12 reads the same). A separate calibration pass will tune these on more games. */
 export const THRESHOLDS = { half: 0.5, lastGap: 2 };

@@ -18,7 +18,7 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
     for (let w = 0; w < 240; w++) { if (!(await page.evaluate(() => !!window.__colonistGame._ldSettling?.()))) break; await sleep(500); } await sleep(1200); // v1.91 the page is drawn once its numbers are final
     const tag = `game${gi + 1}`;
     const S = await G(async () => {
-      const g = window.__colonistGame, st = g._pgState(), fx = st.fx, x = fx.surprise, sc = await import("/src/review/score.js"), ai = await import("/src/review/ai-strat.js"), log = ai.handLog(g);
+      const g = window.__colonistGame, st = g._pgState(), fx = st.fx, x = fx.surprise, sc = await import("/src/sim/index.js"), ai = await import("/src/review/ai-strat.js"), log = ai.handLog(g);
       const w = st.page.widgets.find((w) => w.id === "wc"), cardTx = document.querySelector(".ap-c .ap-tx")?.innerText || "", sur = document.querySelector(".ap-c [data-pgsur]");
       const src = g._st.sources.map((s, q) => { const f = sc.finalScore(g, q, log); return [s.settlements, s.cities, s.road, s.army, s.cards, s.islands, s.total].join() === [f.by.s, f.by.c * 2, f.by.L, f.by.A, f.by.v, f.by.I, f.total].join() && f.total === g.players[q].victoryPoints; });
       const pts = g.players.map((_, q) => ai.ptsByTurn(log, q).join() === log.last.map((k, t) => g._st.vp[t === 0 ? 0 : k || 0]?.[q]).join() || "n/a");

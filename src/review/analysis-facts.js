@@ -6,10 +6,10 @@
 // to the same total (capped like totals()); (4) phases are dynamic thirds; (5) points are VISIBLE points (log replay); (6) luck is shown as each seat's own estimate,
 // unbalanced (luckBalance / balanceLuck exist but are NOT used for display); (7) every number of the Numbers sheet is finite or null; (8) v1.99 scope: no ports,
 // no longest road / largest army race, no trades fed to others and no robber targeting anywhere in the output.
-import { decide, totals, SEVERE, SETUP_LIMITS, seOf, vcMeta, CLASSES } from "./score.js";
-import { rescoreReview, summarize, FMT } from "./evaluate.js";
+import { decide, totals, SEVERE, SETUP_LIMITS, seOf, vcMeta, CLASSES } from "../sim/index.js";
+import { rescoreReview, summarize, FMT } from "../sim/index.js";
 import { R5, incomeAt } from "./ai-mech.js";
-import { PIPS } from "../core/constants.js";
+import { PIPS } from "../sim/index.js";
 import { stdGeo, boardOf } from "../lessons-geo.js";
 import { rawOf, kindOf } from "../lessons-row.js";
 import { PHASES, THRESHOLDS, phaseLimits, turnsOfGame, pointsLog, pointsAfter, pointsBefore, bestKindOf, isClearError, firedRules, kindOfDecision, tallyKinds, tallyQuality } from "./coach-rules.js";

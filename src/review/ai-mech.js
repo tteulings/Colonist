@@ -5,7 +5,7 @@
 //   (c) needsVsIncome what the next build needs, the income per turn of each needed resource, and the turns actually waited per resource
 //   (d) robberLosses cards the robber / 7s cost a player in one turn: blocked rolls and cards, steals from them, discards
 // mechRaw(g) copies what is needed out of the app (once); every function below takes that copy, so tests re-derive the numbers from the eval fixtures.
-import { RESOURCES, COSTS, PIPS as PIP } from "../core/constants.js";
+import { RESOURCES, COSTS, PIPS as PIP } from "../sim/index.js";
 export const R5 = RESOURCES;
 export const COST = { settlement: COSTS.settlement, city: COSTS.city, road: COSTS.road };
 const KIND = { s: "settlement", c: "city", r: "road" };

@@ -6,7 +6,7 @@ import { buildFacts } from "./review/ai-index.js";
 import { recipeValidated, validatePage, turnsOf, LEVELS } from "./review/ai-page.js";
 import { aiBlocks } from "./review/ai-blocks.js";
 import { SX_LANG } from "./review/ai-surprise.js";
-import { PIPS } from "./review/luck.js";
+import { LUCK_PIPS as PIPS } from "./sim/index.js";
 import { R5 } from "./review/ai-strat.js";
 import { recapLang } from "./review-recap.js";
 import { stateOfSpec } from "./review/ai-board.js";

@@ -16,9 +16,8 @@
 //
 // The work runs in a small module worker (src/replay-odds-worker.js) one step at a time, posting each result;
 // without workers it runs on the page in slices of ~6 ms. Results are kept in memory per game (not saved).
-import { gbmProbs } from "./master/leaf-gbm.js";
+import { gbmProbs, RESOURCES as RES, DEV_CARD_TYPES as DEV, COSTS_SEA } from "./sim/index.js";
 
-import { RESOURCES as RES, DEV_CARD_TYPES as DEV, COSTS_SEA } from "./core/constants.js";
 const COST = { r: COSTS_SEA.road, s: COSTS_SEA.settlement, c: COSTS_SEA.city, h: COSTS_SEA.ship };
 const DEV_COST = COSTS_SEA.development;
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -274,7 +273,7 @@ let workerBroken = false;
 function startWorker(job, D) {
   if (workerBroken || typeof Worker === "undefined") return false;
   let w;
-  try { w = new Worker(new URL("./replay-odds-worker.js?v=2039", import.meta.url), { type: "module" }); } catch (_) { workerBroken = true; return false; }
+  try { w = new Worker(new URL("./replay-odds-worker.js?v=2040", import.meta.url), { type: "module" }); } catch (_) { workerBroken = true; return false; }
   job.worker = w; job.seq = 0; job.wait = new Map();
   w.onmessage = (e) => {
     const m = e.data;
