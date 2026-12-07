@@ -213,7 +213,7 @@ export function startBoard(g, m, pid) {
     } else chips = `<p class="px-fn sb-wait">Best spots: still being checked</p>`;
     return `<div class="sb-pk" data-sbp="${p.n}">${head}${p.sp ? `<div class="sb-cs">${chips}</div>` : chips}</div>`;
   }).join("");
-  const key = `<p class="px-fn sb-key">${f("In the player’s colour: the picks. Gold: the best spots. The letter is the rank: {a} is the best spot for pick 1, then {b}.", { a: "1a", b: "1b, 1c" })}</p>`;
+  const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })}</p>`;
   return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${key}<div class="sb-rows">${rows}</div></section>`;
 }
 /** taps: a token, a row or a chip of the card, or a row of a pick card's "Top 5 spots" (data-sbk outside the card: the board scrolls into view) lights every element with the same key */
