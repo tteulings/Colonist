@@ -478,17 +478,17 @@ export function numbersSheet(g) {
 }
 
 /** v2.0.40 the phase names under the win chance line (.px-bcap): a phase of a few turns in a short game has too little room for its name at phone width
- *  (360 px, Dutch: "MIDDENSPELEINDSPEL" ran together). A name that does not fit is set smaller ("tight"); still too wide, it is hidden ("no": the band and
+ *  (360 px, Dutch: "MIDDENSPELEINDSPEL" ran together). A name that does not fit is set in lower case without letter spacing ("tight", still 11.5 px: the legibility floor); still too wide, it is hidden ("no": the band and
  *  its turns still show). Measured after layout and again when the width or the text changes (the Dutch words are put in after the draw). */
 export function fitPhaseCaps(root) {
   const cap = root?.querySelector?.(".px-bcap"); if (!cap) return;
   const over = (s, b) => b.scrollWidth > s.clientWidth + 0.5;
-  const fit = () => cap.querySelectorAll(":scope > span").forEach((s) => {
-    const b = s.querySelector(":scope > b"); if (!b || !s.clientWidth) return;
-    b.classList.remove("tight", "no"); if (!over(s, b)) return;
-    b.classList.add("tight"); if (!over(s, b)) return;
-    b.classList.remove("tight"); b.classList.add("no");
-  });
+  const fit = () => {
+    const sp = [...cap.querySelectorAll(":scope > span")].map((s) => [s, s.querySelector(":scope > b")]).filter(([s, b]) => b && s.clientWidth); if (!sp.length) return;
+    sp.forEach(([, b]) => b.classList.remove("tight", "no")); if (!sp.some(([s, b]) => over(s, b))) return;
+    sp.forEach(([, b]) => b.classList.add("tight")); // (all three alike: one style per line)
+    sp.forEach(([s, b]) => { if (over(s, b)) { b.classList.remove("tight"); b.classList.add("no"); } });
+  };
   fit();
   if (typeof ResizeObserver === "undefined") return;
   let last = "";
