@@ -53,12 +53,12 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
   // deterministic: take the refinement off while we look at the unrefined cards
   await G(() => { window.__colonistGame._rv.rfFail = new Set(); const g = window.__colonistGame; g.__rfAuto = g._rfAutoOk; g._rfAutoOk = () => false; });
   const sc = await step(R.closeAny ?? R.close, "close-call-card");
-  ok(/Close call/.test(sc.head) && !/mistake|blunder|Better/i.test(sc.head + sc.line) && /Other option/.test(sc.a) && sc.neu && !sc.neg, "close call card: wording, 'Other option', neutral cost", sc);
+  ok(/Good/.test(sc.head) && !/mistake|blunder|Better/i.test(sc.head + sc.line) && /Other option/.test(sc.a) && sc.neu && !sc.neg, "close call card (w42 class Good): wording, 'Other option', neutral cost", sc);
   ok(/about equal/.test(sc.line) && /close call/.test(sc.line) && !/mistake|blunder|better/i.test(sc.line), "close call line", sc.line);
   if (R.lean != null) { const sl = await step(R.lean, "lean-card");
-    ok(/Close call/.test(sl.head) && /probably slightly better/.test(sl.line) && !/mistake|blunder/i.test(sl.head + sl.line), "lean card: close call / probably", sl); } else console.log("skip lean card (none in this export)");
+    ok(/Good/.test(sl.head) && /probably slightly better/.test(sl.line) && !/mistake|blunder/i.test(sl.head + sl.line), "lean card (w42 class Good): probably slightly better", sl); } else console.log("skip lean card (none in this export)");
   const sk = await step(R.clear, "clear-mistake-card");
-  ok(/Could be better|Mistake|Blunder|Missed/.test(sk.head) && sk.neg && !sk.neu, "clear card keeps mistake wording + red cost", sk.head);
+  ok(/Weaker|Mistake|Blunder|Missed/.test(sk.head) && sk.neg && !sk.neu, "clear card keeps mistake wording + red cost", sk.head);
   // moves list + overview
   const L = await G(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "moves"; g._rvDrawReview(); const t = document.body.textContent; return { rows: [...document.querySelectorAll(".mv-r")].length }; });
   await G(() => { localStorage.setItem("colonist_review_moves", "all"); window.__colonistGame._rvDrawReview(); }); await sleep(500);

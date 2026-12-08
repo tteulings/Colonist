@@ -1,2 +1,3 @@
 // Moved into the package (single-version plan, lane R): src/sim/review/score.js. This old path re-exports it from the package index.
+export { GRADES, GRADE_WORDS, STAR_Z, STAR_MIN, starOf } from "../sim/index.js";
 export { FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, VERDICTS, seOf, vcOf, VC_WORDS, vcMeta, vcFields, SEVERE, SCORE_TRIVIAL as TRIVIAL, SCORE_SE_SHRINK as SE_SHRINK, scoreLimitsFor as limitsFor, derive, gpOf, clsOf, markOfCls, fitSeats, decide, LIFT_KINDS, liftSameStep, totals, avgLost, RATE_KNOWN, unknownRateLabel, tradeShow, rescoreResult, finalScore, sourcesOf, SE_CLEAR, SE_LEAN, FB_CLEAR, FB_LEAN, WORSE } from "../sim/index.js";

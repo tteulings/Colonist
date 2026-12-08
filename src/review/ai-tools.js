@@ -2,6 +2,7 @@
 //   Tier 1 (instant, local): get_decision, get_turn, get_luck, get_plan, get_lessons, list_swings.
 //   Tier 2 (the review engine in its worker, seconds): simulate_moves, can_still_win. Planned here (aiSimPlan), run by review-ai.js.
 // Every number a tool returns comes from the stored review or from the engine; nothing is invented.
+import { ratingOf } from "./coach-rules.js"; // w42 the Move quality class (and its star) as the AI's rating
 import { aiFacts, aiSeries, wcChange } from "./ai-facts.js";
 import { decide } from "../sim/index.js";
 import { vcOf, seOf, vcMeta, vcFields, VC_WORDS } from "../sim/index.js";
@@ -98,7 +99,7 @@ export function aiToolRun(g, name, a = {}) {
       const { e } = r, x = e.x, base = x.cands[0]?.win;
       const cands = x.cands.map((c, i) => ({ label: clip(c.label, 80), at: focusId(c.focus), winPct: pc(c.win), vsPlayedPct: base != null && c.win != null ? pc(c.win) - pc(base) : null, futures: c.n, ...(i === 0 ? { played: true } : {}) }))
         .sort((p, q) => (q.winPct ?? -1) - (p.winPct ?? -1)).slice(0, 8);
-      const out = { player: nameOf(g, e.seat), turn: e.turn, n: e.n, decisionsThatTurn: r.of, kind: x.k, played: clip(x.label, 80), playedWinPct: pc(base), ...(x.best ? vcFields(x, 80) : { better: null }), costPct: Math.round(e.gap * 1000) / 10, rating: e.d.cls || null, ...vcMeta(x), wording: x.best ? VC_WORDS[vcOf(x)] || null : null, evaluated: cands };
+      const out = { player: nameOf(g, e.seat), turn: e.turn, n: e.n, decisionsThatTurn: r.of, kind: x.k, played: clip(x.label, 80), playedWinPct: pc(base), ...(x.best ? vcFields(x, 80) : { better: null }), costPct: Math.round(e.gap * 1000) / 10, ...(e.d ? ratingOf(e.d) : { rating: null }), ...vcMeta(x), wording: x.best ? VC_WORDS[vcOf(x)] || null : null, evaluated: cands };
       if (x.aim) out.aims = JSON.parse(JSON.stringify(x.aim, (k, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v))); // where the points of the better (A) and played (B) futures come from
       if (x.simple) out.simpleChoice = x.simple;
       // v1.82 the WHY from the engine's own paired futures (computed lazily by the app, saved with the decision): the model bases its why on these
@@ -238,4 +239,4 @@ export function aiCantMsg(err, it, lang = "en") {
   return nl ? `De engine kan ${w} in beurt ${T} niet testen: ${why}.` : `The engine can\u2019t test ${w} on turn ${T}: ${why}.`;
 }
 /** The record of a get_decision result a card keeps (small): the one source its numbers come from. */
-export const aiSlimDecision = (r) => (r && !r.error ? { player: r.player, turn: r.turn, n: r.n, kind: r.kind, played: r.played, playedWinPct: r.playedWinPct, better: r.better, costPct: r.costPct, rating: r.rating, verdict: r.verdict, plusMinusPct: r.plusMinusPct, otherOption: r.otherOption, refined: r.refined, evaluated: (r.evaluated || []).slice(0, 4) } : null);
+export const aiSlimDecision = (r) => (r && !r.error ? { player: r.player, turn: r.turn, n: r.n, kind: r.kind, played: r.played, playedWinPct: r.playedWinPct, better: r.better, costPct: r.costPct, rating: r.rating, ...(r.clearlyBest ? { clearlyBest: true } : {}), verdict: r.verdict, plusMinusPct: r.plusMinusPct, otherOption: r.otherOption, refined: r.refined, evaluated: (r.evaluated || []).slice(0, 4) } : null);

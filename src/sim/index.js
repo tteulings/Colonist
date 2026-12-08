@@ -119,6 +119,7 @@ export { HotseatMixin } from "./rules/hotseat.js";
 // review: the end-of-game statistics recorder and its numbers, the luck and score tables they use (moved from src/stats.js, src/review/luck.js, src/review/score.js)
 // <group review-stats>
 export { PIPS as LUCK_PIPS, rollMoments, phi, topShare, summary, cardsText, topText, tileOf, sentence } from "./review/luck.js";
+export { GRADES, GRADE_WORDS, STAR_Z, STAR_MIN, starOf } from "./review/score.js";
 export { FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, VERDICTS, seOf, vcOf, VC_WORDS, vcMeta, vcFields, SEVERE, TRIVIAL as SCORE_TRIVIAL, SE_SHRINK as SCORE_SE_SHRINK, limitsFor as scoreLimitsFor, derive, gpOf, clsOf, markOfCls, fitSeats, decide, LIFT_KINDS, liftSameStep, totals, avgLost, RATE_KNOWN, unknownRateLabel, tradeShow, rescoreResult, finalScore, sourcesOf, SE_CLEAR, SE_LEAN, FB_CLEAR, FB_LEAN, WORSE } from "./review/score.js";
 export { StatsMixin, installStats, computeStats } from "./review/stats.js";
 // </group review-stats>

@@ -11,7 +11,7 @@ import * as MGR from "./themes/manager.js"; // namespace: charOf may be missing 
 import { tr as atr } from "./review/analysis-text.js";
 import { seOf } from "./sim/index.js";
 import { decisionMap } from "./post-map.js";
-import { QUALITY, qualityOf } from "./review/coach-rules.js";
+import { QUALITY, qualityOf, starOf } from "./review/coach-rules.js";
 import { stdGeo } from "./lessons-geo.js";
 import { RES_COLOR } from "./resources.js";
 import { modelOf, tableOf, hideCache, soloPid, SRC_PARTS, FAMILIES, FAMILY, kindOf, bestKindOf, buildKindAt, PHASES } from "./post-model.js";
@@ -29,13 +29,13 @@ export const fewOf = (X, id) => X.has(`q.n:${id}`) && X.v(`q.n:${id}`) < FEW;
 /** Other modules (post-tabs) hang the Strategy cards for a thin Overview here; no import cycle. */
 export const hooks = {};
 export const f = (tpl, v = {}) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
-export const CLS_NAME = { best: "Best", great: "Great", good: "Good", lean: "Close call", close: "Close call", could: "Could be better", mistake: "Mistake", blunder: "Blunder", missed: "Missed chance", triv: "No real choice" };
-/** the word of a move row: its v1.99 KIND (the same kind the tiles count, coach-rules kindOfDecision). Close calls (legacy close, "Better option", or a Best/Good move that still cost something) read "Close call", every other
- *  weaker non-error move "Could be better", a real error keeps its class word (Mistake / Blunder / Missed chance; a clear "could" reads "Real error"). Never a green word next to a cost. */
-export const rowWord = (X, d) => { const k = X.data.kind?.[d.i]; return k === "close" ? CLS_NAME.close : k === "could" ? CLS_NAME.could : k === "err" && d.cls === "could" ? "Real error" : CLS_NAME[d.cls]; };
+export const CLS_NAME = { best: "Good", great: "Great", good: "Good", lean: "Good", close: "Good", could: "Weaker", mistake: "Mistake", blunder: "Blunder", missed: "Missed chance", triv: "No real choice" };
+/** the word of a move row: its v1.99 KIND (the same kind the tiles count, coach-rules kindOfDecision), in the w42 classes: a strong move or a close call reads "Good" ("Good ★" when it
+ *  was clearly the best), every other weaker non-error move "Weaker", a real error keeps its class word (Mistake / Blunder / Missed chance; a clear "could" reads "Real error"). Never a green word next to a cost. */
+export const rowWord = (X, d) => { const k = X.data.kind?.[d.i]; return k === "close" || (k === "strong" && d.cls !== "great") ? (starOf(d) ? "Good ★" : "Good") : k === "could" ? CLS_NAME.could : k === "err" && d.cls === "could" ? "Real error" : CLS_NAME[d.cls]; };
 /** the css class of that word */
-export const rowCls = (X, d) => { const k = X.data.kind?.[d.i]; return k === "close" || k === "could" ? k : d.cls; };
-export const FAM_NAME = { strong: "Strong moves", close: "Close calls", costly: "Weaker moves" };
+export const rowCls = (X, d) => { const k = X.data.kind?.[d.i]; return k === "close" || (k === "strong" && d.cls !== "great") ? "good" : k === "could" ? "could" : d.cls; };
+export const FAM_NAME = { good: "Good moves", costly: "Weaker moves" };
 export const PHASE_NAME = { opening: "Opening", mid: "Midgame", end: "End game" };
 export const RES_KEY = ["wood", "brick", "sheep", "wheat", "ore"];
 export const RES_NAME = { wood: "lumber", brick: "brick", sheep: "wool", wheat: "grain", ore: "ore" };
@@ -183,19 +183,22 @@ export function connectLine(m) {
 export const pm = (X, i) => (X.has(`mv.${i}.margin`) ? `<small class="px-pm" title="margin">${X.n(`mv.${i}.margin`)}</small>` : "");
 // ── v2.1 the quality icons (round badge + glyph: the colour is never the only signal) and the per-player table ──
 export const QGLYPH = {
-  best: `<path d="M12 5.4l1.9 4.1 4.5.6-3.3 3.1.9 4.4L12 15.3 8 17.6l.9-4.4-3.3-3.1 4.5-.6z" fill="currentColor"/>`,
+  star: `<path d="M12 5.4l1.9 4.1 4.5.6-3.3 3.1.9 4.4L12 15.3 8 17.6l.9-4.4-3.3-3.1 4.5-.6z" fill="currentColor"/>`, // (a Good move that was clearly the best: the star in Good's colour)
   great: `<path d="M7.2 12.2l4.8-4.3 4.8 4.3M7.2 16.8l4.8-4.3 4.8 4.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   good: `<path d="M7.4 12.6l3.1 3.1 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
-  close: `<path d="M6.6 10.4q2.7-2.4 5.4 0t5.4 0M6.6 15q2.7-2.4 5.4 0t5.4 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
   weak: `<path d="M7.6 10.2l4.4 4.4 4.4-4.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
   mistake: `<path d="M12 6.8v6M12 16.7v.1" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>`,
   blunder: `<path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>`,
 };
-export const qiIcon = (k, s = 22) => (QGLYPH[k] ? `<i class="qi q-${k}" style="--s:${s}px"><svg viewBox="0 0 24 24" aria-hidden="true">${QGLYPH[k]}</svg></i>` : "");
-export const QLABEL = { best: ["Best", "Beste"], great: ["Great", "Geweldig"], good: ["Good", "Goed"], close: ["Close", "Nipt"], weak: ["Weaker", "Zwakker"], mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"] };
+/** w42 star: a Good move that was clearly the best (coach-rules starOf) shows the star glyph on Good's badge */
+export const qiIcon = (k, s = 22, star = false) => (QGLYPH[k] ? `<i class="qi q-${k}${star && k === "good" ? " star" : ""}" style="--s:${s}px"><svg viewBox="0 0 24 24" aria-hidden="true">${QGLYPH[star && k === "good" ? "star" : k]}</svg></i>` : "");
+/** the icon of a decision: its quality and its star */
+export const qiOf = (d, s = 22) => qiIcon(qualityOf(d), s, starOf(d));
+export const QLABEL = { great: ["Great", "Geweldig"], good: ["Good", "Goed"], weak: ["Weaker", "Zwakker"], mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"], star: ["Good ★", "Goed ★"] };
+export const QSTAR_LONG = ["clearly the best", "duidelijk de beste"];
 export const qLabel = (k) => QLABEL[k]?.[isNL() ? 1 : 0] || k;
 const CROWN = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5L2 5l3.6 3L8 3.6 10.4 8 14 5l-.5 6.5z M3 13h10" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>`;
-/** Move quality: one column per reviewed player (you first), the seven quality rows, Accuracy and Moves scored. Every number is a fact (q.<row>:<seat>, acc:<seat>, q.n:<seat>). Tapping a row filters the Moves list to that quality for you. */
+/** Move quality: one column per reviewed player (you first), the five quality rows (w42: Great / Good / Weaker / Mistake / Blunder), Accuracy and Moves scored. Every number is a fact (q.<row>:<seat>, acc:<seat>, q.n:<seat>). Tapping a row filters the Moves list to that quality for you. */
 export function qualityCard(g, m) {
   if (isThin(m) || !m.tab?.seats) return "";
   const X = m.F, nl = isNL(), seats = m.tab.seats.filter((s) => X.has(`q.n:${s.id}`) || X.has(`acc:${s.id}`)).sort((a, b) => (b.id === m.pid) - (a.id === m.pid) || a.id - b.id);
@@ -459,9 +462,11 @@ export function infoSheet(g, what = "error") {
   const lim = (k) => [`${k}:-`];
   const rows = [
     li("Real error", ph("A move that gave up at least twice its own margin (the ±), about {a} when none is stored. A close call never counts.", { a: lim("lim.err") })),
-    li("Could be better", "Any other weaker move, too small to call an error."),
+    li("Great", "The best move, with the next option far behind."),
+    li("Good", ph("The best move, or about as good as the best: the difference is within the move’s own margin. ★ = clearly the best: every other option at least {a} and twice its margin behind.", { a: lim("lim.star") })),
+    li("Weaker", "Any other weaker move, too small to call an error."),
     li("Kinds of real error", "A mistake gave up a clear amount, a blunder a very large amount, a missed chance was a better move left unplayed."),
-    li("Start picks", ph("Judged on their own: could be better from {a}, a mistake from {b}, a blunder from {c}.", { a: lim("lim.set1"), b: lim("lim.set2"), c: lim("lim.set3") })),
+    li("Start picks", ph("Judged on their own: weaker from {a}, a mistake from {b}, a blunder from {c}.", { a: lim("lim.set1"), b: lim("lim.set2"), c: lim("lim.set3") })),
     li("Accuracy", "How often the moves were near the best move."),
     li("Moves in total", "Start picks plus all other scored moves: what they gave up against best play. The moves after the start cannot give up more than the best win chance held."),
     li("Luck", "Rolls, steals, drawn cards and seat order, as win chance. Every player has an own estimate."),
