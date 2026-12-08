@@ -201,7 +201,7 @@ export const VD_WORDS = {
     ev: { dice: "a roll of {roll}", seven: "a {roll}", steal: "a steal", dev: "a drawn card" },
     kinds: { end: "you ended the turn", city: "a city", settlement: "a settlement", road: "a road", bank: "a bank trade", card: "a card", other: "another move", and: "and", another: { city: "another city", settlement: "another settlement", road: "another road", bank: "another trade", card: "another card" } },
     res: { wood: "lumber", brick: "brick", sheep: "wool", wheat: "grain", ore: "ore" }, resT: { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" },
-    after: "after the start {after} win chance (fair share {fair})", afterP: "after the start {after} win chance (before your first pick: {prior})", luck: "luck {luck}", moves: "your moves {moves} vs best play", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
+    after: "after the start {after} win chance (fair share {fair})", afterP: "after the start {after} win chance (before your picks: {prior})", luck: "luck {luck}", moves: "your moves {moves} vs best play", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
     label: "Why it went this way", more: "Also",
   },
   nl: {
@@ -232,7 +232,7 @@ export const VD_WORDS = {
     ev: { dice: "een worp van {roll}", seven: "een {roll}", steal: "een diefstal", dev: "een getrokken kaart" },
     kinds: { end: "je paste", city: "een stad", settlement: "een dorp", road: "een weg", bank: "een bankruil", card: "een kaart", other: "een andere zet", and: "en", another: { city: "een andere stad", settlement: "een ander dorp", road: "een andere weg", bank: "een andere ruil", card: "een andere kaart" } },
     res: { wood: "hout", brick: "baksteen", sheep: "wol", wheat: "graan", ore: "erts" }, resT: { wood: "Hout", brick: "Baksteen", sheep: "Wol", wheat: "Graan", ore: "Erts" },
-    after: "na de start {after} winkans (eerlijk deel {fair})", afterP: "na de start {after} winkans (vóór je eerste keuze: {prior})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
+    after: "na de start {after} winkans (eerlijk deel {fair})", afterP: "na de start {after} winkans (vóór je keuzes: {prior})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
     label: "Waarom het zo liep", more: "Ook",
   },
 };

@@ -219,7 +219,7 @@ export function startBoard(g, m, pid) {
     } else chips = m && done ? `<p class="px-fn sb-wait">Best spots: not checked for this pick</p>` : `<p class="px-fn sb-wait">Best spots: still being checked</p>`;
     return `<div class="sb-pk" data-sbp="${p.n}">${head}${p.sp ? `<div class="sb-cs">${chips}</div>` : chips}</div>`;
   }).join("");
-  const key = `<p class="px-fn sb-key">${f(you ? "Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}). Other spots: the difference with your pick, in percentage points." : "Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}). Other spots: the difference with the pick, in percentage points.", { a: "1a", b: "1b, 1c" })}</p>`;
+  const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })}</p><p class="px-fn sb-key">${f(you ? "Other spots: points vs your pick." : "Other spots: points vs the pick.")}</p>`;
   const none = P.length ? "" : `<p class="px-fn sb-none">No set-up picks were recorded for this player.</p>`;
   return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${live}${P.length ? key : none}<div class="sb-rows">${rows}</div></section>`;
 }

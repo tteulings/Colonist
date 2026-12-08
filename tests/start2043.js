@@ -10,7 +10,7 @@
 //   2. the mismatch metrics of the w43 report drop as predicted: best option > before + 15 (was 34% of the views with the old prior; predicted ~1%), |badges - (after - before)|
 //      >= 20 (was 26%; predicted 0) and >= 10 (was 58%; predicted ~17%)
 //   3. the screens of r1 (first picker) and r2 (not the first picker), EN and NL: the Start box chips are the differences, the summary card shows the anchor, each pick, the rest, the
-//      equation and the after row (a separate moment), every number a fact equal to the store; the verdict line says "before your first pick" with the anchor
+//      equation and the after row (a separate moment), every number a fact equal to the store; the verdict line says "before your picks: X" with the anchor
 const path = require("path"), fs = require("fs"), zlib = require("zlib");
 const { chromium } = (() => { try { return require("playwright"); } catch (_) { return require("/opt/node22/lib/node_modules/playwright"); } })();
 const port = +process.argv[2] || 8795, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -87,7 +87,7 @@ const SEATS = async () => {
           }
           await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await sleep(900);
           const V = await page.evaluate(() => { const me = window.__colonistGame._rvPid, l = document.querySelector(".px-verdict .px-vdl"); return l ? { txt: l.innerText, keys: [...l.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact), me } : null; });
-          if (V && V.keys.some((x) => x.startsWith("vd.after:"))) ok(V.keys.includes(`su.anchor:${V.me}`) && /before your first pick|vóór je eerste keuze/.test(V.txt), `${k}: the verdict line reads the start against the anchor ("before your first pick")`, V);
+          if (V && V.keys.some((x) => x.startsWith("vd.after:"))) ok(V.keys.includes(`su.anchor:${V.me}`) && /before your picks: |vóór je keuzes: /.test(V.txt), `${k}: the verdict line reads the start against the anchor ("before your picks: X")`, V);
         }
         ok(!errs.length, `${k}: no console errors`, errs.slice(0, 3));
       } catch (e) { ok(false, `${k}: ${e.message}`); }

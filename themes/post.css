@@ -639,11 +639,11 @@
 .qt tr.st .qt-r svg { width: 16px; height: 16px; flex: none; color: var(--ink-soft); }
 .qt tfoot tr.st .you { border-radius: 0; }
 /* w43 the Start tab on one scale: your pick "X% right after your pick", the other spots as the difference with your pick (percentage points), the summary that adds up exactly */
-.sb-r .sb-at { display: inline-grid; justify-items: end; line-height: 1.1; } .sb-r .sb-at small { font: 600 11px/1.15 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
+.sb-r .sb-at { display: inline-grid; justify-items: end; line-height: 1.1; } .sb-r .sb-at small { font: 600 12px/1.15 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
 .sb-c .sb-dv { font-variant-numeric: tabular-nums; }
-.px-sl > b.px-slv { display: inline-grid; justify-items: end; line-height: 1.1; } .px-slv .px-sdv { font: 800 13px/1.1 var(--font-body); font-variant-numeric: tabular-nums; } .px-slv .px-sdv.me { color: var(--ink-soft); font-weight: 750; } .px-slv .px-slw { font: 600 11px/1.15 var(--font-body); color: var(--ink-soft); }
+.px-sl > b.px-slv { display: inline-grid; justify-items: end; line-height: 1.1; } .px-slv .px-sdv { font: 800 13px/1.1 var(--font-body); font-variant-numeric: tabular-nums; } .px-slv .px-sdv.me { color: var(--ink-soft); font-weight: 750; } .px-slv .px-slw { font: 600 12px/1.15 var(--font-body); color: var(--ink-soft); }
 .px-sucard .su-anc { border-top: 0; border-left: 3px solid var(--gold, #E0A526); padding-left: 8px; }
 .px-sucard .su-eq { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); color: var(--ink); font-size: 13.5px; }
 .px-sucard .su-aft { border-top: 1px dashed var(--sep, rgba(0,0,0,.2)); }
-.px-sucard .su-aft em { margin-left: 4px; padding: 2px 6px; border-radius: 99px; background: var(--px-soft); color: var(--ink-soft); font: 700 11px/1 var(--font-body); font-style: normal; white-space: nowrap; }
+.px-sucard .su-aft em { margin-left: 4px; padding: 2px 6px; border-radius: 99px; background: var(--px-soft); color: var(--ink-soft); font: 700 12px/1 var(--font-body); font-style: normal; white-space: nowrap; }
 .sb-r > b, .sb-r .px-ok { white-space: nowrap; } .sb-r .sb-at { min-width: 0; } .sb-r .sb-at small { white-space: normal; text-align: right; }
