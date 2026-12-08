@@ -764,7 +764,7 @@ export const ReviewGameMixin = {
     const inReview = !!this._rvEl; // v1.52 opened from inside the review (a column, Whose moves): the way back stays where you came from
     if (!inReview) { this._rvOrigin = mid ? "game" : "end"; this._rvStepFrom = null; }
     this._rvMid = mid;
-    this._rvTab = tab || "home"; this._rvKm = null; this._rvWc = null; this._rvWhyP = null; if (this._lkUi) this._lkUi.pid = null; // v1.49 a review opened anew starts on its Overview (or the tab asked for)
+    this._rvTab = tab || "game"; this._rvKm = null; this._rvWc = null; this._rvWhyP = null; if (this._lkUi) this._lkUi.pid = null; // v1.49 a review opened anew starts on its Overview (or the tab asked for)
     this._rvPbp = null; // v1.36 a review opened anew starts at the decision, never inside an old play-by-play
     if (mid) this._st = this._stCompute(); // the stats so far (luck, the board for Show)
     this._rvCloseReview();
@@ -799,8 +799,14 @@ export const ReviewGameMixin = {
     this._rvEl = null;
     if (back && this._stOverlay) { this._stOverlay.hidden = false; this._rvRender(); }
   },
+  /** v2.0.43 Back from the review goes to where it was opened from, never to a separate Past game screen: a past game to the Past games list (or Home when it was opened
+   *  from elsewhere, e.g. a link with no list behind it), the game just played to its end screen, a check during the game to the game. */
+  _rvBack() {
+    if (!this._rvMid && this._histView) { const from = this._histView.from ?? history.state?.rvFrom ?? "home"; this.histExit?.({ list: from === "list" }); return; }
+    this._rvCloseReview(true);
+  },
   _rvBindTop(el) {
-    el.querySelector("[data-rvclose]")?.addEventListener("click", () => this._rvCloseReview(true));
+    el.querySelector("[data-rvclose]")?.addEventListener("click", () => this._rvBack());
     el.querySelector("[data-rvback-game]")?.addEventListener("click", () => this._rvCloseReview(true));
     el.querySelector("[data-rvinfo]")?.addEventListener("click", () => { this._rvInfoOpen = true; this._rvShowInfo(); });
     el.querySelectorAll("[data-rvfor]").forEach((b) => b.addEventListener("click", () => { const pid = +b.dataset.rvfor; if (pid !== this._rvPid) this._rvOpenReview(pid); }));
@@ -1022,7 +1028,7 @@ export const ReviewGameMixin = {
     const cmp = prov || lv ? { text: "" } : this._rvCompare(hist);
     const cmpText = lv ? (lv.band ? `${lv.label} bots usually score ${Math.round(lv.band[0])} ± ${Math.round(lv.band[1])} on their own moves${prov ? " (the deep check)" : ""}.` : "") : prov ? "" : cmp.text;
     const sum = summarize(rv.results), T = this._rvT || this._rvTotals(ds);
-    const bar = `<div class="rv-bar pp-bar"><button type="button" class="rv-btn" data-rvt="overview" data-rvpp="1" aria-label="Back to the overview">${IC.back}</button>${this._av(p, "rt-av")}<div><h3>${you ? "You" : nm}</h3><small>${[lv?.label, w === p ? "winner" : `${ordN(rank)} of ${n}`, `${p.victoryPoints} points`].filter(Boolean).join(" · ")}</small></div><button type="button" class="rv-btn rv-i" data-rvinfo aria-label="About this review">${IC.info}</button></div>`;
+    const bar = `<div class="rv-bar pp-bar"><button type="button" class="rv-btn" data-rvt="game" data-rvpp="1" aria-label="Back to the game">${IC.back}</button>${this._av(p, "rt-av")}<div><h3>${you ? "You" : nm}</h3><small>${[lv?.label, w === p ? "winner" : `${ordN(rank)} of ${n}`, `${p.victoryPoints} points`].filter(Boolean).join(" · ")}</small></div><button type="button" class="rv-btn rv-i" data-rvinfo aria-label="About this review">${IC.info}</button></div>`;
     // why
     const W = this._rvWhyBars(pid), wd = s.worst;
     const head = !W ? "Why" : W.end === 1 ? "Why won" : rank === n ? "Why last" : "Why lost";

@@ -6,7 +6,7 @@ import { tr as atr } from "./review/analysis-text.js";
 import { moveTerse, spotText } from "./post-text.js";
 import { stdGeo } from "./lessons-geo.js";
 import { boardMap, bindMap } from "./post-map.js";
-import { qiIcon, qiOf, qLabel } from "./post-ui.js";
+import { qiIcon, qiOf, qLabel, deepCards } from "./post-ui.js";
 import { qualityOf, normQuality } from "./review/coach-rules.js";
 import { resIcon, cropSvg } from "./lessons-view.js";
 import { RES_COLOR } from "./resources.js";
@@ -226,7 +226,7 @@ hooks.thin = (g, m) => `${measuresCard(g, m)}${tempoCard(g, m)}${rivalCard(g, m)
 export function strategyTab(g, ds, rv) {
   const r = ready(g, g._rvPid); if (!r.m) return { html: progressCard(g, g._rvPid) };
   const m = r.m;
-  return { html: cards([["plan", () => planCard(g, m)], ["teaser", () => teaser(g, m)], ["startLink", () => startLink(g, m)], ["lesson3", () => lesson3(g, m)], ["tempo", () => tempoCard(g, m)], ["rival", () => rivalCard(g, m)], ["build", () => buildCard(g, m)], ["income", () => incomeCard(g, m)], ["score", () => scoreCard(g, m)]]), bind: (el) => { try { bindPost(g, el, m); } catch (e) { console.error("review bind", e); } } };
+  return { html: cards([["plan", () => planCard(g, m)], ["teaser", () => teaser(g, m)], ["startLink", () => startLink(g, m)], ["lesson3", () => lesson3(g, m)], ["tempo", () => tempoCard(g, m)], ["rival", () => rivalCard(g, m)], ["build", () => buildCard(g, m)], ["income", () => incomeCard(g, m)], ["score", () => scoreCard(g, m)], ...deepCards(g, m)]), bind: (el) => { try { bindPost(g, el, m); } catch (e) { console.error("review bind", e); } } };
 }
 
 // ───────────────────────── Luck ─────────────────────────
@@ -283,7 +283,7 @@ function whyCard(g, m, p) {
 // ───────────────────────── player page ─────────────────────────
 export function playerTab(g, ds, rv, prov) {
   const pid = g._rvPid, p = g.players[pid], r = ready(g, pid), X0 = r.m ? r.m.F : tableStore(g, tableOf(g));
-  const bar = `<div class="rv-bar pp-bar"><button type="button" class="rv-btn" data-rvt="overview" data-rvpp="1" aria-label="Back to the overview">${IC.back}</button>${g._av(p, "rt-av")}<div><h3>${g._rvIsYou(pid) ? "You" : esc(p.name)}</h3><small>${pl(X0, `pts:${pid}`, "{n} point", "{n} points")}${g.winner === p ? " · winner" : ""}</small></div><button type="button" class="rv-btn rv-i" data-rvinfo aria-label="About this review">${IC.info}</button></div>`;
+  const bar = `<div class="rv-bar pp-bar"><button type="button" class="rv-btn" data-rvt="game" data-rvpp="1" aria-label="Back to the game">${IC.back}</button>${g._av(p, "rt-av")}<div><h3>${g._rvIsYou(pid) ? "You" : esc(p.name)}</h3><small>${pl(X0, `pts:${pid}`, "{n} point", "{n} points")}${g.winner === p ? " · winner" : ""}</small></div><button type="button" class="rv-btn rv-i" data-rvinfo aria-label="About this review">${IC.info}</button></div>`;
   if (!r.m) return { bar, html: progressCard(g, pid) };
   const m = r.m, s = m.seat, X = m.F, src = s.src;
   const you = m.you;

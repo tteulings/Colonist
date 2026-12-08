@@ -69,25 +69,29 @@ const nums = () => {
     const HL = {};
     const tabChecks = async (tab, short) => {
       const k = `${tag} ${short} ${tab}`;
-      if (tab === "overview") {
-        const HSEL = (await G(() => !!document.querySelector(".px-vd .px-vdl"))) ? ".px-vd .px-vdl" : ".px-hl2"; // v2.0.26 the why-verdict is the headline on your own page
+      const HLF = (tabChecks.hlf ||= {});
+      if (tab === "game") { // v2.0.43 the Spel tab (was the Overview): the header's verdict, the Move quality table
+        const HSEL = (await G(() => !!document.querySelector(".gm-head .px-vd .px-vdl"))) ? ".gm-head .px-vd .px-vdl" : ".gm-head .px-hl2"; // v2.0.26 the why-verdict is the headline on your own page
         const h = await G((sel) => document.querySelector(sel)?.innerText || "", HSEL);
-        ok(/[+−]\d+%/.test(h) || /zonder|without/.test(h) || (HSEL !== ".px-hl2" && /\d+%|\d+ (pt|punt)/.test(h)), `${k}: headline names measured swings`, h);
+        ok(/[+−]\d+%/.test(h) || /zonder|without/.test(h) || (HSEL !== ".gm-head .px-hl2" && /\d+%|\d+ (pt|punt)/.test(h)), `${k}: headline names measured swings`, h);
         ok(!/inkomen|income|gemiddeld|average|punten in|points in/i.test(h), `${k}: headline has no income / tempo claims`, h);
         const whole = await G(() => document.body.innerText.replace(/\s+/g, " ")), hh = h.replace(/\s+/g, " ").trim(); ok(hh.length < 8 || whole.split(hh).length === 2, `${k}: the headline appears once on the screen`);
-        const cn = await G(() => (document.querySelector(".px-cn")?.innerText || "").replace(/\s+/g, " ") + " | " + (document.querySelector(".px-t3.e")?.innerText || "").replace(/\s+/g, " ")); ok(/\d+ (Accuracy|Precisie)/.test(cn) && /(\d+ (real errors?|echte fouten?)|no real errors|geen echte fouten|echte fout)/i.test(cn) && !/\+ moves|zetten \d/.test(cn) && !(await G(() => /in total|in totaal/.test(document.querySelector(".px-cost")?.innerText || ""))), `${k}: the Accuracy ring and the real-errors tile (no sum of per-move losses, no "in total")`, cn);
+        { const hr = await G((sel) => { const hd = document.querySelector(sel); const mine = [...hd.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact); const other = new Set([...document.querySelectorAll(".rv-scroll [data-fact], .rv-scroll [data-fact] *, [data-hl-elsewhere]")].filter((e) => !hd.contains(e)).flatMap((e) => (e.dataset?.fact || "").split(/\s+/))); return { mine, miss: mine.filter((x) => !other.has(x) && !x.startsWith("vd.")), /* vd.after = fair share + start, the why-verdict's own number */  txt: hd.innerText }; }, HSEL);
+          ok(hr.mine.length > 0, `${k}: the headline has its numbers as facts`, hr);
+          HL[short] = [...(/(?:turns?|beurt(?:en)?)\s+(\d+)(?:\s+(?:and|en)\s+(\d+))?/gi.exec(hr.txt) || []).slice(1).filter(Boolean).map(Number)]; HLF[short] = hr.mine; }
+        const acc = await G(() => document.querySelector(".px-qt tfoot tr.ac td.you b")?.innerText || ""); ok(/\d+/.test(acc), `${k}: the Move quality table has your Accuracy (Precisie row)`, acc);
+      }
+      if (tab === "strategy") { // v2.0.43 the Overview's deeper cards (waterfall, real errors, start advice) are at the end of Strategy
+        const cn = await G(() => (document.querySelector(".px-cn")?.innerText || "").replace(/\s+/g, " ") + " | " + (document.querySelector(".px-t3.e")?.innerText || "").replace(/\s+/g, " ")); ok(/(\d+ (real errors?|echte fouten?)|no real errors|geen echte fouten|echte fout)/i.test(cn) && !/\+ moves|zetten \d/.test(cn) && !(await G(() => /in total|in totaal/.test(document.querySelector(".px-cost")?.innerText || ""))), `${k}: the real-errors tile (no sum of per-move losses, no "in total")`, cn);
         ok(await G(() => !!document.querySelector(".px-wf .px-wfr.oth")), `${k}: "Others" is a visible waterfall row`);
         { const wf = await G(() => { const v = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, " ").trim() : ""; }; return { fair: v(".px-wfr.fair .wcv"), start: v(".px-wfr.start .px-d"), moves: v(".px-wfr.moves .px-d"), luck: v(".px-wfr.luck .px-d"), oth: v(".px-wfr.oth .px-d"), aft: v(".px-wfr.aft .px-d"), end: v(".px-wfr.end .wcv") }; });
           const nv = (t) => (t ? num(t) : 0); // v2.0.39 with the set-up line the rows start at the measured prior (the fair share is a reference row) and the other set-up picks are a row
           const wf2 = await G(() => { const v = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, " ").trim() : ""; }; return { brd: v(".px-wfr.brd .wcv"), srest: v(".px-wfr.srest .px-d") }; });
           if (wf2.brd) ok(wf.end && nv(wf2.brd) + nv(wf.start) + nv(wf2.srest) + nv(wf.moves) + nv(wf.luck) + nv(wf.oth) + nv(wf.aft) === nv(wf.end), `${k}: Start (board and seat order) + Start picks + Other set-up picks + Moves + Luck + Others + After the last move = End`, { ...wf, ...wf2 });
           else ok(wf.fair && wf.end && nv(wf.fair) + nv(wf.start) + nv(wf.moves) + nv(wf.luck) + nv(wf.oth) + nv(wf.aft) === nv(wf.end), `${k}: Fair share + Start + Moves + Luck + Others + After the last move = End`, wf); }
-        { const hr = await G((sel) => { const hd = document.querySelector(sel); const mine = [...hd.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact); const other = new Set([...document.querySelectorAll(".rv-scroll [data-fact], .rv-scroll [data-fact] *")].filter((e) => !hd.contains(e)).flatMap((e) => (e.dataset?.fact || "").split(/\s+/))); return { mine, miss: mine.filter((x) => !other.has(x) && !x.startsWith("vd.")), /* vd.after = fair share + start, the why-verdict's own number */  txt: hd.innerText }; }, HSEL);
-          ok(hr.mine.length > 0 && !hr.miss.length, `${k}: every number of the headline is a fact shown again below (waterfall, key moments)`, hr);
-          HL[short] = [...(/(?:turns?|beurt(?:en)?)\s+(\d+)(?:\s+(?:and|en)\s+(\d+))?/gi.exec(hr.txt) || []).slice(1).filter(Boolean).map(Number)]; }
+        { const miss = await G((mine) => { const o = new Set([...document.querySelectorAll(".rv-scroll [data-fact]")].flatMap((e) => (e.dataset.fact || "").split(/\s+/))); return mine.filter((x) => !o.has(x) && !x.startsWith("vd.")); }, HLF[short] || []); ok(!miss.length, `${k}: every number of the Spel headline is a fact shown again here (waterfall, key moments)`, miss); }
         const adv = await G(() => document.querySelector(".px-l2c .px-adv")?.innerText || ""), mm = /(\d+)% → (\d+)% \(\+(\d+)%\)/.exec(adv);
         if (adv) ok(mm && +mm[2] - +mm[1] === +mm[3], `${k}: start advice from-to matches its difference`, adv);
-        ok((await G(() => document.querySelectorAll(".px-l2c .px-sw").length)) >= 1, `${k}: the Overview has a Start widget (one row per pick)`);
         const rest = await G(() => document.querySelector(".px-wfr.oth .sb")?.innerText || ""); ok(/\S/.test(rest), `${k}: "Others" says what it is`, rest);
         const tl = await G(() => [...document.querySelectorAll(".px-t3")].map((b) => b.innerText.replace(/\s+/g, " "))); ok(tl.length === 3, `${k}: three tiles`, tl);
       }
@@ -113,12 +117,11 @@ const nums = () => {
       ok(!lone.length, `${k}: no element that is only punctuation`, lone.slice(0, 3));
       const fm = await G(() => { const o = {}; document.querySelectorAll(".rv-scroll [data-fact]").forEach((e) => { const kf = e.getAttribute("data-fact"); if (kf && !/\s/.test(kf) && !(kf in o)) o[kf] = e.innerText.replace(/\s+/g, " ").trim(); }); return o; });
       const SEEN = (tabChecks.seen ||= {}); const gk = `${tag} ${short}`; const prev = (SEEN[gk] ||= {});
-      if (tab === "overview") { const wm = await G(() => { const o = {}; document.querySelectorAll(".px-sw [data-fact], .px-ym [data-fact]").forEach((e) => { const kf = e.getAttribute("data-fact"); if (kf && !/\s/.test(kf)) o[kf] = e.innerText.replace(/\s+/g, " ").trim(); }); return o; }); Object.assign(prev, wm);
+      if (tab === "game") { const wm = await G(() => { const o = {}; document.querySelectorAll(".px-qt [data-fact], .gm-head [data-fact]").forEach((e) => { const kf = e.getAttribute("data-fact"); if (kf && !/\s/.test(kf)) o[kf] = e.innerText.replace(/\s+/g, " ").trim(); }); return o; }); Object.assign(prev, wm);
         const tot = await G(() => [...document.querySelectorAll(".rv-scroll p, .rv-scroll span")].map((e) => e.innerText).filter((t) => /(Moves in total|Zetten totaal)/.test(t) && !/Per move|Per zet/.test(t)));
         ok(tot.every((t) => { const mm = /[−-]\s*(\d+)%/.exec(t); return !mm || +mm[1] <= 100; }), `${k}: no sum line over 100%`, tot.slice(0, 2));
-        ok((await G(() => document.querySelectorAll(".px-ym").length)) === 1, `${k}: the Your moves card is on the Overview`);
-        ok(!(await G(() => /Moves in total .*start .*\+ moves/.test(document.querySelector(".px-verdict")?.innerText.replace(/\s+/g, " ") || ""))), `${k}: the verdict card shows no sum of per-move losses`); }
-      else { const bad = Object.keys(prev).filter((kf) => kf in fm && (fm[kf].match(/[−-]?\d+%/g) || []).join() !== (prev[kf].match(/[−-]?\d+%/g) || []).join() && !/lead/.test(kf)); ok(!bad.length, `${k}: numbers equal the Overview's (same data-fact, same text)`, bad.slice(0, 3).map((kf) => `${kf}: ${prev[kf]} vs ${fm[kf]}`)); }
+        ok(!(await G(() => /Moves in total .*start .*\+ moves/.test(document.querySelector(".gm-head")?.innerText.replace(/\s+/g, " ") || ""))), `${k}: the verdict card shows no sum of per-move losses`); }
+      else { const bad = Object.keys(prev).filter((kf) => kf in fm && (fm[kf].match(/[−-]?\d+%/g) || []).join() !== (prev[kf].match(/[−-]?\d+%/g) || []).join() && !/lead/.test(kf)); ok(!bad.length, `${k}: numbers equal the Spel tab's (same data-fact, same text)`, bad.slice(0, 3).map((kf) => `${kf}: ${prev[kf]} vs ${fm[kf]}`)); }
       if (tab === "start") {
         const S = await G(() => ({ chips: [...document.querySelectorAll(".px-pickc .rv-gt > span")].map((e) => e.innerText.replace(/\s+/g, " ").trim()), cards: [...document.querySelectorAll(".px-pickc")].map((c) => ({ txt: c.innerText, pcts: [...c.querySelectorAll(".px-n, .px-ph, .px-d")].filter((e) => /%/.test(e.innerText)).length, sent: c.querySelector(".px-vs")?.innerText.replace(/\s+/g, " ") || "", head: !!c.querySelector(".px-slh"), you: c.querySelectorAll(".px-sl.me .px-you").length })), dk: document.querySelectorAll(".px-l2 .px-dk").length, ic: document.querySelectorAll(".px-sl .px-tile.ic img").length, lab: [...document.querySelectorAll(".px-tile.ic")].every((t) => /\d/.test(t.getAttribute("aria-label") || "")) }));
         ok(S.cards.length >= 1, `${k}: a card per start pick`, S.cards.length);
@@ -164,30 +167,31 @@ const nums = () => {
       await G((id) => window.__colonistGame.histView(id, "review"), id); await sleep(500);
       await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }); await sleep(1500);
       const T = {};
-      for (const tab of ["overview", "start", "moves", "strategy", "luck"]) { await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(600); if (tab === "overview") await page.waitForSelector(".px-verdict", { timeout: 20000 }); T[tab] = await check(`${short} ${tab}`, `${tab}`); await tabChecks(tab, short); }
+      for (const tab of ["game", "start", "moves", "strategy", "luck"]) { await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(600); if (tab === "game") await page.waitForSelector(".gm-head", { timeout: 20000 }); T[tab] = await check(`${short} ${tab}`, `${tab}`); await tabChecks(tab, short); }
       // folds open, sheets
-      await G(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await sleep(400);
-      await page.evaluate(() => document.querySelectorAll("[data-pxtog]").forEach((b) => b.click())); await sleep(300); await check(`${short} overview unfolded`, null);
+      await G(() => { const g = window.__colonistGame; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(400);
+      await page.evaluate(() => document.querySelectorAll("[data-pxtog]").forEach((b) => b.click())); await sleep(300); await check(`${short} game unfolded`, null);
+      await G(() => { const g = window.__colonistGame; g._rvTab = "strategy"; g._rvDrawReview(); }); await sleep(400); // (v2.0.43 the Numbers button is on the waterfall, at the end of Strategy)
       await page.evaluate(() => document.querySelector("[data-pxnum]")?.click()); await sleep(500);
       const numSheet = await check(`${short} numbers sheet`, `numbers`);
       ok(!/\b(Mistakes|Blunders|Missed chances|Gemiste kansen|Blunders)\b/.test(numSheet.text) && /Real errors|Echte fouten/.test(numSheet.text), `${tag} ${short}: Numbers sheet uses one vocabulary (Real errors, Could be better)`);
       await page.evaluate(() => document.querySelector("[data-pxx]")?.click()); await sleep(200);
       await page.evaluate(() => document.querySelector("[data-pxinfo]")?.click()); await sleep(400); await check(`${short} info sheet`, `info`); await page.evaluate(() => document.querySelector("[data-pxx]")?.click());
       // consistency: accuracy and moves cost on Overview = Moves = Numbers
-      const c = await G(() => { const t = (s) => document.querySelector(s)?.innerText || ""; return { ov: t(".px-verdict"), }; });
+      const c = await G(() => { const t = (s) => document.querySelector(s)?.innerText || ""; return { ov: t(".gm-head"), }; });
       const nrows = await G(() => [...document.querySelectorAll(".px-sheet .px-nr")].map((r) => r.innerText.replace(/\s+/g, " ")));
       const nAcc = numSheet.text.split("\n").find((l) => /^(Accuracy|Precisie)$/.test(l.trim()));
       void nrows; void nAcc; void c;
       // player pages: you and a bot
       for (const pid of [m.me, (m.me + 1) % 4]) { await G((pid) => { const g = window.__colonistGame; g._rvOpenReview(pid, { tab: "player" }); }, pid); await sleep(900); await check(`${short} player ${pid === m.me ? "you" : "bot"}`, pid === m.me ? "player" : "player-bot"); }
-      await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "overview" }), m.me); await sleep(500);
+      await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "game" }), m.me); await sleep(500);
       await G(() => window.__colonistGame._pxBoard(0)); await sleep(700); await check(`${short} bekijk bord`, `board`);
       { const stp = await G(() => [...document.querySelectorAll(".px-stops button")].map((b) => b.innerText.trim())), hl = HL[short]; if (hl) { const ts = hl; ok(ts.every((T) => stp.includes(String(T))), `${tag} ${short}: every turn named in the headline is a stop on Bekijk bord`, { stops: stp, named: ts }); } } await page.evaluate(() => document.querySelector("[data-pxbx]")?.click());
       // long bot names: the third-person headline still fits two lines on the bot's Overview
       await G(() => { const g = window.__colonistGame; g.players.forEach((p) => { if (!p.isHuman) p.name = "Maximiliaan-Alexander"; }); });
-      { const bp = (m.me + 1) % 4; await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "overview" }), bp); await sleep(900);
-        const hl = await G(() => { const el = document.querySelector(".px-hl2"); if (!el) return null; const rg = document.createRange(); rg.selectNodeContents(el); const t = []; for (const q of rg.getClientRects()) { const y = Math.round(q.top); if (q.width > 1 && !t.some((x) => Math.abs(x - y) < 5)) t.push(y); } return { n: t.length, txt: el.innerText }; });
-        ok(hl && hl.n <= 2, `${tag} ${short}: third-person headline with a long bot name fits two lines`, hl); }
+      { const bp = (m.me + 1) % 4; await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "game" }), bp); await sleep(900);
+        const hl = await G(() => { const el = document.querySelector(".gm-head .px-hl2"); if (!el) return null; const rg = document.createRange(); rg.selectNodeContents(el); const t = []; for (const q of rg.getClientRects()) { const y = Math.round(q.top); if (q.width > 1 && !t.some((x) => Math.abs(x - y) < 5)) t.push(y); } return { n: t.length, txt: el.innerText }; });
+        ok(hl && hl.n <= 2, `${tag} ${short}: third-person headline with a long bot name fits two lines (the bot's Spel tab)`, hl); }
       await G(() => window.__colonistGame._rvCloseReview?.(true));
     }
     await G(() => { const g = window.__colonistGame; g.histClose?.(); g.lessonsOpen(); }); await sleep(2500); await check("lessons", "lessons");
@@ -204,8 +208,8 @@ const nums = () => {
     // v2.0.32 the move classes on the end screen's Result rows are the Move quality table's numbers (q.<row>:<seat>): one value, also on an Overview
     { const qk = keys.filter((x) => /\|q\.(best|great|good|close|weak|mistake|blunder):\d+$/.test(x) && shownScreens(x).includes("end screen"));
       ok(qk.length > 0, `${tag}: the Result rows show move classes`, qk.length);
-      for (const k of qk) { const vals = Object.keys(FACTS[k]), sc = shownScreens(k); ok(vals.length === 1 && sc.some((x) => / overview/.test(x)), `${tag} fact ${k}: Result row = Move quality table`, vals.length === 1 ? sc.join(", ") : Object.entries(FACTS[k]).map(([v, x]) => `${v}: ${[...x].join("/")}`).join(" | ")); } }
-    for (const k of keys.filter((x) => /\|(pick1\.win|pick1\.best):0$/.test(x))) { const sc = shownScreens(k); ok(/overview/.test(sc.join()) && /start/.test(sc.join()) && /bekijk bord/.test(sc.join()), `${tag} fact ${k}: shown on Overview, Strategy and Bekijk bord`, sc.join(", ")); }
+      for (const k of qk) { const vals = Object.keys(FACTS[k]), sc = shownScreens(k); ok(vals.length === 1 && sc.some((x) => / game/.test(x)), `${tag} fact ${k}: Result row = Move quality table`, vals.length === 1 ? sc.join(", ") : Object.entries(FACTS[k]).map(([v, x]) => `${v}: ${[...x].join("/")}`).join(" | ")); } }
+    for (const k of keys.filter((x) => /\|(pick1\.win|pick1\.best):0$/.test(x))) { const sc = shownScreens(k); ok(/strategy/.test(sc.join()) && /start/.test(sc.join()) && /bekijk bord/.test(sc.join()), `${tag} fact ${k}: shown on Strategy, Start and Bekijk bord`, sc.join(", ")); }
     for (const k of keys.filter((x) => /\|movesTotal:/.test(x))) { const [g0, rest] = k.split("|"), seat = rest.split(":")[1], v = (n) => { const o = FACTS[`${g0}|${n}:${seat}`]; return o ? +Object.keys(o)[0] : null; }; const pe = v("errCost"), ps = v("startCost"), po = v("otherCost"), c = +Object.keys(FACTS[k])[0]; if (pe != null && ps != null && po != null) ok(pe + ps + po === c, `${tag} ${g0}: real errors ${pe} + start ${ps} + other ${po} = moves in total ${c}`); }
     for (const mm of metas) { // the walk-through, last: stepping through decisions may refine them (a real feature), which would change numbers the screens above compare
       curGame = mm.id.slice(-4); const k = `${tag} ${curGame} moves`;

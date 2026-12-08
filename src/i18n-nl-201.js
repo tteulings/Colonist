@@ -57,8 +57,10 @@ export const NL_201 = [
   ["Start: win chance right after the set-up vs the fair share.", "Start: winkans direct na de beginopstelling t.o.v. het eerlijke deel."],
   ["your pick, no. {r}", "jouw keuze, nr. {r}"], ["the pick, no. {r}", "de keuze, nr. {r}"], ["tap a row: it lights up on the board at the top", "tik op een rij: hij licht op in het bord bovenaan"],
   ["The board after the set-up with your picks and the best spots", "Het bord na de beginopstelling met jouw keuzes en de beste plekken"], ["The board after the set-up with {x}’s picks and the best spots", "Het bord na de beginopstelling met de keuzes van {x} en de beste plekken"],
-  // v2.0.43 the Key points page (first tab)
-  ["Key points", "Kern"], ["Game review · Key points", "Spelreview · Kern"], ["AI coach · ask about this game", "AI-coach · vraag iets over dit spel"],
+  // v2.0.43 the Spel tab (first tab: Past game, the Overview and the Key points page in one); its Key points block
+  ["Key points", "Kernpunten"], ["AI coach · ask about this game", "AI-coach · vraag iets over dit spel"],
+  ["More about this game", "Meer over dit spel"], ["Game stats", "Spelcijfers"], ["points race, dice, cards", "puntenrace, dobbelsteen, kaarten"],
+  ["Back to the review", "Terug naar de review"],
   // w42 the move classes Great / Good (★ = clearly the best) / Weaker / Mistake / Blunder: Best, Close and Good are one class, Good
   ["Good moves", "Goede zetten"], ["Good ★", "Goed ★"], ["Weaker", "Zwakker"],
   ["The best move, with the next option far behind.", "De beste zet, met de volgende optie ver erachter."],

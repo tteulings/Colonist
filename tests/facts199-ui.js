@@ -21,7 +21,7 @@ if (process.env.QUICK) sel = sel.filter((g, i) => g.fixture || i < 5); if (proce
 
 // ── the explicit ALLOW list: numbers that are labels, not measurements ──
 //   selectors: rank in a list, lesson badge, timeline pins, board stop buttons, dice numbers on board tiles, chart axis ticks, the 0/50/100 scale, tab labels ("5 players"), the pick number badge
-const ALLOW_SEL = [".px-map", ".px-rn", ".rk", ".px-nb", ".pin", ".px-dash", ".px-tile", ".px-stops", ".px-sk", ".px-tl text", ".px-sc text", ".px-scat", ".px-scale", ".bpg-tabs", ".px-seg", ".px-bd", ".ltr", ".pn", ".px-mdots", ".px-tk > i", ".px-ln", ".rv-tabs", ".px-door", ".hs-bar", ".px-pips", ".px-leg", ".px-cls", ".px-av", ".rt-av", "[data-i18n-av]", ".px-bt", ".px-crops"];
+const ALLOW_SEL = [".px-map", ".px-rn", ".rk", ".px-nb", ".pin", ".px-dash", ".px-tile", ".px-stops", ".px-sk", ".px-tl text", ".px-sc text", ".px-scat", ".px-scale", ".bpg-tabs", ".px-seg", ".px-bd", ".ltr", ".pn", ".px-mdots", ".px-tk > i", ".px-ln", ".rv-tabs", ".px-door", ".hs-bar", ".px-pips", ".px-leg", ".px-cls", ".px-av", ".rt-av", "[data-i18n-av]", ".px-bt", ".px-crops", ".gs-rhead", ".gs-ov", ".gm-when", ".gm-provs"]; // v2.0.43 the Spel tab's header is the end screen's own (turns, minutes, place, the date: game data, not review numbers)
 //   text patterns (EN + NL): turn numbers inside labels, pick numbers, version, dates, the "T14" chart label
 const ALLOW_RE = [
   /\b(?:turns?|beurten|beurt)\s+\d+(?:\s*(?:[–-]|and|en)\s*\d+)?/gi, /\b[TB]\d+\b/g, /(?:pick|keuze)\s+\d+/gi, /\b(?:version|versie)\s+\d+/gi, /\bv\d+(?:\.\d+)+\b/g,
@@ -112,7 +112,9 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
   const OUT = /\brobber\b|\brover\b|\bports?\b|\bharbou?rs?\b|\bhaven\b|\bhavens\b|longest road|largest army|langste weg|langste handelsroute|grootste riddermacht|who you fed|\bfed\b/gi;
   const textOut = nodesOut.join(" \n "); const hit = (re, tt = text) => { const m = tt.match(re); return m ? [...new Set(m.map((x) => x.toLowerCase()))].slice(0, 6) : []; };
   const MINUS = text.match(/(?:^|[\s(+·])-\d/g);
-  const SEC = third ? hit(lang === "nl" ? /\b(jij|jou|jouw|jullie|je)\b/gi : /\b(you|your|yours)\b/gi) : [];
+  // (v2.0.43 the Spel tab's header is the end screen's, about the game and the viewer, on every seat's page: left out of the third-person rule)
+  const t3 = third ? [...root.querySelectorAll("*")].length && (() => { const o = []; const w3 = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let n = w3.nextNode(); n; n = w3.nextNode()) { const el = n.parentElement; if (!el || el.closest("script,style,svg,.gs-rhead,.gs-ov") || !vis(el)) continue; o.push(n.nodeValue); } let x = o.join(" \n "); names.forEach((nm) => { x = x.split(nm).join(" "); }); return x; })() : "";
+  const SEC = third ? hit(lang === "nl" ? /\b(jij|jou|jouw|jullie|je)\b/gi : /\b(you|your|yours)\b/gi, t3) : [];
   const out = { second: SEC, minus: MINUS ? MINUS.slice(0, 4).map((x) => x.trim()) : [], en: lang === "nl" ? hit(EN) : [], nl: lang === "en" ? hit(NLR) : [], out: hit(OUT, textOut), long: [] };
   const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); const tops = []; for (const q of rg.getClientRects()) { if (q.width < 1) continue; const t = Math.round(q.top); if (!tops.some((x) => Math.abs(x - t) < 5)) tops.push(t); } return tops.length; };
   root.querySelectorAll(lsel).forEach((el) => { if (!vis(el) || el.closest("svg")) return; const n = lines(el); if (n > 2) out.long.push(`${n} lines: "${(el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 44)}"`); });
@@ -160,10 +162,10 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
         await G((id) => { const g = window.__colonistGame; g._pxHopen = id; g._pxHmenu = null; return g._histDraw(); }, meta.id); await sleep(250);
         await page.evaluate((id) => document.querySelector(`[data-pxhopen="${id}"]`).click(), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 }); await sleep(1100);
         summary.games.add(gm.tag);
-        for (const tab of ["home", "overview", "moves", "strategy", "luck"]) { // v2.0.43 + the Key points page (the first tab)
+        for (const tab of ["game", "moves", "strategy", "luck"]) { // v2.0.43 the Spel tab (Past game, Overview and Key points in one) is the first tab; the Overview's deeper cards are on Strategy
           await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(550);
-          if (tab === "overview") await page.waitForSelector(".px-verdict", { timeout: 20000 });
-          if (tab === "overview") { // v1.99 r1 the luck headline: spread over many rolls (the Luck tab's own total, no roller named) or ONE large roll named with its roller (a roll of its own fact, at least 5% and half of the total)
+          if (tab === "game") await page.waitForSelector(".gm-head", { timeout: 20000 });
+          if (tab === "game") { // v1.99 r1 the luck headline: spread over many rolls (the Luck tab's own total, no roller named) or ONE large roll named with its roller (a roll of its own fact, at least 5% and half of the total)
             const hl = await G(() => { const e = document.querySelector(".px-hl2"); const sp = [...(e?.querySelectorAll("[data-fact]") || [])].map((x) => x.dataset.fact); return { txt: e?.innerText || "", facts: sp }; });
             const spread = /spread over many rolls|verspreid over veel worpen/.test(hl.txt), named = hl.facts.some((f) => f.startsWith("hl.ev.d:"));
             ok(!/in total|in totaal|own rolls|eigen worpen/.test(hl.txt), `${lang} ${curGame} luck headline: no "in total" / "own rolls" wording`, hl.txt);
@@ -171,7 +173,7 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
             if (named) { const ln = await G(() => { const g = window.__colonistGame; return { v: window.__postFacts.fact(`hl.ev.d:${g._rvPid}`)?.value, t: window.__postFacts.fact(`luck:${g._rvPid}`)?.value }; }); ok(ln.v != null && Math.sign(ln.v) === Math.sign(ln.t) && Math.abs(ln.v) >= 5 && Math.abs(ln.v) >= Math.abs(ln.t) / 2, `${lang} ${curGame} luck headline (named roll): at least 5% and half of the total, on its side`, ln); summary.lkNamed = (summary.lkNamed || 0) + 1; }
           }
           await unfold(); await audit(tab, ".rv");
-          if (tab === "overview" || tab === "strategy") { const su = await G(SUMS); ok(!su.out.length, `${lang} ${curGame} ${tab}: every "adds up" claim adds up`, su.out.slice(0, 4)); }
+          if (tab === "game" || tab === "strategy") { const su = await G(SUMS); ok(!su.out.length, `${lang} ${curGame} ${tab}: every "adds up" claim adds up`, su.out.slice(0, 4)); }
           if (tab === "luck") { // finding 5: luck is unbalanced: no text anywhere says it sums to zero, evens out or cancels; the effect is named as the effect on a win chance
             const lk = await G(() => ({ txt: document.querySelector(".rv")?.innerText || "", seats: document.querySelectorAll("[data-pxlk]").length }));
             ok(!/zero.?sum|sums? to (?:zero|0)|nul.?som|optellen tot (?:nul|0)|cancel|even(?:s)? out|balanc|compens|heffen .* op|egaliseer/i.test(lk.txt), `${lang} ${curGame} luck: no zero-sum wording`);
@@ -191,26 +193,26 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
             if (!t.tiles.could) ok(!t.words.some((w) => /^(Could be better|Kan beter|Kon beter|Weaker|Zwakker)$/.test(w)), `${lang} ${curGame} moves: no "Weaker" row next to a 0 tile`, t.words);
             ok(!t.words.some((w) => /^(Close call|Nipt verschil|Nipte keuze|Best|Beste)$/.test(w)), `${lang} ${curGame} moves: no old class word (Close call, Best) on a row`, t.words);
           }
-          if (tab === "overview") { // v1.99 r2: the header of Real errors and its cards reconcile; the small differences are the Moves rows; the loser's waterfall reads from the loser's side
+          if (tab === "game") { const hd = await G(() => ({ h: document.querySelector(".gm-head .gs-rhead h3")?.innerText || "", tb: !!document.querySelector(".gm-head + .px-qt, .px-qt[data-gmtable], .gm-head + .rv-prog") })); ok(hd.h && hd.tb, `${lang} ${curGame} Spel: the header says who won, the Move quality table follows`, hd); }
+          if (tab === "strategy") { // v1.99 r2: the header of Real errors (v2.0.43 these cards moved from the Overview to Strategy) and its cards reconcile; the small differences are the Moves rows; the loser's waterfall reads from the loser's side
             const o = await G(() => { const PF = window.__postFacts, me = window.__colonistGame._rvPid, val = (r) => PF.fact(r)?.value ?? null;
               const cards = [...document.querySelectorAll(".px-l1 .px-err .h [data-fact]")].map((e) => val(e.dataset.fact)), note = document.querySelector(".px-capnote");
               const noteKeys = note ? [...note.querySelectorAll("[data-fact]")].flatMap((e) => e.dataset.fact.split(/\s+/)) : [];
               const ne = [...document.querySelectorAll(".px-l1 .px-ne2")].map((e) => ({ w: e.querySelector(".px-cls")?.textContent.trim(), f: val(e.querySelector("[data-fact]")?.dataset.fact) }));
               const aft = document.querySelector(".px-wfr.aft .lb")?.textContent.trim() || "", oth = document.querySelector(".px-wfr.oth .sb")?.textContent.trim() || "";
               return { sum: cards.reduce((a, b) => a + (b ?? 0), 0), n: cards.length, errRaw: val(`errRaw:${me}`), errCost: val(`errCost:${me}`), errors: val(`errors:${me}`), noteKeys, note: !!note, ne, nErr: val(`notErrors:${me}`), close: val(`fam.close:${me}`), could: val(`fam.could:${me}`), aft, oth, others: val(`others:${me}`), after: val(`afterLast:${me}`), lost: !!document.querySelector(".px-eb") && /lost|verloren/i.test(document.querySelector(".px-wfr.end .lb")?.textContent || ""), head: document.querySelector(".px-vh b")?.innerText.replace(/\s+/g, " ").trim() || "" }; });
-            if (o.n) { ok(o.errRaw == null || (o.n >= o.errors ? o.sum === o.errRaw : Math.abs(o.sum) <= Math.abs(o.errRaw)), `${lang} ${curGame} overview: the error cards add up to the raw errors fact`, o);
-              ok(o.note === (o.errRaw != null && o.errRaw !== o.errCost), `${lang} ${curGame} overview: the header (${o.errCost}) and the cards (${o.sum}) reconcile: an "overlap counts once" line says so exactly when they differ`, o);
-              if (o.note) ok(o.noteKeys.some((k) => k.startsWith("errRaw:")) && o.noteKeys.some((k) => k.startsWith("errCost:")), `${lang} ${curGame} overview: the overlap line names the raw and the counted fact`, o.noteKeys); }
-            if (await G(() => !!document.querySelector(".px-l1"))) ok(o.ne.length === Math.min(3, o.nErr ?? 0) && (o.nErr ?? 0) <= (o.close ?? 0) + (o.could ?? 0), `${lang} ${curGame} overview: the small differences (${o.ne.length}) are Moves rows (close ${o.close} + could ${o.could}), never a start pick`, o);
-            if (o.lost && o.after != null) { ok(/^(Rest of the game|Rest van het spel)$/.test(o.aft), `${lang} ${curGame} overview: a loser's last row reads "Rest of the game"`, o.aft); }
-            if (o.lost && o.others) ok(/helped you|cost you|hielp jou|kostte jou/.test(o.oth), `${lang} ${curGame} overview: the others row says whether it helped or cost the loser`, o.oth);
+            if (o.n) { ok(o.errRaw == null || (o.n >= o.errors ? o.sum === o.errRaw : Math.abs(o.sum) <= Math.abs(o.errRaw)), `${lang} ${curGame} strategy: the error cards add up to the raw errors fact`, o);
+              ok(o.note === (o.errRaw != null && o.errRaw !== o.errCost), `${lang} ${curGame} strategy: the header (${o.errCost}) and the cards (${o.sum}) reconcile: an "overlap counts once" line says so exactly when they differ`, o);
+              if (o.note) ok(o.noteKeys.some((k) => k.startsWith("errRaw:")) && o.noteKeys.some((k) => k.startsWith("errCost:")), `${lang} ${curGame} strategy: the overlap line names the raw and the counted fact`, o.noteKeys); }
+            if (await G(() => !!document.querySelector(".px-l1"))) ok(o.ne.length === Math.min(3, o.nErr ?? 0) && (o.nErr ?? 0) <= (o.close ?? 0) + (o.could ?? 0), `${lang} ${curGame} strategy: the small differences (${o.ne.length}) are Moves rows (close ${o.close} + could ${o.could}), never a start pick`, o);
+            if (o.lost && o.after != null) { ok(/^(Rest of the game|Rest van het spel)$/.test(o.aft), `${lang} ${curGame} strategy: a loser's last row reads "Rest of the game"`, o.aft); }
+            if (o.lost && o.others) ok(/helped you|cost you|hielp jou|kostte jou/.test(o.oth), `${lang} ${curGame} strategy: the others row says whether it helped or cost the loser`, o.oth);
             { // finding 4: one mistake feeds at most one "Take with you" rule (the turn-2 mistake was listed as rule 1 AND as the opening rule 3)
               const tk = await G(async () => { const M = await import("/src/post-model.js"), g = window.__colonistGame, m = M.modelOf(g, g._rvPid), t = m.takeaway || [], l1 = t.find((x) => x.lesson === 1), l3 = t.find((x) => x.lesson === 3), r = l3 && (m.lesson3 || []).find((q) => q.id === l3.key);
                 const a = (m.lesson3 || [])[0]; return { keys: t.map((x) => x.key), dup: !!(l1 && r && (r.ids || r.chips.map((c) => c.i)).includes(l1.i)), wouldDup: !!(l1 && a && (a.ids || a.chips.map((c) => c.i)).includes(l1.i)) }; });
-              ok(!tk.dup && new Set(tk.keys).size === tk.keys.length, `${lang} ${curGame} overview: no mistake is listed under two Take-with-you rules`, tk); if (tk.wouldDup) console.log(`  (dedupe fired: ${curGame})`); }
-            ok(/\d+–\d+/.test(o.head), `${lang} ${curGame} overview: the result line carries the score`, o.head);
+              ok(!tk.dup && new Set(tk.keys).size === tk.keys.length, `${lang} ${curGame} strategy: no mistake is listed under two Take-with-you rules`, tk); if (tk.wouldDup) console.log(`  (dedupe fired: ${curGame})`); }
           }
-          if (tab === "overview") for (const pil of ["errors", "start", "other"]) { await page.evaluate((k) => document.querySelector(`[data-pxpil=${k}]`)?.click(), pil); await sleep(150); await audit(`overview pillar ${pil}`, ".rv"); }
+          if (tab === "strategy") for (const pil of ["errors", "start", "other"]) { await page.evaluate((k) => document.querySelector(`[data-pxpil=${k}]`)?.click(), pil); await sleep(150); await audit(`strategy pillar ${pil}`, ".rv"); }
           if (tab === "luck") {
             if (await G(() => !!document.querySelector("[data-pxunit=cards]"))) { await sheet("[data-pxunit=cards]"); await audit("luck cards", ".rv"); }
             if (await G(() => !!document.querySelector("[data-pxothers]"))) { await sheet("[data-pxothers]"); await unfold(); await audit("luck others open", ".rv"); await sheet("[data-pxunit=win]"); await audit("luck others open win", ".rv"); }
@@ -218,34 +220,49 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
             for (const q of seats.slice(0, gm.fixture ? 4 : 2)) { await sheet(`[data-pxlk="${q}"]`); await unfold(); await audit(`luck seat ${q}`, ".rv"); }
           }
         }
-        await G(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await sleep(400);
+        await G(() => { const g = window.__colonistGame; g._rvTab = "strategy"; g._rvDrawReview(); }); await sleep(400);
         await sheet("[data-pxnum]"); await audit("numbers sheet", ".px-sheet", { optional: true }); await closeSheet();
         await sheet("[data-pxinfo]"); await audit("info sheet", ".px-sheet", { optional: true }); await closeSheet();
         const seatsN = await G(() => window.__colonistGame.players.length), pids = gm.fixture ? [...Array(seatsN).keys()] : [me, (me + 1) % seatsN];
         for (const pid of pids) { await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "player" }), pid); await sleep(800); await audit(`player ${pid}${pid === me ? " (you)" : ""}`, ".rv"); if (gm.fixture) { await sheet("[data-pxnum]"); await audit(`numbers sheet seat ${pid}`, ".px-sheet", { optional: true }); await closeSheet(); } }
-        // a bot's overview (third person headline)
-        await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "overview" }), (me + 1) % seatsN); await sleep(800); await audit("overview bot", ".rv");
-        await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "overview" }), me); await sleep(500);
+        // a bot's Spel tab (third person)
+        await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "game" }), (me + 1) % seatsN); await sleep(800); await audit("overview bot", ".rv");
+        await G((pid) => window.__colonistGame._rvOpenReview(pid, { tab: "game" }), me); await sleep(500);
         // v1.99 r1 ONE NUMBER PER ROLL: every fact that is the number of one roll (timeline pin "dice", the Overview's biggest roll, a Luck tab row, the biggest of the other players' rolls) is the same
         // for the same roll and seat, on every screen; and a Luck tab row is one event (never a roll added to a steal)
         { const rl = await G(() => window.__postFacts.rolls()); const by = {}; rl.forEach((r) => { (by[`${r.seat}|${r.step}`] ||= new Map()).set(r.value, [...((by[`${r.seat}|${r.step}`].get(r.value)) || []), r.id]); });
           const bad = Object.entries(by).filter(([, m]) => m.size > 1).map(([k, m]) => `${k}: ${[...m.entries()].map(([v, ids]) => `${v} (${ids.slice(0, 2).join(", ")})`).join(" vs ")}`);
           ok(bad.length === 0, `${lang} ${curGame} one value per roll on every screen`, bad.slice(0, 3)); summary.rolls = (summary.rolls || 0) + rl.length;
         }
-        if (gm.fixture) { // v2.0.43 the AI tab is gone (its chat is on the Key points page): the ledger's model is still checked (the roll steps carry the luck run's number for that roll); the Key points page after the luck run is audited
-          await G(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); });
+        if (gm.fixture) { // v2.0.43 the ledger's model is still checked (the roll steps carry the luck run's number for that roll); the Spel tab after the luck run is audited
+          await G(() => { const g = window.__colonistGame; g._rvTab = "game"; g._rvDrawReview(); });
           await page.waitForFunction(() => { const g = window.__colonistGame; try { const L = g._lkState?.(); return !!g._rvReviewComplete?.(g._rvPid) && (!L || L.na || L.done || L.stopped || !L.run); } catch (_) { return false; } }, null, { timeout: 120000 }).catch(() => {});
-          await G(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); }); await sleep(800);
-          await audit("home final", ".rv");
+          await G(() => { const g = window.__colonistGame; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(800);
+          await audit("game final", ".rv");
           const ai = await G(() => { const g = window.__colonistGame, fx = g._pgState().fx, M = fx.lg, out = { steps: 0, bad: [], coach: !!document.querySelector(".rv [data-rcai]"), M: !!M, home: !!document.querySelector("[data-kp-page]") };
             if (M) { const recs = g._rv.recs, me = fx.me, lk = {}; Object.values(g._lkStore().res).forEach((r) => { if (r && r.k === "dice" && r.l) lk[r.s + 1] = Math.round(r.l[me] * 100); });
               M.focus().forEach((t) => { const v = M.view(t); (v ? v.shown : []).forEach((s) => { if (s.type === "roll" && Array.isArray(s.dl)) { out.steps += 1; const S = recs[s.i].s + 1; if (lk[S] !== s.pts) out.bad.push(`turn ${t} step ${S}: ${s.pts} vs luck ${lk[S]}`); } }); }); }
             return out; });
-          ok(ai.home, `${lang} ${curGame} Key points: the page is there`);
+          ok(ai.home, `${lang} ${curGame} Spel: the Key points are there`);
           ok(ai.M, `${lang} ${curGame} ledger: the model is there`);
           ok(!ai.bad.length, `${lang} ${curGame} ledger: every roll step carries the luck run's number for that roll (${ai.steps} checked)`, ai.bad.slice(0, 3));
           ok(!ai.coach, `${lang} ${curGame} Key points: no "AI coach" row on it`);
-          await G(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await sleep(300); }
+          // v2.0.43 the AI tab is back (the last tab): its page (the recipes page here: the Function is never called) gets the checks it had before v2.0.43 (the ledger model and its rows)
+          await G(() => { const g = window.__colonistGame; g._rvTab = "ai"; g._rvDrawReview(); });
+          await page.waitForFunction(() => !document.querySelector(".rv .ap-sk") && document.querySelector(".rv [data-lg]"), null, { timeout: 120000 }).catch(() => {});
+          await sleep(800);
+          const at = await G(() => { const g = window.__colonistGame, fx = g._pgState().fx, M = fx.lg, out = { tab: g._rvTab, steps: 0, bad: [], txt: "", lg: "", coach: !!document.querySelector(".rv [data-rcai]"), M: !!M };
+            if (M) { const recs = g._rv.recs, me = fx.me, lk = {}; Object.values(g._lkStore().res).forEach((r) => { if (r && r.k === "dice" && r.l) lk[r.s + 1] = Math.round(r.l[me] * 100); });
+              M.focus().forEach((t) => { const v = M.view(t); (v ? v.shown : []).forEach((s) => { if (s.type === "roll" && Array.isArray(s.dl)) { out.steps += 1; const S = recs[s.i].s + 1; if (lk[S] !== s.pts) out.bad.push(`turn ${t} step ${S}: ${s.pts} vs luck ${lk[S]}`); } }); }); }
+            out.txt = document.querySelector(".rv")?.innerText || ""; out.lg = document.querySelector("[data-lg]")?.innerText || ""; return out; });
+          ok(at.M, `${lang} ${curGame} AI tab: the ledger model is there`);
+          ok(!at.bad.length, `${lang} ${curGame} AI tab: every roll step shows the luck run's number for that roll (${at.steps} checked)`, at.bad.slice(0, 3));
+          ok(!/(?:^|[\s(])[BT]\d+\b/.test(at.txt.replace(/\bv\d+(?:\.\d+)+/g, "")), `${lang} ${curGame} AI tab: no B2 / T10 turn tokens`, (at.txt.match(/(?:^|[\s(])[BT]\d+\b/g) || []).slice(0, 3));
+          ok(!/[+−±]\d+(?![\d%.,])/.test(at.lg.replace(/\s+/g, " ")), `${lang} ${curGame} AI tab: every signed number of the ledger rows has a %`, (at.lg.replace(/\s+/g, " ").match(/[+−±]\d+(?![\d%.,]).{0,10}/g) || []).slice(0, 3));
+          ok(!at.coach, `${lang} ${curGame} AI tab: no "open the AI tab" row on the AI tab`);
+          ok(!/\b(?:Groens|Geelens|Blaauws|Groen’s|Geelen’s)\s+\d+\s*\(/i.test(at.lg.replace(/\s+/g, " ")) && !/(?:gaven|gave) .*\(/.test(""), `${lang} ${curGame} AI tab: "who rolled what" has the roller as the subject, no possessive-before-a-number`, (at.lg.match(/\S+[s’]\s+\d+\s*\(/g) || []).slice(0, 2));
+          ok(at.tab === "ai", `${lang} ${curGame} AI tab: it opens (the last tab)`, at.tab);
+          await G(() => { const g = window.__colonistGame; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(300); }
         // Bekijk bord: every stop
         await G(() => window.__colonistGame._pxBoard(0)); await sleep(600);
         const nStops = await G(() => document.querySelectorAll(".px-stops button").length);

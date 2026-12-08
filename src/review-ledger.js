@@ -174,11 +174,11 @@ export const ReviewLedgerMixin = {
   /** The luck run ended: the ledger may be complete now; draw the card from it and start the refinement. */
   _ldAfterRun() { this._pgMemo = null; // v2.0.40 the Result card's line is drawn once more at the end (the throttled progress may have dropped the last W result): its "rest of the line" note leaves
     { const card = this._stOverlay?.isConnected && !this._stOverlay.hidden ? this._stOverlay.querySelector("[data-rvwin]") : null; if (card) tryv(() => this._rvWinDraw(card, card.dataset.rvwho != null ? +card.dataset.rvwho : null)); }
-    if (this._rvTab === "win" && this._rvStep == null) tryv(() => this._rvWinRepaint?.()); if (this._rvTab === "ai" && this._rvStep == null && this._ldReady()) { this._ldPaint("final"); this._ldKick(); } else if (this._rvTab === "overview" && this._rvStep == null && this._ldReady()) this._ldKick(); if (this._rvTab === "home" && this._rvStep == null) tryv(() => this._rvDrawReview?.()); }, // v2.0.43 the Key points page sets its final order now
+    if (this._rvTab === "win" && this._rvStep == null) tryv(() => this._rvWinRepaint?.()); if (this._rvTab === "ai" && this._rvStep == null && this._ldReady()) { this._ldPaint("final"); this._ldKick(); } else if (this._rvTab === "game" && this._rvStep == null) { if (this._ldReady()) this._ldKick(); tryv(() => this._rvDrawReview?.()); } }, // v2.0.43 the AI tab's page; the Spel tab (its key points set their final order now)
   /** Draw again what shows ledger numbers. "calc": only the wait line moves (the numbers change once, at the end, so the card does not flicker); "final": the card is swapped in softly, or the round view that is open is redrawn. */
   _ldPaint(mode = "final") {
     this._pgMemo = null; const el = this._rvEl; if (!el) return;
-    if (this._rvTab !== "ai") { if (mode === "final" && (this._rvTab === "overview" || this._rvTab === "home") && this._rvStep == null && !this._ldSettling()) tryv(() => this._rvDrawReview?.()); return; } // v1.91 the Overview's line reads the same final numbers
+    if (this._rvTab !== "ai") { if (mode === "final" && this._rvTab === "game" && this._rvStep == null && !this._ldSettling()) tryv(() => this._rvDrawReview?.()); return; } // v1.91 the Overview's line reads the same final numbers
     if (this._ldViewT != null && el.querySelector("[data-lgview]")) { this._ldView(this._ldViewT, true); if (mode === "calc") return; }
     if (mode === "calc") { const fx = this._pgState().fx; el.querySelectorAll("[data-lg] .lg-sec").forEach((sec) => { sec.querySelector(".lg-calc")?.remove(); sec.insertAdjacentHTML("beforeend", this._ldCalc(fx)); }); return; }
     if (this._rvStep != null) return;

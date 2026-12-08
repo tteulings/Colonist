@@ -169,27 +169,34 @@ export const StatsUiMixin = {
   },
 
   /** 2 + 3: the overlay with its transition, then the recap. */
-  _stShowOverlay(st, reduced, skipIntro = false) {
+  /** v2.0.43 the recap's header (winner portrait, who won, points and turn) and its three boxes (turns, minutes, your place): the end screen and the review's Spel tab share them */
+  _stRecapParts(st) {
     const winner = this.winner;
     const human = this._stMe();
     // the game's winner is always 1st (it won by the game's rule: reaching the target on its own turn / the turn limit); then by points
     const ranked = [winner, ...this.players.filter((p) => p !== winner).sort((a, b) => b.victoryPoints - a.victoryPoints)];
     const PL = placesOf(ranked.map((p) => p.id), (q) => this.players[q].victoryPoints); // equal points share a place (tied 3rd), the same rule as the post-game screens
     const rank = human ? PL[human.id].place : 0, rankTied = human && PL[human.id].tie > 1;
+    const turns = this.isRush() ? `${this.rush?.rollNo ?? st?.N ?? 0}` : `${this.turn}`;
+    const rhead = `<div class="gs-rhead">${this._stPortrait(winner.id, "gs-win-por av-win", 52)}<div><h3>${this._stWinsText(winner)}</h3>
+            <p class="lead">${winner.isHuman || !human ? `${winner.victoryPoints} points${this.isRush() ? "" : ` on turn ${this.turn}`}` : `You finished ${ord(rank)}`}${rankTied && !winner.isHuman ? ` <small class="gs-tie">tied</small>` : ""}</p></div></div>`;
+    const ov = `<div class="gs-ov"><span><b>${turns}</b>${this.isRush() ? "rolls" : "turns"}</span><span><b>${fmtDur(st?.ms || 0)}</b>played</span>${human ? `<span><b>${rank ? ord(rank) : "—"}</b>${rankTied ? `<small class="gs-tie">tied</small>` : ""}your rank</span>` : `<span><b>${this.players.length}</b>players</span>`}</div>`;
+    return { winner, human, ranked, PL, rank, rankTied, turns, rhead, ov };
+  },
+  _stShowOverlay(st, reduced, skipIntro = false) {
+    const { winner, human, ranked, PL, rank, rankTied, rhead, ov } = this._stRecapParts(st);
     const overlay = document.createElement("div");
     overlay.className = "game-over-overlay tm gs-over";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-label", "Game over");
-    const turns = this.isRush() ? `${this.rush?.rollNo ?? st?.N ?? 0}` : `${this.turn}`;
     const hl = st ? this._stHighlights(st) : [];
     overlay.innerHTML = `
       <div class="gs-top"><button type="button" class="gs-homebtn" data-gsback aria-label="Home"><svg class="ic" viewBox="0 0 100 100" aria-hidden="true"><use href="#kt-logo-s" width="100" height="100"/></svg><span>Home</span></button></div>
       <div class="gs-scroll">
         <section class="gs-recap over-panel" aria-label="Recap">
-          <div class="gs-rhead">${this._stPortrait(winner.id, "gs-win-por av-win", 52)}<div><h3>${this._stWinsText(winner)}</h3>
-            <p class="lead">${winner.isHuman || !human ? `${winner.victoryPoints} points${this.isRush() ? "" : ` on turn ${this.turn}`}` : `You finished ${ord(rank)}`}${rankTied && !winner.isHuman ? ` <small class="gs-tie">tied</small>` : ""}</p></div></div>
+          ${rhead}
           <div class="podium gs-rank">${ranked.map((p, k) => `<div class="r${p === winner ? " win" : ""}" data-pid="${p.id}"><span class="pl">${PL[p.id].place}</span>${this._stPortrait(p.id, p === winner ? "gs-emb" : "", 30)}<span class="nmc"><span class="pname">${this._stName(p)}</span></span><span class="s">${p.victoryPoints}</span></div>`).join("")}</div>
-          <div class="gs-ov"><span><b>${turns}</b>${this.isRush() ? "rolls" : "turns"}</span><span><b>${fmtDur(st?.ms || 0)}</b>played</span>${human ? `<span><b>${rank ? ord(rank) : "—"}</b>${rankTied ? `<small class="gs-tie">tied</small>` : ""}your rank</span>` : `<span><b>${this.players.length}</b>players</span>`}</div>
+          ${ov}
         </section>
         <section class="gs-look gs-card" aria-label="Look back">
           <div class="gs-lh">Look back</div>
@@ -338,8 +345,25 @@ export const StatsUiMixin = {
   },
 
   // ── tabs and cards ───────────────────────────────────────────────────────────────────────────
-  _stTab(key, silent = false) {
-    const ov = this._stOverlay, st = this._st;
+  /** v2.0.43 the review's Spel tab: "More about this game" (Timelapse, Final board, Game stats; the Past games tile is gone: Back goes to the list) */
+  _stGameMoreHtml() {
+    const st = this._st, reduced = motionReduced();
+    return `<section class="rv-card gs-look gs-card gm-more" aria-label="More about this game"><div class="gs-lh">More about this game</div>
+      <div class="gs-rbtns gs-tiles">${st && st.N > 2 && !reduced ? `<button type="button" class="gs-tile" data-gmtl>${FF_IC}<b>Timelapse</b><small>a fast-forward</small></button>` : ""}<button type="button" class="gs-tile" data-gmsee>${icon("fit")}<b>Final board</b><small>see the map</small></button>${st ? `<button type="button" class="gs-tile" data-gmstats>${HIST_IC}<b>Game stats</b><small>points race, dice, cards</small></button>` : ""}</div>
+      <button type="button" class="gs-link" data-gmchange>${icon("settings")}Change settings for a new game</button></section>`;
+  },
+  /** v2.0.43 the Spel tab's sticky bar: Replay and Rematch (the end screen's own buttons) */
+  _stGameFootHtml() {
+    const st = this._st;
+    return `<div class="gs-foot gm-foot">${st && st.N > 0 ? `<button type="button" class="btn gs-replay-btn" data-gmreplay><svg class="gs-tri" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1.2v13.6c0 .8.9 1.3 1.6.8l10.2-6.8c.6-.4.6-1.2 0-1.6L2.6.4C1.9-.1 1 .4 1 1.2z"/></svg>Replay</button>` : ""}<button type="button" class="btn primary game-over-btn rematch-btn" data-gmrematch>Rematch<small>${this._histView ? "same settings as this game" : "same settings"}</small></button></div>`;
+  },
+  /** v2.0.43 the Game stats page (over the review): the end screen's stats tabs */
+  _stStatsTabsHtml() {
+    return `<div class="gs-tabs" role="tablist">${TABS.map(([k, l], i) => `<button type="button" role="tab" class="gs-tab${i ? "" : " on"}" data-tab="${k}" aria-selected="${i ? "false" : "true"}">${l}</button>`).join("")}</div><div class="gs-pane" role="tabpanel"></div>`;
+  },
+
+  _stTab(key, silent = false, root = null) {
+    const ov = root || this._stOverlay, st = this._st;
     if (!ov || !st) return;
     ov.querySelectorAll("[data-tab]").forEach((b) => { const on = b.dataset.tab === key; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
     const pane = ov.querySelector(".gs-pane");

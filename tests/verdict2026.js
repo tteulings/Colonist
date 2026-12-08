@@ -202,19 +202,19 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
         await page.evaluate(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec });
         await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(400); await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 });
         let ready = false; for (let i = 0; i < 200 && !ready; i++) { ready = await page.evaluate(() => !!window.__colonistGame._ldReady?.()); if (!ready) await sleep(300); }
-        await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await page.waitForSelector(".px-verdict", { timeout: 30000 }); await sleep(500);
+        await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "game"; g._rvDrawReview(); }); await page.waitForSelector(".gm-head .px-vd", { timeout: 60000 }).catch(() => {}); await sleep(500);
         const r = await page.evaluate(() => {
-          const g = window.__colonistGame, PF = window.__postFacts, me = g._rvPid, el = document.querySelector(".px-verdict .px-vd"); if (!el) return { none: true };
+          const g = window.__colonistGame, PF = window.__postFacts, me = g._rvPid, el = document.querySelector(".gm-head .px-vd"); if (!el) return { none: true };
           const lines = (e) => { const rg = document.createRange(); rg.selectNodeContents(e); const t = []; for (const q of rg.getClientRects()) { const y = Math.round(q.top); if (q.width > 1 && !t.some((x) => Math.abs(x - y) < 5)) t.push(y); } return t.length; };
           const facts = [...el.querySelectorAll("[data-fact]")].map((e) => ({ k: e.dataset.fact, txt: e.textContent.trim(), want: PF.text(e.dataset.fact) }));
           const untagged = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.parentElement.closest("[data-fact]")) continue; if (/\d/.test(n.nodeValue)) untagged.push(n.nodeValue.trim()); }
-          const card = document.querySelector(".px-verdict"), cr = card.getBoundingClientRect(), er = el.getBoundingClientRect(), lineEl = el.querySelector(".px-vdl");
+          const card = document.querySelector(".gm-head"), cr = card.getBoundingClientRect(), er = el.getBoundingClientRect(), lineEl = el.querySelector(".px-vdl");
           const sec = [...el.querySelectorAll(".px-vdt")].map((e) => ({ id: e.dataset.vdt, txt: e.innerText.replace(/\s+/g, " "), n: lines(e), fs: parseFloat(getComputedStyle(e).fontSize), over: e.getBoundingClientRect().right > er.right + 0.5 }));
           return { kind: el.dataset.vd, base: el.dataset.vdb, head: el.querySelector(".px-vdh").innerText, line: lineEl.innerText, lineFacts: [...lineEl.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact), hl: lines(el.querySelector(".px-vdh")), ll: lines(lineEl), sec, facts, untagged,
-            thin: (PF.fact(`scored:${me}`)?.value ?? 99) < 5, over: document.documentElement.scrollWidth > innerWidth + 1 || er.right > cr.right + 0.5 || el.scrollWidth > el.clientWidth + 1, me, won: g.winner?.id === me,
+            thin: (PF.fact(`scored:${me}`)?.value ?? 99) < 5, over: document.documentElement.scrollWidth > innerWidth + 1 || er.right > cr.right + 0.5 || el.scrollWidth > el.clientWidth + 1, me, won: g.winner?.id === me, onItems: g._hmLast?.themes || [],
             v: Object.fromEntries(["fair", "vd.after", "vd.peak", "luck", "lkSeat", "moveCost", "acc", "su.prior"].map((x) => [x, PF.fact(`${x}:${me}`)?.value ?? null])) };
         });
-        if (r.none) { ok(false, `${k}: the verdict card has the why-verdict block`); await ctx.close(); continue; }
+        if (r.none) { ok(false, `${k}: the Spel header has the why-verdict block`); await ctx.close(); continue; }
         if (vw.lang === "en") tally(dist.own, r.kind);
         ok(r.head && r.line, `${k}: headline and line render`, r);
         ok(r.facts.length >= 2 && r.facts.every((x) => x.want != null && x.txt === x.want), `${k}: every number of the block is a fact equal to the store`, r.facts.filter((x) => x.txt !== x.want));
@@ -229,19 +229,19 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
         ok(!r.over && !r.sec.some((x) => x.over), `${k}: no overflow`);
         ok(r.hl === 1 && r.ll <= 2 && r.sec.every((x) => x.n <= 2 && x.fs >= 11.5), `${k}: headline one line, every other line at most two (text >= 11.5px)`, { hl: r.hl, ll: r.ll, head: r.head, line: r.line, sec: r.sec.filter((x) => x.n > 2 || x.fs < 11.5) });
         ok(r.sec.length <= V.TH.sec && !r.sec.some((x) => x.id === r.kind.replace("!", "")) && new Set(r.sec.map((x) => x.id)).size === r.sec.length, `${k}: at most ${V.TH.sec} theme lines, none repeats the headline`, r.sec.map((x) => x.id));
-        if (process.env.SHOTS && full) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.locator(".px-verdict").first().screenshot({ path: path.join(process.env.SHOTS, `${tag}-${r.kind.replace("!", "-blunt")}-${vw.lang}-${vw.w}-${vw.pal}.png`) }); }
+        if (process.env.SHOTS && full) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.locator(".gm-head").first().screenshot({ path: path.join(process.env.SHOTS, `${tag}-${r.kind.replace("!", "-blunt")}-${vw.lang}-${vw.w}-${vw.pal}.png`) }); }
         console.log(`${k}: ${r.kind}  "${r.head}" · ${r.line}${r.sec.length ? `  + ${r.sec.map((x) => x.txt).join(" | ")}` : ""}`);
         // the distribution over every seat of the game (the post-game model of each seat: the same verdict its own page would show)
         if (vw.lang === "en") {
           const seats = await page.evaluate(async () => { const g = window.__colonistGame, PM = await import("/src/post-model.js"), out = []; for (let q = 0; q < g.players.length; q++) { try { const vd = PM.modelOf(g, q)?.F?.data?.vd; if (vd) out.push({ q, kind: vd.kind, base: vd.base, sec: vd.sec.map((t) => t.id) }); } catch (_) {} } return out; });
           seats.forEach((x) => { dist.seats += 1; tally(dist.head, x.kind); tally(dist.base, x.base); tally(dist.nSec, x.sec.length); x.sec.forEach((id) => tally(dist.sec, id)); ok(V.CATALOGUE.includes(x.kind) && x.sec.every((id) => V.CATALOGUE.includes(id)), `${k}: seat ${x.q}: every theme is in the catalogue`, x); });
         }
-        { const th = await page.evaluate(async () => (await import("/src/post-model.js")).vdThemesFor(window.__colonistGame)); ok(Array.isArray(th) && th[0]?.role === "headline" && th[0].id === r.kind.replace("!", "") && th.slice(1).map((t) => t.id).join() === r.sec.map((x) => x.id).join() && th.every((t) => t.title && !/\{/.test(t.title)), `${k}: the AI recap and chat get the same themes`, th); }
-        if (full) { // v2.0.43 the Key points page (it replaced the AI tab) opens with the same verdict (its headline card: no theme lines, those are the items)
+        { const th = await page.evaluate(async () => (await import("/src/post-model.js")).vdThemesFor(window.__colonistGame)); ok(Array.isArray(th) && th[0]?.role === "headline" && th[0].id === r.kind.replace("!", "") && th.slice(1).map((t) => t.id).filter((id) => !r.onItems.includes(id) && id !== "outplayed").join() === r.sec.map((x) => x.id).join() && th.every((t) => t.title && !/\{/.test(t.title)), `${k}: the AI recap and chat get the same themes (on the Spel tab a theme that is a key point shows once, as the item; "outplayed" is the table's Precisie row)`, { th, onItems: r.onItems }); }
+        if (full) { // v2.0.43 an old link ("home", the Key points page) lands on the Spel tab with the same verdict
           await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); });
-          await page.waitForSelector(".rv [data-kp-page] .kp-head .px-vd", { timeout: 120000 }).catch(() => {}); await sleep(500);
-          const ai = await page.evaluate(() => { const el = document.querySelector(".rv .kp-head .px-vd"); return { has: !!el, kind: el?.dataset.vd, txt: el?.innerText.replace(/\s+/g, " "), facts: [...(el?.querySelectorAll("[data-fact]") || [])].every((e) => window.__postFacts.text(e.dataset.fact) != null) }; });
-          ok(ai.has && ai.kind === r.kind && ai.facts, `${k}: the Key points page opens with the same verdict`, ai);
+          await page.waitForSelector(".rv .gm-head .px-vd", { timeout: 120000 }).catch(() => {}); await sleep(500);
+          const ai = await page.evaluate(() => { const el = document.querySelector(".rv .gm-head .px-vd"); return { tab: window.__colonistGame._rvTab, has: !!el, kind: el?.dataset.vd, txt: el?.innerText.replace(/\s+/g, " "), facts: [...(el?.querySelectorAll("[data-fact]") || [])].every((e) => window.__postFacts.text(e.dataset.fact) != null) }; });
+          ok(ai.tab === "game" && ai.has && ai.kind === r.kind && ai.facts, `${k}: the old Key points link lands on Spel with the same verdict`, ai);
         }
         ok(!errs.length, `${k}: no page errors`, errs.slice(0, 2));
       } catch (e) { ok(false, `${k}: ran`, String(e).slice(0, 200)); }

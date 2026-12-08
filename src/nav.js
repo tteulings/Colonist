@@ -43,9 +43,11 @@ const LAYERS = [
   ["playbyplay", (g) => g._rvEl && g._rvPbp && q("[data-rvpbpx]"), () => tap("[data-rvpbpx]")],
   ["rpinfo", (g) => g._rpUi && q(".gs-rp-note:not([hidden])"), () => tap("[data-rpinfo]")],
   ["replay", (g) => g._rpUi, (g) => g._rpExit()],
+  ["gamestats", (g) => g._gmStatsEl?.isConnected, (g) => g._gmStatsClose()], // v2.0.43 Game stats over the review's Spel tab
+  ["rvboard", (g) => g._rvEl?.hidden && q(".gm-seeback"), () => tap(".gm-seeback")], // v2.0.43 the Final board from Spel: Back returns to the review
   ["step", (g) => g._rvEl && g._rvStep != null, () => tap("[data-rvclose-step]")],
   ["player", (g) => g._rvEl && !g._rvMid && g._rvTab === "player" && (g._rvStep == null || g._rvStepFrom?.tab === "player"), () => tap(".pp-bar [data-rvt]")], // v1.52 a player's page is a level above the Overview
-  ["review", (g) => g._rvEl, (g) => tap("[data-rvclose]") || g._rvCloseReview(true)],
+  ["review", (g) => g._rvEl, (g) => tap("[data-rvclose]") || g._rvBack()],
   ["bots", (g) => g._bpgEl, (g) => g.botsClose()],
   ["pastgames", (g) => g._histEl, (g) => g.histClose()],
   ["finalboard", () => q(".gs-seeback"), () => tap(".gs-seeback")],

@@ -37,15 +37,15 @@ export const VdAiMixin = {
     return out;
   },
   /** the AI lines of the verdict block ("" when there are none) */
-  _vdAiHtml(m, cls = "") {
-    const th = tryv(() => this._vdAiThemes(m), []); if (!th?.length) return "";
+  _vdAiHtml(m, cls = "", skip = null) { // (skip: the themes the Spel tab's key points already carry, each on its item)
+    const th = (tryv(() => this._vdAiThemes(m), []) || []).filter((t) => !skip?.has?.(`${t.about}|${t.title}`)); if (!th.length) return "";
     return `<ul class="px-vds px-vdas${cls}" data-vda data-i18n-skip aria-label="${recapLang() === "nl" ? "Door AI gevonden" : "Found by AI"}">${aiThemeHtml(th, m.F)}</ul>`;
   },
   /** the AI lines arrived: add them to every verdict block on screen that has none yet (no redraw, nothing else moves) */
   _vdAiPaint() {
     const el = this._rvEl; if (!el) return;
     const m = tryv(() => ready(this, this._rvPid).m); if (!m) return;
-    if (this._rvTab === "home" && this._rvStep == null && el.querySelector("[data-kp-page]")) { tryv(() => this._rvDrawReview()); return; } // v2.0.43 the Key points page puts each line on the item it fits (a redraw; an open board is kept by _rvDrawReview)
+    if (this._rvTab === "game" && this._rvStep == null && el.querySelector("[data-kp-page]")) { tryv(() => this._rvDrawReview()); return; } // v2.0.43 the Spel tab puts each line on the key point it fits, the rest under its verdict (a redraw; an open board is kept by _rvDrawReview)
     el.querySelectorAll(".px-vd:not(.kp-vd)").forEach((b) => { if (b.querySelector("[data-vda]")) return; const h = this._vdAiHtml(m, " in"); if (h) b.insertAdjacentHTML("beforeend", h); });
   },
   /** ask once per review, seat and language, in the background, when the numbers are final (the review complete, the luck run settled) */

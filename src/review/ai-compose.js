@@ -2,6 +2,7 @@
 // goes through the same validator as the recipes (src/review/ai-page.js). Invalid widgets are dropped; fewer than 2 survivors -> the recipes page.
 // Pure apart from fetch: the fact index `fx` comes from buildFacts (loaded lazily so this file also runs under node tests).
 import { validatePage, recipePage, CAPS, textOk, blockOk, sigsOf, partsOk } from "./ai-page.js";
+import { AI_LIMITS, limitPage, limitAnswer } from "./ai-limits.js";
 
 export const COMPOSE_URL = "https://katan-recap-fn.azurewebsites.net/api/recap";
 export const MIN_WIDGETS = 2;
@@ -131,11 +132,13 @@ export function toSpec(c, fx = null) {
 }
 
 /** Ask the model to compose the page; returns the raw flat answer or null (offline, 429, timeout, bad answer). */
-export async function composeCall(fx, lang, { url = COMPOSE_URL, ms = 60000, fetchFn, question = null, shown = [] } = {}) {
+export async function composeCall(fx, lang, { url = COMPOSE_URL, ms = 60000, fetchFn, question = null, shown = [], keyPoints = null } = {}) {
   const f = fetchFn || (typeof fetch === "function" ? fetch : null); if (!f) return null;
   const ctl = typeof AbortController === "function" ? new AbortController() : null, to = ctl ? setTimeout(() => ctl.abort(), ms) : null;
   try {
-    const body = { mode: "compose", lang: lang === "nl" ? "nl" : "en", index: composeIndex(fx), ...(question ? { question: String(question).slice(0, 300), shown } : { examples: recipePage(fx) }) };
+    // v2.0.43 the app's rule-based key points (src/review/home-items.js, ranked) go in as input facts: what the measured rules found, for the model to zoom into or go beyond
+    const idx = composeIndex(fx); if (Array.isArray(keyPoints) && keyPoints.length && idx && typeof idx === "object") idx.keyPoints = keyPoints;
+    const body = { mode: "compose", lang: lang === "nl" ? "nl" : "en", index: idx, ...(question ? { question: String(question).slice(0, 300), shown } : { examples: recipePage(fx) }) };
     const r = await f(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...(ctl ? { signal: ctl.signal } : {}) });
     if (!r.ok) return null;
     const j = await r.json(); return j && typeof j.compose === "object" ? j.compose : null;
@@ -150,9 +153,11 @@ export async function composePage(g, lang = "en", opts = {}) {
   const raw = await composeCall(fx, lang, opts);
   if (!raw) return { page: recipes(), source: "recipes", dropped: [{ id: "compose", why: "no answer" }] };
   const spec = toSpec(raw, fx), page = validatePage(spec, fx);
+  // v2.0.43 AI_LIMITS (src/review/ai-limits.js): at most 4 cards, short titles and bodies; overlong cards are trimmed or dropped (listed in dropped)
+  const lim = limitPage(page, AI_LIMITS, { lv: fx.t?.lv }); for (const r of lim.rejected) page.dropped.push({ id: r.id, why: `limit ${r.why}` }); for (const id of lim.trimmed) page.dropped.push({ id, why: "limit trimmed" });
   if (page.widgets.length < MIN_WIDGETS) return { page: recipes(), source: "recipes", dropped: [...page.dropped, { id: "compose", why: `only ${page.widgets.length} valid` }] };
   if (!page.follow.length) page.follow = recipes().follow;
-  return { page, source: "ai", dropped: page.dropped, spec };
+  return { page, source: "ai", dropped: page.dropped, spec, limits: { trimmed: lim.trimmed, rejected: lim.rejected, before: lim.before, after: lim.after } };
 }
 
 let FU_N = 0;
@@ -169,6 +174,7 @@ export function answerOf(raw, fx, id = `fu${Date.now().toString(36)}${++FU_N}`) 
   const spec = widgetOf({ ...w0, id });
   const v = validatePage({ widgets: [spec], follow: [] }, fx), widget = v.widgets[0];
   if (!widget || widget.titleFallback) return null;               // the title is the answer: a fallback title says nothing
-  const answer = typeof raw.answer === "string" && textOk(raw.answer.trim(), 260) ? raw.answer.trim() : "";
+  limitPage({ widgets: [widget] }, { ...AI_LIMITS, cards: 1 }, { lv: fx.t?.lv }); // (AI_LIMITS: the answer's card too: a long title or text moves behind its "Meer")
+  const answer = typeof raw.answer === "string" && textOk(raw.answer.trim(), 260) ? limitAnswer(raw.answer.trim()) : "";
   return { widget, answer, spec };
 }

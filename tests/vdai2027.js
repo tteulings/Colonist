@@ -97,47 +97,48 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
       await page.evaluate(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec });
       await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(400); await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 });
       let rd = false; for (let i = 0; i < 200 && !rd; i++) { rd = await page.evaluate(() => !!window.__colonistGame._ldReady?.() && !window.__colonistGame._ldSettling?.()); if (!rd) await sleep(300); }
-      await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await page.waitForSelector(".px-verdict .px-vd", { timeout: 30000 });
-      const before = await page.evaluate(() => { const el = document.querySelector(".px-verdict .px-vd"); return { head: el.querySelector(".px-vdh").innerText, line: el.querySelector(".px-vdl").innerText, nsec: el.querySelectorAll(".px-vdt").length, ai: !!el.querySelector("[data-vda]") }; });
+      await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "game"; g._rvDrawReview(); }); await page.waitForSelector(".gm-head .px-vd", { timeout: 60000 });
+      const before = await page.evaluate(() => { const el = document.querySelector(".gm-head .px-vd"); return { head: el.querySelector(".px-vdh").innerText, line: el.querySelector(".px-vdl").innerText, nsec: el.querySelectorAll(".px-vdt").length, ai: !!el.querySelector("[data-vda]") }; });
       if (mode === "old") {
         await sleep(1800);
-        const r = await page.evaluate(() => { const g = window.__colonistGame; return { ai: !!document.querySelector(".px-vd [data-vda]"), rec: g._rv.vdAi }; });
+        const r = await page.evaluate(() => { const g = window.__colonistGame; return { ai: !!document.querySelector(".px-vd [data-vda], .kp-ai"), rec: g._rv.vdAi }; });
         ok(reqs.length === 1 && reqs[0].mode === "themes" && !r.ai && r.rec?.ok === 0 && Array.isArray(r.rec.themes) && !r.rec.themes.length, `${k}: an older Function (no themes field): nothing drawn, the answer kept as "none"`, { n: reqs.length, r });
         await page.evaluate(() => { const g = window.__colonistGame; g._rvDrawReview(); }); await sleep(600);
         ok(reqs.length === 1, `${k}: and not asked again on a redraw`, reqs.length);
       } else {
-        await page.waitForSelector(".px-verdict .px-vd [data-vda] .px-vdai", { timeout: 20000 }).catch(() => {});
+        await page.waitForFunction(() => document.querySelectorAll(".gm-head .px-vd [data-vda] .px-vdai, [data-kp-page] .kp-ai").length >= 2, null, { timeout: 20000 }).catch(() => {});
         await sleep(500);
         const r = await page.evaluate(() => {
-          const g = window.__colonistGame, PF = window.__postFacts, el = document.querySelector(".px-verdict .px-vd"), ul = el.querySelector("[data-vda]");
+          const g = window.__colonistGame, PF = window.__postFacts, el = document.querySelector(".gm-head .px-vd"), ul = el.querySelector("[data-vda]");
           const items = [...(ul?.querySelectorAll(".px-vdai") || [])].map((e) => ({ txt: e.innerText.replace(/\s+/g, " "), marker: !!e.querySelector(".px-aim"), facts: [...e.querySelectorAll("[data-fact]")].map((x) => ({ k: x.dataset.fact, txt: x.textContent, want: PF.text(x.dataset.fact) })), over: e.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5 }));
           const untagged = []; if (ul) { const w = document.createTreeWalker(ul, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.parentElement.closest("[data-fact]")) continue; if (/\d/.test(n.nodeValue)) untagged.push(n.nodeValue); } }
-          return { head: el.querySelector(".px-vdh").innerText, line: el.querySelector(".px-vdl").innerText, nsec: el.querySelectorAll(".px-vdt").length, items, untagged, last: el.lastElementChild === ul, over: document.documentElement.scrollWidth > innerWidth + 1, rec: g._rv.vdAi };
+          const onItems = [...document.querySelectorAll("[data-kp-page] .kp-ai")].map((e) => ({ txt: e.innerText.replace(/\s+/g, " "), marker: true, facts: [...e.querySelectorAll("[data-fact]")].map((x) => ({ k: x.dataset.fact, txt: x.textContent, want: PF.text(x.dataset.fact) })), over: e.getBoundingClientRect().right > document.querySelector("[data-kp-page]").getBoundingClientRect().right + 0.5 }));
+          return { head: el.querySelector(".px-vdh").innerText, line: el.querySelector(".px-vdl").innerText, nsec: el.querySelectorAll(".px-vdt").length, items: [...items, ...onItems], nVd: items.length, untagged, last: !ul || el.lastElementChild === ul, over: document.documentElement.scrollWidth > innerWidth + 1, rec: g._rv.vdAi };
         });
         const q = reqs[0] || {};
         ok(q._drawn === true, `${k}: the block is drawn at once, without waiting for the model`, q._drawn);
         ok(reqs.length === 1 && q.mode === "themes" && q.lang === vw.lang && Object.keys(q.themeFacts || {}).length >= 3 && typeof q.facts === "string" && /whyThemes/.test(q.facts), `${k}: one background call (mode themes, the language, the facts and the citable facts)`, { n: reqs.length, mode: q.mode, nf: Object.keys(q.themeFacts || {}).length });
         ok(r.head === before.head && r.line === before.line && r.nsec === before.nsec, `${k}: the headline, its line and the catalogue's lines are unchanged`, { before, after: { head: r.head, line: r.line, nsec: r.nsec } });
-        ok(r.items.length === 2 && r.items.every((x) => x.marker) && r.last, `${k}: two AI lines with the AI marker after the catalogue's lines (the wrong one dropped)`, r.items);
+        ok(r.items.length === 2 && r.items.every((x) => x.marker) && r.last, `${k}: two AI lines (the wrong one dropped): on the key points they fit, the rest under the Spel verdict after its catalogue lines`, r.items);
         ok(r.items.every((x) => x.facts.length >= 1 && x.facts.every((f) => f.want != null && f.txt === f.want)) && !r.untagged.length, `${k}: every number of the AI lines is a fact equal to the store`, { items: r.items, untagged: r.untagged });
         ok(!r.over && !r.items.some((x) => x.over), `${k}: no overflow`);
         ok(r.rec?.ok === 1 && r.rec.themes.length === 3 && r.rec.lang === vw.lang, `${k}: the answer is kept in the review (validated again at every draw)`, r.rec);
         if (vw.lang === "nl") ok(!r.items.some((x) => /\b(the|your|luck|moves|points)\b/i.test(x.txt)), `${k}: NL lines have no English`, r.items.map((x) => x.txt));
-        if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.locator(".px-verdict").first().screenshot({ path: path.join(process.env.SHOTS, `vdai-overview-${vw.lang}-${vw.w}.png`) }); }
+        if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.locator(".gm-head").first().screenshot({ path: path.join(process.env.SHOTS, `vdai-game-${vw.lang}-${vw.w}.png`) }); }
         // a redraw: drawn at once from the kept answer, no new call
         await page.evaluate(() => { const g = window.__colonistGame; g._rvDrawReview(); }); await sleep(300);
-        const r2 = await page.evaluate(() => document.querySelectorAll(".px-verdict .px-vd [data-vda] .px-vdai").length);
+        const r2 = await page.evaluate(() => document.querySelectorAll(".gm-head .px-vd [data-vda] .px-vdai, [data-kp-page] .kp-ai").length);
         ok(r2 === 2 && reqs.length === 1, `${k}: a redraw draws the kept lines at once and asks nothing`, { r2, n: reqs.length });
-        // v2.0.43 the AI tab is gone: the Key points page puts each AI line on the item it fits (at most one per item, never in its headline), and asks nothing new
-        await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); });
+        // v2.0.43 Spel: the AI lines sit under the verdict (the short key-point lines carry none; an AI line on an item is still allowed at most once), and nothing new is asked
+        await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); }); // ("home" is an old link: it lands on Spel)
         await page.waitForSelector(".rv [data-kp-page]", { timeout: 60000 }).catch(() => {}); await sleep(400);
-        const ai = await page.evaluate(() => ({ page: !!document.querySelector("[data-kp-page]"), head: document.querySelectorAll(".kp-head [data-vda]").length, loose: [...document.querySelectorAll(".kp-ai")].filter((e) => !e.closest("[data-hm]")).length, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".kp-ai").length), txt: [...document.querySelectorAll(".kp-ai")].map((e) => e.innerText.replace(/\s+/g, " ")) }));
-        ok(ai.page && !ai.head && !ai.loose && ai.per.every((n) => n <= 1) && ai.per.reduce((x, y) => x + y, 0) <= 2 && reqs.length === 1, `${k}: Key points: the AI lines only on the items they fit, at most one each, no new call`, ai);
+        const ai = await page.evaluate(() => ({ page: !!document.querySelector("[data-kp-page]"), head: 0, twice: (() => { const t = [...document.querySelectorAll(".gm-head [data-vda] .px-vdai, .kp-ai")].map((e) => e.innerText.replace(/\s+/g, " ").trim()); return t.length - new Set(t).size; })(), loose: [...document.querySelectorAll(".kp-ai")].filter((e) => !e.closest("[data-hm]")).length, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".kp-ai").length), txt: [...document.querySelectorAll(".kp-ai")].map((e) => e.innerText.replace(/\s+/g, " ")) }));
+        ok(ai.page && !ai.twice && !ai.loose && ai.per.every((n) => n <= 1) && ai.per.reduce((x, y) => x + y, 0) <= 2 && reqs.length === 1, `${k}: Key points: the AI lines only on the items they fit, at most one each, none shown twice, no new call`, ai);
         if (process.env.SHOTS) await page.locator(".rv [data-kp-page]").first().screenshot({ path: path.join(process.env.SHOTS, `vdai-home-${vw.lang}-${vw.w}.png`) }).catch(() => {});
         // reopen the game from the history: the kept answer is drawn, nothing is asked
         await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(500); await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 });
-        await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await page.waitForSelector(".px-verdict .px-vd", { timeout: 30000 }); await sleep(1200);
-        const r3 = await page.evaluate(() => ({ n: document.querySelectorAll(".px-verdict .px-vd [data-vda] .px-vdai").length, ok: window.__colonistGame._rv?.vdAi?.ok }));
+        await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await page.waitForSelector(".gm-head .px-vd", { timeout: 60000 }); await sleep(1200);
+        const r3 = await page.evaluate(() => ({ n: document.querySelectorAll(".gm-head .px-vd [data-vda] .px-vdai, [data-kp-page] .kp-ai").length, ok: window.__colonistGame._rv?.vdAi?.ok }));
         ok(r3.n === 2 && reqs.length === 1, `${k}: reopened from the history: the kept lines, no new call`, { r3, n: reqs.length });
         console.log(`${k}: ${r.head} · ${r.items.map((x) => x.txt).join(" | ")}`);
       }

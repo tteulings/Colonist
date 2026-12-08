@@ -1,15 +1,16 @@
-// v2.0.43 the Key points page (the review's first tab: src/post-home.js, rules src/review/home-items.js).
+// v2.0.43 the Key points (a block of the review's Spel tab under the Move quality table: src/post-home.js homeBlock, rules src/review/home-items.js).
 //   node tests/home2043.js            the rules only (no browser)
 //   node tests/home2043.js PORT       + the page in the app (server: node tests/serve.mjs ROOT PORT)
 //   QUICK=1: 360x780 light only.  CALIB=1: also every calibration game (tests/evals/calib199) for the item-count histogram (slow).  VERBOSE=1: every check.
 // Rules (node): each rule at its threshold edges (just under: no item; at it: an item), the fallback (nothing passed), the folding (a moment on the error's / named roll's turn,
 //   an error inside a slide window), the ranking (effect, then z), at most 6 items, a headline that already says it (outplayed / close) is not repeated, the start rule = the
-//   verdict's startHard / startGood words, the AI theme check drops a theme against the verdict's direction (a "strong start" under "won despite a weak start").
+//   summed cost of the start picks (startCost) with START_TONE's colours, the AI theme check drops a theme against the verdict's direction (a "strong start" under "won despite a weak start").
+//   v2.0.43 no outplayed item on the Spel tab (it only restated the table's Precisie row); the costliest move names its class, no margin.
 // Page (browser), per game (r1 sparse, s117 fallback, sea rich, six 5-6 players), size (360x780, 412x923), language (en, nl), theme (light, dark):
-//   - the first tab is Key points / Kern, it opens by default, no tab is named "AI"; the headline card shows the result (score on one line), Accuracy and the verdict at once
+//   - the first tab is Spel / Game, it opens by default, no tab is named "AI"; the header shows the result at once and one verdict box
 //   - 0..6 item cards, or exactly one fallback card; never both, never empty; the item order does not change after it was set
-//   - the verdict on the page = the Overview's verdict (same head and line text)
-//   - the start item agrees with the Moves board's start row (hard start <-> "start" tag, strong <-> "strong")
+//   - a verdict theme that is also an item shows once, as the item (not in the verdict box)
+//   - the start item agrees with the table's Start row (startCost: the same number and colour; an item exactly when the cost reaches HM.startCost)
 //   - every number on the page is a fact (data-fact) or an allowed turn / pick number / rank
 //   - every item has a link; each link lands where it says (tab, selected mark, step, board)
 //   - offline: the same items (the chat may differ); AI lines: at most one per item, no new items, an against-the-verdict theme is not shown
@@ -30,7 +31,7 @@ async function rules() {
   ok(HM.luck === V.TH.luck, "luck threshold = verdict TH.luck", [HM.luck, V.TH.luck]);
   ok(HM.closeLost === V.TH.closeLost && HM.closeWon === V.TH.closeWon, "close thresholds = verdict TH");
   ok(HM.err === V.TH.mvCost, "error threshold = verdict TH.mvCost", [HM.err, V.TH.mvCost]);
-  ok(HM.startAbs === V.START_MARGIN + H.LINE, "start threshold = START_MARGIN + LINE");
+  ok(HM.startCost === 10 && H.START_TONE.warn === -5 && H.START_TONE.bad === -15, "start: an item from a cost of 10; colours amber from -5, red from -15", [HM.startCost, H.START_TONE]);
   // nothing: the fallback
   { const r = H.homeItems(base()); ok(r.items.length === 0 && r.fallback && !r.pending, "a flat game: no item, the fallback"); }
   // luck
@@ -43,16 +44,12 @@ async function rules() {
     I.errs = [{ i: 7, t: 9, cost: 6, margin: 1, clear: true }, { i: 9, t: 11, cost: 8, margin: 2, clear: true }]; I.rules = [{ phase: "build", cost: -6, ids: [9] }, { phase: "trade", cost: -9, ids: [3] }];
     const e = H.errItem(I); ok(e.i === 9 && e.n === 2 && e.lesson === "build", "the costliest clear error, its count, the lesson of ITS phase only", e);
     I.rules = [{ phase: "build", cost: -4, ids: [9] }]; ok(H.errItem(I).lesson === null, "a lesson under the bar is not attached (never generic)"); }
-  // start
-  { const I = base(); I.fair = 25; const thr = H.startThr(25); ok(thr === Math.max(HM.startAbs, 0.25 * 25), "start threshold for 4 players", thr);
-    I.after = 25 + thr - 0.5; ok(!ids(I).includes("start"), "start just under: none"); I.after = 25 + thr; ok(ids(I).includes("start"), "start at the bar: an item");
-    I.fair = 16.7; I.after = 16.7 + 5; ok(ids(I).includes("start"), "6 players: the absolute floor 5 counts"); I.after = 16.7 + 4.9; ok(!ids(I).includes("start"), "6 players: 4.9 none");
-    I.fair = 25; I.after = 25; I.picks = [{ n: 1, cost: 9.9 }]; ok(!ids(I).includes("start"), "a pick 9.9: none"); I.picks = [{ n: 1, cost: 10 }]; ok(H.startItem(I)?.tone === "pick", "a pick 10: a pick item");
-    // the words follow the verdict's own rule
-    const J = base(); J.fair = 25; J.after = 15; J.prior = 25; J.part = -10; const st = H.startItem(J);
-    ok(st.tone === (V.startHard(-10, 25, 15) ? "hard" : "behind"), "behind: 'hard' exactly when startHard holds", st.tone);
-    J.after = 34; J.part = 9; ok(H.startItem(J).tone === (V.startGood(9, 25, 34) ? "strong" : "ahead"), "ahead: 'strong' exactly when startGood holds");
-    J.after = 18; J.part = 0; ok(!V.startHard(0, 25, 18) && H.startItem(J).tone === "behind", "behind by luck of the others (part 0): never 'hard'"); }
+  // start: the summed cost of the start picks (startCost <= 0), the choice, not the outcome against the fair share
+  { const I = base(); I.startCost = -(HM.startCost - 0.6); ok(!ids(I).includes("start"), "start cost 9.4: none"); I.startCost = -(HM.startCost - 0.5); ok(ids(I).includes("start"), "start cost 9.5 (rounds to 10): an item");
+    I.startCost = -12; I.picks = [{ n: 1, cost: 4 }, { n: 2, cost: 8 }]; const st = H.startItem(I); ok(st.pick === 2 && st.cost === 12 && st.eff === 12, "the costliest pick is named; effect = the cost", st);
+    ok(st.tone === "warn" && H.startItem({ ...I, startCost: -15 }).tone === "bad", "tone: amber under 15, red from 15");
+    ok(H.startToneOf(0) === "ok" && H.startToneOf(-4.4) === "ok" && H.startToneOf(-4.5) === "warn" && H.startToneOf(-14.4) === "warn" && H.startToneOf(-14.5) === "bad", "START_TONE: grey 0..-4, amber from -5, red from -15");
+    I.startCost = null; I.after = 5; I.fair = 25; ok(!ids(I).includes("start"), "no start cost: no start item (the outcome vs the fair share is not a start item)"); }
   // moment
   { const I = base(); I.moments = [{ T: 8, d: -(HM.moment - 1), dice: -14, move: 0 }]; ok(!ids(I).includes("moment"), "moment 14: none");
     I.moments = [{ T: 8, d: -15, dice: -5, move: -5 }]; ok(!ids(I).includes("moment"), "moment 15 but own roll / move < 40%: none");
@@ -68,7 +65,8 @@ async function rules() {
   // outplayed
   { const I = base(); I.winner.acc = 69.9; I.acc = 60; ok(!ids(I).includes("outplayed"), "gap 9.9: none"); I.winner.acc = 70; ok(ids(I).includes("outplayed"), "gap 10: an item");
     I.scored = HM.few - 1; ok(!ids(I).includes("outplayed"), "you under 8 scored moves: none"); I.scored = 20; I.winner.scored = 7; ok(!ids(I).includes("outplayed"), "winner under 8 scored: none");
-    I.winner.scored = 20; I.vd = { kind: "outplayed", sec: [] }; ok(!ids(I).includes("outplayed"), "the headline says it already: not repeated"); }
+    I.winner.scored = 20; I.vd = { kind: "outplayed", sec: [] }; ok(!ids(I).includes("outplayed"), "the headline says it already: not repeated");
+    I.vd = null; ok(ids(I).includes("outplayed"), "gap 10 again: an item"); I.accShown = true; ok(!ids(I).includes("outplayed"), "the Accuracies on screen (the Spel table): the item would restate the Precisie row, none"); }
   // pattern
   { const I = base(); I.vd = { kind: "even", sec: [{ id: "card", score: 3 }] }; ok(ids(I).includes("pattern"), "a concrete theme under the headline: an item");
     I.vd = { kind: "card", sec: [{ id: "card", score: 3 }] }; ok(!ids(I).includes("pattern"), "the headline's own theme: none"); I.vd = { kind: "even", sec: [{ id: "turn" }, { id: "event" }] }; ok(!ids(I).includes("pattern"), "turn / event (the error and luck items): none");
@@ -83,16 +81,13 @@ async function rules() {
     const J = base(); J.line = [[0, 40], [2, 40], [3, 30], [4, 20], [5, 15], [12, 15]]; J.errs = [{ i: 7, t: 2, cost: 6, margin: 1, clear: true }]; r = H.homeItems(J); ok(r.items.length === 1 && r.items[0].id === "slide" && r.items[0].nested?.i === 7, "an error in (or just before) the slide window is nested in it");
     J.errs[0].t = 9; r = H.homeItems(J); ok(r.items.length === 2, "an error outside the window stays its own item"); }
   // ranking and the cap
-  { const I = base(); I.luck = -20; I.winner = { id: 1, luck: 45, acc: 80, scored: 20 }; I.errs = [{ i: 7, t: 9, cost: 12, margin: 1, clear: true }]; I.after = 10; I.picks = [{ n: 2, cost: 11 }]; I.moments = [{ T: 14, d: -16, dice: -10, move: 0 }];
+  { const I = base(); I.luck = -20; I.winner = { id: 1, luck: 45, acc: 80, scored: 20 }; I.errs = [{ i: 7, t: 9, cost: 12, margin: 1, clear: true }]; I.startCost = -11; I.picks = [{ n: 2, cost: 11 }]; I.moments = [{ T: 14, d: -16, dice: -10, move: 0 }];
     I.line = [[0, 40], [20, 40], [21, 30], [22, 20], [23, 10]]; I.vd = { kind: "even", sec: [{ id: "card", score: 4 }] }; I.pts = 9; I.winnerPts = 10;
     const r = H.homeItems(I); ok(r.all.length > HM.max && r.items.length === HM.max, "more than 6 fire: 6 shown", r.all.map((x) => x.id));
     ok(r.items.every((x, k) => k === 0 || r.items[k - 1].eff > x.eff || (r.items[k - 1].eff === x.eff && r.items[k - 1].z >= x.z)), "ranked by effect, ties by z", r.items.map((x) => [x.id, x.eff]));
     const a = H.homeItems(JSON.parse(JSON.stringify(I))).items.map((x) => x.id).join(); ok(a === r.items.map((x) => x.id).join(), "deterministic"); }
-  // the start sentence: both directions named when they disagree (six: ahead of the fair share, but the picks lost 33 -> 26)
-  { ok(H.startSplit(6, -7) === "aheadCost" && H.startSplit(-8, 3) === "behindGain" && H.startSplit(6, 2) === "aheadGain" && H.startSplit(-8, -3) === "behindCost", "start sentence by the signs of outcome and picks");
-    ok(H.startSplit(6, 0) === null && H.startSplit(null, -3) === null && H.startSplit(0.2, -3) === null, "start sentence: none when a number is missing or zero"); }
   // pending: only the start
-  { const I = base(); I.final = false; I.luck = -30; I.after = 10; const r = H.homeItems(I); ok(r.pending && r.items.length === 1 && r.items[0].id === "start", "while measuring: only the start shows"); }
+  { const I = base(); I.final = false; I.luck = -30; I.startCost = -20; const r = H.homeItems(I); ok(r.pending && r.items.length === 1 && r.items[0].id === "start", "while measuring: only the start shows"); }
   // the AI check: against the verdict's direction
   { const S = { seat: 0, data: { vd: { kind: "despiteStart", base: "despiteStart", sec: [] } }, has: () => false, keyOf: (r) => r, v: () => null };
     ok(VA.contradictsVerdict({ title: "Sterke start", line: "", tone: "good" }, S), "'Sterke start' under 'Gewonnen ondanks zwakke start' is dropped");
@@ -122,9 +117,9 @@ const SCAN = () => {
   const own = root.cloneNode(true); own.querySelectorAll("[data-fact], .rk, svg, [data-hmchat]").forEach((e) => e.replaceWith(" N ")); const RES = /\b(?:Lumber|Brick|Wool|Grain|Ore|Hout|Baksteen|Wol|Graan|Erts)\s+\d+(?:\s*\+\s*\d+)*/gi; // (a spot by its tiles: "Brick 3", as facts199-ui allows)
   const txt = own.textContent.replace(ALLOW, " ").replace(RES, " ").replace(/\s+/g, " ");
   const loose = (txt.match(/[^\s]*\d[^\s]*/g) || []).slice(0, 6);
-  const head = document.querySelector(".kp-head");
-  return { iss: [...new Set(iss)], loose, n: root.dataset.hmn, cards: [...root.querySelectorAll("[data-hm]")].map((c) => ({ id: c.dataset.hm, go: c.querySelector("[data-hmgo]")?.dataset.hmgo || null, ai: c.querySelectorAll(".kp-ai").length, txt: c.innerText.replace(/\s+/g, " ") })),
-    head: { res: head?.querySelector(".kp-res")?.innerText || "", resLines: (() => { const b = head?.querySelector(".kp-res b"); if (!b) return 0; return Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight || 24)); })(), score: (() => { const s = head?.querySelector(".kp-res b > :not([data-i18n-skip])"); return s ? s.getClientRects().length : 0; })(), acc: !!head?.querySelector(".mk-ring, .px-acc"), vdh: head?.querySelector(".px-vdh, .px-vd b")?.innerText || "", vdl: head?.querySelector(".px-vdl")?.innerText || "" },
+  const head = document.querySelector(".gm-head"); // v2.0.43 the Spel tab's header (the end screen's) and its verdict
+  return { iss: [...new Set(iss)], loose, n: root.dataset.hmn, cards: [...root.querySelectorAll("[data-hm]")].map((c) => ({ id: c.dataset.hm, go: c.dataset.hmgo || c.querySelector("[data-hmgo]")?.dataset.hmgo || null, ai: c.querySelectorAll(".kp-ai").length, txt: c.innerText.replace(/\s+/g, " ") })),
+    head: { res: head?.querySelector(".gs-rhead h3")?.innerText || "", score: (() => { const s = head?.querySelector(".gs-rhead .lead"); if (!s) return 0; const rg = document.createRange(); rg.selectNodeContents(s); const t = []; for (const q of rg.getClientRects()) { const y = Math.round(q.top); if (q.width > 1 && !t.some((x) => Math.abs(x - y) < 5)) t.push(y); } return t.length; })(), acc: !!document.querySelector(".px-qt tfoot tr.ac td.you b"), nvd: document.querySelectorAll(".rv-scroll .px-vd").length, vdh: head?.querySelector(".px-vdh, .px-vd b")?.innerText || "", vdl: head?.querySelector(".px-vdl")?.innerText || "" },
     fb: root.querySelectorAll("[data-hm=fallback]").length, pend: root.querySelectorAll("[data-hmpend]").length };
 };
 
@@ -147,9 +142,9 @@ async function page() {
       await sleep(300);
       const G = (fn, a) => pg.evaluate(fn, a);
       // at once: the first tab, the headline card
-      const t0 = await G(() => ({ tab: window.__colonistGame._rvTab, tabs: [...document.querySelectorAll(".rv-tabs [data-rvt]")].map((b) => ({ k: b.dataset.rvt, t: b.innerText.trim() })), head: !!document.querySelector(".kp-head .kp-res"), vd: !!document.querySelector(".kp-head .px-vd"), acc: !!document.querySelector(".kp-head .mk-ring") }));
-      ok(t0.tab === "home" && t0.tabs[0]?.k === "home" && t0.tabs[0].t === (lang === "nl" ? "Kern" : "Key points"), `${tag}: Key points is the first tab and opens by default`, t0.tabs.map((x) => x.t));
-      ok(!t0.tabs.some((x) => /\bAI\b/.test(x.t)), `${tag}: no tab named AI`);
+      const t0 = await G(() => ({ tab: window.__colonistGame._rvTab, tabs: [...document.querySelectorAll(".rv-tabs [data-rvt]")].map((b) => ({ k: b.dataset.rvt, t: b.innerText.trim() })), head: !!document.querySelector(".gm-head .gs-rhead"), kp: !!document.querySelector("[data-kp-page]") }));
+      ok(t0.tab === "game" && t0.tabs[0]?.k === "game" && t0.tabs[0].t === (lang === "nl" ? "Spel" : "Game") && t0.tabs.map((x) => x.k).join() === "game,start,moves,strategy,luck,ai", `${tag}: Spel is the first tab (Spel · Start · Zetten · Strategie · Geluk · AI) and opens by default, with the key points`, t0);
+      ok(t0.tabs.at(-1)?.k === "ai" && t0.tabs.at(-1).t === "AI" && t0.tabs.filter((x) => /\bAI\b/.test(x.t)).length === 1, `${tag}: the AI tab is back, as the last tab (v2.0.43)`, t0.tabs.at(-1));
       ok(t0.head, `${tag}: the result shows at once`);
       // order: fixed once, never changes
       const seen = []; let ready = false;
@@ -159,44 +154,31 @@ async function page() {
         if (s.ids != null && seen[seen.length - 1] !== s.ids) seen.push(s.ids);
         ready = s.r; if (!ready) await sleep(300);
       }
-      await sleep(1200); await G(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); }); await sleep(300);
+      await sleep(1200); await G(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(300);
       const S = await G(SCAN);
       if (!S) { ok(false, `${tag}: the page draws`); await pg.close(); continue; }
       const fin = await G(() => window.__colonistGame._hmLast?.ids.join());
       ok(seen.length <= 1 || seen.every((x) => x === fin), `${tag}: the item order never changed once set`, seen);
-      ok(S.head.vdh && S.head.acc, `${tag}: headline card: result, Accuracy, verdict`);
-      ok(S.head.score === 1, `${tag}: the score stays on one line`, S.head);
+      ok(S.head.res && S.head.vdh && S.head.acc && S.head.nvd === 1, `${tag}: Spel: the result, ONE verdict box, the Accuracy in the table`, S.head);
+      ok(S.head.score === 1, `${tag}: the points line stays on one line`, S.head);
       const items = S.cards.filter((c) => c.id !== "fallback");
-      ok(items.length <= 6 && ((items.length === 0) === (S.fb === 1)) && S.fb <= 1 && S.pend === 0, `${tag}: 0..6 items or exactly one fallback card`, { n: items.length, fb: S.fb });
+      ok(items.length <= 3 && ((items.length === 0) === (S.fb === 1)) && S.fb <= 1 && S.pend === 0, `${tag}: 0..3 short lines (KP_MAX) or exactly one fallback card`, { n: items.length, fb: S.fb });
+      ok(!S.cards.some((c) => c.id === "outplayed") && !S.cards.some((c) => /\bmargin\b|\bmarge\b/i.test(c.txt)), `${tag}: no outplayed item (the table above shows the Accuracies), no margin jargon`, S.cards.map((c) => c.id));
       ok(S.cards.every((c) => c.go), `${tag}: every card has a link`, S.cards.filter((c) => !c.go).map((c) => c.id));
       ok(!S.loose.length, `${tag}: every number is a fact`, S.loose);
       ok(!S.iss.length, `${tag}: layout: nothing out of view, no sideways scroll`, S.iss.slice(0, 4));
       const key = `${short}`; if (order[key] == null) order[key] = fin; ok(order[key] === fin, `${tag}: the same items in every size, language and theme`, [order[key], fin]);
-      // the Overview's verdict = the page's
-      const ov = await G(async () => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400)); const v = document.querySelector(".px-verdict .px-vd"); return { vdh: v?.querySelector(".px-vdh, b")?.innerText || "", vdl: v?.querySelector(".px-vdl")?.innerText || "" }; });
-      ok(ov.vdh === S.head.vdh && (!S.head.vdl || ov.vdl === S.head.vdl), `${tag}: the verdict = the Overview's`, [ov, S.head.vdh, S.head.vdl]);
-      // the start item <-> the Moves board's start row
-      const st = await G(async () => { const g = window.__colonistGame; g._rvTab = "moves"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 500)); const r = document.querySelector("[data-mbstart]"); return r ? r.dataset.mbtheme || "" : null; });
-      const it = await G(() => { const g = window.__colonistGame; return (g._hmLast?.all || []).includes("start") ? g._hmLastStart || null : null; });
-      const tone = await G(async () => { const H = await import("/src/review/home-items.js"); const PH = await import("/src/post-home.js"); const g = window.__colonistGame; const PM = await import("/src/post-model.js"); const m = PM.modelOf(g, g._rvPid); const I = PH.homeInput(g, m, true); return H.startItem(I)?.tone || null; });
-      if (st != null) ok((st === "start") === (tone === "hard") && (st === "strong") === (tone === "strong"), `${tag}: start item words = the Moves board start row's tag`, { board: st, tone });
-      void it;
-      // the start card names the picks' effect when it points the other way than the outcome vs the fair share
-      { const sc = await G(() => { const g = window.__colonistGame, me = g._rvPid; g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); const F = (r) => window.__postFacts.fact(r)?.value ?? null; const a = F(`su.after:${me}`) ?? F(`vd.after:${me}`), fr = F(`su.fair:${me}`) ?? F(`fair:${me}`), p = F(`su.start:${me}`); const c = document.querySelector('[data-hm="start"]'); return { a, fr, p, txt: c ? c.innerText.replace(/\s+/g, " ") : null }; });
-        if (sc.txt && sc.a != null && sc.fr != null && sc.p != null && Math.round(sc.a - sc.fr) !== 0 && Math.round(sc.p) !== 0) {
-          const opp = Math.sign(sc.a - sc.fr) !== Math.sign(sc.p), re = opp ? (sc.a > sc.fr ? /but your picks cost|maar je keuzes kostten/ : /though your picks gained|al wonnen je keuzes/) : (sc.a > sc.fr ? /and your picks added|en je keuzes wonnen/ : /and your picks cost|en je keuzes kostten/);
-          ok(re.test(sc.txt), `${tag}: the start card names the outcome and the picks' effect (${opp ? "opposite" : "same"} directions)`, sc); } }
-      // the start item <-> the Overview's Move quality table Start row (start.d, coloured by START_MARGIN): a start item on the after-vs-fair rule has the same sign and the cell's colour
-      { const q = await G(async () => { const g = window.__colonistGame, me = g._rvPid; g._rvTab = "overview"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400)); const td = document.querySelector(`[data-qstart] td[data-st="${me}"]`); const H = await import("/src/review/home-items.js"), PH = await import("/src/post-home.js"), PM = await import("/src/post-model.js"); const it = H.startItem(PH.homeInput(g, PM.modelOf(g, me), true)); return { cls: td ? (td.classList.contains("bad") ? "bad" : td.classList.contains("good") ? "good" : "") : null, v: window.__postFacts.fact(`start.${me}.d:${me}`)?.value ?? window.__postFacts.fact(`start.d:${me}`)?.value ?? null, it: it ? { pos: it.pos, d: it.d, tone: it.tone } : null }; });
-        if (q.cls != null && q.it?.pos) ok(Math.sign(q.v) === Math.sign(q.it.d) && q.cls === (q.it.d < 0 ? "bad" : "good"), `${tag}: start item = the quality table's Start row (sign and colour)`, q);
-        if (q.cls === "" && q.it) ok(!q.it.pos, `${tag}: a neutral Start row never has an after-vs-fair start item`, q); }
+      // v2.0.43 the start item = the table's Start row: the same number (startCost, the choice cost) and the same START_TONE colour
+      { const q = await G(async () => { const g = window.__colonistGame, me = g._rvPid; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400)); const td = document.querySelector(`[data-qstart] td[data-st="${me}"] b.px-d`), c = document.querySelector('[data-hm="start"]'), cb = c?.querySelector("b.px-d"); const tone = (b) => (b ? (b.classList.contains("dn") ? "dn" : b.classList.contains("wn") ? "wn" : "z") : null); const tx = (e) => (e ? e.textContent.replace(/[▲▼]/g, "").trim() : null); return { cell: tx(td), ct: tone(td), item: tx(cb), it: tone(cb), want: window.__postFacts.text(`startCost:${me}`), txt: c ? c.innerText.replace(/\s+/g, " ") : null }; });
+        ok(q.cell == null || q.cell === q.want, `${tag}: the table's Start cell = startCost`, q);
+        if (q.txt) { ok(q.item === q.want && q.it === q.ct, `${tag}: the start item = the table's Start row (number and colour)`, q); ok(!/fair share|eerlijk deel/i.test(q.txt), `${tag}: the start item has no fair-share wording`, q.txt); } }
       // links: each lands where it says
       for (const c of S.cards) {
         const go = JSON.parse(c.go || "null"); if (!go) continue;
-        await G(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); }); await sleep(250);
-        await pg.click(`[data-hm="${c.id}"] [data-hmgo]`).catch(() => {}); await sleep(700);
+        await G(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(250);
+        await pg.click(`[data-hm="${c.id}"][data-hmgo], [data-hm="${c.id}"] [data-hmgo]`).catch(() => {}); await sleep(700);
         const at = await G(() => { const g = window.__colonistGame; return { tab: g._rvTab, step: g._rvStep, board: !!g._pxBoardEl?.isConnected, sel: g._mbSel?.i ?? null }; });
-        const want = { luck: (a) => a.tab === "luck", wluck: (a) => a.tab === "luck", err: (a) => (a.tab === "moves" && a.sel === go.err) || a.step != null, start: (a) => a.tab === "start", moment: (a) => a.board || a.step != null, slide: (a) => a.tab === "overview", outplayed: (a) => a.tab === "overview", pattern: (a) => a.tab === "strategy", close: (a) => a.tab === "strategy", fallback: (a) => a.step != null || a.board }[c.id];
+        const want = { luck: (a) => a.tab === "luck", wluck: (a) => a.tab === "luck", err: (a) => (a.tab === "moves" && a.sel === go.err) || a.step != null, start: (a) => a.tab === "start", moment: (a) => a.board || a.step != null, slide: (a) => a.tab === "game", outplayed: (a) => a.tab === "game", pattern: (a) => a.tab === "strategy", close: (a) => a.tab === "strategy", fallback: (a) => a.step != null || a.board }[c.id];
         ok(!want || want(at), `${tag}: the ${c.id} link lands`, { go, at });
         if (at.board) await G(() => { const g = window.__colonistGame; g._pxBoardEl?.querySelector("[data-pxbx], .px-bx, button[aria-label]")?.click(); }); if (at.step != null) await G(() => { const g = window.__colonistGame; g._rvStep = null; });
       }
@@ -208,7 +190,7 @@ async function page() {
           th.push({ about: "strong", tone: "good", title: g._rvLang?.() === "nl" ? "Sterke start" : "A strong start", line: "", refs: [] });
           if (luck) th.push({ about: "new", tone: X.v(luck) < 0 ? "bad" : "good", title: (document.documentElement.lang || "en").startsWith("nl") ? "Geluk telde mee" : "Luck counted", line: `${(document.documentElement.lang || "en").startsWith("nl") ? "geluk" : "luck"} {${luck}}`, refs: [luck] });
           g._rv.vdAi = { pid: me, lang: (await import("/src/review/ai-lang.js").catch(() => ({}))).recapLang?.() || ((document.documentElement.lang || "en").startsWith("nl") ? "nl" : "en"), at: Date.now(), ok: 1, themes: th }; g._vdAiMemo = null;
-          g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400));
+          g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400));
           return { n: document.querySelector("[data-kp-page]").dataset.hmn, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".kp-ai").length), strong: [...document.querySelectorAll(".kp-ai")].some((e) => /strong start|sterke start/i.test(e.innerText)), hard: ["start", "hopeless", "despiteStart"].includes(vd?.kind) || ["start", "hopeless", "despiteStart"].includes(vd?.base) };
         });
         ok(String(ai.n) === String(S.n), `${tag}: AI lines add no item`, [ai.n, S.n]); ok(ai.per.every((k) => k <= 1), `${tag}: at most one AI line per item`, ai.per);
@@ -217,7 +199,7 @@ async function page() {
       }
       // offline: the same items
       if (w === 360 && th === "light") {
-        await ctx.setOffline(true); await G(() => { window.dispatchEvent(new Event("offline")); const g = window.__colonistGame; g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); }); await sleep(500);
+        await ctx.setOffline(true); await G(() => { window.dispatchEvent(new Event("offline")); const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(500);
         const off = await G(SCAN); await ctx.setOffline(false);
         ok(off && JSON.stringify(off.cards.map((c) => c.txt)) === JSON.stringify(S.cards.map((c) => c.txt)), `${tag}: offline: the same page`, off?.cards.map((c) => c.id));
         // the chat opens (collapsed by default)
@@ -242,7 +224,7 @@ async function page() {
       await pg.goto(`http://localhost:${port}/`); await pg.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
       await pg.evaluate(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec });
       await pg.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await pg.waitForSelector(".rv .rv-tabs", { timeout: 300000 }).catch(() => {});
-      let r = null; for (let i = 0; i < 900 && !r; i++) { r = await pg.evaluate(() => { const g = window.__colonistGame; try { const LK = g._lkState?.(); if (!(g._rvReviewComplete?.(g._rvPid) && (!LK || LK.na || LK.done || LK.stopped || !LK.run))) return null; g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); return g._hmLast; } catch (_) { return null; } }); if (!r) await sleep(300); }
+      let r = null; for (let i = 0; i < 900 && !r; i++) { r = await pg.evaluate(() => { const g = window.__colonistGame; try { const LK = g._lkState?.(); if (!(g._rvReviewComplete?.(g._rvPid) && (!LK || LK.na || LK.done || LK.stopped || !LK.run))) return null; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); return g._hmLast; } catch (_) { return null; } }); if (!r) await sleep(300); }
       const k = r ? r.ids.length : -1; hist[k] = (hist[k] || 0) + 1; (r?.all || []).forEach((id) => { fires[id] = (fires[id] || 0) + 1; }); rows.push(`${path.basename(file).split("-")[0]} ${k} ${r ? r.ids.join(",") : "?"}${r?.fallback ? " (fallback)" : ""}`);
       await pg.close();
     }

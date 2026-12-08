@@ -4,6 +4,7 @@
 // (or, later, a validated spec a model composed). Interactions: card tap = accordion, turn marker / pill = bottom sheet with previous / next turn.
 import { buildFacts } from "./review/ai-index.js";
 import { recipeValidated, validatePage, turnsOf, LEVELS } from "./review/ai-page.js";
+import { AI_LIMITS, limitPage } from "./review/ai-limits.js";
 import { aiBlocks } from "./review/ai-blocks.js";
 import { SX_LANG } from "./review/ai-surprise.js";
 import { LUCK_PIPS as PIPS } from "./sim/index.js";
@@ -38,15 +39,15 @@ export const ReviewAiPageMixin = {
     const c = this._pgMemo; if (c && c.R === R && c.k === k) return c;
     const fx = buildFacts(this, recapLang());
     let page = null, src = "recipes";
-    if (rec?.spec) { const v = validatePage(rec.spec, fx); if (v.widgets.length >= MIN_WIDGETS) { if (!v.follow.length) v.follow = recipeValidated(fx).follow; page = v; src = "ai"; } }
+    if (rec?.spec) { const v = validatePage(rec.spec, fx); limitPage(v, AI_LIMITS, { lv: fx.t?.lv }); /* v2.0.43 AI_LIMITS on the model's page, also when drawn from a saved spec */ if (v.widgets.length >= MIN_WIDGETS) { if (!v.follow.length) v.follow = recipeValidated(fx).follow; page = v; src = "ai"; } }
     if (!page) page = recipeValidated(fx);
-    const fu = (rec?.fu || []).map((f) => { const w = validatePage({ widgets: [f.spec], follow: [] }, fx).widgets[0]; return w && !w.titleFallback ? { w, q: f.q, answer: f.answer || "" } : null; }).filter(Boolean);
+    const fu = (rec?.fu || []).map((f) => { const v1 = validatePage({ widgets: [f.spec], follow: [] }, fx); if (v1.widgets[0]?.titleFallback) return null; limitPage(v1, { ...AI_LIMITS, cards: 1 }, { lv: fx.t?.lv }); const w = v1.widgets[0]; return w ? { w, q: f.q, answer: f.answer || "" } : null; }).filter(Boolean);
     this._pgMemo = { R, k, fx, page, src, fu };
     if (page.dropped.length) console.debug("ai page dropped", page.dropped);
     return this._pgMemo;
   },
   /** Use a given (model composed) spec instead of the recipes: validated, never trusted. */
-  _pgSetSpec(spec) { const s = this._pgState(); const v = validatePage(spec, s.fx); if (v.widgets.length) s.page = v; return v; },
+  _pgSetSpec(spec) { const s = this._pgState(); const v = validatePage(spec, s.fx); limitPage(v, AI_LIMITS, { lv: s.fx.t?.lv }); if (v.widgets.length) s.page = v; return v; },
   /** On opening the tab: the recipes page is already drawn; ask the Function to compose the page in the background, then swap it in. Once per review and language. */
   _pgKick() {
     const R = this._rv, lang = recapLang(); if (!composeEnabled() || !R || this._pgLegacy() || this._rvTab !== "ai" || !online()) return;
@@ -57,7 +58,7 @@ export const ReviewAiPageMixin = {
     if (F && F.key === key && (F.busy || Date.now() - F.at < 120000)) return;       // running, or failed a moment ago
     const job = (this._pgJob = { key, at: Date.now(), busy: true });
     this._pgFoot();
-    composePage(this, lang, { fx }).then((res) => {
+    composePage(this, lang, { fx, keyPoints: tryv(() => this._gmKeyPoints?.(), null) }).then((res) => {
       job.busy = false; job.at = Date.now();
       if (this._rv !== R || R.ai !== ai) return;
       if (res.source === "ai" && res.spec) { ai.page = { ...(ai.page || {}), k: lang, L: haveLuck, at: Date.now(), spec: res.spec, fu: ai.page?.fu || [] }; this._aiSave(); job.ok = true; this._pgSwap(); }
@@ -143,7 +144,7 @@ export const ReviewAiPageMixin = {
     const exp = !!(w.expand.length || w.notes.length), lv = LV_CLASS[w.level] || "game", q = w.who != null ? fx.seatOf(w.who) : -1;
     const chip = w.chip ? (() => { const r = fx.ref(w.chip.ref); if (!r) return ""; const v = r.v, tone = w.chip.tone || (v > 0 ? "up" : v < 0 ? "dn" : ""); return `<span class="ap-chip ${tone}${w.chip.tone === "opp" ? ` pc-${w.chip.seat}` : ""}">${w.chip.fmt === "n" ? v : w.chip.fmt === "pct" ? `${v}%` : `${sg(v)}%`}</span>`; })() : "";
     return `<section class="ap-c lv-${lv}${exp ? " exp" : ""}${o.q ? " fu" : ""}" data-pgc="${esc(w.id)}" data-pgi="${i}">${o.q ? `<p class="ap-asked">${esc(o.q)}</p>` : ""}<div class="ap-hd"><span class="ap-lv">${esc(fx.t.lv[w.level] || w.level)}</span>${q >= 0 && !fx.players[q].you ? `<span class="ap-who pc-${q}"><i></i>${esc(fx.nameOf(q))}</span>` : q >= 0 ? `<span class="ap-who pc-${q}"><i></i>${esc(fx.nameOf(q))}</span>` : ""}${chip}${exp ? `<button type="button" class="ap-chev" data-pgtoggle aria-expanded="false" aria-label="${esc(fx.t.details)}">${CHEV}</button>` : ""}</div>
-      <h3 class="ap-ti">${this._pgParts(w.title, fx)}</h3>${o.answer ? `<p class="ap-ans">${esc(o.answer)}</p>` : ""}<div class="ap-bl">${w.blocks.map((b, j) => this._pgBlock(b, w, fx, `${w.id}:${j}`)).join("")}</div>${exp ? `<div class="ap-ex" data-pgex hidden></div>` : ""}</section>`;
+      <h3 class="ap-ti">${this._pgParts(w.title, fx)}</h3>${o.answer ? `<p class="ap-ans">${esc(o.answer)}</p>` : ""}<div class="ap-bl">${w.blocks.map((b, j) => this._pgBlock(b, w, fx, `${w.id}:${j}`)).join("")}</div>${w.more ? `<button type="button" class="ap-more" data-pgtoggle data-pgcardmore aria-expanded="false">${esc(fx.t.more)}</button>` : ""}${exp ? `<div class="ap-ex" data-pgex hidden></div>` : ""}</section>`;
   },
   _pgExpandHtml(w, fx) {
     return `${w.expand.map((b, j) => this._pgBlock(b, w, fx, `${w.id}:x${j}`)).join("")}${w.notes.map((n) => `<p class="ap-note">${this._pgParts(n, fx)}</p>`).join("")}`;
@@ -370,7 +371,8 @@ export const ReviewAiPageMixin = {
       const w = this._pgX.get(card.dataset.pgc); if (!ex.dataset.f) { ex.innerHTML = this._pgExpandHtml(w, fx); ex.dataset.f = "1"; }
       ex.hidden = false; card.classList.add("open"); this._pgWire(ex);
     } else { ex.hidden = true; card.classList.remove("open"); }
-    const bt = card.querySelector("[data-pgtoggle]"); if (bt) bt.setAttribute("aria-expanded", String(open));
+    card.querySelectorAll("[data-pgtoggle]").forEach((bt) => bt.setAttribute("aria-expanded", String(open)));
+    const mb = card.querySelector("[data-pgcardmore]"); if (mb) mb.hidden = open; // (the "Meer" button under a trimmed lead: its text is now below)
   },
   /** The bottom sheet of a turn, from the facts: what happened, win chance before and after, previous / next, and a button for every card that mentions it. */
   _pgSheet(t, keep = false) {

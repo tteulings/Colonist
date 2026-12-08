@@ -36,8 +36,9 @@ const FRESH = async () => { const g = window.__colonistGame, M = await import("/
   // ── 4. another player's page (before the job: the old review) ──
   for (const q of bots) {
     const r = await page.evaluate(async (q) => { const g = window.__colonistGame, out = [], sl = (ms) => new Promise((r) => setTimeout(r, ms)); g._rvOpenReview(q); await sl(60);
-      for (const t of ["overview", "start", "strategy"]) { g._rvTab = t; g._rvDrawReview(); await sl(40); const el = document.querySelector(".rv .rv-scroll"); const tx = el.innerText;
-        const head = el.querySelector(".px-vh")?.innerText || ""; if (t === "overview" && !head.includes(g.players[q].name)) out.push(`result line not about the bot: ${head}`);
+      for (const t of ["game", "start", "strategy"]) { g._rvTab = t; g._rvDrawReview(); await sl(40); const el = document.querySelector(".rv .rv-scroll"); const tx = el.innerText;
+        // v2.0.43 the Spel tab's header is the game's (the end screen's); the page is the bot's: its column leads the Move quality table
+        const lead = el.querySelector(".px-qt thead th.you")?.innerText || el.querySelector(".px-qt thead th.hd")?.innerText || ""; if (t === "game" && !lead.includes(g.players[q].name)) out.push(`the table does not lead with the bot: ${lead}`);
         if (/\b(You|Jij) won\b|Your pick|Jouw keuze|Je startkeuzes|What your two|Wat je twee|Compare your spot|Vergelijk jouw/.test(tx)) out.push(`${t}: ${tx.match(/.{0,30}(\b(You|Jij) won\b|Your pick|Jouw keuze|Je startkeuzes|What your two|Wat je twee|Compare your spot|Vergelijk jouw).{0,30}/)[0]}`);
         if (/\bs2\.[a-z.0-9]+\b/.test(tx)) out.push(`${t}: raw key ${tx.match(/\bs2\.[a-z.0-9]+/)[0]}`); }
       g._rvCloseReview(true); return out; }, q);

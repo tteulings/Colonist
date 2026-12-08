@@ -6,25 +6,26 @@
 //   luck       own luck total            |luck| >= HM.luck (= verdict TH.luck, 10)          the luck run is done with >= 90% of the rolls valued   luck:<me>
 //   wluck      the winner's dice (lost)   winner luck >= HM.wluck (30) and >= 2 x |own luck|  same                                                     luck:<winner>
 //   err        costliest REAL error       coach-rules isClearError (gap >= 2x its own margin), cost >= HM.err (5)   the review of the move is final   mv.<i>.cost, mv.<i>.margin
-//   start      the set-up                 |after - fair| >= max(HM.startAbs, HM.startRel x fair), or one pick cost >= HM.pick (10)   the set-up picks are reviewed
-//                                         (after / fair: the same pair as the Moves board's start row; the words follow verdict.js startHard / startGood)   su.after, su.fair, pick<n>.cost
+//   start      the start picks' cost    the summed cost of your start picks (startCost, <= 0) <= -HM.startCost (10); the same number as the Spel table's Start row and the sum of the
+//                                         Start tab's pick badges (v2.0.43: the choice, not the outcome against the fair share)   the set-up picks are reviewed   startCost, pick<n>.cost
 //   moment     a round swing              |d| >= HM.moment (15), your roll or your move >= HM.momentOwn (40%) of it; named alone when it beats the next by >= HM.momentAlone (6),
 //                                         else the two biggest together                                                     rnd.<T>.d / .dice / .move
 //   slide      a run of turns             the round line moves >= HM.slide (25) within <= HM.slideTurns (6) turns, at least 2 turns, and no moment item lies inside it   hm.slide.* (the line)
 //   outplayed  the winner played better   lost; winner Accuracy - yours >= HM.accGap (10), both with >= HM.few (8) scored moves (the grade class itself is never used)   acc:<seat>, q.n:<seat>
+//              v2.0.43 never when the Accuracies are on screen already (I.accShown: the Spel tab, the Move quality table above the key points)
 //   pattern    a concrete verdict theme   one of verdict.js's concrete themes that fired as a line under the headline (not the headline itself, not turn / event: the error and luck items)
 //   close      close finish               lost by <= HM.closeLost (2) points, or won by <= HM.closeWon (1)                    pts:<seat>
 // RANKING: effect in win-chance points (eff), ties by z (eff / its own noise). FOLDING: a moment on the turn of the error or of the named luck roll is folded into that item;
 // an error inside a slide window (or the turn before it) is nested in the slide. At most HM.max items.
 // While the review runs only the start can fire (pending: the other slots read "measuring"); the UI fixes the order once, when everything is measured.
-import { TH as VTH, START_MARGIN, startHard, startGood, CONCRETE } from "./verdict.js";
+import { TH as VTH, CONCRETE } from "./verdict.js";
 
 export const LINE = 3;      // the win-chance line's measured error, points
 export const HM = {
   luck: VTH.luck,           // 10 (verdict badluck / lucky / despiteLuck use the same)
   wluck: 30, wluckX: 2,
   err: 5,                   // = verdict TH.mvCost
-  startAbs: START_MARGIN + LINE, startRel: 0.25, pick: 10,
+  startCost: 10,            // the summed cost of the start picks (whole %): from here the start is an item
   moment: 15, momentOwn: 0.4, momentAlone: 2 * LINE,
   slide: 25, slideTurns: 6,
   accGap: 10, few: 8,       // few = post-ui FEW (a rough Accuracy below it)
@@ -38,8 +39,10 @@ const MOVE_PATTERN = new Set(["city", "settle", "card", "spend", "road"]);
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
 const abs = Math.abs;
 
-/** the start threshold of a game: max(HM.startAbs, HM.startRel x fair) */
-export const startThr = (fair) => Math.max(HM.startAbs, HM.startRel * (fin(fair) ? fair : 25));
+/** v2.0.43 the colour of a start cost (the Spel table's Start row, the start item's chip): grey from 0 to -4, amber from warn, red from bad (whole % of win chance) */
+export const START_TONE = { warn: -5, bad: -15 };
+export const startToneOf = (v) => { if (!fin(v)) return "z"; const r = Math.sign(v) * Math.round(Math.abs(v)); // (rounded as the number is shown: -4.5 reads "−5%")
+   return r <= START_TONE.bad ? "bad" : r <= START_TONE.warn ? "warn" : "ok"; };
 
 // ── the rules, one function each (I: see homeItems) ──
 export function luckItem(I) {
@@ -59,20 +62,10 @@ export function errItem(I) {
   return { id: "err", eff: e.cost, z: e.cost / Math.max(fin(e.margin) ? e.margin : LINE, 0.5), i: e.i, T: e.t, n: es.length, lesson: lesson ? lesson.phase : null };
 }
 export function startItem(I) {
-  const F = I.fair, A = I.after; if (!fin(F) || !fin(A)) return null;
-  const d = A - F, thr = startThr(F), pos = abs(d) >= thr;
-  const pk = (I.picks || []).filter((p) => fin(p.cost) && p.cost >= HM.pick).sort((a, b) => b.cost - a.cost || a.n - b.n);
-  if (!pos && !pk.length) return null;
-  const eff = Math.max(pos ? abs(d) : 0, pk.length ? pk[0].cost : 0);
-  // the words follow the verdict's own rule: "A hard start" / "A strong start" only when startHard / startGood hold; otherwise behind / ahead / a costly pick
-  const part = fin(I.part) ? I.part : fin(I.prior) ? A - I.prior : null, tone = startHard(part, F, A) ? "hard" : startGood(part, F, A) ? "strong" : pos ? (d < 0 ? "behind" : "ahead") : "pick";
-  return { id: "start", eff, z: eff / LINE, d, pos, pick: pk.length ? pk[0].n : null, tone };
-}
-/** v2.0.43 the start item's sentence: the outcome against the fair share (d = after - fair) and the picks' own effect (part = after - prior) by their signs.
- *  "aheadCost" / "behindGain" when they point in opposite directions (both are named), "aheadGain" / "behindCost" when they agree; null when either is missing or zero. */
-export function startSplit(d, part) {
-  if (!fin(d) || !fin(part) || Math.round(d) === 0 || Math.round(part) === 0) return null;
-  return d > 0 ? (part < 0 ? "aheadCost" : "aheadGain") : (part > 0 ? "behindGain" : "behindCost");
+  const C = I.startCost; if (!fin(C)) return null;
+  const cost = -C; if (Math.round(cost) < HM.startCost) return null;
+  const pk = (I.picks || []).filter((p) => fin(p.cost) && p.cost > 0).sort((a, b) => b.cost - a.cost || a.n - b.n);
+  return { id: "start", eff: cost, z: cost / LINE, cost, pick: pk.length ? pk[0].n : null, tone: startToneOf(C) };
 }
 /** the qualifying moments, biggest first */
 export function momentsOf(I) {
@@ -103,6 +96,7 @@ export function slideItem(I, moment) {
   return { id: "slide", eff: abs(s.d), z: abs(s.d) / LINE, a: s.a, b: s.b, d: s.d, from: s.from, to: s.to, up: s.d > 0 };
 }
 export function outplayedItem(I) {
+  if (I.accShown) return null; // v2.0.43 the Move quality table right above shows both Accuracies: the item would only restate its Precisie row
   if (I.won || !I.winner || !fin(I.acc) || !fin(I.winner.acc)) return null;
   if (!fin(I.scored) || !fin(I.winner.scored) || I.scored < HM.few || I.winner.scored < HM.few) return null;
   const gap = I.winner.acc - I.acc; if (gap < HM.accGap) return null;
@@ -120,7 +114,7 @@ export function closeItem(I) {
   if (!fin(I.second)) return null; const gap = I.pts - I.second; return gap <= HM.closeWon ? { id: "close", eff: 6 - 2 * gap, z: 3, gap } : null;
 }
 
-/** I: { won, n, fair, after, prior, picks:[{n, cost>=0}], luck (null: not measured), luckEv:{T, d}|null, winner:{id, luck, acc, scored}|null, acc, scored,
+/** I: { won, n, picks:[{n, cost>=0}], luck (null: not measured), luckEv:{T, d}|null, winner:{id, luck, acc, scored}|null, acc, scored,
  *       errs:[{i, t, cost>=0, margin, clear}], rules:[{phase, cost, ids}], moments:[{T, d, dice, move}], line:[[T, pct]], vd:{kind, sec:[{id, score}]}|null,
  *       pts, winnerPts, second, final: everything is measured (false: only the start can fire, the rest is pending) }
  *  -> { items: [item], pending: bool, fallback: bool, all: [every item that fired before folding and the cap] } */
