@@ -10,6 +10,10 @@ import { sxParts } from "./ai-surprise.js";
 import { gameShape, shapeTitle, shapeChart } from "./ai-shape.js";
 /** v2.0.42 the luck card shows when the reviewed player's own luck is at least this many win chance points. */
 export const LUCK_CARD = 5;
+/** v2.0.42 the kinds of move the decision card may show: the Overview's "Could be better" and "Real error" (coach-rules kindOfDecision). A decision without a stored
+ *  kind (an eval fixture built before v2.0.42) falls back to the old rule. */
+export const DEC_KINDS = ["could", "err"];
+export const decCard = (x) => (x.kind != null ? DEC_KINDS.includes(x.kind) : x.gap >= 3 && x.vc !== "close");
 export const LEVELS = ["Game", "Near miss", "Decision", "Strategy", "Luck"];
 export const PRIMS = ["line", "bars", "strip", "stack", "tiles", "compare", "board", "badge", "table", "text", "surprise", "ledger"];
 export const FMTS = ["player", "turn", "pct", "sgpct", "n", "x"];
@@ -247,8 +251,9 @@ export function recipePage(fx) {
         { p: "tiles", items: [{ kind: "num", label: t.tStalled, ref: `strat.${Y}.idleN`, of: `strat.${Y}.turns`, subIf: `strat.${Y}.waitN`, sub: [R(`strat.${Y}.waitN`), r.waiting, R(`strat.${Y}.waitRes`, "x")] }, { kind: "startfeed", player: Y }] }],
       notes: [[r.gsN1], ...(S.E > 0 ? [[r.gsN2.a, R(`strat.${Y}.E`, "pct"), r.gsN2.b]] : [])] });
   }
-  // 5. the decision that cost the most
-  const d = fx.decs.find((x) => x.gap >= 3 && x.vc !== "close");
+  // 5. the decision that cost the most, of the moves the Overview calls weaker (its own kind: coach-rules kindOfDecision, carried as fx.decs[].kind).
+  //    v2.0.42 never a close call: the Overview row reads "Nipte keuze" there (fixture r1, turn 13), so "a better move" here would contradict it.
+  const d = fx.decs.find(decCard);
   if (d) {
     widgets.push({ id: "dec", level: "Decision", short: t.short_.dec, chip: { ref: `dec.${d.turn}.neg`, fmt: "sgpct", tone: "dn" },
       title: [r.dec.a, R(`turn.${d.turn}`), r.dec.b, R(`dec.${d.turn}.gap`, "pct"), r.dec.c],

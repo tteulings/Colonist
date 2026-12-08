@@ -6,6 +6,7 @@
 import { aiSeries, aiNearMiss, aiDecisive, wcAt, wcChange } from "./ai-facts.js";
 import { aiDecList } from "./ai-tools.js";
 import { decMoves } from "./ai-blocks.js";
+import { kindOfDecision } from "./coach-rules.js";
 import { stratOf, handLog, finalScore, R5 } from "./ai-strat.js";
 import { luckKey, ownOf } from "../review-luck.js";
 import { swingCause } from "./ai-cause.js";
@@ -65,7 +66,7 @@ export function buildFacts(g, lang = recapLang()) {
   // the reviewed player's decisions that cost win chance, biggest first
   fx.decs = tryv(() => aiDecList(g).filter((e) => e.seat === me && e.x?.best && e.gap >= 0.005 && e.turn >= 1).map((e) => {
     const mv = tryv(() => decMoves(e, lang)); if (!mv?.best || mv.played?.win == null || mv.best.win == null) return null;
-    return { turn: e.turn, seat: e.seat, gap: Math.round(e.gap * 100), vc: mv.vc || null, played: mv.played.label, best: mv.best.label, playedWin: mv.played.win, bestWin: mv.best.win, pos: !!(mv.played.focus || mv.best.focus), e };
+    return { turn: e.turn, seat: e.seat, gap: Math.round(e.gap * 100), vc: mv.vc || null, kind: kindOfDecision(e.d), played: mv.played.label, best: mv.best.label, playedWin: mv.played.win, bestWin: mv.best.win, pos: !!(mv.played.focus || mv.best.focus), e };
   }).filter(Boolean).sort((a, b) => b.gap - a.gap), []);
   fx.decAt = (t) => fx.decs.find((d) => d.turn === t) || null;
   // the turns where a seat's win chance moved most (whole points), biggest first
