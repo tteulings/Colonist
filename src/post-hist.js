@@ -88,7 +88,7 @@ function gameRow(g, m) {
 /** the ⋯ menu of an unfolded past game: what each item does (Delete asks first, as the old game sheet did) */
 function menuAct(g, id, what) {
   const keep = (sel) => { g._pxHfocus = sel; };
-  if (what === "replay" || what === "stats") { g._pxHmenu = null; g._pxHdel = null; return g.histView(id, what); }
+  if (what === "replay" || what === "stats") { g._pxHmenu = null; g._pxHdel = null; const m = g.hist.metas.find((x) => x.id === id); return g.histView(id, what === "stats" && g._histReviewable?.(m) ? "gamestats" : what); } // v2.0.43 Stats of a reviewable game: the Spel tab's Game stats (no separate Past game screen)
   if (what === "star") { keep(`[data-pxhm="star"]`); return g._histStar(id); }
   if (what === "export") { keep(`[data-pxhm="export"]`); return g.histExport(id); }
   if (what === "delete") {

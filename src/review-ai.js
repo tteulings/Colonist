@@ -13,6 +13,7 @@ import { vdThemesFor } from "./post-model.js";
 import { swingCause } from "./review/ai-cause.js";
 import { rvPos, rvMarks } from "./review-game.js";
 import { composeAnswer, composeEnabled } from "./review/ai-compose.js";
+import { limitAnswer } from "./review/ai-limits.js";
 import { aiBlocks, legacyBlocks, textOf, decMoves, spotFocus } from "./review/ai-blocks.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -82,6 +83,12 @@ export const ReviewAiMixin = {
     if (!this._aiAvail()) return;
     this._rvTab = "ai"; this._rvStep = null; this._rvDrawReview();
   },
+  /** v2.0.43 the chat on the Key points page (opened there): the same answer store as the old AI tab; no page is composed and no ledger is kicked from here. */
+  _hmChatInit() {
+    if (this._pgLegacy()) return; const R = this._rv, pid = this._rvPid, lang = recapLang();
+    if (R && (!R.ai || R.ai.pid !== pid || R.ai.lang !== lang)) R.ai = { pid, lang, at: Date.now(), insights: null, answers: (R.ai?.answers || []).filter((a) => a.pinned) };
+  },
+  _aiTabOn() { return this._rvTab === "ai"; },
 
   // ── the data the cards are checked against ──
   _aiCtx() {
@@ -815,14 +822,15 @@ export const ReviewAiMixin = {
     setTimeout(next, 30);
   },
 
-  // ── the tab ──
+  /** The AI tab (v2.0.43 back, the last tab): the model-composed page (src/review-ai-page.js: the model writes, the validator keeps only facts) and the chat under it. */
   _rvTabAi() {
     this._ldTabOpen?.();
     if (!this._pgLegacy()) { const R = this._rv, pid = this._rvPid, lang = recapLang(); if (R && (!R.ai || R.ai.pid !== pid || R.ai.lang !== lang)) R.ai = { pid, lang, at: Date.now(), insights: null, answers: (R.ai?.answers || []).filter((a) => a.pinned) }; } // v1.83 the page has no saved insights; the chat keeps its answers here
     const U = this._aiUi?.pid === this._rvPid ? this._aiUi : null; // (the insights are asked for on opening the tab, once; an error waits for "Try again")
     if (this._pgLegacy() && !this._aiSaved() && !U?.loading && !U?.err) setTimeout(() => { if (this._rvTab === "ai" && !this._aiSaved()) this._aiRun(false); }, 0);
     if (!this._pgLegacy()) setTimeout(() => { if (this._rvTab === "ai" && this._rvStep == null) { this._pgKick?.(); this._ldKick?.(); } }, 120); // v1.90 + the ledger's refinement of the shown steps and the progress credit (worker, background) // the recipes page is drawn; the composed page follows in the background
-    return { html: `<div class="ai" data-aibody>${this._aiBodyHtml()}</div><p class="ai-lablink"><a href="./lab.html?from=review" data-lablink>Open the AI Lab</a></p>`, foot: `<div data-aiask>${this._aiAskHtml()}</div>`, bind: (el) => this._aiBind(el) };
+    const off = !online() ? `<section class="rv-card ai-off" role="status" data-i18n-skip><b>${recapLang() === "nl" ? "Offline" : "Offline"}</b><p>${recapLang() === "nl" ? "De AI-uitleg en de chat komen terug zodra je weer online bent. Spel en de andere tabbladen werken gewoon." : "The AI page and the chat come back when you are online again. The Game tab and the others work as usual."}</p></section>` : ""; // v2.0.43
+    return { html: `${off}<div class="ai" data-aibody>${this._aiBodyHtml()}</div><p class="ai-lablink"><a href="./lab.html?from=review" data-lablink>Open the AI Lab</a></p>`, foot: `<div data-aiask>${this._aiAskHtml()}</div>`, bind: (el) => this._aiBind(el) };
   },
   /** The chat under the insight cards, oldest first: the open answer in full (the newest by default), the others one line (tap to open). A visual
    *  already shown by an insight card or an earlier answer is not drawn again: a link to that card instead. */
@@ -848,7 +856,7 @@ export const ReviewAiMixin = {
     const C = this._aiCtx(), L = C.t, S = this._aiSaved(), U = this._aiUi || {}, R = this._rv;
     const ans = (R.ai?.pid === C.pid && R.ai?.lang === C.lang ? R.ai.answers : (R.ai?.answers || []).filter((a) => a.pinned)) || [];
     const out = [], seen = new Set(); this._aiSrc = new Map();
-    if (!this._pgLegacy()) out.push(this._pgHtml());
+    if (!this._pgLegacy()) out.push(this._pgHtml()); // the model-composed page (src/review-ai-page.js)
     else if (S) {
       const hl = this._aiHeadline(S.insights.headline, C);
       if (hl) out.push(`<p class="ai-hl" data-aitx="hl" lang="${C.lang}">${this._aiFmt(hl, C)}</p>`); this._aiSrc.set("hl", { text: hl, card: null, max: 2 });
@@ -900,7 +908,7 @@ export const ReviewAiMixin = {
       <div class="ai-in"><input type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="${esc(L.ph)}" aria-label="${esc(L.ph)}" data-aiin${!S ? " disabled" : ""}><button type="submit" class="rv-btn pri"${busy || !S ? " disabled" : ""}>${L.ask}</button></div></form>`;
   },
   _aiRefresh() {
-    const el = this._rvEl; if (!el || this._rvTab !== "ai" || this._rvStep != null) return;
+    const el = this._rvEl; if (!el || !this._aiTabOn() || this._rvStep != null) return;
     const body = el.querySelector("[data-aibody]"), ask = el.querySelector("[data-aiask]"); if (!body || !ask) return;
     const kept = ask.querySelector("[data-aiin]")?.value, had = document.activeElement === ask.querySelector("[data-aiin]");
     body.innerHTML = this._aiBodyHtml(); ask.innerHTML = this._aiAskHtml();
@@ -914,7 +922,7 @@ export const ReviewAiMixin = {
   },
   /** Only the ask bar (chips, input) is redrawn: the typed text and the focus stay. */
   _aiRefreshAsk() {
-    const ask = this._rvEl?.querySelector("[data-aiask]"); if (!ask || this._rvTab !== "ai") return;
+    const ask = this._rvEl?.querySelector("[data-aiask]"); if (!ask || !this._aiTabOn()) return;
     const inp = ask.querySelector("[data-aiin]"), kept = inp?.value, had = document.activeElement === inp;
     ask.innerHTML = this._aiAskHtml();
     if (kept) { const i = ask.querySelector("[data-aiin]"); if (i && !i.disabled) i.value = kept; }
@@ -1132,6 +1140,7 @@ export const ReviewAiMixin = {
     if (r.err === "cancel") { this._aiUi = { pid }; this._aiRefresh(); return; }
     if (r.err || !r.x?.answer) { this._aiUi = { pid, askErr: r.err || "fail" }; this._aiRefresh(); return; }
     const x = r.x, ids = Array.isArray(x.evidence) ? [...x.evidence] : [];
+    x.answer = limitAnswer(x.answer, q); // v2.0.43 AI_LIMITS.chatWords (src/review/ai-limits.js), unless the question asks for more
     // v1.77: the app reads "X instead of Y on turn T" itself; the engine tests exactly that when the model did not, and says plainly when it cannot
     const it = aiIntent(q); let cant = null;
     if (it) {

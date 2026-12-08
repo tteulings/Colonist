@@ -105,7 +105,7 @@ function startRow(g, m) {
   const tag = theme ? ` <span class="mb-vt ${theme === "strong" ? "up" : "dn"}" data-i18n-skip>${esc(VD_WORDS[lg].th[theme].t)}</span>` : "";
   const head = worst ? `<p class="mb-sth"><span class="mb-sv">${qiIcon(worst, 18)}<b>Start picks:</b> <span data-i18n-skip>${esc(qLabel(worst))}</span></span>${tag}</p>` : `<p class="mb-sth"><span class="mb-sv"><b>Start picks:</b> <span>still computing</span></span></p>`;
   const line = after ? `<p class="mb-sl">${X.ph("{a} after the set-up (fair share {b})", { a: [after[0]], b: [after[1]] })}</p>` : X.has("su.fair") ? `<p class="mb-sl">${X.ph("fair share {b} for now", { b: ["su.fair"] })}</p>` : "";
-  const fn = X.has("startCost") ? `<p class="px-fn">${X.has("su.prior") && after ? X.ph("{a} before any pick · picks {c} vs best", { a: ["su.prior"], c: ["startCost"] }) : X.ph("picks {c} vs best", { c: ["startCost"] })}</p>` : "";
+  const fn = X.has("startCost") ? `<p class="px-fn">${X.has("su.anchor") && after ? X.ph(m.you ? "{a} before your first pick · picks {c} vs best" : "{a} before the first pick · picks {c} vs best", { a: ["su.anchor"], c: ["startCost"] }) : X.ph("picks {c} vs best", { c: ["startCost"] })}</p>` : "";
   const picks = pd.map(({ p, d }) => { const q = d ? qualityOf(d) : null, good = p.followed || p.shortlist?.[0]?.played; return `<button type="button" class="mb-pc" data-mbsel="${p.i}" aria-pressed="false">${q ? qiIcon(q, 18, starOf(d)) : ""}<b>${f("Pick {n}", { n: p.n })}</b>${good ? "" : X.d(`pick${p.n}.cost`)}</button>`; }).join("");
   void g; return `<div class="mb-st" data-mbstart${theme ? ` data-mbtheme="${theme}"` : ""}>${head}${line}${fn}${picks ? `<div class="mb-pcs">${picks}</div>` : ""}</div>`;
 }
@@ -208,18 +208,18 @@ export function startBoard(g, m, pid) {
   const mineT = (p) => `<i class="sb-t me" style="--c:var(--p${pid})">${p.rk != null ? rankLabel(p.n, p.rk) : p.n}</i>`;
   const rows = P.map((p) => {
     const nn = p.sp?.n ?? p.n, good = p.sp && (p.sp.followed || p.rk === 0);
-    const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" aria-pressed="false">${mineT(p)}<b>${you ? f("Your pick {n}", { n: p.n }) : f("Pick {n}", { n: p.n })}</b>${p.sp && X ? `<span class="sb-w">${X.n(`pick${nn}.win`)}</span>${good ? `<span class="px-ok">${p.rk === 0 ? "Best spot" : "Good pick"}</span>` : X.d(`pick${nn}.cost`)}` : ""}</button>`;
+    const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" aria-pressed="false">${mineT(p)}<b>${you ? f("Your pick {n}", { n: p.n }) : f("Pick {n}", { n: p.n })}</b>${p.sp && X ? `<span class="sb-w sb-at">${X.n(`pick${nn}.win`)}<small>${you ? "right after your pick" : "right after the pick"}</small></span>${good ? `<span class="px-ok">${p.rk === 0 ? "Best spot" : "Good pick"}</span>` : X.d(`pick${nn}.cost`)}` : ""}</button>`;
     const word = you ? "your pick" : "the pick";
     const own = p.rk != null && p.rk >= 3 ? `<span>${f(you ? "your pick, no. {r}" : "the pick, no. {r}", { r: `<i class="px-rn sb-nr">${p.rk + 1}</i>` })}</span>` : `<span>${word}</span>`;
     const ownChip = (win) => `<button type="button" class="sb-c me" data-sbk="p${p.n}" aria-pressed="false">${mineT(p)}${own}<b>${win}</b></button>`;
     let chips;
     if (p.sp && X) {
-      chips = p.sl.map((c) => (c.played ? ownChip(X.n(X.slRef(nn, c.k, p.sp).win)) : `<button type="button" class="sb-c" data-sbk="b${p.n}${RANK[c.k]}" aria-pressed="false"><i class="sb-t best">${rankLabel(p.n, c.k)}</i><b>${X.n(X.slRef(nn, c.k, p.sp).win)}</b></button>`)).join("");
+      chips = p.sl.map((c) => { if (c.played) return ownChip(X.n(X.slRef(nn, c.k, p.sp).win)); const rf = X.slRef(nn, c.k, p.sp); return `<button type="button" class="sb-c" data-sbk="b${p.n}${RANK[c.k]}" aria-pressed="false"><i class="sb-t best">${rankLabel(p.n, c.k)}</i><b class="sb-dv">${X.has(rf.dv) ? X.n(rf.dv) : X.n(rf.win)}</b></button>`; }).join(""); // w43 the other spots as the difference with your pick (percentage points); your own chip keeps its win chance
       if (p.rk == null || p.rk >= 3) chips += ownChip(X.n(`pick${nn}.win`)); // (your pick lower on the list: its own chip after the top 3, with its rank)
     } else chips = m && done ? `<p class="px-fn sb-wait">Best spots: not checked for this pick</p>` : `<p class="px-fn sb-wait">Best spots: still being checked</p>`;
     return `<div class="sb-pk" data-sbp="${p.n}">${head}${p.sp ? `<div class="sb-cs">${chips}</div>` : chips}</div>`;
   }).join("");
-  const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })}</p>`;
+  const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })}</p><p class="px-fn sb-key">${f(you ? "Other spots: points vs your pick." : "Other spots: points vs the pick.")}</p>`;
   const none = P.length ? "" : `<p class="px-fn sb-none">No set-up picks were recorded for this player.</p>`;
   return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${live}${P.length ? key : none}<div class="sb-rows">${rows}</div></section>`;
 }

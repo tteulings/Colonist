@@ -349,6 +349,9 @@ export const HistoryMixin = {
     const same = !!meta && this.winner && this.stats?.id === id && !this._histView; // the game on the end screen: use it as it is
     const rec = same ? null : await this.hist.get(id);
     if (!meta || (!same && !rec)) { this._histToast("This game can’t be opened any more."); return; }
+    // v2.0.43 where the game was opened from: Back from its review returns there (the list, or Home for a link from elsewhere); kept with the game and in the history entry
+    const from = this._histEl ? "list" : "home";
+    try { history.replaceState({ ...(history.state || {}), rvFrom: from }, ""); } catch (_) { /* no history */ }
     this.histClose();
     this.menu?.close(); this.home?.close();
     if (!same) {
@@ -356,7 +359,7 @@ export const HistoryMixin = {
       if (!this._histView && !this.onboardingHold && !this.winner) this.saveToStorage(); // the running game is safe in localStorage
       this._cancelPendingWork?.();
       this.removeGameOverOverlay?.();
-      this._histView = { id, state: rec.state, fromEnd };
+      this._histView = { id, state: rec.state, fromEnd, from };
       this.onboardingHold = false; this.uiPaused = false;
       this.loadFromStorage(rec.state); // (this resets the recorder: the saved recording goes back in after it)
       // lab-131 a lab game has no person: seat 0 (a person after every load) is the bot it was
@@ -371,15 +374,19 @@ export const HistoryMixin = {
       const ov = document.querySelector(".game-over-overlay");
       if (!ov) return false;
       if (what === "replay") ov.querySelector("[data-replay]")?.click();
-      else if (what === "review" && (pid != null || meta.me != null || meta.hn?.length)) this._rvOpenReview?.(pid != null ? pid : meta.me ?? meta.hn[0].pid); // lab-131: a bot's review (pid) in a game without people
+      else if ((what === "review" || what === "gamestats") && (pid != null || meta.me != null || meta.hn?.length)) { // lab-131: a bot's review (pid) in a game without people
+        this._rvOpenReview?.(pid != null ? pid : meta.me ?? meta.hn[0].pid);
+        if (what === "gamestats") window.setTimeout(() => this._gmStatsOpen?.(), 0); // v2.0.43 the ⋯ menu's Stats: the Spel tab with its Game stats page open
+      }
       return true;
     };
     let tries = 0;
     const poll = () => { if (!same && (!this._histView || this._histView.id !== id)) return; if (!ready() && tries++ < 60) window.setTimeout(poll, 100); };
     poll();
   },
-  /** Back to the list: the game you came from (a running game, or the end screen of the one just played) returns as it was. */
-  async histExit() {
+  /** Back to the list: the game you came from (a running game, or the end screen of the one just played) returns as it was.
+   *  v2.0.43 list: false (a past game opened from elsewhere than the list, e.g. a link): back to Home without the list. */
+  async histExit({ list = true } = {}) {
     if (this._labBack) { location.href = "./lab.html#tournament"; return; } // lab-131: a lab game opened from the AI Lab goes back there (v2.0.22: to the Tournament page)
     const from = this._histView?.fromEnd;
     this._rpExit?.(true);
@@ -387,11 +394,11 @@ export const HistoryMixin = {
     this.removeGameOverOverlay?.();
     this._histView = null;
     this._rv = null;
-    if (from && this._savedFinished()) { this.onboardingHold = false; this.uiPaused = false; this.loadFromStorage(); this.histOpen(); return; } // the end screen comes back under the list
+    if (from && this._savedFinished()) { this.onboardingHold = false; this.uiPaused = false; this.loadFromStorage(); if (list) this.histOpen(); return; } // the end screen comes back under the list
     this._homeSave = this._hasResumableSave?.() && this.loadFromStorage();
     if (!this._homeSave) this.resetGame();
     this.goHome();
-    this.histOpen();
+    if (list) this.histOpen();
   },
   /** lab-131 index.html?labgame=ID[&what=replay|review][&pid=N]: open a game of the AI Lab's last run (its own store) on the
    *  real screens (end screen, Replay with the running win chance, a bot's review); leaving goes back to the lab. */

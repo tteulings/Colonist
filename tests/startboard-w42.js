@@ -41,7 +41,7 @@ const LOOK = () => {
       const me = await G(() => window.__colonistGame._rvPid);
       // 1. the finished review, straight to Start and after the other tabs
       let r = await start(); must(r, "finished", { live: false }); ok(r.picks > 0 && !r.none, `${tag} finished: the picks are on the board`, r);
-      for (const t of ["overview", "moves", "strategy", "luck"]) { await page.evaluate((t) => document.querySelector(`[data-rvt="${t}"]`)?.click(), t); await sleep(300); r = await start(); must(r, `after ${t}`); }
+      for (const t of ["game", "moves", "strategy", "luck"]) { await page.evaluate((t) => document.querySelector(`[data-rvt="${t}"]`)?.click(), t); await sleep(300); r = await start(); must(r, `after ${t}`); }
       // 2. still running: the line, then the redraw at the end drops it; an open View board stays open over that redraw
       r = await G(async () => {
         const g = window.__colonistGame, rv = g._rv.revs[g._rvPid], all = rv.results, done = g._rvReviewComplete, wait = (ms) => new Promise((q) => setTimeout(q, ms)), look = new Function(`return (${window.__sbLook})()`);

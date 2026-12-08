@@ -414,3 +414,6 @@ b.ai-c.up { color: var(--pos); } b.ai-c.dn { color: var(--neg); } b.ai-c.opp { c
 .ai-leg svg .pi { color: var(--ink-soft); }
 .rt-sg svg .pi, .ai-plan .rt-sg svg .pi { color: #fff; }
 .ai-nm .nm-ic .pi { color: var(--ink); }
+/* v2.0.43 AI_LIMITS: a card whose lead was trimmed shows "Meer" under it; the rest (and a long title) is in its expand part */
+.ap-c .ap-more { width: auto; height: auto; box-shadow: none; border-radius: 6px; } .ap-more { display: inline-flex; align-items: center; min-height: 40px; margin: 2px 0 -4px; padding: 0 2px; border: 0; background: none; color: var(--primary-text, var(--primary)); font: 750 14px/1.2 var(--font-body); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.ap-more[hidden] { display: none; }

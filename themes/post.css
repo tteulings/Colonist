@@ -632,9 +632,131 @@
 .px-sl .px-rn.gd, [data-palette="night"] .px-sl .px-rn.gd { background: #F0B45C; color: #3a2a08; }
 .px-sl .px-rn.me, [data-palette="night"] .px-sl .px-rn.me { background: var(--c, #888); color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 .sb-nr { font-style: normal; }
+
+/* v2.0.43 the Key points page (src/post-home.js): the headline card, 0-6 ranked items, links to the tabs, the chat (collapsed) */
+.kp { display: flex; flex-direction: column; gap: 10px; }
+.kp > .rv-card { margin: 0; }
+.kp-res b { white-space: normal; } .kp-res b > :not([data-i18n-skip]) { white-space: nowrap; }
+.px-vh .px-ph, .px-vh b > [data-fact] { white-space: nowrap; }
+.kp-lead { margin: 10px 0 0; font: 750 12px/1.3 var(--font-body); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
+.kp-c { --hmc: var(--ink-soft); }
+.kp-c.t-bad { --hmc: var(--danger, #A8402C); } .kp-c.t-good { --hmc: var(--good, #3A7324); } .kp-c.t-mid { --hmc: var(--heading); }
+.kp-kp { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.kp-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--hmc) 14%, transparent); color: var(--hmc); }
+.kp-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.kp-hd { min-width: 0; } .kp-k { display: block; font: 750 11.5px/1.25 var(--font-body); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .03em; }
+.kp-k .rk { font-style: normal; color: var(--hmc); }
+.kp-ti { display: block; font: 750 15.5px/1.25 var(--font-body); color: var(--heading); overflow-wrap: anywhere; }
+.kp-v { font: 800 17px/1 var(--font-body); color: var(--hmc); white-space: nowrap; }
+.kp-b { margin: 8px 0 0; font: 600 13.5px/1.4 var(--font-body); color: var(--ink); }
+.kp-ls { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--hmc) 9%, transparent); font: 600 13px/1.4 var(--font-body); color: var(--ink); }
+.kp-ls b { color: var(--heading); }
+.kp-ai { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; font: 600 13px/1.4 var(--font-body); color: var(--ink); }
+.kp-ai .px-aim { flex: none; }
+.kp-go { margin-top: 6px; }
+.kp-fb .kp-tag { display: block; margin-bottom: 6px; font: 750 12px/1.3 var(--font-body); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .03em; }
+.kp-fr { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line, rgba(0,0,0,.08)); font: 650 13.5px/1.3 var(--font-body); color: var(--ink); }
+.kp-fr:first-of-type { border-top: 0; } .kp-fr b { text-align: right; font-weight: 750; } .kp-fr small { font-weight: 600; color: var(--ink-soft); }
+.kp-pend { padding: 14px; border-radius: 14px; border: 1px dashed var(--line, rgba(0,0,0,.15)); color: var(--ink-soft); font: 650 13px/1.4 var(--font-body); }
+.kp-pend b { display: block; color: var(--heading); font-weight: 750; } .kp-pend p { margin: 4px 0 0; } .kp-pn { font-size: 12px; }
+.kp-sk { display: block; height: 10px; margin-top: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ink-soft) 18%, transparent); animation: kpPulse 1.4s ease-in-out infinite; } .kp-sk.s { width: 60%; }
+@keyframes kpPulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .kp-sk { animation: none; } }
+.kp-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+.kp-nb { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line, rgba(0,0,0,.1)); background: var(--sheet, transparent); background-image: var(--sheet-image); color: var(--primary); font: 750 14px/1.2 var(--font-body); cursor: pointer; text-align: left; }
+[data-palette="night"] .kp-nb, :root[data-theme="dark"] .kp-nb { color: #A9E3D6; border-color: rgba(255,255,255,.12); }
+.kp-chat { padding: 0; overflow: hidden; }
+.kp-cht { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; border: 0; background: none; color: var(--heading); font: 750 14.5px/1.2 var(--font-body); cursor: pointer; text-align: left; }
+.kp-cht span { flex: 1; } .kp-cht .px-chev { width: 16px; height: 16px; transition: transform .2s; } .kp-chat.open .kp-cht .px-chev { transform: rotate(180deg); }
+.kp-chb { padding: 0 12px 12px; }
+.kp-foot { align-self: center; margin: 2px 0 8px; padding: 5px 12px; border-radius: 999px; background: color-mix(in srgb, var(--sheet, #fff) 85%, transparent); text-align: center; font: 600 12px/1.4 var(--font-body); color: var(--ink-soft); }
 /* v2.0.41 the Move quality table's Start row (the win chance right after the set-up vs the fair share): its own group above Accuracy, numbers at the class rows' size */
 .qt tfoot tr.st td, .qt tfoot tr.st th { height: 44px; } .qt tfoot tr.st td b { font: 750 15px/1 var(--font-body); }
 .qt tfoot tr.st + tr td, .qt tfoot tr.st + tr th { border-top-width: 1px; }
 .qt tr.st td.bad b { color: var(--px-dn); } .qt tr.st td.good b { color: var(--px-up); }
 .qt tr.st .qt-r svg { width: 16px; height: 16px; flex: none; color: var(--ink-soft); }
 .qt tfoot tr.st .you { border-radius: 0; }
+.kp-vdw { display: grid; gap: 6px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--line, rgba(0,0,0,.15)); font: 650 13px/1.35 var(--font-body); color: var(--ink-soft); } .kp-vdw .kp-sk { margin: 0; width: 55%; }
+/* v2.0.43 THE SPEL TAB (src/post-game.js): the end screen's header + one verdict box, the Move quality table (points under the names, Start and Luck rows, no sideways scroll),
+   the Key points, the chat, "More about this game", Replay / Rematch in a sticky bar */
+.gm { display: flex; flex-direction: column; gap: 12px; }
+.gm > .rv-card, .gm > .kp > .rv-card, .gm > .gs-card { margin: 0; }
+.gm .kp { gap: 12px; } .gm .kp > .kp-lead { margin: 6px 4px 0; }
+.gm-head.gs-recap { padding: 14px 14px 12px; text-align: left; }
+.gm-head .gs-rhead { margin: 0; } .gm-head .gs-ov { margin: 10px 0 0; }
+.gm-head .px-vd, .gm-head .gm-vdw { margin: 10px 0 0; }
+.gm-vdw { min-height: 58px; align-content: center; }
+.gm-more.gs-look { padding: 12px; }
+.gm-more .gs-lh { margin: 0 2px 10px; font: var(--display-weight, 700) 18px/1.2 var(--font-display); color: var(--heading); }
+.rv .gm-foot { position: relative; z-index: 2; background: color-mix(in srgb, var(--sheet, #fff) 92%, transparent); box-shadow: 0 -6px 14px -10px rgba(0,0,0,.35); }
+/* the table: 100% wide, fixed columns; 5 players: a narrower label column and smaller icons and chips */
+.gm-qt { width: 100%; table-layout: fixed; }
+.px-qt[data-gmtable] .qt-sc { overflow-x: visible; }
+.gm-qt thead th.hd .nm { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-pt { display: block; margin-top: 1px; font: 800 15px/1.1 var(--font-body); color: var(--heading, var(--ink)); font-variant-numeric: tabular-nums; }
+.gm-qt tfoot td b.px-d { padding: 2px 5px; font: 750 12px/1.25 var(--font-body); gap: 1px; white-space: nowrap; }
+.gm-qt tfoot td .px-d i { font-size: 11.5px; line-height: 1; } /* (the review's 11.5px minimum) */
+.gm-qt tfoot tr.st td, .gm-qt tfoot tr.st th, .gm-qt tfoot tr.lk td, .gm-qt tfoot tr.lk th { height: 44px; border-top-width: 1px; }
+.gm-qt tfoot tr.ac td, .gm-qt tfoot tr.ac th { border-top-width: 2px; }
+.gm-qt tfoot tr.st + tr td, .gm-qt tfoot tr.st + tr th { border-top-width: 1px; }
+.gm-qt tfoot tr.st + tr.ac td, .gm-qt tfoot tr.st + tr.ac th { border-top-width: 2px; }
+.gm-qt tr.lk .qt-r svg { width: 16px; height: 16px; flex: none; color: var(--ink-soft); }
+.gm-qt tfoot tr.lk .you { border-radius: 0; }
+.gm-qt.p5 { font-size: 13px; }
+.gm-qt.p5 tbody th.lab, .gm-qt.p5 tfoot th.lab { font-size: 12px; }
+.gm-qt.p5 .qt-r { gap: 5px; }
+.gm-qt.p5 .qi { --s: 18px !important; }
+.gm-qt.p5 .qt-av, .gm-qt.p5 thead .avatar { --av: 28px; }
+.gm-qt.p5 tfoot td b.px-d { padding: 2px 3px; font-size: 11.5px; letter-spacing: -.01em; }
+.gm-qt.p5 tfoot td .px-d i { display: none; }
+.gm-qt.p5 tr.mv th { font-size: 11px; }
+.gm-qt.p5 th.hd .wn { right: calc(50% - 21px); width: 15px; height: 15px; }
+.gm-qt.p5 tfoot tr.ac td b { font-size: 19px; letter-spacing: -.02em; }
+.gm-qt.p5 tbody th.lab .qt-r span { white-space: nowrap; }
+/* the start cost's warning colour (the Weaker grade's amber): from START_TONE.warn; red from START_TONE.bad */
+.px-d.wn { color: color-mix(in srgb, var(--q-weak, #B98A1E) 72%, var(--ink)); background: color-mix(in srgb, var(--q-weak, #B98A1E) 20%, transparent); }
+/* while the review runs: provisional numbers grey with a dotted underline, "…" for what is not measured yet */
+.gm-qt td.gm-prov, .gm-qt td.gm-prov b { color: var(--ink-soft); }
+.gm-qt td.gm-prov > b, .gm-qt td.gm-prov .px-d, .gm-provs { text-decoration: underline dotted 1.5px; text-underline-offset: 3px; }
+.gm-qt td.gm-wait b { font: 700 13px/1 var(--font-body) !important; letter-spacing: .05em; color: var(--ink-soft); opacity: .55; }
+.gm-key { color: var(--ink); }
+.gm-run { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border-radius: 99px; background: var(--px-soft); font: 750 12px/1.2 var(--font-body); color: var(--ink); white-space: nowrap; }
+.gm-run .rv-ring { width: 16px; height: 16px; }
+/* the top bar's Ask button (every review tab): the chat on Spel */
+.rv-bar .gm-ask { width: auto; min-width: 0; height: auto; min-height: 40px; padding: 0 11px; display: inline-flex; align-items: center; font: 750 13px/1 var(--font-body); border-radius: 999px; flex: none; }
+.gm-qt td.gm-prov.z > b { text-decoration: none; }
+/* v2.0.43 a 4-player table at 360: "▼ −30%" fits its column (the pill and its cell a little tighter, the arrow kept) */
+.gm-qt tfoot tr.st td, .gm-qt tfoot tr.lk td { padding-left: 1px; padding-right: 1px; }
+.gm-qt:not(.p5) tfoot td b.px-d { padding: 2px 4px; letter-spacing: -.01em; }
+@media (max-width: 380px) { .gm-qt:not(.p5) tfoot td b.px-d { padding: 2px 3px; font-size: 11.5px; } .gm-qt:not(.p5) tfoot td .px-d i { display: none; } } /* (narrow: the colour carries the direction) */
+.gm-head .gs-rhead > div { flex: 1 1 auto; min-width: 0; } /* (the points line on one line: "You finished 2nd tied") */
+.gm-head .gs-rhead .lead .gs-tie { display: inline; margin-left: 4px; } /* (as on the end screen) */
+.gm-more .gs-tile small { font-size: 11.5px; } /* (the review's 11.5px minimum) */
+.rv .gm-foot .rematch-btn small { font-size: 11.5px; } /* (the review's 11.5px minimum) */
+/* v2.0.43 Spel: the key points as at most 3 short lines (each one the link), the link to the AI tab; the AI tab offline */
+.gm .kp { gap: 0; background: var(--sheet, #fff); border: 1px solid var(--line, rgba(0,0,0,.08)); border-radius: 18px; padding: 4px 12px; }
+.gm .kp > .kp-lead { margin: 8px 2px 2px; }
+.kp-ln { --hmc: var(--heading); display: grid; grid-template-columns: 30px minmax(0, 1fr) auto 14px; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 2px; border: 0; border-top: 1px solid var(--line, rgba(0,0,0,.08)); background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.kp-lead + .kp-ln { border-top: 0; }
+.kp-ln.t-bad { --hmc: var(--danger, #A8402C); } .kp-ln.t-good { --hmc: var(--good, #3A7324); }
+.kp-ln .kp-ic { width: 30px; height: 30px; border-radius: 9px; } .kp-ln .kp-ic svg { width: 18px; height: 18px; }
+.kp-lt { min-width: 0; } .kp-lt small { display: block; font: 750 11.5px/1.25 var(--font-body); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .03em; }
+.kp-lt b { display: block; font: 700 14.5px/1.25 var(--font-body); color: var(--heading); overflow-wrap: anywhere; }
+.kp-ln .kp-v { font-size: 15px; } .kp-ln .kp-v .px-d { font-size: 12.5px; }
+.kp-ln > svg.ic, .kp-ln > svg:last-child { width: 14px; height: 14px; color: var(--ink-soft); }
+.gm .kp .kp-pend { margin: 6px 0 8px; }
+.gm-ailink { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 16px; border: 1px solid var(--line, rgba(0,0,0,.08)); font: 750 15px/1.25 var(--font-body); color: var(--primary-text, var(--primary)); text-align: left; cursor: pointer; }
+.gm-ailink span { flex: 1; } .gm-ailink svg { width: 14px; height: 14px; }
+.ai-off { padding: 14px 16px; } .ai-off p { margin: 4px 0 0; font: 500 14px/1.4 var(--font-body); color: var(--ink-soft); }
+/* w43 the Start tab on one scale: your pick "X% right after your pick", the other spots as the difference with your pick (percentage points), the summary that adds up exactly */
+.sb-r .sb-at { display: inline-grid; justify-items: end; line-height: 1.1; } .sb-r .sb-at small { font: 600 12px/1.15 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
+.sb-c .sb-dv { font-variant-numeric: tabular-nums; }
+.px-sl > b.px-slv { display: inline-grid; justify-items: end; line-height: 1.1; } .px-slv .px-sdv { font: 800 13px/1.1 var(--font-body); font-variant-numeric: tabular-nums; } .px-slv .px-sdv.me { color: var(--ink-soft); font-weight: 750; } .px-slv .px-slw { font: 600 12px/1.15 var(--font-body); color: var(--ink-soft); }
+.px-sucard .su-anc { border-top: 0; border-left: 3px solid var(--gold, #E0A526); padding-left: 8px; }
+.px-sucard .su-eq { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); color: var(--ink); font-size: 13px; } /* (release43: two lines at 360 with the others-in-between term) */
+.px-sucard .su-aft { border-top: 1px dashed var(--sep, rgba(0,0,0,.2)); }
+.px-sucard .su-aft em { margin-left: 4px; padding: 2px 6px; border-radius: 99px; background: var(--px-soft); color: var(--ink-soft); font: 700 12px/1 var(--font-body); font-style: normal; white-space: nowrap; }
+.sb-r > b, .sb-r .px-ok { white-space: nowrap; } .sb-r .sb-at { min-width: 0; } .sb-r .sb-at small { white-space: normal; text-align: right; }
+/* w43b the (i) on "the rest": what is in it (the others' later picks and the drift between the per-pick checks and the game line) */
+.px-sucard .su-inf { display: inline; } .px-sucard .su-inf > summary { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -11px -11px -11px -7px; border-radius: 50%; background: radial-gradient(circle, transparent 7.5px, var(--ink-soft) 7.5px 9px, transparent 9.5px); color: var(--ink-soft); font: italic 800 12px/1 Georgia, serif; cursor: pointer; list-style: none; vertical-align: 1px; } .px-sucard .su-inf > summary::-webkit-details-marker { display: none; }
+.px-sucard .su-inf[open] > p { display: block; margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); color: var(--ink); font: 500 13px/1.4 var(--font-body); white-space: normal; }

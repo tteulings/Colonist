@@ -31,7 +31,7 @@ export function themeFactsFor(S, vd, names = []) {
   add(`vd.after:${me}`, "your win chance right after the set-up (compare with fair: below it the start was behind, at or above it the start was not)");
   add(`vd.peak:${me}`, "your highest win chance after the set-up");
   add(`fair:${me}`, "a fair share of win chance (100 / players)");
-  add(`su.prior:${me}`, "your win chance before any set-up pick, measured on this board (board and seat order); when present, compare vd.after with THIS, not with fair");
+  add(`su.anchor:${me}`, "your win chance right before your first set-up pick (the best spot you had then, by that pick's own check); when present, compare vd.after with THIS, not with fair");
   add(`su.mine:${me}`, "what your own set-up picks moved your win chance (= minus startCost: each pick against the best pick of its own check)");
   add(`pts:${me}`, "your points at the end");
   add("target:-", "points needed to win");
@@ -56,7 +56,7 @@ const NUMWORD = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|t
 
 // v2.0.41 a ref written OUTSIDE its braces (live v2.0.40, en: "vd.after:0 was above fair:0, and startCost:0 was 0"): its seat digit was read as a written number, matched to the
 // one cited fact shown as 0 (startCost) and drawn as "vd.after:±0% was above fair:±0%". A bare "id:seat" (or "id:-"), or a fact id of the store that no prose word looks like
-// (dotted or camelCase: vd.after, startCost, su.prior) written as a word, drops the text: never a raw id, never a fact filled in where another was meant.
+// (dotted or camelCase: vd.after, startCost, su.anchor) written as a word, drops the text: never a raw id, never a fact filled in where another was meant.
 const BARE_REF = /[A-Za-z_][\w.]*:\s?(?:\d+|-)(?![\w.])/;
 const ID_LIKE = /^[a-z][\w]*(?:\.[\w]+)+$|^[a-z]+[A-Z]\w*$/;
 const idsOf = (S) => { const c = S.__vdaiIds; if (c && c.n === S.map?.size) return c.ids; const ids = new Set((S.all?.() || []).map((f) => String(f.id)).filter((id) => ID_LIKE.test(id))); try { Object.defineProperty(S, "__vdaiIds", { value: { n: S.map?.size, ids }, configurable: true, writable: true }); } catch (_) { /* frozen: no memo */ } return ids; };
@@ -111,8 +111,28 @@ export function claimsBadStart(t, S) {
   const about = START_IDS.has(t.about) || cites || START_RE.test(title) || near.test(text);
   return about && (t.tone === "bad" || BEHIND_RE.test(text));
 }
+/** v2.0.43 the theme goes against the verdict's direction: a good start claimed under a hard-start verdict (start / hopeless / despiteStart, or a start part
+ *  above it) or a bad one under "strong"; good luck claimed under a bad-luck verdict (badluck / despiteLuck) or bad luck under "lucky". Words, about and tone count;
+ *  the numbers are checked elsewhere (textParts, rawRef). */
+const GOODSTART_RE = /\b(strong|good|great|solid|excellent|ahead|sterk(e)?|goed(e)?|prima|uitstekend(e)?|voorsprong)\b/i;
+const LUCK_RE = /\b(luck|lucky|unlucky|dice|rolls?|rolled|geluk|pech|dobbel\w*|worp(en)?|gooide|stenen)\b/i;
+const GOODLUCK_RE = /\b(lucky|good luck|helped|went your way|in your favou?r|geluk mee|meezat|zat mee|hielp(en)?|gunstig(e)?)\b/i;
+const BADLUCK_RE = /\b(unlucky|bad luck|against you|went against|pech|tegen(zat)?|ongunstig(e)?)\b/i;
+const HARD_START = new Set(["start", "hopeless", "despiteStart"]), BAD_LUCK = new Set(["badluck", "despiteLuck"]);
+export function contradictsVerdict(t, S) {
+  const vd = S?.data?.vd; if (!vd || !t) return false;
+  const ids = new Set([vd.kind, vd.base, ...(vd.sec || []).map((x) => x?.id)].filter(Boolean));
+  const raw = `${t.title ?? ""} ${t.line ?? ""}`.replace(/\{[^{}]*\}/g, " "), title = String(t.title ?? "").replace(/\{[^{}]*\}/g, " ");
+  const aboutStart = START_IDS.has(t.about) || t.about === "strong" || START_RE.test(title) || START_RE.test(raw);
+  if (aboutStart && [...ids].some((id) => HARD_START.has(id)) && (t.about === "strong" || t.tone === "good" || GOODSTART_RE.test(raw)) && !BEHIND_RE.test(raw)) return true;
+  if (aboutStart && ids.has("strong") && !ids.has("despiteStart") && claimsBadStart(t, S)) return true;
+  const aboutLuck = t.about === "lucky" || t.about === "badluck" || t.about === "despiteLuck" || LUCK_RE.test(raw);
+  if (aboutLuck && [...ids].some((id) => BAD_LUCK.has(id)) && !ids.has("lucky") && (t.about === "lucky" || GOODLUCK_RE.test(raw)) && !BADLUCK_RE.test(raw)) return true;
+  if (aboutLuck && ids.has("lucky") && ![...ids].some((id) => BAD_LUCK.has(id)) && (t.about === "badluck" || BADLUCK_RE.test(raw)) && !GOODLUCK_RE.test(raw)) return true;
+  return false;
+}
 /** the start was NOT behind: the measured win chance after the set-up is at least the fair share minus START_MARGIN (false when a number is missing) */
-const startFine = (S) => { const a = S.v?.(`vd.after:${S.seat}`), p = S.v?.(`su.prior:${S.seat}`), f = fin(p) ? p : S.v?.(`fair:${S.seat}`); return fin(a) && fin(f) && a >= f - START_MARGIN; }; // v2.0.39 against the measured prior when there is one
+const startFine = (S) => { const a = S.v?.(`vd.after:${S.seat}`), p = S.v?.(`su.anchor:${S.seat}`), f = fin(p) ? p : S.v?.(`fair:${S.seat}`); return fin(a) && fin(f) && a >= f - START_MARGIN; }; // v2.0.39 against the measured prior when there is one
 export function validAiThemes(list, S, o = {}) {
   const out = [], lang = o.lang === "nl" ? "nl" : "en", seen = new Set((o.shownTitles || []).map((t) => String(t).toLowerCase().trim()));
   if (!Array.isArray(list) || !S) return out;
@@ -121,6 +141,7 @@ export function validAiThemes(list, S, o = {}) {
     if (out.length >= AI_MAX) break;
     if (!t || typeof t !== "object") continue;
     if (fineStart && claimsBadStart(t, S)) continue; // (a start at the fair share is no bad start, whatever the picks gave up against the best ones)
+    if (contradictsVerdict(t, S)) continue; // v2.0.43 not against the verdict's direction (a "strong start" under "won despite a weak start")
     const refs = Array.isArray(t.refs) ? [...new Set(t.refs.filter((r) => typeof r === "string").map((r) => r.trim()))] : [];
     if (refs.length > 4 || refs.some((r) => !S.has(r) || (o.allowed && !o.allowed.has(S.keyOf(r))))) continue;
     const title = String(t.title ?? "").replace(/\s+/g, " ").trim(), line = String(t.line ?? "").replace(/\s+/g, " ").trim();

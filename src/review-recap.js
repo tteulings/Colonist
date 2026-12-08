@@ -116,7 +116,7 @@ export const ReviewRecapMixin = {
     const lang = recapLang(), S = this._rcSaved(), rl = S && T[S.lang] ? S.lang : lang, t = T[rl], rc = S?.recap;
     const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const h = rc?.headline ? `<span class="rc-hl" lang="${rl}">${inline(rc.headline)}</span>` : "";
-    const row = !aiOn ? "" : `<button type="button" class="rc-aib" data-rcai><i class="rc-aim">AI</i><div class="rc-cm"><b>AI coach · open the AI tab</b>${h}</div>${chev}</button>`;
+    const row = !aiOn ? "" : `<button type="button" class="rc-aib" data-rcai><i class="rc-aim">AI</i><div class="rc-cm"><b>AI coach · ask about this game</b>${h}</div>${chev}</button>`;
     let les = "";
     if (rc?.tip) {
       const lk = this._rcKind(rc);

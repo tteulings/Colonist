@@ -6,7 +6,7 @@
 //     - one verdict mark per located move of the player (the model's decisions with a Move quality and a settlement / city / road / ship spot), on its recorded spot,
 //       with the quality of the same move's row in "All moves in order"; the legend counts = the marks per quality = the list rows of those moves per quality
 //     - a faint better spot for every Weaker / Mistake / Blunder move whose better move has another spot
-//     - the start row: the same facts as the Start tab (su.after, su.fair, su.prior) and the Moves head (startCost); every pick chip = the Start tab's pick switch (Good pick or its cost)
+//     - the start row: the same facts as the Start tab (su.after, su.fair, su.anchor) and the Moves head (startCost); every pick chip = the Start tab's pick switch (Good pick or its cost)
 //     - taps: a mark lights up and shows its row under the board; "Find it in the list" lights the list row; a pick chip lights its mark; the selection survives a redraw;
 //       a move opened from the list is selected when the tab comes back; View board stays open over a redraw
 //     - while the review is still computing (results cut to the first few): the card draws what is ready, no errors
@@ -15,8 +15,8 @@
 //   Polish: no two verdict badges closer than 24 px (collision avoidance), no badge on a better spot; the start tag only when the box's own numbers agree (a hard start below the
 //     fair share, a strong one above it); every spot labelled by rank ("1a" = best), the pick's own token too, no rank missing; the pick cards have no map of their own and their rows
 //     carry the board's labels and light their spot on the board (ranks 4 and 5 too).
-//   Overview: the Move quality table's Start row (first footer row): every seat's win chance right after the set-up minus the fair share, coloured by START_MARGIN, the person's value =
-//     the start box, a tap opens the Start tab on your own page; the table still fits (5+ players stacked). SHOTS also: overview-{classic,six}-{s24,pixel9}-nl-{light,dark}.png.
+//   Spel (v2.0.43, was the Overview): the Move quality table's Start row (first footer row): every seat's start picks cost (startCost), coloured by START_TONE; a tap opens the
+//     Start tab on your own page; the table fits with no sideways scroll (5+ players compact). SHOTS also: overview-{classic,six}-{s24,pixel9}-nl-{light,dark}.png.
 //   No console errors.
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
 const port = +process.argv[2] || 8792, SHOTS = process.env.SHOTS, FX = path.join(__dirname, "fixtures");
@@ -109,36 +109,32 @@ const SCAN = (sel) => {
         ok(JSON.stringify(perQ) === JSON.stringify(perList), `${tag}: the marks per quality = the list rows of those moves per quality`, [perQ, perList]);
         ok(key(M.ghosts) === key(E.ghosts), `${tag}: a faint better spot for every Weaker / Mistake / Blunder move with a better spot elsewhere`, [M.ghosts, E.ghosts]);
         // the start row against the store and the Start tab / Moves head
-        const T = await G(() => Object.fromEntries(["su.after", "su.fair", "su.prior", "startCost", "vd.after", "fair"].map((k) => [k, window.__postFacts.text(k + ":" + window.__colonistGame._rvPid)])));
+        const T = await G(() => Object.fromEntries(["su.after", "su.fair", "su.anchor", "startCost", "vd.after", "fair"].map((k) => [k, window.__postFacts.text(k + ":" + window.__colonistGame._rvPid)])));
         ok(M.ph.length >= 1 && M.ph.every((p) => p.keys.every((k) => { const id = k.replace(/:\d+$/, ""); return T[id] != null && p.text.includes(T[id]); })), `${tag}: the start row's numbers are the store's facts`, M.ph);
         const head = await G(() => [...document.querySelectorAll(".px-ms [data-fact]")].map((e) => [e.dataset.fact, e.textContent.trim()]));
         const sc = M.ph.find((p) => p.keys.some((k) => k.startsWith("startCost:"))); const hs = head.find(([k]) => k.includes("startCost:"));
         ok(!hs || (sc && sc.text.includes(hs[1].replace(/^Start picks |^Startkeuzes /, "").split(" ")[0])), `${tag}: the picks' cost = the Moves head's start picks`, [hs, sc]);
         ok(M.chips.length === E.picks.length, `${tag}: one chip per start pick`, [M.chips.length, E.picks.length]);
-        // the Overview's Move quality table: the Start row (win chance right after the set-up minus the fair share, START_MARGIN colours), the person's value = the start box
-        await tab("overview");
+        // v2.0.43 the Spel tab's Move quality table: the Start row = each seat's start picks cost (startCost, the Start tab's picks added up), coloured by START_TONE
+        await tab("game");
         const QT = await G(async () => {
-          const g = window.__colonistGame, I = await import("/src/post-model.js"), m = I.modelOf(g, g._rvPid), ln = m.timeline?.lines || {}, n = g.players.length, fs = Math.round(100 / n);
-          const want = Object.fromEntries(Object.entries(ln).filter(([, l]) => l?.length).map(([q, l]) => [q, Math.round(l[0][1] * 100) - fs]));
-          const row = document.querySelector(".px-qt tr[data-qstart]"), cells = row ? [...row.querySelectorAll("td[data-st]")].map((td) => ({ q: td.dataset.st, t: td.innerText.trim(), cls: td.classList.contains("bad") ? "bad" : td.classList.contains("good") ? "good" : "" })) : [];
+          const g = window.__colonistGame, PF = window.__postFacts, H = await import("/src/review/home-items.js"), m = (await import("/src/post-model.js")).modelOf(g, g._rvPid);
+          const row = document.querySelector(".px-qt tr[data-qstart]"), cells = row ? [...row.querySelectorAll("td[data-st]")].map((td) => { const b = td.querySelector("b.px-d"), ref = `startCost:${td.dataset.st}`, v = PF.fact(ref)?.value; return { q: td.dataset.st, t: td.innerText.replace(/[▲▼]/g, "").replace(/\s+/g, " ").trim(), want: PF.text(ref), tone: b ? (b.classList.contains("dn") ? "bad" : b.classList.contains("wn") ? "warn" : "ok") : "", wantTone: v == null ? "" : ({ bad: "bad", warn: "warn" })[H.startToneOf(v)] || "ok" }; }) : [];
           const foot = row ? row.parentElement.tagName === "TFOOT" && row === row.parentElement.firstElementChild : false;
           const btn = !!row?.querySelector("button[data-pxtab=start]"), sc = document.querySelector(".px-qt .qt-sc"), qt = document.querySelector(".px-qt");
-          return { want, cells, foot, btn, you: m.you, pid: g._rvPid, over: qt ? qt.getBoundingClientRect().right > innerWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 : null, stk: !!document.querySelector(".qt.stk"), scrolls: sc ? sc.scrollWidth >= sc.clientWidth : null };
+          return { cells, foot, btn, you: m.you, pid: g._rvPid, over: qt ? qt.getBoundingClientRect().right > innerWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 : null, stk: !!document.querySelector(".qt.p5"), scrolls: sc ? sc.scrollWidth > sc.clientWidth + 1 : null };
         });
-        const num = (t) => (/^[–-]$/.test(t) ? null : +t.replace("−", "-").replace("+", "").replace("±", "").replace("%", ""));
         ok(QT.cells.length > 0 && QT.foot, `${tag}: the Move quality table has the Start row, the first row of its footer`, [QT.cells.length, QT.foot]);
-        ok(QT.cells.every((c) => (QT.want[c.q] == null ? num(c.t) === null : num(c.t) === QT.want[c.q])), `${tag}: every Start cell = win chance right after the set-up minus the fair share`, [QT.cells, QT.want]);
-        ok(QT.cells.every((c) => c.cls === (QT.want[c.q] == null ? "" : QT.want[c.q] < -2 ? "bad" : QT.want[c.q] > 2 ? "good" : "")), `${tag}: the Start cells are coloured by the START_MARGIN rule`, QT.cells);
+        ok(QT.cells.every((c) => c.want != null && c.t === c.want), `${tag}: every Start cell = that seat's start picks cost (the startCost fact)`, QT.cells);
+        ok(QT.cells.every((c) => c.tone === c.wantTone), `${tag}: the Start cells are coloured by START_TONE (grey, amber from −5, red from −15)`, QT.cells);
         ok(QT.btn === !!QT.you, `${tag}: the Start row opens the Start tab on your own page only`, [QT.btn, QT.you]);
-        const boxD = (M.theme.after != null && M.theme.fair != null) ? M.theme.after - M.theme.fair : null, me = QT.cells.find((c) => +c.q === QT.pid);
-        ok(boxD == null || (me && num(me.t) === boxD), `${tag}: the person's Start cell = the Moves board's start box (after minus the fair share)`, [me, boxD]);
-        ok(!QT.over, `${tag}: the table with the Start row fits (${QT.stk ? "stacked, scrolls sideways" : "all columns"})`, QT);
+        ok(!QT.over && !QT.scrolls, `${tag}: the table with the Start row fits, no sideways scroll (${QT.stk ? "5+ players, compact" : "all columns"})`, QT);
         if (QT.btn) { const op = await G(async () => { document.querySelector(".px-qt tr[data-qstart] button").click(); await new Promise((r) => setTimeout(r, 500)); return window.__colonistGame._rvTab; }); ok(op === "start", `${tag}: a tap on the Start row opens the Start tab`, op); }
-        if (SHOTS && lang === "nl" && (short === "classic" || short === "six")) { await tab("overview"); await G(() => { const s = document.querySelector(".rv-scroll"), c = document.querySelector(".px-qt"); if (s && c) s.scrollTop += c.getBoundingClientRect().top - s.getBoundingClientRect().top - 8; }); await sleep(250); await page.screenshot({ path: path.join(SHOTS, `overview-${short}-${w === 360 ? "s24" : "pixel9"}-${lang}-${th}.png`) }); }
-        // one rule everywhere: the Overview's verdict never names a hard / strong start the start tag leaves out (and the other way round for the headline)
-        await tab("overview");
+        if (SHOTS && lang === "nl" && (short === "classic" || short === "six")) { await tab("game"); await G(() => { const s = document.querySelector(".rv-scroll"), c = document.querySelector(".px-qt"); if (s && c) s.scrollTop += c.getBoundingClientRect().top - s.getBoundingClientRect().top - 8; }); await sleep(250); await page.screenshot({ path: path.join(SHOTS, `overview-${short}-${w === 360 ? "s24" : "pixel9"}-${lang}-${th}.png`) }); }
+        // one rule everywhere: the Spel tab's verdict never names a hard / strong start the start tag leaves out (and the other way round for the headline)
+        await tab("game");
         const OV = await G(async (lg) => { const V = await import("/src/review/verdict.js"), t = document.querySelector(".rv-scroll")?.innerText || ""; return { hard: t.includes(V.VD_WORDS[lg].th.start.t), strong: t.includes(V.VD_WORDS[lg].th.strong.t) }; }, lang);
-        ok((!OV.hard || M.theme.t === "start") && (!OV.strong || M.theme.t === "strong"), `${tag}: the Overview and the start tag agree on a hard / strong start`, [OV, M.theme]);
+        ok((!OV.hard || M.theme.t === "start") && (!OV.strong || M.theme.t === "strong"), `${tag}: the Spel verdict and the start tag agree on a hard / strong start`, [OV, M.theme]);
         await tab("moves");
         await shot("moves");
         await tab("start");
@@ -199,8 +195,9 @@ const SCAN = (sel) => {
       const S = await G(() => {
         const c = document.querySelector("[data-sbcard]"); if (!c) return null;
         const tok = [...c.querySelectorAll("g[data-sbk]")].map((e) => ({ k: e.dataset.sbk, node: +e.dataset.node, best: e.classList.contains("isbest"), xtra: e.classList.contains("xtra"), label: e.querySelector("text")?.textContent }));
+        // w43 card rows: the other spots show the difference with the pick (same as the board chip); the pick itself its win chance
         const chips = Object.fromEntries([...c.querySelectorAll("button.sb-c[data-sbk]")].map((b) => [b.dataset.sbk + (b.classList.contains("me") ? "me" : ""), b.querySelector("b")?.textContent.trim()]));
-        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => r.querySelector(":scope > b")?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })), cmp: [...pc.querySelectorAll(".px-cmp .px-map.zoom [data-pmk]")].map((e) => ({ role: e.dataset.role, rank: e.dataset.rank || null, text: e.querySelector(".nm.rk text")?.textContent || null, dot: !!e.querySelector(".nm circle") })) }));
+        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => (r.querySelector(":scope > b .px-sdv:not(.me)") || r.querySelector(":scope > b .px-slw") || r.querySelector(":scope > b"))?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })), cmp: [...pc.querySelectorAll(".px-cmp .px-map.zoom [data-pmk]")].map((e) => ({ role: e.dataset.role, rank: e.dataset.rank || null, text: e.querySelector(".nm.rk text")?.textContent || null, dot: !!e.querySelector(".nm circle") })) }));
         const sv = c.querySelector("svg.px-mapsvg"), pid = +c.dataset.sbcard, roads = sv ? sv.querySelectorAll(`[data-piece="road"][data-seat="${pid}"], [data-piece="ship"][data-seat="${pid}"]`).length : 0;
         return { first: document.querySelector(".rv-scroll > section")?.hasAttribute("data-sbcard"), tok, chips, cards, roads, hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0 };
       });
@@ -227,7 +224,7 @@ const SCAN = (sel) => {
             ok(card.keys.every((r) => r.k === (r.you ? `p${p.n}` : `b${r.rn}`)), `${tag} pick ${p.n}: the rows carry the board's keys`, card.keys);
             if (card.cmp.length) ok(card.cmp.every((x) => x.rank && x.text === x.rank && !x.dot && x.rank === (x.role === "best" ? `${p.n}a` : `${p.n}${R[p.rk]}`)), `${tag} pick ${p.n}: the Compare maps use the rank labels`, card.cmp);
             if (!p.sl[0]?.played) ok(S.tok.some((t) => t.k === `b${p.n}a` && t.node === p.sl[0]?.node), `${tag} pick ${p.n}: ${p.n}a = the pick card's own best spot`, p.sl[0]);
-            p.sl.forEach((c, k) => { const t = S.chips[c.played ? `p${p.n}me` : `b${p.n}${R[k]}`]; ok(t != null && t === card.rows[k], `${tag} pick ${p.n} spot ${k + 1}: the same win chance as the pick card's row`, [t, card.rows[k]]); });
+            p.sl.forEach((c, k) => { const t = S.chips[c.played ? `p${p.n}me` : `b${p.n}${R[k]}`]; ok(t != null && t === card.rows[k], `${tag} pick ${p.n} spot ${k + 1}: the same number as the pick card's row (difference, or the pick's win chance)`, [t, card.rows[k]]); });
           }
         });
         // a pick card's row lights its spot on the board (ranks 4 and 5 appear only then)

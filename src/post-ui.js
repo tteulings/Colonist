@@ -14,9 +14,10 @@ import { decisionMap } from "./post-map.js";
 import { QUALITY, qualityOf, starOf } from "./review/coach-rules.js";
 import { stdGeo } from "./lessons-geo.js";
 import { RES_COLOR } from "./resources.js";
-import { modelOf, tableOf, hideCache, soloPid, SRC_PARTS, FAMILIES, FAMILY, kindOf, bestKindOf, buildKindAt, PHASES } from "./post-model.js";
+import { modelOf, tableOf, hideCache, soloPid, SRC_PARTS, FAMILIES, FAMILY, kindOf, bestKindOf, buildKindAt, PHASES, boardFor } from "./post-model.js";
 import { tableStore, numRef } from "./post-facts.js";
-import { VD_WORDS, vdHead, vdParts, themeTitle, themeTone, MOVE_THEMES, START_MARGIN } from "./review/verdict.js";
+import { VD_WORDS, vdHead, vdParts, themeTitle, themeTone, MOVE_THEMES } from "./review/verdict.js";
+import { START_TONE, startToneOf } from "./review/home-items.js";
 
 // ── tiny helpers ──
 /** Too few scored decisions for a verdict (below 5): no accuracy, no error verdict and never praise; the Overview shows the start picks and the Strategy numbers instead. */
@@ -160,7 +161,7 @@ export function verdictLine(g, m, budget) { return verdictSpans(m, budget); }
 export const estChip = (g, m) => { try { return g._rvMid || g._rvReviewComplete(m.pid) ? "" : `<small class="px-est">quick estimate</small>`; } catch (_) { return ""; } };
 
 // ───────────────────────── Overview ─────────────────────────
-function resultLine(g, m) {
+export function resultLine(g, m) {
   const X = m.F, r = X.data.res; if (!r) return `${who(m)}`;
   const A = `<span class="px-score">${X.ph("{n}–{n2}", { n: [r.left], n2: [r.right] })}</span>`; // v2.0.42 the score never breaks ("10–" / "5" at 360 px); the name and "won" still wrap
   // v2.0.36 on another player's page the line is about THAT player ("Geelen lost 10–4"), never "You won" (live v2.0.35: Blaauw's page read "You won 10–8")
@@ -198,43 +199,63 @@ export const QLABEL = { great: ["Great", "Geweldig"], good: ["Good", "Goed"], we
 export const QSTAR_LONG = ["clearly the best", "duidelijk de beste"];
 export const qLabel = (k) => QLABEL[k]?.[isNL() ? 1 : 0] || k;
 const CROWN = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5L2 5l3.6 3L8 3.6 10.4 8 14 5l-.5 6.5z M3 13h10" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>`;
-/** Move quality: one column per reviewed player (you first), the five quality rows (w42: Great / Good / Weaker / Mistake / Blunder), Accuracy and Moves scored. Every number is a fact (q.<row>:<seat>, acc:<seat>, q.n:<seat>). Tapping a row filters the Moves list to that quality for you. */
+/** v2.0.43 the Start row's colour: the summed cost of the start picks (startCost, <= 0, whole %), grey / amber / red by START_TONE (src/review/home-items.js, the start item's rule too) */
+export { START_TONE };
+export const startTone = (v) => ({ bad: "dn", warn: "wn" })[startToneOf(v)] || "z";
+/** a start cost chip (X.d with the START_TONE colour instead of up / down) */
+export const startChip = (X, ref, cls = "") => X.d(ref).replace(/class="px-d (?:up|dn|z)"/, `class="px-d ${startTone(X.v(ref))}${cls ? ` ${cls}` : ""}"`);
+/** the review of this seat is still running (its numbers can still move): your own while it is not complete; another seat while it is planned and not complete */
+export const seatRunning = (g, id) => { try { return !g._rvReviewComplete(id); } catch (_) { return false; } };
+/** the seats whose review is planned (the table keeps their column while it runs, so nothing jumps when the numbers arrive) */
+const seatPlanned = (g, id) => { try { const st = g._rvSeat(id)?.st; return !!st && st !== "norec" && st !== "none"; } catch (_) { return false; } };
+/** another seat's review is still on its way (queued, running, only the quick look): its column reads "…" */
+const seatPending = (g, id) => { try { return ["run", "queued", "quick", "prov"].includes(g._rvSeat(id)?.st); } catch (_) { return false; } };
+/** the luck run is settled (done, stopped, paused or not available) */
+export const luckSettled = (g) => { try { const L = g._lkState(); return !!(L.na || L.done || L.stopped || L.paused || (!L.run && !g._lkWant?.())); } catch (_) { return true; } };
+/** Move quality (v2.0.43 the Spel tab's table): one column per reviewed player (you first) with the points under the name, the five quality rows (Great .. Blunder),
+ *  then Start (the summed cost of the start picks, startCost), Luck (luck), Accuracy and Moves scored. Every number is a fact (q.<row>:<seat>, startCost:<seat>, luck:<seat>,
+ *  acc:<seat>, q.n:<seat>, q.all:<seat>, pts:<seat>). Five players fit at 360 px (a narrower label column, no sideways scroll).
+ *  While your review runs: your own numbers are provisional (grey, dotted underline), the other columns read "…" until measured; the rows and columns stay the same, so
+ *  nothing jumps when the final numbers arrive. Tapping a quality row filters the Moves list to that quality for you; Start and Luck open their tabs. */
 export function qualityCard(g, m) {
   if (isThin(m) || !m.tab?.seats) return "";
-  const X = m.F, nl = isNL(), seats = m.tab.seats.filter((s) => X.has(`q.n:${s.id}`) || X.has(`acc:${s.id}`)).sort((a, b) => (b.id === m.pid) - (a.id === m.pid) || a.id - b.id);
+  const X = m.F, nl = isNL(), run = m.you && seatRunning(g, m.pid);
+  const seats = m.tab.seats.filter((s) => X.has(`q.n:${s.id}`) || X.has(`acc:${s.id}`) || (run && s.id !== m.pid && seatPlanned(g, s.id))).sort((a, b) => (b.id === m.pid) - (a.id === m.pid) || a.id - b.id);
   if (!seats.some((s) => s.id === m.pid) || !X.has(`q.n:${m.pid}`)) return "";
-  const n = seats.length, stk = n >= 5, you = (s) => s.id === m.pid;
+  const n = seats.length, p5 = n >= 5, you = (s) => s.id === m.pid;
+  // a column's state: "prov" (your own, still running), "wait" (not measured yet: "…"), "" (final)
+  const stOf = (s) => (you(s) ? (run ? "prov" : "") : run || seatPending(g, s.id) ? "wait" : "");
+  const lkWait = !luckSettled(g);
   const nm = (s) => (you(s) ? (m.you ? (nl ? "Jij" : "You") : esc(s.name)) : esc(s.p.short || s.name));
-  const head = seats.map((s) => `<th class="hd${you(s) ? " you" : ""} pc-${s.id}" scope="col">${g._av(s.p, "qt-av")}${s.won ? `<span class="wn" title="${nl ? "Winnaar" : "Winner"}">${CROWN}</span>` : ""}<span class="nm" data-i18n-skip>${nm(s)}</span></th>`).join("");
-  const cell = (s, k) => { const ref = `q.${k}:${s.id}`; if (!X.has(ref)) return `<td class="${you(s) ? "you pc-" + s.id : ""} z"><b>–</b></td>`; const v = X.v(ref); return `<td class="${you(s) ? `you pc-${s.id}` : ""}${v === 0 ? " z" : ""}${(k === "mistake" || k === "blunder") && v ? " bad" : ""}">${v === 0 ? `<b aria-label="0">·</b>` : `<b>${X.n(ref)}</b>`}</td>`; };
+  const head = seats.map((s) => `<th class="hd${you(s) ? " you" : ""} pc-${s.id}" scope="col">${g._av(s.p, "qt-av")}${s.won ? `<span class="wn" title="${nl ? "Winnaar" : "Winner"}">${CROWN}</span>` : ""}<span class="nm" data-i18n-skip>${nm(s)}</span>${X.has(`pts:${s.id}`) ? `<span class="gm-pt">${X.n(`pts:${s.id}`)}</span>` : ""}</th>`).join("");
+  const yc = (s) => (you(s) ? `you pc-${s.id}` : "");
+  const wait = (s, extra = "") => `<td class="${[yc(s), "gm-wait", extra].filter(Boolean).join(" ")}" data-st="${s.id}"><b aria-label="${nl ? "nog niet gemeten" : "not measured yet"}">…</b></td>`;
+  const cell = (s, k) => { const st = stOf(s); if (st === "wait") return wait(s); const ref = `q.${k}:${s.id}`; if (!X.has(ref)) return `<td class="${yc(s)} z"><b>–</b></td>`; const v = X.v(ref); return `<td class="${yc(s)}${v === 0 ? " z" : ""}${(k === "mistake" || k === "blunder") && v ? " bad" : ""}${st === "prov" ? " gm-prov" : ""}">${v === 0 ? `<b aria-label="0">·</b>` : `<b>${X.n(ref)}</b>`}</td>`; };
   const mine = (k) => X.v(`q.${k}:${m.pid}`) || 0;
-  const rows = QUALITY.map((k) => { const can = m.you && mine(k) > 0; return `<tr data-q="${k}"><th class="lab" scope="row">${can ? `<button type="button" class="qt-r" data-pxq="${k}" aria-label="${esc(qLabel(k))}: ${nl ? "toon mijn zetten" : "show my moves"}">` : `<span class="qt-r">`}${qiIcon(k, 22)}<span data-i18n-skip>${qLabel(k)}</span>${can ? "</button>" : "</span>"}</th>${seats.map((s) => cell(s, k)).join("")}</tr>`; }).join("");
-  // v2.0.35 an Accuracy from only a few scored moves reads "~37" (rough, see FEW); Moves scored shows how many of that player's decisions were scored ("4 / of 19")
-  const few = (s) => fewOf(X, s.id), anyFew = seats.some(few);
-  const acc = `<tr><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}${few(s) ? " few" : ""}">${X.has(`acc:${s.id}`) ? `<b${few(s) ? ` class="prov" aria-label="${nl ? "ruwe schatting" : "rough estimate"}: ${X.v(`acc:${s.id}`)}"` : ""}>${few(s) ? "~" : ""}${X.n(`acc:${s.id}`)}</b>` : "<b>–</b>"}</td>`).join("")}</tr>`;
-  // v2.0.41 the Start row: the win chance right after the set-up against the fair share (start.d, the Moves board's start box numbers), coloured by the verdict's START_MARGIN rule;
-  // on your own page a tap opens the Start tab
-  const stCls = (v) => (v < -START_MARGIN ? " bad" : v > START_MARGIN ? " good" : "");
-  const st = seats.some((s) => X.has(`start.${m.pid}.d:${s.id}`)) ? `<tr class="st" data-qstart><th class="lab" scope="row">${m.you ? `<button type="button" class="qt-r" data-pxtab="start" aria-label="${nl ? "Start: open het tabblad Start" : "Start: open the Start tab"}">` : `<span class="qt-r">`}<span data-i18n-skip>Start</span>${m.you ? `${IC.chev}</button>` : "</span>"}</th>${seats.map((s) => { const ref = `start.${m.pid}.d:${s.id}`, has = X.has(ref); return `<td class="${you(s) ? `you pc-${s.id}` : ""}${has ? stCls(X.v(ref)) : " z"}" data-st="${s.id}">${has ? `<b>${X.n(ref)}</b>` : "<b>–</b>"}</td>`; }).join("")}</tr>` : "";
-  const sc = `<tr class="mv"><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Beoordeelde zetten" : "Moves scored"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}${few(s) ? " few" : ""}">${X.has(`q.n:${s.id}`) ? `${X.n(`q.n:${s.id}`)}${X.has(`q.all:${s.id}`) ? `<small data-i18n-skip>${nl ? "van" : "of"} ${X.n(`q.all:${s.id}`)}</small>` : ""}` : "–"}</td>`).join("")}</tr>`;
-  const colW = 56, lw = 104;
-  const tb = `<table class="qt${stk ? " stk" : ""}" ${stk ? `style="width:${lw + colW * n}px;--lw:${lw}px"` : ""}>${stk ? `<colgroup><col style="width:${lw}px">${seats.map(() => `<col style="width:${colW}px">`).join("")}</colgroup>` : ""}<thead><tr><th class="lab"></th>${head}</tr></thead><tbody>${rows}</tbody><tfoot>${st}${acc}${sc}</tfoot></table>`;
-  const hint = stk ? `<p class="qt-hint"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M10 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Swipe sideways for the other players</p>` : "";
+  const rows = QUALITY.map((k) => { const can = m.you && mine(k) > 0; return `<tr data-q="${k}"><th class="lab" scope="row">${can ? `<button type="button" class="qt-r" data-pxq="${k}" aria-label="${esc(qLabel(k))}: ${nl ? "toon mijn zetten" : "show my moves"}">` : `<span class="qt-r">`}${qiIcon(k, p5 ? 18 : 22)}<span data-i18n-skip>${qLabel(k)}</span>${can ? "</button>" : "</span>"}</th>${seats.map((s) => cell(s, k)).join("")}</tr>`; }).join("");
+  const lab = (txt, tab, aria) => `<th class="lab" scope="row">${m.you ? `<button type="button" class="qt-r" data-pxtab="${tab}" aria-label="${esc(aria)}">` : `<span class="qt-r">`}<span data-i18n-skip>${txt}</span>${m.you ? `${IC.chev}</button>` : "</span>"}</th>`;
+  // Start: the summed cost of the start picks (<= 0), the same picks as on the Start tab; coloured by START_TONE
+  const anySt = seats.some((s) => X.has(`startCost:${s.id}`));
+  const st = anySt ? `<tr class="st" data-qstart>${lab("Start", "start", nl ? "Start: open het tabblad Start" : "Start: open the Start tab")}${seats.map((s) => { const ref = `startCost:${s.id}`, c = stOf(s); if (c === "wait") return wait(s); return `<td class="${yc(s)}${X.has(ref) ? "" : " z"}" data-st="${s.id}">${X.has(ref) ? startChip(X, ref, c === "prov" ? "gm-prov" : "") : "<b>–</b>"}</td>`; }).join("")}</tr>` : "";
+  // Luck: each player's own luck total (the Luck tab's number), once the luck run is done
+  const anyLk = seats.some((s) => X.has(`luck:${s.id}`)) || lkWait;
+  const lk = anyLk ? `<tr class="lk" data-qluck>${lab(nl ? "Geluk" : "Luck", "luck", nl ? "Geluk: open het tabblad Geluk" : "Luck: open the Luck tab")}${seats.map((s) => { const ref = `luck:${s.id}`; if (lkWait && !X.has(ref)) return wait(s); return `<td class="${yc(s)}${X.has(ref) ? "" : " z"}" data-lk="${s.id}">${X.has(ref) ? X.d(ref) : "<b>–</b>"}</td>`; }).join("")}</tr>` : "";
+  // v2.0.43 an Accuracy from fewer than FEW scored moves shows "–" (too few to say; was a rough "~37"); a provisional one (your own review still running) reads "~37"; Moves scored shows how many of that player's decisions were scored ("4 / of 19")
+  const few = (s) => fewOf(X, s.id), anyFew = seats.some((s) => few(s) && stOf(s) !== "wait");
+  const acc = `<tr class="ac"><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</span></th>${seats.map((s) => { const c = stOf(s); if (c === "wait") return wait(s); if (few(s)) return `<td class="${yc(s)} few${c === "prov" ? " gm-prov" : ""}"><b aria-label="${nl ? "te weinig beoordeelde zetten" : "too few moves scored"}">–</b></td>`; // v2.0.43 below FEW scored moves no number at all (was a rough "~18")
+    const rough = c === "prov"; return `<td class="${yc(s)}${c === "prov" ? " gm-prov" : ""}">${X.has(`acc:${s.id}`) ? `<b${rough ? ` class="prov" aria-label="${nl ? "ruwe schatting" : "rough estimate"}: ${X.v(`acc:${s.id}`)}"` : ""}>${rough ? "~" : ""}${X.n(`acc:${s.id}`)}</b>` : "<b>–</b>"}</td>`; }).join("")}</tr>`;
+  const sc = `<tr class="mv"><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Beoordeelde zetten" : "Moves scored"}</span></th>${seats.map((s) => { const c = stOf(s); if (c === "wait") return wait(s); return `<td class="${yc(s)}${few(s) ? " few" : ""}${c === "prov" ? " gm-prov" : ""}">${X.has(`q.n:${s.id}`) ? `${X.n(`q.n:${s.id}`)}${X.has(`q.all:${s.id}`) ? `<small data-i18n-skip>${nl ? "van" : "of"} ${X.n(`q.all:${s.id}`)}</small>` : ""}` : "–"}</td>`; }).join("")}</tr>`;
+  const lw = p5 ? 78 : 104;
+  const tb = `<table class="qt gm-qt${p5 ? " p5" : ""}" style="--lw:${lw}px"><colgroup><col style="width:${lw}px">${seats.map(() => "<col>").join("")}</colgroup><thead><tr><th class="lab"></th>${head}</tr></thead><tbody>${rows}</tbody><tfoot>${st}${lk}${acc}${sc}</tfoot></table>`;
   const reviewed = seats.some((s) => !you(s)) ? "" : `<p class="px-fn">Only your own moves were checked in this game.</p>`;
   // v2.0.35 the footnote says why a count is low (user: "Where are the moves?"): a decision with one option, or with every option within 2% win chance, is not scored; a player far behind has few real choices left
   const why = X.has("lim.triv:-") ? `<p class="px-fn"><span>${X.ph("Not scored: one option, or all within {n}.", { n: ["lim.triv:-"] })}</span></p>` : "";
-  const stNote = st ? `<p class="px-fn qt-st"><span>Start: win chance right after the set-up vs the fair share.</span></p>` : "";
-  const rough = anyFew ? `<p class="px-fn qt-few"><span>~ = only a few moves scored: a rough number.</span></p>` : ""; // (before the other notes: it explains a number in the table)
-  return `<section class="rv-card px-card px-qt"><div class="rv-gt"><b>Move quality</b><small>all players, this game only</small></div><div class="qt-w"><div class="qt-sc">${tb}</div>${stk ? `<span class="qt-fade"></span>` : ""}</div>${hint}${reviewed}${rough}${stNote}<p class="px-fn"><span>Only within this game. Trades are only counted, not judged.</span></p>${why}</section>`;
-}
-/** the compact verdict: who won, the one-sentence reason, the Accuracy ring */
-function verdictCard(g, m) {
-  const X = m.F, pid = m.pid, thin = isThin(m), nl = isNL();
-  const accRef = `acc:${pid}`, ring = !thin && X.has(accRef) ? `<div class="px-cn mk-ringc"><div class="mk-ring" style="--p:${Math.max(0, Math.min(100, X.v(accRef)))}" role="img" aria-label="${nl ? "Precisie" : "Accuracy"} ${X.t(accRef)}"><div><b>${X.n(accRef)}</b><small data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</small></div></div></div>` : "";
-  const hl = `<p class="px-hl2">${verdictSpans(m, ring && m.you ? Math.round(HEAD_BUDGET * 0.72) : HEAD_BUDGET)}</p>${estChip(g, m)}`;
-  // on somebody else's page the sentence names a bot and runs full width under the result line; the ring sits beside the result line only
-  const vdb = vdBlock(m, { llm: g._vdAiHtml?.(m) }), hlY = vdb ? estChip(g, m) : hl; // v2.0.26 the why-verdict replaces the old one-line headline on your own page
-  void pid; return `<section class="rv-card px-card px-verdict" data-pxv>${m.you ? `<div class="mk-v"><div><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${hlY}</div>${ring}</div>` : `<div class="mk-v"><div class="px-vh"><b>${resultLine(g, m)}</b>${infoBtn("error")}</div>${ring}</div>${hl}`}${vdb}${standings(g, m)}</section>`;
+  const legend = /gm-wait|gm-prov/.test(tb) ? `<p class="px-fn gm-key" data-i18n-skip><b class="gm-provs">12</b> ${nl ? "= voorlopig: kan nog verschuiven tot de review klaar is." : "= provisional: can still shift until the review is done."} <b>…</b> ${nl ? "= nog niet gemeten." : "= not measured yet."}</p>` : "";
+  const stNote = st ? `<p class="px-fn qt-st" data-i18n-skip><b>Start</b>: ${nl ? "de startkeuzes t.o.v. de beste vrije plek, opgeteld (tabblad Start)." : "the start picks against the best free spot, added up (the Start tab)."}</p>` : "";
+  const lkNote = lk ? `<p class="px-fn qt-lk" data-i18n-skip><b>${nl ? "Geluk" : "Luck"}</b>: ${nl ? "stenen, diefstallen en getrokken kaarten samen (tabblad Geluk)." : "dice, steals and drawn cards together (the Luck tab)."}</p>` : "";
+  const rough = anyFew ? `<p class="px-fn qt-few" data-i18n-skip><span>${nl ? "– bij Precisie = te weinig beoordeelde zetten voor een getal." : "– for Accuracy = too few moves scored for a number."}</span></p>` : ""; // (before the other notes: it explains a number in the table)
+  const chip = run && X.has(`q.all:${m.pid}`) ? `<span class="gm-run" role="status"><i class="rv-ring" style="--p:${Math.round((100 * X.v(`q.n:${m.pid}`)) / Math.max(1, X.v(`q.all:${m.pid}`)))}%" aria-hidden="true"></i>${X.ph(nl ? "nog bezig · {n} van {n2}" : "still running · {n} of {n2}", { n: [`q.n:${m.pid}`], n2: [`q.all:${m.pid}`] }, { skip: true })}</span>` : `<small>all players, this game only</small>`;
+  return `<section class="rv-card px-card px-qt" data-gmtable${run ? ' data-running=""' : ""}><div class="rv-gt"><b>Move quality</b>${chip}</div><div class="qt-w"><div class="qt-sc">${tb}</div></div>${legend}${reviewed}${rough}${stNote}${lkNote}<p class="px-fn"><span>Only within this game. Trades are only counted, not judged.</span></p>${why}</section>`;
 }
 /** v2.0.25 the why-verdict (src/review/verdict.js): a short headline ("No chance from the start", "Bad luck" ...) and ONE supporting line whose every number is a fact.
  *  v2.0.26 THEMES: the headline is the strongest theme (a concrete one, "You missed cities", "Built in: no room to grow" ..., names what went wrong with its own numbers), and up to three
@@ -252,14 +273,17 @@ export function vdBlock(m, o = {}) {
   const title = (id) => f(esc(themeTitle(id, lg, { one: one(id), two: two(id), res: vd.res?.[id], up: id === "event" && !!vd.ev?.up })), vars(id));
   const words = (id, k) => { const t = W.th[id] || {}; if (id === "close" && vd.won && k === "s") return t.sw || t.s; return (one(id) && t[`${k}1`]) || (two(id) && t[`${k}2`]) || t[k] || ""; };
   const cap = (t) => t.replace(/^(\p{L})/u, (c) => c.toUpperCase());
-  const hasP = X.has(`su.prior:${pid}`); if (hasP) base.prior = X.n(`su.prior:${pid}`); // v2.0.39 the start is read against the measured prior (board and seat order), not the fair share
+  const hasP = X.has(`su.anchor:${pid}`); if (hasP) base.prior = X.n(`su.anchor:${pid}`); // v2.0.39 the start is read against the measured start, not the fair share; w43 that start is the anchor (right before your first pick)
   const parts = vdParts(vd, vd.hasLuck).map((k) => (k === "theme" ? f(words(vd.kind, "l"), vars(vd.kind)) : f(W[k === "after" && hasP ? "afterP" : k], base))), line = parts.join(" · ");
-  const sec = (vd.sec || []).map((t) => `<li class="px-vdt t-${themeTone(t.id, vd.won, t)}" data-vdt="${t.id}"><b>${title(t.id)}</b> · <span>${f(words(t.id, "s"), vars(t.id))}</span></li>`).join("");
+  if (o.theme) { const t = (vd.sec || []).find((x) => x.id === o.theme) || (vd.kind === o.theme ? { id: o.theme } : null); return t ? { title: title(t.id), line: cap(f(words(t.id, "l") || words(t.id, "s"), vars(t.id))), short: f(words(t.id, "s"), vars(t.id)), tone: themeTone(t.id, vd.won, t) } : null; } // v2.0.43 one theme's words for the Key points page
+  const sec = o.sec === false ? "" : (vd.sec || []).filter((t) => !o.skip?.has?.(t.id)).map((t) => `<li class="px-vdt t-${themeTone(t.id, vd.won, t)}" data-vdt="${t.id}"><b>${title(t.id)}</b> · <span>${f(words(t.id, "s"), vars(t.id))}</span></li>`).join("");
   const head = vd.show === "theme" ? title(vd.kind) : esc(vdHead(vd, lg));
-  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${head}</b><p class="px-vdl" data-i18n-skip>${cap(line)}</p>${sec ? `<ul class="px-vds" data-i18n-skip aria-label="${esc(W.more)}">${sec}</ul>` : ""}${o.llm || ""}</div>`;
+  return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}${o.cls ? ` ${o.cls}` : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${head}</b><p class="px-vdl" data-i18n-skip>${cap(line)}</p>${sec ? `<ul class="px-vds" data-i18n-skip aria-label="${esc(W.more)}">${sec}</ul>` : ""}${o.llm || ""}</div>`;
 }
+/** v2.0.43 one verdict theme's words (title, its full line, its short line, tone) with every number a fact: the Key points page's pattern item. null when the theme did not fire. */
+export const vdTheme = (m, id) => vdBlock(m, { theme: id }) || null;
 /** v2.0.24 the final standings under the verdict (the game sheet of Past games is gone: its podium lives here): every seat in finishing order, bot level, points */
-function standings(g, m) {
+export function standings(g, m) {
   const X = m.F, tab = m.tab;
   if (!tab?.order?.length || !tab.order.every((id) => X.has(`pts:${id}`))) return "";
   const li = tab.order.map((id) => { const s = tab.seats[id], nm = s.you ? (m.you ? "You" : humanNm(s.name, id, false)) : esc(s.name); return `<li class="pc-${id}${s.won ? " win" : ""}${id === m.pid ? " me" : ""}">${g._av(s.p, "rt-av")}<span class="nm"><b>${nm}</b>${s.level ? `<small>${esc(s.level.label)}</small>` : ""}</span>${s.won ? `<span class="wn" title="Winner">${CROWN}</span>` : ""}<b class="pt">${X.n(`pts:${id}`)}</b></li>`; }).join("");
@@ -294,7 +318,7 @@ function swingLabel(g, m, x) {
   if (rs > mv && rs > dv) return "What the others did";
   return f("{x} played the turn", { x: nm(x.round ? (mv > 0 ? m.pid : actor ?? m.pid) : actor ?? m.pid) });
 }
-function timelineCard(g, m) {
+export function timelineCard(g, m) {
   const tl = m.timeline; if (!tl) return "";
   const X = m.F, W = 336, H = 150, x0 = 40, x1 = W - 12, top = 10, bot = H - 8, T = Math.max(2, tl.T);
   // v2.0.39 the set-up band left of turn 0: the line starts at the measured prior (board and seat order), every set-up pick is a step (src/review/setup-line.js); the fair share is a dashed reference
@@ -313,10 +337,10 @@ function timelineCard(g, m) {
   const pins = tl.pins.map((p) => { const cy = pinY(p); return `<g class="pin ${X.v(`${p.k}.d`) >= 0 ? "up" : "dn"}" data-pxstop="${p.T}"><circle cx="${X0(p.T).toFixed(1)}" cy="${cy.toFixed(1)}" r="10"/><text x="${X0(p.T).toFixed(1)}" y="${(cy + 4.5).toFixed(1)}" text-anchor="middle">${p.n}</text></g>`; }).join("");
   const sx = setW ? x0 + setW / 2 : x0 + 12, sy = setW ? bot - 12 : Y(mine[0]?.[1] ?? 0.25);
   const sPin = m.start?.picks?.length ? `<g class="pin s" data-pxstop="0"><circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="10"/><text x="${sx.toFixed(1)}" y="${(sy + 4.5).toFixed(1)}" text-anchor="middle">S</text></g>` : "";
-  const aria = su ? f("Win chance of every player from before the set-up to the end, you from {a} before any pick to {n2}", { a: X.t("su.prior"), n2: X.t("tl.to") }) : f("Win chance of every player through the game, you from {n} to {n2}", { n: X.t("tl.from"), n2: X.t("tl.to") });
+  const aria = su ? f("Win chance of every player from before the set-up to the end, you from {a} before your first pick to {n2}", { a: X.t("su.anchor"), n2: X.t("tl.to") }) : f("Win chance of every player through the game, you from {n} to {n2}", { n: X.t("tl.from"), n2: X.t("tl.to") });
   const svg = `<svg viewBox="0 0 ${W} ${H}" class="px-tl" role="img" aria-label="${esc(aria)}">${bands}${grid}${fairL}${lines}${myDots}${sPin}${pins}</svg>`;
   const caps = `<div class="px-bcap${setW ? " su" : ""}" style="margin-left:${((xt0 / W) * 100).toFixed(1)}%;margin-right:${(((W - x1) / W) * 100).toFixed(1)}%">${tl.phases.map((p) => `<span style="flex:${p.to - p.from + 1} 1 0"><b>${esc(PHASE_NAME[p.k])}</b><small>${f("turns {n}–{n2}", { n: p.from, n2: p.to })}</small></span>`).join("")}</div>`;
-  const suNote = su ? `<p class="px-fn px-sun">${X.ph("Start {a}: board and seat order (fair share {b}, dashed).", { a: ["su.prior"], b: ["su.fair"] })}</p><p class="px-fn px-sun">${X.ph(m.you ? "Set-up {c}: your picks {p} vs best play, rest {e}." : "Set-up {c}: own picks {p} vs best play, rest {e}.", { c: ["su.start"], p: ["su.mine"], e: ["su.rest"] })}</p>`
+  const suNote = su ? `<p class="px-fn px-sun">${X.ph(m.you ? "Before your first pick: {a} (fair share {b}, dashed)." : "Before the first pick: {a} (fair share {b}, dashed).", { a: ["su.anchor"], b: ["su.fair"] })}</p><p class="px-fn px-sun">${X.ph(m.you ? "Set-up {c}: your picks {p} vs best play, rest {e}." : "Set-up {c}: own picks {p} vs best play, rest {e}.", { c: ["su.start"], p: ["su.mine"], e: ["su.rest"] })}</p>`
     : wait ? `<p class="px-fn px-sun">${X.ph("Start: fair share {b} for now (still computing: the set-up picks are being checked).", { b: ["fair"] })}</p>` : "";
   const leg = `<div class="px-lgd">${g.players.map((p) => `<span class="pc-${p.id}"><i></i>${p.id === m.pid && m.you ? "You" : p.isHuman && !m.you ? humanNm(p.name, p.id, false) : esc(p.short || p.name)}</span>`).join("")}</div>`;
   const sp = (p) => `<small class="px-sp"><span>${X.ph(m.you ? "your moves {x}" : "own moves {x}", { x: [`${p.k}.move`] })}</span> · <span>${X.ph("dice {x}", { x: [`${p.k}.dice`] })}</span> · <span>${X.ph("rest {x}", { x: [`${p.k}.rest`] })}</span></small>`;
@@ -363,14 +387,6 @@ export function startAdvice(m, p) {
   return `<p class="px-adv"><span>${X.ph(m.you ? "Take {x}: {a} → {b} ({g})." : "Better pick: {x}, {a} → {b} ({g}).", { x, a: [`pick${nn}.win`], b: [`pick${nn}.best`], g: [`pick${nn}.gain`] })}</span></p>${fewer && m.you ? `<p class="px-fn px-adv2"><span>${X.ph("Fewer dots ({a} against {b}), but {x} added.", { a: [`pick${nn}.bestDots`], b: [`pick${nn}.dots`], x })}</span></p>` : ""}`;
 }
 export const DOT_KEY = "Tile numbers are dice numbers. Dots = how often that number rolls (more dots, more income).";
-/** the Overview's Start widget: one line per start pick (verdict + the two win chances), a tap opens the Start tab */
-function lesson2c(g, m) {
-  const X = m.F, s = m.start; if (!s?.picks?.length) return "";
-  const rows = s.picks.map((p) => { const top = p.shortlist?.[0], onTop = !!top?.played, good = p.followed || onTop, chip = good ? `<span class="px-ok">Good pick</span>` : `<span class="px-no">${X.ph("Not the best spot · −{d} win chance", { d: [`pick${p.n}.cost`, { abs: true }] })}</span>`;
-    const lg = isNL() ? "nl" : "en", nums = !top || onTop ? atr(lg, "s2.w", { a: X.n(`pick${p.n}.win`) }) : atr(lg, "s2.wb", { a: X.n(`pick${p.n}.win`), b: X.n(X.slRef(p.n, 0, p).win) });
-    return `<button type="button" class="px-sw" data-pxtab="start"><b>${f("Start pick {n}", { n: p.n })}</b>${chip}<small data-i18n-skip>${nums}</small>${IC.chev}</button>`; }).join("");
-  return `<section class="rv-card px-card px-l2c">${lh("", "Start", s.plan ? esc(PLAN_NAME[s.plan]) : "")}${rows}</section>`;
-}
 /** a rule chip: "No ore" | "8 of 10 points" (the numbers are facts) */
 export function chipText(m, r, c, j) {
   const X = m.F, lg = isNL() ? "nl" : "en";
@@ -379,11 +395,6 @@ export function chipText(m, r, c, j) {
 export function ruleRows(m) {
   const X = m.F, rules = m.lesson3 || [];
   return rules.map((r) => `<div class="px-rule"><div class="rl"><b>${esc(PHASE_NAME[r.phase])}</b><small>${f("turns {n}–{n2}", { n: r.from, n2: r.to })}</small></div><div class="rr">${m.you ? `<p class="px-l" data-i18n-skip>${esc(r.text)}</p>` : ""}<div class="px-ccs">${r.chips.map((c, j) => `<button type="button" class="px-cc" data-rvj="${c.i}" data-rvq="imp">${chipText(m, r, c, j)} · <span>${f("Turn {n}", { n: c.turn })}</span> ${X.d(`mv.${c.i}.cost`)}</button>`).join("")}${X.d(`rule.${r.phase}.cost`)}</div></div></div>`).join("");
-}
-function lesson3c(g, m) {
-  if (isThin(m)) return "";
-  const rows = ruleRows(m);
-  return `<section class="rv-card px-card px-l3c">${lh("", "Phase rules", "only if broken")}${rows || `<p class="px-l">No phase rule was broken.</p>`}</section>`;
 }
 export const takeText = (t) => ({
   spend: "Spend your cards before you end the turn.", trade: "Trade only toward a build you can make.", build: "Pick the build that brings points soonest.",
@@ -416,10 +427,10 @@ function waterfallCard(g, m) {
   const row = (k, key, label, id, sub, ic, cls) => `<div class="px-wfr ${key}"><i class="ic"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${GL[ic]}</svg></i><b class="lb">${label}</b>${bar(k, cls)}${X.d(id)}${[].concat(sub).map((x) => `<small class="sb">${x}</small>`).join("")}</div>`;
   const wc = (k, key, label, id) => `<div class="px-wfr ${key}"><b class="lb">${label}</b>${bar(k, "wc")}<b class="wcv">${X.n(id)}</b></div>`;
   const sk0 = (x) => x; // (the sub-lines are plain English phrases: the localizer turns them Dutch)
-  const how = `<ul class="px-how"><li>${W.su ? X.ph("The rows add up: from {a} before any pick to {b} at the end. The fair share {c} is only a reference.", { a: ["su.prior"], b: ["end"], c: ["fair"] }) : X.ph("The rows add up: from {a} at the start to {b} at the end.", { a: ["fair"], b: ["end"] })}</li>${W.su ? "<li>Start: board and seat order is the win chance before any pick, measured on this board.</li><li>Other set-up picks is what the others’ picks did, plus the re-measuring between two picks.</li>" : ""}<li>Start picks is what the two start spots cost against the best spots checked.</li><li>Moves is what all other scored moves cost against best play.</li><li>Moves in total = start picks + moves.</li><li>${W.su ? "Luck is rolls, steals and card draws (the seat order is in the start)." : "Luck is rolls, steals, card draws and seat order together."}</li><li>After the last move is what the rest of the game added, up to the real result.</li><li>What the others did is what is left: their moves and luck, plus what the estimates cannot tell apart.</li></ul>`;
+  const how = `<ul class="px-how"><li>${W.su ? X.ph(m.you ? "The rows add up: from {a} before your first pick to {b} at the end. The fair share {c} is only a reference." : "The rows add up: from {a} before the first pick to {b} at the end. The fair share {c} is only a reference.", { a: ["su.anchor"], b: ["end"], c: ["fair"] }) : X.ph("The rows add up: from {a} at the start to {b} at the end.", { a: ["fair"], b: ["end"] })}</li>${W.su ? (m.you ? "<li>Before your first pick is the win chance right before your first pick, measured by that pick’s own check: board, seat order and the picks before yours.</li>" : "<li>Before the first pick is the win chance right before the player’s first pick, measured by that pick’s own check: board, seat order and the picks before it.</li>") + "<li>Other set-up picks is what the others’ later picks did, plus the re-measuring between two picks.</li>" : ""}<li>Start picks is what the two start spots cost against the best spots checked.</li><li>Moves is what all other scored moves cost against best play.</li><li>Moves in total = start picks + moves.</li><li>${W.su ? "Luck is rolls, steals and card draws (the seat order is in the start)." : "Luck is rolls, steals, card draws and seat order together."}</li><li>After the last move is what the rest of the game added, up to the real result.</li><li>What the others did is what is left: their moves and luck, plus what the estimates cannot tell apart.</li></ul>`;
   const res = X.data.res, eb = res ? `<div class="px-eb">${X.ph("Why it ended {n}–{n2}", { n: [res.left], n2: [res.right] })}</div>` : "";
   const cap = X.v("moveRaw") != null && X.cost?.capped ? `<p class="px-fn">${X.ph("Together the moves cannot cost more than the best win chance held ({w}).", { w: ["capNote"] })}</p>` : "";
-  return `${eb}<section class="rv-card px-card px-led px-wf"><div class="rv-gt"><b>${m.you ? "What moved your win chance" : f("What moved {x}’s win chance", { x: esc(m.me.name) })}</b><button type="button" class="px-link nm" data-pxnum>Numbers</button></div>${W.su ? `${wc("fair", "fair", "Fair share (reference)", "fair")}${wc("board", "brd", "Start: board and seat order", "su.prior")}` : wc("fair", "fair", "Start (everyone equal)", "fair")}${row("start", "start", "Start picks", "startCost", subStart, "setup", "own")}${W.su ? row("rest", "srest", "Other set-up picks", "setupRest", sk0(X.ph("the others’ picks and re-measuring between picks; vs best play", {})), "setup", "oth") : ""}${row("moves", "moves", "Moves", "moveCost", subMoves, "moves", "own")}${W.hasLuck ? row("luck", "luck", "Luck", W.su ? "wfLuck" : "luck", W.su ? [subLuck, sk0(X.ph("seat order is in the start; with it {x}", { x: ["luck"] }))] : subLuck, "luck", "own") : ""}${row("others", "oth", "What the others did", "others", subOth, "rest", "oth")}${W.after ? row("after", "aft", !m.won ? "Rest of the game" : m.you ? "After your last move" : "After the last move", "afterLast", subs.aft, "rest", "oth") : ""}${wc("end", "end", X.data.res ? (X.data.res.won ? "Result: won" : "Result: lost") : "End", "end")}<p class="px-fn px-eq">${X.ph("Moves in total {t} = start picks {a} + moves {b}: all scored moves.", { t: ["movesTotal"], a: ["startCost"], b: ["moveCost"] })}</p><p class="px-fn px-eq">${m.errs[0] ? X.ph("The biggest error alone cost {e}. Per move {c}.", { e: [`mv.${m.errs[0].i}.cost`], c: ["perMove"] }) : X.ph("Per move {c}.", { c: ["perMove"] })}</p>${cap}${fold("how", "<span>How to read this</span>", how)}</section>`;
+  return `${eb}<section class="rv-card px-card px-led px-wf"><div class="rv-gt"><b>${m.you ? "What moved your win chance" : f("What moved {x}’s win chance", { x: esc(m.me.name) })}</b><button type="button" class="px-link nm" data-pxnum>Numbers</button></div>${W.su ? `${wc("fair", "fair", "Fair share (reference)", "fair")}${wc("board", "brd", m.you ? "Before your first pick" : "Before the first pick", "su.anchor")}` : wc("fair", "fair", "Start (everyone equal)", "fair")}${row("start", "start", "Start picks", "startCost", subStart, "setup", "own")}${W.su ? row("rest", "srest", "Other set-up picks", "setupRest", sk0(X.ph("the others’ picks and re-measuring between picks; vs best play", {})), "setup", "oth") : ""}${row("moves", "moves", "Moves", "moveCost", subMoves, "moves", "own")}${W.hasLuck ? row("luck", "luck", "Luck", W.su ? "wfLuck" : "luck", W.su ? [subLuck, sk0(X.ph("seat order is in the start; with it {x}", { x: ["luck"] }))] : subLuck, "luck", "own") : ""}${row("others", "oth", "What the others did", "others", subOth, "rest", "oth")}${W.after ? row("after", "aft", !m.won ? "Rest of the game" : m.you ? "After your last move" : "After the last move", "afterLast", subs.aft, "rest", "oth") : ""}${wc("end", "end", X.data.res ? (X.data.res.won ? "Result: won" : "Result: lost") : "End", "end")}<p class="px-fn px-eq">${X.ph("Moves in total {t} = start picks {a} + moves {b}: all scored moves.", { t: ["movesTotal"], a: ["startCost"], b: ["moveCost"] })}</p><p class="px-fn px-eq">${m.errs[0] ? X.ph("The biggest error alone cost {e}. Per move {c}.", { e: [`mv.${m.errs[0].i}.cost`], c: ["perMove"] }) : X.ph("Per move {c}.", { c: ["perMove"] })}</p>${cap}${fold("how", "<span>How to read this</span>", how)}</section>`;
 }
 
 
@@ -428,13 +439,9 @@ export function card(name, fn) {
   try { return fn() || ""; } catch (e) { console.error(`review card ${name}`, e); return `<section class="rv-card px-card px-cardfail" data-cardfail="${esc(name)}" role="note"><p class="px-l">This card could not be shown.</p></section>`; }
 }
 export const cards = (list) => list.map(([name, fn]) => card(name, fn)).join("");
-export function overviewTab(g, ds, rv, prov) {
-  const pid = g._rvPid, r = ready(g, pid);
-  if (!r.m) return { html: progressCard(g, pid) };
-  const m = r.m; g._pxQual = null;
-  return { html: cards([["verdict", () => verdictCard(g, m)], ["quality", () => qualityCard(g, m)], ["cost", () => costCard(g, m)], ["moves", () => hooks.moves?.(g, m)], ["timeline", () => timelineCard(g, m)], ["lesson1", () => lesson1(g, m)], ["lesson2", () => lesson2c(g, m)], ["thin", () => (isThin(m) ? hooks.thin?.(g, m) : "")], ["lesson3", () => lesson3c(g, m)], ["take", () => (m.you ? takeCard(g, m) : "")], ["waterfall", () => waterfallCard(g, m)]]), bind: (el) => { try { bindPost(g, el, m); } catch (e) { console.error("review bind", e); } } };
-}
-
+/** v2.0.43 the old Overview's deeper cards (the Overview is gone: its verdict and table are on the Spel tab, its moves on Moves, its start picks on Start): what moved the
+ *  win chance, the win chance over the game, the real errors and the take-aways, now at the end of the Strategy tab */
+export const deepCards = (g, m) => [["cost", () => costCard(g, m)], ["waterfall", () => waterfallCard(g, m)], ["lesson1", () => lesson1(g, m)], ["take", () => (m.you ? takeCard(g, m) : "")]];
 
 export function progressCard(g, pid) {
   let p = ""; try { p = g._rvProgHtml(pid) || ""; } catch (_) { p = ""; }
@@ -520,7 +527,7 @@ export function bindPost(g, el, m) {
   el.querySelectorAll("[data-pxq]").forEach((b) => b.addEventListener("click", () => { g._pxQual = b.dataset.pxq; g._rvTab = "moves"; g._rvDrawReview(); }));
   el.querySelectorAll("[data-pxqclear]").forEach((b) => b.addEventListener("click", () => { g._pxQual = null; g._rvDrawReview(); }));
   el.querySelectorAll("[data-pxtab]").forEach((b) => b.addEventListener("click", () => { g._rvTab = b.dataset.pxtab; g._rvDrawReview(); }));
-  el.querySelectorAll("[data-pxstop]").forEach((b) => b.addEventListener("click", () => { g._pxBoard?.(+b.dataset.pxstop); }));
+  el.querySelectorAll("[data-pxstop]").forEach((b) => b.addEventListener("click", () => { const T = +b.dataset.pxstop; if (T > 0 && g._rcGoTurn && !(() => { try { return boardFor(g); } catch (_) { return null; } })()) return g._rcGoTurn(T, null, false); g._pxBoard?.(T); })); // v2.0.43 another island (no board view): a key moment opens that turn's step
   el.querySelectorAll("[data-pxboard]").forEach((b) => b.addEventListener("click", () => g._pxBoard?.(null)));
   el.querySelectorAll("[data-pxpractise]").forEach((b) => b.addEventListener("click", () => g._pxPractise?.()));
   el.querySelectorAll("[data-rvpl]").forEach((b) => b.addEventListener("click", () => g._rvOpenReview(+b.dataset.rvpl, { tab: "player" })));
