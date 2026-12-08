@@ -6,7 +6,7 @@
 //     - one verdict mark per located move of the player (the model's decisions with a Move quality and a settlement / city / road / ship spot), on its recorded spot,
 //       with the quality of the same move's row in "All moves in order"; the legend counts = the marks per quality = the list rows of those moves per quality
 //     - a faint better spot for every Weaker / Mistake / Blunder move whose better move has another spot
-//     - the start row: the same facts as the Start tab (su.after, su.fair, su.prior) and the Moves head (startCost); every pick chip = the Start tab's pick switch (Good pick or its cost)
+//     - the start row: the same facts as the Start tab (su.after, su.fair, su.anchor) and the Moves head (startCost); every pick chip = the Start tab's pick switch (Good pick or its cost)
 //     - taps: a mark lights up and shows its row under the board; "Find it in the list" lights the list row; a pick chip lights its mark; the selection survives a redraw;
 //       a move opened from the list is selected when the tab comes back; View board stays open over a redraw
 //     - while the review is still computing (results cut to the first few): the card draws what is ready, no errors
@@ -109,7 +109,7 @@ const SCAN = (sel) => {
         ok(JSON.stringify(perQ) === JSON.stringify(perList), `${tag}: the marks per quality = the list rows of those moves per quality`, [perQ, perList]);
         ok(key(M.ghosts) === key(E.ghosts), `${tag}: a faint better spot for every Weaker / Mistake / Blunder move with a better spot elsewhere`, [M.ghosts, E.ghosts]);
         // the start row against the store and the Start tab / Moves head
-        const T = await G(() => Object.fromEntries(["su.after", "su.fair", "su.prior", "startCost", "vd.after", "fair"].map((k) => [k, window.__postFacts.text(k + ":" + window.__colonistGame._rvPid)])));
+        const T = await G(() => Object.fromEntries(["su.after", "su.fair", "su.anchor", "startCost", "vd.after", "fair"].map((k) => [k, window.__postFacts.text(k + ":" + window.__colonistGame._rvPid)])));
         ok(M.ph.length >= 1 && M.ph.every((p) => p.keys.every((k) => { const id = k.replace(/:\d+$/, ""); return T[id] != null && p.text.includes(T[id]); })), `${tag}: the start row's numbers are the store's facts`, M.ph);
         const head = await G(() => [...document.querySelectorAll(".px-ms [data-fact]")].map((e) => [e.dataset.fact, e.textContent.trim()]));
         const sc = M.ph.find((p) => p.keys.some((k) => k.startsWith("startCost:"))); const hs = head.find(([k]) => k.includes("startCost:"));

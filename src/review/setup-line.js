@@ -36,14 +36,20 @@ export function setupChain(revs, recs, n) {
   return { prior: picks[0].before, picks, n };
 }
 
-/** The set-up line of one seat q in whole percent, every number the screens show: { prior, after (the round line's first point, or null), picks: [{ ..., b, a, d (a - b), jn (junction:
- *  b minus the previous pick's a; for the first pick 0) }], mine (sum of q's own pick steps = minus q's start regret), rest (after - prior - mine: the others' picks and the junctions) }. */
+/** The set-up line of one seat q in whole percent, every number the screens show: { prior (the first decision's best pick: only the chart's first point), anchor, j1, early, after
+ *  (the round line's first point, or null), picks: [{ ..., b, a, d (a - b), jn (junction: b minus the previous pick's a; for the first pick 0) }], mine (sum of q's own pick steps = minus
+ *  q's start regret), rest (after - anchor - mine), oth (the others' pick steps after q's first pick), jn (the junctions after q's first pick plus the close), close (after - last) }.
+ *  w43 THE ANCHOR: the win chance right before q's FIRST pick, measured by that pick's own check (its best option, su.p.<j1>.b). Every "before" number of the screens is this one, not the
+ *  prior: the prior is the first decision's world (the first picker playing ITS best spot), which a later picker never faced (live v2.0.42: before 15%, best option 49%). The picks made
+ *  before q's first pick are inside the anchor (they were made before q could choose), so after = anchor + mine + rest exactly, and rest = oth + jn (the others' later picks and the
+ *  re-measuring between picks, the last step to the round line included). early = how many picks came before q's first. */
 export function setupLineOf(chain, q, after = null) {
   if (!chain) return null;
   const pc = (v) => Math.round(v * 100), prior = pc(chain.prior[q]);
   let prev = prior, mine = 0;
   const picks = chain.picks.map((p) => { const b = pc(p.before[q]), a = pc(p.after[q]), o = { ...p, b, a, d: a - b, jn: b - prev }; prev = a; if (p.pid === q) mine += a - b; return o; });
   const last = picks.length ? picks[picks.length - 1].a : prior;
-  const aft = Number.isFinite(after) ? after : null;
-  return { prior, picks, last, after: aft, mine, rest: aft == null ? null : aft - prior - mine, close: aft == null ? null : aft - last };
+  const aft = Number.isFinite(after) ? after : null, j1 = picks.findIndex((p) => p.pid === q), anchor = j1 < 0 ? prior : picks[j1].b;
+  const later = picks.filter((p) => p.j > j1), oth = later.filter((p) => p.pid !== q).reduce((s, p) => s + p.d, 0), jn0 = later.reduce((s, p) => s + p.jn, 0), close = aft == null ? null : aft - last;
+  return { prior, anchor, j1, early: Math.max(0, j1), picks, last, after: aft, mine, rest: aft == null ? null : aft - anchor - mine, oth, jn: close == null ? null : jn0 + close, close };
 }
