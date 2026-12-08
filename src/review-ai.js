@@ -821,15 +821,7 @@ export const ReviewAiMixin = {
     setTimeout(next, 30);
   },
 
-  // ── the tab ──
-  _rvTabAi() {
-    this._ldTabOpen?.();
-    if (!this._pgLegacy()) { const R = this._rv, pid = this._rvPid, lang = recapLang(); if (R && (!R.ai || R.ai.pid !== pid || R.ai.lang !== lang)) R.ai = { pid, lang, at: Date.now(), insights: null, answers: (R.ai?.answers || []).filter((a) => a.pinned) }; } // v1.83 the page has no saved insights; the chat keeps its answers here
-    const U = this._aiUi?.pid === this._rvPid ? this._aiUi : null; // (the insights are asked for on opening the tab, once; an error waits for "Try again")
-    if (this._pgLegacy() && !this._aiSaved() && !U?.loading && !U?.err) setTimeout(() => { if (this._rvTab === "ai" && !this._aiSaved()) this._aiRun(false); }, 0);
-    if (!this._pgLegacy()) setTimeout(() => { if (this._rvTab === "ai" && this._rvStep == null) { this._pgKick?.(); this._ldKick?.(); } }, 120); // v1.90 + the ledger's refinement of the shown steps and the progress credit (worker, background) // the recipes page is drawn; the composed page follows in the background
-    return { html: `<div class="ai" data-aibody>${this._aiBodyHtml()}</div><p class="ai-lablink"><a href="./lab.html?from=review" data-lablink>Open the AI Lab</a></p>`, foot: `<div data-aiask>${this._aiAskHtml()}</div>`, bind: (el) => this._aiBind(el) };
-  },
+  // (v2.0.43 the AI tab is gone: _rvTabAi removed; the chat is drawn on the Key points page, src/post-home.js chatBox)
   /** The chat under the insight cards, oldest first: the open answer in full (the newest by default), the others one line (tap to open). A visual
    *  already shown by an insight card or an earlier answer is not drawn again: a link to that card instead. */
   _aiThread(ans, S, C, seen) {
