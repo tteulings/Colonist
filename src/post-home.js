@@ -37,7 +37,7 @@ export const HW = {
     closeT: "A close finish", closeL: "You {p}, {w} {wp} of {tg} points.", closeW: "You {p}, the runner-up {sp} of {tg} points.",
     go: { luck: "Luck tab", err: "See turn {t} on the Moves board", errStep: "Step through turn {t}", start: "Start board · Start tab", moment: "Turn {t} on the board", momentStep: "Step through turn {t}", slide: "Turns {a}–{b} in the win chance chart", outplayed: "Move quality of all players", strategy: "Strategy tab", moves: "Moves tab" },
     fbTag: "Measured · nothing stood out", fbLuck: "Luck", fbStart: "After the set-up", fbErr: "Biggest error", fbNoise: "within noise", fbSmall: "below the bar", fbFair: "fair share {f}", fbWhy: "No error, start pick or swing passed its threshold. The headline above is what counted.", fbGo: "See turn {t}: the turn behind the verdict",
-    pend: "Still measuring", pendMoves: "Moves: being checked", pendLuck: "Luck: being measured", pendDone: "Moves: checked", pendLuckDone: "Luck: measured", pendNote: "Only what passes its threshold appears here. The order is set once, when everything is measured.", measuring: "measuring…",
+    pend: "Still measuring", vdWait: "The verdict follows when the win chance line is measured", pendMoves: "Moves: being checked", pendLuck: "Luck: being measured", pendDone: "Moves: checked", pendLuckDone: "Luck: measured", pendNote: "Only what passes its threshold appears here. The order is set once, when everything is measured.", measuring: "measuring…",
     nav: { overview: "Overview", moves: "Moves", luck: "Luck", strategy: "Strategy", start: "Start" },
     chat: "Ask about this game", foot: "Only what the measurements carry. No AI needed.", ai: "AI",
   },
@@ -56,7 +56,7 @@ export const HW = {
     closeT: "Een nipte finish", closeL: "Jij {p}, {w} {wp} van {tg} punten.", closeW: "Jij {p}, de nummer twee {sp} van {tg} punten.",
     go: { luck: "Tabblad Geluk", err: "Bekijk beurt {t} op het Zetten-bord", errStep: "Bekijk beurt {t} stap voor stap", start: "Startbord · tabblad Start", moment: "Beurt {t} op het bord", momentStep: "Bekijk beurt {t} stap voor stap", slide: "Beurt {a}–{b} in de winkansgrafiek", outplayed: "Zetkwaliteit van alle spelers", strategy: "Tabblad Strategie", moves: "Tabblad Zetten" },
     fbTag: "Gemeten · niets sprong eruit", fbLuck: "Geluk", fbStart: "Na de beginopstelling", fbErr: "Grootste fout", fbNoise: "binnen ruis", fbSmall: "onder de lat", fbFair: "eerlijk deel {f}", fbWhy: "Geen fout, startkeuze of wissel haalde de drempel. Wat telde staat in de kop hierboven.", fbGo: "Zie beurt {t}: de beurt achter het oordeel",
-    pend: "Nog aan het meten", pendMoves: "Zetten: worden beoordeeld", pendLuck: "Geluk: wordt gemeten", pendDone: "Zetten: beoordeeld", pendLuckDone: "Geluk: gemeten", pendNote: "Alleen wat de drempel haalt verschijnt hier. De volgorde wordt één keer gezet, als alles gemeten is.", measuring: "meten…",
+    pend: "Nog aan het meten", vdWait: "Het oordeel volgt als de winkanslijn gemeten is", pendMoves: "Zetten: worden beoordeeld", pendLuck: "Geluk: wordt gemeten", pendDone: "Zetten: beoordeeld", pendLuckDone: "Geluk: gemeten", pendNote: "Alleen wat de drempel haalt verschijnt hier. De volgorde wordt één keer gezet, als alles gemeten is.", measuring: "meten…",
     nav: { overview: "Overzicht", moves: "Zetten", luck: "Geluk", strategy: "Strategie", start: "Start" },
     chat: "Vraag iets over dit spel", foot: "Alleen wat de metingen dragen. Geen AI nodig.", ai: "AI",
   },
@@ -126,14 +126,14 @@ const GLY = {
   pat: '<path d="M5 7h14M5 12h14M5 17h9" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>',
   close: '<path d="M7 20V4M7 5h10l-2.5 3.5L17 12H7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
 };
-const ic = (k, tone) => `<span class="hm-ic t-${tone}" aria-hidden="true"><svg viewBox="0 0 24 24">${GLY[k]}</svg></span>`;
+const ic = (k, tone) => `<span class="kp-ic t-${tone}" aria-hidden="true"><svg viewBox="0 0 24 24">${GLY[k]}</svg></span>`;
 
 /** a recording renderer: every fact a card shows goes through it, so an AI line can be checked against the card's own facts */
 function rec(X) {
   const used = new Set();
   return { used, n: (r, o) => { if (X.has(r)) used.add(X.keyOf(r)); return X.n(r, o); }, d: (r, o) => { if (X.has(r)) used.add(X.keyOf(r)); return X.d(r, o); } };
 }
-const nm = (g, m, q) => `<b class="hm-pl pc-${q}">${seatNm(m, q)}</b>`;
+const nm = (g, m, q) => `<b class="kp-pl pc-${q}">${seatNm(m, q)}</b>`;
 
 /** one item card: { id, html, used } */
 function card(g, m, it, k, I) {
@@ -217,7 +217,7 @@ function card(g, m, it, k, I) {
   }
   const link = goText(g, m, go, T);
   const ai = g._hmAiLines?.get(it.id) || "";
-  const html = `<section class="rv-card px-card hm-c t-${tone}" data-hm="${it.id}" data-i18n-skip><div class="hm-kp">${ic(glyph, tone)}<div class="hm-hd"><small class="hm-k">${k != null ? `<i class="rk">${k}</i> · ` : ""}${esc(kind)}</small><b class="hm-ti">${title}</b></div>${val ? `<span class="hm-v">${val}</span>` : ""}</div>${body.filter(Boolean).map((x) => `<p class="hm-b">${x}</p>`).join("")}${lesson ? `<p class="hm-ls"><b>${esc(T.lesson)}</b> ${lesson}</p>` : ""}${ai}${link ? `<button type="button" class="px-link hm-go" data-hmgo='${esc(JSON.stringify(go))}'><span>${link}</span>${IC.chev}</button>` : ""}</section>`;
+  const html = `<section class="rv-card px-card kp-c t-${tone}" data-hm="${it.id}" data-i18n-skip><div class="kp-kp">${ic(glyph, tone)}<div class="kp-hd"><small class="kp-k">${k != null ? `<i class="rk">${k}</i> · ` : ""}${esc(kind)}</small><b class="kp-ti">${title}</b></div>${val ? `<span class="kp-v">${val}</span>` : ""}</div>${body.filter(Boolean).map((x) => `<p class="kp-b">${x}</p>`).join("")}${lesson ? `<p class="kp-ls"><b>${esc(T.lesson)}</b> ${lesson}</p>` : ""}${ai}${link ? `<button type="button" class="px-link kp-go" data-hmgo='${esc(JSON.stringify(go))}'><span>${link}</span>${IC.chev}</button>` : ""}</section>`;
   return { id: it.id, html, used: R.used };
 }
 /** does the error's decision have a mark on the Moves board */
@@ -242,20 +242,20 @@ function goText(g, m, go, T) {
 function headCard(g, m, final, lead) {
   const X = m.F, pid = m.pid, nl = isNL(), accRef = `acc:${pid}`;
   const ring = !isThin(m) && X.has(accRef) ? `<div class="px-cn mk-ringc"><div class="mk-ring" style="--p:${Math.max(0, Math.min(100, X.v(accRef)))}" role="img" aria-label="${nl ? "Precisie" : "Accuracy"} ${X.t(accRef)}"><div><b>${X.n(accRef)}</b><small data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</small></div></div></div>` : "";
-  const vd = vdBlock(m, { sec: false, cls: "hm-vd" });
-  return `<section class="rv-card px-card px-verdict hm-head" data-hmhead><div class="mk-v"><div><div class="px-vh hm-res"><b>${resultLine(g, m)}</b></div>${estChip(g, m)}</div>${ring}</div>${vd}${standings(g, m)}${lead ? `<p class="hm-lead" data-i18n-skip>${esc(lead)}</p>` : ""}</section>`;
+  const vd = vdBlock(m, { sec: false, cls: "kp-vd" }) || `<p class="kp-vdw" role="status" data-i18n-skip><i class="kp-sk" aria-hidden="true"></i><span>${esc(W().vdWait)}</span></p>`; // (no verdict yet: the line is still measured; the place is kept)
+  return `<section class="rv-card px-card px-verdict kp-head" data-hmhead><div class="mk-v"><div><div class="px-vh kp-res"><b>${resultLine(g, m)}</b></div>${estChip(g, m)}</div>${ring}</div>${vd}${standings(g, m)}${lead ? `<p class="kp-lead" data-i18n-skip>${esc(lead)}</p>` : ""}</section>`;
 }
 /** a result line before the model exists (no review results yet): who won and the score, from the table's facts */
 function headEarly(g) {
   const tab = tableOf(g), X = tableStore(g, tab), w = g.winner?.id; if (w == null) return "";
   const me = tab.me, sec = tab.order.find((q) => q !== w), right = w === me ? sec : me;
   const who = w === me ? (isNL() ? "Jij" : "You") : esc(g.players[w].name);
-  return `<section class="rv-card px-card px-verdict hm-head" data-hmhead><div class="px-vh hm-res"><b><span data-i18n-skip>${who} ${isNL() ? (w === me ? "won" : "won") : "won"}</span> ${X.ph("{n}–{n2}", { n: [`pts:${w}`], n2: [`pts:${right}`] })}</b></div></section>`;
+  return `<section class="rv-card px-card px-verdict kp-head" data-hmhead><div class="px-vh kp-res"><b><span data-i18n-skip>${who} ${isNL() ? (w === me ? "won" : "won") : "won"}</span> ${X.ph("{n}–{n2}", { n: [`pts:${w}`], n2: [`pts:${right}`] })}</b></div></section>`;
 }
 /** nothing passed: ONE card with luck, start vs fair share and the biggest error, each within noise, and the turn behind the verdict */
 function fallbackCard(g, m, I) {
   const X = m.F, T = W(), me = m.pid, rows = [], R = rec(X);
-  const row = (lab, v, note) => `<div class="hm-fr"><span>${esc(lab)}</span><b>${v}${note ? ` <small>(${note})</small>` : ""}</b></div>`;
+  const row = (lab, v, note) => `<div class="kp-fr"><span>${esc(lab)}</span><b>${v}${note ? ` <small>(${note})</small>` : ""}</b></div>`;
   // (luck or a start under 2 x the noise line reads "within noise"; above it, but under its rule's bar, "below the bar")
   const nz = (v, k = 1) => esc(Math.abs(v) <= 2 * LINE * k ? T.fbNoise : T.fbSmall);
   if (X.has(`luck:${me}`)) rows.push(row(T.fbLuck, R.d(`luck:${me}`), nz(X.v(`luck:${me}`))));
@@ -267,23 +267,23 @@ function fallbackCard(g, m, I) {
   let go = null;
   if (vt != null) { const d = (m.ds || []).filter((x) => x.t === vt && x.k !== "setup").sort((a, b) => b.gp - a.gp)[0]; go = d ? { step: d.i, t: vt } : pinned(m, vt) ? { stop: vt } : null; }
   if (!go && miss) go = { step: miss.i, t: miss.t };
-  const link = go ? `<button type="button" class="px-link hm-go" data-hmgo='${esc(JSON.stringify(go))}'><span>${f(esc(T.fbGo), { t: go.t ?? go.stop })}</span>${IC.chev}</button>` : "";
-  return `<section class="rv-card px-card hm-c hm-fb" data-hm="fallback" data-i18n-skip><span class="hm-tag">${esc(T.fbTag)}</span>${rows.join("")}<p class="hm-b">${esc(T.fbWhy)}</p>${link}</section>`;
+  const link = go ? `<button type="button" class="px-link kp-go" data-hmgo='${esc(JSON.stringify(go))}'><span>${f(esc(T.fbGo), { t: go.t ?? go.stop })}</span>${IC.chev}</button>` : "";
+  return `<section class="rv-card px-card kp-c kp-fb" data-hm="fallback" data-i18n-skip><span class="kp-tag">${esc(T.fbTag)}</span>${rows.join("")}<p class="kp-b">${esc(T.fbWhy)}</p>${link}</section>`;
 }
 function pendCard(g, m) {
   const T = W(), mv = tryv(() => g._rvReviewComplete(m.pid), false), lk = luckSettled(g);
-  return `<section class="hm-pend" role="status" aria-busy="true" data-hmpend data-i18n-skip><b>${esc(T.pend)}</b><p>${esc(mv ? T.pendDone : T.pendMoves)} · ${esc(lk ? T.pendLuckDone : T.pendLuck)}</p><p class="hm-pn">${esc(T.pendNote)}</p><i class="hm-sk"></i><i class="hm-sk s"></i></section>`;
+  return `<section class="kp-pend" role="status" aria-busy="true" data-hmpend data-i18n-skip><b>${esc(T.pend)}</b><p>${esc(mv ? T.pendDone : T.pendMoves)} · ${esc(lk ? T.pendLuckDone : T.pendLuck)}</p><p class="kp-pn">${esc(T.pendNote)}</p><i class="kp-sk"></i><i class="kp-sk s"></i></section>`;
 }
 function navRow() {
   const T = W(), N = T.nav;
-  return `<nav class="hm-nav" data-i18n-skip>${["overview", "moves", "luck", "strategy", "start"].map((k) => `<button type="button" class="hm-nb" data-hmtab="${k}"><span>${esc(N[k])}</span>${IC.chev}</button>`).join("")}</nav>`;
+  return `<nav class="kp-nav" data-i18n-skip>${["overview", "moves", "luck", "strategy", "start"].map((k) => `<button type="button" class="kp-nb" data-hmtab="${k}"><span>${esc(N[k])}</span>${IC.chev}</button>`).join("")}</nav>`;
 }
 function chatBox(g) {
   if (!tryv(() => g._aiAvail?.(), false)) return "";
   const T = W(), open = !!g._hmChat;
   let inner = "";
-  if (open) { tryv(() => g._hmChatInit?.()); inner = `<div class="hm-chb"><div class="ai" data-aibody>${tryv(() => g._aiBodyHtml(), "")}</div><div data-aiask>${tryv(() => g._aiAskHtml(), "")}</div></div>`; }
-  return `<section class="rv-card px-card hm-chat${open ? " open" : ""}" data-hmchat><button type="button" class="hm-cht" data-hmchattog aria-expanded="${open}"><i class="px-aim">AI</i><span data-i18n-skip>${esc(T.chat)}</span><svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${inner}</section>`;
+  if (open) { tryv(() => g._hmChatInit?.()); inner = `<div class="kp-chb"><div class="ai" data-aibody>${tryv(() => g._aiBodyHtml(), "")}</div><div data-aiask>${tryv(() => g._aiAskHtml(), "")}</div></div>`; }
+  return `<section class="rv-card px-card kp-chat${open ? " open" : ""}" data-hmchat><button type="button" class="kp-cht" data-hmchattog aria-expanded="${open}"><i class="px-aim">AI</i><span data-i18n-skip>${esc(T.chat)}</span><svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${inner}</section>`;
 }
 
 /** the AI lines of the items: a validated AI theme (src/review-vd-ai.js) is drawn under the FIRST item (by rank) whose own facts include every fact it cites; at most one per item, never an item of its own */
@@ -292,7 +292,7 @@ function aiLines(g, m, cards) {
   th.forEach((t) => {
     const keys = (t.refs || []).map((r) => m.F.keyOf(r)); if (!keys.length) return;
     const c = cards.find((x) => !out.has(x.id) && keys.every((k) => x.used.has(k))); if (!c) return;
-    out.set(c.id, `<p class="hm-ai" data-hmai="${esc(t.about)}"><i class="px-aim">${esc(W().ai)}</i><span><b>${aiPartsHtml(t.title, m.F, true)}</b>${t.line.length ? ` · ${aiPartsHtml(t.line, m.F)}` : ""}</span></p>`);
+    out.set(c.id, `<p class="kp-ai" data-hmai="${esc(t.about)}"><i class="px-aim">${esc(W().ai)}</i><span><b>${aiPartsHtml(t.title, m.F, true)}</b>${t.line.length ? ` · ${aiPartsHtml(t.line, m.F)}` : ""}</span></p>`);
   });
   return out;
 }
@@ -310,7 +310,7 @@ export function homeTab(g) {
   const T = W(), lead = S.pending ? "" : cards.length > 1 ? T.lead : cards.length === 1 ? T.lead1 : "";
   const body = S.pending ? `${cards.map((c) => c.html).join("")}${pendCard(g, m)}` : cards.length ? cards.map((c) => c.html).join("") : fallbackCard(g, m, S.I);
   g._hmLast = { pid, ids: S.items.map((x) => x.id), pending: S.pending, fallback: !S.pending && !cards.length, all: S.all.map((x) => x.id) };
-  const html = `<div class="hm" data-hm-page data-hmn="${S.pending ? "pending" : cards.length}">${headCard(g, m, S.final, lead)}${body}${navRow()}${chatBox(g)}<p class="hm-foot" data-i18n-skip>${esc(T.foot)}</p></div>`;
+  const html = `<div class="kp" data-kp-page data-hmn="${S.pending ? "pending" : cards.length}">${headCard(g, m, S.final, lead)}${body}${navRow()}${chatBox(g)}<p class="kp-foot" data-i18n-skip>${esc(T.foot)}</p></div>`;
   return { html, bind: (el) => bindHome(g, el, m) };
 }
 

@@ -130,10 +130,10 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
         ok(r2 === 2 && reqs.length === 1, `${k}: a redraw draws the kept lines at once and asks nothing`, { r2, n: reqs.length });
         // v2.0.43 the AI tab is gone: the Key points page puts each AI line on the item it fits (at most one per item, never in its headline), and asks nothing new
         await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); });
-        await page.waitForSelector(".rv [data-hm-page]", { timeout: 60000 }).catch(() => {}); await sleep(400);
-        const ai = await page.evaluate(() => ({ page: !!document.querySelector("[data-hm-page]"), head: document.querySelectorAll(".hm-head [data-vda]").length, loose: [...document.querySelectorAll(".hm-ai")].filter((e) => !e.closest("[data-hm]")).length, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".hm-ai").length), txt: [...document.querySelectorAll(".hm-ai")].map((e) => e.innerText.replace(/\s+/g, " ")) }));
+        await page.waitForSelector(".rv [data-kp-page]", { timeout: 60000 }).catch(() => {}); await sleep(400);
+        const ai = await page.evaluate(() => ({ page: !!document.querySelector("[data-kp-page]"), head: document.querySelectorAll(".kp-head [data-vda]").length, loose: [...document.querySelectorAll(".kp-ai")].filter((e) => !e.closest("[data-hm]")).length, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".kp-ai").length), txt: [...document.querySelectorAll(".kp-ai")].map((e) => e.innerText.replace(/\s+/g, " ")) }));
         ok(ai.page && !ai.head && !ai.loose && ai.per.every((n) => n <= 1) && ai.per.reduce((x, y) => x + y, 0) <= 2 && reqs.length === 1, `${k}: Key points: the AI lines only on the items they fit, at most one each, no new call`, ai);
-        if (process.env.SHOTS) await page.locator(".rv [data-hm-page]").first().screenshot({ path: path.join(process.env.SHOTS, `vdai-home-${vw.lang}-${vw.w}.png`) }).catch(() => {});
+        if (process.env.SHOTS) await page.locator(".rv [data-kp-page]").first().screenshot({ path: path.join(process.env.SHOTS, `vdai-home-${vw.lang}-${vw.w}.png`) }).catch(() => {});
         // reopen the game from the history: the kept answer is drawn, nothing is asked
         await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(500); await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 });
         await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await page.waitForSelector(".px-verdict .px-vd", { timeout: 30000 }); await sleep(1200);

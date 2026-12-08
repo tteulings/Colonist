@@ -106,7 +106,7 @@ if (calOf("s117")) GAMES.splice(1, 0, ["s117", calOf("s117")]);
 const load = (file) => { const j = file.endsWith(".gz") ? JSON.parse(zlib.gunzipSync(fs.readFileSync(file))) : JSON.parse(fs.readFileSync(file, "utf8")); const { meta, format, v, calib, ...rec } = j; return { meta, rec }; };
 
 const SCAN = () => {
-  const root = document.querySelector("[data-hm-page]"); if (!root) return null;
+  const root = document.querySelector("[data-kp-page]"); if (!root) return null;
   const vis = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden" || e.hidden) return false; } const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const iss = [], W = innerWidth;
   if (document.documentElement.scrollWidth > W + 1) iss.push(`page scrolls sideways ${document.documentElement.scrollWidth}>${W}`);
@@ -115,13 +115,13 @@ const SCAN = () => {
   // numbers: every digit is inside a fact, a rank, or an allowed "turn N" / "pick N" phrase
   const ALLOW = /(turns?|beurt(en)?|pick|keuze|nr\.?)\s*\d+(\s*[–-]\s*\d+)?((\s*(and|en)\s*\d+))?/gi, bad = [];
   const tw = document.createTreeWalker(root, 4);
-  for (let n = tw.nextNode(); n; n = tw.nextNode()) { const el = n.parentElement; if (!el || el.closest("[data-fact], .rk, svg, [data-hmchat], .mk-ring, .px-sb, .pc-av, .hm-head .px-sd") || !vis(el)) continue; const t = n.nodeValue; if (/\d/.test(t)) bad.push(t.trim()); }
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) { const el = n.parentElement; if (!el || el.closest("[data-fact], .rk, svg, [data-hmchat], .mk-ring, .px-sb, .pc-av, .kp-head .px-sd") || !vis(el)) continue; const t = n.nodeValue; if (/\d/.test(t)) bad.push(t.trim()); }
   const own = root.cloneNode(true); own.querySelectorAll("[data-fact], .rk, svg, [data-hmchat]").forEach((e) => e.replaceWith(" N ")); const RES = /\b(?:Lumber|Brick|Wool|Grain|Ore|Hout|Baksteen|Wol|Graan|Erts)\s+\d+(?:\s*\+\s*\d+)*/gi; // (a spot by its tiles: "Brick 3", as facts199-ui allows)
   const txt = own.textContent.replace(ALLOW, " ").replace(RES, " ").replace(/\s+/g, " ");
   const loose = (txt.match(/[^\s]*\d[^\s]*/g) || []).slice(0, 6);
-  const head = document.querySelector(".hm-head");
-  return { iss: [...new Set(iss)], loose, n: root.dataset.hmn, cards: [...root.querySelectorAll("[data-hm]")].map((c) => ({ id: c.dataset.hm, go: c.querySelector("[data-hmgo]")?.dataset.hmgo || null, ai: c.querySelectorAll(".hm-ai").length, txt: c.innerText.replace(/\s+/g, " ") })),
-    head: { res: head?.querySelector(".hm-res")?.innerText || "", resLines: (() => { const b = head?.querySelector(".hm-res b"); if (!b) return 0; return Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight || 24)); })(), score: (() => { const s = head?.querySelector(".hm-res b > :not([data-i18n-skip])"); return s ? s.getClientRects().length : 0; })(), acc: !!head?.querySelector(".mk-ring, .px-acc"), vdh: head?.querySelector(".px-vdh, .px-vd b")?.innerText || "", vdl: head?.querySelector(".px-vdl")?.innerText || "" },
+  const head = document.querySelector(".kp-head");
+  return { iss: [...new Set(iss)], loose, n: root.dataset.hmn, cards: [...root.querySelectorAll("[data-hm]")].map((c) => ({ id: c.dataset.hm, go: c.querySelector("[data-hmgo]")?.dataset.hmgo || null, ai: c.querySelectorAll(".kp-ai").length, txt: c.innerText.replace(/\s+/g, " ") })),
+    head: { res: head?.querySelector(".kp-res")?.innerText || "", resLines: (() => { const b = head?.querySelector(".kp-res b"); if (!b) return 0; return Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight || 24)); })(), score: (() => { const s = head?.querySelector(".kp-res b > :not([data-i18n-skip])"); return s ? s.getClientRects().length : 0; })(), acc: !!head?.querySelector(".mk-ring, .px-acc"), vdh: head?.querySelector(".px-vdh, .px-vd b")?.innerText || "", vdl: head?.querySelector(".px-vdl")?.innerText || "" },
     fb: root.querySelectorAll("[data-hm=fallback]").length, pend: root.querySelectorAll("[data-hmpend]").length };
 };
 
@@ -144,7 +144,7 @@ async function page() {
       await sleep(300);
       const G = (fn, a) => pg.evaluate(fn, a);
       // at once: the first tab, the headline card
-      const t0 = await G(() => ({ tab: window.__colonistGame._rvTab, tabs: [...document.querySelectorAll(".rv-tabs [data-rvt]")].map((b) => ({ k: b.dataset.rvt, t: b.innerText.trim() })), head: !!document.querySelector(".hm-head .hm-res"), vd: !!document.querySelector(".hm-head .px-vd"), acc: !!document.querySelector(".hm-head .mk-ring") }));
+      const t0 = await G(() => ({ tab: window.__colonistGame._rvTab, tabs: [...document.querySelectorAll(".rv-tabs [data-rvt]")].map((b) => ({ k: b.dataset.rvt, t: b.innerText.trim() })), head: !!document.querySelector(".kp-head .kp-res"), vd: !!document.querySelector(".kp-head .px-vd"), acc: !!document.querySelector(".kp-head .mk-ring") }));
       ok(t0.tab === "home" && t0.tabs[0]?.k === "home" && t0.tabs[0].t === (lang === "nl" ? "Kern" : "Key points"), `${tag}: Key points is the first tab and opens by default`, t0.tabs.map((x) => x.t));
       ok(!t0.tabs.some((x) => /\bAI\b/.test(x.t)), `${tag}: no tab named AI`);
       ok(t0.head, `${tag}: the result shows at once`);
@@ -201,7 +201,7 @@ async function page() {
           if (luck) th.push({ about: "new", tone: X.v(luck) < 0 ? "bad" : "good", title: (document.documentElement.lang || "en").startsWith("nl") ? "Geluk telde mee" : "Luck counted", line: `${(document.documentElement.lang || "en").startsWith("nl") ? "geluk" : "luck"} {${luck}}`, refs: [luck] });
           g._rv.vdAi = { pid: me, lang: (await import("/src/review/ai-lang.js").catch(() => ({}))).recapLang?.() || ((document.documentElement.lang || "en").startsWith("nl") ? "nl" : "en"), at: Date.now(), ok: 1, themes: th }; g._vdAiMemo = null;
           g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400));
-          return { n: document.querySelector("[data-hm-page]").dataset.hmn, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".hm-ai").length), strong: [...document.querySelectorAll(".hm-ai")].some((e) => /strong start|sterke start/i.test(e.innerText)), hard: ["start", "hopeless", "despiteStart"].includes(vd?.kind) || ["start", "hopeless", "despiteStart"].includes(vd?.base) };
+          return { n: document.querySelector("[data-kp-page]").dataset.hmn, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".kp-ai").length), strong: [...document.querySelectorAll(".kp-ai")].some((e) => /strong start|sterke start/i.test(e.innerText)), hard: ["start", "hopeless", "despiteStart"].includes(vd?.kind) || ["start", "hopeless", "despiteStart"].includes(vd?.base) };
         });
         ok(String(ai.n) === String(S.n), `${tag}: AI lines add no item`, [ai.n, S.n]); ok(ai.per.every((k) => k <= 1), `${tag}: at most one AI line per item`, ai.per);
         if (ai.hard) ok(!ai.strong, `${tag}: 'strong start' not shown under a hard-start verdict`);

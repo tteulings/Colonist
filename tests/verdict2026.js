@@ -239,8 +239,8 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
         { const th = await page.evaluate(async () => (await import("/src/post-model.js")).vdThemesFor(window.__colonistGame)); ok(Array.isArray(th) && th[0]?.role === "headline" && th[0].id === r.kind.replace("!", "") && th.slice(1).map((t) => t.id).join() === r.sec.map((x) => x.id).join() && th.every((t) => t.title && !/\{/.test(t.title)), `${k}: the AI recap and chat get the same themes`, th); }
         if (full) { // v2.0.43 the Key points page (it replaced the AI tab) opens with the same verdict (its headline card: no theme lines, those are the items)
           await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); });
-          await page.waitForSelector(".rv [data-hm-page] .hm-head .px-vd", { timeout: 120000 }).catch(() => {}); await sleep(500);
-          const ai = await page.evaluate(() => { const el = document.querySelector(".rv .hm-head .px-vd"); return { has: !!el, kind: el?.dataset.vd, txt: el?.innerText.replace(/\s+/g, " "), facts: [...(el?.querySelectorAll("[data-fact]") || [])].every((e) => window.__postFacts.text(e.dataset.fact) != null) }; });
+          await page.waitForSelector(".rv [data-kp-page] .kp-head .px-vd", { timeout: 120000 }).catch(() => {}); await sleep(500);
+          const ai = await page.evaluate(() => { const el = document.querySelector(".rv .kp-head .px-vd"); return { has: !!el, kind: el?.dataset.vd, txt: el?.innerText.replace(/\s+/g, " "), facts: [...(el?.querySelectorAll("[data-fact]") || [])].every((e) => window.__postFacts.text(e.dataset.fact) != null) }; });
           ok(ai.has && ai.kind === r.kind && ai.facts, `${k}: the Key points page opens with the same verdict`, ai);
         }
         ok(!errs.length, `${k}: no page errors`, errs.slice(0, 2));

@@ -237,7 +237,7 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
           await page.waitForFunction(() => { const g = window.__colonistGame; try { const L = g._lkState?.(); return !!g._rvReviewComplete?.(g._rvPid) && (!L || L.na || L.done || L.stopped || !L.run); } catch (_) { return false; } }, null, { timeout: 120000 }).catch(() => {});
           await G(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); }); await sleep(800);
           await audit("home final", ".rv");
-          const ai = await G(() => { const g = window.__colonistGame, fx = g._pgState().fx, M = fx.lg, out = { steps: 0, bad: [], coach: !!document.querySelector(".rv [data-rcai]"), M: !!M, home: !!document.querySelector("[data-hm-page]") };
+          const ai = await G(() => { const g = window.__colonistGame, fx = g._pgState().fx, M = fx.lg, out = { steps: 0, bad: [], coach: !!document.querySelector(".rv [data-rcai]"), M: !!M, home: !!document.querySelector("[data-kp-page]") };
             if (M) { const recs = g._rv.recs, me = fx.me, lk = {}; Object.values(g._lkStore().res).forEach((r) => { if (r && r.k === "dice" && r.l) lk[r.s + 1] = Math.round(r.l[me] * 100); });
               M.focus().forEach((t) => { const v = M.view(t); (v ? v.shown : []).forEach((s) => { if (s.type === "roll" && Array.isArray(s.dl)) { out.steps += 1; const S = recs[s.i].s + 1; if (lk[S] !== s.pts) out.bad.push(`turn ${t} step ${S}: ${s.pts} vs luck ${lk[S]}`); } }); }); }
             return out; });

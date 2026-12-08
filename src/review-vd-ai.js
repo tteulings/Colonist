@@ -45,8 +45,8 @@ export const VdAiMixin = {
   _vdAiPaint() {
     const el = this._rvEl; if (!el) return;
     const m = tryv(() => ready(this, this._rvPid).m); if (!m) return;
-    if (this._rvTab === "home" && this._rvStep == null && el.querySelector("[data-hm-page]")) { tryv(() => this._rvDrawReview()); return; } // v2.0.43 the Key points page puts each line on the item it fits (a redraw; an open board is kept by _rvDrawReview)
-    el.querySelectorAll(".px-vd:not(.hm-vd)").forEach((b) => { if (b.querySelector("[data-vda]")) return; const h = this._vdAiHtml(m, " in"); if (h) b.insertAdjacentHTML("beforeend", h); });
+    if (this._rvTab === "home" && this._rvStep == null && el.querySelector("[data-kp-page]")) { tryv(() => this._rvDrawReview()); return; } // v2.0.43 the Key points page puts each line on the item it fits (a redraw; an open board is kept by _rvDrawReview)
+    el.querySelectorAll(".px-vd:not(.kp-vd)").forEach((b) => { if (b.querySelector("[data-vda]")) return; const h = this._vdAiHtml(m, " in"); if (h) b.insertAdjacentHTML("beforeend", h); });
   },
   /** ask once per review, seat and language, in the background, when the numbers are final (the review complete, the luck run settled) */
   _vdAiKick() {
