@@ -1,6 +1,7 @@
 // v1.62 AI recap: the facts of a finished game, as compact JSON for the recap Function (azure/recap-fn). Everything comes from
 // what the review screens already know (no new analysis); a part the review does not have (no luck run, a bot not checked, an
 // old review without "aims") is left out, never guessed. The Function writes the story from these facts only.
+import { ratingOf } from "./coach-rules.js"; // w42 the Move quality class (and its star) as the AI's rating
 import { totals, decide } from "../sim/index.js";
 import { luckKey } from "../review-luck.js";
 
@@ -138,7 +139,7 @@ export function recapFacts(g, { max = FACTS_MAX, themes = null } = {}) {
   const imp = g._rvImp(ds);
   const moveCard = (d, own = true) => { const x = d.x; return clean({
     played: clip(x.label, 90), better: x.best && !d.same ? clip(x.best.label, 90) : null,
-    winIfPlayedPct: d.B, winIfBetterPct: d.A, moveWinChanceLostPct: own ? Math.round(d.gap * 1000) / 10 : null, rating: d.cls,
+    winIfPlayedPct: d.B, winIfBetterPct: d.A, moveWinChanceLostPct: own ? Math.round(d.gap * 1000) / 10 : null, ...ratingOf(d),
     likelyReason: x.why?.head ? clip(x.why.head, 140) : null,
     betterAimsAt: aimTxt(x.aim?.A), playedAimsAt: aimTxt(x.aim?.B),
     simpleChoice: x.simple ? (x.simple.is === "A" ? "the better move" : x.simple.is === "B" ? "what was played" : clip(x.simple.label, 80)) : null,

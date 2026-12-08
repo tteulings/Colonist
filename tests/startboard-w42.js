@@ -23,8 +23,8 @@ const LOOK = () => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: lang === "nl" ? "nl-NL" : "en-US" });
     for (const [fx, short] of GAMES) {
       const tag = `${w}x${h} ${lang} ${short}`;
-      const page = await ctx.newPage(); const errors = []; let expectErr = false;
-      page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error" && !expectErr) errors.push(m.text()); });
+      const page = await ctx.newPage(); const errors = [], injected = []; let expectErr = false;
+      page.on("pageerror", (e) => { if (/^w42 test:/.test(e.message)) { injected.push((e.stack || e.message).split("\n").slice(0, 4).join(" < ")); return; } errors.push(e.message); }); // (w42 the injected failure can also reach a reader outside the card that runs while it is in place: a timer of the review; that is the injection, not the page) page.on("console", (m) => { if (m.type() === "error" && !expectErr) errors.push(m.text()); });
       await page.addInitScript((l) => { localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist_lang", l); }, lang);
       await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
       const j = JSON.parse(fs.readFileSync(path.join(FX, fx + ".json"), "utf8")); const { meta, format, v, ...rec } = j;
@@ -68,6 +68,7 @@ const LOOK = () => {
       must(r, "card fails"); ok(r.plain, `${tag} card fails: the plain set-up board`, r);
       expectErr = false; await G(() => window.__colonistGame._rvDrawReview()); await sleep(300);
       ok(!errors.length, `${tag}: no console errors`, errors.slice(0, 3));
+      if (injected.length && process.env.VERBOSE) console.log(`${tag}: the injected failure reached ${injected.length} other reader(s): ${injected[0]}`);
       await page.close();
     }
     await ctx.close();

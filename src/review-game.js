@@ -8,11 +8,12 @@
 //   · a tappable turn strip and a list of your turns; Show on board for a marked decision
 //   · the missed-chance lines on the end screen then come from the Master's check (verified)
 import { decisionMap } from "./post-map.js";
-import { qualityOf } from "./review/coach-rules.js";
+import { qualityOf, starOf, normQuality } from "./review/coach-rules.js";
+import { qiIcon, qLabel } from "./post-ui.js";
 import { esc, IC, cmpHtml, whyHtml, aimHtml, morph, morphKids } from "./review-ui.js";
 import { oicon } from "./ui-icons.js";
 import { isNL } from "./i18n.js";
-import { REVIEW_MODELS, modelOfId } from "./sim/index.js";
+import { REVIEW_MODELS, modelOfId, STAR_Z, STAR_MIN } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { summarize, REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./sim/index.js";
 import { reviewAvailable } from "./master.js";
@@ -48,6 +49,8 @@ const IMP = ["lean", "could", "mistake", "blunder", "missed"]; // v1.81 lean cou
 export const aLabel = (d) => (d.cls === "close" || d.vc === "close" ? "Other option" : d.cls === "lean" || d.vc === "lean" ? "Slightly better" : "Better");
 /** "−19 cards" → "19 fewer cards" (the Luck table's side note: a label, not a second headline number) */
 const cardsWord = (n) => { const m = /^([+−-])\s*(\d+)\s*(cards?)$/.exec(String(n).trim()); return m ? `${m[2]} ${m[1] === "+" ? "more" : "fewer"} ${m[3]}` : String(n); };
+/** w42 the step card's class: the Move quality grade (Great / Good / Good ★ / Weaker / Mistake / Blunder, coach-rules qualityOf), the icon of the Moves list; a missed chance keeps its own word */
+const gradeHead = (d) => { const q = qualityOf(d); if (!q) return `${badge(d.cls, "lg")}<b>${CLS[d.cls][0]}</b>`; const st = starOf(d); return `${qiIcon(q, 26, st)}<b data-i18n-skip>${q === "mistake" && d.cls === "missed" ? (isNL() ? "Gemiste kans" : "Missed chance") : qLabel(st ? "star" : q)}</b>`; };
 const badge = (c, sz = "") => `<i class="rs-b c-${c} ${sz}" aria-hidden="true">${CLS[c][1]}</i>`;
 export const rvPos = (g, f) => {
   if (f.hex != null) return { ...g.hexes[f.hex].center, hex: true };
@@ -821,8 +824,8 @@ export const ReviewGameMixin = {
     d.setAttribute("aria-label", "About this review");
     d.innerHTML = `<div class="rv-card"><div class="rv-ih"><b>About this review</b><button type="button" class="rv-btn" data-rvinfo-x aria-label="Close">${oicon("close")}</button></div>
       <p><b>Win chance</b>: your chance to win, in %. It comes from ${MC}: the position is played on for 20 turns, 100 times for every move (Standard model).</p>
-      <p><b>A and B</b>: A is the best move, B is what you played. A − B is what that move cost. Classes: ${lim(LIMITS)}. Set-up spots use wider limits (${lim(SETUP_LIMITS)}).</p>
-      <p><b>How sure</b>: every gap comes with its own margin (the noise of the futures is about 2 to 3 points). Only a <b>clear</b> gap (at least twice the margin) is called a mistake or blunder. A smaller one is a <b>Close call</b> (probably slightly better, or about equal; not a mistake). Where a gap sits near the limit of its class, the check plays more futures (up to 300) on the two moves that matter; "Check with more futures" plays 800.</p>
+      <p><b>A and B</b>: A is the best move, B is what you played. A − B is what that move cost. Classes: <b>Good</b> under ${LIMITS[1][0]} %, or any gap inside the move's own margin (<b>★</b> = clearly the best: every other option at least ${Math.round(STAR_MIN * 100)} % and ${STAR_Z} times its margin behind); <b>Mistake</b> a clear gap of ${LIMITS[1][0]} % or more; <b>Blunder</b> a clear gap of ${LIMITS[3][0]} % or more; <b>Weaker</b> a weaker set-up spot or a move outside the analysis. Set-up spots use wider limits (Good under ${SETUP_LIMITS[1][0]} %).</p>
+      <p><b>How sure</b>: every gap comes with its own margin (the noise of the futures is about 2 to 3 points). Only a <b>clear</b> gap (at least twice the margin) is called a mistake or blunder. A smaller one counts as <b>Good</b> (probably slightly better, or about equal; not a mistake). Where a gap sits near the limit of its class, the check plays more futures (up to 300) on the two moves that matter; "Check with more futures" plays 800.</p>
       <p><b>Play</b>: shows every move since your last decision: rolls, builds, trades, the robber. Win chances exist at your decisions only.</p>
       <p><b>Plan</b>: the likely reason A is better, read from the position. No clear reason, no Plan.</p>
       <p><b>Missed chance</b>: you ended the turn or traded while a build was worth 3+ %. <b>Great</b>: the best move, the next one ${GREAT}+ % behind. <b>No real choice</b>: every option within 2 %.</p>
@@ -1442,7 +1445,7 @@ export const ReviewGameMixin = {
           <div class="rs-cnts">${chips}</div>
           ${cmpText ? `<p class="rv-cmpline">${esc(cmpText)}${cmp.m != null ? ` <span class="rv-keyme">▮ this game</span> <span class="rv-keyavg">● your average</span>` : ""}</p>` : ""}
         </section>
-        ${better ? `<section class="rv-card rs-keys rs-better"><div class="rv-gt"><b>Could be better</b><small>${imp.length} to look at</small></div>${better}</section>` : ""}
+        ${better ? `<section class="rv-card rs-keys rs-better"><div class="rv-gt"><b>Weaker and errors</b><small>${imp.length} to look at</small></div>${better}</section>` : ""}
         ${ds.length ? `<button type="button" class="rv-btn pri rs-go" data-rvj="${first}" data-rvq="${imp.length ? "imp" : "all"}" data-rvfirst>${IC.step}Step through ${you ? "your" : `${nm}’s`} moves</button>` : ""}
         ${this._rvTableHtml(pid, pid) || this._rvLuckCard(luck, pid)}
         ${key ? `<section class="rv-card rs-keys rs-swings"><div class="rv-gt"><b>${swings.length} biggest swings</b><small>win chance, from dice and the others</small></div>${key}</section>` : ""}
@@ -1476,6 +1479,7 @@ export const ReviewGameMixin = {
     if (this._rvPbp && this._rvLiveFlag) return; // the play-by-play stays as it is while a check runs
     const imp = this._rvImp(ds);
     if (this._rvQ === "imp" && !imp.some((q) => q.i === d.i)) this._rvQ = "all";
+    if (/^q:/.test(this._rvQ || "")) this._rvQ = normQuality(this._rvQ.slice(2)) ? `q:${normQuality(this._rvQ.slice(2))}` : "all"; // w42 an older filter (q:best, q:close) is the Good filter now
     if (/^q:/.test(this._rvQ || "") && qualityOf(d) !== this._rvQ.slice(2)) this._rvQ = "all"; // (a move outside the filter: the whole list)
     const qf = /^q:/.test(this._rvQ || ""), list = this._rvQ === "imp" ? imp : qf ? ds.filter((q) => qualityOf(q) === this._rvQ.slice(2)) : ds, k = list.findIndex((q) => q.i === d.i);
     const show = this._rvAB = this._rvAB || "both", me = this._rvPid;
@@ -1491,7 +1495,7 @@ export const ReviewGameMixin = {
     const A = noA ? "" : `<div class="a${show === "B" ? " dim" : ""}" data-rvab="A"><s>A</s><small>${aLabel(d)} · win chance</small><b>${esc(tradeShow(x.best.label))}</b><i>${d.A}%</i></div>`;
     const B = `<div class="b${show === "A" && !noA ? " dim" : ""}" data-rvab="B"><s class="alt">B</s><small>${who} did · win chance</small><b>${esc(tradeShow(x.label))}</b><i>${d.B}%</i></div>`;
     const tvs = this._tvEnsure(d, ds, this._tvKeep), ov = tvs.ov;
-    const cardHtml = `${this._rcLine(d)}${ov ? "" : `<div class="rs-h">${badge(d.cls, "lg")}<b>${CLS[d.cls][0]}</b><span>${this._rvKind(d)}</span><em class="${d.cls === "close" ? "neu" : d.gp ? "neg" : "pos"}">${d.gp ? sg(-d.gap) : "±0"}</em></div>
+    const cardHtml = `${this._rcLine(d)}${ov ? "" : `<div class="rs-h">${gradeHead(d)}<span>${this._rvKind(d)}</span><em class="${d.cls === "close" || (["good", "great"].includes(qualityOf(d)) && d.gp) ? "neu" : d.gp ? "neg" : "pos"}">${d.gp ? sg(-d.gap) : "±0"}</em></div>
         <p class="rs-s">${this._rvLine(d)}</p>
         ${this._rfHtml?.(d) || ""}
         ${noA || d.cls === "close" ? "" : whyHtml(x.why)}

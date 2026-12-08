@@ -194,7 +194,9 @@ const R5 = ["wood", "brick", "sheep", "wheat", "ore"], PIP = { 2: 1, 3: 2, 4: 3,
   }
   // the version and the files
   const sw = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8"), idx = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8"), ui = fs.readFileSync(path.join(__dirname, "..", "src", "themes", "settings-ui.js"), "utf8");
-  ok(/colonist-v19\d/.test(sw) && /APP_VERSION = "1\.9\d"/.test(ui) && /game\.js\?v=19\d/.test(idx), "version 1.9x: APP_VERSION, ?v=, cache colonist-v19x");
+  // (w42: the check was written for v1.90 and pinned "1.9x"; it now checks that the version stamps agree, whatever the version is)
+  const av = (/APP_VERSION = "(\d+)\.(\d+)(?:\.(\d+))?"/.exec(ui) || []).slice(1).filter((x) => x != null).join(""), cache = (/const CACHE = "colonist-v(\d+)"/.exec(sw) || [])[1], swv = (/const VERSION = "([\d.]+)"/.exec(sw) || [])[1], qv = [...idx.matchAll(/game\.js\?v=(\d+)/g)].map((x) => x[1]);
+  ok(av && cache === av && swv && swv.replace(/\./g, "") === av && qv.length && qv.every((x) => x === av), "the version stamps agree: APP_VERSION, sw.js CACHE and VERSION, index.html ?v=", { av, cache, swv, qv });
   ok(["review/ledger.js", "review/ai-ledger.js", "review/step-mc.js", "review-ledger.js"].every((x) => sw.includes(`"./src/${x}"`)), "the new files are in the service worker's SHELL");
   console.log(fails ? `\n${fails} FAILED` : "\nall ok"); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

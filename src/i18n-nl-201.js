@@ -59,4 +59,10 @@ export const NL_201 = [
   ["The board after the set-up with your picks and the best spots", "Het bord na de beginopstelling met jouw keuzes en de beste plekken"], ["The board after the set-up with {x}’s picks and the best spots", "Het bord na de beginopstelling met de keuzes van {x} en de beste plekken"],
   // v2.0.43 the Key points page (first tab)
   ["Key points", "Kern"], ["Game review · Key points", "Spelreview · Kern"], ["AI coach · ask about this game", "AI-coach · vraag iets over dit spel"],
+  // w42 the move classes Great / Good (★ = clearly the best) / Weaker / Mistake / Blunder: Best, Close and Good are one class, Good
+  ["Good moves", "Goede zetten"], ["Good ★", "Goed ★"], ["Weaker", "Zwakker"],
+  ["The best move, with the next option far behind.", "De beste zet, met de volgende optie ver erachter."],
+  ["The best move, or about as good as the best: the difference is within the move’s own margin. ★ = clearly the best: every other option at least {a} and twice its margin behind.", "De beste zet, of ongeveer even goed als de beste: het verschil valt binnen de eigen marge van de zet. ★ = duidelijk de beste: elke andere optie minstens {a} en twee keer zijn marge erachter."],
+  ["Judged on their own: weaker from {a}, a mistake from {b}, a blunder from {c}.", "Apart beoordeeld: zwakker vanaf {a}, fout vanaf {b}, blunder vanaf {c}."],
+  ["Weaker and errors", "Zwakker en fouten"],
 ];
