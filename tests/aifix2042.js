@@ -58,17 +58,14 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
       });
       ok(ov.score && /^\d+\s?–\s?\d+$/.test(ov.score) && ov.nowrap === "nowrap" && ov.scoreLines === 1, `${fix}: e: the score "${ov.score}" sits on one line (${ov.txt})`, ov);
       ok(ov.inside && !ov.cardOver && !ov.pageOver, `${fix}: e: no overflow of the card or the page at 360 px (${ov.n} players)`, ov);
-      // b + c on the AI tab, against the Overview's own row kinds
-      for (let i = 0, up = false; i < 4 && !up; i++) { // (a loaded machine: draw the tab again until its cards are there)
-        await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "ai"; g._rvDrawReview(); });
-        up = await page.waitForFunction(() => !document.querySelector(".rv .ap-sk") && document.querySelectorAll(".rv .ap[data-pg] .ap-c[data-pgc]").length >= 2, null, { timeout: 45000 }).then(() => true, () => false);
-      }
-      await sleep(1200);
+      // b + c: the recipe page (v2.0.43 no longer drawn as a tab: the AI tab became the Key points page, whose chat answers from this page's facts), checked on its model, against the Overview's own row kinds
+      await page.waitForFunction(() => { const g = window.__colonistGame; try { const L = g._lkState?.(); return !!g._rvReviewComplete?.(g._rvPid) && (!L || L.na || L.done || L.stopped || !L.run); } catch (_) { return false; } }, null, { timeout: 120000 }).catch(() => {});
+      await page.evaluate(() => { window.__colonistGame._pgMemo = null; });
       const ai = await page.evaluate(async () => {
         const g = window.__colonistGame, fx = g._pgState().fx, C = await import("./src/review/coach-rules.js");
-        const ids = [...document.querySelectorAll(".rv .ap-c")].map((c) => c.dataset.pgc), decTitle = document.querySelector('.rv .ap-c[data-pgc="dec"] .ap-ti')?.innerText || null;
-        const t = decTitle ? +(/(?:beurt|turn)\s+(\d+)/i.exec(decTitle) || [])[1] : null, d = t != null ? fx.decs.find((x) => x.turn === t) : null;
-        return { ids, decTitle, decKind: d ? C.kindOfDecision(d.e.d) : null, storedKind: d?.kind ?? null, all: fx.decs.map((x) => ({ t: x.turn, kind: x.kind, ovKind: C.kindOfDecision(x.e.d), gap: x.gap })), myLuck: fx.luck?.tot[fx.me] ?? null, luckTitle: document.querySelector('.rv .ap-c[data-pgc="luck"] .ap-ti')?.innerText || null };
+        const W = g._pgState().page.widgets, ids = W.map((w) => w.id), dw = W.find((w) => w.id === "dec"), decTitle = dw ? (dw.chip?.ref || "dec") : null;
+        const t = dw ? +(/^dec\.(\d+)\./.exec(dw.chip?.ref || "") || [])[1] : null, d = t != null ? fx.decs.find((x) => x.turn === t) : null;
+        return { ids, decTitle, decKind: d ? C.kindOfDecision(d.e.d) : null, storedKind: d?.kind ?? null, all: fx.decs.map((x) => ({ t: x.turn, kind: x.kind, ovKind: C.kindOfDecision(x.e.d), gap: x.gap })), myLuck: fx.luck?.tot[fx.me] ?? null, luckTitle: W.find((w) => w.id === "luck")?.short || null };
       });
       ok(ai.all.every((x) => x.kind === x.ovKind), `${fix}: c: every decision of the AI tab carries the Overview's kind`, ai.all);
       ok(!ai.decTitle || ["could", "err"].includes(ai.decKind), `${fix}: c: the decision card is a move the Overview calls weaker (never a close call)`, ai);
