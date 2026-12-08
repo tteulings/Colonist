@@ -178,6 +178,10 @@ async function page() {
       const tone = await G(async () => { const H = await import("/src/review/home-items.js"); const PH = await import("/src/post-home.js"); const g = window.__colonistGame; const PM = await import("/src/post-model.js"); const m = PM.modelOf(g, g._rvPid); const I = PH.homeInput(g, m, true); return H.startItem(I)?.tone || null; });
       if (st != null) ok((st === "start") === (tone === "hard") && (st === "strong") === (tone === "strong"), `${tag}: start item words = the Moves board start row's tag`, { board: st, tone });
       void it;
+      // the start item <-> the Overview's Move quality table Start row (start.d, coloured by START_MARGIN): a start item on the after-vs-fair rule has the same sign and the cell's colour
+      { const q = await G(async () => { const g = window.__colonistGame, me = g._rvPid; g._rvTab = "overview"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400)); const td = document.querySelector(`[data-qstart] td[data-st="${me}"]`); const H = await import("/src/review/home-items.js"), PH = await import("/src/post-home.js"), PM = await import("/src/post-model.js"); const it = H.startItem(PH.homeInput(g, PM.modelOf(g, me), true)); return { cls: td ? (td.classList.contains("bad") ? "bad" : td.classList.contains("good") ? "good" : "") : null, v: window.__postFacts.fact(`start.d:${me}`)?.value ?? null, it: it ? { pos: it.pos, d: it.d, tone: it.tone } : null }; });
+        if (q.cls != null && q.it?.pos) ok(Math.sign(q.v) === Math.sign(q.it.d) && q.cls === (q.it.d < 0 ? "bad" : "good"), `${tag}: start item = the quality table's Start row (sign and colour)`, q);
+        if (q.cls === "" && q.it) ok(!q.it.pos, `${tag}: a neutral Start row never has an after-vs-fair start item`, q); }
       // links: each lands where it says
       for (const c of S.cards) {
         const go = JSON.parse(c.go || "null"); if (!go) continue;
