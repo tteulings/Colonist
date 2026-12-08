@@ -241,8 +241,9 @@ export function buildFacts(g, m, tab) {
     [...tl.pins, ...(tl.all || [])].forEach((p) => (p.round ? putR(p) : put(p))); (tl.steps || []).forEach(put);
     P("momN", me, "count", tl.pins.length + (tl.all || []).filter((p) => !tl.pins.some((q) => q.T === p.T)).length, "fact.momN", "win chance");
     // v2.0.41 the Move quality table's Start row: every seat's win chance right after the set-up (the round line's first point, the same number as su.after / vd.after of the Moves
-    // board's start box) minus the fair share (100 / players, su.fair), whole percent
-    const fs = r0(100 / (m.n || g.players.length)); Object.entries(tl.lines || {}).forEach(([q, ln]) => { if (ln?.length) P("start.d", +q, "wcDelta", r0(ln[0][1] * 100) - fs, "fact.startD", "win chance"); });
+    // board's start box) minus the fair share (100 / players, su.fair), whole percent. The id carries the viewed seat (start.<me>.d:<seat>): the round line is the one of THIS page's
+    // model, and the review's stores are searched together, so another page's (later, refined) line never collides with it
+    const fs = r0(100 / (m.n || g.players.length)); Object.entries(tl.lines || {}).forEach(([q, ln]) => { if (ln?.length) P(`start.${me}.d`, +q, "wcDelta", r0(ln[0][1] * 100) - fs, "fact.startD", "win chance"); });
     const mine = tl.lines[me]; if (mine?.length) { P("tl.from", me, "wc", r0(mine[0][1] * 100), "fact.tl", "win chance"); P("tl.to", me, "wc", r0(mine[mine.length - 1][1] * 100), "fact.tl", "win chance"); }
   }
   P("takeN", me, "count", (m.takeaway || []).length, "fact.takeN", "takeaway");
