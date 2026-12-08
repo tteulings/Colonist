@@ -232,7 +232,7 @@ export const VD_WORDS = {
     ev: { dice: "een worp van {roll}", seven: "een {roll}", steal: "een diefstal", dev: "een getrokken kaart" },
     kinds: { end: "je paste", city: "een stad", settlement: "een dorp", road: "een weg", bank: "een bankruil", card: "een kaart", other: "een andere zet", and: "en", another: { city: "een andere stad", settlement: "een ander dorp", road: "een andere weg", bank: "een andere ruil", card: "een andere kaart" } },
     res: { wood: "hout", brick: "baksteen", sheep: "wol", wheat: "graan", ore: "erts" }, resT: { wood: "Hout", brick: "Baksteen", sheep: "Wol", wheat: "Graan", ore: "Erts" },
-    after: "na de start {after} winkans (eerlijk deel {fair})", afterP: "na de start {after} winkans (vóór je keuzes: {prior})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
+    after: "na de start {after} winkans (eerlijk deel {fair})", afterP: "na de start {after} winkans (vooraf: {prior})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
     label: "Waarom het zo liep", more: "Ook",
   },
 };

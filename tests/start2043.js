@@ -87,7 +87,7 @@ const SEATS = async () => {
           }
           await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await sleep(900);
           const V = await page.evaluate(() => { const me = window.__colonistGame._rvPid, l = document.querySelector(".px-verdict .px-vdl"); return l ? { txt: l.innerText, keys: [...l.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact), me } : null; });
-          if (V && V.keys.some((x) => x.startsWith("vd.after:"))) ok(V.keys.includes(`su.anchor:${V.me}`) && /before your picks: |vóór je keuzes: /.test(V.txt), `${k}: the verdict line reads the start against the anchor ("before your picks: X")`, V);
+          if (V && V.keys.some((x) => x.startsWith("vd.after:"))) ok(V.keys.includes(`su.anchor:${V.me}`) && /before your picks: |vooraf: /.test(V.txt), `${k}: the verdict line reads the start against the anchor ("before your picks: X")`, V);
         }
         ok(!errs.length, `${k}: no console errors`, errs.slice(0, 3));
       } catch (e) { ok(false, `${k}: ${e.message}`); }
