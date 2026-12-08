@@ -753,10 +753,10 @@
 .sb-c .sb-dv { font-variant-numeric: tabular-nums; }
 .px-sl > b.px-slv { display: inline-grid; justify-items: end; line-height: 1.1; } .px-slv .px-sdv { font: 800 13px/1.1 var(--font-body); font-variant-numeric: tabular-nums; } .px-slv .px-sdv.me { color: var(--ink-soft); font-weight: 750; } .px-slv .px-slw { font: 600 12px/1.15 var(--font-body); color: var(--ink-soft); }
 .px-sucard .su-anc { border-top: 0; border-left: 3px solid var(--gold, #E0A526); padding-left: 8px; }
-.px-sucard .su-eq { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); color: var(--ink); font-size: 13.5px; }
+.px-sucard .su-eq { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); color: var(--ink); font-size: 13px; } /* (release43: two lines at 360 with the others-in-between term) */
 .px-sucard .su-aft { border-top: 1px dashed var(--sep, rgba(0,0,0,.2)); }
 .px-sucard .su-aft em { margin-left: 4px; padding: 2px 6px; border-radius: 99px; background: var(--px-soft); color: var(--ink-soft); font: 700 12px/1 var(--font-body); font-style: normal; white-space: nowrap; }
 .sb-r > b, .sb-r .px-ok { white-space: nowrap; } .sb-r .sb-at { min-width: 0; } .sb-r .sb-at small { white-space: normal; text-align: right; }
 /* w43b the (i) on "the rest": what is in it (the others' later picks and the drift between the per-pick checks and the game line) */
-.px-sucard .su-inf { display: inline; } .px-sucard .su-inf > summary { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; border-radius: 50%; border: 1.5px solid var(--ink-soft); color: var(--ink-soft); font: italic 800 12px/1 Georgia, serif; cursor: pointer; list-style: none; vertical-align: 1px; } .px-sucard .su-inf > summary::-webkit-details-marker { display: none; }
+.px-sucard .su-inf { display: inline; } .px-sucard .su-inf > summary { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -11px -11px -11px -7px; border-radius: 50%; background: radial-gradient(circle, transparent 7.5px, var(--ink-soft) 7.5px 9px, transparent 9.5px); color: var(--ink-soft); font: italic 800 12px/1 Georgia, serif; cursor: pointer; list-style: none; vertical-align: 1px; } .px-sucard .su-inf > summary::-webkit-details-marker { display: none; }
 .px-sucard .su-inf[open] > p { display: block; margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); color: var(--ink); font: 500 13px/1.4 var(--font-body); white-space: normal; }

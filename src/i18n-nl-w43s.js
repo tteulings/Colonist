@@ -34,6 +34,6 @@ export const NL_W43S = [
   ["{n} picks by the others between the first and the last pick", "{n} keuzes van de anderen tussen de eerste en de laatste keuze"],
   ["What is in the rest?", "Wat zit er in de rest?"],
   ["The others’ picks after the last pick, plus the difference between the check at each pick and the game line (two estimates of the same board that do not match exactly). That difference is not something that happened in the game.", "De keuzes van de anderen na de laatste keuze, plus het verschil tussen de controle bij elke keuze en het spelverloop (twee schattingen van hetzelfde bord die niet precies gelijk zijn). Dat verschil is niet iets wat er in het spel gebeurde."],
-  ["before your picks {a} + your picks {b} + the others in between {e} + the rest {c} = after the set-up {f}", "vóór je keuzes {a} + jouw keuzes {b} + de anderen ertussen {e} + de rest {c} = na de beginopstelling {f}"],
-  ["before the picks {a} + the picks {b} + the others in between {e} + the rest {c} = after the set-up {f}", "vóór de keuzes {a} + de keuzes {b} + de anderen ertussen {e} + de rest {c} = na de beginopstelling {f}"],
+  ["before {a} + your picks {b} + others between {e} + rest {c} = after the set-up {f}", "vooraf {a} + jouw keuzes {b} + anderen ertussen {e} + rest {c} = daarna {f}"],
+  ["before {a} + the picks {b} + others between {e} + rest {c} = after the set-up {f}", "vooraf {a} + de keuzes {b} + anderen ertussen {e} + rest {c} = daarna {f}"],
 ];
