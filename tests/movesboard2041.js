@@ -6,7 +6,7 @@
 //     - one verdict mark per located move of the player (the model's decisions with a Move quality and a settlement / city / road / ship spot), on its recorded spot,
 //       with the quality of the same move's row in "All moves in order"; the legend counts = the marks per quality = the list rows of those moves per quality
 //     - a faint better spot for every Weaker / Mistake / Blunder move whose better move has another spot
-//     - the start row: the same facts as the Start tab (su.after, su.fair, su.prior) and the Moves head (startCost); every pick chip = the Start tab's pick switch (Good pick or its cost)
+//     - the start row: the same facts as the Start tab (su.after, su.fair, su.anchor) and the Moves head (startCost); every pick chip = the Start tab's pick switch (Good pick or its cost)
 //     - taps: a mark lights up and shows its row under the board; "Find it in the list" lights the list row; a pick chip lights its mark; the selection survives a redraw;
 //       a move opened from the list is selected when the tab comes back; View board stays open over a redraw
 //     - while the review is still computing (results cut to the first few): the card draws what is ready, no errors
@@ -109,7 +109,7 @@ const SCAN = (sel) => {
         ok(JSON.stringify(perQ) === JSON.stringify(perList), `${tag}: the marks per quality = the list rows of those moves per quality`, [perQ, perList]);
         ok(key(M.ghosts) === key(E.ghosts), `${tag}: a faint better spot for every Weaker / Mistake / Blunder move with a better spot elsewhere`, [M.ghosts, E.ghosts]);
         // the start row against the store and the Start tab / Moves head
-        const T = await G(() => Object.fromEntries(["su.after", "su.fair", "su.prior", "startCost", "vd.after", "fair"].map((k) => [k, window.__postFacts.text(k + ":" + window.__colonistGame._rvPid)])));
+        const T = await G(() => Object.fromEntries(["su.after", "su.fair", "su.anchor", "startCost", "vd.after", "fair"].map((k) => [k, window.__postFacts.text(k + ":" + window.__colonistGame._rvPid)])));
         ok(M.ph.length >= 1 && M.ph.every((p) => p.keys.every((k) => { const id = k.replace(/:\d+$/, ""); return T[id] != null && p.text.includes(T[id]); })), `${tag}: the start row's numbers are the store's facts`, M.ph);
         const head = await G(() => [...document.querySelectorAll(".px-ms [data-fact]")].map((e) => [e.dataset.fact, e.textContent.trim()]));
         const sc = M.ph.find((p) => p.keys.some((k) => k.startsWith("startCost:"))); const hs = head.find(([k]) => k.includes("startCost:"));
@@ -195,8 +195,9 @@ const SCAN = (sel) => {
       const S = await G(() => {
         const c = document.querySelector("[data-sbcard]"); if (!c) return null;
         const tok = [...c.querySelectorAll("g[data-sbk]")].map((e) => ({ k: e.dataset.sbk, node: +e.dataset.node, best: e.classList.contains("isbest"), xtra: e.classList.contains("xtra"), label: e.querySelector("text")?.textContent }));
+        // w43 card rows: the other spots show the difference with the pick (same as the board chip); the pick itself its win chance
         const chips = Object.fromEntries([...c.querySelectorAll("button.sb-c[data-sbk]")].map((b) => [b.dataset.sbk + (b.classList.contains("me") ? "me" : ""), b.querySelector("b")?.textContent.trim()]));
-        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => r.querySelector(":scope > b")?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })), cmp: [...pc.querySelectorAll(".px-cmp .px-map.zoom [data-pmk]")].map((e) => ({ role: e.dataset.role, rank: e.dataset.rank || null, text: e.querySelector(".nm.rk text")?.textContent || null, dot: !!e.querySelector(".nm circle") })) }));
+        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => (r.querySelector(":scope > b .px-sdv:not(.me)") || r.querySelector(":scope > b .px-slw") || r.querySelector(":scope > b"))?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })), cmp: [...pc.querySelectorAll(".px-cmp .px-map.zoom [data-pmk]")].map((e) => ({ role: e.dataset.role, rank: e.dataset.rank || null, text: e.querySelector(".nm.rk text")?.textContent || null, dot: !!e.querySelector(".nm circle") })) }));
         const sv = c.querySelector("svg.px-mapsvg"), pid = +c.dataset.sbcard, roads = sv ? sv.querySelectorAll(`[data-piece="road"][data-seat="${pid}"], [data-piece="ship"][data-seat="${pid}"]`).length : 0;
         return { first: document.querySelector(".rv-scroll > section")?.hasAttribute("data-sbcard"), tok, chips, cards, roads, hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0 };
       });
@@ -223,7 +224,7 @@ const SCAN = (sel) => {
             ok(card.keys.every((r) => r.k === (r.you ? `p${p.n}` : `b${r.rn}`)), `${tag} pick ${p.n}: the rows carry the board's keys`, card.keys);
             if (card.cmp.length) ok(card.cmp.every((x) => x.rank && x.text === x.rank && !x.dot && x.rank === (x.role === "best" ? `${p.n}a` : `${p.n}${R[p.rk]}`)), `${tag} pick ${p.n}: the Compare maps use the rank labels`, card.cmp);
             if (!p.sl[0]?.played) ok(S.tok.some((t) => t.k === `b${p.n}a` && t.node === p.sl[0]?.node), `${tag} pick ${p.n}: ${p.n}a = the pick card's own best spot`, p.sl[0]);
-            p.sl.forEach((c, k) => { const t = S.chips[c.played ? `p${p.n}me` : `b${p.n}${R[k]}`]; ok(t != null && t === card.rows[k], `${tag} pick ${p.n} spot ${k + 1}: the same win chance as the pick card's row`, [t, card.rows[k]]); });
+            p.sl.forEach((c, k) => { const t = S.chips[c.played ? `p${p.n}me` : `b${p.n}${R[k]}`]; ok(t != null && t === card.rows[k], `${tag} pick ${p.n} spot ${k + 1}: the same number as the pick card's row (difference, or the pick's win chance)`, [t, card.rows[k]]); });
           }
         });
         // a pick card's row lights its spot on the board (ranks 4 and 5 appear only then)

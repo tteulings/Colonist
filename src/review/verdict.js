@@ -9,8 +9,9 @@
 //   luck   (luck)      the Luck tab's own total: dice, steals, drawn cards and the seat order
 //   seat   (lkSeat)    the seat-order part of that luck (it is already inside `after`, so the start part leaves it out: no double count)
 //   moves  (moveCost)  what the moves AFTER the start gave up against best play (<= 0): a counterfactual (regret), not a drop; shown as "vs best play"
-//   prior  (su.prior)  v2.0.39 the MEASURED win chance before any set-up pick (board and seat order: src/review/setup-line.js, the best pick of the first set-up decision)
-//   start  = after - prior (v2.0.39, when the set-up line exists): what the set-up picks (yours and the others') did; else after - F - seat as before
+//   prior  (su.anchor) w43 the MEASURED win chance right before this seat's FIRST set-up pick, by that pick's own check (its best option; the picks before it are inside it:
+//                      src/review/setup-line.js). Before w43 the first set-up decision's best pick (another seat's world for a later picker: "before picks 15%", best option 49%)
+//   start  = after - prior (v2.0.39, when the set-up line exists; w43 prior = the anchor): your picks and the others' picks after your first; else after - F - seat as before
 //
 // THE CATALOGUE (id · EN / NL title · fires when · data source). "score" only orders the themes (the headline, then the lines); win-chance themes score their own % cost.
 //  Outcome themes (the v2.0.25 buckets; the HEADLINE keeps their first-match order, see whyVerdict):
@@ -200,7 +201,7 @@ export const VD_WORDS = {
     ev: { dice: "a roll of {roll}", seven: "a {roll}", steal: "a steal", dev: "a drawn card" },
     kinds: { end: "you ended the turn", city: "a city", settlement: "a settlement", road: "a road", bank: "a bank trade", card: "a card", other: "another move", and: "and", another: { city: "another city", settlement: "another settlement", road: "another road", bank: "another trade", card: "another card" } },
     res: { wood: "lumber", brick: "brick", sheep: "wool", wheat: "grain", ore: "ore" }, resT: { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" },
-    after: "after the start {after} win chance (fair share {fair})", afterP: "after the start {after} win chance (before picks {prior})", luck: "luck {luck}", moves: "your moves {moves} vs best play", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
+    after: "after the start {after} win chance (fair share {fair})", afterP: "after the start {after} win chance (before your picks: {prior})", luck: "luck {luck}", moves: "your moves {moves} vs best play", acc: "Accuracy {w} {wacc}, you {acc}", pts: "{pts} of {target} points",
     label: "Why it went this way", more: "Also",
   },
   nl: {
@@ -231,7 +232,7 @@ export const VD_WORDS = {
     ev: { dice: "een worp van {roll}", seven: "een {roll}", steal: "een diefstal", dev: "een getrokken kaart" },
     kinds: { end: "je paste", city: "een stad", settlement: "een dorp", road: "een weg", bank: "een bankruil", card: "een kaart", other: "een andere zet", and: "en", another: { city: "een andere stad", settlement: "een ander dorp", road: "een andere weg", bank: "een andere ruil", card: "een andere kaart" } },
     res: { wood: "hout", brick: "baksteen", sheep: "wol", wheat: "graan", ore: "erts" }, resT: { wood: "Hout", brick: "Baksteen", sheep: "Wol", wheat: "Graan", ore: "Erts" },
-    after: "na de start {after} winkans (eerlijk deel {fair})", afterP: "na de start {after} winkans (vooraf {prior})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
+    after: "na de start {after} winkans (eerlijk deel {fair})", afterP: "na de start {after} winkans (vooraf: {prior})", luck: "geluk {luck}", moves: "je zetten {moves} t.o.v. beste zet", acc: "Precisie {w} {wacc}, jij {acc}", pts: "{pts} van {target} punten",
     label: "Waarom het zo liep", more: "Ook",
   },
 };
