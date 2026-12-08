@@ -162,7 +162,7 @@ export const estChip = (g, m) => { try { return g._rvMid || g._rvReviewComplete(
 // ───────────────────────── Overview ─────────────────────────
 function resultLine(g, m) {
   const X = m.F, r = X.data.res; if (!r) return `${who(m)}`;
-  const A = X.ph("{n}–{n2}", { n: [r.left], n2: [r.right] });
+  const A = `<span class="px-score">${X.ph("{n}–{n2}", { n: [r.left], n2: [r.right] })}</span>`; // v2.0.42 the score never breaks ("10–" / "5" at 360 px); the name and "won" still wrap
   // v2.0.36 on another player's page the line is about THAT player ("Geelen lost 10–4"), never "You won" (live v2.0.35: Blaauw's page read "You won 10–8")
   if (!m.you) return `<span data-i18n-skip>${esc(m.me?.name ?? r.winner)} ${r.won ? "won" : isNL() ? "verloor" : "lost"}</span> ${A}`;
   return `<span data-i18n-skip>${r.won ? (isNL() ? "Jij" : "You") : esc(r.winner)} won</span> ${A}`;

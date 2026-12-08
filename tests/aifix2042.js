@@ -1,6 +1,7 @@
 // v2.0.42 AI tab / Overview fixes (review findings b, c, e):
 //   b. the AI tab's luck card ("Jij had +1% winkans door toeval") shows only when YOUR luck is big, not when any player's is (src/review/ai-page.js)
 //   c. the AI tab's "dec" card uses the Overview's kind of the move (coach-rules kindOfDecision): never "a better move" where the Overview row says "Close call" / "Nipte keuze"
+//   e. the Overview result line ("Blaauw won 10–5") never breaks inside the score at 360 px (src/post-ui.js resultLine), and the card does not overflow (4 and 5 players)
 //   node tests/aifix2042.js PORT        (server: node tests/serve.mjs ROOT PORT)   PORT omitted: only the unit tests.
 const path = require("path"), fs = require("fs");
 const ROOT = path.join(__dirname, ".."), port = +process.argv[2] || 0, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,6 +48,16 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
       await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(400); await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 120000 });
       let rd = false; for (let i = 0; i < 200 && !rd; i++) { rd = await page.evaluate(() => !!window.__colonistGame._ldReady?.() && !window.__colonistGame._ldSettling?.()); if (!rd) await sleep(300); }
       await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await page.waitForSelector(".px-verdict .px-vh b", { timeout: 30000 }); await sleep(1500);
+      // e. the score on one line, inside the card
+      const ov = await page.evaluate(() => {
+        const head = document.querySelector(".px-verdict .px-vh b"), sc = head.querySelector(".px-score"), card = document.querySelector(".px-verdict");
+        const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size; };
+        const cr = card.getBoundingClientRect(), sr = sc?.getBoundingClientRect();
+        return { txt: head.innerText.replace(/\s+/g, " "), score: sc?.innerText, scoreLines: sc ? lines(sc) : null, nowrap: sc ? getComputedStyle(sc).whiteSpace : null, inside: !!sr && sr.right <= cr.right + 0.5 && sr.left >= cr.left - 0.5,
+          cardOver: card.scrollWidth > card.clientWidth + 1, pageOver: document.documentElement.scrollWidth > innerWidth + 1, n: window.__colonistGame.players.length };
+      });
+      ok(ov.score && /^\d+\s?–\s?\d+$/.test(ov.score) && ov.nowrap === "nowrap" && ov.scoreLines === 1, `${fix}: e: the score "${ov.score}" sits on one line (${ov.txt})`, ov);
+      ok(ov.inside && !ov.cardOver && !ov.pageOver, `${fix}: e: no overflow of the card or the page at 360 px (${ov.n} players)`, ov);
       // b + c on the AI tab, against the Overview's own row kinds
       for (let i = 0, up = false; i < 4 && !up; i++) { // (a loaded machine: draw the tab again until its cards are there)
         await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "ai"; g._rvDrawReview(); });
@@ -66,7 +77,7 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
       ok(ai.myLuck == null || ai.ids.includes("luck") === Math.abs(ai.myLuck) >= 5, `${fix}: b: the luck card follows your own luck (${ai.myLuck})`, ai);
       if (fix === "post199/r1") ok(!ai.ids.includes("luck"), "r1: b: your luck +1% (a rival +23%): no \"Jij had +1% winkans door toeval\" card", ai);
       ok(!errs.length, `${fix}: no page errors`, errs.slice(0, 2));
-      console.log(`${fix}: AI cards ${ai.ids.join(",")} · your luck ${ai.myLuck}`);
+      console.log(`${fix}: score ${ov.score} · AI cards ${ai.ids.join(",")} · your luck ${ai.myLuck}`);
     } catch (e) { ok(false, `${fix}: ran`, String(e).slice(0, 300)); }
     await ctx.close();
   }
