@@ -11,7 +11,7 @@ import { tableStore } from "./post-facts.js";
 import { ready, vdBlock, vdTheme, resultLine, standings, estChip, isThin, f, qLabel, progressCard, fitPhaseCaps, seatNm } from "./post-ui.js";
 import { qualityOf } from "./review/coach-rules.js";
 import { moveFull } from "./post-text.js";
-import { homeItems, HM, LINE } from "./review/home-items.js";
+import { homeItems, HM, LINE, startSplit } from "./review/home-items.js";
 import { movesMarks } from "./post-board.js";
 import { aiPartsHtml } from "./review/verdict-ai.js";
 import { VD_WORDS } from "./review/verdict.js";
@@ -29,7 +29,7 @@ export const HW = {
     wluckT: "{w} rolled well", wluckB: "{w}’s luck {wl}, yours {l}.", wluckB0: "{w}’s luck {wl}.",
     errT: "Turn {t}: the costliest move", errB: "You did: {p}. Better: {b}.", errM: "{q}, margin {m}.", errN: "Real errors in this game: {n}.", lesson: "Take with you:",
     start: { hard: VD_WORDS.en.th.start.t, strong: VD_WORDS.en.th.strong.t, behind: "Behind after the set-up", ahead: "Ahead after the set-up", pick: "Pick {n} gave up the most" },
-    startB: "{a} win chance after the set-up (fair share {f}).", startP: "Before any pick: {p}.", startK: "Pick {n}: {c} against the best spot.",
+    startB: "{a} win chance after the set-up (fair share {f}).", startP: "Before any pick: {p}.", split: { aheadCost: "Ahead of the fair share, but your picks cost {c}.", behindGain: "Behind the fair share, though your picks gained {c}.", aheadGain: "Ahead of the fair share, and your picks added {c}.", behindCost: "Behind the fair share, and your picks cost {c}." }, startK: "Pick {n}: {c} against the best spot.",
     momT: { moveUp: "Turn {t}: your move paid off", moveDn: "Turn {t}: your move cost the most", diceUp: "Turn {t}: the dice went your way", diceDn: "Turn {t}: the dice went against you", two: "Turns {t} and {t2}: the two biggest swings" },
     momB: "Your move {mv} · dice {dc} · rest {rs}.", momTwo: "Turn {t} {d} · turn {t2} {d2}.",
     slideDn: "Turns {a}–{b}: it slipped away", slideUp: "Turns {a}–{b}: you pulled ahead", slideB: "From {x} to {y} win chance.", nested: "Inside it, turn {t}: {c}, a real error.",
@@ -48,7 +48,7 @@ export const HW = {
     wluckT: "{w} gooide goed", wluckB: "Geluk van {w} {wl}, jij {l}.", wluckB0: "Geluk van {w} {wl}.",
     errT: "Beurt {t}: de duurste zet", errB: "Jij deed: {p}. Beter: {b}.", errM: "{q}, marge {m}.", errN: "Echte fouten in dit spel: {n}.", lesson: "Neem mee:",
     start: { hard: VD_WORDS.nl.th.start.t, strong: VD_WORDS.nl.th.strong.t, behind: "Achter na de beginopstelling", ahead: "Voor na de beginopstelling", pick: "Keuze {n} kostte het meest" },
-    startB: "{a} winkans na de beginopstelling (eerlijk deel {f}).", startP: "Vóór de eerste keuze: {p}.", startK: "Keuze {n}: {c} t.o.v. de beste plek.",
+    startB: "{a} winkans na de beginopstelling (eerlijk deel {f}).", startP: "Vóór de eerste keuze: {p}.", split: { aheadCost: "Voor op het eerlijke deel, maar je keuzes kostten {c}.", behindGain: "Achter op het eerlijke deel, al wonnen je keuzes {c}.", aheadGain: "Voor op het eerlijke deel, en je keuzes wonnen {c}.", behindCost: "Achter op het eerlijke deel, en je keuzes kostten {c}." }, startK: "Keuze {n}: {c} t.o.v. de beste plek.",
     momT: { moveUp: "Beurt {t}: je zet betaalde zich uit", moveDn: "Beurt {t}: je zet kostte het meest", diceUp: "Beurt {t}: de stenen vielen goed", diceDn: "Beurt {t}: de stenen vielen slecht", two: "Beurten {t} en {t2}: de twee grootste wissels" },
     momB: "Je zet {mv} · stenen {dc} · rest {rs}.", momTwo: "Beurt {t} {d} · beurt {t2} {d2}.",
     slideDn: "Beurt {a}–{b}: het liep weg", slideUp: "Beurt {a}–{b}: je liep uit", slideB: "Van {x} naar {y} winkans.", nested: "Daarin beurt {t}: {c}, een echte fout.",
@@ -175,6 +175,7 @@ function card(g, m, it, k, I) {
       title = F(T.start[it.tone], { n: it.pick }); val = it.tone === "pick" ? R.d(`pick${it.pick}.cost`) : R.n(a);
       body.push(F(T.startB, { a: R.n(a), f: R.n(fr) }));
       if (X.has("su.prior")) body.push(F(T.startP, { p: R.n("su.prior") }));
+      { const sp = X.has("su.start") ? startSplit(X.v(a) - X.v(fr), X.v("su.start")) : null; if (sp) body.push(F(T.split[sp], { c: R.d("su.start") })); } // the outcome and the picks' effect, both named (by their signs)
       if (it.pick != null) body.push(F(T.startK, { n: it.pick, c: R.d(`pick${it.pick}.cost`) }));
       go = { start: 1 }; break;
     }

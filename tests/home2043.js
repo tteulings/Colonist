@@ -88,6 +88,9 @@ async function rules() {
     const r = H.homeItems(I); ok(r.all.length > HM.max && r.items.length === HM.max, "more than 6 fire: 6 shown", r.all.map((x) => x.id));
     ok(r.items.every((x, k) => k === 0 || r.items[k - 1].eff > x.eff || (r.items[k - 1].eff === x.eff && r.items[k - 1].z >= x.z)), "ranked by effect, ties by z", r.items.map((x) => [x.id, x.eff]));
     const a = H.homeItems(JSON.parse(JSON.stringify(I))).items.map((x) => x.id).join(); ok(a === r.items.map((x) => x.id).join(), "deterministic"); }
+  // the start sentence: both directions named when they disagree (six: ahead of the fair share, but the picks lost 33 -> 26)
+  { ok(H.startSplit(6, -7) === "aheadCost" && H.startSplit(-8, 3) === "behindGain" && H.startSplit(6, 2) === "aheadGain" && H.startSplit(-8, -3) === "behindCost", "start sentence by the signs of outcome and picks");
+    ok(H.startSplit(6, 0) === null && H.startSplit(null, -3) === null && H.startSplit(0.2, -3) === null, "start sentence: none when a number is missing or zero"); }
   // pending: only the start
   { const I = base(); I.final = false; I.luck = -30; I.after = 10; const r = H.homeItems(I); ok(r.pending && r.items.length === 1 && r.items[0].id === "start", "while measuring: only the start shows"); }
   // the AI check: against the verdict's direction
@@ -178,6 +181,11 @@ async function page() {
       const tone = await G(async () => { const H = await import("/src/review/home-items.js"); const PH = await import("/src/post-home.js"); const g = window.__colonistGame; const PM = await import("/src/post-model.js"); const m = PM.modelOf(g, g._rvPid); const I = PH.homeInput(g, m, true); return H.startItem(I)?.tone || null; });
       if (st != null) ok((st === "start") === (tone === "hard") && (st === "strong") === (tone === "strong"), `${tag}: start item words = the Moves board start row's tag`, { board: st, tone });
       void it;
+      // the start card names the picks' effect when it points the other way than the outcome vs the fair share
+      { const sc = await G(() => { const g = window.__colonistGame, me = g._rvPid; g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); const F = (r) => window.__postFacts.fact(r)?.value ?? null; const a = F(`su.after:${me}`) ?? F(`vd.after:${me}`), fr = F(`su.fair:${me}`) ?? F(`fair:${me}`), p = F(`su.start:${me}`); const c = document.querySelector('[data-hm="start"]'); return { a, fr, p, txt: c ? c.innerText.replace(/\s+/g, " ") : null }; });
+        if (sc.txt && sc.a != null && sc.fr != null && sc.p != null && Math.round(sc.a - sc.fr) !== 0 && Math.round(sc.p) !== 0) {
+          const opp = Math.sign(sc.a - sc.fr) !== Math.sign(sc.p), re = opp ? (sc.a > sc.fr ? /but your picks cost|maar je keuzes kostten/ : /though your picks gained|al wonnen je keuzes/) : (sc.a > sc.fr ? /and your picks added|en je keuzes wonnen/ : /and your picks cost|en je keuzes kostten/);
+          ok(re.test(sc.txt), `${tag}: the start card names the outcome and the picks' effect (${opp ? "opposite" : "same"} directions)`, sc); } }
       // the start item <-> the Overview's Move quality table Start row (start.d, coloured by START_MARGIN): a start item on the after-vs-fair rule has the same sign and the cell's colour
       { const q = await G(async () => { const g = window.__colonistGame, me = g._rvPid; g._rvTab = "overview"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400)); const td = document.querySelector(`[data-qstart] td[data-st="${me}"]`); const H = await import("/src/review/home-items.js"), PH = await import("/src/post-home.js"), PM = await import("/src/post-model.js"); const it = H.startItem(PH.homeInput(g, PM.modelOf(g, me), true)); return { cls: td ? (td.classList.contains("bad") ? "bad" : td.classList.contains("good") ? "good" : "") : null, v: window.__postFacts.fact(`start.d:${me}`)?.value ?? null, it: it ? { pos: it.pos, d: it.d, tone: it.tone } : null }; });
         if (q.cls != null && q.it?.pos) ok(Math.sign(q.v) === Math.sign(q.it.d) && q.cls === (q.it.d < 0 ? "bad" : "good"), `${tag}: start item = the quality table's Start row (sign and colour)`, q);

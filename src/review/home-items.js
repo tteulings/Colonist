@@ -68,6 +68,12 @@ export function startItem(I) {
   const part = fin(I.part) ? I.part : fin(I.prior) ? A - I.prior : null, tone = startHard(part, F, A) ? "hard" : startGood(part, F, A) ? "strong" : pos ? (d < 0 ? "behind" : "ahead") : "pick";
   return { id: "start", eff, z: eff / LINE, d, pos, pick: pk.length ? pk[0].n : null, tone };
 }
+/** v2.0.43 the start item's sentence: the outcome against the fair share (d = after - fair) and the picks' own effect (part = after - prior) by their signs.
+ *  "aheadCost" / "behindGain" when they point in opposite directions (both are named), "aheadGain" / "behindCost" when they agree; null when either is missing or zero. */
+export function startSplit(d, part) {
+  if (!fin(d) || !fin(part) || Math.round(d) === 0 || Math.round(part) === 0) return null;
+  return d > 0 ? (part < 0 ? "aheadCost" : "aheadGain") : (part > 0 ? "behindGain" : "behindCost");
+}
 /** the qualifying moments, biggest first */
 export function momentsOf(I) {
   return (I.moments || []).filter((m) => fin(m.d) && abs(m.d) >= HM.moment && Math.max((m.dice || 0) * Math.sign(m.d), (m.move || 0) * Math.sign(m.d)) >= HM.momentOwn * abs(m.d))
