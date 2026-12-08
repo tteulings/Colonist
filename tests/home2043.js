@@ -184,7 +184,7 @@ async function page() {
         await G(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "home"; g._rvDrawReview(); }); await sleep(250);
         await pg.click(`[data-hm="${c.id}"] [data-hmgo]`).catch(() => {}); await sleep(700);
         const at = await G(() => { const g = window.__colonistGame; return { tab: g._rvTab, step: g._rvStep, board: !!g._pxBoardEl?.isConnected, sel: g._mbSel?.i ?? null }; });
-        const want = { luck: (a) => a.tab === "luck", wluck: (a) => a.tab === "luck", err: (a) => (a.tab === "moves" && a.sel === go.i) || a.step != null, start: (a) => a.tab === "start", moment: (a) => a.board || a.step != null, slide: (a) => a.tab === "overview", outplayed: (a) => a.tab === "overview", pattern: (a) => a.tab === "strategy", close: (a) => a.tab === "strategy", fallback: (a) => a.step != null || a.board }[c.id];
+        const want = { luck: (a) => a.tab === "luck", wluck: (a) => a.tab === "luck", err: (a) => (a.tab === "moves" && a.sel === go.err) || a.step != null, start: (a) => a.tab === "start", moment: (a) => a.board || a.step != null, slide: (a) => a.tab === "overview", outplayed: (a) => a.tab === "overview", pattern: (a) => a.tab === "strategy", close: (a) => a.tab === "strategy", fallback: (a) => a.step != null || a.board }[c.id];
         ok(!want || want(at), `${tag}: the ${c.id} link lands`, { go, at });
         if (at.board) await G(() => { const g = window.__colonistGame; g._pxBoardEl?.querySelector("[data-pxbx], .px-bx, button[aria-label]")?.click(); }); if (at.step != null) await G(() => { const g = window.__colonistGame; g._rvStep = null; });
       }

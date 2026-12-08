@@ -321,7 +321,7 @@ export function homeGo(g, go) {
   if (!go) return;
   const tab = (t) => { g._rvStep = null; g._rvTab = t; g._rvDrawReview(); };
   if (go.luck) return tab("luck");
-  if (go.err != null) { const m = ready(g, g._rvPid).m; if (m && hasMark(m, go.err)) { g._mbSel = { pid: g._rvPid, i: go.err }; tab("moves"); return after(g, `[data-mbcard] [data-mbk="${go.err}"]`) && void 0; } g._rvQ = "imp"; return g._rvEnterStep?.(go.err); }
+  if (go.err != null) { const m = ready(g, g._rvPid).m; if (m && hasMark(m, go.err)) { g._mbSel = { pid: g._rvPid, i: go.err }; tab("moves"); after(g, `[data-mbcard] [data-mbk="${go.err}"]`); return; } g._rvQ = "imp"; return g._rvEnterStep?.(go.err); }
   if (go.start) { tab("start"); return after(g, "[data-sbcard]"); }
   if (go.moment != null) { const m = ready(g, g._rvPid).m; if (m && pinned(m, go.moment)) return g._pxBoard?.(go.moment); return g._rcGoTurn?.(go.moment, null, false); }
   if (go.slide) { tab("overview"); return after(g, ".px-time"); }
