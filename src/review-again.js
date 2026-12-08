@@ -103,7 +103,7 @@ export const ReviewAgainMixin = {
   },
   /** v2.0.36 the work of the whole job in seconds of this device: every seat's first look and deep check (the deep count is the number of decisions until the first look
    *  has found it), the luck; done = what is finished. The rate is measured once a little is done (else the estimate of _raUnit), and the time left never jumps up
-   *  when the next bot starts (it holds up to 20 s). { mine: {j, n}, bots: {j, n}: moves done / in total, eta: seconds left }. */
+   *  when the next bot starts (w42: it rises at most 1 s per 4 s). { mine: {j, n}, bots: {j, n}: moves done / in total, eta: seconds left }. */
   _raProg(A) {
     const U = this._raUnit(), quick = A.model === "quick", wq = quick ? U.quick * 0.02 : U.quick, wd = quick ? 0 : U.deep * (A.model === "deep" ? SEC.deepX : 1);
     let tot = 0, done = 0; const mv = { mine: { j: 0, n: 0 }, bots: { j: 0, n: 0 } };
@@ -118,7 +118,11 @@ export const ReviewAgainMixin = {
     const el = (now() - (A.t0 || now())) / 1000, left = Math.max(0, tot - done);
     let eta = done > tot * 0.05 && el > 5 ? (left * el) / Math.max(1e-6, done) : left;
     const t = now();
-    if (A.etaLast != null && eta > A.etaLast && t - (A.etaHold || t) < 20000) { A.etaHold ||= t; eta = A.etaLast; } else { A.etaHold = 0; A.etaLast = eta; }
+    // w42 the time left never jumps up: done moves in whole decisions (a deep decision of a bot can take tens of seconds on a busy device, while el keeps
+    // growing), so the measured rate can rise for a while; the shown time then rises at most 1 s per 4 s of wall time (it was held 20 s, then jumped to the
+    // new estimate: +60 s at once, again2036 on live and on a loaded machine). A lower estimate is taken at once.
+    if (A.etaLast != null && eta > A.etaLast) eta = Math.min(eta, A.etaLast + Math.max(0, t - (A.etaT ?? t)) / 4000);
+    A.etaLast = eta; A.etaT = t;
     return { ...mv, eta: Math.round(eta) };
   },
   /** Stop: what is not finished keeps its old results. */
