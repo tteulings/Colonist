@@ -399,7 +399,7 @@ export function waterSubs(m) {
   const X = m.F, W = X.data.wf; if (!W) return {};
   const lg = isNL() ? "nl" : "en", at = (k, v) => atr(lg, k, v), sk = (x) => `<span data-i18n-skip>${x}</span>`, nmOf = (q) => seatNm(m, q);
   const start = W.picks.length ? sk(W.picks.map((n) => at("wf.start.sub", { p: at("wf.pick", { n }), a: X.n(`pick${n}.win`), b: X.n(`pick${n}.best`) })).join(" · ")) : sk(at("wf.start.ok"));
-  const moves = W.miss ? (() => { const w = missWhat(m, W.miss), p = { t: W.miss.t, d: X.n(`mv.${W.miss.i}.cost`) }; return sk(w.w ? at("wf.moves.sub.w", { ...p, w: w.w }) : at("wf.moves.sub", { ...p, k1: w.k1, k2: w.k2 })); })() : sk(at("wf.moves.none", { n: X.n("lim.small:-") }));
+  const moves = W.miss ? (() => { const w = missWhat(m, W.miss), p = { t: W.miss.t, d: X.n(`mv.${W.miss.i}.cost`) }; return sk(w.w ? at("wf.moves.sub.w", { ...p, w: w.w }) : at("wf.moves.sub", { ...p, k1: w.k1, k2: w.k2 })); })() : W.missAny ? [] : sk(at("wf.moves.none", { n: X.n("lim.small:-") })); // (w42 missAny: only close calls cost; no miss label)
   const luck = W.roll ? sk(at("wf.luck.sub", { x: nmOf(W.roll.actor), n: X.n("roll1.n"), t: W.roll.T, d: X.n("roll1.d") })) : sk(at("wf.luck.none"));
   // the others row, said from the seat's side: its sign is the sign of the fact (helped / cost), never a new number
   const ov = X.v("others"), ok3 = m.you ? "" : ".3", oth = [sk(at(ov > 0 ? `wf.others.up${ok3}` : ov < 0 ? `wf.others.dn${ok3}` : "wf.others.l", { x: nmOf(m.pid) }))]; if (W.rolls) oth.push(sk(at(W.rolls.Ts.length > 1 ? "wf.others.o" : "wf.others.o1", { y: seatNm(m, W.rolls.actor), t: W.rolls.Ts[0], t2: W.rolls.Ts[1], h: X.n("hl.rolls") })));

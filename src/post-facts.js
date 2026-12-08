@@ -323,7 +323,10 @@ function waterfall(S, g, m, cost) {
   P("perMove", "rate", m.counts.scored ? Math.abs(moves) / m.counts.scored : null, "fact.perMove");
   // sub-lines: the start picks that cost, the biggest miss after the start, the biggest roll on the side of the luck total
   const costly = (m.start?.picks || []).filter((p) => p.gp >= 1); S.data.wf.picks = costly.map((p) => p.n);
-  const miss = m.ds.filter((d) => d.k !== "setup" && d.cls !== "triv" && inScope(d) && d.gp >= 1).sort((a, b) => b.gp - a.gp || a.i - b.i)[0] || null; S.data.wf.miss = miss;
+  // w42 the biggest miss is a move the Overview rows call weaker or an error (coach-rules kindOfDecision "could" / "err"), never a close call ("Nipte keuze"); with no such
+  // move but a costly close call there is no miss line at all (wf.missAny: some move cost 1 or more, so "no miss of 1 or more" would not be true either)
+  const costlyMv = m.ds.filter((d) => d.k !== "setup" && d.cls !== "triv" && inScope(d) && d.gp >= 1);
+  const miss = costlyMv.filter((d) => ["could", "err"].includes(kindOfDecision(d))).sort((a, b) => b.gp - a.gp || a.i - b.i)[0] || null; S.data.wf.miss = miss; S.data.wf.missAny = costlyMv.length > 0;
   const sw = swings(g, me), sign = luck >= 0 ? 1 : -1;
   const roll = sw.filter((x) => !x.seven && x.roll != null && Math.sign(x.dice) === sign && Math.abs(x.dice) >= 1).sort((p, q) => Math.abs(q.dice) - Math.abs(p.dice))[0] || null;
   if (roll) { S.put("roll1.d", me, "wcDelta", roll.dice, "fact.roll1", "win chance").roll = roll.S; S.put("roll1.n", me, "count", roll.roll, "fact.roll", "stats"); S.data.wf.roll = roll; }
