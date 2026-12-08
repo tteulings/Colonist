@@ -51,5 +51,8 @@ export function setupLineOf(chain, q, after = null) {
   const last = picks.length ? picks[picks.length - 1].a : prior;
   const aft = Number.isFinite(after) ? after : null, j1 = picks.findIndex((p) => p.pid === q), anchor = j1 < 0 ? prior : picks[j1].b;
   const later = picks.filter((p) => p.j > j1), oth = later.filter((p) => p.pid !== q).reduce((s, p) => s + p.d, 0), jn0 = later.reduce((s, p) => s + p.jn, 0), close = aft == null ? null : aft - last;
-  return { prior, anchor, j1, early: Math.max(0, j1), picks, last, after: aft, mine, rest: aft == null ? null : aft - anchor - mine, oth, jn: close == null ? null : jn0 + close, close };
+  // w43b the others' picks BETWEEN q's own picks (a snake draft: the first picker sees 2n-2 of them, the last picker none); the rest of the line (the others' picks after q's last pick
+  // and the re-measuring between the per-pick checks and the game line) is one "rest" (rst), so after = anchor + mine + btw + rst exactly
+  const jL = picks.reduce((m, p) => (p.pid === q ? p.j : m), j1), between = picks.filter((p) => p.j > j1 && p.j < jL && p.pid !== q), btw = between.reduce((s, p) => s + p.d, 0), rest = aft == null ? null : aft - anchor - mine;
+  return { prior, anchor, j1, early: Math.max(0, j1), picks, last, after: aft, mine, rest, oth, jn: close == null ? null : jn0 + close, close, btw, nb: between.length, rst: rest == null ? null : rest - btw };
 }

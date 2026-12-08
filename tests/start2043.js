@@ -28,7 +28,7 @@ const SEATS = async () => {
     const picks = (m.start?.picks || []).map((p) => ({ n: p.n, win: v(`pick${p.n}.win`), best: v(`pick${p.n}.best`), cost: v(`pick${p.n}.cost`), gp: p.gp, sl: (p.shortlist || []).map((c, k) => ({ played: !!c.played, best: !!c.best, win: c.win, dv: v(`sl${p.n}.${k}.dv`) })) }));
     const own = L ? L.picks.filter((p) => p.pid === q).map((p) => ({ j: p.j, a: v(`su.p.${p.j}.a`), b: v(`su.p.${p.j}.b`), gp: v(`su.p.${p.j}.gp`) })) : [];
     const old = chain ? SL.setupLineOf(chain, q).prior : null; // the pre-w43 "before picks" (the first decision's world), for the metrics only
-    out.push({ q, n: g.players.length, picks, own, early: L?.early ?? null, anchor: v("su.anchor"), after: v("su.after"), mine: v("su.mine"), rest: v("su.rest"), oth: v("su.oth"), jn: v("su.jn"), start: v("su.start"), startCost: v("startCost"), wf1: v("wf.run.1"), old });
+    out.push({ q, n: g.players.length, picks, own, early: L?.early ?? null, anchor: v("su.anchor"), after: v("su.after"), mine: v("su.mine"), rest: v("su.rest"), oth: v("su.oth"), jn: v("su.jn"), btw: v("su.btw"), rst: v("su.rst"), nb: v("su.nb"), start: v("su.start"), startCost: v("startCost"), wf1: v("wf.run.1"), old });
   }
   return out;
 };
@@ -55,6 +55,8 @@ const SEATS = async () => {
             const kk = `${k} seat ${s.q}`; views.push({ ...s, tag });
             ok(s.after != null && s.anchor + s.mine + s.rest === s.after, `${kk}: anchor + picks + rest = after, exactly`, [s.anchor, s.mine, s.rest, s.after]);
             ok(s.rest === s.oth + s.jn && s.start === s.after - s.anchor, `${kk}: rest = the others' later picks + re-measuring; start part = after - anchor`, [s.rest, s.oth, s.jn, s.start]);
+            ok(s.rst === s.rest - s.btw && s.anchor + s.mine + s.btw + s.rst === s.after, `${kk}: w43b the card's sum: anchor + picks + the others between your picks + the rest = after, exactly`, [s.anchor, s.mine, s.btw, s.rst, s.after]);
+            ok(s.own.length === 2 && s.nb === s.own[1].j - s.own[0].j - 1 && (s.nb > 0 || s.btw === 0), `${kk}: w43b "between your picks" counts exactly the picks between your two picks (${s.nb})`, [s.own.map((p) => p.j), s.nb, s.btw]);
             ok(s.mine === s.startCost && s.picks.reduce((a, p) => a + p.cost, 0) === s.mine && s.own.reduce((a, p) => a + p.gp, 0) === s.mine, `${kk}: the pick badges add up to your picks = startCost`, [s.picks.map((p) => p.cost), s.mine, s.startCost]);
             ok(s.picks.length === s.own.length && s.picks.every((p, i) => p.win === s.own[i].a && p.best === s.own[i].b && p.cost === s.own[i].gp), `${kk}: each pick's "right after your pick" and best spot are the line's own points`, [s.picks, s.own]);
             ok(s.anchor === s.picks[0].best, `${kk}: the anchor is the first pick's best option (1a)`, [s.anchor, s.picks[0].best]);
@@ -68,10 +70,11 @@ const SEATS = async () => {
             const PF = window.__postFacts, me = window.__colonistGame._rvPid, c = document.querySelector(".px-sucard[data-su='1']"), sb = document.querySelector("[data-sbcard]"); if (!c || !sb) return null;
             const facts = (el) => [...el.querySelectorAll("[data-fact]")].filter((e) => !e.parentElement.closest("[data-fact]")).map((e) => ({ k: e.dataset.fact, txt: e.textContent.replace(/[▲▼]/g, "").trim(), want: e.dataset.fact.split(" ").map((r) => PF.text(r)), ph: e.classList.contains("px-ph") }));
             const chips = [...sb.querySelectorAll(".sb-c:not(.me) .sb-dv [data-fact]")].map((e) => e.dataset.fact), own = [...sb.querySelectorAll(".sb-c.me [data-fact]")].map((e) => e.dataset.fact);
-            const eq = c.querySelector("[data-sur=eq]"), aft = c.querySelector("[data-sur=after]"), anc = c.querySelector("[data-sur=anchor]");
+            const btw = c.querySelector("[data-sur=btw]"), rst = c.querySelector("[data-sur=rest]"), eq = c.querySelector("[data-sur=eq]"), aft = c.querySelector("[data-sur=after]"), anc = c.querySelector("[data-sur=anchor]");
             const vd = document.querySelector(".px-verdict .px-vdl");
             return { facts: [...facts(c), ...facts(sb)], chips, own, eqKeys: eq?.querySelector("[data-fact]")?.dataset.fact || "", eqTxt: eq?.innerText || "", after: !!aft && aft.querySelector(".px-n")?.dataset.fact === `su.after:${me}`, anchor: anc?.querySelector(".px-n")?.dataset.fact === `su.anchor:${me}`, anchorSub: anc?.querySelector("small")?.innerText || "",
-              picks: c.querySelectorAll("[data-sur=pick]").length, early: PF.fact(`su.early:${me}`)?.value, rows: [...document.querySelectorAll(".px-pickc .px-sl")].map((r) => ({ me: r.classList.contains("me"), dv: r.querySelector(".px-sdv")?.dataset.fact || null, w: r.querySelector(".px-slw")?.dataset.fact || null })), over: document.documentElement.scrollWidth > innerWidth + 1, me };
+              picks: c.querySelectorAll("[data-sur=pick]").length, early: PF.fact(`su.early:${me}`)?.value, rows: [...document.querySelectorAll(".px-pickc .px-sl")].map((r) => ({ me: r.classList.contains("me"), dv: r.querySelector(".px-sdv")?.dataset.fact || null, w: r.querySelector(".px-slw")?.dataset.fact || null })), over: document.documentElement.scrollWidth > innerWidth + 1, me,
+              btw: btw ? btw.querySelector(":scope > .px-d, :scope > [data-fact]")?.dataset.fact || "?" : null, nb: PF.fact(`su.nb:${me}`)?.value, rst: rst ? [...rst.querySelectorAll(":scope > [data-fact]")].map((e) => e.dataset.fact) : null, info: !!rst?.querySelector("details.su-inf > summary") && (rst.querySelector("details.su-inf > p")?.textContent || "").length > 40, cardTxt: c.innerText + " " + (rst?.querySelector("details.su-inf > p")?.textContent || "") };
           });
           ok(!!U, `${k}: the Start tab has the Start box and the summary card`);
           // a single number shows exactly its fact; a phrase (px-ph) contains each of its facts' numbers (bare: the same digits without the % sign)
@@ -79,7 +82,10 @@ const SEATS = async () => {
           if (U) {
             ok(U.facts.length > 8 && U.facts.every(good), `${k}: every number on the Start box and the summary card is a fact equal to the store`, U.facts.filter((x) => !good(x)));
             ok(U.chips.length >= 2 && U.chips.every((x) => /^sl\d\.\d\.dv:/.test(x)) && U.own.every((x) => /^pick\d\.win:/.test(x)), `${k}: the Start box chips are the differences with your pick, your own chip its win chance`, [U.chips, U.own]);
-            ok(["su.anchor", "su.mine", "su.rest", "su.after"].every((id) => U.eqKeys.includes(`${id}:${U.me}`)) && U.anchor && U.after && U.picks === 2, `${k}: the summary: anchor, each pick, the rest, the equation, then after the set-up as its own row`, U);
+            ok(["su.anchor", "su.mine", "su.rst", "su.after"].every((id) => U.eqKeys.includes(`${id}:${U.me}`)) && U.eqKeys.includes(`su.btw:${U.me}`) === U.nb > 0 && U.anchor && U.after && U.picks === 2, `${k}: the summary: anchor, each pick, [the others between your picks], the rest, the equation, then after the set-up as its own row`, U);
+            ok((U.nb > 0) === (U.btw != null) && (U.btw == null || U.btw === `su.btw:${U.me}`), `${k}: w43b the others' picks get their own line only when they fell between your picks (${U.nb})`, [U.nb, U.btw]);
+            ok(U.rst && U.rst.length === 1 && U.rst[0] === `su.rst:${U.me}` && U.info, `${k}: w43b one "rest" line (su.rst) with an (i) that explains it`, [U.rst, U.info]);
+            ok(!/re-measur|opnieuw meten|re-meten/i.test(U.cardTxt.replace(/\(i\)/, "")) , `${k}: w43b no "re-measuring" line in the summary card`, U.cardTxt.match(/.{0,40}(re-measur|opnieuw meten).{0,40}/i)?.[0]);
             ok(U.early > 0 ? /already in it|zitten er al in/.test(U.anchorSub) : !/already in it|zitten er al in/.test(U.anchorSub), `${k}: the anchor says the earlier picks are in it exactly when there were picks before yours (${U.early})`, U.anchorSub);
             ok(U.rows.length >= 3 && U.rows.every((r) => (r.me ? !r.dv : /^sl\d\.\d\.dv:/.test(r.dv)) && /^(pick|sl)\d/.test(r.w || "")), `${k}: the Top 5 rows: the difference on top, the win chance under it`, U.rows);
             ok(!U.over, `${k}: no sideways scroll`);

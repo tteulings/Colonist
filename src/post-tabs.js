@@ -110,8 +110,9 @@ function startCards(g, m) {
   return `<section class="rv-card px-card px-l2"><div class="rv-gt"><b>Start</b>${plan}</div><p class="px-fn px-dk">${DOT_KEY}</p><p class="px-fn px-dk2">Win chance also counts the resource mix and room to expand, not only dots.</p>${seg}</section>${S.picks.map((p) => pickCard(g, m, p, p.n === sel)).join("")}`;
 }
 /** w43 "From your first pick to after the set-up": ONE equation that adds up exactly, in whole percent, every number a fact of the set-up line (src/post-facts.js setupFacts):
- *    before your first pick (su.anchor: that pick's own check, its best option) + each of your picks (minus its regret: the badge of the Start box) + the rest (the others' picks after
- *    the anchor, su.oth, and the re-measuring between picks, su.jn) = after the set-up (su.after).
+ *    before your first pick (su.anchor: that pick's own check, its best option) + each of your picks (minus its regret: the badge of the Start box) [+ the others' picks between your
+ *    picks, su.btw, only when there are any] + the rest (su.rst: the others' later picks and the re-measuring between the per-pick checks and the game line, one line with an (i):
+ *    the re-measuring is estimator drift, not a game event, so it never gets its own line) = after the set-up (su.after).
  *  "After the set-up" is then shown once more as its own row: another moment (after ALL set-up picks) and another source (the game's win-chance line, W), not "right after your pick".
  *  A seat that does not pick first: the picks before its first pick are inside the anchor (they were made before it could choose; the first decision's prior is a world it never
  *  faced). The live v2.0.42 report: "before picks 15%" next to a best option of 49% (the prior was the first picker's best play). */
@@ -126,8 +127,11 @@ export function setupLineCard(g, m) {
     rows.push(`<div class="px-sur me" data-sur="pick" data-j="${p.j}"><span>${you ? f("Your pick {n}", { n: p.k }) : f("Pick {n}", { n: p.k })}</span>${X.d(`${k}.gp`)}<small>${sub}</small></div>`);
   });
   if (L.after != null) {
-    rows.push(`<div class="px-sur" data-sur="rest"><span>The rest</span>${X.d("su.rest")}<small>${X.ph("the others’ picks {o} · re-measuring between picks {j}", { o: ["su.oth"], j: ["su.jn"] })}</small></div>`);
-    rows.push(`<p class="px-fn px-eq su-eq" data-sur="eq">${X.ph(you ? "before your picks {a} + your picks {b} + the rest {c} = after the set-up {f}" : "before the picks {a} + the picks {b} + the rest {c} = after the set-up {f}", { a: ["su.anchor"], b: ["su.mine", { bare: true }], c: ["su.rest", { bare: true }], f: ["su.after"] })}</p>`);
+    const bt = L.nb > 0 && X.has("su.btw");
+    if (bt) rows.push(`<div class="px-sur" data-sur="btw"><span>${you ? "The others’ picks between yours" : "The others’ picks in between"}</span>${X.d("su.btw")}<small>${X.ph(you ? "{n} picks by the others after your first pick and before your last" : "{n} picks by the others between the first and the last pick", { n: ["su.nb"] })}</small></div>`);
+    const info = `<details class="su-inf"><summary aria-label="${f("What is in the rest?")}">i</summary><p>The others’ picks after the last pick, plus the difference between the check at each pick and the game line (two estimates of the same board that do not match exactly). That difference is not something that happened in the game.</p></details>`;
+    rows.push(`<div class="px-sur" data-sur="rest"><span>The rest ${info}</span>${X.d("su.rst")}</div>`);
+    rows.push(`<p class="px-fn px-eq su-eq" data-sur="eq">${bt ? X.ph(you ? "before your picks {a} + your picks {b} + the others in between {e} + the rest {c} = after the set-up {f}" : "before the picks {a} + the picks {b} + the others in between {e} + the rest {c} = after the set-up {f}", { a: ["su.anchor"], b: ["su.mine", { bare: true }], e: ["su.btw", { bare: true }], c: ["su.rst", { bare: true }], f: ["su.after"] }) : X.ph(you ? "before your picks {a} + your picks {b} + the rest {c} = after the set-up {f}" : "before the picks {a} + the picks {b} + the rest {c} = after the set-up {f}", { a: ["su.anchor"], b: ["su.mine", { bare: true }], c: ["su.rst", { bare: true }], f: ["su.after"] })}</p>`);
     rows.push(`<div class="px-sur su-aft" data-sur="after"><span>After the set-up <em>game line</em></span>${X.n("su.after")}<small>${you ? "another moment and source: after all set-up picks, the first point of the win chance chart (and ‘after the start’ in the verdict). Not the same as ‘right after your pick’." : "another moment and source: after all set-up picks, the first point of the win chance chart (and ‘after the start’ in the verdict). Not the same as ‘right after the pick’."}</small></div>`);
   } else rows.push(`<p class="px-fn">${X.ph("After the set-up: still computing (the win chance line is not ready yet). Last measured right after the set-up picks: {a}.", { a: ["su.last"] })}</p>`);
   if (X.has("startCost")) rows.push(`<p class="px-fn">${X.ph(you ? "Your picks {m} = Start picks on the Moves tab (the badges above added up)." : "The picks {m} = Start picks on the Moves tab (the badges above added up).", { m: ["startCost"] })}</p>`);

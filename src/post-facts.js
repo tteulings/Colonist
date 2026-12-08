@@ -340,12 +340,14 @@ function waterfall(S, g, m, cost) {
  *  pick, measured by that pick's own check (its best option; the picks before it are inside it). Then su.after (right after the set-up = the round line's first point, another
  *  estimator and moment), su.mine (the seat's own pick steps = minus its start regret = startCost), su.rest = after - anchor - mine = su.oth (the others' picks after the anchor) +
  *  su.jn (the re-measuring between picks, the last step to the round line included), su.start = after - anchor, and every pick: su.p.<j>.b / .a / .d (before, after, step), .jn (the
- *  junction before it), .margin (the review's own margin of the picker's gap, the seat's own picks only). Whole percent, so they add up exactly. su.early: picks before the anchor. */
+ *  junction before it), .margin (the review's own margin of the picker's gap, the seat's own picks only). Whole percent, so they add up exactly. su.early: picks before the anchor.
+ *  w43b the summary card splits the rest only where it is a game event: su.btw = the others' picks BETWEEN the seat's own picks (su.nb of them), su.rst = su.rest - su.btw (the
+ *  others' picks after the seat's last pick and the re-measuring between the per-pick checks and the game line: estimator drift, never shown as its own line). */
 function setupFacts(S, g, m) {
   const me = m.pid, L = m.su, P = (id, unit, v, label, src = "setup line") => S.put(id, me, unit, v, label, src);
   S.data.su = null; if (!L) return;
   P("su.anchor", "wc", L.anchor, "fact.suAnchor"); P("su.fair", "wc", r0(100 / m.n), "fact.fair"); P("su.mine", "wcDelta", L.mine, "fact.suMine"); P("su.last", "wc", L.last, "fact.suLast"); P("su.early", "count", L.early, "fact.suEarly");
-  if (L.after != null) { P("su.after", "wc", L.after, "fact.vdAfter"); P("su.rest", "wcDelta", L.rest, "fact.setupRest"); P("su.start", "wcDelta", L.after - L.anchor, "fact.suStart"); P("su.close", "wcDelta", L.close, "fact.suJn"); P("su.jn", "wcDelta", L.jn, "fact.suJn"); P("su.oth", "wcDelta", L.oth, "fact.suOth"); }
+  if (L.after != null) { P("su.after", "wc", L.after, "fact.vdAfter"); P("su.rest", "wcDelta", L.rest, "fact.setupRest"); P("su.start", "wcDelta", L.after - L.anchor, "fact.suStart"); P("su.close", "wcDelta", L.close, "fact.suJn"); P("su.jn", "wcDelta", L.jn, "fact.suJn"); P("su.oth", "wcDelta", L.oth, "fact.suOth"); P("su.btw", "wcDelta", L.btw, "fact.suBtw"); P("su.rst", "wcDelta", L.rst, "fact.suRst"); P("su.nb", "count", L.nb, "fact.suNb"); }
   L.picks.forEach((p) => {
     const k = `su.p.${p.j}`; P(`${k}.b`, "wc", p.b, "fact.suB"); P(`${k}.a`, "wc", p.a, "fact.suA"); P(`${k}.d`, "wcDelta", p.d, "fact.suD"); P(`${k}.jn`, "wcDelta", p.jn, "fact.suJn");
     if (p.pid === me) { if (p.se != null) P(`${k}.margin`, "margin", Math.max(0.5, Math.round(p.se * 1000) / 10), "fact.margin", "decisions"); P(`${k}.gp`, "wcDelta", -p.gp, "fact.pickCost", "decisions"); }

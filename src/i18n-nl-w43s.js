@@ -28,4 +28,12 @@ export const NL_W43S = [
   ["The rows add up: from {a} before your first pick to {b} at the end. The fair share {c} is only a reference.", "De rijen tellen op: van {a} vóór je eerste keuze tot {b} aan het eind. Het eerlijk deel {c} is alleen een referentie."],
   ["Before your first pick is the win chance right before your first pick, measured by that pick’s own check: board, seat order and the picks before yours.", "Vóór jouw eerste keuze is de winkans vlak vóór je eerste keuze, gemeten door de check van die keuze zelf: bord, stoelvolgorde en de keuzes vóór de jouwe."],
   ["Other set-up picks is what the others’ later picks did, plus the re-measuring between two picks.", "Overige startkeuzes is wat de latere keuzes van de anderen deden, plus het opnieuw meten tussen twee keuzes."],
+  ["The others’ picks between yours", "Keuzes van de anderen tussen de jouwe"],
+  ["The others’ picks in between", "Keuzes van de anderen ertussen"],
+  ["{n} picks by the others after your first pick and before your last", "{n} keuzes van de anderen na je eerste en vóór je laatste keuze"],
+  ["{n} picks by the others between the first and the last pick", "{n} keuzes van de anderen tussen de eerste en de laatste keuze"],
+  ["What is in the rest?", "Wat zit er in de rest?"],
+  ["The others’ picks after the last pick, plus the difference between the check at each pick and the game line (two estimates of the same board that do not match exactly). That difference is not something that happened in the game.", "De keuzes van de anderen na de laatste keuze, plus het verschil tussen de controle bij elke keuze en het spelverloop (twee schattingen van hetzelfde bord die niet precies gelijk zijn). Dat verschil is niet iets wat er in het spel gebeurde."],
+  ["before your picks {a} + your picks {b} + the others in between {e} + the rest {c} = after the set-up {f}", "vóór je keuzes {a} + jouw keuzes {b} + de anderen ertussen {e} + de rest {c} = na de beginopstelling {f}"],
+  ["before the picks {a} + the picks {b} + the others in between {e} + the rest {c} = after the set-up {f}", "vóór de keuzes {a} + de keuzes {b} + de anderen ertussen {e} + de rest {c} = na de beginopstelling {f}"],
 ];
