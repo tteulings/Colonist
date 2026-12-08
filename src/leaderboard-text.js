@@ -2,7 +2,7 @@
 // the localizer leaves them alone) and read their words here. Terms: docs/design/glossary-v199.md, "Leaderboard (Daily puzzle)".
 export const LB_TX = {
   title: ["Leaderboard", "Ranglijst"],
-  rule: ["Points for your first answer of the day: Best 3 · Good 2 · Could be better 1", "Punten voor je eerste antwoord van de dag: Beste 3 · Goed 2 · Kan beter 1"],
+  rule: ["Points for your first answer of the day: Best ★ 3 · Good 2 · Weaker 1", "Punten voor je eerste antwoord van de dag: Beste ★ 3 · Goed 2 · Zwakker 1"],
   today: ["Today", "Vandaag"], week: ["This week", "Deze week"], month: ["This month", "Deze maand"],
   scope: ["Period", "Periode"],
   loading: ["Loading the leaderboard…", "De ranglijst laden…"],

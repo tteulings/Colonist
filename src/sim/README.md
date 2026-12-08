@@ -39,7 +39,9 @@ agent off), `mulberry32(seed)` (the one seeded generator), `rollout(g, turns, rn
 `src/sim/node.js`); the engine takes it as a parameter.
 
 **core: load** (`core/load.js`, was `src/review/engine.js`). Put a recorded position on a game: `loadPosition(g, m)`,
-`loadRecord(g, base, rec)`, `rushToTurns(d, seat)`.
+`loadRecord(g, base, rec)` (the review's table model: a person's seat plays the reference player, a bot its own strategy, the deciding
+seat included; `TABLE.search` / `searchStrategy()`: the strategy the decider lists and plays its candidate moves with, `tablePolicy(g, humans)`),
+`rushToTurns(d, seat)`.
 
 **rules** (`rules/maps.js`, `rules/seafarers/{scenario,randsea,rules}.js`). Board shapes and generators: `MAP_BOARDS`, `mapLayout`,
 `mapName`, `isMapBoard`, `isSeaBoard`, `RAND_SEA`, `assignMapTiles`, `assignMapPorts`, `desertHex`, `coastWalk`, `lakeHexes`,

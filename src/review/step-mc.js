@@ -1,10 +1,10 @@
 // v1.90 STEP LEDGER (worker side): the value (every seat's win chance) of a recorded position, on the SAME scale as luck-mc.js (same leaf, depth, play, dice streams),
 // so that the change between two consecutive positions telescopes. Futures j use the same seeds in every position (common random numbers).
-import { withoutAgents, futures, simulate, capture, loadPosition, mulberry32, candidatesFor, W_ID, wHere, loadForW, wStats, wPack, wUnpack, W_PAIR, WB_ID, pairRule, pairSettled } from "../sim/index.js"; // step 6: the futures run on the Monte Carlo toolkit; v2.0.40 W
+import { withoutAgents, futures, simulate, capture, loadPosition, mulberry32, candidatesFor, W_ID, wHere, loadForW, wStats, wPack, wUnpack, wCount, W_PAIR, WB_ID, pairRule, pairSettled } from "../sim/index.js"; // step 6: the futures run on the Monte Carlo toolkit; v2.0.40 W
 import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
 import { luckLeafOf as leafOf } from "../sim/index.js";
 import { packW } from "./ledger.js";
-import { playedMove, REVIEW_BUDGET } from "../sim/index.js";
+import { playedMove, REVIEW_BUDGET, searchStrategy } from "../sim/index.js";
 export const STEP_MC = { futures: 50, depth: 7, seed: 131 };
 /** { v: [seats], se: [seats], F } ; rec.st is the position BEFORE the record. */
 export function valueAt(g, base, rec, opts = {}) {
@@ -37,7 +37,7 @@ export function posValue(g, base, ev, opts = {}) {
 }
 
 // ── v2.0.40 W2: the ledger on THE win-chance estimator W (src/sim/mc/w.js). One stored entry per position:
-//   { kind, id: W_ID, F, v, se, o, capped, ms, me }  o = the winner of every future, one char each (wPack); futures j share their seeds in every
+//   { kind, id: W_ID, F, v, se, o, capped, ms, me }  o = the winner of every future, one char each (wPack; v2.0.41 cv: + its corrections); futures j share their seeds in every
 //   position (common random numbers), so two entries pair future by future (wDiff / the ledger's steps). me: the seat whose view it is (the
 //   information model "decider", w.js): the line's reader for w: / wr: / wp: (ev.me), the deciding seat for wb: and wd: (two entries that are
 //   paired are always of the same view).
@@ -45,8 +45,8 @@ const r6 = (x) => Math.round(x * 1e6) / 1e6, r4w = (x) => Math.round(x * 1e4) / 
 /** W of the position the engine stands on, as a stored entry. ev.F (+ ev.o0, the winner chars of futures 0..j0-1 already stored): a fixed
  *  number of futures, only j0..F-1 played (the refinement extends a stored W; the result is the same as F futures from scratch). */
 function wEntry(g, kind, ev, extra = {}, adapt = {}) {
-  const n = g.players.length, o0 = typeof ev.o0 === "string" && ev.F > ev.o0.length ? ev.o0 : "", vw = { me: ev.me ?? -1, ...(ev.view ? { view: ev.view } : {}) };
-  const r = wHere(g, ev.F ? { F: ev.F, j0: o0.length, ...vw } : { ...adapt, ...vw });
+  const n = g.players.length, o0 = typeof ev.o0 === "string" && ev.F > wCount(ev.o0) ? ev.o0 : "", vw = { me: ev.me ?? -1, ...(ev.view ? { view: ev.view } : {}) }; // (v2.0.41 wCount: a future packs to more than one char with the control variate)
+  const r = wHere(g, ev.F ? { F: ev.F, j0: wCount(o0), ...vw } : { ...adapt, ...vw });
   const W = o0 && r.F ? [...wUnpack(o0, n), ...r.W] : r.W, s = W.length ? wStats(W, n) : { v: r.v, se: r.se };
   return { kind, id: r.id, me: r.me, F: W.length, v: s.v.map(r6), se: s.se.map(r4w), o: o0 && r.F ? o0 + wPack(r) : wPack(r), capped: r.capped, ms: Math.round(r.ms), ...extra };
 }
@@ -62,7 +62,7 @@ export function wValue(g, base, ev) {
   return wEntry(g, ev.kind === "wd" ? "wd" : "w", ev, P ? { pv: WB_ID } : {}, P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.q) } : {}); // (|d| and its SE do not depend on the sign: pass - after or after - pass)
 }
 /** v2.0.40 put the engine on decision record ev.rec with the review's BEST move (ev.label) played: the review's candidate list at that position
- *  (candidatesFor with the review's budget, the mover planning as the reference player, as evaluate's loadRecord has it) gives the move by
+ *  (candidatesFor with the review's budget, listed as evaluateRecord lists them: core/load.js TABLE.search) gives the move by
  *  its label; it is applied ONCE on the loaded position (Math.random = mulberry32(12345), as the search's outcome check), then the mover's W
  *  policy is put back. Returns null (applied) or why not: "n/a" (no such decision here), "label" (the label is not among the candidates:
  *  another engine's list), "illegal". */
@@ -71,7 +71,8 @@ export function applyBest(g, base, ev) {
   loadForW(g, base, rec);
   if (g.winner) return "n/a";
   const p = g.players[rec.pid], keepS = p.strategy, keepR = Math.random;
-  p.strategy = referenceStrategy(); // (loadRecord: the mover plans as the reference player while the review lists its candidates)
+  const ls = searchStrategy(); // (evaluateRecord: the mover lists and plays its candidates as the table model's search says, core/load.js TABLE; then plays on by its own strategy)
+  if (ls) p.strategy = { ...ls };
   try {
     if (rec.k === "robber") { g.pendingAction = null; g.robberContext = null; } // as evaluateRecord
     const played = playedMove(g, p, rec);

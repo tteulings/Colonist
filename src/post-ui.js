@@ -11,12 +11,12 @@ import * as MGR from "./themes/manager.js"; // namespace: charOf may be missing 
 import { tr as atr } from "./review/analysis-text.js";
 import { seOf } from "./sim/index.js";
 import { decisionMap } from "./post-map.js";
-import { QUALITY, qualityOf } from "./review/coach-rules.js";
+import { QUALITY, qualityOf, starOf } from "./review/coach-rules.js";
 import { stdGeo } from "./lessons-geo.js";
 import { RES_COLOR } from "./resources.js";
 import { modelOf, tableOf, hideCache, soloPid, SRC_PARTS, FAMILIES, FAMILY, kindOf, bestKindOf, buildKindAt, PHASES } from "./post-model.js";
 import { tableStore, numRef } from "./post-facts.js";
-import { VD_WORDS, vdHead, vdParts, themeTitle, themeTone, MOVE_THEMES } from "./review/verdict.js";
+import { VD_WORDS, vdHead, vdParts, themeTitle, themeTone, MOVE_THEMES, START_MARGIN } from "./review/verdict.js";
 
 // ── tiny helpers ──
 /** Too few scored decisions for a verdict (below 5): no accuracy, no error verdict and never praise; the Overview shows the start picks and the Strategy numbers instead. */
@@ -29,13 +29,13 @@ export const fewOf = (X, id) => X.has(`q.n:${id}`) && X.v(`q.n:${id}`) < FEW;
 /** Other modules (post-tabs) hang the Strategy cards for a thin Overview here; no import cycle. */
 export const hooks = {};
 export const f = (tpl, v = {}) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
-export const CLS_NAME = { best: "Best", great: "Great", good: "Good", lean: "Close call", close: "Close call", could: "Could be better", mistake: "Mistake", blunder: "Blunder", missed: "Missed chance", triv: "No real choice" };
-/** the word of a move row: its v1.99 KIND (the same kind the tiles count, coach-rules kindOfDecision). Close calls (legacy close, "Better option", or a Best/Good move that still cost something) read "Close call", every other
- *  weaker non-error move "Could be better", a real error keeps its class word (Mistake / Blunder / Missed chance; a clear "could" reads "Real error"). Never a green word next to a cost. */
-export const rowWord = (X, d) => { const k = X.data.kind?.[d.i]; return k === "close" ? CLS_NAME.close : k === "could" ? CLS_NAME.could : k === "err" && d.cls === "could" ? "Real error" : CLS_NAME[d.cls]; };
+export const CLS_NAME = { best: "Good", great: "Great", good: "Good", lean: "Good", close: "Good", could: "Weaker", mistake: "Mistake", blunder: "Blunder", missed: "Missed chance", triv: "No real choice" };
+/** the word of a move row: its v1.99 KIND (the same kind the tiles count, coach-rules kindOfDecision), in the w42 classes: a strong move or a close call reads "Good" ("Good ★" when it
+ *  was clearly the best), every other weaker non-error move "Weaker", a real error keeps its class word (Mistake / Blunder / Missed chance; a clear "could" reads "Real error"). Never a green word next to a cost. */
+export const rowWord = (X, d) => { const k = X.data.kind?.[d.i]; return k === "close" || (k === "strong" && d.cls !== "great") ? (starOf(d) ? "Good ★" : "Good") : k === "could" ? CLS_NAME.could : k === "err" && d.cls === "could" ? "Real error" : CLS_NAME[d.cls]; };
 /** the css class of that word */
-export const rowCls = (X, d) => { const k = X.data.kind?.[d.i]; return k === "close" || k === "could" ? k : d.cls; };
-export const FAM_NAME = { strong: "Strong moves", close: "Close calls", costly: "Weaker moves" };
+export const rowCls = (X, d) => { const k = X.data.kind?.[d.i]; return k === "close" || (k === "strong" && d.cls !== "great") ? "good" : k === "could" ? "could" : d.cls; };
+export const FAM_NAME = { good: "Good moves", costly: "Weaker moves" };
 export const PHASE_NAME = { opening: "Opening", mid: "Midgame", end: "End game" };
 export const RES_KEY = ["wood", "brick", "sheep", "wheat", "ore"];
 export const RES_NAME = { wood: "lumber", brick: "brick", sheep: "wool", wheat: "grain", ore: "ore" };
@@ -162,7 +162,7 @@ export const estChip = (g, m) => { try { return g._rvMid || g._rvReviewComplete(
 // ───────────────────────── Overview ─────────────────────────
 function resultLine(g, m) {
   const X = m.F, r = X.data.res; if (!r) return `${who(m)}`;
-  const A = X.ph("{n}–{n2}", { n: [r.left], n2: [r.right] });
+  const A = `<span class="px-score">${X.ph("{n}–{n2}", { n: [r.left], n2: [r.right] })}</span>`; // v2.0.42 the score never breaks ("10–" / "5" at 360 px); the name and "won" still wrap
   // v2.0.36 on another player's page the line is about THAT player ("Geelen lost 10–4"), never "You won" (live v2.0.35: Blaauw's page read "You won 10–8")
   if (!m.you) return `<span data-i18n-skip>${esc(m.me?.name ?? r.winner)} ${r.won ? "won" : isNL() ? "verloor" : "lost"}</span> ${A}`;
   return `<span data-i18n-skip>${r.won ? (isNL() ? "Jij" : "You") : esc(r.winner)} won</span> ${A}`;
@@ -182,20 +182,23 @@ export function connectLine(m) {
 /** the ± margin of a move (its own uncertainty) as a small muted tag, "" when the review has none */
 export const pm = (X, i) => (X.has(`mv.${i}.margin`) ? `<small class="px-pm" title="margin">${X.n(`mv.${i}.margin`)}</small>` : "");
 // ── v2.1 the quality icons (round badge + glyph: the colour is never the only signal) and the per-player table ──
-const QGLYPH = {
-  best: `<path d="M12 5.4l1.9 4.1 4.5.6-3.3 3.1.9 4.4L12 15.3 8 17.6l.9-4.4-3.3-3.1 4.5-.6z" fill="currentColor"/>`,
+export const QGLYPH = {
+  star: `<path d="M12 5.4l1.9 4.1 4.5.6-3.3 3.1.9 4.4L12 15.3 8 17.6l.9-4.4-3.3-3.1 4.5-.6z" fill="currentColor"/>`, // (a Good move that was clearly the best: the star in Good's colour)
   great: `<path d="M7.2 12.2l4.8-4.3 4.8 4.3M7.2 16.8l4.8-4.3 4.8 4.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   good: `<path d="M7.4 12.6l3.1 3.1 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
-  close: `<path d="M6.6 10.4q2.7-2.4 5.4 0t5.4 0M6.6 15q2.7-2.4 5.4 0t5.4 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
   weak: `<path d="M7.6 10.2l4.4 4.4 4.4-4.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
   mistake: `<path d="M12 6.8v6M12 16.7v.1" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>`,
   blunder: `<path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>`,
 };
-export const qiIcon = (k, s = 22) => (QGLYPH[k] ? `<i class="qi q-${k}" style="--s:${s}px"><svg viewBox="0 0 24 24" aria-hidden="true">${QGLYPH[k]}</svg></i>` : "");
-export const QLABEL = { best: ["Best", "Beste"], great: ["Great", "Geweldig"], good: ["Good", "Goed"], close: ["Close", "Nipt"], weak: ["Weaker", "Zwakker"], mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"] };
+/** w42 star: a Good move that was clearly the best (coach-rules starOf) shows the star glyph on Good's badge */
+export const qiIcon = (k, s = 22, star = false) => (QGLYPH[k] ? `<i class="qi q-${k}${star && k === "good" ? " star" : ""}" style="--s:${s}px"><svg viewBox="0 0 24 24" aria-hidden="true">${QGLYPH[star && k === "good" ? "star" : k]}</svg></i>` : "");
+/** the icon of a decision: its quality and its star */
+export const qiOf = (d, s = 22) => qiIcon(qualityOf(d), s, starOf(d));
+export const QLABEL = { great: ["Great", "Geweldig"], good: ["Good", "Goed"], weak: ["Weaker", "Zwakker"], mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"], star: ["Good ★", "Goed ★"] };
+export const QSTAR_LONG = ["clearly the best", "duidelijk de beste"];
 export const qLabel = (k) => QLABEL[k]?.[isNL() ? 1 : 0] || k;
 const CROWN = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5L2 5l3.6 3L8 3.6 10.4 8 14 5l-.5 6.5z M3 13h10" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>`;
-/** Move quality: one column per reviewed player (you first), the seven quality rows, Accuracy and Moves scored. Every number is a fact (q.<row>:<seat>, acc:<seat>, q.n:<seat>). Tapping a row filters the Moves list to that quality for you. */
+/** Move quality: one column per reviewed player (you first), the five quality rows (w42: Great / Good / Weaker / Mistake / Blunder), Accuracy and Moves scored. Every number is a fact (q.<row>:<seat>, acc:<seat>, q.n:<seat>). Tapping a row filters the Moves list to that quality for you. */
 export function qualityCard(g, m) {
   if (isThin(m) || !m.tab?.seats) return "";
   const X = m.F, nl = isNL(), seats = m.tab.seats.filter((s) => X.has(`q.n:${s.id}`) || X.has(`acc:${s.id}`)).sort((a, b) => (b.id === m.pid) - (a.id === m.pid) || a.id - b.id);
@@ -209,15 +212,20 @@ export function qualityCard(g, m) {
   // v2.0.35 an Accuracy from only a few scored moves reads "~37" (rough, see FEW); Moves scored shows how many of that player's decisions were scored ("4 / of 19")
   const few = (s) => fewOf(X, s.id), anyFew = seats.some(few);
   const acc = `<tr><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Precisie" : "Accuracy"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}${few(s) ? " few" : ""}">${X.has(`acc:${s.id}`) ? `<b${few(s) ? ` class="prov" aria-label="${nl ? "ruwe schatting" : "rough estimate"}: ${X.v(`acc:${s.id}`)}"` : ""}>${few(s) ? "~" : ""}${X.n(`acc:${s.id}`)}</b>` : "<b>–</b>"}</td>`).join("")}</tr>`;
+  // v2.0.41 the Start row: the win chance right after the set-up against the fair share (start.d, the Moves board's start box numbers), coloured by the verdict's START_MARGIN rule;
+  // on your own page a tap opens the Start tab
+  const stCls = (v) => (v < -START_MARGIN ? " bad" : v > START_MARGIN ? " good" : "");
+  const st = seats.some((s) => X.has(`start.${m.pid}.d:${s.id}`)) ? `<tr class="st" data-qstart><th class="lab" scope="row">${m.you ? `<button type="button" class="qt-r" data-pxtab="start" aria-label="${nl ? "Start: open het tabblad Start" : "Start: open the Start tab"}">` : `<span class="qt-r">`}<span data-i18n-skip>Start</span>${m.you ? `${IC.chev}</button>` : "</span>"}</th>${seats.map((s) => { const ref = `start.${m.pid}.d:${s.id}`, has = X.has(ref); return `<td class="${you(s) ? `you pc-${s.id}` : ""}${has ? stCls(X.v(ref)) : " z"}" data-st="${s.id}">${has ? `<b>${X.n(ref)}</b>` : "<b>–</b>"}</td>`; }).join("")}</tr>` : "";
   const sc = `<tr class="mv"><th class="lab" scope="row"><span data-i18n-skip>${nl ? "Beoordeelde zetten" : "Moves scored"}</span></th>${seats.map((s) => `<td class="${you(s) ? `you pc-${s.id}` : ""}${few(s) ? " few" : ""}">${X.has(`q.n:${s.id}`) ? `${X.n(`q.n:${s.id}`)}${X.has(`q.all:${s.id}`) ? `<small data-i18n-skip>${nl ? "van" : "of"} ${X.n(`q.all:${s.id}`)}</small>` : ""}` : "–"}</td>`).join("")}</tr>`;
   const colW = 56, lw = 104;
-  const tb = `<table class="qt${stk ? " stk" : ""}" ${stk ? `style="width:${lw + colW * n}px;--lw:${lw}px"` : ""}>${stk ? `<colgroup><col style="width:${lw}px">${seats.map(() => `<col style="width:${colW}px">`).join("")}</colgroup>` : ""}<thead><tr><th class="lab"></th>${head}</tr></thead><tbody>${rows}</tbody><tfoot>${acc}${sc}</tfoot></table>`;
+  const tb = `<table class="qt${stk ? " stk" : ""}" ${stk ? `style="width:${lw + colW * n}px;--lw:${lw}px"` : ""}>${stk ? `<colgroup><col style="width:${lw}px">${seats.map(() => `<col style="width:${colW}px">`).join("")}</colgroup>` : ""}<thead><tr><th class="lab"></th>${head}</tr></thead><tbody>${rows}</tbody><tfoot>${st}${acc}${sc}</tfoot></table>`;
   const hint = stk ? `<p class="qt-hint"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M10 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Swipe sideways for the other players</p>` : "";
   const reviewed = seats.some((s) => !you(s)) ? "" : `<p class="px-fn">Only your own moves were checked in this game.</p>`;
   // v2.0.35 the footnote says why a count is low (user: "Where are the moves?"): a decision with one option, or with every option within 2% win chance, is not scored; a player far behind has few real choices left
   const why = X.has("lim.triv:-") ? `<p class="px-fn"><span>${X.ph("Not scored: one option, or all within {n}.", { n: ["lim.triv:-"] })}</span></p>` : "";
+  const stNote = st ? `<p class="px-fn qt-st"><span>Start: win chance right after the set-up vs the fair share.</span></p>` : "";
   const rough = anyFew ? `<p class="px-fn qt-few"><span>~ = only a few moves scored: a rough number.</span></p>` : ""; // (before the other notes: it explains a number in the table)
-  return `<section class="rv-card px-card px-qt"><div class="rv-gt"><b>Move quality</b><small>all players, this game only</small></div><div class="qt-w"><div class="qt-sc">${tb}</div>${stk ? `<span class="qt-fade"></span>` : ""}</div>${hint}${reviewed}${rough}<p class="px-fn"><span>Only within this game. Trades are only counted, not judged.</span></p>${why}</section>`;
+  return `<section class="rv-card px-card px-qt"><div class="rv-gt"><b>Move quality</b><small>all players, this game only</small></div><div class="qt-w"><div class="qt-sc">${tb}</div>${stk ? `<span class="qt-fade"></span>` : ""}</div>${hint}${reviewed}${rough}${stNote}<p class="px-fn"><span>Only within this game. Trades are only counted, not judged.</span></p>${why}</section>`;
 }
 /** the compact verdict: who won, the one-sentence reason, the Accuracy ring */
 function verdictCard(g, m) {
@@ -311,7 +319,7 @@ function timelineCard(g, m) {
   const suNote = su ? `<p class="px-fn px-sun">${X.ph("Start {a}: board and seat order (fair share {b}, dashed).", { a: ["su.prior"], b: ["su.fair"] })}</p><p class="px-fn px-sun">${X.ph(m.you ? "Set-up {c}: your picks {p} vs best play, rest {e}." : "Set-up {c}: own picks {p} vs best play, rest {e}.", { c: ["su.start"], p: ["su.mine"], e: ["su.rest"] })}</p>`
     : wait ? `<p class="px-fn px-sun">${X.ph("Start: fair share {b} for now (still computing: the set-up picks are being checked).", { b: ["fair"] })}</p>` : "";
   const leg = `<div class="px-lgd">${g.players.map((p) => `<span class="pc-${p.id}"><i></i>${p.id === m.pid && m.you ? "You" : p.isHuman && !m.you ? humanNm(p.name, p.id, false) : esc(p.short || p.name)}</span>`).join("")}</div>`;
-  const sp = (p) => `<small class="px-sp"><span>${X.ph("whole turn {x}", { x: [`${p.k}.move`] })}</span> · <span>${X.ph("dice {x}", { x: [`${p.k}.dice`] })}</span> · <span>${X.ph("rest {x}", { x: [`${p.k}.rest`] })}</span></small>`;
+  const sp = (p) => `<small class="px-sp"><span>${X.ph(m.you ? "your moves {x}" : "own moves {x}", { x: [`${p.k}.move`] })}</span> · <span>${X.ph("dice {x}", { x: [`${p.k}.dice`] })}</span> · <span>${X.ph("rest {x}", { x: [`${p.k}.rest`] })}</span></small>`;
   const row = (p) => `<button type="button" class="px-km" data-pxstop="${p.T}"><span class="t">${p.n ? `<i class="pn">${p.n}</i> ` : ""}${f("Turn {n}", { n: p.T })}</span><span class="x"><span>${swingLabel(g, m, p)}</span>${sp(p)}</span>${X.d(`${p.k}.d`)}</button>`;
   const shownT = new Set(tl.pins.map((p) => p.T)), restAll = (tl.all || []).filter((p) => !shownT.has(p.T));
   const more = restAll.length ? fold("allk", `<span>${X.ph("All {n} moments", { n: ["momN"] })}</span>`, restAll.map(row).join(""), { cls: "px-allk" }) : "";
@@ -394,7 +402,7 @@ export function waterSubs(m) {
   const X = m.F, W = X.data.wf; if (!W) return {};
   const lg = isNL() ? "nl" : "en", at = (k, v) => atr(lg, k, v), sk = (x) => `<span data-i18n-skip>${x}</span>`, nmOf = (q) => seatNm(m, q);
   const start = W.picks.length ? sk(W.picks.map((n) => at("wf.start.sub", { p: at("wf.pick", { n }), a: X.n(`pick${n}.win`), b: X.n(`pick${n}.best`) })).join(" · ")) : sk(at("wf.start.ok"));
-  const moves = W.miss ? (() => { const w = missWhat(m, W.miss), p = { t: W.miss.t, d: X.n(`mv.${W.miss.i}.cost`) }; return sk(w.w ? at("wf.moves.sub.w", { ...p, w: w.w }) : at("wf.moves.sub", { ...p, k1: w.k1, k2: w.k2 })); })() : sk(at("wf.moves.none", { n: X.n("lim.small:-") }));
+  const moves = W.miss ? (() => { const w = missWhat(m, W.miss), p = { t: W.miss.t, d: X.n(`mv.${W.miss.i}.cost`) }; return sk(w.w ? at("wf.moves.sub.w", { ...p, w: w.w }) : at("wf.moves.sub", { ...p, k1: w.k1, k2: w.k2 })); })() : W.missAny ? [] : sk(at("wf.moves.none", { n: X.n("lim.small:-") })); // (w42 missAny: only close calls cost; no miss label)
   const luck = W.roll ? sk(at("wf.luck.sub", { x: nmOf(W.roll.actor), n: X.n("roll1.n"), t: W.roll.T, d: X.n("roll1.d") })) : sk(at("wf.luck.none"));
   // the others row, said from the seat's side: its sign is the sign of the fact (helped / cost), never a new number
   const ov = X.v("others"), ok3 = m.you ? "" : ".3", oth = [sk(at(ov > 0 ? `wf.others.up${ok3}` : ov < 0 ? `wf.others.dn${ok3}` : "wf.others.l", { x: nmOf(m.pid) }))]; if (W.rolls) oth.push(sk(at(W.rolls.Ts.length > 1 ? "wf.others.o" : "wf.others.o1", { y: seatNm(m, W.rolls.actor), t: W.rolls.Ts[0], t2: W.rolls.Ts[1], h: X.n("hl.rolls") })));
@@ -454,9 +462,11 @@ export function infoSheet(g, what = "error") {
   const lim = (k) => [`${k}:-`];
   const rows = [
     li("Real error", ph("A move that gave up at least twice its own margin (the ±), about {a} when none is stored. A close call never counts.", { a: lim("lim.err") })),
-    li("Could be better", "Any other weaker move, too small to call an error."),
+    li("Great", "The best move, with the next option far behind."),
+    li("Good", ph("The best move, or about as good as the best: the difference is within the move’s own margin. ★ = clearly the best: every other option at least {a} and twice its margin behind.", { a: lim("lim.star") })),
+    li("Weaker", "Any other weaker move, too small to call an error."),
     li("Kinds of real error", "A mistake gave up a clear amount, a blunder a very large amount, a missed chance was a better move left unplayed."),
-    li("Start picks", ph("Judged on their own: could be better from {a}, a mistake from {b}, a blunder from {c}.", { a: lim("lim.set1"), b: lim("lim.set2"), c: lim("lim.set3") })),
+    li("Start picks", ph("Judged on their own: weaker from {a}, a mistake from {b}, a blunder from {c}.", { a: lim("lim.set1"), b: lim("lim.set2"), c: lim("lim.set3") })),
     li("Accuracy", "How often the moves were near the best move."),
     li("Moves in total", "Start picks plus all other scored moves: what they gave up against best play. The moves after the start cannot give up more than the best win chance held."),
     li("Luck", "Rolls, steals, drawn cards and seat order, as win chance. Every player has an own estimate."),

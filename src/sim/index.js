@@ -31,7 +31,7 @@ export { Engine, createEngine, settingsFor, newGame, replay } from "./core/engin
 // bots: registry, probe, host, rule bots; core: load
 // <group bots>
 export { registerBot, setBotFactory, setBotVisibility, getBot, listBots, botIds, presetStrategies, presetInfo, REFERENCE_BOT, referenceStrategy, isSearchBot, byLevel, attachProfiles, profileFor, createBot } from "./bots/registry.js";
-export { rushToTurns, loadPosition, loadRecord } from "./core/load.js";
+export { rushToTurns, loadPosition, loadRecord, TABLE, searchStrategy, tablePolicy } from "./core/load.js";
 export { probeHooks, probe, suspended, headlessMute, headlessUnmute } from "./bots/probe.js";
 export { nextPrompt, hostStep, newHost, runSync, runUntilHuman, startLabGame } from "./bots/host.js";
 export { isRulesBot, RULES, RulesMixin } from "./bots/ai-rules.js";
@@ -93,7 +93,9 @@ export { CLASSIC_RULES, SEA_RULES, rulesFor } from "./rules/modules.js";
 
 // W: the win-chance estimator (mc/w.js; v2.0.40, W1): to-the-end playouts, set-up finished, public hidden info, CRN seeds, adaptive N
 // <group w>
-export { W_MC, W_ID, finishSetup, sampleHidden, outcome, setPolicy, loadForW, wStats, neymanTarget, wHere, wAt, wDiff, wPack, wUnpack } from "./mc/w.js";
+export { W_MC, W_ID, finishSetup, sampleHidden, outcome, setPolicy, loadForW, wStats, neymanTarget, wHere, wAt, wDiff, wPack, wUnpack, wParse, wCount } from "./mc/w.js";
+export { makeCV, cvGroup, CV_K } from "./mc/cv.js";
+export { CV_MODEL } from "./odds/cv-luck-model.js";
 export { W_PAIR, WB_ID, pairRule, diffSettled, pairSettled } from "./mc/w.js";
 export { wId } from "./mc/w.js";
 export { sampleView, floorOf, handFloorStats } from "./mc/determinize.js";
@@ -117,6 +119,7 @@ export { HotseatMixin } from "./rules/hotseat.js";
 // review: the end-of-game statistics recorder and its numbers, the luck and score tables they use (moved from src/stats.js, src/review/luck.js, src/review/score.js)
 // <group review-stats>
 export { PIPS as LUCK_PIPS, rollMoments, phi, topShare, summary, cardsText, topText, tileOf, sentence } from "./review/luck.js";
+export { GRADES, GRADE_WORDS, STAR_Z, STAR_MIN, starOf } from "./review/score.js";
 export { FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, VERDICTS, seOf, vcOf, VC_WORDS, vcMeta, vcFields, SEVERE, TRIVIAL as SCORE_TRIVIAL, SE_SHRINK as SCORE_SE_SHRINK, limitsFor as scoreLimitsFor, derive, gpOf, clsOf, markOfCls, fitSeats, decide, LIFT_KINDS, liftSameStep, totals, avgLost, RATE_KNOWN, unknownRateLabel, tradeShow, rescoreResult, finalScore, sourcesOf, SE_CLEAR, SE_LEAN, FB_CLEAR, FB_LEAN, WORSE } from "./review/score.js";
 export { StatsMixin, installStats, computeStats } from "./review/stats.js";
 // </group review-stats>

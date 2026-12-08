@@ -7,9 +7,9 @@
 // units: wc (win chance, %) · wcDelta (a change of win chance, signed %) · lead (how far a best move was ahead of the next option; NEVER win chance) · pts (game points)
 //        count · cards (signed card difference) · acc (Accuracy/Precisie 0-100) · turn · margin (the ± of a move) · rate (win chance per move, 1 decimal)
 import { isNL } from "./i18n.js";
-import { seOf, SCORE_TRIVIAL as TRIVIAL } from "./sim/index.js";
+import { seOf, SCORE_TRIVIAL as TRIVIAL, STAR_MIN } from "./sim/index.js";
 import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
-import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startWeak } from "./review/verdict.js";
+import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startHard } from "./review/verdict.js";
 import { measureThemes } from "./review/verdict-data.js";
 import { setupChain, setupLineOf } from "./review/setup-line.js";
 
@@ -138,7 +138,7 @@ export function tableFacts(S, g, tab, A) {
       // ONE kind per decision (coach-rules kindOfDecision): the tiles, the list, the Numbers sheet and the history sheet all count these
       // v2.1 the quality rows per seat (coach-rules qualityOf): "q.<row>:<seat>" and their sum "q.n:<seat>" (= that seat's scored decisions = fam.strong + close + could + err + out + start)
       if (bs.quality) { let tot = 0; Object.entries(bs.quality).forEach(([k, v]) => { P(`q.${k}`, q, "count", v, "fact.q", "decisions"); tot += v; }); P("q.n", q, "count", tot, "fact.q", "decisions"); if (bs.nAll != null) P("q.all", q, "count", Math.max(bs.nAll, tot), "fact.qAll", "recorder"); } // v2.0.35 q.all: every decision of that seat ("4 of 19": the rest had one option or no real choice)
-      if (bs.kinds) { const K = bs.kinds; ["strong", "close", "could", "err", "out", "start"].forEach((k) => P(`fam.${k}`, q, "count", K[k], "fact.fam", "decisions")); ["strong", "close", "could"].forEach((k) => P(`num.cls.${k}`, q, "count", K[k], `num.cls.${k}`, "decisions")); }
+      if (bs.kinds) { const K = bs.kinds; ["strong", "close", "could", "err", "out", "start"].forEach((k) => P(`fam.${k}`, q, "count", K[k], "fact.fam", "decisions")); P("fam.good", q, "count", K.strong + K.close, "fact.fam", "decisions"); P("num.cls.good", q, "count", K.strong + K.close, "num.cls.good", "decisions"); P("num.cls.could", q, "count", K.could, "num.cls.could", "decisions"); } // w42 Good = strong moves + close calls (one class)
     }
     const bf = A?.facts?.[q]; if (bf) ["settlement", "city", "road", "cards", "bank", "player"].forEach((k) => P(`num.${k === "settlement" ? "settlements" : k === "city" ? "cities" : k === "road" ? "roads" : k}`, q, "count", bf[k], `num.${k}`, "stats")), P("num.firstCity", q, "turn", bf.firstCity, "num.firstCity", "stats");
   });
@@ -166,6 +166,7 @@ export function buildFacts(g, m, tab) {
   const target = g.winPoints || 10; P("target", "-", "pts", target, "fact.target", "settings");
   P("lim.small", "-", "wc", 1, "fact.lim", "constant"); P("lim.err", "-", "wc", 6, "fact.lim", "constant"); P("lim.set1", "-", "wc", 5, "fact.lim", "constant"); P("lim.set2", "-", "wc", 10, "fact.lim", "constant"); P("lim.set3", "-", "wc", 18, "fact.lim", "constant"); P("lim.triv", "-", "wc", Math.round(TRIVIAL * 100), "fact.lim", "constant"); // v2.0.35 every option within this of the played one: no real choice, not scored
   if (A?.limits) { ["opening", "mid", "end"].forEach((k) => { P(`ph.${k}.from`, "-", "turn", A.limits[k][0], "fact.phRange", "limits"); P(`ph.${k}.to`, "-", "turn", A.limits[k][1], "fact.phRange", "limits"); }); P("lim.turns", "-", "count", A.limits.nTurns, "fact.lim", "limits"); }
+  P("lim.star", "-", "wc", Math.round(STAR_MIN * 100), "fact.lim", "constant"); // w42 the star of a Good move: every other option at least this far behind (and by twice its own margin)
   P("lim.dots", "-", "count", 6, "fact.lim", "constant"); P("lim.picks", "-", "count", 2, "fact.lim", "constant");
   // ── the viewing seat ──
   const me = pid, bsMe = A?.bySeat?.[me], ds = m.ds, errs = m.errs, c = m.counts;
@@ -186,7 +187,7 @@ export function buildFacts(g, m, tab) {
     const kind = {}; m.ds.forEach((d) => { const k = kindOfDecision(d); if (KIND4.includes(k)) kind[d.i] = k; });
     const others = m.other.filter((d) => d.cls !== "triv" && inScope(d)).sort((a, b) => b.gp - a.gp || a.i - b.i), top = others.filter((d) => d.gp >= 1).slice(0, 3);
     const miss = [...errs, ...top], shown = new Set(miss.map((d) => d.i)), rest = others.filter((d) => !shown.has(d.i));
-    if (!S.has(`fam.strong:${me}`)) { const K = tallyKinds(m.ds); KIND4.concat(["out", "start"]).forEach((k) => P(`fam.${k}`, me, "count", K[k], "fact.fam", "decisions")); }
+    if (!S.has(`fam.strong:${me}`)) { const K = tallyKinds(m.ds); KIND4.concat(["out", "start"]).forEach((k) => P(`fam.${k}`, me, "count", K[k], "fact.fam", "decisions")); P("fam.good", me, "count", K.strong + K.close, "fact.fam", "decisions"); }
     P("restN", me, "count", rest.length, "fact.restN", "decisions");
     // the small differences: close calls and could-be-better moves that cost 1% or more (the Overview list, the "other moves" pillar and the Moves tab are the same rows)
     const small = m.ds.filter((d) => (kind[d.i] === "close" || kind[d.i] === "could") && d.gp >= 1).sort((a, b) => b.gp - a.gp || a.i - b.i);
@@ -240,6 +241,10 @@ export function buildFacts(g, m, tab) {
     const putR = (p) => { P(`${p.k}.d`, me, "wcDelta", p.d, "fact.momD", "win chance"); P(`${p.k}.move`, me, "wcDelta", p.move, "fact.momMove", "win chance"); P(`${p.k}.dice`, me, "wcDelta", p.dice, "fact.momDice", "win chance"); P(`${p.k}.rest`, me, "wcDelta", p.rest, "fact.momRest", "win chance"); if (p.rollS != null && p.roll != null) P(`${p.k}.roll`, me, "count", p.roll, "fact.roll", "stats"); };
     [...tl.pins, ...(tl.all || [])].forEach((p) => (p.round ? putR(p) : put(p))); (tl.steps || []).forEach(put);
     P("momN", me, "count", tl.pins.length + (tl.all || []).filter((p) => !tl.pins.some((q) => q.T === p.T)).length, "fact.momN", "win chance");
+    // v2.0.41 the Move quality table's Start row: every seat's win chance right after the set-up (the round line's first point, the same number as su.after / vd.after of the Moves
+    // board's start box) minus the fair share (100 / players, su.fair), whole percent. The id carries the viewed seat (start.<me>.d:<seat>): the round line is the one of THIS page's
+    // model, and the review's stores are searched together, so another page's (later, refined) line never collides with it
+    const fs = r0(100 / (m.n || g.players.length)); Object.entries(tl.lines || {}).forEach(([q, ln]) => { if (ln?.length) P(`start.${me}.d`, +q, "wcDelta", r0(ln[0][1] * 100) - fs, "fact.startD", "win chance"); });
     const mine = tl.lines[me]; if (mine?.length) { P("tl.from", me, "wc", r0(mine[0][1] * 100), "fact.tl", "win chance"); P("tl.to", me, "wc", r0(mine[mine.length - 1][1] * 100), "fact.tl", "win chance"); }
   }
   P("takeN", me, "count", (m.takeaway || []).length, "fact.takeN", "takeaway");
@@ -319,7 +324,10 @@ function waterfall(S, g, m, cost) {
   P("perMove", "rate", m.counts.scored ? Math.abs(moves) / m.counts.scored : null, "fact.perMove");
   // sub-lines: the start picks that cost, the biggest miss after the start, the biggest roll on the side of the luck total
   const costly = (m.start?.picks || []).filter((p) => p.gp >= 1); S.data.wf.picks = costly.map((p) => p.n);
-  const miss = m.ds.filter((d) => d.k !== "setup" && d.cls !== "triv" && inScope(d) && d.gp >= 1).sort((a, b) => b.gp - a.gp || a.i - b.i)[0] || null; S.data.wf.miss = miss;
+  // w42 the biggest miss is a move the Overview rows call weaker or an error (coach-rules kindOfDecision "could" / "err"), never a close call ("Nipte keuze"); with no such
+  // move but a costly close call there is no miss line at all (wf.missAny: some move cost 1 or more, so "no miss of 1 or more" would not be true either)
+  const costlyMv = m.ds.filter((d) => d.k !== "setup" && d.cls !== "triv" && inScope(d) && d.gp >= 1);
+  const miss = costlyMv.filter((d) => ["could", "err"].includes(kindOfDecision(d))).sort((a, b) => b.gp - a.gp || a.i - b.i)[0] || null; S.data.wf.miss = miss; S.data.wf.missAny = costlyMv.length > 0;
   const sw = swings(g, me), sign = luck >= 0 ? 1 : -1;
   const roll = sw.filter((x) => !x.seven && x.roll != null && Math.sign(x.dice) === sign && Math.abs(x.dice) >= 1).sort((p, q) => Math.abs(q.dice) - Math.abs(p.dice))[0] || null;
   if (roll) { S.put("roll1.d", me, "wcDelta", roll.dice, "fact.roll1", "win chance").roll = roll.S; S.put("roll1.n", me, "count", roll.roll, "fact.roll", "stats"); S.data.wf.roll = roll; }
@@ -374,7 +382,8 @@ export function startBehind(g, pid, A) {
   let look = null; try { look = g._rvLook(); } catch (_) { look = null; }
   const b0 = look?.steps?.[0]?.b?.[pid], fair = A?.you?.ledger?.from ?? (g.players?.length ? r0(100 / g.players.length) : null), lk = A?.luck?.[pid];
   if (b0 == null) return false;
-  return startWeak(startPart({ after: r0(b0 * 100), fair, luck: lk ? lk.total : null, seat: lk ? lk.seat : null, prior: priorOf(g, pid) }), fair);
+  const after = r0(b0 * 100); // v2.0.41 the verdict's rule (startHard): a weak start part AND below the fair share by more than START_MARGIN
+  return startHard(startPart({ after, fair, luck: lk ? lk.total : null, seat: lk ? lk.seat : null, prior: priorOf(g, pid) }), fair, after);
 }
 /** the start picks are a REASON of the result (a "Start pick" or "Despite: start pick" row of the player page's Why card) only when they cost nothing or the start really was behind;
  *  else their cost is only a comparison with best play (a neutral row). cost: the startCost fact (<= 0). */
@@ -432,7 +441,9 @@ export function luckRows(S, g, m, q, unit, showOthers) {
     const t = e.t, inCards = cards && e.cards != null, v = inCards ? e.cards : e.win, sum = Math.round(v), id = `${pre}${tag}.${t}.${e.x.ev.e}`;
     const fr = S.put(id, q, inCards ? "cards" : "wcDelta", sum, "fact.lkRow", "luck");
     const ev0 = e.x.ev; let lab = null; if (fr && !inCards && ev0.kind === "dice") fr.roll = ev0.s + 1; // (the roll's step: every screen shows the same number for it)
-    if (ev0.kind === "dice") { const rid = `${id}.roll`; S.put(rid, q, "count", ev0.roll, "fact.roll", "luck"); lab = ev0.roll === 7 ? { k: "seven", n: `${rid}:${q}` } : { k: "dice", who: ev0.roller, n: `${rid}:${q}`, rush: !!ev0.rush }; }
+    if (ev0.kind === "dice") { const rid = `${id}.roll`; S.put(rid, q, "count", ev0.roll, "fact.roll", "luck"); lab = { k: "dice", who: ev0.roller, n: `${rid}:${q}`, rush: !!ev0.rush };
+      // a 7 is "cards lost" only when this seat really discarded on it (a "d" event of the seat in the roll's step, src/sim/review/stats.js); else it is worded as any other roll
+      if (ev0.roll === 7 && (g._st?.stepEvents?.[ev0.s + 1] || []).some((d) => d[1] === "d" && d[2] === q && d[3] > 0)) lab.lost = true; }
     else if (ev0.kind === "steal") lab = { k: "steal", thief: ev0.thief, victim: ev0.victim }; else if (ev0.kind === "dev") lab = { k: "dev", who: ev0.pid, vp: ev0.card === "victoryPoint" };
     return { t, S: ev0.kind === "dice" ? ev0.s + 1 : null, id: `${id}:${q}`, more: null, sum, lab, inCards };
   });
@@ -463,7 +474,7 @@ export function histProgress(rev, fin, sel, topKey) {
   setGlobal("hist", S); return S;
 }
 /** the v1.99 kinds of one saved game (real errors, could be better, close calls: the same counts the review's Moves tiles show, coach-rules kindOfDecision), for the game sheet. m.k99 is stored with the review's list entry. */
-export function histKinds(m) { const S = new Facts("-", "histk"), k = m?.k99; if (k) ["err", "could", "close"].forEach((x) => S.put(`h.k.${m.id}.${x}`, "-", "count", k[x], "fact.hK", "history")); setGlobal("histrows", S); return S; }
+export function histKinds(m) { const S = new Facts("-", "histk"), k = m?.k99; if (k) { ["err", "could"].forEach((x) => S.put(`h.k.${m.id}.${x}`, "-", "count", k[x], "fact.hK", "history")); S.put(`h.k.${m.id}.good`, "-", "count", (k.strong || 0) + (k.close || 0), "fact.hK", "history"); } setGlobal("histrows", S); return S; } // w42 a stored entry's old kinds (strong, close) read as the one Good class
 /** the counts on the Terugblik screen: all / won / lost games on this device */
 export function histCounts(pairs) { const S = new Facts("-", "histcnt"); pairs.forEach(([k, v]) => S.put(`h.cnt.${k}`, "-", "count", v, "fact.hCnt", "history")); setGlobal("histrows", S); return S; }
 /** one game row of Terugblik: the points of every seat, the Accuracy */

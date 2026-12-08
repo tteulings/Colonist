@@ -46,4 +46,21 @@ export const NL_201 = [
   ["After the set-up", "Na de beginopstelling"], ["{a} + picks {b} + the rest {c} = {f} after the set-up.", "{a} + keuzes {b} + de rest {c} = {f} na de beginopstelling."],
   ["A pick’s step: played minus best, in one check.", "De stap van een keuze: gespeeld min beste, in één check."],
 
+  // v2.0.41 the overview boards: the moves on the board (Moves tab) and the picks with the best spots (Start tab)
+  ["Your moves on the board", "Jouw zetten op het bord"], ["{x}’s moves on the board", "Zetten van {x} op het bord"], ["tap a mark", "tik op een markering"],
+  ["Your moves on the board, each marked with its verdict", "Jouw zetten op het bord, elk met zijn oordeel"], ["{x}’s moves on the board, each marked with its verdict", "Zetten van {x} op het bord, elk met zijn oordeel"],
+  ["Start picks:", "Startkeuzes:"], ["still computing", "wordt nog berekend"], ["{a} after the set-up (fair share {b})", "{a} na de beginopstelling (eerlijk deel {b})"],
+  ["{a} before any pick · picks {c} vs best", "{a} vóór de eerste keuze · keuzes {c} t.o.v. beste"], ["picks {c} vs best", "keuzes {c} t.o.v. beste"], ["fair share {b} for now", "voorlopig eerlijk deel {b}"],
+  ["Better spot", "Betere plek"], ["Find it in the list", "Zoek hem in de lijst"], ["Still checking: more marks appear as moves are checked.", "Wordt nog gecheckt: er komen markeringen bij zodra zetten gecheckt zijn."],
+  ["Start on the board", "Start op het bord"], ["win chance per spot", "winkans per plek"], ["the pick", "de keuze"], ["Best spots: still being checked", "Beste plekken: worden nog gecheckt"], ["Best spots: not checked for this pick", "Beste plekken: niet gecheckt voor deze keuze"], ["Best spots follow when the check is done.", "De beste plekken volgen als de check klaar is."], ["No set-up picks were recorded for this player.", "Voor deze speler zijn geen startkeuzes opgenomen."], ["The board after the set-up", "Het bord na de beginopstelling"],
+  ["Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", "Kleur van de speler: de keuzes. Goud: de beste plekken ({a} = de beste voor keuze 1, dan {b})."],
+  ["Start: win chance right after the set-up vs the fair share.", "Start: winkans direct na de beginopstelling t.o.v. het eerlijke deel."],
+  ["your pick, no. {r}", "jouw keuze, nr. {r}"], ["the pick, no. {r}", "de keuze, nr. {r}"], ["tap a row: it lights up on the board at the top", "tik op een rij: hij licht op in het bord bovenaan"],
+  ["The board after the set-up with your picks and the best spots", "Het bord na de beginopstelling met jouw keuzes en de beste plekken"], ["The board after the set-up with {x}’s picks and the best spots", "Het bord na de beginopstelling met de keuzes van {x} en de beste plekken"],
+  // w42 the move classes Great / Good (★ = clearly the best) / Weaker / Mistake / Blunder: Best, Close and Good are one class, Good
+  ["Good moves", "Goede zetten"], ["Good ★", "Goed ★"], ["Weaker", "Zwakker"],
+  ["The best move, with the next option far behind.", "De beste zet, met de volgende optie ver erachter."],
+  ["The best move, or about as good as the best: the difference is within the move’s own margin. ★ = clearly the best: every other option at least {a} and twice its margin behind.", "De beste zet, of ongeveer even goed als de beste: het verschil valt binnen de eigen marge van de zet. ★ = duidelijk de beste: elke andere optie minstens {a} en twee keer zijn marge erachter."],
+  ["Judged on their own: weaker from {a}, a mistake from {b}, a blunder from {c}.", "Apart beoordeeld: zwakker vanaf {a}, fout vanaf {b}, blunder vanaf {c}."],
+  ["Weaker and errors", "Zwakker en fouten"],
 ];

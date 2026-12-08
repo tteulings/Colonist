@@ -21,9 +21,10 @@ export function floorOf(g, me, q) {
  *  hidden VP cards, and the dev deck order. Mutates g.
  *  v2.0.40 hands: the floor `me` knows for certain (floorOf: the public floor plus me's own steals) is placed first, the rest of the hand is
  *  drawn card by card from the estimate as before (weights max(0.05, est - held)); a floor larger than the hand or the bank: none. */
-export function determinize(g, me, rng) {
+export function determinize(g, me, rng, rngOf = null) { // (v2.0.41 rngOf(q): W's streams per seat, q = -1 the deck; null: everything from rng, as before)
   g.players.forEach((p) => {
     if (p.id === me) return;
+    const rnd = rngOf ? rngOf(p.id) : rng; // (v2.0.41 W: a stream of its own per seat, so one seat's hand does not move the others' draws)
     const n = sumRes(p.resources);
     if (!n) return;
     const est = g._aiEstimate(p), f = floorOf(g, me, p.id);
@@ -39,7 +40,7 @@ export function determinize(g, me, rng) {
     }
     for (let k = k0; k < n; k++) {
       let tot = 0; const w = RESOURCES.map((r) => { const x = g.bank[r] > 0 ? Math.max(0.05, est[r] - p.resources[r]) : 0; tot += x; return x; });
-      let u = rng() * tot, j = 0; while (j < 4 && u >= w[j]) { u -= w[j]; j++; }
+      let u = rnd() * tot, j = 0; while (j < 4 && u >= w[j]) { u -= w[j]; j++; }
       const r = RESOURCES[j]; p.resources[r]++; g.bank[r]--;
     }
   });
@@ -53,7 +54,8 @@ export function determinize(g, me, rng) {
     p.victoryPoints -= p.devVictoryPoints; p.devVictoryPoints = 0;
     counts.push([p, c]);
   });
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const rd = rngOf ? rngOf(-1) : rng;
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   counts.forEach(([p, c]) => {
     const deal = (into, n) => { for (let k = 0; k < n; k++) { const t = pool.pop(); if (t === "victoryPoint") { p.devVictoryPoints++; p.victoryPoints++; } else into[t]++; } };
     deal(p.devCards, DEV_CARD_TYPES.reduce((a, t) => a + c.dev[t], 0));
@@ -69,9 +71,9 @@ export function determinize(g, me, rng) {
  *    "public":  every seat's hidden cards are sampled (determinize(g, -1));
  *    "omni":    the true cards, only the deck order is shuffled (measurement only).
  *  Without a public card tracker (g._aiCardTrack) only the deck order is shuffled, whatever the view. */
-export function sampleView(g, view, me, rng) {
-  if (!g._aiCardTrack || view === "omni") { shuffle(g.devDeck, rng); return; }
-  determinize(g, view === "decider" ? (me ?? -1) : -1, rng);
+export function sampleView(g, view, me, rng, rngOf = null) {
+  if (!g._aiCardTrack || view === "omni") { shuffle(g.devDeck, rngOf ? rngOf(-1) : rng); return; }
+  determinize(g, view === "decider" ? (me ?? -1) : -1, rng, rngOf);
 }
 
 /** Fisher-Yates in place (the review's deck reshuffle: the post-game view knows every hand, only the deck's order is hidden). */

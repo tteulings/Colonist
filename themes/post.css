@@ -167,7 +167,7 @@
 .px-vs.few { opacity: .85; } .px-vs .few { grid-column: 1 / -1; font: 600 12px/1.2 var(--font-body); font-style: normal; color: var(--ink-soft); } .wh.dim { opacity: .5; }
 .px-scale { display: flex; justify-content: space-between; font: 650 11.5px/1.2 var(--font-body); color: var(--ink-soft); }
 .px-hl2 > .px-vsent > span:first-child::first-letter { text-transform: uppercase; }
-.px-vh .px-i { margin: -8px -10px -8px 0; } .px-nr.hd b { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; font-size: 12px; }
+.px-vh .px-score { white-space: nowrap; } .px-vh .px-i { margin: -8px -10px -8px 0; } .px-nr.hd b { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; font-size: 12px; }
 .px-nr b { font-size: 13px; } .px-nr .px-d { padding: 1px 6px; }
 .px-km .t .pn { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--heading); color: var(--sheet); font: 800 11.5px/1 var(--font-body); font-style: normal; margin-right: 4px; }
 .px-tz { gap: 2px 10px; } .px-tz b { grid-column: 1; }
@@ -334,8 +334,8 @@
 .px-maplg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font: 600 11.5px/1.3 var(--font-body); color: var(--ink-soft); }
 .px-maplg i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 /* v2.1 Overview: the compact verdict, the Move quality table (round class badges), where the win chance went */
-:root { --q-best: #2B8A4C; --q-great: #4E9A33; --q-good: #5C8F86; --q-close: #7A8C94; --q-weak: #B98A1E; --q-mistake: #D2603A; --q-blunder: #A82E22; --q-ink: #fff; --gold: #E0A526; --goldInk: #3A2A05; }
-[data-palette="night"] { --q-best: #55C27A; --q-great: #8CCB55; --q-good: #7FC0B3; --q-close: #9DB0B7; --q-weak: #E3B552; --q-mistake: #F58E65; --q-blunder: #FF6F5E; --q-ink: #0E1B22; --gold: #FFC94D; --goldInk: #2A1E02; }
+:root { --q-best: #2B8A4C; --q-great: #4E9A33; --q-good: #2B8A4C; /* w42 Good = the old Best, Close and Good in one: the green of Best (a star on it when clearly the best) */ --q-close: #7A8C94; --q-weak: #B98A1E; --q-mistake: #D2603A; --q-blunder: #A82E22; --q-ink: #fff; --gold: #E0A526; --goldInk: #3A2A05; }
+[data-palette="night"] { --q-best: #55C27A; --q-great: #8CCB55; --q-good: #55C27A; --q-close: #9DB0B7; --q-weak: #E3B552; --q-mistake: #F58E65; --q-blunder: #FF6F5E; --q-ink: #0E1B22; --gold: #FFC94D; --goldInk: #2A1E02; }
 .qi { display: inline-grid; place-items: center; width: var(--s, 22px); height: var(--s, 22px); border-radius: 50%; flex: none; color: var(--q-ink); font-style: normal; vertical-align: middle; } .qi svg { width: 100%; height: 100%; display: block; }
 .qi.q-best { background: var(--q-best); } .qi.q-great { background: var(--q-great); } .qi.q-good { background: var(--q-good); } .qi.q-close { background: var(--q-close); } .qi.q-weak { background: var(--q-weak); } .qi.q-mistake { background: var(--q-mistake); } .qi.q-blunder { background: var(--q-blunder); }
 .px-ym .px-mv .t .qi { margin-right: 6px; }
@@ -591,3 +591,50 @@
 .px-sur > span { min-width: 0; } .px-sur small { grid-column: 1 / -1; color: var(--ink-soft); font-size: 12.5px; } .px-sur.me > span { font-weight: 750; }
 .px-bcap.su b { font-size: 11.5px; letter-spacing: 0; } .px-bcap.su small { font-size: 11.5px; }
 .px-bcap b { white-space: nowrap; } .px-bcap b.tight { font-size: 11.5px; letter-spacing: 0; text-transform: none; } .px-bcap b.no { visibility: hidden; } /* v2.0.40 a phase name without room (src/post-ui.js fitPhaseCaps) */
+/* v2.0.41 the overview boards (src/post-board.js): the moves on the board (Moves tab) and the picks with the best spots (Start tab); the whole island fits the card */
+.px-map.fit .px-mapw { overflow: hidden; } .px-map.fit .px-mapw svg { width: 100%; }
+.px-map .mbk, .px-map .mbg, .px-map .sbk { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+.px-map .mbg { opacity: .62; } .px-map .mbg.on { opacity: 1; }
+.px-map .mbk .rg, .px-map .mbg .rg, .px-map .sbk .rg { stroke: transparent; stroke-width: 0; }
+.px-map .mbk.on .rg, .px-map .mbg.on .rg, .px-map .sbk.on .rg, .px-map .mbk:focus-visible .rg, .px-map .sbk:focus-visible .rg { stroke: var(--ink, #1F2937); stroke-width: 2.6; stroke-dasharray: 4 3; }
+.px-map .mbk.on, .px-map .sbk.on { filter: drop-shadow(0 0 3px rgba(0,0,0,.5)); }
+.px-mb .px-map, .px-sb .px-map { margin: 8px -6px 4px; }
+.mb-st { margin: 6px 0 2px; padding: 8px 10px; border-radius: 12px; background: var(--px-soft, rgba(0,0,0,.05)); }
+.mb-st .px-fn { margin: 2px 0 0; }
+.mb-sth { margin: 0; font: 600 13.5px/1.35 var(--font-body); color: var(--ink); }
+.mb-sv { display: inline-flex; align-items: center; gap: 6px; font: 650 13.5px/1.35 var(--font-body); } .mb-sv b { font-weight: 800; }
+.mb-vt { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 99px; font: 750 12px/1.5 var(--font-body); } .mb-vt.up { color: var(--px-up); background: var(--px-upbg); } .mb-vt.dn { color: var(--px-dn); background: var(--px-dnbg); }
+.mb-sl { margin: 4px 0 0; font: 600 13px/1.35 var(--font-body); color: var(--ink); }
+.mb-pcs, .sb-cs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mb-pc, .sb-c { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 9px; border: 1px solid var(--sep, rgba(0,0,0,.14)); border-radius: 12px; background: var(--sheet, #fff); color: var(--ink); font: 600 12.5px/1.2 var(--font-body); cursor: pointer; }
+.mb-pc.on, .sb-c.on, .sb-r.on { border-color: var(--ink, #1F2937); box-shadow: 0 0 0 1px var(--ink, #1F2937) inset; }
+.mb-lg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font: 600 11.5px/1.3 var(--font-body); color: var(--ink-soft); }
+.mb-lg > span { display: inline-flex; align-items: center; gap: 4px; } .mb-lg .px-n { color: var(--ink); font-weight: 800; }
+.mb-gh { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px dashed var(--gold, #E0A526); background: rgba(240,180,92,.3); }
+.mb-live { margin: 4px 0 0; }
+.mb-rows .mb-row { margin-top: 6px; } .mb-rows .px-mv { border-top: 0; }
+.mb-find { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
+.px-mv.mb-hl { animation: mbhl 2.4s ease-out; }
+@keyframes mbhl { 0%, 40% { background: rgba(240,180,92,.38); } 100% { background: transparent; } }
+.sb-pk { padding: 6px 0; border-top: 1px solid var(--sep, rgba(0,0,0,.1)); } .sb-pk:first-child { border-top: 0; }
+.sb-r { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 2px 0; border: 0; border-radius: 10px; background: none; color: var(--ink); text-align: left; font: 600 13.5px/1.3 var(--font-body); cursor: pointer; }
+.sb-r .sb-w { margin-left: auto; font-weight: 800; }
+.sb-t { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; box-sizing: border-box; border-radius: 11px; font: 800 12px/1 var(--font-body); font-style: normal; flex: none; }
+.sb-t.me { background: var(--c, #888); color: #fff; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.sb-t.best { background: #F0B45C; color: #3a2a08; }
+.sb-c b { font-weight: 800; } .sb-c span { color: var(--ink-soft); font-size: 12px; }
+.sb-key { margin: 4px 0 2px; }
+.sb-wait { margin: 2px 0 0; }
+/* v2.0.41 polish: spots labelled by rank everywhere ("1a" = the best spot for pick 1; the own pick in the seat colour); ranks 4 and 5 show on the board only while their row is lit */
+.px-map .sbk.xtra { display: none; } .px-map .sbk.xtra.on { display: inline; }
+.px-sl, .px-slh { grid-template-columns: 26px 40px minmax(0, 1fr) 32px 52px; }
+.px-sl .px-rn { width: auto; min-width: 22px; height: 22px; padding: 0 3px; box-sizing: border-box; border-radius: 11px; }
+.px-sl .px-rn.gd, [data-palette="night"] .px-sl .px-rn.gd { background: #F0B45C; color: #3a2a08; }
+.px-sl .px-rn.me, [data-palette="night"] .px-sl .px-rn.me { background: var(--c, #888); color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.sb-nr { font-style: normal; }
+/* v2.0.41 the Move quality table's Start row (the win chance right after the set-up vs the fair share): its own group above Accuracy, numbers at the class rows' size */
+.qt tfoot tr.st td, .qt tfoot tr.st th { height: 44px; } .qt tfoot tr.st td b { font: 750 15px/1 var(--font-body); }
+.qt tfoot tr.st + tr td, .qt tfoot tr.st + tr th { border-top-width: 1px; }
+.qt tr.st td.bad b { color: var(--px-dn); } .qt tr.st td.good b { color: var(--px-up); }
+.qt tr.st .qt-r svg { width: 16px; height: 16px; flex: none; color: var(--ink-soft); }
+.qt tfoot tr.st .you { border-radius: 0; }

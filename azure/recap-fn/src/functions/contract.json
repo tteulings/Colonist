@@ -15,6 +15,35 @@
    "say": "say \"a close call, about equal\"; NEVER mistake, blunder or better"
   }
  ],
+ "grades": {
+  "list": [
+   {
+    "id": "great",
+    "say": "Great: the best move, the next option far behind (the only good move)"
+   },
+   {
+    "id": "good",
+    "say": "Good: the best move or about as good as the best (within the noise); call it \"the best move\" ONLY when clearlyBest is true"
+   },
+   {
+    "id": "weak",
+    "say": "Weaker: a weaker move that is not a clear error"
+   },
+   {
+    "id": "mistake",
+    "say": "Mistake: a clear error (a gap of at least twice its own margin)"
+   },
+   {
+    "id": "blunder",
+    "say": "Blunder: a very large clear error"
+   }
+  ],
+  "star": {
+   "field": "clearlyBest",
+   "z": 2,
+   "minPct": 2
+  }
+ },
  "lessonCategories": [
   {
    "id": "setup",

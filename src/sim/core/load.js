@@ -1,6 +1,6 @@
 // v1.02 review: putting a headless engine (the Master Web Worker's, or the Node harness's) on a saved
 // position. loadPosition is the Master's own loader (moved here from src/master/worker.js unchanged);
-// loadRecord loads one recorded decision of the person (src/review.js), their seat planning like the Expert.
+// loadRecord loads one recorded decision (src/review.js) under the review's table model (TABLE below).
 import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
 /** v1.17 Rush as turn-based play. Rush has no turns (everyone acts at any time, the dice roll on a timer), so a Rush position is
  *  searched / reviewed as the same position under the Classic rules, with these assumptions: the seat in question acts next and
@@ -52,8 +52,23 @@ export function loadPosition(g, m) {
 }
 
 
+/** v2.0.41 THE REVIEW'S TABLE MODEL: one fixed strategy per seat for every evaluation of a game's review (set-up picks, main-phase moves, the
+ *  step ledger and W, the luck): a person's seat plays the reference player (the Expert), a bot its own recorded strategy, the deciding seat
+ *  included. Before it the deciding seat played like the Expert and every other person's seat like Intermediate, so each decision was measured
+ *  with other seat strategies than its neighbours (the set-up line jumped at every hand-over: +12.9 points for the seat taking over).
+ *  `search`: how the deciding seat LISTS the moves it is judged against: "reference" (the Expert's candidate list, then every candidate is
+ *  played on by the seat's own strategy) or "own" (its own strategy's list). The values (win chances) always use the table model. */
+export const TABLE = { search: "reference" };
+/** The strategy the deciding seat lists its candidates with (null: its own). */
+export const searchStrategy = () => (TABLE.search === "own" ? null : referenceStrategy());
+/** The table model on a loaded position: a person's seat (humans[i]) or a seat without a strategy plays the reference player. */
+export function tablePolicy(g, humans) {
+  g.players.forEach((p, i) => { if ((humans && humans[i]) || !p.strategy) p.strategy = referenceStrategy(); });
+}
+
 export function loadRecord(g, base, rec) {
-  const P = loadPosition(g, { state: { ...JSON.parse(rec.st), ...base }, trk: rec.trk, turnSerial: rec.ts, seat: rec.pid });
-  P.strategy = referenceStrategy();
+  const st = JSON.parse(rec.st), humans = (st.players || []).map((p) => !!p?.isHuman);
+  const P = loadPosition(g, { state: { ...st, ...base }, trk: rec.trk, turnSerial: rec.ts, seat: rec.pid });
+  tablePolicy(g, humans);
   return P;
 }

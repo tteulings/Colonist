@@ -14,7 +14,8 @@ import { attribute } from "./why-mc.js";
 import { checkpoints } from "../bots/trace.js";
 import { aimPack } from "../bots/aims.js";
 import { BOT_BANDS } from "./bands.js";
-import { FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, TRIVIAL as TRIV, SE_SHRINK as SHRINK, clsOf, markOfCls, vcOf, derive, gpOf, avgLost, rescoreResult, unknownRateLabel, liftSameStep } from "./score.js";
+import { searchStrategy } from "../core/load.js";
+import { FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, TRIVIAL as TRIV, TRIVIAL_Z, SE_SHRINK as SHRINK, clsOf, markOfCls, vcOf, derive, gpOf, avgLost, rescoreResult, unknownRateLabel, liftSameStep, limitsFor, moreAsk } from "./score.js";
 export { vcOf, seOf, VERDICTS, SEVERE, WORSE, FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, clsOf, markOfCls, gpOf, tradeShow, decide, totals } from "./score.js";
 
 // v1.03 review engines: the ONE place where the depth of the Game review is chosen. After the game there is
@@ -37,7 +38,13 @@ export const REVIEW_ENGINES = {
   // judged by the old leaf ("fit") is provisional and gets Re-check (needsFull / reviewStatus.stale).
   // v1.42 a fixed budget on every device (the user's rule: depth, never a time cap; the lanes only make it faster): 100 futures a move,
   // 20 turns (24 in set-up), the look-ahead v1.40 measured best for its cost (ANALYSIS_BOOST had it on several lanes only)
-  full: { budget: { nPer: 100, timeMs: 0, depth: 20, setupDepth: 24, leaf: "gbm" }, sec: 6, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], // eng-130 shipmove: Seafarers
+  // w41 steady grades: 60 futures a move in the race (was 100), then 25 more at a time for the best move and the played move while the
+  // loss sits within 1 se of a class limit (score.js moreAsk; up to 300 futures; at most steady.per x moves extra, a cap counted in
+  // rollouts, never in time); "no real choice" only when sure (score.js TRIVIAL_Z). Measured on 443 decisions x 3 search seeds against a
+  // reference of 8x the futures (scratchpad w41g): decisions that flip between scored and not 16.0 % -> 4.3 %, class changes 49.7 % ->
+  // 37.2 % (two classes or more apart: 8.5 % -> 4.7 %), the same class as the reference 61.8 % -> 67.9 %, a class that contradicts it
+  // 7.1 % -> 4.6 %; rollouts 0.83x over all decisions, 0.96x over the real choices (the bench's review proxy).
+  full: { budget: { nPer: 60, timeMs: 0, depth: 20, setupDepth: 24, leaf: "gbm" }, steady: { z: 1, batch: 25, nMax: 300, per: 150 }, trivialZ: TRIVIAL_Z, sec: 6, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], // eng-130 shipmove: Seafarers
     // v1.16: k 0.10 (stricter curve, was 0.06) and Best = any move under 1 point. Bands: every preset's own moves scored like a
     // human's (the seat plays on as Expert), the same 300 positions as v1.21, now with the gbm leaf (eng-124). [name, accuracy, SE]
     bands: BOT_BANDS },
@@ -48,7 +55,9 @@ export const REVIEW_ENGINES = {
   // futures a move to the end): best move found (truth gap > 2 pp) Quick 46 %, Standard 57 %, Deep 59 %; loss MAE 3.36 / 3.06 / 3.00 pp
   // (Deep - Standard -0.06 [-0.25, +0.15]); r(loss) 0.68 / 0.73 / 0.78; time 6 ms / 5.9 s / 15.8 s a decision (Deep 2.7x).
   direct: { budget: { nPer: 2, timeMs: 0, depth: 0, setupDepth: 0, leaf: "gbm" }, sec: 0.05, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
-  deep: { budget: { nPer: 250, timeMs: 0, depth: 24, setupDepth: 28, leaf: "gbm" }, sec: 16, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
+  // w41 Deep: the same steady design scaled (190 futures a move in the race, the best pair up to 750 in steps of 50): rollouts 0.87x of
+  // v2.0.40's Deep over the protocol's 443 decisions, 0.96x over the real choices (replayed, one seed); its stability was not measured
+  deep: { budget: { nPer: 190, timeMs: 0, depth: 24, setupDepth: 28, leaf: "gbm" }, steady: { z: 1, batch: 50, nMax: 750, per: 375 }, trivialZ: TRIVIAL_Z, sec: 16, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
   m100: { budget: { n: 160, timeMs: 0, leaf: "fit" }, sec: 0.5, k: 0.08, trivial: 0.02, scored: ["setup", "build", "bank", "robber", "end", "shipmove"], bands: [["Simple", 85], ["Beginner", 86], ["Intermediate", 88], ["Expert", 89]] },
 };
 export const REVIEW_ENGINE = "full";
@@ -171,7 +180,7 @@ export function playedMove(g, p, rec) {
 
 const kindMain = (rec) => rec.k !== "robber" && rec.k !== "setup"; // v1.61 Aims at: the main phase (a set-up spot or a robber move has no build plan)
 
-/** Evaluate one record. `load(rec)` puts the engine on its position (the seat playing like the Expert). */
+/** Evaluate one record. `load(rec)` puts the engine on its position (loadRecord: the review's table model, core/load.js TABLE). */
 export function evaluateRecord(g, rec, load, opts = {}) {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const base = { k: rec.k, pid: rec.pid, t: rec.t, s: rec.s, e: rec.e };
@@ -187,12 +196,16 @@ export function evaluateRecord(g, rec, load, opts = {}) {
   const bud = { ...(opts.budget || {}) };
   if (opts.explain) { const dp = Math.min(100, Math.max(24, g.players.length * (checkpoints(g.turn)[1] - g.turn + 1))); bud.trace = true; bud.depth = bud.setupDepth = dp; bud.noHalve = true; bud.nPer = bud.nPer || 200; }
   if (bud.only != null && g._rushPos) bud.only = String(bud.only).replace(/^Wait/, "End turn"); // (the stored label says Wait, the engine End turn)
+  // w41 the steady extra futures (score.js moreAsk) on the engine's own budget only: not for a refinement (o.only), an explain run, or a
+  // caller that sets its own number of futures (tests, measurements)
+  const st = E.steady && bud.only == null && bud.nPer == null && bud.n == null && !opts.explain && !bud.noHalve ? E.steady : null;
+  if (st) { const lim = limitsFor(rec.k); bud.more = (v) => moreAsk(v, { ...st, trivial: E.trivial ?? TRIV, limits: lim }); bud.morePer = st.per; }
   const agent = makeMaster({ ...(eng === REVIEW_ENGINE ? REVIEW_BUDGET : E.budget), seats: true, aims: kindMain(rec), ...bud }); // seats: every seat's win chance, no extra rollouts
   base.eng = eng;
   base.leaf = (eng === REVIEW_ENGINE ? REVIEW_BUDGET : E.budget).leaf || "v1"; // which score function judged it
   const scored = eng === REVIEW_ENGINE ? SCORED_KINDS : E.scored; // the 8-turn look-ahead can't judge development cards
   const kind = rec.k === "setup" ? "setup" : rec.k === "robber" ? "robber" : "main";
-  const r = agent.evaluate(g, p, kind, played);
+  const r = agent.evaluate(g, p, kind, played, searchStrategy()); // v2.0.41 the table model (core/load.js TABLE): the candidates listed as the reference player, played on by the seat's own strategy
   const ms = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0);
   if (!r) return { ...base, skip: "forced", label: played.label, ms };
   const mean = (v) => { const x = v.filter((y) => y != null); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
@@ -201,8 +214,8 @@ export function evaluateRecord(g, rec, load, opts = {}) {
   const winP = mean(r.vals[0]);
   const wl = (l) => (g._rushPos ? String(l).replace(/^End turn/, "Wait") : l); // Rush has no turn to end: "do nothing now"
   const cands = r.cands.map((x, k) => ({ label: wl(x.label), focus: x.focus || null, m: r.paired[k].m, se: r.paired[k].se, n: r.paired[k].n, fin: finalists.includes(k), win: winP == null ? null : r4(winP + r.paired[k].m) }));
-  const d = derive(cands, REVIEW.trivial ?? TRIV);
-  const { best, b, lossRaw, loss, spread, lead, trivial } = d;
+  const d = derive(cands, E.trivial ?? TRIV, E.trivialZ ?? null);
+  const { best, b, lossRaw, loss, spread, lead, trivial, small } = d;
   // v1.11 the likely reason A was stronger, read from the position (src/review/why.js); null when nothing clear separates them
   const why = best && !trivial && b.m >= 0.01 ? explain(g, p, rec, { label: b.label, focus: b.focus }, { label: played.label, focus: played.focus || null }) : null;
   // v1.61 Aims at / Simple choice: where A's and B's futures take the points, the usual next build, and the Expert bot's own pick
@@ -217,8 +230,8 @@ export function evaluateRecord(g, rec, load, opts = {}) {
     }
   } catch (_) { /* labels only */ }
   const res = { ...base, aim, simple, rush: g._rushPos || undefined, why, label: played.label, focus: played.focus || null, move: { k: rec.k, a: rec.a || {} }, win: winP == null ? null : r4(winP), best: best ? { label: b.label, focus: b.focus, gain: r4(b.m), se: b.se, seats: r.seats?.[best] || null } : null, seats: r.seats?.[0] || null,
-    loss, lossRaw, spread, lead, trivial, skip: trivial ? "trivial" : null, acc: trivial || !scored.includes(rec.k) ? null : Math.round(accuracyOf(lossRaw) * 10) / 10,
-    cands, futures: r.vals[0].filter((v) => v != null).length, rollouts: r.rollouts, ms };
+    loss, lossRaw, spread, lead, trivial, skip: trivial ? "trivial" : null, acc: trivial || small || !scored.includes(rec.k) ? null : Math.round(accuracyOf(lossRaw) * 10) / 10,
+    cands, futures: r.vals[0].filter((v) => v != null).length, rollouts: r.rollouts, ...(r.more ? { more: r.more } : {}), ms };
   // v1.82 explain run (opts.explain): A's and B's paired futures carried the mover's feature records (search.js o.trace): reasons from them
   if (opts.explain && r.feats && best) {
     const A = r.feats[best].map((f, j) => f), B = r.feats[0];
@@ -271,7 +284,7 @@ export function rescoreReview(rv) {
   rv.results = rv.results.map((x) => {
     const E = REVIEW_ENGINES[x.eng || REVIEW_ENGINE] || REVIEW;
     const { lift0, lifted, ...y } = x; // re-derived from the candidates: the lift is applied afresh below
-    return rescoreResult(y, { trivial: E.trivial ?? TRIV, scored: x.eng && x.eng !== REVIEW_ENGINE ? E.scored || SCORED_KINDS : SCORED_KINDS, acc: (l) => accuracyOf(l) });
+    return rescoreResult(y, { trivial: E.trivial ?? TRIV, trivialZ: E.trivialZ ?? null, scored: x.eng && x.eng !== REVIEW_ENGINE ? E.scored || SCORED_KINDS : SCORED_KINDS, acc: (l) => accuracyOf(l) });
   });
   liftReview(rv);
   rv.fmt = FMT;
@@ -282,21 +295,23 @@ export function liftReview(rv) { if (rv?.results) liftSameStep(rv.results, (l) =
 
 // ── v1.81 targeted refinement: a close / lean decision of the person is re-run with the played move against its best alternative only,
 // on more paired futures (REFINE_N); the gap, se and class follow. Pure: no engine here. ──
-export const REFINE_N = 400;
+export const REFINE_N = 800; // w41: 800 (400 before): the move check itself now plays up to 300 futures where the class hangs on noise
 /** The `opts` of the refinement request for a stored result (null: nothing to refine). */
-export const refineOpts = (x) => (x?.best?.label && x.cands?.length > 1 ? { engine: x.eng && x.eng !== REVIEW_ENGINE ? x.eng : undefined, budget: { only: x.best.label, nPer: REFINE_N, noHalve: true } } : null);
+/** w41 the index of the stored best move among the candidates (several moves can share a label): the one derive() picked. */
+const bestIdx = (x) => { const k = x?.cands?.length ? derive(x.cands).best : 0; return k && x.cands[k].label === x.best?.label ? k : x?.cands?.findIndex((c, i) => i && c.label === x.best?.label) ?? -1; };
+export const refineOpts = (x) => (x?.best?.label && x.cands?.length > 1 ? { engine: x.eng && x.eng !== REVIEW_ENGINE ? x.eng : undefined, budget: { only: x.best.label, onlyK: bestIdx(x), nPer: REFINE_N, noHalve: true } } : null);
 /** Fold the refined run `out` (an evaluate result) into the stored result x (same decision). Returns the new result (x itself is not changed), or null. */
 export function refineResult(x, out) {
-  if (!x?.best || !out?.cands?.length || out.skip) return null;
+  if (!x?.best || !out?.cands?.length || (out.skip && out.skip !== "trivial")) return null; // (w41 a refined gap under 2 points is a result too)
   const E = REVIEW_ENGINES[x.eng || REVIEW_ENGINE] || REVIEW;
   const was = { gap: gpOf(x), se: x.best.se, vc: vcOf(x), cls: clsOf(x) };
   const { lift0, lifted, ...y } = x; // the lift is applied afresh by the caller (liftReview)
   if (lift0) Object.assign(y, lift0);
-  const bi = y.cands.findIndex((c, k) => k && c.label === y.best.label), ri = out.cands.findIndex((c, k) => k && c.label === y.best.label);
+  const bi = bestIdx(y), ri = out.cands.length === 2 && out.cands[1].label === y.best.label ? 1 : out.cands.findIndex((c, k) => k && c.label === y.best.label);
   if (bi < 0 || ri < 0) return null;
   const r = out.cands[ri];
   y.cands = y.cands.map((c, k) => (k === bi ? { ...c, m: r.m, se: r.se, n: r.n, fin: true } : c));
-  const z = rescoreResult(y, { trivial: E.trivial ?? TRIV, scored: x.eng && x.eng !== REVIEW_ENGINE ? E.scored || SCORED_KINDS : SCORED_KINDS, acc: (l) => accuracyOf(l) });
+  const z = rescoreResult(y, { trivial: E.trivial ?? TRIV, trivialZ: E.trivialZ ?? null, scored: x.eng && x.eng !== REVIEW_ENGINE ? E.scored || SCORED_KINDS : SCORED_KINDS, acc: (l) => accuracyOf(l) });
   z.refined = { n: r.n, was };
   return z;
 }

@@ -78,6 +78,13 @@ const fin = (v) => typeof v === "number" && Number.isFinite(v);
 export const startPart = (v) => (fin(v?.after) && fin(v?.prior) ? v.after - v.prior : fin(v?.after) && fin(v?.fair) ? v.after - v.fair - (fin(v.luck) && fin(v.seat) ? v.seat : 0) : null);
 /** the start was really behind: the start part is at most -F * TH.startWeak (the rule of despiteStart and of the lost bucket "start") */
 export const startWeak = (start, F) => fin(start) && fin(F) && start <= -F * TH.startWeak;
+/** v2.0.41 a start within this many points of the fair share is neither behind nor ahead (one rule for the verdict, the start tag of the Moves board and the AI themes' check) */
+export const START_MARGIN = 2;
+/** v2.0.41 "A hard start": the start part is weak AND the win chance after the set-up is below the fair share by more than START_MARGIN (so the app never calls a start at the fair share hard,
+ *  e.g. 26% after the set-up with a fair share of 25%, even when the picks of the others lowered the line from a higher prior) */
+export const startHard = (start, F, after) => startWeak(start, F) && fin(after) && after < F - START_MARGIN;
+/** v2.0.41 "A strong start": the start part is at least F * TH.startStrong AND the win chance after the set-up is above the fair share by more than START_MARGIN */
+export const startGood = (start, F, after) => fin(start) && fin(F) && start >= F * TH.startStrong && fin(after) && after > F + START_MARGIN;
 /** The base bucket (the v2.0.25 rule, first match). */
 function bucket(v) {
   const F = v.fair, A = v.after, P = fin(v.peak) ? v.peak : A, hasL = fin(v.luck), L = hasL ? v.luck : 0;
@@ -89,13 +96,13 @@ function bucket(v) {
     if (M >= TH.moves && M >= -L && M >= -start) return [out("moves", "bad"), base];
     if (fin(v.pts) && fin(v.target) && v.pts >= v.target - TH.closeLost) return [out("close", "mid", { show: "close" }), base];
     if (fin(v.acc) && fin(v.wacc) && v.wacc >= v.acc + TH.outAcc) return [out("outplayed", "mid", { show: "acc" }), base];
-    if (startWeak(start, F)) return [out("start", "bad"), base];
+    if (startHard(start, F, A)) return [out("start", "bad"), base];
     return [out("even", "mid"), base];
   }
   if (hasL && L >= TH.luckWon && L >= start) return [out("lucky", "good", { strong: L >= TH.luckWonBig && L >= 2 * M }), base];
-  { const dl = hasL && L <= -TH.luck ? -L : 0, ds = startWeak(start, F) ? -start : 0;
+  { const dl = hasL && L <= -TH.luck ? -L : 0, ds = startHard(start, F, A) ? -start : 0;
     if (dl || ds) return [out(dl >= ds ? "despiteLuck" : "despiteStart", "good"), base]; }
-  if (start >= F * TH.startStrong) return [out("strong", "good"), base];
+  if (startGood(start, F, A)) return [out("strong", "good"), base];
   if (fin(v.second) && fin(v.target) && v.second >= v.target - TH.closeWon) return [out("close", "good", { show: "close" }), base];
   if (M < TH.playMoves) return [out("play", "good"), base];
   return [out("loose", "mid"), base];
@@ -104,18 +111,18 @@ function bucket(v) {
 /** Every theme that fires: [{ id, score, ... }], strongest first. v: the inputs of whyVerdict; b: the base parts. Pure. */
 export function detectThemes(v, b) {
   const out = [], add = (id, score, o = {}) => out.push({ id, score: Math.round(score * 10) / 10, ...o });
-  const { F, L, hasL, M, start } = b, won = !!v.won;
+  const { F, A, L, hasL, M, start } = b, won = !!v.won;
   // outcome themes
   if (!won) {
     if (hasL && L <= -TH.luck) add("badluck", -L);
-    if (startWeak(start, F)) add("start", -start);
+    if (startHard(start, F, A)) add("start", -start);
     if (fin(v.pts) && fin(v.target) && v.pts >= v.target - TH.closeLost) add("close", 6);
     if (fin(v.acc) && fin(v.wacc) && v.wacc >= v.acc + TH.outAcc) add("outplayed", v.wacc - v.acc);
   } else {
     if (hasL && L >= TH.luckWon) add("lucky", L);
     if (hasL && L <= -TH.luck) add("despiteLuck", -L);
-    if (startWeak(start, F)) add("despiteStart", -start);
-    if (start >= F * TH.startStrong) add("strong", start);
+    if (startHard(start, F, A)) add("despiteStart", -start);
+    if (startGood(start, F, A)) add("strong", start);
     if (fin(v.second) && fin(v.target) && v.second >= v.target - TH.closeWon) add("close", 6);
   }
   // the moves, by what the review said was better (not judged with too few scored moves)

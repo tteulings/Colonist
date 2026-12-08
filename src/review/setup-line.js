@@ -5,7 +5,9 @@
 //   after pick j   = the pick that was played in decision j
 // so a pick's step for its picker is played - best of ONE evaluation = minus its regret (gp) exactly, and a best pick does not move the line (0, within its margin).
 // Between two picks (after j -> before j+1) the line is re-measured at the same position by the next decision's own rollouts: that junction is evaluation noise plus the
-// rollouts' default play (the bots pick for the next seat there, the next seat's best pick is on average better: measured +10 points for the next picker, 39 games).
+// rollouts' default play (the bots pick for the next seat there, the next seat's best pick is on average better). v2.0.41 every decision is measured under one table model
+// (core/load.js TABLE: a person's seat the Expert, a bot its own strategy): on 16 calib199 games the next picker's junction fell from +12.9 to +7.4 points (a person's
+// +11.8 -> +3.9), the line's total up-and-down per seat from 98 to 82 points.
 // The last pick joins the round line at its first point (the step ledger right after the set-up). Old reviews without all seats' chances: null (the screens then keep the fair share).
 import { decide } from "../sim/index.js";
 
