@@ -669,3 +669,9 @@
 .hm-cht span { flex: 1; } .hm-cht .px-chev { width: 16px; height: 16px; transition: transform .2s; } .hm-chat.open .hm-cht .px-chev { transform: rotate(180deg); }
 .hm-chb { padding: 0 12px 12px; }
 .hm-foot { align-self: center; margin: 2px 0 8px; padding: 5px 12px; border-radius: 999px; background: color-mix(in srgb, var(--sheet, #fff) 85%, transparent); text-align: center; font: 600 12px/1.4 var(--font-body); color: var(--ink-soft); }
+/* v2.0.41 the Move quality table's Start row (the win chance right after the set-up vs the fair share): its own group above Accuracy, numbers at the class rows' size */
+.qt tfoot tr.st td, .qt tfoot tr.st th { height: 44px; } .qt tfoot tr.st td b { font: 750 15px/1 var(--font-body); }
+.qt tfoot tr.st + tr td, .qt tfoot tr.st + tr th { border-top-width: 1px; }
+.qt tr.st td.bad b { color: var(--px-dn); } .qt tr.st td.good b { color: var(--px-up); }
+.qt tr.st .qt-r svg { width: 16px; height: 16px; flex: none; color: var(--ink-soft); }
+.qt tfoot tr.st .you { border-radius: 0; }

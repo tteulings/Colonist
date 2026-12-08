@@ -15,7 +15,7 @@ import { SRC_PARTS, FAMILY } from "./post-model.js";
 import { luckRows, tableStore, startIsReason } from "./post-facts.js";
 import { tableOf } from "./post-model.js";
 import { inScope } from "./review/coach-rules.js";
-import { movesBoard, bindMovesBoard, startBoard, bindStartBoard, RANK, rankLabel } from "./post-board.js";
+import { movesBoard, bindMovesBoard, startBoard, startBoardPlain, bindStartBoard, RANK, rankLabel } from "./post-board.js";
 
 const accWord = "Accuracy";
 const SRC_NL = { road: "Langste weg", army: "Grootste riddermacht" }; // the glossary names of the two bonus score sources
@@ -134,7 +134,7 @@ export function setupLineCard(g, m) {
   return `<section class="rv-card px-card px-sucard" data-su="1"><div class="rv-gt"><b>Win chance through the set-up</b><small>every set-up pick</small></div>${svg}${rows.join("")}${eq}<p class="px-fn">A pick’s step: played minus best, in one check.</p></section>`;
 }
 export function startTab(g, ds, rv) {
-  const r = ready(g, g._rvPid), sb = (m) => card("startboard", () => startBoard(g, m, g._rvPid)), sbind = (el, m) => { try { bindStartBoard(g, el, m); } catch (e) { console.error("start board", e); } };
+  const r = ready(g, g._rvPid), sb = (m) => { try { return startBoard(g, m, g._rvPid) || startBoardPlain(g, g._rvPid); } catch (e) { console.error("review card startboard", e); return startBoardPlain(g, g._rvPid); } }, sbind = (el, m) => { try { bindStartBoard(g, el, m); } catch (e) { console.error("start board", e); } };
   if (!r.m) return { html: `${sb(null)}${progressCard(g, g._rvPid)}`, bind: (el) => sbind(el, null) }; // v2.0.41 the picks show before the check has a model
   const m = r.m, body0 = startCards(g, m), suc = (() => { try { return setupLineCard(g, m); } catch (e) { console.error("setup line", e); return ""; } })();
   const body = body0 ? body0.replace(/(<\/section>)/, `$1${suc}`) : suc;

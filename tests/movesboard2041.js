@@ -15,6 +15,8 @@
 //   Polish: no two verdict badges closer than 24 px (collision avoidance), no badge on a better spot; the start tag only when the box's own numbers agree (a hard start below the
 //     fair share, a strong one above it); every spot labelled by rank ("1a" = best), the pick's own token too, no rank missing; the pick cards have no map of their own and their rows
 //     carry the board's labels and light their spot on the board (ranks 4 and 5 too).
+//   Overview: the Move quality table's Start row (first footer row): every seat's win chance right after the set-up minus the fair share, coloured by START_MARGIN, the person's value =
+//     the start box, a tap opens the Start tab on your own page; the table still fits (5+ players stacked). SHOTS also: overview-{classic,six}-{s24,pixel9}-nl-{light,dark}.png.
 //   No console errors.
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
 const port = +process.argv[2] || 8792, SHOTS = process.env.SHOTS, FX = path.join(__dirname, "fixtures");
@@ -113,6 +115,26 @@ const SCAN = (sel) => {
         const sc = M.ph.find((p) => p.keys.some((k) => k.startsWith("startCost:"))); const hs = head.find(([k]) => k.includes("startCost:"));
         ok(!hs || (sc && sc.text.includes(hs[1].replace(/^Start picks |^Startkeuzes /, "").split(" ")[0])), `${tag}: the picks' cost = the Moves head's start picks`, [hs, sc]);
         ok(M.chips.length === E.picks.length, `${tag}: one chip per start pick`, [M.chips.length, E.picks.length]);
+        // the Overview's Move quality table: the Start row (win chance right after the set-up minus the fair share, START_MARGIN colours), the person's value = the start box
+        await tab("overview");
+        const QT = await G(async () => {
+          const g = window.__colonistGame, I = await import("/src/post-model.js"), m = I.modelOf(g, g._rvPid), ln = m.timeline?.lines || {}, n = g.players.length, fs = Math.round(100 / n);
+          const want = Object.fromEntries(Object.entries(ln).filter(([, l]) => l?.length).map(([q, l]) => [q, Math.round(l[0][1] * 100) - fs]));
+          const row = document.querySelector(".px-qt tr[data-qstart]"), cells = row ? [...row.querySelectorAll("td[data-st]")].map((td) => ({ q: td.dataset.st, t: td.innerText.trim(), cls: td.classList.contains("bad") ? "bad" : td.classList.contains("good") ? "good" : "" })) : [];
+          const foot = row ? row.parentElement.tagName === "TFOOT" && row === row.parentElement.firstElementChild : false;
+          const btn = !!row?.querySelector("button[data-pxtab=start]"), sc = document.querySelector(".px-qt .qt-sc"), qt = document.querySelector(".px-qt");
+          return { want, cells, foot, btn, you: m.you, pid: g._rvPid, over: qt ? qt.getBoundingClientRect().right > innerWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 : null, stk: !!document.querySelector(".qt.stk"), scrolls: sc ? sc.scrollWidth >= sc.clientWidth : null };
+        });
+        const num = (t) => (/^[–-]$/.test(t) ? null : +t.replace("−", "-").replace("+", "").replace("±", "").replace("%", ""));
+        ok(QT.cells.length > 0 && QT.foot, `${tag}: the Move quality table has the Start row, the first row of its footer`, [QT.cells.length, QT.foot]);
+        ok(QT.cells.every((c) => (QT.want[c.q] == null ? num(c.t) === null : num(c.t) === QT.want[c.q])), `${tag}: every Start cell = win chance right after the set-up minus the fair share`, [QT.cells, QT.want]);
+        ok(QT.cells.every((c) => c.cls === (QT.want[c.q] == null ? "" : QT.want[c.q] < -2 ? "bad" : QT.want[c.q] > 2 ? "good" : "")), `${tag}: the Start cells are coloured by the START_MARGIN rule`, QT.cells);
+        ok(QT.btn === !!QT.you, `${tag}: the Start row opens the Start tab on your own page only`, [QT.btn, QT.you]);
+        const boxD = (M.theme.after != null && M.theme.fair != null) ? M.theme.after - M.theme.fair : null, me = QT.cells.find((c) => +c.q === QT.pid);
+        ok(boxD == null || (me && num(me.t) === boxD), `${tag}: the person's Start cell = the Moves board's start box (after minus the fair share)`, [me, boxD]);
+        ok(!QT.over, `${tag}: the table with the Start row fits (${QT.stk ? "stacked, scrolls sideways" : "all columns"})`, QT);
+        if (QT.btn) { const op = await G(async () => { document.querySelector(".px-qt tr[data-qstart] button").click(); await new Promise((r) => setTimeout(r, 500)); return window.__colonistGame._rvTab; }); ok(op === "start", `${tag}: a tap on the Start row opens the Start tab`, op); }
+        if (SHOTS && lang === "nl" && (short === "classic" || short === "six")) { await tab("overview"); await G(() => { const s = document.querySelector(".rv-scroll"), c = document.querySelector(".px-qt"); if (s && c) s.scrollTop += c.getBoundingClientRect().top - s.getBoundingClientRect().top - 8; }); await sleep(250); await page.screenshot({ path: path.join(SHOTS, `overview-${short}-${w === 360 ? "s24" : "pixel9"}-${lang}-${th}.png`) }); }
         // one rule everywhere: the Overview's verdict never names a hard / strong start the start tag leaves out (and the other way round for the headline)
         await tab("overview");
         const OV = await G(async (lg) => { const V = await import("/src/review/verdict.js"), t = document.querySelector(".rv-scroll")?.innerText || ""; return { hard: t.includes(V.VD_WORDS[lg].th.start.t), strong: t.includes(V.VD_WORDS[lg].th.strong.t) }; }, lang);

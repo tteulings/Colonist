@@ -190,12 +190,19 @@ function startOverlay(ctx, P, pid) {
   });
   return xtra.join("") + best.join("") + mine.join(""); // (your picks on top; ranks 4 and 5 only while their row is lit)
 }
-/** the Start tab's top card: always drawn (m may still be null while the check starts) */
+/** the set-up position: the event index of the first event after the set-up (every seat's settlements and roads, in the seat colours) */
+const setupCut = (g) => { const ev = g.stats?.ev || [], c = ev.findIndex((e) => e[0] > 0); return c < 0 ? ev.length : c; };
+/** the Start tab's top card: ALWAYS drawn with the board in the set-up position (m may still be null while the check starts; a seat without recorded picks, a thin or old
+ *  review, any map). The best spots are added as the check reaches them; while it runs one line says so (the tab is drawn again when it is done). */
 export function startBoard(g, m, pid) {
-  const P = startSpots(g, m, pid); if (!P.length) return "";
-  const ev = g.stats?.ev || [], cut0 = ev.findIndex((e) => e[0] > 0), cut = cut0 < 0 ? ev.length : cut0, X = m?.F, fit = fitPx(g);
+  let P = []; try { P = startSpots(g, m, pid); } catch (e) { console.error("start spots", e); P = []; }
+  const cut = setupCut(g), X = m?.F, fit = fitPx(g);
   const you = m ? m.you : !!g._rvIsYou?.(pid), name = esc(g.players[pid]?.name || "");
-  const map = boardMap(g, { upto: cut, fit, dim: pid, always: true, id: "sb", label: you ? "The board after the set-up with your picks and the best spots" : f("The board after the set-up with {x}’s picks and the best spots", { x: name }), overlay: (ctx) => startOverlay(ctx, P, pid) });
+  const label = you ? "The board after the set-up with your picks and the best spots" : f("The board after the set-up with {x}’s picks and the best spots", { x: name });
+  let map = ""; try { map = boardMap(g, { upto: cut, fit, dim: pid, always: true, id: "sb", label, overlay: (ctx) => startOverlay(ctx, P, pid) }); } catch (e) { console.error("start board overlay", e); }
+  if (!map) try { map = boardMap(g, { upto: cut, fit, always: true, id: "sb", label }); } catch (e) { console.error("start board", e); } // (the plain set-up board when the marks fail)
+  const done = (() => { try { return !!g._rvReviewComplete(pid); } catch (_) { return true; } })();
+  const live = !done && (!m || P.some((p) => !p.sp)) ? `<p class="px-fn sb-live">Best spots follow when the check is done.</p>` : "";
   const mineT = (p) => `<i class="sb-t me" style="--c:var(--p${pid})">${p.rk != null ? rankLabel(p.n, p.rk) : p.n}</i>`;
   const rows = P.map((p) => {
     const nn = p.sp?.n ?? p.n, good = p.sp && (p.sp.followed || p.rk === 0);
@@ -207,11 +214,17 @@ export function startBoard(g, m, pid) {
     if (p.sp && X) {
       chips = p.sl.map((c) => (c.played ? ownChip(X.n(X.slRef(nn, c.k, p.sp).win)) : `<button type="button" class="sb-c" data-sbk="b${p.n}${RANK[c.k]}" aria-pressed="false"><i class="sb-t best">${rankLabel(p.n, c.k)}</i><b>${X.n(X.slRef(nn, c.k, p.sp).win)}</b></button>`)).join("");
       if (p.rk == null || p.rk >= 3) chips += ownChip(X.n(`pick${nn}.win`)); // (your pick lower on the list: its own chip after the top 3, with its rank)
-    } else chips = `<p class="px-fn sb-wait">Best spots: still being checked</p>`;
+    } else chips = m && done ? `<p class="px-fn sb-wait">Best spots: not checked for this pick</p>` : `<p class="px-fn sb-wait">Best spots: still being checked</p>`;
     return `<div class="sb-pk" data-sbp="${p.n}">${head}${p.sp ? `<div class="sb-cs">${chips}</div>` : chips}</div>`;
   }).join("");
   const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })}</p>`;
-  return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${key}<div class="sb-rows">${rows}</div></section>`;
+  const none = P.length ? "" : `<p class="px-fn sb-none">No set-up picks were recorded for this player.</p>`;
+  return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${live}${P.length ? key : none}<div class="sb-rows">${rows}</div></section>`;
+}
+/** the last resort of the Start tab's top card (startBoard threw): the board in the set-up position on its own, never an empty tab */
+export function startBoardPlain(g, pid) {
+  let map = ""; try { map = boardMap(g, { upto: setupCut(g), always: true, id: "sb", label: "The board after the set-up" }); } catch (e) { console.error("start board plain", e); }
+  return `<section class="rv-card px-card px-sb bd-card" data-sbplain="${pid}"><div class="rv-gt"><b>Start on the board</b></div>${map}</section>`;
 }
 /** taps: a token, a row or a chip of the card, or a row of a pick card's "Top 5 spots" (data-sbk outside the card: the board scrolls into view) lights every element with the same key */
 export function bindStartBoard(g, el, m) {
