@@ -102,9 +102,9 @@ const SCAN = (sel) => {
         const key = (l) => l.map((x) => `${x.i}:${x.q || ""}:${x.at}`).sort().join(",");
         ok(key(M.marks) === key(E.marks), `${tag}: one verdict mark per located move, its quality, on its recorded spot`, [M.marks.length, E.marks.length]);
         ok(M.marks.every((x) => M.walk[x.i] === x.q), `${tag}: every mark has the quality of the same move's row in the list`, M.marks.filter((x) => M.walk[x.i] !== x.q).slice(0, 3));
-        const per = {}; M.marks.forEach((x) => { const k = x.st ? "star" : x.q; per[k] = (per[k] || 0) + 1; }); // w42 a starred Good mark has its own legend entry (Good ★) const perList = {}; M.marks.forEach((x) => { const q = M.walk[x.i]; if (q) perList[q] = (perList[q] || 0) + 1; });
+        const per = {}; M.marks.forEach((x) => { const k = x.st ? "star" : x.q; per[k] = (per[k] || 0) + 1; }); /* w42 a starred Good mark has its own legend entry (Good ★) */ const perQ = {}; M.marks.forEach((x) => { perQ[x.q] = (perQ[x.q] || 0) + 1; }); const perList = {}; M.marks.forEach((x) => { const q = M.walk[x.i]; if (q) perList[q] = (perList[q] || 0) + 1; });
         ok(JSON.stringify(per) === JSON.stringify(Object.fromEntries(Object.keys(per).map((k) => [k, M.lg[k]]))) && Object.keys(M.lg).length === Object.keys(per).length, `${tag}: the legend counts = the marks per quality`, [per, M.lg]);
-        ok(JSON.stringify(per) === JSON.stringify(perList), `${tag}: the marks per quality = the list rows of those moves per quality`, [per, perList]);
+        ok(JSON.stringify(perQ) === JSON.stringify(perList), `${tag}: the marks per quality = the list rows of those moves per quality`, [perQ, perList]);
         ok(key(M.ghosts) === key(E.ghosts), `${tag}: a faint better spot for every Weaker / Mistake / Blunder move with a better spot elsewhere`, [M.ghosts, E.ghosts]);
         // the start row against the store and the Start tab / Moves head
         const T = await G(() => Object.fromEntries(["su.after", "su.fair", "su.prior", "startCost", "vd.after", "fair"].map((k) => [k, window.__postFacts.text(k + ":" + window.__colonistGame._rvPid)])));
