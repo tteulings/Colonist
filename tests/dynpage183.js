@@ -51,8 +51,8 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
     });
     console.log(tag, JSON.stringify({ ids: S.ids, hl: S.hl, titles: S.titles, verdicts: S.verdicts, dropped: S.dropped }));
     kinds.push(S.won ? "won" : "lost");
-    ok(S.n >= 2 && S.vis <= 4 && S.vis >= 2, `${tag}: a full page of cards, at most 4 visible`, [S.n, S.vis]);
-    ok(S.n <= 4 ? !S.more : S.more, `${tag}: a More row exactly when more than 4 cards`, [S.n, S.more]);
+    ok(S.n >= 2 && S.vis <= 5 && S.vis >= 2, `${tag}: a full page of cards, at most 5 visible (v2.0.43 AI_LIMITS.cards)`, [S.n, S.vis]);
+    ok(S.n <= 5 ? !S.more : S.more, `${tag}: a More row exactly when more than 5 cards`, [S.n, S.more]);
     ok(S.hl && /points/.test(S.hl) && !/\bVP\b/.test(S.hl), `${tag}: headline from facts, "points"`, S.hl);
     ok(S.titles.every((t) => t.length > 8 && !/undefined|NaN|\[object/.test(t)), `${tag}: every title filled from facts`, S.titles);
     ok(S.feeds <= 1, `${tag}: the "start feeds the plan" tile is on the page at most once`, S.feeds);

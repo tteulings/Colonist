@@ -201,7 +201,7 @@ async function check(c) {
   const cited = [...src.matchAll(/\bF\("([^"]+)"\)/g)].map((m) => m[1]);
   for (const id of cited) if (!ids.has(id)) fails.push(`${rel(RECAP)} cites fact ${id}, which the contract does not have`);
   const all = recapRun(c).join("\n");
-  const want = [c.verdicts.map((v) => v.id).join(" | "), c.grades.list.map((g) => g.id).join(" | "), c.grades.star.field, JSON.stringify(c.lessonCategories.map((x) => x.id)), ...cited, `at most ${c.limits.cards} widgets on the page`, `title at most ${c.limits.titleWords} words`, `at most ${c.limits.bodyWords} words in total`, `at most ${c.limits.chatWords} words unless`];
+  const want = [c.verdicts.map((v) => v.id).join(" | "), c.grades.list.map((g) => g.id).join(" | "), c.grades.star.field, JSON.stringify(c.lessonCategories.map((x) => x.id)), ...cited, `at most ${c.limits.cards} widgets on the page`, `title at most ${c.limits.titleWords} words`, `at most ${c.limits.bodyWords} words in total`, `at most ${c.limits.expandWords} words per widget`, `at most ${c.limits.chatWords} words unless`];
   for (const w of want) if (!all.includes(w) && !all.includes(w.replace(/"/g, "\\\""))) fails.push(`no prompt of ${rel(RECAP)} contains ${w}`);
   fails.push(...(await toolDrift(c)));
   if (fails.length) { fails.forEach((f) => console.error("FAIL " + f)); process.exit(1); }

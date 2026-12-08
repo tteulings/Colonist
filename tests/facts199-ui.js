@@ -128,7 +128,7 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
   for (const lang of LANGS) {
     const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: lang === "nl" ? "nl-NL" : "en-US" });
     const page = await ctx.newPage(); const errors = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-    await page.addInitScript((l) => { localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist_lang", l); }, lang);
+    await page.addInitScript((l) => { localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist_lang", l); localStorage.setItem("katan_ai_compose", "0"); /* v2.0.43 compose is on by default: this audit reads the recipes page (opt-out) */ }, lang);
     const boot = async () => { await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 }); };
     await boot(); const G = (fn, a) => page.evaluate(fn, a);
     let KEYS = {}, curGame = "", NAMES = ["Katan"];

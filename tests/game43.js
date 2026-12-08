@@ -15,6 +15,9 @@
 //   - the running state: the chip "still running · n of m" with a ring, your own numbers provisional, the others "…", the legend, the verdict and the key points
 //     "still measuring"; the table's height does not change when the final numbers arrive
 //   - no page errors
+//   - the AI tab (nl 360, model mocked): compose is on by default (the model's page swapped in, at most 5 cards), katan_ai_compose=0 and a failing Function keep the
+//     rule-based page; a card opened with "Meer" stays open through the redraws (the luck run's progress redraw, a full redraw, a chat refresh, a compose swap), closed
+//     stays closed; a question no widget answers goes to the text chat
 const fs = require("fs"), path = require("path");
 const { chromium } = require("playwright");
 const port = +process.argv[2] || 8792, FX = path.join(__dirname, "fixtures");
@@ -155,6 +158,54 @@ const READY = () => { const g = window.__colonistGame; try { const L = g._lkStat
         const F = await G(() => { const t = document.querySelector("[data-gmtable]"); return { running: t.hasAttribute("data-running"), h: t.querySelector("table.qt").getBoundingClientRect().height, rows: [...t.querySelectorAll("tfoot tr")].map((r) => r.className.split(" ")[0]).join(), wait: document.querySelectorAll(".px-qt .gm-wait, .px-qt .gm-prov").length, vd: document.querySelectorAll(".gm-head .px-vd").length }; });
         ok(!F.running && !F.wait && F.vd === 1, `${tag}: final: no chip, no provisional cells, the verdict`, F);
         ok(Math.abs(F.h - R.h) <= 1 && F.rows === R.rows, `${tag}: the table keeps its rows and height when the final numbers arrive`, { running: [R.h, R.rows], final: [F.h, F.rows] });
+      }
+      ok(!errors.length, `${tag}: no page errors`, errors.slice(0, 3));
+    } catch (e) { ok(false, `${tag}: ran`, String(e).slice(0, 300)); }
+    await ctx.close();
+  }
+  // ── v2.0.43 the AI tab with the model (mocked): composed by default, the rule-based page as the fallback; a card opened with "Meer" stays open through redraws ──
+  for (const mode of ["model", "optout", "error"]) {
+    const tag = `ai ${mode}`, lang = "nl", { meta, rec } = load(GAMES[0][1]), reqs = [];
+    const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: "nl-NL" });
+    await ctx.route("**/katan-recap-fn.azurewebsites.net/**", async (r) => {
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS" };
+      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+      const body = JSON.parse(r.request().postData() || "{}"); reqs.push(body.mode || "recap");
+      if (mode === "error") return r.fulfill({ status: 503, headers: cors, body: "" });
+      let out = {};
+      if (body.mode === "compose" && !body.question) out = { compose: { headline: ["Model (gemockt): het spel draaide om de start"], widgets: (body.examples?.widgets || []).slice(0, 5), follow: ["Waar verloor ik winkans?"] } };
+      else if (body.mode === "compose") out = { compose: { answer: "", widgets: [] } }; // no widget answers it: the text chat does
+      else if (body.mode === "game") out = { explain: { answer: "Je startplekken gaven weinig erts. Daarna rolden je getallen zelden.", followUps: [] } };
+      return r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(out) });
+    });
+    const pg = await ctx.newPage(), errors = []; pg.on("pageerror", (e) => errors.push(e.message));
+    await pg.addInitScript(({ l, m }) => { localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist_lang", l); localStorage.setItem("colonist.intro", "done"); if (m === "optout") localStorage.setItem("katan_ai_compose", "0"); }, { l: lang, m: mode });
+    const G = (fn, a) => pg.evaluate(fn, a);
+    try {
+      await pg.goto(`http://localhost:${port}/`); await pg.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
+      await G(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); await window.__colonistGame.histOpen(); }, { meta, rec }); await sleep(300);
+      await G((id) => window.__colonistGame.histView(id, "review"), meta.id); await pg.waitForSelector(".rv .rv-tabs", { timeout: 120000 });
+      let rd = false; for (let i = 0; i < 900 && !rd; i++) { rd = await G(READY); if (!rd) await sleep(300); }
+      await G(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "ai"; g._rvDrawReview(); });
+      await pg.waitForFunction(() => document.querySelector(".rv .ap[data-pg]") && !document.querySelector(".rv .ap-sk"), null, { timeout: 120000 }).catch(() => {});
+      if (mode === "model") await pg.waitForFunction(() => /gemockt/.test(document.querySelector(".rv .ap[data-pg]")?.innerText || ""), null, { timeout: 30000 }).catch(() => {}); else await sleep(2500);
+      const P = await G(() => { const g = window.__colonistGame, st = g._pgState(); return { src: st.src, cards: st.page.widgets.length, mock: /gemockt/.test(document.querySelector(".rv .ap[data-pg]")?.innerText || ""), foot: document.querySelector("[data-pgft]")?.innerText || "", footAi: st.fx.t.footAi, foot0: st.fx.t.foot }; });
+      if (mode === "model") ok(reqs.includes("compose") && P.src === "ai" && P.mock && P.cards <= 5 && P.foot.includes(P.footAi), `${tag}: compose is on by default: the model's page is swapped in (at most 5 cards)`, { reqs, P });
+      else ok(!reqs.includes("compose") === (mode === "optout") && P.src === "recipes" && !P.mock && P.cards >= 2 && P.foot.includes(P.foot0), `${tag}: ${mode === "optout" ? "katan_ai_compose=0: no compose call" : "the Function fails"}: the rule-based page`, { reqs, P });
+      // a card opened with its "Meer" (or chevron) stays open while the review is drawn again (the luck run's progress redraw, a chat answer, a compose swap); closed stays closed
+      const M = await G(async () => { const g = window.__colonistGame, w8 = (ms) => new Promise((r) => setTimeout(r, ms)), Q = (id) => document.querySelector(`.rv .ap-c[data-pgc="${CSS.escape(id)}"]`);
+        const b = document.querySelector(".rv [data-pgcardmore]") || document.querySelector(".rv .ap-c.exp [data-pgtoggle]"); if (!b) return null; const id = b.closest(".ap-c").dataset.pgc, meer = b.hasAttribute("data-pgcardmore"); b.click(); await w8(100);
+        const st = () => { const c = Q(id), x = c?.querySelector("[data-pgex]"); return { open: !!c?.classList.contains("open"), ex: !!x && !x.hidden && x.innerText.trim().length > 0, meer: c?.querySelector("[data-pgcardmore]")?.hidden ?? true, aria: c?.querySelector("[data-pgtoggle]")?.getAttribute("aria-expanded") }; };
+        const a0 = st(); g._rvLive(true); await w8(150); const a1 = st(); g._rvDrawReview(); await w8(150); const a2 = st(); g._aiRefresh(); await w8(150); const a3 = st(); g._pgSwap(); await w8(150); const a4 = st();
+        Q(id)?.querySelector("[data-pgtoggle]")?.click(); await w8(100); g._rvLive(true); await w8(150); const c1 = st();
+        return { id, meer, a: [a0, a1, a2, a3, a4], c1 }; });
+      ok(!!M && M.a.every((x) => x.open && x.ex && x.meer && x.aria === "true"), `${tag}: a card opened with Meer stays open through redraws (luck progress, full redraw, chat refresh, swap)`, M);
+      ok(!!M && !M.c1.open && !M.c1.ex, `${tag}: closed again by the reader, it stays closed after a redraw`, M && M.c1);
+      if (mode === "model") { // the chat: no widget answers this one, so the text chat does (the answer held to AI_LIMITS.chatWords)
+        await G(() => { const i = document.querySelector("[data-aiin]"); i.value = "Waarom verloor ik?"; i.closest("form").requestSubmit(); });
+        await pg.waitForFunction(() => /weinig erts/.test(document.querySelector(".rv [data-aibody]")?.innerText || ""), null, { timeout: 30000 }).catch(() => {});
+        const C = await G(() => ({ ans: /weinig erts/.test(document.querySelector(".rv [data-aibody]")?.innerText || "") }));
+        ok(C.ans && reqs.filter((x) => x === "compose").length >= 2 && reqs.includes("game"), `${tag}: a question: the model's widget first, the text chat when none answers it`, { reqs, C });
       }
       ok(!errors.length, `${tag}: no page errors`, errors.slice(0, 3));
     } catch (e) { ok(false, `${tag}: ran`, String(e).slice(0, 300)); }

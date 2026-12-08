@@ -197,11 +197,12 @@
   }
  ],
  "limits": {
-  "cards": 4,
+  "cards": 5,
   "titleWords": 8,
-  "bodyWords": 35,
-  "bodySentences": 2,
-  "chatWords": 80
+  "bodyWords": 25,
+  "bodySentences": 1,
+  "expandWords": 80,
+  "chatWords": 150
  },
  "tools": {
   "caps": {

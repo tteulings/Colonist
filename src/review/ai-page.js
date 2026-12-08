@@ -31,7 +31,7 @@ export function partsOk(parts, fx, { words = CAPS.words } = {}) {
   if (!Array.isArray(parts) || !parts.length || parts.length > 24) return null;
   const out = []; let w = 0;
   for (const p of parts) {
-    if (typeof p === "string") { if (!textOk(p)) return null; w += p.trim() ? p.trim().split(/\s+/).length : 0; out.push(p); continue; }
+    if (typeof p === "string") { if (!textOk(p, 260)) return null; /* (v2.0.43 260: one plain sentence of a 25-word lead; the word cap below holds the length) */ w += p.trim() ? p.trim().split(/\s+/).length : 0; out.push(p); continue; }
     if (!p || typeof p !== "object") return null;
     if (typeof p.ref === "string") {
       const r = tryv(() => fx.ref(p.ref)); if (!r) return null;
@@ -115,7 +115,7 @@ export function blockOk(b, fx) {
     }
     case "badge": { const q = key(fx, b.player), s = q == null ? null : fx.strat[q]; return s?.verdict ? { p: "badge", player: b.player } : null; }
     case "table": return b.of === "luck" && fx.luck ? { p: "table", of: "luck" } : null;
-    case "text": { const parts = partsOk(b.parts, fx, { words: 18 }); return parts ? { p: "text", parts, link: !!b.link } : null; }
+    case "text": { const parts = partsOk(b.parts, fx); /* v2.0.43 up to CAPS.words: AI_LIMITS (src/review/ai-limits.js) trims a long lead behind "Meer" rather than the validator dropping it */ return parts ? { p: "text", parts, link: !!b.link } : null; }
     case "ledger": { if (!fx.lg) return null; const rs = (Array.isArray(b.rounds) ? b.rounds : []).filter((t, i, a) => isInt(t) && t >= 1 && t <= T && a.indexOf(t) === i && tryv(() => fx.lg.row(t))).slice(0, 3); const sq = Number.isInteger(b.seat) && b.seat >= 0 && b.seat < fx.n ? b.seat : null; return rs.length ? { p: "ledger", rounds: rs, ...(sq != null ? { seat: sq } : {}) } : Array.isArray(b.rounds) ? null : fx.lg.rows().length ? { p: "ledger" } : null; } // v1.90 the rows of the step ledger on the game card (src/review/ai-ledger.js)
     case "surprise": { const x = fx.surprise; return x && x.mover != null && x.gain > 0 ? { p: "surprise" } : null; } // v1.86.2 why the decisive swing was so sudden: the points of that turn (ai-surprise.js)
     default: return null;

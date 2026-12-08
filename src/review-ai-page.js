@@ -20,7 +20,7 @@ const qk = (q) => String(q || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const tryv = (f, d = null) => { try { return f(); } catch (_) { return d; } };
 const sg = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
-const VISIBLE = 4;
+const VISIBLE = AI_LIMITS.cards; // v2.0.43 every card of a composed page shows (AI_LIMITS.cards); a longer recipes page puts the rest behind its "More" row
 const RES_ICON = { wood: "./assets/icons/resource-wood-v3.svg", brick: "./assets/icons/resource-brick-v2.svg", sheep: "./assets/icons/resource-sheep-v2.svg", wheat: "./assets/icons/resource-wheat-v2.svg", ore: "./assets/icons/resource-ore-v2.svg" };
 const LV_CLASS = { Game: "game", "Near miss": "near", Decision: "decision", Strategy: "strategy", Luck: "luck" };
 const SRC_CLASS = { s: "s", c: "c", L: "l", A: "a", v: "v", I: "i" };
@@ -31,6 +31,9 @@ const tick = (span) => (span > 30 ? 10 : span > 12 ? 5 : span > 6 ? 2 : 1);
 export const ReviewAiPageMixin = {
   /** The legacy (model cards) render path stays reachable for the v1.73-1.82 tests: g._aiLegacy = true or localStorage colonist_ai_legacy = 1. */
   _pgLegacy() { return !!this._aiLegacy || tryv(() => localStorage.getItem("colonist_ai_legacy") === "1", false); },
+  /** v2.0.43 what the reader opened on the page (the card open behind its "Meer" / chevron, the page's "More" row), kept across redraws: while the luck run
+   *  is going the whole review is drawn again about once a second (review-game.js _rvLive), and a compose swap or a chat answer redraws the page too. */
+  _pgUiOf() { const R = this._rv, u = this._pgUi; return u && u.R === R && u.pid === this._rvPid ? u : (this._pgUi = { R, pid: this._rvPid, open: null, rest: false }); },
   /** The composed-page record of this review ({ k, L, at, spec, fu:[{id, q, spec, answer}] }), kept in R.ai.page: it rides the saved review and the history entry. */
   _pgRec() { const a = this._rv?.ai; return a && a.pid === this._rvPid && a.lang === recapLang() ? a.page || null : null; },
   /** { fx, page, src, fu } for the reviewed game, rebuilt when the review moved on (luck run, new results, a composed page arrived). src: "ai" | "recipes". */
@@ -126,13 +129,13 @@ export const ReviewAiPageMixin = {
     // v2.0.43 the verdict card shows at once (its facts exist before the luck run ends); the sub-line is no longer drawn as a quote (.ap-asked adds quote marks)
     // v1.91 not final yet (the luck run values the positions, the shown rounds are refined): nothing ranked is drawn, so nothing it says moves later
     if (tryv(() => this._ldSettling?.(), false)) return `<div class="ap ap-settle" data-pg>${this._pgVerdict()}${page.headline && src !== "ai" ? `<p class="ap-hl">${this._pgParts(page.headline, fx)}</p>` : ""}<section class="ap-c ap-sk" aria-busy="true" role="status"><div class="ap-skl"><i></i><i></i></div><div class="ap-skv"></div><span class="ap-skt">${esc(fx.t.settle)}…</span><p class="ap-settle-sub">${esc(fx.t.settleSub)}</p>${this._pgSettleNote(fx)}</section></div>`;
-    this._pgOpenSet = this._pgOpenSet || new Set();
     const vd = this._pgVerdict(), hl = page.headline ? `<p class="ap-hl">${this._pgParts(page.headline, fx)}</p>` : "";
     const cards = page.widgets.map((w, i) => this._pgCardHtml(w, i, fx));
     const vis = cards.slice(0, VISIBLE), more = cards.slice(VISIBLE);
     this._pgX = new Map(); page.widgets.forEach((w) => this._pgX.set(w.id, w)); fu.forEach((f) => this._pgX.set(f.w.id, f.w));
     const busy = !!this._pgJob?.busy && !this._pgJob.ok;
-    return `<div class="ap" data-pg>${vd}${hl}${vis.join("")}${more.length ? `<div class="ap-more-w" data-pgmorebox><button type="button" class="ap-more" data-pgmore aria-expanded="false">${fx.t.more}<span>${more.length}</span></button></div><div data-pgrest hidden>${more.join("")}</div>` : ""}<div class="ap-fu" data-pgfu>${this._pgFuHtml(fx, fu)}</div><p class="ap-ft${busy ? " busy" : ""}" data-pgft>${this._pgFootInner(fx, src, busy)}</p></div>`;
+    const ui = this._pgUiOf(), restOpen = more.length && (ui.rest || page.widgets.slice(VISIBLE).some((w) => w.id === ui.open)); // (v2.0.43 the "More" row stays open after a redraw, and opens when the open card sits behind it)
+    return `<div class="ap" data-pg>${vd}${hl}${vis.join("")}${more.length ? `${restOpen ? "" : `<div class="ap-more-w" data-pgmorebox><button type="button" class="ap-more" data-pgmore aria-expanded="false">${fx.t.more}<span>${more.length}</span></button></div>`}<div data-pgrest${restOpen ? "" : " hidden"}>${more.join("")}</div>` : ""}<div class="ap-fu" data-pgfu>${this._pgFuHtml(fx, fu)}</div><p class="ap-ft${busy ? " busy" : ""}" data-pgft>${this._pgFootInner(fx, src, busy)}</p></div>`;
   },
   /** The follow-up widgets (answers drawn as new cards, oldest first) and the card being worked on (shimmer). */
   _pgFuHtml(fx, fu = this._pgState().fu) {
@@ -142,9 +145,10 @@ export const ReviewAiPageMixin = {
   _pgFuSkel(fx, q) { return `<section class="ap-c ap-sk" aria-busy="true" role="status"><p class="ap-asked">${esc(q)}</p><div class="ap-skl"><i></i><i></i></div><div class="ap-skv"></div><span class="ap-skt">${esc(fx.t.fuWork)}…</span></section>`; },
   _pgCardHtml(w, i, fx, o = {}) {
     const exp = !!(w.expand.length || w.notes.length), lv = LV_CLASS[w.level] || "game", q = w.who != null ? fx.seatOf(w.who) : -1;
+    const open = exp && this._pgUiOf().open === w.id; // v2.0.43 drawn open when the reader had opened it: a redraw never closes a card
     const chip = w.chip ? (() => { const r = fx.ref(w.chip.ref); if (!r) return ""; const v = r.v, tone = w.chip.tone || (v > 0 ? "up" : v < 0 ? "dn" : ""); return `<span class="ap-chip ${tone}${w.chip.tone === "opp" ? ` pc-${w.chip.seat}` : ""}">${w.chip.fmt === "n" ? v : w.chip.fmt === "pct" ? `${v}%` : `${sg(v)}%`}</span>`; })() : "";
-    return `<section class="ap-c lv-${lv}${exp ? " exp" : ""}${o.q ? " fu" : ""}" data-pgc="${esc(w.id)}" data-pgi="${i}">${o.q ? `<p class="ap-asked">${esc(o.q)}</p>` : ""}<div class="ap-hd"><span class="ap-lv">${esc(fx.t.lv[w.level] || w.level)}</span>${q >= 0 && !fx.players[q].you ? `<span class="ap-who pc-${q}"><i></i>${esc(fx.nameOf(q))}</span>` : q >= 0 ? `<span class="ap-who pc-${q}"><i></i>${esc(fx.nameOf(q))}</span>` : ""}${chip}${exp ? `<button type="button" class="ap-chev" data-pgtoggle aria-expanded="false" aria-label="${esc(fx.t.details)}">${CHEV}</button>` : ""}</div>
-      <h3 class="ap-ti">${this._pgParts(w.title, fx)}</h3>${o.answer ? `<p class="ap-ans">${esc(o.answer)}</p>` : ""}<div class="ap-bl">${w.blocks.map((b, j) => this._pgBlock(b, w, fx, `${w.id}:${j}`)).join("")}</div>${w.more ? `<button type="button" class="ap-more" data-pgtoggle data-pgcardmore aria-expanded="false">${esc(fx.t.more)}</button>` : ""}${exp ? `<div class="ap-ex" data-pgex hidden></div>` : ""}</section>`;
+    return `<section class="ap-c lv-${lv}${exp ? " exp" : ""}${open ? " open" : ""}${o.q ? " fu" : ""}" data-pgc="${esc(w.id)}" data-pgi="${i}">${o.q ? `<p class="ap-asked">${esc(o.q)}</p>` : ""}<div class="ap-hd"><span class="ap-lv">${esc(fx.t.lv[w.level] || w.level)}</span>${q >= 0 && !fx.players[q].you ? `<span class="ap-who pc-${q}"><i></i>${esc(fx.nameOf(q))}</span>` : q >= 0 ? `<span class="ap-who pc-${q}"><i></i>${esc(fx.nameOf(q))}</span>` : ""}${chip}${exp ? `<button type="button" class="ap-chev" data-pgtoggle aria-expanded="${open}" aria-label="${esc(fx.t.details)}">${CHEV}</button>` : ""}</div>
+      <h3 class="ap-ti">${this._pgParts(w.title, fx)}</h3>${o.answer ? `<p class="ap-ans">${esc(o.answer)}</p>` : ""}<div class="ap-bl">${w.blocks.map((b, j) => this._pgBlock(b, w, fx, `${w.id}:${j}`)).join("")}</div>${w.more ? `<button type="button" class="ap-more" data-pgtoggle data-pgcardmore aria-expanded="${open}"${open ? " hidden" : ""}>${esc(fx.t.more)}</button>` : ""}${exp ? (open ? `<div class="ap-ex" data-pgex data-f="1">${this._pgExpandHtml(w, fx)}</div>` : `<div class="ap-ex" data-pgex hidden></div>`) : ""}</section>`;
   },
   _pgExpandHtml(w, fx) {
     return `${w.expand.map((b, j) => this._pgBlock(b, w, fx, `${w.id}:x${j}`)).join("")}${w.notes.map((n) => `<p class="ap-note">${this._pgParts(n, fx)}</p>`).join("")}`;
@@ -350,7 +354,7 @@ export const ReviewAiPageMixin = {
       const rd = e.target.closest?.("[data-lground]"); if (rd) { e.stopPropagation(); this._ldView?.(+rd.dataset.lground); return; } // v1.90 a row of the ledger: that round in detail
       const el = e.target.closest?.("[data-pgturn]"); if (el) { e.stopPropagation(); this._pgSheet(+el.dataset.pgturn); return; }
       const why = e.target.closest?.("[data-pgwhy]"); if (why) { e.stopPropagation(); this._aiNav(() => this._rcGoTurn(+why.dataset.pgwhy, null, true)); return; }
-      const more = e.target.closest?.("[data-pgmore]"); if (more) { e.stopPropagation(); const rest = body.querySelector("[data-pgrest]"); rest.hidden = false; more.closest("[data-pgmorebox]").remove(); this._pgWire(rest); return; }
+      const more = e.target.closest?.("[data-pgmore]"); if (more) { e.stopPropagation(); const rest = body.querySelector("[data-pgrest]"); rest.hidden = false; more.closest("[data-pgmorebox]").remove(); this._pgUiOf().rest = true; this._pgWire(rest); return; }
       const card = e.target.closest?.(".ap-c.exp");
       if (card && !e.target.closest("button:not([data-pgtoggle]), a, svg .mk, [data-aipl], .ai-bd")) { e.stopPropagation(); this._pgToggle(card, body, fx); }
     };
@@ -369,8 +373,8 @@ export const ReviewAiPageMixin = {
     if (open) {
       body.querySelectorAll(".ap-c.open").forEach((c) => { if (c !== card) this._pgToggle(c, body, fx, false); }); // accordion: one open
       const w = this._pgX.get(card.dataset.pgc); if (!ex.dataset.f) { ex.innerHTML = this._pgExpandHtml(w, fx); ex.dataset.f = "1"; }
-      ex.hidden = false; card.classList.add("open"); this._pgWire(ex);
-    } else { ex.hidden = true; card.classList.remove("open"); }
+      ex.hidden = false; card.classList.add("open"); this._pgWire(ex); this._pgUiOf().open = card.dataset.pgc;
+    } else { ex.hidden = true; card.classList.remove("open"); const u = this._pgUiOf(); if (u.open === card.dataset.pgc) u.open = null; }
     card.querySelectorAll("[data-pgtoggle]").forEach((bt) => bt.setAttribute("aria-expanded", String(open)));
     const mb = card.querySelector("[data-pgcardmore]"); if (mb) mb.hidden = open; // (the "Meer" button under a trimmed lead: its text is now below)
   },
@@ -414,7 +418,7 @@ export const ReviewAiPageMixin = {
   /** Scroll to a card (showing it first when it sits behind More), expand it, one pulse. */
   _pgRevealCard(body, id) {
     if (!body) return; const rest = body.querySelector("[data-pgrest]");
-    if (rest?.hidden && rest.querySelector(`[data-pgc="${CSS.escape(id)}"]`)) { rest.hidden = false; body.querySelector("[data-pgmorebox]")?.remove(); this._pgWire(rest); }
+    if (rest?.hidden && rest.querySelector(`[data-pgc="${CSS.escape(id)}"]`)) { rest.hidden = false; body.querySelector("[data-pgmorebox]")?.remove(); this._pgUiOf().rest = true; this._pgWire(rest); }
     const c = body.querySelector(`[data-pgc="${CSS.escape(id)}"]`); if (!c) return;
     const { fx } = this._pgState(); if (c.classList.contains("exp") && !c.classList.contains("open")) this._pgToggle(c, body, fx, true);
     c.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); c.classList.remove("pulse"); void c.offsetWidth; c.classList.add("pulse");
