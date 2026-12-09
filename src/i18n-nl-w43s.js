@@ -36,4 +36,11 @@ export const NL_W43S = [
   ["The others’ picks after the last pick, plus the difference between the check at each pick and the game line (two estimates of the same board that do not match exactly). That difference is not something that happened in the game.", "De keuzes van de anderen na de laatste keuze, plus het verschil tussen de controle bij elke keuze en het spelverloop (twee schattingen van hetzelfde bord die niet precies gelijk zijn). Dat verschil is niet iets wat er in het spel gebeurde."],
   ["before {a} + your picks {b} + others between {e} + rest {c} = after the set-up {f}", "vooraf {a} + jouw keuzes {b} + anderen ertussen {e} + rest {c} = daarna {f}"],
   ["before {a} + the picks {b} + others between {e} + rest {c} = after the set-up {f}", "vooraf {a} + de keuzes {b} + anderen ertussen {e} + rest {c} = daarna {f}"],
+  // w44 the Start tab's top card: seat or choice (src/post-tabs.js startSplitCard)
+  ["Your start: seat or choice?", "Je start: plek of keuze?"], ["The start: seat or choice?", "De start: plek of keuze?"],
+  ["Seat and board: {a} before your first pick, fair share {b} ({c}). Not in the sum.", "Plek en bord: {a} vóór je eerste keuze, eerlijk deel {b} ({c}). Telt niet mee."],
+  ["Seat and board: {a} before the first pick, fair share {b} ({c}). Not in the sum.", "Plek en bord: {a} vóór de eerste keuze, eerlijk deel {b} ({c}). Telt niet mee."],
+  ["your seat, the board and the picks before yours", "je plek in de volgorde, het bord en de keuzes vóór de jouwe"], ["the seat, the board and the picks before it", "de plek in de volgorde, het bord en de keuzes ervoor"],
+  ["Your choices", "Jouw keuzes"], ["The choices", "De keuzes"], ["the Start choice row: each pick against the best free spot", "de rij Startkeuze: elke keuze t.o.v. de beste vrije plek"],
+  ["= after the set-up", "= na de beginopstelling"],
 ];

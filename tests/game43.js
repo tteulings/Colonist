@@ -3,6 +3,10 @@
 // Per game (r1: 4 players; six: 5-6 players), language (en, nl), size (360x780, 412x923):
 //   - the tabs are Spel · Start · Zetten · Strategie · Geluk; opening from the Past games list lands on Spel
 //   - the header is the end screen's (who won, points and turn; turns / minutes / place) with ONE verdict box; no separate points list, no Accuracy ring
+//   - w44 (option A) the header is compact: ONE line "Groen wins · you 2nd" / "Groen wint · jij 2e", ONE verdict sentence (no theme list, no "your moves ... vs best play"),
+//     then the 3 boxes; the whole Move quality table on the first screen (360x780 and 412x923); the top bar's date in the app's language
+//   - w44 the key points: at most 3, the rule items first; an AI theme that repeats the header's verdict or a rule item (same theme or same number) is merged into it;
+//     "you" mid-sentence lower-case
 //   - the Move quality table: points under the names; rows Great .. Blunder, then Start, Luck, Accuracy, Moves scored; Start = startCost (each seat's),
 //     coloured by START_TONE; Luck = luck:<seat>; Start and Luck have chevrons that open their tabs; no fair-share footnote; 5+ players fit with no sideways scroll
 //   - Precisie: "–" below FEW scored moves (post-ui.js FEW = 8), never a rough "~NN"; no outplayed key point (it only restated the Precisie row), no "margin" jargon
@@ -25,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0, tota
 const ok = (c, m, x = "") => { total++; if (!c) fails++; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); };
 const GAMES = [["r1", path.join(FX, "post199/r1.json")], ["six", path.join(FX, "board2010/six.json")]];
 const load = (file) => { const j = JSON.parse(fs.readFileSync(file, "utf8")); const { meta, format, v, calib, ...rec } = j; return { meta, rec }; };
-const LBL = { en: { tabs: "Game,Start,Moves,Strategy,Luck,AI", rows: "Great,Good,Weaker,Mistake,Blunder", foot: "Start,Luck,Accuracy,Moves scored" }, nl: { tabs: "Spel,Start,Zetten,Strategie,Geluk,AI", rows: "Geweldig,Goed,Zwakker,Fout,Blunder", foot: "Start,Geluk,Precisie,Beoordeelde zetten" } };
+const LBL = { en: { tabs: "Game,Start,Moves,Strategy,Luck,AI", rows: "Great,Good,Weaker,Mistake,Blunder", foot: "Start choice,Luck,Accuracy,Moves scored" }, nl: { tabs: "Spel,Start,Zetten,Strategie,Geluk,AI", rows: "Geweldig,Goed,Zwakker,Fout,Blunder", foot: "Startkeuze,Geluk,Precisie,Beoordeelde zetten" } };
 const READY = () => { const g = window.__colonistGame; try { const L = g._lkState?.(); return !!g._rvReviewComplete?.(g._rvPid) && (!L || L.na || L.done || L.stopped || L.paused || !L.run); } catch (_) { return false; } };
 
 (async () => {
@@ -61,7 +65,7 @@ const READY = () => { const g = window.__colonistGame; try { const L = g._lkStat
           ring: scroll.querySelectorAll(".mk-ring").length, standings: scroll.querySelectorAll(".px-sb, .px-stand").length,
           pts: [...t.querySelectorAll("thead th.hd")].map((th) => !!th.querySelector(".gm-pt [data-fact], .gm-pt")),
           rows: [...t.querySelectorAll("tbody th.lab")].map((e) => e.innerText.trim()).join(),
-          foot: [...t.querySelectorAll("tfoot tr")].map((r) => r.className.split(" ")[0]).join(), footL: [...t.querySelectorAll("tfoot th.lab")].map((e) => e.innerText.trim()).join(),
+          foot: [...t.querySelectorAll("tfoot tr")].map((r) => r.className.split(" ")[0]).join(), footL: [...t.querySelectorAll("tfoot th.lab")].map((e) => e.innerText.trim()).join(), stNote: document.querySelector("[data-gmtable] .qt-st")?.innerText || "",
           chev: { start: !!t.querySelector("tfoot tr.st button[data-pxtab=start] svg"), luck: !!t.querySelector("tfoot tr.lk button[data-pxtab=luck] svg") },
           acc: (() => { const ids = [...t.querySelectorAll("thead th.hd")].map((th) => +[...th.classList].find((c) => /^pc-\d+$/.test(c)).slice(3)); return [...t.querySelectorAll("tfoot tr.ac td")].map((td, i) => ({ q: ids[i], n: PF.fact(`q.n:${ids[i]}`)?.value ?? null, t: td.innerText.trim() })); })(),
           st: cells("tfoot tr.st", "startCost"), lk: cells("tfoot tr.lk", "luck"),
@@ -74,10 +78,40 @@ const READY = () => { const g = window.__colonistGame; try { const L = g._lkStat
         };
       });
       ok(T.head.who && T.head.ov >= 2 && T.head.nvd === 1, `${tag}: header: who won, the boxes, ONE verdict box`, T.head);
+      // w44 (the user's option A) the header: ONE line "Groen wins · you 2nd", ONE verdict sentence (no list, no "your moves ... vs best play"), then the 3 boxes; the table fits the first screen
+      { const H = await G(() => { const h = document.querySelector(".gm-head"), h3 = h.querySelector(".gs-rhead h3"), vd = h.querySelector(".px-vd"), ov = h.querySelector(".gs-ov"), foot = document.querySelector(".rv .gm-foot"), sc = document.querySelector(".rv-scroll"), t = document.querySelector(".px-qt table.qt");
+          const lines = (e) => { if (!e) return 0; const rg = document.createRange(); rg.selectNodeContents(e); const y = []; for (const q of rg.getClientRects()) { const v = Math.round(q.top); if (q.width > 1 && !y.some((x) => Math.abs(x - v) < 5)) y.push(v); } return y.length; };
+          const kids = [...h.children], g = window.__colonistGame;
+          return { line: h3?.innerText.trim() || "", l1: lines(h3), vd: vd?.innerText.replace(/\s+/g, " ").trim() || "", vdl: lines(vd), list: !!h.querySelector("ul, li, .px-vdt, [data-vda], .lead"), order: [kids.findIndex((e) => e.classList.contains("gs-rhead")), kids.indexOf(vd), kids.indexOf(ov)],
+            fold: { tableBottom: Math.round(t.getBoundingClientRect().bottom + sc.scrollTop), screen: Math.round((foot ? foot.getBoundingClientRect().top : innerHeight) + sc.scrollTop), scrollTop: sc.scrollTop }, when: document.querySelector(".rv-bar .gm-when")?.innerText || "", me: g._rvPid, won: g.winner?.id === g._rvPid }; });
+        const re = lang === "nl" ? (H.won ? /^Jij wint · \d+ punten$/ : /^\S.* wint · jij \d+e( \(gedeeld\))?$/) : (H.won ? /^You win · \d+ points$/ : /^\S.* wins · you \d+(st|nd|rd|th)( \(tied\))?$/);
+        ok(re.test(H.line) && H.l1 === 1, `${tag}: header line "${lang === "nl" ? "Groen wint · jij 2e" : "Groen wins · you 2nd"}" on one line`, H);
+        ok(H.vd && H.vdl <= 2 && !H.list && !/vs best play|t\.o\.v\. beste/.test(H.vd) && H.order[0] < H.order[1] && H.order[1] < H.order[2], `${tag}: then ONE verdict sentence (no list, no summed moves), then the boxes`, H);
+        ok(H.fold.scrollTop === 0 && H.fold.tableBottom <= H.fold.screen, `${tag}: the whole Move quality table is on the first screen (above the sticky bar)`, H.fold);
+        ok(!H.when || (lang === "nl" ? !/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Dec)\b/.test(H.when) : !/\b(ma|di|wo|do|vr|za|zo|mrt|mei|okt)\b/.test(H.when)), `${tag}: the date in the top bar follows the app's language`, H.when); }
+      // w44 the key points under the chart: at most 3, the AI themes merged where they repeat the header's verdict or a rule item, the rule items first
+      { const D = await G(async ({ nl }) => {
+          const g = window.__colonistGame, PM = await import("/src/post-model.js"), m = PM.modelOf(g, g._rvPid), X = m.F, me = g._rvPid, vd = X.data.vd, lang = nl ? "nl" : "en", w8 = (ms) => new Promise((r) => setTimeout(r, ms));
+          const set = async (themes) => { g._rv.vdAi = { pid: me, lang, at: Date.now(), ok: 1, themes }; g._vdAiMemo = null; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); await w8(350);
+            const kp = document.querySelector("[data-kp-page]"), lines = [...kp.querySelectorAll(".kp-ln")]; return { ids: lines.map((e) => e.dataset.hm), txt: lines.map((e) => e.innerText.replace(/\s+/g, " ").trim()), ai: lines.filter((e) => e.classList.contains("kp-lnai")).map((e) => e.innerText.replace(/\s+/g, " ")), rule: (g._hmLast.lines || []).filter((x) => !/^(ai|th)\./.test(x)), merged: g._hmLast.merged || [], valid: (g._vdAiThemes(m) || []).length }; };
+          const headRef = Object.values(vd?.refs?.[vd.kind] || {}).find((r) => r && X.has(r) && !/\.t:/.test(r)) || (["badluck", "lucky", "despiteLuck"].includes(vd?.kind) && X.has(`luck:${me}`) ? `luck:${me}` : null);
+          const pts = { about: "new", tone: "mid", title: nl ? "Precies genoeg punten" : "Exactly enough points", line: `{pts:${me}}`, refs: [`pts:${me}`] };
+          const A = await set([{ about: vd.kind, tone: "mid", title: nl ? "Zelfde als de kop" : "Same as the header", line: headRef ? `{${headRef}}` : "", refs: headRef ? [headRef] : [] }, pts]);
+          const B = X.has(`luck:${me}`) ? await set([{ about: "new", tone: X.v(`luck:${me}`) < 0 ? "bad" : "good", title: nl ? "Stenen telden mee" : "The dice counted", line: `{luck:${me}}`, refs: [`luck:${me}`] }]) : null;
+          const C = await set([{ about: "new", tone: "mid", title: nl ? "Een lang spel voor Jij" : "A long game for You", line: "", refs: [] }]);
+          g._rv.vdAi = null; g._vdAiMemo = null; g._rvDrawReview(); await w8(200);
+          return { A, B, C, kind: vd?.kind, luckShown: !!document.querySelector('[data-hm="luck"]') || !!document.querySelector(`.gm-head .px-vd [data-fact="luck:${me}"]`) };
+        }, { nl: lang === "nl" });
+        const dup = (x) => x.txt.length - new Set(x.txt).size;
+        ok(D.A.valid === 2 && D.A.merged.some((x) => x.about === D.kind && x.into === "head") && !D.A.ai.some((t) => /Same as the header|Zelfde als de kop/.test(t)), `${tag}: dedup: an AI theme that repeats the header's verdict is merged into it`, D.A);
+        ok(D.A.ids.length <= 3 && !dup(D.A) && D.A.ids.slice(0, D.A.rule.length).join() === D.A.rule.slice(0, 3).join() && D.A.ai.length === Math.min(1, 3 - Math.min(3, D.A.rule.length)), `${tag}: at most 3 key points, the rule items first, then the AI's (only as many as fit), none twice`, D.A);
+        if (D.B) ok(D.B.valid === 1 && (D.luckShown ? D.B.ai.length === 0 && D.B.merged.length === 1 && ["head", "luck"].includes(D.B.merged[0].into) : D.B.ai.length === Math.min(1, 3 - Math.min(3, D.B.rule.length)) && !D.B.merged.length), `${tag}: dedup: an AI theme citing the luck number the header or the luck item already shows is merged (the rule's words stay); otherwise it is its own key point`, { ...D.B, luckShown: D.luckShown });
+        if (D.C.ai.length) ok(D.C.ai.every((t) => /for you|voor jij/.test(t) && !/for You|voor Jij/.test(t)), `${tag}: "you" mid-sentence is lower-case`, D.C.ai); }
       ok(!T.ring && !T.standings, `${tag}: no Accuracy ring and no separate points list`, [T.ring, T.standings]);
       ok(T.pts.length >= 2 && T.pts.every(Boolean), `${tag}: points under every name`, T.pts);
       ok(T.rows === L.rows, `${tag}: rows ${L.rows}`, T.rows);
       ok(T.foot === "st,lk,ac,mv" && T.footL === L.foot, `${tag}: then ${L.foot}`, [T.foot, T.footL]);
+      ok(!T.stNote || (/^(Start choice|Startkeuze):/.test(T.stNote) && /not the seat|niet de plek/.test(T.stNote)), `${tag}: w44 the Start choice note says it is only the choice, not the seat`, T.stNote);
       ok(T.chev.start && T.chev.luck, `${tag}: Start and Luck have chevrons`, T.chev);
       ok(T.st.length === T.pts.length && T.st.every((c) => c.want != null && c.t === c.want && c.tone === c.wantTone), `${tag}: Start = startCost of each seat, coloured by START_TONE`, T.st);
       ok(T.lk.length === T.pts.length && T.lk.every((c) => c.want != null && c.t === c.want), `${tag}: Luck = luck of each seat`, T.lk);

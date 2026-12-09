@@ -6,7 +6,7 @@
 // Back goes to where the review was opened from (the Past games list, the end screen, Home); see installGame.
 import { esc, IC } from "./review-ui.js";
 import { isNL, dateLocale } from "./i18n.js";
-import { ready, vdBlock, qualityCard, progressCard, cards, verdictSpans, seatRunning, luckSettled, timelineCard } from "./post-ui.js";
+import { ready, vdSentence, qualityCard, progressCard, cards, verdictSpans, seatRunning, luckSettled, timelineCard } from "./post-ui.js";
 import { homeAvail, homeBlock, bindHome, homeState } from "./post-home.js";
 import { bindPost } from "./post-ui.js";
 
@@ -14,8 +14,8 @@ const tryv = (fn, d = null) => { try { return fn(); } catch (_) { return d; } };
 
 /** the words of the tab (the rest goes through the localizer) */
 export const GW = {
-  en: { tab: "Game", aiLink: "More from the AI", ask: "Ask", askL: "Ask about this game", vdWait: "The verdict follows when the win chance line is measured", stats: "Game stats", back: "Back to the review" },
-  nl: { tab: "Spel", aiLink: "Meer uitleg van de AI", ask: "Vraag", askL: "Vraag iets over dit spel", vdWait: "Het oordeel volgt als de winkanslijn gemeten is", stats: "Spelcijfers", back: "Terug naar de review" },
+  en: { tab: "Game", aiLink: "More from the AI", ask: "Ask", askL: "Ask about this game", vdWait: "Verdict: still measuring…", stats: "Game stats", back: "Back to the review" },
+  nl: { tab: "Spel", aiLink: "Meer uitleg van de AI", ask: "Vraag", askL: "Vraag iets over dit spel", vdWait: "Oordeel: nog aan het meten…", stats: "Spelcijfers", back: "Terug naar de review" },
 };
 const W = () => GW[isNL() ? "nl" : "en"];
 
@@ -26,26 +26,35 @@ export function gameWhen(g) {
   return `${d.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" })} · ${d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: false })}`;
 }
 
-/** the header card: the end screen's header and boxes, then the verdict (themes that are also key points are left out: they show once, as the item) */
-function headCard(g, m, themes, K) {
+/** w44 the header's one line: "Groen wins · you 2nd" / "Groen wint · jij 2e"; your own win or no human seat: the points ("You win · 10 points") */
+const ordEN = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th"}`;
+export function headLine(g, P) {
+  const nl = isNL(), w = P.winner, me = P.human, wn = esc(tryv(() => g._rvNm?.(w.id), null) || w.name);
+  if (me && w === me) return nl ? `Jij wint · ${w.victoryPoints} punten` : `You win · ${w.victoryPoints} points`;
+  const head = nl ? `${wn} wint` : `${wn} wins`;
+  if (!me || !P.rank) return `${head} · ${w.victoryPoints} ${nl ? "punten" : "points"}`;
+  return `${head} · ${nl ? `jij ${P.rank}e` : `you ${ordEN(P.rank)}`}${P.rankTied ? (nl ? " (gedeeld)" : " (tied)") : ""}`;
+}
+
+/** the header card (w44 compact, the user's option A): ONE line (who won, your place), ONE verdict sentence, the three boxes (turns, minutes, your place).
+ *  No list of themes here: the key points under the win chance chart carry them (at most 3, the AI's merged in: src/post-home.js homeBlock). */
+function headCard(g, m, vd = "") {
   const P = tryv(() => g._stRecapParts(g._st)); if (!P) return "";
   const own = homeAvail(g);
-  // the AI themes (src/review-vd-ai.js): each on the key point it fits; one that fits none goes under the verdict, as on the old Overview
-  const skip = new Set([...themes, "outplayed"]); // ("outplayed" only restates the table's Precisie row right below)
-  const vd = m && m.you ? vdBlock(m, { cls: "gm-vd", skip, llm: K?.pending ? "" : tryv(() => g._vdAiHtml?.(m, "", K?.aiUsed || new Set()), "") || "" }) : "";
-  // no why-verdict: while your review or the win chance line still runs its place is kept ("follows"); otherwise (a thin game, somebody else's page) the one-sentence headline
+  // no verdict yet: while your review or the win chance line still runs its place is kept ("follows"); otherwise (a thin game, somebody else's page) the one-sentence headline
   const running = own && (!m || tryv(() => seatRunning(g, g._rvPid), false) || (!tryv(() => luckSettled(g), true) && !tryv(() => g._ldReady?.(), null)));
-  const wait = !vd && running ? `<p class="kp-vdw gm-vdw" role="status" data-i18n-skip><i class="kp-sk" aria-hidden="true"></i><span>${esc(W().vdWait)}</span></p>` : ""; // (no verdict yet: its place is kept)
+  const wait = !vd && running ? `<p class="kp-vdw gm-vdw" role="status" data-i18n-skip><i class="kp-sk" aria-hidden="true"></i><span>${esc(W().vdWait)}</span></p>` : "";
   const hl = !vd && !wait && m ? `<p class="px-hl2 gm-hl">${tryv(() => verdictSpans(m), "")}</p>` : "";
-  return `<section class="rv-card px-card gs-recap gm-head" data-gmhead aria-label="Recap">${P.rhead}${P.ov}${vd || wait || hl}</section>`;
+  const rhead = `<div class="gs-rhead gm-rh">${tryv(() => g._stPortrait(P.winner.id, "gs-win-por av-win", 30), "")}<div><h3 data-i18n-skip>${headLine(g, P)}</h3></div></div>`;
+  return `<section class="rv-card px-card gs-recap gm-head" data-gmhead aria-label="Recap">${rhead}${vd || wait || hl}${P.ov}</section>`;
 }
 
 /** the tab: { html, bind, foot } */
 export function gameTab(g) {
   const pid = g._rvPid, r = ready(g, pid), m = r.m, own = homeAvail(g);
-  const K = own ? tryv(() => homeBlock(g, m), null) : null;
-  const themes = K?.themes || new Set();
-  const parts = [["head", () => headCard(g, m, themes, K)]];
+  const vd1 = m && m.you ? tryv(() => vdSentence(m), "") || "" : ""; // the header's verdict sentence (the key points merge an AI theme that repeats it)
+  const K = own ? tryv(() => homeBlock(g, m, vd1), null) : null;
+  const parts = [["head", () => headCard(g, m, vd1)]];
   if (m) parts.push(["quality", () => qualityCard(g, m) || progressCard(g, pid)]); else parts.push(["progress", () => progressCard(g, pid)]); // (no seat scored yet: the check's own card in the table's place)
   if (m) parts.push(["timeline", () => timelineCard(g, m)]); // the win chance of every player with the key moments marked (each pin opens the board at that turn)
   if (K) parts.push(["kern", () => K.html]);

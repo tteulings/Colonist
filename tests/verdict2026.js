@@ -147,7 +147,7 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
     ok(!PF.startIsReason(gOf(25), 0, AOf(), -41) && PF.startIsReason(gOf(10), 0, AOf(), -41) && PF.startIsReason(gOf(25), 0, AOf(), 0), "Why card: start picks -41% with after = fair are a neutral 'vs best play' row, not 'Despite: start pick' (a reason only when behind or free)");
     ok(own(25, false) !== "start" && own(10, false) === "start", "headline: lost: the start is only blamed when it was behind", [own(25, false), own(10, false)]);
     ok(W({ ...base, won: true, after: 25, luck: 32, moves: -28 }).kind === "lucky" && !W({ ...base, won: true, after: 25, luck: 32, moves: -28 }).themes.some((t) => t.id === "despiteStart"), "verdict: after = fair: no despiteStart theme");
-    ok(V.VD_WORDS.en.moves.includes("vs best play") && V.VD_WORDS.nl.moves.includes("t.o.v. beste zet"), "words: the moves cost is labelled as a comparison with best play");
+    ok(V.VD_WORDS.en.moves.includes("vs best play") && V.VD_WORDS.nl.moves.includes("t.o.v. beste zet") && /all your moves together/.test(V.VD_WORDS.en.moves) && /al je zetten samen/.test(V.VD_WORDS.nl.moves), "words: the moves cost is labelled as a comparison with best play, summed over ALL moves (w44: not 'your moves −50% vs best play')");
     const S = new PF.Facts(0); S.put("startCost", 0, "wcDelta", -41); S.put("moveCost", 0, "wcDelta", -28); S.put("luck", 0, "wcDelta", 32); S.put("vd.after", 0, "wc", 25); S.put("fair", 0, "wc", 25);
     const th = { about: "new", title: "Setup left you behind", line: "Your set-up picks cost {startCost:0}", refs: ["startCost:0"], tone: "bad" };
     ok(VA.validAiThemes([th], S, { lang: "en" }).length === 0, "AI theme: 'Setup left you behind' citing startCost is rejected when after = fair");
@@ -204,18 +204,36 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
         await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(400); await page.evaluate((id) => window.__colonistGame.histView(id, "review"), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 });
         let ready = false; for (let i = 0; i < 200 && !ready; i++) { ready = await page.evaluate(() => !!window.__colonistGame._ldReady?.()); if (!ready) await sleep(300); }
         await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "game"; g._rvDrawReview(); }); await page.waitForSelector(".gm-head .px-vd", { timeout: 60000 }).catch(() => {}); await sleep(500);
+        // w44 the Spel header: ONE verdict sentence (the headline and at most one number of its own, a fact), no theme list, no "your moves ... vs best play"
+        const hd = await page.evaluate(async () => {
+          const g = window.__colonistGame, PF = window.__postFacts, V = await import("/src/review/verdict.js"), el = document.querySelector(".gm-head .px-vd"); if (!el) return { none: true };
+          const vd = (await import("/src/post-model.js")).modelOf(g, g._rvPid)?.F?.data?.vd, lg = (localStorage.getItem("colonist_lang") || "en") === "nl" ? "nl" : "en";
+          const rg = document.createRange(); rg.selectNodeContents(el); const t = []; for (const q of rg.getClientRects()) { const y = Math.round(q.top); if (q.width > 1 && !t.some((x) => Math.abs(x - y) < 5)) t.push(y); }
+          const untagged = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.parentElement.closest("[data-fact]")) continue; if (/\d/.test(n.nodeValue)) untagged.push(n.nodeValue.trim()); }
+          const head = el.querySelector(".px-vdh")?.innerText || "", want = V.CONCRETE.includes(vd?.kind) ? null : V.vdHead(vd, lg);
+          return { n: document.querySelectorAll(".gm-head .px-vd").length, kind: el.dataset.vd, head, want, txt: el.innerText.replace(/\s+/g, " "), lines: t.length, list: !!el.querySelector("ul, .px-vdt, [data-vda]"), facts: [...el.querySelectorAll("[data-fact]")].map((e) => ({ k: e.dataset.fact, txt: e.textContent.trim(), want: PF.text(e.dataset.fact) })), untagged,
+            over: el.getBoundingClientRect().right > document.querySelector(".gm-head").getBoundingClientRect().right + 0.5 };
+        });
+        if (!hd.none) {
+          ok(hd.n === 1 && !hd.list && hd.head && (hd.want == null || hd.head === hd.want), `${k}: Spel header: ONE verdict sentence, the headline, no list`, hd);
+          ok(!/vs best play|t\.o\.v\. beste|moveCost/.test(hd.txt) && !hd.facts.some((x) => /^moveCost:/.test(x.k)) && hd.facts.length <= 2 && hd.facts.every((x) => x.want != null && x.txt === x.want) && !hd.untagged.length, `${k}: Spel header: one short figure (a cost, a turn and its cost, or points of target), only facts, never the summed moves vs best play`, hd);
+          ok(hd.lines <= 2 && !hd.over, `${k}: Spel header: the sentence fits in two lines`, hd);
+        }
+        // the full block (headline, its line, the theme lines): the AI tab's (src/review-ai-page.js _pgVerdict)
+        await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "ai"; g._rvDrawReview(); }); await page.waitForSelector(".rv .px-vd.ai", { timeout: 60000 }).catch(() => {}); await sleep(500);
         const r = await page.evaluate(() => {
-          const g = window.__colonistGame, PF = window.__postFacts, me = g._rvPid, el = document.querySelector(".gm-head .px-vd"); if (!el) return { none: true };
+          const g = window.__colonistGame, PF = window.__postFacts, me = g._rvPid, el = document.querySelector(".rv .px-vd.ai"); if (!el) return { none: true };
           const lines = (e) => { const rg = document.createRange(); rg.selectNodeContents(e); const t = []; for (const q of rg.getClientRects()) { const y = Math.round(q.top); if (q.width > 1 && !t.some((x) => Math.abs(x - y) < 5)) t.push(y); } return t.length; };
           const facts = [...el.querySelectorAll("[data-fact]")].map((e) => ({ k: e.dataset.fact, txt: e.textContent.trim(), want: PF.text(e.dataset.fact) }));
           const untagged = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.parentElement.closest("[data-fact]")) continue; if (/\d/.test(n.nodeValue)) untagged.push(n.nodeValue.trim()); }
-          const card = document.querySelector(".gm-head"), cr = card.getBoundingClientRect(), er = el.getBoundingClientRect(), lineEl = el.querySelector(".px-vdl");
+          const card = document.querySelector(".rv-scroll") || el.parentElement, cr = card.getBoundingClientRect(), er = el.getBoundingClientRect(), lineEl = el.querySelector(".px-vdl");
           const sec = [...el.querySelectorAll(".px-vdt")].map((e) => ({ id: e.dataset.vdt, txt: e.innerText.replace(/\s+/g, " "), n: lines(e), fs: parseFloat(getComputedStyle(e).fontSize), over: e.getBoundingClientRect().right > er.right + 0.5 }));
           return { kind: el.dataset.vd, base: el.dataset.vdb, head: el.querySelector(".px-vdh").innerText, line: lineEl.innerText, lineFacts: [...lineEl.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact), hl: lines(el.querySelector(".px-vdh")), ll: lines(lineEl), sec, facts, untagged,
-            thin: (PF.fact(`scored:${me}`)?.value ?? 99) < 5, over: document.documentElement.scrollWidth > innerWidth + 1 || er.right > cr.right + 0.5 || el.scrollWidth > el.clientWidth + 1, me, won: g.winner?.id === me, onItems: g._hmLast?.themes || [],
+            thin: (PF.fact(`scored:${me}`)?.value ?? 99) < 5, over: document.documentElement.scrollWidth > innerWidth + 1 || er.right > cr.right + 0.5 || el.scrollWidth > el.clientWidth + 1, me, won: g.winner?.id === me, onItems: [], // (the AI tab's block skips no theme)
             v: Object.fromEntries(["fair", "vd.after", "vd.peak", "luck", "lkSeat", "moveCost", "acc", "su.anchor"].map((x) => [x, PF.fact(`${x}:${me}`)?.value ?? null])) };
         });
-        if (r.none) { ok(false, `${k}: the Spel header has the why-verdict block`); await ctx.close(); continue; }
+        if (r.none || hd.none) { ok(false, `${k}: the Spel header has the verdict sentence and the AI tab the why-verdict block`, { hd: !hd.none, ai: !r.none }); await ctx.close(); continue; }
+        ok(hd.kind === r.kind, `${k}: the Spel sentence and the AI tab's block have the same verdict`, [hd.kind, r.kind]);
         if (vw.lang === "en") tally(dist.own, r.kind);
         ok(r.head && r.line, `${k}: headline and line render`, r);
         ok(r.facts.length >= 2 && r.facts.every((x) => x.want != null && x.txt === x.want), `${k}: every number of the block is a fact equal to the store`, r.facts.filter((x) => x.txt !== x.want));
@@ -237,11 +255,11 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) {
           const seats = await page.evaluate(async () => { const g = window.__colonistGame, PM = await import("/src/post-model.js"), out = []; for (let q = 0; q < g.players.length; q++) { try { const vd = PM.modelOf(g, q)?.F?.data?.vd; if (vd) out.push({ q, kind: vd.kind, base: vd.base, sec: vd.sec.map((t) => t.id) }); } catch (_) {} } return out; });
           seats.forEach((x) => { dist.seats += 1; tally(dist.head, x.kind); tally(dist.base, x.base); tally(dist.nSec, x.sec.length); x.sec.forEach((id) => tally(dist.sec, id)); ok(V.CATALOGUE.includes(x.kind) && x.sec.every((id) => V.CATALOGUE.includes(id)), `${k}: seat ${x.q}: every theme is in the catalogue`, x); });
         }
-        { const th = await page.evaluate(async () => (await import("/src/post-model.js")).vdThemesFor(window.__colonistGame)); ok(Array.isArray(th) && th[0]?.role === "headline" && th[0].id === r.kind.replace("!", "") && th.slice(1).map((t) => t.id).filter((id) => !r.onItems.includes(id) && id !== "outplayed").join() === r.sec.map((x) => x.id).join() && th.every((t) => t.title && !/\{/.test(t.title)), `${k}: the AI recap and chat get the same themes (on the Spel tab a theme that is a key point shows once, as the item; "outplayed" is the table's Precisie row)`, { th, onItems: r.onItems }); }
+        { const th = await page.evaluate(async () => (await import("/src/post-model.js")).vdThemesFor(window.__colonistGame)); ok(Array.isArray(th) && th[0]?.role === "headline" && th[0].id === r.kind.replace("!", "") && th.slice(1).map((t) => t.id).filter((id) => !r.onItems.includes(id) && (id !== "outplayed" || r.sec.some((x) => x.id === "outplayed"))).join() === r.sec.map((x) => x.id).join() && th.every((t) => t.title && !/\{/.test(t.title)), `${k}: the AI recap and chat get the same themes as the AI tab's block (w44: the AI tab shows "outplayed" too)`, { th, onItems: r.onItems }); }
         if (full) { // v2.0.43 an old link ("home", the Key points page) lands on the Spel tab with the same verdict
           await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "home"; g._rvDrawReview(); });
           await page.waitForSelector(".rv .gm-head .px-vd", { timeout: 120000 }).catch(() => {}); await sleep(500);
-          const ai = await page.evaluate(() => { const el = document.querySelector(".rv .gm-head .px-vd"); return { tab: window.__colonistGame._rvTab, has: !!el, kind: el?.dataset.vd, txt: el?.innerText.replace(/\s+/g, " "), facts: [...(el?.querySelectorAll("[data-fact]") || [])].every((e) => window.__postFacts.text(e.dataset.fact) != null) }; });
+          const ai = await page.evaluate(() => { const el = document.querySelector(".rv .gm-head .px-vd"); /* (the header sentence) */ return { tab: window.__colonistGame._rvTab, has: !!el, kind: el?.dataset.vd, txt: el?.innerText.replace(/\s+/g, " "), facts: [...(el?.querySelectorAll("[data-fact]") || [])].every((e) => window.__postFacts.text(e.dataset.fact) != null) }; });
           ok(ai.tab === "game" && ai.has && ai.kind === r.kind && ai.facts, `${k}: the old Key points link lands on Spel with the same verdict`, ai);
         }
         ok(!errs.length, `${k}: no page errors`, errs.slice(0, 2));

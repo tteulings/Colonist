@@ -137,12 +137,33 @@ export function setupLineCard(g, m) {
   if (X.has("startCost")) rows.push(`<p class="px-fn">${X.ph(you ? "Your picks {m} = Start picks on the Moves tab (the badges above added up)." : "The picks {m} = Start picks on the Moves tab (the badges above added up).", { m: ["startCost"] })}</p>`);
   return `<section class="rv-card px-card px-sucard" data-su="1"><div class="rv-gt"><b>${you ? "From your first pick to after the set-up" : "From the first pick to after the set-up"}</b><small>in percentage points</small></div>${rows.join("")}</section>`;
 }
+/** w44 THE START SPLIT (top of the Start tab): did the start go wrong through the CHOICE or through the SEAT? One sum that adds up exactly, in whole percent, every number a fact:
+ *    before your first pick (su.anchor: the seat, the board and the picks made before yours) + your choices (startCost: the Spel table's "Start choice" row, the pick badges added up;
+ *    = su.mine) + the others' picks between yours (su.btw, a snake draft) + the rest (su.rst, with its (i)) = after the set-up (su.after).
+ *  Above the sum, as context and NOT a term of it: the seat and the board against a fair share (su.seat = su.anchor - su.fair, the share 100 / players). */
+export function startSplitCard(g, m) {
+  const X = m.F, L = m.su, you = m.you;
+  if (!L || L.after == null || !["su.anchor", "su.after", "su.mine", "su.rst", "su.fair", "su.seat"].every((r) => X.has(r))) return "";
+  const choice = X.has("startCost") && X.v("startCost") === X.v("su.mine") ? "startCost" : "su.mine", bt = L.nb > 0 && X.has("su.btw");
+  const ctx = `<p class="px-fn su-ctx" data-sus="seat">${X.ph(you ? "Seat and board: {a} before your first pick, fair share {b} ({c}). Not in the sum." : "Seat and board: {a} before the first pick, fair share {b} ({c}). Not in the sum.", { a: ["su.anchor"], b: ["su.fair"], c: ["su.seat"] })}</p>`;
+  const row = (k, lab, v, sub = "") => `<div class="px-sur${k === "choice" ? " me" : ""}" data-sus="${k}"><span>${lab}</span>${v}${sub ? `<small>${sub}</small>` : ""}</div>`;
+  const info = `<details class="su-inf"><summary aria-label="${f("What is in the rest?")}">i</summary><p>The others’ picks after the last pick, plus the difference between the check at each pick and the game line (two estimates of the same board that do not match exactly). That difference is not something that happened in the game.</p></details>`;
+  const rows = [
+    row("anchor", you ? "Before your first pick" : "Before the first pick", X.n("su.anchor"), you ? "your seat, the board and the picks before yours" : "the seat, the board and the picks before it"),
+    row("choice", you ? "Your choices" : "The choices", X.d(choice), "the Start choice row: each pick against the best free spot"),
+    bt ? row("btw", you ? "The others’ picks between yours" : "The others’ picks in between", X.d("su.btw")) : "",
+    row("rest", `The rest ${info}`, X.d("su.rst")),
+    row("after", "= after the set-up", X.n("su.after")),
+  ].join("");
+  return `<section class="rv-card px-card px-sucard su-split" data-susplit><div class="rv-gt"><b>${you ? "Your start: seat or choice?" : "The start: seat or choice?"}</b><small>in percentage points</small></div>${ctx}${rows}</section>`;
+}
 export function startTab(g, ds, rv) {
   const r = ready(g, g._rvPid), sb = (m) => { try { return startBoard(g, m, g._rvPid) || startBoardPlain(g, g._rvPid); } catch (e) { console.error("review card startboard", e); return startBoardPlain(g, g._rvPid); } }, sbind = (el, m) => { try { bindStartBoard(g, el, m); } catch (e) { console.error("start board", e); } };
   if (!r.m) return { html: `${sb(null)}${progressCard(g, g._rvPid)}`, bind: (el) => sbind(el, null) }; // v2.0.41 the picks show before the check has a model
   const m = r.m, body0 = startCards(g, m), suc = (() => { try { return setupLineCard(g, m); } catch (e) { console.error("setup line", e); return ""; } })();
   const body = body0 ? body0.replace(/(<\/section>)/, `$1${suc}`) : suc;
-  return { html: `${sb(m)}${body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`}`, bind: (el) => { sbind(el, m); bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
+  const split = (() => { try { return startSplitCard(g, m); } catch (e) { console.error("start split", e); return ""; } })(); // w44 at the top: seat or choice
+  return { html: `${split}${sb(m)}${body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`}`, bind: (el) => { sbind(el, m); bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
 }
 /** Strategy keeps one line that points to the Start tab (the start content lives there only) */
 function startLink(g, m) { return m.start?.picks?.length ? `<button type="button" class="rv-card px-card px-tz" data-pxtab="start"><b>Start</b><span>${m.you ? "Your start picks, the best spots and the board are on the Start tab." : f("{x}’s start picks, the best spots and the board are on the Start tab.", { x: esc(m.me.name) })}</span>${IC.chev}</button>` : ""; }

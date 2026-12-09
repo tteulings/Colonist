@@ -245,6 +245,11 @@ export function startLocalizer() {
   const go = () => { localize(document.body); mo.observe(document.documentElement, OPTS); };
   if (document.body) go(); else document.addEventListener("DOMContentLoaded", go, { once: true });
 }
-/** Locale for dates and times: Dutch when the app is Dutch, else the device's own. */
-export const dateLocale = () => (lang() === "nl" ? "nl-NL" : []);
+/** Locale for dates and times: it follows the app's language. Dutch when the app is Dutch; English otherwise: the device's own English variant when it has one
+ *  (en-US keeps "Nov 29"), else British English (w44: an English app on a Dutch phone showed "zo 29 nov" in the review's top bar). */
+export const dateLocale = () => {
+  if (lang() === "nl") return "nl-NL";
+  const dev = (typeof navigator !== "undefined" && [...(navigator.languages || []), navigator.language].find((l) => /^en\b/i.test(String(l || "")))) || "";
+  return dev || "en-GB";
+};
 export const __lookupHtml = (s) => lookupHtml(s);

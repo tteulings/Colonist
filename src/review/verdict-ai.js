@@ -159,9 +159,12 @@ export function validAiThemes(list, S, o = {}) {
 }
 
 /** parts -> HTML: text escaped, every number the store's own element (S.n: data-fact). cap: upper-case the first letter. */
+/** w44 "No city finish for You": the player's own seat is named "You" / "Jij", and the model copied the name mid-sentence. You / Your / Jij / Je / Jouw after a word
+ *  (not at the start, not after a full stop) are written lower-case, as the app's own sentences do. */
+export const youCase = (s) => String(s).replace(/([\p{L}\p{N},;)%]\s+)(You|Your|Yours|Jij|Je|Jou|Jouw)\b/gu, (m0, a, w) => a + w.toLowerCase());
 export function aiPartsHtml(parts, S, cap = false) {
   let first = cap;
-  return parts.map((p) => { if (p.ref) { first = false; return S.n(p.ref); } let s = esc(p.s); if (first && /\p{L}/u.test(s)) { s = s.replace(/^(\s*)(\p{L})/u, (m0, a, b) => a + b.toUpperCase()); first = false; } return s; }).join("");
+  return parts.map((p, i) => { if (p.ref) { first = false; return S.n(p.ref); } let s = esc(i > 0 && parts[i - 1].ref ? youCase(`x ${p.s}`).slice(2) : youCase(p.s)); if (first && /\p{L}/u.test(s)) { s = s.replace(/^(\s*)(\p{L})/u, (m0, a, b) => a + b.toUpperCase()); first = false; } return s; }).join("");
 }
 /** The AI theme lines (the inside of the verdict block's AI list): marker + title + line. */
 export function aiThemeHtml(themes, S, label = "AI") {

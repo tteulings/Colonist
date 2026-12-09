@@ -236,7 +236,7 @@ export function qualityCard(g, m) {
   const lab = (txt, tab, aria) => `<th class="lab" scope="row">${m.you ? `<button type="button" class="qt-r" data-pxtab="${tab}" aria-label="${esc(aria)}">` : `<span class="qt-r">`}<span data-i18n-skip>${txt}</span>${m.you ? `${IC.chev}</button>` : "</span>"}</th>`;
   // Start: the summed cost of the start picks (<= 0), the same picks as on the Start tab; coloured by START_TONE
   const anySt = seats.some((s) => X.has(`startCost:${s.id}`));
-  const st = anySt ? `<tr class="st" data-qstart>${lab("Start", "start", nl ? "Start: open het tabblad Start" : "Start: open the Start tab")}${seats.map((s) => { const ref = `startCost:${s.id}`, c = stOf(s); if (c === "wait") return wait(s); return `<td class="${yc(s)}${X.has(ref) ? "" : " z"}" data-st="${s.id}">${X.has(ref) ? startChip(X, ref, c === "prov" ? "gm-prov" : "") : "<b>–</b>"}</td>`; }).join("")}</tr>` : "";
+  const st = anySt ? `<tr class="st" data-qstart>${lab(nl ? "Startkeuze" : "Start choice", "start", nl ? "Startkeuze: open het tabblad Start" : "Start choice: open the Start tab")}${seats.map((s) => { const ref = `startCost:${s.id}`, c = stOf(s); if (c === "wait") return wait(s); return `<td class="${yc(s)}${X.has(ref) ? "" : " z"}" data-st="${s.id}">${X.has(ref) ? startChip(X, ref, c === "prov" ? "gm-prov" : "") : "<b>–</b>"}</td>`; }).join("")}</tr>` : "";
   // Luck: each player's own luck total (the Luck tab's number), once the luck run is done
   const anyLk = seats.some((s) => X.has(`luck:${s.id}`)) || lkWait;
   const lk = anyLk ? `<tr class="lk" data-qluck>${lab(nl ? "Geluk" : "Luck", "luck", nl ? "Geluk: open het tabblad Geluk" : "Luck: open the Luck tab")}${seats.map((s) => { const ref = `luck:${s.id}`; if (lkWait && !X.has(ref)) return wait(s); return `<td class="${yc(s)}${X.has(ref) ? "" : " z"}" data-lk="${s.id}">${X.has(ref) ? X.d(ref) : "<b>–</b>"}</td>`; }).join("")}</tr>` : "";
@@ -251,7 +251,8 @@ export function qualityCard(g, m) {
   // v2.0.35 the footnote says why a count is low (user: "Where are the moves?"): a decision with one option, or with every option within 2% win chance, is not scored; a player far behind has few real choices left
   const why = X.has("lim.triv:-") ? `<p class="px-fn"><span>${X.ph("Not scored: one option, or all within {n}.", { n: ["lim.triv:-"] })}</span></p>` : "";
   const legend = /gm-wait|gm-prov/.test(tb) ? `<p class="px-fn gm-key" data-i18n-skip><b class="gm-provs">12</b> ${nl ? "= voorlopig: kan nog verschuiven tot de review klaar is." : "= provisional: can still shift until the review is done."} <b>…</b> ${nl ? "= nog niet gemeten." : "= not measured yet."}</p>` : "";
-  const stNote = st ? `<p class="px-fn qt-st" data-i18n-skip><b>Start</b>: ${nl ? "de startkeuzes t.o.v. de beste vrije plek, opgeteld (tabblad Start)." : "the start picks against the best free spot, added up (the Start tab)."}</p>` : "";
+  // w44 "Start choice": only the choice (the picks against the best free spot), never the seat; the Start tab's top card splits seat and choice
+  const stNote = st ? `<p class="px-fn qt-st" data-i18n-skip><b>${nl ? "Startkeuze" : "Start choice"}</b>: ${nl ? "alleen de keuzes t.o.v. de beste vrije plek, opgeteld; niet de plek in de volgorde (zie Start)." : "only the picks vs the best free spot, added up; not the seat (see Start)."}</p>` : "";
   const lkNote = lk ? `<p class="px-fn qt-lk" data-i18n-skip><b>${nl ? "Geluk" : "Luck"}</b>: ${nl ? "stenen, diefstallen en getrokken kaarten samen (tabblad Geluk)." : "dice, steals and drawn cards together (the Luck tab)."}</p>` : "";
   const rough = anyFew ? `<p class="px-fn qt-few" data-i18n-skip><span>${nl ? "– bij Precisie = te weinig beoordeelde zetten voor een getal." : "– for Accuracy = too few moves scored for a number."}</span></p>` : ""; // (before the other notes: it explains a number in the table)
   const chip = run && X.has(`q.all:${m.pid}`) ? `<span class="gm-run" role="status"><i class="rv-ring" style="--p:${Math.round((100 * X.v(`q.n:${m.pid}`)) / Math.max(1, X.v(`q.all:${m.pid}`)))}%" aria-hidden="true"></i>${X.ph(nl ? "nog bezig · {n} van {n2}" : "still running · {n} of {n2}", { n: [`q.n:${m.pid}`], n2: [`q.all:${m.pid}`] }, { skip: true })}</span>` : `<small>all players, this game only</small>`;
@@ -279,6 +280,27 @@ export function vdBlock(m, o = {}) {
   const sec = o.sec === false ? "" : (vd.sec || []).filter((t) => !o.skip?.has?.(t.id)).map((t) => `<li class="px-vdt t-${themeTone(t.id, vd.won, t)}" data-vdt="${t.id}"><b>${title(t.id)}</b> · <span>${f(words(t.id, "s"), vars(t.id))}</span></li>`).join("");
   const head = vd.show === "theme" ? title(vd.kind) : esc(vdHead(vd, lg));
   return `<div class="px-vd t-${vd.tone}${o.ai ? " ai" : ""}${o.cls ? ` ${o.cls}` : ""}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}"${o.ai ? ` aria-label="${esc(W.label)}"` : ""}><b class="px-vdh" data-i18n-skip>${head}</b><p class="px-vdl" data-i18n-skip>${cap(line)}</p>${sec ? `<ul class="px-vds" data-i18n-skip aria-label="${esc(W.more)}">${sec}</ul>` : ""}${o.llm || ""}</div>`;
+}
+/** w44 the Spel header's verdict: ONE short sentence, the headline and at most one number that belongs to it ("Development cards left unused (−15%)", "Bad luck (luck −22%)").
+ *  No secondary themes and no "your moves −50% vs best play": moveCost is the SUM of every scored move's gap to the best move found (a counterfactual added up over
+ *  dozens of decisions, capped at the best win chance held), so beside a single cost it read as "you played at half strength". The AI tab keeps the full block (vdBlock). */
+const VD1_NUM = { badluck: "luck", lucky: "luck", despiteLuck: "luck" };
+export function vdSentence(m) {
+  const X = m?.F, vd = X?.data?.vd; if (!vd || !m.you) return "";
+  const lg = isNL() ? "nl" : "en", W = VD_WORDS[lg], pid = m.pid, refs = vd.refs || {};
+  let head, num = "";
+  if (vd.show === "theme") {
+    const R = refs[vd.kind] || {}, P = {}; Object.entries(R).forEach(([k, r]) => { if (r) P[k] = X.n(r); });
+    if (vd.kind === "event" && vd.ev) P.ev = f(esc(W.ev[vd.ev.kind] || ""), { roll: P.roll ?? "" });
+    if (vd.kind === "cold") P.num = P.num2 ? `${P.num1} ${W.kinds.and} ${P.num2}` : P.num1;
+    head = f(esc(themeTitle(vd.kind, lg, { one: MOVE_THEMES.includes(vd.kind) && X.v(R.n) === 1, two: !!R.num2, res: vd.res?.[vd.kind], up: vd.kind === "event" && !!vd.ev?.up })), P);
+    if (R.cost && X.has(R.cost)) num = X.n(R.cost);
+  } else {
+    head = esc(vdHead(vd, lg));
+    const k = VD1_NUM[vd.kind]; if (k && X.has(`luck:${pid}`)) num = f(W.luck, { luck: X.n(`luck:${pid}`) });
+    else if (vd.kind === "close" && !vd.won && X.has(`pts:${pid}`) && X.has("target:-")) num = f(W.pts, { pts: X.n(`pts:${pid}`), target: X.n("target:-") });
+  }
+  return `<p class="px-vd gm-vd1 t-${vd.tone}" data-vd="${vd.kind}${vd.strong ? "!" : ""}" data-vdb="${vd.base}" data-i18n-skip><b class="px-vdh">${head}</b>${num ? ` <span class="px-vdl">(${num})</span>` : ""}</p>`;
 }
 /** v2.0.43 one verdict theme's words (title, its full line, its short line, tone) with every number a fact: the Key points page's pattern item. null when the theme did not fire. */
 export const vdTheme = (m, id) => vdBlock(m, { theme: id }) || null;

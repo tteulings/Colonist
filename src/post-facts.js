@@ -346,7 +346,7 @@ function waterfall(S, g, m, cost) {
 function setupFacts(S, g, m) {
   const me = m.pid, L = m.su, P = (id, unit, v, label, src = "setup line") => S.put(id, me, unit, v, label, src);
   S.data.su = null; if (!L) return;
-  P("su.anchor", "wc", L.anchor, "fact.suAnchor"); P("su.fair", "wc", r0(100 / m.n), "fact.fair"); P("su.mine", "wcDelta", L.mine, "fact.suMine"); P("su.last", "wc", L.last, "fact.suLast"); P("su.early", "count", L.early, "fact.suEarly");
+  P("su.anchor", "wc", L.anchor, "fact.suAnchor"); P("su.fair", "wc", r0(100 / m.n), "fact.fair"); P("su.seat", "wcDelta", L.anchor - r0(100 / m.n), "fact.suSeat"); /* w44 the seat and the board against a fair share (context, not in the set-up sum) */ P("su.mine", "wcDelta", L.mine, "fact.suMine"); P("su.last", "wc", L.last, "fact.suLast"); P("su.early", "count", L.early, "fact.suEarly");
   if (L.after != null) { P("su.after", "wc", L.after, "fact.vdAfter"); P("su.rest", "wcDelta", L.rest, "fact.setupRest"); P("su.start", "wcDelta", L.after - L.anchor, "fact.suStart"); P("su.close", "wcDelta", L.close, "fact.suJn"); P("su.jn", "wcDelta", L.jn, "fact.suJn"); P("su.oth", "wcDelta", L.oth, "fact.suOth"); P("su.btw", "wcDelta", L.btw, "fact.suBtw"); P("su.rst", "wcDelta", L.rst, "fact.suRst"); P("su.nb", "count", L.nb, "fact.suNb"); }
   L.picks.forEach((p) => {
     const k = `su.p.${p.j}`; P(`${k}.b`, "wc", p.b, "fact.suB"); P(`${k}.a`, "wc", p.a, "fact.suA"); P(`${k}.d`, "wcDelta", p.d, "fact.suD"); P(`${k}.jn`, "wcDelta", p.jn, "fact.suJn");
