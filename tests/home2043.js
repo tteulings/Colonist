@@ -119,7 +119,7 @@ const SCAN = () => {
   const loose = (txt.match(/[^\s]*\d[^\s]*/g) || []).slice(0, 6);
   const head = document.querySelector(".gm-head"); // v2.0.43 the Spel tab's header (the end screen's) and its verdict
   return { iss: [...new Set(iss)], loose, n: root.dataset.hmn, cards: [...root.querySelectorAll("[data-hm]")].map((c) => ({ id: c.dataset.hm, go: c.dataset.hmgo || c.querySelector("[data-hmgo]")?.dataset.hmgo || null, ai: c.querySelectorAll(".kp-ai").length, txt: c.innerText.replace(/\s+/g, " ") })),
-    head: { res: head?.querySelector(".gs-rhead h3")?.innerText || "", score: (() => { const s = head?.querySelector(".gs-rhead .lead"); if (!s) return 0; const rg = document.createRange(); rg.selectNodeContents(s); const t = []; for (const q of rg.getClientRects()) { const y = Math.round(q.top); if (q.width > 1 && !t.some((x) => Math.abs(x - y) < 5)) t.push(y); } return t.length; })(), acc: !!document.querySelector(".px-qt tfoot tr.ac td.you b"), nvd: document.querySelectorAll(".rv-scroll .px-vd").length, vdh: head?.querySelector(".px-vdh, .px-vd b")?.innerText || "", vdl: head?.querySelector(".px-vdl")?.innerText || "" },
+    head: { res: head?.querySelector(".gs-rhead h3")?.innerText || "", score: (() => { const s = head?.querySelector(".gs-rhead h3"); /* w44 the header is ONE line: "Groen wins · you 2nd" */ if (!s) return 0; const rg = document.createRange(); rg.selectNodeContents(s); const t = []; for (const q of rg.getClientRects()) { const y = Math.round(q.top); if (q.width > 1 && !t.some((x) => Math.abs(x - y) < 5)) t.push(y); } return t.length; })(), acc: !!document.querySelector(".px-qt tfoot tr.ac td.you b"), nvd: document.querySelectorAll(".rv-scroll .px-vd").length, vdh: head?.querySelector(".px-vdh, .px-vd b")?.innerText || "", vdl: head?.querySelector(".px-vdl")?.innerText || "" },
     fb: root.querySelectorAll("[data-hm=fallback]").length, pend: root.querySelectorAll("[data-hmpend]").length };
 };
 
@@ -160,7 +160,7 @@ async function page() {
       const fin = await G(() => window.__colonistGame._hmLast?.ids.join());
       ok(seen.length <= 1 || seen.every((x) => x === fin), `${tag}: the item order never changed once set`, seen);
       ok(S.head.res && S.head.vdh && S.head.acc && S.head.nvd === 1, `${tag}: Spel: the result, ONE verdict box, the Accuracy in the table`, S.head);
-      ok(S.head.score === 1, `${tag}: the points line stays on one line`, S.head);
+      ok(S.head.score === 1, `${tag}: the header line (who won · your place) stays on one line`, S.head);
       const items = S.cards.filter((c) => c.id !== "fallback");
       ok(items.length <= 3 && ((items.length === 0) === (S.fb === 1)) && S.fb <= 1 && S.pend === 0, `${tag}: 0..3 short lines (KP_MAX) or exactly one fallback card`, { n: items.length, fb: S.fb });
       ok(!S.cards.some((c) => c.id === "outplayed") && !S.cards.some((c) => /\bmargin\b|\bmarge\b/i.test(c.txt)), `${tag}: no outplayed item (the table above shows the Accuracies), no margin jargon`, S.cards.map((c) => c.id));
@@ -191,9 +191,9 @@ async function page() {
           if (luck) th.push({ about: "new", tone: X.v(luck) < 0 ? "bad" : "good", title: (document.documentElement.lang || "en").startsWith("nl") ? "Geluk telde mee" : "Luck counted", line: `${(document.documentElement.lang || "en").startsWith("nl") ? "geluk" : "luck"} {${luck}}`, refs: [luck] });
           g._rv.vdAi = { pid: me, lang: (await import("/src/review/ai-lang.js").catch(() => ({}))).recapLang?.() || ((document.documentElement.lang || "en").startsWith("nl") ? "nl" : "en"), at: Date.now(), ok: 1, themes: th }; g._vdAiMemo = null;
           g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); await new Promise((r) => setTimeout(r, 400));
-          return { n: document.querySelector("[data-kp-page]").dataset.hmn, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".kp-ai").length), strong: [...document.querySelectorAll(".kp-ai")].some((e) => /strong start|sterke start/i.test(e.innerText)), hard: ["start", "hopeless", "despiteStart"].includes(vd?.kind) || ["start", "hopeless", "despiteStart"].includes(vd?.base) };
+          return { n: document.querySelector("[data-kp-page]").dataset.hmn, lines: document.querySelectorAll("[data-kp-page] .kp-ln").length, per: [...document.querySelectorAll("[data-hm]")].map((c) => c.querySelectorAll(".kp-ai").length), strong: [...document.querySelectorAll(".kp-ai, .kp-lnai")].some((e) => /strong start|sterke start/i.test(e.innerText)), hard: ["start", "hopeless", "despiteStart"].includes(vd?.kind) || ["start", "hopeless", "despiteStart"].includes(vd?.base) };
         });
-        ok(String(ai.n) === String(S.n), `${tag}: AI lines add no item`, [ai.n, S.n]); ok(ai.per.every((k) => k <= 1), `${tag}: at most one AI line per item`, ai.per);
+        ok(String(ai.n) === String(S.n) && ai.lines <= 3, `${tag}: AI lines add no rule item; at most 3 key points in all (w44: an AI theme may fill a free line)`, [ai.n, S.n, ai.lines]); ok(ai.per.every((k) => k <= 1), `${tag}: at most one AI line per item`, ai.per);
         if (ai.hard) ok(!ai.strong, `${tag}: 'strong start' not shown under a hard-start verdict`);
         await G(() => { const g = window.__colonistGame; g._rv.vdAi = null; g._vdAiMemo = null; });
       }

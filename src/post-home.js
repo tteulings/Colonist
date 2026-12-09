@@ -34,7 +34,7 @@ export const HW = {
     go: { luck: "Luck tab", err: "See turn {t} on the Moves board", errStep: "Step through turn {t}", start: "Start board · Start tab", moment: "Turn {t} on the board", momentStep: "Step through turn {t}", slide: "Turns {a}–{b} in the win chance chart", outplayed: "Move quality of all players", strategy: "Strategy tab", moves: "Moves tab" },
     fbTag: "Measured · nothing stood out", fbLuck: "Luck", fbStart: "Start picks", fbErr: "Biggest error", fbNoise: "within noise", fbSmall: "below the bar", fbWhy: "No error, start pick or swing passed its threshold. The headline above is what counted.", fbGo: "See turn {t}: the turn behind the verdict",
     pend: "Still measuring", vdWait: "The verdict follows when the win chance line is measured", pendMoves: "Moves: being checked", pendLuck: "Luck: being measured", pendDone: "Moves: checked", pendLuckDone: "Luck: measured", pendNote: "Only what passes its threshold appears here. The order is set once, when everything is measured.", measuring: "measuring…",
-    chat: "Ask about this game", ai: "AI",
+    chat: "Ask about this game", ai: "AI", aiKind: "Also noticed",
   },
   nl: {
     tab: "Kernpunten", lead: "Wat er in dit spel toe deed, belangrijkste eerst", lead1: "Eén ding sprong eruit in dit spel",
@@ -51,7 +51,7 @@ export const HW = {
     go: { luck: "Tabblad Geluk", err: "Bekijk beurt {t} op het Zetten-bord", errStep: "Bekijk beurt {t} stap voor stap", start: "Startbord · tabblad Start", moment: "Beurt {t} op het bord", momentStep: "Bekijk beurt {t} stap voor stap", slide: "Beurt {a}–{b} in de winkansgrafiek", outplayed: "Zetkwaliteit van alle spelers", strategy: "Tabblad Strategie", moves: "Tabblad Zetten" },
     fbTag: "Gemeten · niets sprong eruit", fbLuck: "Geluk", fbStart: "Startkeuzes", fbErr: "Grootste fout", fbNoise: "binnen ruis", fbSmall: "onder de lat", fbWhy: "Geen fout, startkeuze of wissel haalde de drempel. Wat telde staat in de kop hierboven.", fbGo: "Zie beurt {t}: de beurt achter het oordeel",
     pend: "Nog aan het meten", vdWait: "Het oordeel volgt als de winkanslijn gemeten is", pendMoves: "Zetten: worden beoordeeld", pendLuck: "Geluk: wordt gemeten", pendDone: "Zetten: beoordeeld", pendLuckDone: "Geluk: gemeten", pendNote: "Alleen wat de drempel haalt verschijnt hier. De volgorde wordt één keer gezet, als alles gemeten is.", measuring: "meten…",
-    chat: "Vraag iets over dit spel", ai: "AI",
+    chat: "Vraag iets over dit spel", ai: "AI", aiKind: "Ook opgevallen",
   },
 };
 const W = () => HW[isNL() ? "nl" : "en"];
@@ -271,29 +271,62 @@ function aiLines(g, m, cards) {
   return out;
 }
 
-/** the theme a shown item carries (the verdict box leaves it out: shown once, as the item) */
+/** the verdict theme a shown item carries */
 const ITEM_THEME = { outplayed: () => "outplayed", close: () => "close", pattern: (it) => it.theme };
-/** the Key points block of the Spel tab: { html, themes: Set of verdict themes the items carry, pending }. m: the model (null: nothing measured yet) */
+/** w44 the theme an AI line about the same thing would name (an AI line that repeats it merges into the item): the item's own theme, and the luck item for a luck theme */
+const MERGE_THEME = { ...ITEM_THEME, luck: (it) => (it.up ? "lucky" : "badluck") };
 /** the Spel tab shows at most this many key points (compact lines); the AI tab gets them all as input */
 export const KP_MAX = 3;
-export function homeBlock(g, m) {
+/** w44 the AI themes (src/review-vd-ai.js, validated) as key points, deduplicated against what the page already says. In order:
+ *   - one that repeats the header's verdict (the same theme, or one of the numbers the sentence shows) is merged into it: dropped, the header's words stay
+ *   - one that repeats a rule item (the same theme, or one of the numbers the item shows: "card theme cost −15%" = the item's −15%) is merged into the item: the item's words stay
+ *   - one about a catalogue theme that fired but has no line yet: that theme's own words (vdTheme: every number a fact; "You missed a city −12%", not "No city finish for You")
+ *   - anything else: its own line, marked AI. Only as many as fit under KP_MAX; the AI tab has them all.
+ *  cards: the rule items ({ id, theme, used }), head: the header sentence's HTML. -> { lines: [html], merged: [{ about, into }], ids: [line ids] } */
+export function aiKeyLines(g, m, cards, room, head = "") {
+  const X = m.F, vd = X.data.vd, out = { lines: [], merged: [], ids: [] }; if (!vd) return out;
+  const th = tryv(() => g._vdAiThemes?.(m), []) || []; if (!th.length) return out;
+  const T = W(), keysOf = (t) => new Set((t.refs || []).filter((r) => X.has(r)).map((r) => X.keyOf(r)));
+  const headKeys = new Set([...Object.values(vd.refs?.[vd.kind] || {}).filter((r) => r && X.has(r)).map((r) => X.keyOf(r)), ...[...String(head).matchAll(/data-fact="([^"]+)"/g)].map((x) => x[1])]);
+  const fired = new Set([vd.kind, ...(vd.sec || []).map((t) => t.id)]), shown = new Set([vd.kind, ...cards.map((c) => c.theme).filter(Boolean)]);
+  th.forEach((t, k) => {
+    const keys = [...keysOf(t)];
+    if (t.about === vd.kind || keys.some((x) => headKeys.has(x))) { out.merged.push({ about: t.about, into: "head" }); return; }
+    const c = cards.find((x) => (x.theme && x.theme === t.about) || keys.some((y) => x.used?.has(y)));
+    if (c) { out.merged.push({ about: t.about, into: c.id }); return; }
+    if (shown.has(t.about)) { out.merged.push({ about: t.about, into: "line" }); return; }
+    if (out.lines.length >= room) return;
+    if (fired.has(t.about)) { // the catalogue's words for the same theme (clearer; every number a fact)
+      const r = card(g, m, { id: "pattern", theme: t.about }, null, null);
+      if (r?.line) { const id = `th.${t.about}`; out.lines.push(r.line.replace(/data-hm="pattern"/, `data-hm="${id}" data-hmai="${esc(t.about)}"`)); out.ids.push(id); shown.add(t.about); out.merged.push({ about: t.about, into: id }); return; }
+    }
+    const id = `ai.${k}`; shown.add(t.about);
+    out.lines.push(`<button type="button" class="kp-ln kp-lnai t-${esc(t.tone)}" data-hm="${id}" data-hmai="${esc(t.about)}" data-hmgo='${esc(JSON.stringify({ tab: "ai" }))}' data-i18n-skip><span class="kp-ic kp-aiic t-${esc(t.tone)}" aria-hidden="true"><i class="px-aim">AI</i></span><span class="kp-lt"><small>${esc(T.aiKind)}</small><b>${aiPartsHtml(t.title, X, true)}</b>${t.line.length ? `<span class="kp-al">${aiPartsHtml(t.line, X, true)}</span>` : ""}</span><span class="kp-v"></span>${IC.chev}</button>`);
+    out.ids.push(id);
+  });
+  return out;
+}
+/** the Key points block of the Spel tab: { html, themes: Set of verdict themes the items carry, pending }. m: the model (null: nothing measured yet). head: the header sentence (for the AI merge) */
+export function homeBlock(g, m, head = "") {
   const T = W();
   if (!m) return { html: `<p class="kp-lead" data-i18n-skip>${esc(T.tab)}</p>${pendCard(g, null)}`, themes: new Set(), pending: true };
   const pid = m.pid, X = m.F, S = homeState(g, m);
   // the slide's own facts (the line's change over the window, from and to): the card shows them, so they are facts of the store
   const sl = S.items.find((x) => x.id === "slide"); if (sl) { X.put("hm.slide.d", pid, "wcDelta", sl.d, "fact.hmSlide", "win chance"); X.put("hm.slide.from", pid, "wc", sl.from, "fact.hmSlide", "win chance"); X.put("hm.slide.to", pid, "wc", sl.to, "fact.hmSlide", "win chance"); }
   g._hmAiLines = null;
-  let cards = S.items.map((it, k) => card(g, m, it, S.items.length > 1 ? k + 1 : null, S.I)).filter(Boolean);
-  let aiUsed = new Set();
-  // (v2.0.43 the compact lines carry no AI line: every validated AI theme goes under the Spel verdict; aiLines stays for a full card)
-  const lead = S.pending ? T.tab : cards.length > 1 ? T.lead : cards.length === 1 ? T.lead1 : T.tab;
+  const cards = S.items.map((it, k) => { const c = card(g, m, it, S.items.length > 1 ? k + 1 : null, S.I); if (c) c.theme = MERGE_THEME[it.id]?.(it) || null; return c; }).filter(Boolean);
+  const aiUsed = new Set();
   // v2.0.43 (the user's split): on Spel a SHORT block, at most KP_MAX lines from the ranked items, each a link; the full cards and the free text are the AI tab's
-  const body = S.pending ? `${cards.slice(0, KP_MAX).map((c) => c.line).join("")}${pendCard(g, m)}` : cards.length ? cards.slice(0, KP_MAX).map((c) => c.line).join("") : fallbackCard(g, m, S.I);
-  const shown = S.items.filter((it) => cards.slice(0, KP_MAX).some((c) => c.id === it.id));
-  g._hmLast = { pid, ids: S.items.map((x) => x.id), pending: S.pending, fallback: !S.pending && !cards.length, all: S.all.map((x) => x.id) };
+  // w44 the AI themes join them (merged where they repeat the header or an item), still at most KP_MAX lines in all; the rule items first
+  const top = cards.slice(0, KP_MAX), A = !S.pending && cards.length ? aiKeyLines(g, m, cards, KP_MAX - top.length, head) : { lines: [], merged: [], ids: [] };
+  const nLines = top.length + A.lines.length;
+  const lead = S.pending ? T.tab : nLines > 1 ? T.lead : nLines === 1 ? T.lead1 : T.tab;
+  const body = S.pending ? `${top.map((c) => c.line).join("")}${pendCard(g, m)}` : cards.length ? `${top.map((c) => c.line).join("")}${A.lines.join("")}` : fallbackCard(g, m, S.I);
+  const shown = S.items.filter((it) => top.some((c) => c.id === it.id));
+  g._hmLast = { pid, ids: S.items.map((x) => x.id), pending: S.pending, fallback: !S.pending && !cards.length, all: S.all.map((x) => x.id), lines: [...top.map((c) => c.id), ...A.ids], merged: A.merged };
   const themes = new Set(S.pending ? [] : shown.map((it) => ITEM_THEME[it.id]?.(it)).filter(Boolean));
-  g._hmLast.themes = [...themes]; // (the verdict themes the items carry: the Spel verdict leaves them out)
-  return { aiUsed, html: `<div class="kp" data-kp-page data-hmn="${S.pending ? "pending" : Math.min(KP_MAX, cards.length)}"><p class="kp-lead" data-i18n-skip>${esc(lead)}</p>${body}</div>`, themes, pending: S.pending };
+  g._hmLast.themes = [...themes];
+  return { aiUsed, html: `<div class="kp" data-kp-page data-hmn="${S.pending ? "pending" : Math.min(KP_MAX, cards.length)}" data-kpn="${S.pending ? "pending" : nLines}"><p class="kp-lead" data-i18n-skip>${esc(lead)}</p>${body}</div>`, themes, pending: S.pending };
 }
 
 // ───────────────────────── taps ─────────────────────────

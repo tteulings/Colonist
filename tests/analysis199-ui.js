@@ -71,13 +71,14 @@ const nums = () => {
       const k = `${tag} ${short} ${tab}`;
       const HLF = (tabChecks.hlf ||= {});
       if (tab === "game") { // v2.0.43 the Spel tab (was the Overview): the header's verdict, the Move quality table
-        const HSEL = (await G(() => !!document.querySelector(".gm-head .px-vd .px-vdl"))) ? ".gm-head .px-vd .px-vdl" : ".gm-head .px-hl2"; // v2.0.26 the why-verdict is the headline on your own page
+        // w44 the header's verdict is ONE sentence (".gm-head .px-vd.gm-vd1": the headline, at most one number of its own); the full why-verdict is the AI tab's
+        const HSEL = (await G(() => !!document.querySelector(".gm-head .px-vd"))) ? ".gm-head .px-vd" : ".gm-head .px-hl2";
         const h = await G((sel) => document.querySelector(sel)?.innerText || "", HSEL);
-        ok(/[+−]\d+%/.test(h) || /zonder|without/.test(h) || (HSEL !== ".gm-head .px-hl2" && /\d+%|\d+ (pt|punt)/.test(h)), `${k}: headline names measured swings`, h);
+        ok(HSEL === ".gm-head .px-vd" ? h.trim().length > 0 && !/\n/.test(h.trim()) && !/vs best play|t\.o\.v\. beste/.test(h) : /[+−]\d+%/.test(h) || /zonder|without/.test(h), `${k}: headline: one verdict sentence (or the measured swings)`, h);
         ok(!/inkomen|income|gemiddeld|average|punten in|points in/i.test(h), `${k}: headline has no income / tempo claims`, h);
         const whole = await G(() => document.body.innerText.replace(/\s+/g, " ")), hh = h.replace(/\s+/g, " ").trim(); ok(hh.length < 8 || whole.split(hh).length === 2, `${k}: the headline appears once on the screen`);
         { const hr = await G((sel) => { const hd = document.querySelector(sel); const mine = [...hd.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact); const other = new Set([...document.querySelectorAll(".rv-scroll [data-fact], .rv-scroll [data-fact] *, [data-hl-elsewhere]")].filter((e) => !hd.contains(e)).flatMap((e) => (e.dataset?.fact || "").split(/\s+/))); return { mine, miss: mine.filter((x) => !other.has(x) && !x.startsWith("vd.")), /* vd.after = fair share + start, the why-verdict's own number */  txt: hd.innerText }; }, HSEL);
-          ok(hr.mine.length > 0, `${k}: the headline has its numbers as facts`, hr);
+          ok(/\d/.test(hr.txt.replace(/(?:turns?|beurt(?:en)?)\s+\d+/gi, "")) ? hr.mine.length > 0 : true, `${k}: the headline has its numbers as facts`, hr);
           HL[short] = [...(/(?:turns?|beurt(?:en)?)\s+(\d+)(?:\s+(?:and|en)\s+(\d+))?/gi.exec(hr.txt) || []).slice(1).filter(Boolean).map(Number)]; HLF[short] = hr.mine; }
         const acc = await G(() => document.querySelector(".px-qt tfoot tr.ac td.you b")?.innerText || ""); ok(/\d+/.test(acc), `${k}: the Move quality table has your Accuracy (Precisie row)`, acc);
       }

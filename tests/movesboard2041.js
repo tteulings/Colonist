@@ -199,11 +199,12 @@ const SCAN = (sel) => {
         const chips = Object.fromEntries([...c.querySelectorAll("button.sb-c[data-sbk]")].map((b) => [b.dataset.sbk + (b.classList.contains("me") ? "me" : ""), b.querySelector("b")?.textContent.trim()]));
         const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => (r.querySelector(":scope > b .px-sdv:not(.me)") || r.querySelector(":scope > b .px-slw") || r.querySelector(":scope > b"))?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })), cmp: [...pc.querySelectorAll(".px-cmp .px-map.zoom [data-pmk]")].map((e) => ({ role: e.dataset.role, rank: e.dataset.rank || null, text: e.querySelector(".nm.rk text")?.textContent || null, dot: !!e.querySelector(".nm circle") })) }));
         const sv = c.querySelector("svg.px-mapsvg"), pid = +c.dataset.sbcard, roads = sv ? sv.querySelectorAll(`[data-piece="road"][data-seat="${pid}"], [data-piece="ship"][data-seat="${pid}"]`).length : 0;
-        return { first: document.querySelector(".rv-scroll > section")?.hasAttribute("data-sbcard"), tok, chips, cards, roads, hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0 };
+        const sec = [...document.querySelectorAll(".rv-scroll > section")], i0 = sec[0]?.hasAttribute("data-susplit") ? 1 : 0; /* w44: the seat-or-choice split card may sit on top */
+        return { first: sec[i0]?.hasAttribute("data-sbcard"), tok, chips, cards, roads, hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0 };
       });
       ok(!!S, `${tag}: the Start tab has the board card`);
       if (S) {
-        ok(S.first, `${tag}: the start board is the first card of the Start tab`);
+        ok(S.first, `${tag}: the start board is the first card of the Start tab (after the w44 split card when there is one)`);
         ok(S.hexes === E.land, `${tag}: start board: every land hex`, [S.hexes, E.land]);
         ok(E.recs.every((r, k) => S.tok.some((t) => t.k === `p${k + 1}` && t.node === r.n)), `${tag}: every set-up pick on its recorded vertex`, [E.recs.map((r) => r.n), S.tok.filter((t) => t.k[0] === "p")]);
         ok(S.roads >= E.recs.length, `${tag}: the picks' roads / ships are drawn`, [S.roads, E.recs.length]);

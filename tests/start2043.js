@@ -11,6 +11,8 @@
 //      >= 20 (was 26%; predicted 0) and >= 10 (was 58%; predicted ~17%)
 //   3. the screens of r1 (first picker) and r2 (not the first picker), EN and NL: the Start box chips are the differences, the summary card shows the anchor, each pick, the rest, the
 //      equation and the after row (a separate moment), every number a fact equal to the store; the verdict line says "before your picks: X" with the anchor
+//   4. w44 the split card on top of the Start tab: the seat line (anchor vs fair share, seat = anchor - fair) is context; anchor + your choices (= startCost = the Start
+//      choice row) + the others between + the rest = after the set-up EXACTLY; every number a fact; fits; NL translated
 const path = require("path"), fs = require("fs"), zlib = require("zlib");
 const { chromium } = (() => { try { return require("playwright"); } catch (_) { return require("/opt/node22/lib/node_modules/playwright"); } })();
 const port = +process.argv[2] || 8795, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -90,6 +92,28 @@ const SEATS = async () => {
             ok(U.rows.length >= 3 && U.rows.every((r) => (r.me ? !r.dv : /^sl\d\.\d\.dv:/.test(r.dv)) && /^(pick|sl)\d/.test(r.w || "")), `${k}: the Top 5 rows: the difference on top, the win chance under it`, U.rows);
             ok(!U.over, `${k}: no sideways scroll`);
             if (lang === "nl") ok(!/\b(before|your|picks?|rest of|after the|right after|game line)\b/i.test(U.eqTxt + " " + U.anchorSub), `${k}: NL has no English in the summary`, [U.eqTxt, U.anchorSub]);
+          }
+          // w44: the split card at the top of the Start tab: seat (context) vs choices; anchor + choices + between + rest = after, exactly
+          const SP = await page.evaluate(() => {
+            const PF = window.__postFacts, me = window.__colonistGame._rvPid, c = document.querySelector("[data-susplit]"); if (!c) return null;
+            const first = [...(c.parentElement?.children || [])].find((e) => e.matches("section, .rv-card"));
+            const key = (s) => c.querySelector(`[data-sus=${s}] [data-fact]`)?.dataset.fact || null, val = (r) => (r ? PF.fact(r.includes(":") ? r : `${r}:${me}`)?.value : null);
+            const rows = [...c.querySelectorAll(".px-sur")].map((r) => r.dataset.sus), keys = Object.fromEntries(["anchor", "choice", "btw", "rest", "after"].map((s) => [s, key(s)]));
+            const ctx = c.querySelector("[data-sus=seat]"), ctxKeys = (ctx?.querySelector("[data-fact]")?.dataset.fact || "").split(" ");
+            const nums = [...c.querySelectorAll(".px-sur, [data-sus=seat]")].map((r) => { const t = r.cloneNode(true); t.querySelectorAll("[data-fact], details").forEach((e) => e.remove()); return t.textContent; }).join(" ");
+            return { me, first: first === c, rows, keys, v: Object.fromEntries(Object.entries(keys).map(([s, r]) => [s, val(r)])), sc: val("startCost"), mine: val("su.mine"), anchor: val("su.anchor"), fair: val("su.fair"), seat: val("su.seat"),
+              ctxKeys, ctxInSum: !!ctx?.closest(".px-sur"), loose: (nums.match(/[+−-]?\d+%?/g) || []), txt: c.innerText, over: c.scrollWidth > c.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1 };
+          });
+          ok(!!SP && SP.first, `${k}: w44 the split card is the first card of the Start tab`, SP && SP.first);
+          if (SP) {
+            const v = SP.v, sum = v.anchor + v.choice + (v.btw || 0) + v.rest;
+            ok(SP.rows.join() === ["anchor", "choice", ...(SP.keys.btw ? ["btw"] : []), "rest", "after"].join() && Object.entries(SP.keys).every(([s, r]) => s === "btw" ? (r == null) === (v.btw == null) : !!r), `${k}: w44 rows: before your first pick, your choices, [the others between], the rest, = after`, SP.rows);
+            ok(sum === v.after, `${k}: w44 the split adds up exactly: ${v.anchor} + ${v.choice} + ${v.btw || 0} + ${v.rest} = ${v.after}`, SP.v);
+            ok(v.choice === SP.sc && v.choice === SP.mine, `${k}: w44 "your choices" is the Start choice number (startCost = su.mine)`, [v.choice, SP.sc, SP.mine]);
+            ok(!SP.ctxInSum && ["su.anchor", "su.fair", "su.seat"].every((id) => SP.ctxKeys.includes(`${id}:${SP.me}`)) && SP.seat === SP.anchor - SP.fair, `${k}: w44 the seat line is context (not a row of the sum): seat effect = anchor − fair share (${SP.anchor} − ${SP.fair} = ${SP.seat})`, SP);
+            ok(!SP.loose.length, `${k}: w44 every number on the split card is a fact`, SP.loose);
+            ok(!SP.over, `${k}: w44 the split card fits (no sideways scroll)`);
+            if (lang === "nl") ok(!/\b(Seat|board|before|your|choices|picks?|after|fair share)\b/i.test(SP.txt.replace(/\(i\)/, "")), `${k}: w44 NL split card has no English`, SP.txt);
           }
           await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "overview"; g._rvDrawReview(); }); await sleep(900);
           const V = await page.evaluate(() => { const me = window.__colonistGame._rvPid, l = document.querySelector(".px-verdict .px-vdl"); return l ? { txt: l.innerText, keys: [...l.querySelectorAll("[data-fact]")].map((e) => e.dataset.fact), me } : null; });
