@@ -162,7 +162,7 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
         await G((id) => { const g = window.__colonistGame; g._pxHopen = id; g._pxHmenu = null; return g._histDraw(); }, meta.id); await sleep(250);
         await page.evaluate((id) => document.querySelector(`[data-pxhopen="${id}"]`).click(), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 }); await sleep(1100);
         summary.games.add(gm.tag);
-        for (const tab of ["game", "moves", "strategy", "luck"]) { // v2.0.43 the Spel tab (Past game, Overview and Key points in one) is the first tab; the Overview's deeper cards are on Strategy
+        for (const tab of ["game", "start", "moves", "strategy", "luck"]) { // w45 the Start tab too (verdict chips, the board's pick rows, a pick's Top 5, the sum unfolded with its (i)); v2.0.43 the Spel tab (Past game, Overview and Key points in one) is the first tab; the Overview's deeper cards are on Strategy
           await G((t) => { const g = window.__colonistGame; g._rvTab = t; g._rvDrawReview(); }, tab); await sleep(550);
           if (tab === "game") await page.waitForSelector(".gm-head", { timeout: 20000 });
           if (tab === "game") { // v1.99 r1 the luck headline: spread over many rolls (the Luck tab's own total, no roller named) or ONE large roll named with its roller (a roll of its own fact, at least 5% and half of the total)
@@ -172,7 +172,9 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
             if (spread) { ok(hl.facts.some((f) => /^luck:\d+$/.test(f)) && !named, `${lang} ${curGame} luck headline (spread): the number is the Luck tab's luck fact, no roller named`, hl); summary.lkSpread = (summary.lkSpread || 0) + 1; }
             if (named) { const ln = await G(() => { const g = window.__colonistGame; return { v: window.__postFacts.fact(`hl.ev.d:${g._rvPid}`)?.value, t: window.__postFacts.fact(`luck:${g._rvPid}`)?.value }; }); ok(ln.v != null && Math.sign(ln.v) === Math.sign(ln.t) && Math.abs(ln.v) >= 5 && Math.abs(ln.v) >= Math.abs(ln.t) / 2, `${lang} ${curGame} luck headline (named roll): at least 5% and half of the total, on its side`, ln); summary.lkNamed = (summary.lkNamed || 0) + 1; }
           }
+          if (tab === "start") { await G(() => { document.querySelectorAll(".rv details.su-inf").forEach((d) => (d.open = true)); const b = document.querySelector("[data-pxpick]"); if (b && b.getAttribute("aria-expanded") !== "true") b.click(); }); await sleep(250); }
           await unfold(); await audit(tab, ".rv");
+          if (tab === "start") { const more = await G(() => { const b = [...document.querySelectorAll("[data-pxpick]")]; if (b.length < 2) return false; b[b.length - 1].click(); return true; }); if (more) { await sleep(250); await audit("start last pick", ".rv"); } }
           if (tab === "game" || tab === "strategy") { const su = await G(SUMS); ok(!su.out.length, `${lang} ${curGame} ${tab}: every "adds up" claim adds up`, su.out.slice(0, 4)); }
           if (tab === "luck") { // finding 5: luck is unbalanced: no text anywhere says it sums to zero, evens out or cancels; the effect is named as the effect on a win chance
             const lk = await G(() => ({ txt: document.querySelector(".rv")?.innerText || "", seats: document.querySelectorAll("[data-pxlk]").length }));

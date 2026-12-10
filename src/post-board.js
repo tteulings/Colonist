@@ -13,7 +13,7 @@
 import { esc, IC } from "./review-ui.js";
 import { boardMap, startRoad, GOLD } from "./post-map.js";
 import { qiIcon, qLabel, QGLYPH, f } from "./post-ui.js";
-import { QUALITY, qualityOf, starOf } from "./review/coach-rules.js";
+import { QUALITY, qualityOf, starOf, pickGradeOf } from "./review/coach-rules.js";
 import { startHard, startGood, VD_WORDS } from "./review/verdict.js";
 import { isNL } from "./i18n.js";
 
@@ -194,9 +194,12 @@ function startOverlay(ctx, P, pid) {
 }
 /** the set-up position: the event index of the first event after the set-up (every seat's settlements and roads, in the seat colours) */
 const setupCut = (g) => { const ev = g.stats?.ev || [], c = ev.findIndex((e) => e[0] > 0); return c < 0 ? ev.length : c; };
-/** the Start tab's top card: ALWAYS drawn with the board in the set-up position (m may still be null while the check starts; a seat without recorded picks, a thin or old
- *  review, any map). The best spots are added as the check reaches them; while it runs one line says so (the tab is drawn again when it is done). */
-export function startBoard(g, m, pid) {
+/** the Start tab's board card: ALWAYS drawn with the board in the set-up position (m may still be null while the check starts; a seat without recorded picks, a thin or old
+ *  review, any map). The best spots are added as the check reaches them; while it runs one line says so (the tab is drawn again when it is done).
+ *  w45 ONE row per pick: its Move quality icon (coach-rules pickGradeOf, the verdict chips' class), "Pick 1 · 22% · −27 · best 1a +27" (every number a fact; a tap on the row or
+ *  on 1a lights the spot on the board) and a "Top 5" button that unfolds the pick's details (det(p): the shortlist, Compare, what to take) in place. The dots / win chance key
+ *  of the old Start card sits behind the (i) of the key line. */
+export function startBoard(g, m, pid, det = null) {
   let P = []; try { P = startSpots(g, m, pid); } catch (e) { console.error("start spots", e); P = []; }
   const cut = setupCut(g), X = m?.F, fit = fitPx(g);
   const you = m ? m.you : !!g._rvIsYou?.(pid), name = esc(g.players[pid]?.name || "");
@@ -206,20 +209,20 @@ export function startBoard(g, m, pid) {
   const done = (() => { try { return !!g._rvReviewComplete(pid); } catch (_) { return true; } })();
   const live = !done && (!m || P.some((p) => !p.sp)) ? `<p class="px-fn sb-live">Best spots follow when the check is done.</p>` : "";
   const mineT = (p) => `<i class="sb-t me" style="--c:var(--p${pid})">${p.rk != null ? rankLabel(p.n, p.rk) : p.n}</i>`;
+  const openN = g._pxPick ?? null;
   const rows = P.map((p) => {
-    const nn = p.sp?.n ?? p.n, good = p.sp && (p.sp.followed || p.rk === 0);
-    const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" aria-pressed="false">${mineT(p)}<b>${you ? f("Your pick {n}", { n: p.n }) : f("Pick {n}", { n: p.n })}</b>${p.sp && X ? `<span class="sb-w sb-at">${X.n(`pick${nn}.win`)}<small>${you ? "right after your pick" : "right after the pick"}</small></span>${good ? `<span class="px-ok">${p.rk === 0 ? "Best spot" : "Good pick"}</span>` : X.d(`pick${nn}.cost`)}` : ""}</button>`;
-    const word = you ? "your pick" : "the pick";
-    const own = p.rk != null && p.rk >= 3 ? `<span>${f(you ? "your pick, no. {r}" : "the pick, no. {r}", { r: `<i class="px-rn sb-nr">${p.rk + 1}</i>` })}</span>` : `<span>${word}</span>`;
-    const ownChip = (win) => `<button type="button" class="sb-c me" data-sbk="p${p.n}" aria-pressed="false">${mineT(p)}${own}<b>${win}</b></button>`;
-    let chips;
-    if (p.sp && X) {
-      chips = p.sl.map((c) => { if (c.played) return ownChip(X.n(X.slRef(nn, c.k, p.sp).win)); const rf = X.slRef(nn, c.k, p.sp); return `<button type="button" class="sb-c" data-sbk="b${p.n}${RANK[c.k]}" aria-pressed="false"><i class="sb-t best">${rankLabel(p.n, c.k)}</i><b class="sb-dv">${X.has(rf.dv) ? X.n(rf.dv) : X.n(rf.win)}</b></button>`; }).join(""); // w43 the other spots as the difference with your pick (percentage points); your own chip keeps its win chance
-      if (p.rk == null || p.rk >= 3) chips += ownChip(X.n(`pick${nn}.win`)); // (your pick lower on the list: its own chip after the top 3, with its rank)
-    } else chips = m && done ? `<p class="px-fn sb-wait">Best spots: not checked for this pick</p>` : `<p class="px-fn sb-wait">Best spots: still being checked</p>`;
-    return `<div class="sb-pk" data-sbp="${p.n}">${head}${p.sp ? `<div class="sb-cs">${chips}</div>` : chips}</div>`;
+    const nn = p.sp?.n ?? p.n, d = p.sp && m ? m.ds.find((x) => x.i === p.i) : null, q = d ? pickGradeOf(d) : null, st = q === "good" && d && starOf(d);
+    const icon = q ? qiIcon(q, 20, st) : mineT(p), lab = `<b>${f("Pick {n}", { n: p.n })}</b>`;
+    if (!(p.sp && X)) return `<div class="sb-pk" data-sbp="${p.n}"><div class="sb-rl"><button type="button" class="sb-r" data-sbk="p${p.n}" aria-pressed="false">${mineT(p)}${lab}</button></div><p class="px-fn sb-wait">${m && done ? "Best spots: not checked for this pick" : "Best spots: still being checked"}</p></div>`;
+    const top0 = p.sp.shortlist?.[0], good = p.sp.followed || p.rk === 0, bestRef = top0 && !top0.played && !good ? X.slRef(nn, 0, p.sp) : null; // (a pick within 2 points of the best: "Good pick", as on the Moves board)
+    const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" aria-pressed="false" data-sbq="${q || "none"}">${icon}${lab} · ${X.n(`pick${nn}.win`, { cls: "sb-w" })}${bestRef ? ` · ${X.n(`pick${nn}.cost`, { bare: true, cls: `sb-cost q-${q || "none"}` })}` : ""}</button>`;
+    const best = bestRef ? `<button type="button" class="sb-c sb-bst" data-sbk="b${p.n}${RANK[0]}" aria-pressed="false"><span>best</span><i class="sb-t best">${rankLabel(p.n, 0)}</i><b class="sb-dv">${X.has(bestRef.dv) ? X.n(bestRef.dv, { bare: true }) : X.n(bestRef.win)}</b></button>` : `<span class="px-ok">${p.rk === 0 ? "Best spot" : "Good pick"}</span>`;
+    const body = det ? det(p.sp) : "", on = openN === nn && !!body;
+    const tog = body ? `<button type="button" class="sb-tog" data-pxpick="${nn}" aria-expanded="${on}" aria-controls="sbd${nn}" aria-label="${f("Top 5 spots for pick {n}", { n: nn })}"><span class="sb-tl">Top 5</span><svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : "";
+    return `<div class="sb-pk${on ? " open" : ""}" data-sbp="${p.n}"><div class="sb-rl">${head}${best}${tog}</div>${body ? `<div class="px-pickc" id="sbd${nn}" data-pick="${nn}"${on ? "" : " hidden"}>${body}</div>` : ""}</div>`;
   }).join("");
-  const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })}</p><p class="px-fn sb-key">${f(you ? "Other spots: points vs your pick." : "Other spots: points vs the pick.")}</p>`;
+  const keyInfo = `<details class="su-inf sb-inf"><summary aria-label="${f("About the numbers")}">i</summary><p>Tile numbers are dice numbers. Dots = how often that number rolls (more dots, more income). Win chance also counts the resource mix and room to expand, not only dots. ${you ? "Other spots: points vs your pick." : "Other spots: points vs the pick."}</p></details>`;
+  const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })} ${keyInfo}</p>`;
   const none = P.length ? "" : `<p class="px-fn sb-none">No set-up picks were recorded for this player.</p>`;
   return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${live}${P.length ? key : none}<div class="sb-rows">${rows}</div></section>`;
 }
@@ -229,10 +232,15 @@ export function startBoardPlain(g, pid) {
   return `<section class="rv-card px-card px-sb bd-card" data-sbplain="${pid}"><div class="rv-gt"><b>Start on the board</b></div>${map}</section>`;
 }
 /** taps: a token, a row or a chip of the card, or a row of a pick card's "Top 5 spots" (data-sbk outside the card: the board scrolls into view) lights every element with the same key */
-export function bindStartBoard(g, el, m) {
+export function bindStartBoard(g, el, m, det = null) {
   let card = el.querySelector("[data-sbcard]"); if (!card) return;
   const pid = +card.dataset.sbcard;
-  if (m !== undefined && measured(g, card)) { const t = document.createElement("div"); t.innerHTML = startBoard(g, m, pid); const nc = t.firstElementChild; if (nc) { card.replaceWith(nc); card = nc; } }
+  if (m !== undefined && measured(g, card)) { const t = document.createElement("div"); t.innerHTML = startBoard(g, m, pid, det); const nc = t.firstElementChild; if (nc) { card.replaceWith(nc); card = nc; } }
+  // w45 the "Top 5" button of a pick row unfolds that pick's details in place (one open at a time; g._pxPick keeps it over a redraw)
+  card.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation(); const n = +b.dataset.pxpick, open = g._pxPick !== n; g._pxPick = open ? n : null;
+    card.querySelectorAll("[data-pxpick]").forEach((x) => { const on = open && +x.dataset.pxpick === n; x.setAttribute("aria-expanded", String(on)); x.closest(".sb-pk")?.classList.toggle("open", on); const d = card.querySelector(`.px-pickc[data-pick="${x.dataset.pxpick}"]`); if (d) d.hidden = !on; });
+  }));
   const set = (key, keep = false) => {
     const S = (g._sbSel ||= {}), off = !keep && S.pid === pid && S.key === key; g._sbSel = off ? {} : { pid, key };
     el.querySelectorAll("[data-sbk].on").forEach((e) => { e.classList.remove("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "false"); });
@@ -241,7 +249,7 @@ export function bindStartBoard(g, el, m) {
   };
   el.querySelectorAll("[data-sbk]").forEach((b) => {
     if (b.classList.contains("xtra")) return;
-    const outside = !card.contains(b);
+    const outside = !card.contains(b) || !!b.closest(".px-pickc"); // (a row of a pick's details: the board scrolls into view)
     b.addEventListener("click", (e) => { e.stopPropagation(); set(b.dataset.sbk); if (outside && b.classList.contains("on")) { const tk = card.querySelector(`g[data-sbk="${b.dataset.sbk}"]`); (tk || card).scrollIntoView?.({ block: "center", behavior: "smooth" }); } });
     if (b.tagName !== "BUTTON") b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set(b.dataset.sbk); } });
   });

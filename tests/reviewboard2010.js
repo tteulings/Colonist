@@ -75,11 +75,12 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
       }
 
       // ── Start tab ──
-      await tab("start"); await page.waitForSelector(".px-pickc:not([hidden])", { timeout: 20000 });
+      await tab("start"); await page.waitForSelector("[data-sbcard] [data-pxpick]", { timeout: 20000 }); // w45 each pick's details fold under its row on the board (its "Top 5" button)
       // v2.0.41 the pick cards have no map of their own: the Start board at the top of the tab (src/post-board.js) shows every pick, its road and the best spots, labelled by rank
       //   ("1a" = the best spot for pick 1); the pick cards' rows carry the same labels and light their spot on that board
       for (const p of E.picks) {
         const q = `${tag} pick ${p.n}`, sel = `.px-pickc[data-pick="${p.n}"]`, RK = "abcdef";
+        await G(({ n }) => { const d = document.querySelector(`.px-pickc[data-pick="${n}"]`); if (d?.hidden) document.querySelector(`[data-pxpick="${n}"]`)?.click(); }, { n: p.n }); await sleep(400);
         const D = await G(({ sel, n }) => {
           const c = document.querySelector(sel), sb = document.querySelector("[data-sbcard]"), mp = sb?.querySelector(".px-map"); if (!c || !mp) return null;
           const tok = [...mp.querySelectorAll("g[data-sbk]")].map((e) => ({ key: e.dataset.sbk, at: `n${e.dataset.node}`, label: e.querySelector("text")?.textContent || null, xtra: e.classList.contains("xtra") }));
@@ -106,9 +107,8 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
         ok(D.minTxt >= 10.9, `${q}: map text >= 11px`, D.minTxt);
         ok(D.sw <= D.vw + 1, `${q}: no horizontal overflow`, [D.sw, D.vw]);
         // row <-> board token
-        const sw = await G(({ n }) => { const b = document.querySelector(`[data-pxpick="${n}"]`); b.click(); return 1; }, { n: p.n }); await sleep(500); void sw;
         const vis2 = await G(() => [...document.querySelectorAll(".px-pickc")].filter((c) => !c.hidden).map((c) => c.dataset.pick));
-        ok(vis2.length === 1 && vis2[0] === String(p.n), `${q}: the Pick switch shows only pick ${p.n}`, vis2);
+        ok(vis2.length === 1 && vis2[0] === String(p.n), `${q}: the pick's Top 5 button shows only pick ${p.n}`, vis2);
         const hl = await G(({ sel }) => {
           const c = document.querySelector(sel), out = [];
           for (const r of [...c.querySelectorAll(".px-sl[data-sbk]")].slice(0, 4)) {

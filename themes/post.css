@@ -789,3 +789,32 @@
 .su-split .su-ctx { margin: 4px 0 6px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); color: var(--ink); font-size: 13px; }
 .su-split .px-sur[data-sus="after"] { border-top: 2px solid var(--sep, rgba(0,0,0,.14)); font-weight: 750; }
 .su-split .px-sur > b, .su-split .px-sur > .px-n { white-space: nowrap; }
+/* w45 the Start tab: the verdict chips (the Move quality icons and colours), one row per pick on the board card, the sum folded (src/post-tabs.js startVerdictCard / setupSumCard, src/post-board.js startBoard) */
+.qi.q-none { background: var(--q-close); }
+.svd-cs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.svd-c { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 10px 3px 4px; border-radius: 99px; font: 650 13px/1.2 var(--font-body); color: var(--ink); background: color-mix(in srgb, var(--qc, var(--q-close)) 16%, transparent); border: 1px solid color-mix(in srgb, var(--qc, var(--q-close)) 45%, transparent); white-space: nowrap; }
+.svd-c .px-n { font-weight: 800; color: color-mix(in srgb, var(--qc, var(--ink)) 70%, var(--ink)); }
+.svd-c.q-great { --qc: var(--q-great); } .svd-c.q-good { --qc: var(--q-good); } .svd-c.q-weak { --qc: var(--q-weak); } .svd-c.q-mistake { --qc: var(--q-mistake); } .svd-c.q-blunder { --qc: var(--q-blunder); }
+.svd-s { margin: 8px 0 0; font: 700 14.5px/1.35 var(--font-body); color: var(--heading, var(--ink)); text-wrap: pretty; }
+.svd-f { margin: 2px 0 0; }
+.sb-rl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.sb-rl .sb-r { width: auto; flex: 0 1 auto; gap: 6px; }
+.sb-rl .sb-r .sb-w { margin-left: 0; font-weight: 800; }
+.sb-dot { color: var(--ink-soft); font-weight: 700; }
+.sb-cost { font-weight: 800; } .sb-cost.q-weak { color: color-mix(in srgb, var(--q-weak) 80%, var(--ink)); } .sb-cost.q-mistake { color: var(--q-mistake); } .sb-cost.q-blunder { color: var(--q-blunder); }
+.sb-rl .sb-bst { min-height: 36px; padding: 2px 8px; gap: 5px; }
+.sb-rl .sb-bst > span { color: var(--ink-soft); font-size: 12px; }
+.sb-tog { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; min-height: 40px; padding: 0 4px 0 8px; border: 0; background: none; color: var(--ink-soft); font: 650 12.5px/1 var(--font-body); cursor: pointer; }
+.sb-pk.open .sb-tog .px-chev { transform: rotate(180deg); }
+.sb-pk > .px-pickc { margin: 6px 0 2px; padding: 8px 10px; border-radius: 12px; background: var(--px-soft, rgba(0,0,0,.05)); }
+.sb-pk > .px-pickc .px-vs { margin-top: 0; }
+.px-sb .su-inf { display: inline; } .px-sb .su-inf > summary { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -12px -10px -12px -6px; border-radius: 50%; background: radial-gradient(circle, transparent 7.5px, var(--ink-soft) 7.5px 9px, transparent 9.5px); color: var(--ink-soft); font: italic 800 12px/1 Georgia, serif; cursor: pointer; list-style: none; vertical-align: middle; } .px-sb .su-inf > summary::-webkit-details-marker { display: none; }
+.px-sb .su-inf[open] > p { display: block; margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); color: var(--ink); font: 500 13px/1.4 var(--font-body); }
+.su-sum { padding-top: 4px; padding-bottom: 4px; }
+.su-sum .px-fold { border-top: 0; } .su-sum .px-fh { font-weight: 750; }
+.su-sum .px-sur[data-sur="after"] { border-top: 2px solid var(--sep, rgba(0,0,0,.14)); font-weight: 750; }
+.su-sum .px-sur > b, .su-sum .px-sur > .px-n { white-space: nowrap; }
+.sb-tog { padding: 0 2px 0 6px; } .sb-tog .sb-tl { display: none; } @media (min-width: 400px) { .sb-tog .sb-tl { display: inline; } }
+.sb-rl { gap: 4px 5px; } .sb-rl .sb-r { gap: 5px; font-size: 13.5px; }
+.sb-rl .sb-bst { min-height: 40px; } .sb-tog { min-width: 40px; justify-content: center; }
+.svd-q { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the grade's name for screen readers (the icon carries it on screen) */
