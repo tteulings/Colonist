@@ -818,3 +818,31 @@
 .sb-rl { gap: 4px 5px; } .sb-rl .sb-r { gap: 5px; font-size: 13.5px; }
 .sb-rl .sb-bst { min-height: 40px; } .sb-tog { min-width: 40px; justify-content: center; }
 .svd-q { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the grade's name for screen readers (the icon carries it on screen) */
+/* w45 the spots chart under the Start board: checked spots per pick ranked by win chance (bars from zero), linked to the board tokens both ways; the best free spot per draft pick */
+.sc { margin: 8px 0 4px; border-top: 1px solid var(--sep, rgba(0,0,0,.1)); padding-top: 8px; }
+.sc-h { display: flex; align-items: center; gap: 6px; font: 700 13.5px/1.3 var(--font-body); color: var(--ink); } .sc-h .su-inf { margin-left: auto; }
+.sc-list { position: relative; max-height: 272px; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; padding-right: 2px; scroll-padding: 24px 0; border-radius: 10px; }
+.sc-g { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 2px; background: var(--sheet, var(--card, #fff)); font: 600 12.5px/1.3 var(--font-body); color: var(--ink-soft); }
+.sc-g b { color: var(--ink); font-weight: 800; }
+.sc-b { display: grid; grid-template-columns: 30px minmax(0, 1fr) 44px 26px; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 0 4px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 600 13px/1 var(--font-body); text-align: left; cursor: pointer; }
+.sc-b .sc-l { justify-self: start; min-width: 26px; height: 22px; border-radius: 11px; display: inline-grid; place-items: center; padding: 0 4px; box-sizing: border-box; font: 800 12px/1 var(--font-body); font-style: normal; }
+.sc-b .sc-l.gd { background: #F0B45C; color: #3a2a08; } .sc-b .sc-l.me { background: var(--c, #888); color: #fff; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.sc-tr { position: relative; height: 12px; border-left: 1.5px solid var(--ink-soft); } /* the zero baseline */
+.sc-f { position: absolute; left: 0; top: 1px; bottom: 1px; border-radius: 0 4px 4px 0; background: #E0A040; }
+.sc-b.own .sc-f { background: var(--c-own, var(--heading, #1F2937)); }
+.sc-b .sc-v { justify-self: end; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sc-tk { justify-self: center; width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 800 12px/1 var(--font-body); font-style: normal; background: var(--c, #888); color: #fff; }
+.sc-tk.me { box-shadow: 0 0 0 2px var(--sheet, #fff), 0 0 0 3.5px var(--ink); } .sc-tk.free { background: none; }
+.sc-b.on { background: var(--chip, rgba(0,0,0,.06)); box-shadow: inset 0 0 0 2px var(--ink); }
+.sc-b:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: -2px; }
+.sc-bf { margin-top: 8px; font: 600 12.5px/1.3 var(--font-body); color: var(--ink-soft); }
+.sc-bfl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 3px; margin-top: 4px; }
+.sc-bfc { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+.sc-bfc .px-rn { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--c, #888); color: #fff; font: 800 12px/1 var(--font-body); font-style: normal; }
+.sc-bfc.me .px-rn { box-shadow: 0 0 0 1.5px var(--sheet, #fff), 0 0 0 3px var(--ink); }
+.sc-ar { color: var(--ink-soft); font-size: 12px; }
+[data-palette="night"] .sc-f { background: #F0B45C; }
+[data-palette="night"] .sc-b .sc-l.gd { background: #F0B45C; color: #3a2a08; }
+@keyframes sc-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }
+.px-map .sbk.on .rg { animation: sc-pulse 1.2s ease-in-out 3; }
+@media (prefers-reduced-motion: reduce) { .px-map .sbk.on .rg { animation: none; } }

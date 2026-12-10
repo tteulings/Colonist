@@ -162,13 +162,13 @@ export function setupPicks(g, pid) {
   recs.forEach((r, i) => { if (r?.k === "setup" && r.pid === pid && r.a?.n != null) out.push({ n: out.length + 1, i, node: r.a.n, road: startRoad(g, i) }); });
   return out;
 }
-/** per pick: its reviewed start pick (m.start.picks, matched by the decision), the top 3 spots of its shortlist (sl), the rest of the "Top 5" list (more: ranks 4 and 5, drawn only when
+/** per pick: its reviewed start pick (m.start.picks, matched by the decision), the top 3 spots of its shortlist (sl), the rest of the shortlist (more: ranks 4 to 6, drawn only when
  *  their row is tapped) and the rank of the player's own pick in the shortlist (rk: 0 = the best; null when it is not on the shortlist or there is no check yet) */
 export function startSpots(g, m, pid) {
   return setupPicks(g, pid).map((p) => {
     const sp = m?.start?.picks?.find((q) => q.i === p.i) || null, all = (sp?.shortlist || []).map((c, k) => ({ ...c, k }));
     const own = all.findIndex((c) => c.played);
-    return { ...p, sp, sl: all.slice(0, 3), more: all.slice(3, 5).filter((c) => !c.played), rk: own < 0 ? null : own };
+    return { ...p, sp, sl: all.slice(0, 3), more: all.slice(3).filter((c) => !c.played), rk: own < 0 ? null : own };
   });
 }
 /** the label of a spot of pick n at rank k: "1a" (the best), "1b", ... */
@@ -190,8 +190,52 @@ function startOverlay(ctx, P, pid) {
     p.sl.forEach((c) => { if (!c.played && c.node != null) best.push(tok(`b${p.n}${RANK[c.k]}`, c.node, rankLabel(p.n, c.k), true, false)); });
     p.more.forEach((c) => { if (c.node != null) xtra.push(tok(`b${p.n}${RANK[c.k]}`, c.node, rankLabel(p.n, c.k), true, false, true)); });
   });
-  return xtra.join("") + best.join("") + mine.join(""); // (your picks on top; ranks 4 and 5 only while their row is lit)
+  return xtra.join("") + best.join("") + mine.join(""); // (your picks on top; ranks 4 to 6 only while their row or bar is lit)
 }
+// ───────────────────────── w45 the spots chart: every checked spot of the player's picks, ranked by win chance, linked to the board ─────────────────────────
+/** the set-up picks of ALL seats in draft (snake) order: [{ g (1..2n, the pick number of the draft), pid, node }] */
+export function draftOrder(g) {
+  const out = []; (g._rv?.recs || []).forEach((r) => { if (r?.k === "setup" && r.a?.n != null) out.push({ g: out.length + 1, pid: r.pid, node: r.a.n, i: out.length }); });
+  return out;
+}
+/** the free legal settlement spots right before draft pick gi (0-based): a land node, not taken, no taken neighbour (the distance rule). null for a rule set with its own set-up
+ *  filter (Seafarers: the main island only), where this count would not be the engine's */
+export function freeSpots(g, D, gi) {
+  const geo = g.geometry; if (!geo?.nodes || g.rules?.setupFilter) return null;
+  const H = new Map(geo.hexes.map((h) => [h.id, h])), taken = new Set(D.slice(0, gi).map((d) => d.node));
+  return geo.nodes.filter((n) => n.adjacentHexes.some((h) => { const x = H.get(h); return x && x.resource && x.resource !== "sea"; }) && !taken.has(n.id) && !n.neighbors.some((b) => taken.has(b))).length;
+}
+/** the chart's model: per own pick (that has a check) its checked spots ranked by win chance, each with its board key (the token's data-sbk), its rank label, the fact of its
+ *  win chance and who took the spot in the draft (seat + draft pick number); the strip: the best free spot of every draft pick (the picker's own best option, su.p.<j>.b) */
+export function spotChartModel(g, m, P) {
+  const X = m?.F; if (!X) return null;
+  const D = draftOrder(g), byNode = new Map(D.map((d) => [d.node, d])), groups = [];
+  P.forEach((p) => {
+    if (!p.sp?.shortlist?.length) return;
+    const nn = p.sp.n ?? p.n, gi = D.findIndex((d) => d.node === p.node && d.pid === m.pid);
+    const bars = p.sp.shortlist.map((c, k) => { const ref = X.slRef(nn, k, p.sp).win, f = X.get(ref); return f && Number.isFinite(f.value) ? { k, key: c.played ? `p${p.n}` : `b${p.n}${RANK[k]}`, label: rankLabel(p.n, k), ref, v: f.value, own: !!c.played, node: c.node, took: c.node != null ? byNode.get(c.node) || null : null } : null; }).filter(Boolean);
+    bars.sort((a, b) => b.v - a.v || a.k - b.k);
+    const legal = gi >= 0 ? freeSpots(g, D, gi) : null;
+    X.put(`sc${nn}.n`, m.pid, "count", bars.length, "fact.scChecked", "review.cands"); if (legal != null) X.put(`sc${nn}.free`, m.pid, "count", legal, "fact.scFree", "board");
+    groups.push({ n: p.n, nn, gpick: gi >= 0 ? gi + 1 : null, bars, nRef: `sc${nn}.n`, freeRef: legal != null ? `sc${nn}.free` : null });
+  });
+  if (!groups.length) return null;
+  const strip = [], all = m.suAll;
+  if (all) D.forEach((d) => { const v = all[d.pid]?.picks?.[d.i]?.b; if (Number.isFinite(v)) { X.put(`su.bf.${d.g}`, d.pid, "wc", v, "fact.suBestFree", "review.setup"); strip.push({ ...d, ref: `su.bf.${d.g}:${d.pid}` }); } });
+  return { groups, strip, max: Math.max(...groups.flatMap((q) => q.bars.map((b) => b.v)), 1) };
+}
+/** the chart under the board: a scrolling list (about six bars in view) of the checked spots per pick, the bars from zero (the longest = the best checked spot of all), the label
+ *  of the board token, the win chance, and a seat-coloured draft-pick marker on each spot someone took (your own pick outlined); then the best free spot at every draft pick */
+export function spotChart(g, m, P, pid) {
+  let M = null; try { M = spotChartModel(g, m, P); } catch (e) { console.error("spot chart", e); M = null; } if (!M) return "";
+  const X = m.F, you = m.you;
+  const mk = (t) => (t ? `<i class="px-rn sc-tk${t.pid === pid ? " me" : ""}" style="--c:var(--p${t.pid}, #888)" aria-label="${esc(f("Taken at pick {n} of the draft", { n: t.g }))}">${t.g}</i>` : `<i class="sc-tk free" aria-hidden="true"></i>`);
+  const groups = M.groups.map((q) => `<div class="sc-g" data-scg="${q.n}"><b>${f("Pick {n}", { n: q.n })}</b><span>${q.freeRef ? X.ph("{a} of {b} free spots checked", { a: [q.nRef], b: [q.freeRef] }) : X.ph("{a} spots checked", { a: [q.nRef] })}</span></div>${q.bars.map((b) => `<button type="button" class="sc-b${b.own ? " own" : ""}"${b.own ? ` style="--c-own:var(--p${pid}, #888)"` : ""} data-sbk="${b.key}" data-scv="${b.v}" data-scnode="${b.node ?? ""}" data-sctook="${b.took ? `${b.took.pid}:${b.took.g}` : ""}" aria-pressed="false"><i class="px-rn sc-l${b.own ? " me" : " gd"}"${b.own ? ` style="--c:var(--p${pid}, #888)"` : ""}>${b.label}</i><span class="sc-tr"><i class="sc-f" style="width:${(100 * b.v / M.max).toFixed(1)}%"></i></span>${X.n(b.ref, { cls: "sc-v" })}${mk(b.took)}</button>`).join("")}`).join("");
+  const strip = M.strip.length ? `<div class="sc-bf" data-scbf><span class="sc-bfh">Best free spot at each pick</span><span class="sc-bfl">${M.strip.map((d, i) => `${i ? `<span class="sc-ar" aria-hidden="true">→</span>` : ""}<span class="sc-bfc${d.pid === pid ? " me" : ""}" data-scbfg="${d.g}"><i class="px-rn" style="--c:var(--p${d.pid}, #888)">${d.g}</i>${X.n(d.ref)}</span>`).join("")}</span></div>` : "";
+  const info = `<details class="su-inf sc-inf"><summary aria-label="${f("About the numbers")}">i</summary><p>The review checks a short list at each pick: the spot picked and the free spots that looked best. Only those have a win chance; the other free spots were not measured. The coloured number on a bar: the seat that took that spot and at which pick of the draft. The strip: the win chance of the best free spot for the seat that picked, at each pick.</p></details>`;
+  return `<div class="sc" data-sc><div class="sc-h"><b>Spots by win chance</b>${info}</div><div class="sc-list" data-sclist>${groups}</div>${strip}</div>`;
+}
+
 /** the set-up position: the event index of the first event after the set-up (every seat's settlements and roads, in the seat colours) */
 const setupCut = (g) => { const ev = g.stats?.ev || [], c = ev.findIndex((e) => e[0] > 0); return c < 0 ? ev.length : c; };
 /** the Start tab's board card: ALWAYS drawn with the board in the set-up position (m may still be null while the check starts; a seat without recorded picks, a thin or old
@@ -224,7 +268,7 @@ export function startBoard(g, m, pid, det = null) {
   const keyInfo = `<details class="su-inf sb-inf"><summary aria-label="${f("About the numbers")}">i</summary><p>Tile numbers are dice numbers. Dots = how often that number rolls (more dots, more income). Win chance also counts the resource mix and room to expand, not only dots. ${you ? "Other spots: points vs your pick." : "Other spots: points vs the pick."}</p></details>`;
   const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })} ${keyInfo}</p>`;
   const none = P.length ? "" : `<p class="px-fn sb-none">No set-up picks were recorded for this player.</p>`;
-  return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${live}${P.length ? key : none}<div class="sb-rows">${rows}</div></section>`;
+  return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${live}${P.length ? key : none}${m ? spotChart(g, m, P, pid) : ""}<div class="sb-rows">${rows}</div></section>`;
 }
 /** the last resort of the Start tab's top card (startBoard threw): the board in the set-up position on its own, never an empty tab */
 export function startBoardPlain(g, pid) {
@@ -241,17 +285,31 @@ export function bindStartBoard(g, el, m, det = null) {
     e.stopPropagation(); const n = +b.dataset.pxpick, open = g._pxPick !== n; g._pxPick = open ? n : null;
     card.querySelectorAll("[data-pxpick]").forEach((x) => { const on = open && +x.dataset.pxpick === n; x.setAttribute("aria-expanded", String(on)); x.closest(".sb-pk")?.classList.toggle("open", on); const d = card.querySelector(`.px-pickc[data-pick="${x.dataset.pxpick}"]`); if (d) d.hidden = !on; });
   }));
-  const set = (key, keep = false) => {
+  // w45 the spots chart: a lit key scrolls its bar to the middle of the chart's own list (never the page); scrolling the list lights the bar in its middle (and its spot)
+  const list = card.querySelector("[data-sclist]"); let prog = false; // (prog: the list is moving because a key was lit elsewhere, not by the user)
+  const toBar = (key) => { const b = list?.querySelector(`.sc-b[data-sbk="${key}"]`); if (!b) return; const top = Math.min(list.scrollHeight - list.clientHeight, Math.max(0, b.offsetTop - (list.clientHeight - b.offsetHeight) / 2)); /* (.sc-list is positioned: offsetTop is within the list) */ if (Math.abs(list.scrollTop - top) < 2) return; prog = true; g._scTop = { pid, top }; /* (a redraw during the smooth scroll lands where it was going) */ if (list.scrollTo) list.scrollTo({ top, behavior: "smooth" }); else list.scrollTop = top; };
+  const set = (key, keep = false, from = null) => {
     const S = (g._sbSel ||= {}), off = !keep && S.pid === pid && S.key === key; g._sbSel = off ? {} : { pid, key };
     el.querySelectorAll("[data-sbk].on").forEach((e) => { e.classList.remove("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "false"); });
     if (off) return;
     el.querySelectorAll(`[data-sbk="${key}"]`).forEach((e) => { e.classList.add("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "true"); });
+    if (from !== "list" && from !== "keep") toBar(key);
+    if (from === "bar") { const tk = card.querySelector(`g[data-sbk="${key}"]`), r = tk?.getBoundingClientRect?.(); if (r && (r.bottom < 0 || r.top > innerHeight)) tk.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); } // (the spot off screen: the board comes into view)
   };
+  // the list's place and a user scroll still to be answered (pend) live on the game object: the tab is drawn again about every second while a check runs, so a redraw puts the
+  // list back where it was (or where a smooth scroll was going) and answers a scroll the old list did not get to
+  const centre = () => { if (!list.isConnected) return; const mid = list.getBoundingClientRect().top + list.clientHeight / 2; let best = null, bd = 1e9; list.querySelectorAll(".sc-b").forEach((b) => { const r = b.getBoundingClientRect(), dd = Math.abs(r.top + r.height / 2 - mid); if (dd < bd) { bd = dd; best = b; } }); if (best && !best.classList.contains("on")) set(best.dataset.sbk, true, "list"); };
+  if (list) {
+    let t = 0;
+    list.addEventListener("scroll", () => { clearTimeout(t); if (!prog) g._scTop = { pid, top: list.scrollTop, pend: true }; t = setTimeout(() => { if (!list.isConnected) return; if (prog) { prog = false; return; } if (g._scTop?.pid === pid) g._scTop.pend = false; centre(); }, 160); }, { passive: true });
+    const T = g._scTop; if (T?.pid === pid && T.top > 0) { list.scrollTop = T.top; if (T.pend) { T.pend = false; setTimeout(centre, 0); } else prog = list.scrollTop > 0; }
+  }
   el.querySelectorAll("[data-sbk]").forEach((b) => {
     if (b.classList.contains("xtra")) return;
     const outside = !card.contains(b) || !!b.closest(".px-pickc"); // (a row of a pick's details: the board scrolls into view)
-    b.addEventListener("click", (e) => { e.stopPropagation(); set(b.dataset.sbk); if (outside && b.classList.contains("on")) { const tk = card.querySelector(`g[data-sbk="${b.dataset.sbk}"]`); (tk || card).scrollIntoView?.({ block: "center", behavior: "smooth" }); } });
-    if (b.tagName !== "BUTTON") b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set(b.dataset.sbk); } });
+    const src = b.classList.contains("sc-b") ? "bar" : b.tagName === "g" ? "board" : null;
+    b.addEventListener("click", (e) => { e.stopPropagation(); set(b.dataset.sbk, false, src); if (outside && b.classList.contains("on")) { const tk = card.querySelector(`g[data-sbk="${b.dataset.sbk}"]`); (tk || card).scrollIntoView?.({ block: "center", behavior: "smooth" }); } });
+    if (b.tagName !== "BUTTON") b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set(b.dataset.sbk, false, src); } });
   });
-  const S = g._sbSel; if (S?.pid === pid && S.key && card.querySelector(`[data-sbk="${S.key}"]`)) set(S.key, true);
+  const S = g._sbSel; if (S?.pid === pid && S.key && card.querySelector(`[data-sbk="${S.key}"]`)) set(S.key, true, g._scTop?.pid === pid ? "keep" : null); // (a redraw: the list stays where it was)
 }
