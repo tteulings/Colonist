@@ -54,5 +54,12 @@ export function setupLineOf(chain, q, after = null) {
   // w43b the others' picks BETWEEN q's own picks (a snake draft: the first picker sees 2n-2 of them, the last picker none); the rest of the line (the others' picks after q's last pick
   // and the re-measuring between the per-pick checks and the game line) is one "rest" (rst), so after = anchor + mine + btw + rst exactly
   const jL = picks.reduce((m, p) => (p.pid === q ? p.j : m), j1), between = picks.filter((p) => p.j > j1 && p.j < jL && p.pid !== q), btw = between.reduce((s, p) => s + p.d, 0), rest = aft == null ? null : aft - anchor - mine;
-  return { prior, anchor, j1, early: Math.max(0, j1), picks, last, after: aft, mine, rest, oth, jn: close == null ? null : jn0 + close, close, btw, nb: between.length, rst: rest == null ? null : rest - btw };
+  // w45 THE RE-CHECK AT q's LAST PICK (j2): the junction into q's own second pick (its best option, measured by that pick's own check, minus q's value in the check right before it).
+  // The earlier checks play q's later pick with q's table policy (a bot: its own strategy, which is what it then played; a person: the Expert's quick set-up policy), which lands
+  // about where the played pick did, while the pick's own check measures against the BEST free spot. So the line steps up by about that pick's cost here and the pick takes it off
+  // again (calib199 + post199, 156 seat views: j2 - gp2 median |1-2|, corr(gp2, j2) 0.66, a person's seat 0.88). rx = rest - j2: the others' picks after q's first pick, the
+  // re-measuring between their checks and the close to the game line. Shown on the Start tab as two lines (w43b split the rest at the others' picks BETWEEN q's picks instead:
+  // those picks' steps telescope with the junctions after them, so btw and rst were large and of opposite sign, |rst| up to 125 for a |rest| of at most 18).
+  const j2 = jL > j1 ? picks[jL].jn : 0;
+  return { prior, anchor, j1, early: Math.max(0, j1), picks, last, after: aft, mine, rest, oth, jn: close == null ? null : jn0 + close, close, btw, nb: between.length, rst: rest == null ? null : rest - btw, j2, two: jL > j1, rx: rest == null ? null : rest - j2 };
 }
