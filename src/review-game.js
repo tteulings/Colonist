@@ -25,6 +25,7 @@ import { botBand } from "./sim/index.js";
 import { gameOdds } from "./replay-odds.js";
 import { wpText, luckKey } from "./review-luck.js";
 import { currentEngineId } from "./review-again.js";
+import { APP_VERSION } from "./themes/settings-ui.js";
 import { resName } from "./resources.js";
 import { recapLang } from "./review-recap.js";
 import { RESOURCES as RKEYS } from "./sim/index.js";
@@ -757,7 +758,15 @@ export const ReviewGameMixin = {
     if (this._rvOrigin === "end") { this._rvCloseReview(true); return; }
     this._rvDrawReview();
   },
-  _rvOpenReview(pid, { mid = false, at = null, near = null, tab = null } = {}) {
+  /** w45 opening a review never leaves a blank screen: an error between hiding the results and the first draw shows the error card (Back). */
+  _rvOpenReview(pid, opts = {}) {
+    try { return this._rvOpenReviewRaw(pid, opts); } catch (e) {
+      errLog(e, "review open");
+      try { if (this._rvEl) this._rvDrawFail(e); else if (this._stOverlay?.hidden) this._stOverlay.hidden = false; } catch (e2) { errLog(e2, "review open fallback"); this._rvBlankGuard(); }
+      return undefined;
+    }
+  },
+  _rvOpenReviewRaw(pid, { mid = false, at = null, near = null, tab = null } = {}) {
     if (!this._aiKeep) this._aiBack = null; // (v1.73 only a link from the AI tab makes Back return there)
     if (!this._rvReviewable()) return;
     if (!this._rvGateOk(pid)) { this._hsGate?.(pid, "Your game review", () => this._rvOpenReview(pid, { mid, at, near })); return; } // pass & play: hand the phone over first
@@ -969,8 +978,8 @@ export const ReviewGameMixin = {
     if (bd && this._rvEl && bd.parentNode === this._rvEl) { this._rvDrawHeld = { selI: selI ?? this._rvDrawHeld?.selI ?? null }; return; }
     this._rvDrawHeld = null;
     try { return this._rvDrawReviewRaw(selI); } catch (e) {
-      console.error("review draw", e);
-      try { this._rvDrawFail(e); } catch (e2) { console.error("review fallback", e2); this._rvBlankGuard(); }
+      errLog(e, "review draw");
+      try { this._rvDrawFail(e); } catch (e2) { errLog(e2, "review fallback"); this._rvBlankGuard(); }
     }
   },
   _rvDrawFail(e) {
@@ -981,7 +990,7 @@ export const ReviewGameMixin = {
     try { bar = this._rvBar(this._rvMid ? "" : "Something went wrong"); } catch (_) { bar = ""; }
     try { tabs = tab ? this._rvTabsBar(tab) : ""; } catch (_) { tabs = ""; }
     el.className = "rv rs tm px rv-fail";
-    el.innerHTML = `${bar}${tabs}<div class="rv-scroll"><section class="rv-card rv-err" role="alert"><b>This part of the review could not be shown.</b><p>Your game and its review are saved. Try another tab, or go back.</p><small data-i18n-skip>${esc(String(e?.message || e).slice(0, 120))}</small><div class="ra-go">${tab && tab !== "overview" ? `<button type="button" class="rv-btn" data-rvt="overview">Overview</button>` : ""}<button type="button" class="rv-btn pri" data-rvfailback>Back</button></div></section></div>`;
+    el.innerHTML = `${bar}${tabs}<div class="rv-scroll"><section class="rv-card rv-err" role="alert"><b>This part of the review could not be shown.</b><p>Your game and its review are saved. Try another tab, or go back.</p><small class="rv-errtx" data-i18n-skip>${esc(errText(e, tab ? `tab ${tab}` : "review"))}</small><div class="ra-go">${tab && tab !== "overview" ? `<button type="button" class="rv-btn" data-rvt="overview">Overview</button>` : ""}<button type="button" class="rv-btn pri" data-rvfailback>Back</button></div></section></div>`;
     try { this._rvBindTop(el); } catch (_) { /* the Back below still works */ }
     el.querySelectorAll("[data-rvfailback]").forEach((b) => b.addEventListener("click", () => this._rvFailBack()));
     el.querySelectorAll("[data-rvt]").forEach((b) => b.addEventListener("click", () => { this._rvTab = b.dataset.rvt; this._rvDrawReview(); }));
@@ -1724,3 +1733,91 @@ export function installReviewGame(Cls) {
   const remove = P.removeGameOverOverlay;
   P.removeGameOverOverlay = function (...a) { this._rvCloseReview?.(); return remove.apply(this, a); };
 }
+
+// ── w45 the screen is never left blank ──
+// Live v2.0.35-2.0.44 (Android PWA, "Deep review gives a blank screen"): the Review again sheet's model radios were hidden inputs placed far below
+// the sheet (themes/review.css .ra-m); tapping Deep focused one and the browser scrolled the app frame (#app, overflow hidden, never meant to scroll)
+// by up to a screen and a half: only the sea was left, and the sheet's Review again button with it. The CSS puts the input on its card now; below,
+// (1) the app frame is held at 0 whatever scrolls it, (2) an uncaught error is logged (the last few, in this device's storage) and, when it leaves
+// no screen, a card with the error text (for a screenshot), Back and Reload takes its place.
+const ERR_KEY = "colonist_errlog", ERR_MAX = 6;
+/** One line about an error for the screen: version, where, the message and the first frame of the stack. */
+export function errText(e, where = "") {
+  const msg = String(e?.message || e || "unknown error").replace(/\s+/g, " ").slice(0, 160);
+  const at = String(e?.stack || "").split("\n").map((l) => l.trim()).find((l) => /^at |@/.test(l)) || "";
+  const loc = at.replace(/^at /, "").replace(/https?:\/\/[^/]+\//g, "").replace(/\?v=\d+/g, "").slice(0, 90);
+  return `v${APP_VERSION}${where ? ` · ${where}` : ""} · ${msg}${loc ? ` · ${loc}` : ""}`;
+}
+/** Log an error: the console, and the last ERR_MAX in this device's storage (key colonist_errlog), for a report. */
+export function errLog(e, where = "") {
+  try { console.error(`[katan] ${where}`, e); } catch (_) { /* no console */ }
+  try {
+    const L = JSON.parse(localStorage.getItem(ERR_KEY) || "[]"), list = Array.isArray(L) ? L : [];
+    list.push({ at: Date.now(), v: APP_VERSION, where, msg: String(e?.message || e).slice(0, 300), stack: String(e?.stack || "").slice(0, 600) });
+    localStorage.setItem(ERR_KEY, JSON.stringify(list.slice(-ERR_MAX)));
+  } catch (_) { /* private mode, full */ }
+}
+const IGNORE = /ResizeObserver loop|Script error\.?$/;
+/** Nothing of the app is visible: the review frame is empty, the app frame is scrolled away, or every probe point hits only the background. */
+export function screenBlank(g) {
+  if (typeof document === "undefined") return null;
+  const app = document.querySelector("#app");
+  if (app && (app.scrollTop > 0 || app.scrollLeft > 0)) return "scrolled";
+  const rv = g?._rvEl;
+  if (rv && rv.isConnected && !rv.hidden && rv.getClientRects().length && rv.innerText.trim().length < 3) return "empty review";
+  const bg = (e) => !e || e === document.body || e === document.documentElement || e === app;
+  const pts = [[0.5, 0.2], [0.5, 0.5], [0.5, 0.8], [0.2, 0.5], [0.8, 0.5]];
+  return pts.every(([x, y]) => bg(document.elementFromPoint(innerWidth * x, innerHeight * y))) ? "nothing on screen" : null;
+}
+export function installScreenGuard(g) {
+  if (typeof document === "undefined" || typeof window === "undefined" || g.__scrGuard) return;
+  g.__scrGuard = true;
+  // (1) the app frame (and the desktop board panel that hosts the results) never scrolls: a focused element out of view must not move it
+  let warned = false;
+  document.addEventListener("scroll", (ev) => {
+    const t = ev.target;
+    if (!(t instanceof Element) || !(t.id === "app" || t.classList.contains("board-panel")) || (!t.scrollTop && !t.scrollLeft)) return;
+    const s = getComputedStyle(t); if (s.overflowY !== "hidden" && s.overflowY !== "clip") return;
+    t.scrollTop = 0; t.scrollLeft = 0;
+    if (!warned) { warned = true; console.warn("[katan] the app frame was scrolled (a focused element out of view); held at 0"); }
+  }, { capture: true, passive: true });
+  // (2) an uncaught error: log it; if it left no screen, the error card
+  const onErr = (e, where) => {
+    if (IGNORE.test(String(e?.message || e || ""))) return;
+    errLog(e, where);
+    clearTimeout(g.__scrT); g.__scrT = setTimeout(() => g._scrCheck(e, where), 250);
+  };
+  window.addEventListener("error", (ev) => onErr(ev.error || ev.message, "uncaught"));
+  window.addEventListener("unhandledrejection", (ev) => onErr(ev.reason, "promise"));
+}
+export const ScreenGuardMixin = {
+  /** After an error: is the screen blank? Then show the error card. Returns the reason or null. */
+  _scrCheck(e = null, where = "") {
+    const why = screenBlank(this);
+    if (!why) return null;
+    if (why === "scrolled") { const app = document.querySelector("#app"); if (app) { app.scrollTop = 0; app.scrollLeft = 0; } if (!screenBlank(this)) return null; }
+    this._scrShow(e, where ? `${where}, ${why}` : why);
+    return why;
+  },
+  /** The error card: what went wrong (text to screenshot), Back (to the results / the list / Home) and Reload. */
+  _scrShow(e, where = "") {
+    document.querySelector(".scr-err")?.remove();
+    const nl = isNL(), d = document.createElement("div");
+    d.className = "scr-err"; d.setAttribute("role", "alert"); d.dataset.i18nSkip = "";
+    d.innerHTML = `<div class="scr-card"><b>${nl ? "Er ging iets mis" : "Something went wrong"}</b><p>${nl ? "Dit scherm kon niet worden getoond. Je spellen zijn bewaard. Maak een schermafbeelding van de regel hieronder voor een melding." : "This screen could not be shown. Your games are saved. A screenshot of the line below helps to fix it."}</p><code class="scr-tx">${esc(errText(e, where))}</code><div class="scr-go"><button type="button" class="rv-btn" data-scrreload>${nl ? "Herladen" : "Reload"}</button><button type="button" class="rv-btn pri" data-scrback>${nl ? "Terug" : "Back"}</button></div></div>`;
+    d.querySelector("[data-scrreload]").addEventListener("click", () => { try { location.reload(); } catch (_) { /* nothing */ } });
+    d.querySelector("[data-scrback]").addEventListener("click", () => this._scrBack());
+    document.body.appendChild(d);
+  },
+  /** Back from the error card: close the review (the results show), else the past game (the list), else Home. */
+  _scrBack() {
+    document.querySelector(".scr-err")?.remove();
+    const app = document.querySelector("#app"); if (app) { app.scrollTop = 0; app.scrollLeft = 0; }
+    try {
+      if (this._rvEl) this._rvFailBack();
+      else if (this._stOverlay?.hidden) this._stOverlay.hidden = false;
+      else if (this._histView) this.histExit?.();
+    } catch (e) { errLog(e, "error card back"); }
+    if (screenBlank(this)) { try { this._rvEl?.remove(); this._rvEl = null; this.goHome?.(); } catch (e) { errLog(e, "error card home"); } }
+  },
+};
