@@ -24,7 +24,7 @@ import { NavMixin } from "./nav.js"; // v1.26 Back gesture: history entries foll
 import { installPost } from "./post-install.js"; // v1.99 post-game UI
 import { installDaily } from "./daily-game.js"; // v1.99.5 Dagpuzzel: the game side (dice, cards, limit, own save)
 import { DailyUi } from "./daily-ui.js"; // … and its screens
-import { ReviewGameMixin, installReviewGame } from "./review-game.js"; // v1.03 … the Game review (Monte Carlo accuracy)
+import { ReviewGameMixin, installReviewGame, ScreenGuardMixin, installScreenGuard } from "./review-game.js"; // v1.03 … the Game review (Monte Carlo accuracy)
 import { ReviewTurnMixin } from "./review-turn.js"; // v1.56 step mode by turn
 import { ReviewLuckMixin } from "./review-luck.js"; // v1.31 … luck in win chance (every roll, steal and card draw replayed)
 import { ReviewRecapMixin } from "./review-recap.js"; // v1.62 AI recap
@@ -7558,6 +7558,7 @@ Object.assign(ColonistFullGame.prototype, ReviewMixin, ReviewUiMixin, ReviewGame
 installReview(ColonistFullGame);
 installReviewUi(ColonistFullGame);
 installReviewGame(ColonistFullGame);
+Object.assign(ColonistFullGame.prototype, ScreenGuardMixin); // w45 the error card when a screen is left blank
 Object.defineProperties(ColonistFullGame.prototype, Object.getOwnPropertyDescriptors(HistoryMixin)); // v1.07 (keeps the `hist` getter a getter)
 Object.assign(ColonistFullGame.prototype, BotsPageMixin); // v1.23
 installHistory(ColonistFullGame);
@@ -7568,6 +7569,7 @@ Object.assign(ColonistFullGame.prototype, NavMixin); // v1.26
 
 const game = new ColonistFullGame();
 window.__colonistGame = game; // debug/testing handle
+installScreenGuard(game); // w45 the app frame never scrolls away; an uncaught error that leaves no screen shows the error card (src/review-game.js)
 window.__colonistLook = getLook; // debug/testing handle: the characters at the table (v1.99.3)
 onLang(() => { try { game._lastLogKey = null; game.render?.(); if (game.home?.open) game.home.render(); } catch (_) { /* the page is localized by src/i18n.js anyway */ } }); // v1.87 a new language: the journal and Home are built again
 game._navInstall(); // v1.26 Back closes the top screen / sheet (src/nav.js)
