@@ -841,6 +841,12 @@
 .sc-bfc .px-rn { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--c, #888); color: #fff; font: 800 12px/1 var(--font-body); font-style: normal; }
 .sc-bfc.me .px-rn { box-shadow: 0 0 0 1.5px var(--sheet, #fff), 0 0 0 3px var(--ink); }
 .sc-ar { color: var(--ink-soft); font-size: 12px; }
+/* w47 the free spots the review did not race: the model's estimate (~), lighter */
+.sc-vw { justify-self: end; display: inline-flex; align-items: baseline; gap: 1px; color: var(--ink-soft); }
+.sc-b.est .sc-v { font-weight: 600; color: var(--ink-soft); }
+.sc-ap { font-style: normal; font-weight: 700; }
+.sc-b.est .sc-f { opacity: .42; }
+.sc-b.est .sc-l.gd { background: none; color: var(--ink-soft); box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
 [data-palette="night"] .sc-f { background: #F0B45C; }
 [data-palette="night"] .sc-b .sc-l.gd { background: #F0B45C; color: #3a2a08; }
 @keyframes sc-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }

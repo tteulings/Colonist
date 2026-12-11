@@ -14,7 +14,7 @@ const { chromium } = (() => { try { return require("playwright"); } catch (_) { 
 const port = +process.argv[2] || 8795, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) fails += 1; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); };
 const cdir = path.join(__dirname, "evals/calib199"), nCal = process.env.CALIB != null ? +process.env.CALIB : 3, SHOTS = process.env.SHOTS || null;
-const files = [...["r1", "r2"].map((f) => ({ f: path.join(__dirname, "fixtures/post199", `${f}.json`), langs: ["en", "nl"] })), ...fs.readdirSync(cdir).filter((f) => f.endsWith(".json.gz")).sort().slice(0, nCal).map((f) => ({ f: path.join(cdir, f), langs: ["en"] }))];
+const files = [...(process.env.EXTRA ? process.env.EXTRA.split(",").map((f) => ({ f, langs: ["en", "nl"] })) : []), ...["r1", "r2"].map((f) => ({ f: path.join(__dirname, "fixtures/post199", `${f}.json`), langs: ["en", "nl"] })), ...fs.readdirSync(cdir).filter((f) => f.endsWith(".json.gz")).sort().slice(0, nCal).map((f) => ({ f: path.join(cdir, f), langs: ["en"] }))];
 const load = (f) => (f.endsWith(".gz") ? JSON.parse(zlib.gunzipSync(fs.readFileSync(f))) : JSON.parse(fs.readFileSync(f, "utf8")));
 
 // in the page: the chart's state against the game's own records and the store
@@ -28,7 +28,7 @@ const STATE = () => {
     const bars = []; for (let e = gh.nextElementSibling; e && e.classList.contains("sc-b"); e = e.nextElementSibling) bars.push(e);
     const ph = gh.querySelector("[data-fact]"), nums = ph ? ph.dataset.fact.trim().split(/\s+/).map((k) => X.fact(k)?.value) : [];
     return { n: +gh.dataset.scg, text: gh.textContent.replace(/\s+/g, " ").trim(), nums, bars: bars.map((b) => { const v = b.querySelector(".sc-v"), fk = v?.dataset.fact, fw = b.querySelector(".sc-f"), tr = b.querySelector(".sc-tr");
-      return { key: b.dataset.sbk, v: +b.dataset.scv, node: b.dataset.scnode === "" ? null : +b.dataset.scnode, took: b.dataset.sctook, own: b.classList.contains("own"), label: b.querySelector(".sc-l")?.textContent, shown: v?.textContent, fact: fk ? X.fact(fk)?.value : null, factTxt: fk ? X.text(fk) : null, w: fw.getBoundingClientRect().width, tw: tr.getBoundingClientRect().width - 1.5, mk: b.querySelector(".sc-tk:not(.free)")?.textContent || null, token: !!card.querySelector(`g[data-sbk="${b.dataset.sbk}"]`) }; }) };
+      return { key: b.dataset.sbk, v: +b.dataset.scv, est: b.classList.contains("est"), tilde: !!b.querySelector(".sc-ap"), node: b.dataset.scnode === "" ? null : +b.dataset.scnode, took: b.dataset.sctook, own: b.classList.contains("own"), label: b.querySelector(".sc-l")?.textContent, shown: v?.textContent, fact: fk ? X.fact(fk)?.value : null, factTxt: fk ? X.text(fk) : null, w: fw.getBoundingClientRect().width, tw: tr.getBoundingClientRect().width - 1.5, mk: b.querySelector(".sc-tk:not(.free)")?.textContent || null, token: !!card.querySelector(`g[data-sbk="${b.dataset.sbk}"]`) }; }) };
   });
   const ownDraft = draft.map((d, i) => ({ ...d, g: i + 1 })).filter((d) => d.pid === pid);
   const strip = [...sc.querySelectorAll("[data-scbfg]")].map((c) => { const f = c.querySelector("[data-fact]"); return { g: +c.dataset.scbfg, pk: c.querySelector(".px-rn")?.textContent, key: f?.dataset.fact, shown: f?.textContent }; });
@@ -87,9 +87,12 @@ const SCROLL = async () => {
           ok(G.bars.every((x) => x.fact === x.v && x.shown === x.factTxt), `${tag} pick ${G.n}: each bar's number = its fact`, G.bars.map((x) => [x.v, x.fact, x.shown]));
           ok(G.bars.every((x) => Math.abs(x.w - x.tw * x.v / maxV) <= 1.5), `${tag} pick ${G.n}: bar length from zero, the longest = the max`, G.bars.map((x) => [Math.round(x.w), Math.round(x.tw * x.v / maxV)]));
           ok(G.bars.every((x) => x.token), `${tag} pick ${G.n}: every bar has its token on the board`);
-          ok(G.bars.every((x) => new RegExp(`^${G.n}[a-f]$`).test(x.label)), `${tag} pick ${G.n}: labels ${G.n}a..${G.n}f`, G.bars.map((x) => x.label));
-          const od = S.ownDraft[gi], fr = od ? S.freeAt[od.g - 1] : null;
-          ok(G.nums[0] === G.bars.length && (G.nums.length < 2 || G.nums[1] === fr), `${tag} pick ${G.n}: count line = the bars and the free spots (distance rule)`, { nums: G.nums, bars: G.bars.length, free: fr, text: G.text });
+          // w47 the raced spots carry rank labels (a..l: a model-first check races up to 12); the spots it did not race are the model's estimate: label ~, the value with ~
+          ok(G.bars.every((x) => (x.est ? x.label === "~" && x.tilde : new RegExp(`^${G.n}[a-l]$`).test(x.label) && !x.tilde)), `${tag} pick ${G.n}: labels ${G.n}a..${G.n}l, estimates ~`, G.bars.map((x) => x.label));
+          const od = S.ownDraft[gi], fr = od ? S.freeAt[od.g - 1] : null, nEx = G.bars.filter((x) => !x.est).length, nEst = G.bars.length - nEx;
+          ok(G.nums[0] === nEx && (G.nums.length < 2 || G.nums[1] === fr), `${tag} pick ${G.n}: count line = the checked bars and the free spots (distance rule)`, { nums: G.nums, bars: nEx, free: fr, text: G.text });
+          // w47 with estimates: every free spot once (checked + estimated = the free count), the count line says the rest is the model's estimate
+          if (nEst) ok((fr == null || G.bars.length === fr) && /model estimate|schatting van het model/.test(G.text), `${tag} pick ${G.n}: every free spot on the chart (${nEx} checked + ${nEst} estimated)`, { bars: G.bars.length, free: fr, text: G.text });
           // 3: markers = the set-up order
           G.bars.forEach((x) => {
             const at = S.draft.findIndex((d) => d.node === x.node), want = at < 0 ? "" : `${S.draft[at].pid}:${at + 1}`;

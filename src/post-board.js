@@ -155,7 +155,7 @@ export function bindMovesBoard(g, el, m, rowOf) {
 }
 
 // ───────────────────────── Start: the picks and the best spots ─────────────────────────
-export const RANK = "abcdef";
+export const RANK = "abcdefghijkl"; // (w47 a model-first check races up to 12 spots: ranks 7 to 12 are g to l)
 /** the set-up picks of a seat from the recorded decisions (known before any check): [{ n, i, node, road }] */
 export function setupPicks(g, pid) {
   const recs = g._rv?.recs || [], out = [];
@@ -168,7 +168,11 @@ export function startSpots(g, m, pid) {
   return setupPicks(g, pid).map((p) => {
     const sp = m?.start?.picks?.find((q) => q.i === p.i) || null, all = (sp?.shortlist || []).map((c, k) => ({ ...c, k }));
     const own = all.findIndex((c) => c.played);
-    return { ...p, sp, sl: all.slice(0, 3), more: all.slice(3).filter((c) => !c.played), rk: own < 0 ? null : own };
+    // w47 ext: the other free spots of the chart, drawn on the board only while lit: the raced spots past the shortlist (exact, ranks 7 to 12) and the spots the
+    // review did not race (the model's estimate, key e<pick>-<node>, label ~)
+    const ext = [...(sp?.raced || []).slice(all.length).filter((c) => !c.played).map((c, j) => ({ ...c, k: all.length + j, key: `b${p.n}${RANK[all.length + j]}`, label: rankLabel(p.n, all.length + j) })),
+      ...(sp?.est || []).map((c) => ({ ...c, key: `e${p.n}-${c.node}`, label: "~" }))];
+    return { ...p, sp, sl: all.slice(0, 3), more: all.slice(3).filter((c) => !c.played), ext, rk: own < 0 ? null : own };
   });
 }
 /** the label of a spot of pick n at rank k: "1a" (the best), "1b", ... */
@@ -189,6 +193,7 @@ function startOverlay(ctx, P, pid) {
     mine.push(tok(`p${p.n}`, p.node, p.rk != null ? rankLabel(p.n, p.rk) : String(p.n), false, p.rk === 0));
     p.sl.forEach((c) => { if (!c.played && c.node != null) best.push(tok(`b${p.n}${RANK[c.k]}`, c.node, rankLabel(p.n, c.k), true, false)); });
     p.more.forEach((c) => { if (c.node != null) xtra.push(tok(`b${p.n}${RANK[c.k]}`, c.node, rankLabel(p.n, c.k), true, false, true)); });
+    (p.ext || []).forEach((c) => { if (c.node != null) xtra.push(tok(c.key, c.node, c.label, true, false, true)); });
   });
   return xtra.join("") + best.join("") + mine.join(""); // (your picks on top; ranks 4 to 6 only while their row or bar is lit)
 }
@@ -214,15 +219,18 @@ export function spotChartModel(g, m, P) {
     if (!p.sp?.shortlist?.length) return;
     const nn = p.sp.n ?? p.n, gi = D.findIndex((d) => d.node === p.node && d.pid === m.pid);
     const bars = p.sp.shortlist.map((c, k) => { const ref = X.slRef(nn, k, p.sp).win, f = X.get(ref); return f && Number.isFinite(f.value) ? { k, key: c.played ? `p${p.n}` : `b${p.n}${RANK[k]}`, label: rankLabel(p.n, k), ref, v: f.value, own: !!c.played, node: c.node, took: c.node != null ? byNode.get(c.node) || null : null } : null; }).filter(Boolean);
-    bars.sort((a, b) => b.v - a.v || a.k - b.k);
-    const legal = gi >= 0 ? freeSpots(g, D, gi) : null;
-    X.put(`sc${nn}.n`, m.pid, "count", bars.length, "fact.scChecked", "review.cands"); if (legal != null) X.put(`sc${nn}.free`, m.pid, "count", legal, "fact.scFree", "board");
-    groups.push({ n: p.n, nn, gpick: gi >= 0 ? gi + 1 : null, bars, nRef: `sc${nn}.n`, freeRef: legal != null ? `sc${nn}.free` : null });
+    // w47 the raced spots past the shortlist (exact) and the free spots the review did not race (the model's estimate, est: shown with ~, lighter)
+    (p.ext || []).forEach((c) => { const ref = c.est ? `sc${nn}.e.${c.node}` : `sc${nn}.x.${c.k}`; if (!X.put(ref, m.pid, "wc", c.win, c.est ? "fact.scEst" : "fact.slWin", c.est ? "review.spots" : "review.cands")) return;
+      bars.push({ k: c.est ? 99 : c.k, key: c.key, label: c.label, ref: `${ref}:${m.pid}`, v: c.win, own: false, est: !!c.est, node: c.node, took: c.node != null ? byNode.get(c.node) || null : null }); });
+    bars.sort((a, b) => b.v - a.v || a.k - b.k || (a.node ?? 0) - (b.node ?? 0));
+    const legal = gi >= 0 ? freeSpots(g, D, gi) : null, nEx = bars.filter((b) => !b.est).length, nEst = bars.length - nEx;
+    X.put(`sc${nn}.n`, m.pid, "count", nEx, "fact.scChecked", "review.cands"); if (legal != null) X.put(`sc${nn}.free`, m.pid, "count", legal, "fact.scFree", "board");
+    groups.push({ n: p.n, nn, gpick: gi >= 0 ? gi + 1 : null, bars, est: nEst > 0, nRef: `sc${nn}.n`, freeRef: legal != null ? `sc${nn}.free` : null });
   });
   if (!groups.length) return null;
   const strip = [], all = m.suAll;
   if (all) D.forEach((d) => { const v = all[d.pid]?.picks?.[d.i]?.b; if (Number.isFinite(v)) { X.put(`su.bf.${d.g}`, d.pid, "wc", v, "fact.suBestFree", "review.setup"); strip.push({ ...d, ref: `su.bf.${d.g}:${d.pid}` }); } });
-  return { groups, strip, max: Math.max(...groups.flatMap((q) => q.bars.map((b) => b.v)), 1) };
+  return { groups, strip, est: groups.some((q) => q.est), max: Math.max(...groups.flatMap((q) => q.bars.map((b) => b.v)), 1) };
 }
 /** the chart under the board: a scrolling list (about six bars in view) of the checked spots per pick, the bars from zero (the longest = the best checked spot of all), the label
  *  of the board token, the win chance, and a seat-coloured draft-pick marker on each spot someone took (your own pick outlined); then the best free spot at every draft pick */
@@ -230,9 +238,10 @@ export function spotChart(g, m, P, pid) {
   let M = null; try { M = spotChartModel(g, m, P); } catch (e) { console.error("spot chart", e); M = null; } if (!M) return "";
   const X = m.F, you = m.you;
   const mk = (t) => (t ? `<i class="px-rn sc-tk${t.pid === pid ? " me" : ""}" style="--c:var(--p${t.pid}, #888)" aria-label="${esc(f("Taken at pick {n} of the draft", { n: t.g }))}">${t.g}</i>` : `<i class="sc-tk free" aria-hidden="true"></i>`);
-  const groups = M.groups.map((q) => `<div class="sc-g" data-scg="${q.n}"><b>${f("Pick {n}", { n: q.n })}</b><span>${q.freeRef ? X.ph("{a} of {b} free spots checked", { a: [q.nRef], b: [q.freeRef] }) : X.ph("{a} spots checked", { a: [q.nRef] })}</span></div>${q.bars.map((b) => `<button type="button" class="sc-b${b.own ? " own" : ""}"${b.own ? ` style="--c-own:var(--p${pid}, #888)"` : ""} data-sbk="${b.key}" data-scv="${b.v}" data-scnode="${b.node ?? ""}" data-sctook="${b.took ? `${b.took.pid}:${b.took.g}` : ""}" aria-pressed="false"><i class="px-rn sc-l${b.own ? " me" : " gd"}"${b.own ? ` style="--c:var(--p${pid}, #888)"` : ""}>${b.label}</i><span class="sc-tr"><i class="sc-f" style="width:${(100 * b.v / M.max).toFixed(1)}%"></i></span>${X.n(b.ref, { cls: "sc-v" })}${mk(b.took)}</button>`).join("")}`).join("");
+  const groups = M.groups.map((q) => `<div class="sc-g" data-scg="${q.n}"><b>${f("Pick {n}", { n: q.n })}</b><span>${q.est ? (q.freeRef ? X.ph("{a} of {b} free spots checked, the rest ~ model estimate", { a: [q.nRef], b: [q.freeRef] }) : X.ph("{a} spots checked, the rest ~ model estimate", { a: [q.nRef] })) : q.freeRef ? X.ph("{a} of {b} free spots checked", { a: [q.nRef], b: [q.freeRef] }) : X.ph("{a} spots checked", { a: [q.nRef] })}</span></div>${q.bars.map((b) => `<button type="button" class="sc-b${b.own ? " own" : ""}${b.est ? " est" : ""}"${b.own ? ` style="--c-own:var(--p${pid}, #888)"` : ""} data-sbk="${b.key}" data-scv="${b.v}" data-scnode="${b.node ?? ""}" data-sctook="${b.took ? `${b.took.pid}:${b.took.g}` : ""}" aria-pressed="false"><i class="px-rn sc-l${b.own ? " me" : " gd"}"${b.own ? ` style="--c:var(--p${pid}, #888)"` : ""}${b.est ? ` aria-label="${f("model estimate")}"` : ""}>${b.label}</i><span class="sc-tr"><i class="sc-f" style="width:${(100 * b.v / M.max).toFixed(1)}%"></i></span>${b.est ? `<span class="sc-vw"><i class="sc-ap" aria-hidden="true">~</i>${X.n(b.ref, { cls: "sc-v" })}</span>` : X.n(b.ref, { cls: "sc-v" })}${mk(b.took)}</button>`).join("")}`).join("");
   const strip = M.strip.length ? `<div class="sc-bf" data-scbf><span class="sc-bfh">Best free spot at each pick</span><span class="sc-bfl">${M.strip.map((d, i) => `${i ? `<span class="sc-ar" aria-hidden="true">→</span>` : ""}<span class="sc-bfc${d.pid === pid ? " me" : ""}" data-scbfg="${d.g}"><i class="px-rn" style="--c:var(--p${d.pid}, #888)">${d.g}</i>${X.n(d.ref)}</span>`).join("")}</span></div>` : "";
-  const info = `<details class="su-inf sc-inf"><summary aria-label="${f("About the numbers")}">i</summary><p>The review checks a short list at each pick: the spot picked and the free spots that looked best. Only those have a win chance; the other free spots were not measured. The coloured number on a bar: the seat that took that spot and at which pick of the draft. The strip: the win chance of the best free spot for the seat that picked, at each pick.</p></details>`;
+  const info = M.est ? `<details class="su-inf sc-inf"><summary aria-label="${f("About the numbers")}">i</summary><p>${M.groups.filter((q) => q.est).map((q) => `<span>${f("Pick {n}: {n2} spots checked, the rest model estimate.", { n: q.n, n2: X.v(q.nRef) })}</span> `).join("")}<span>Checked: the spot picked and the free spots the model rated best, each played out many times. The rest (~, lighter) is the model’s quick estimate of that spot, without playing it out: rougher, about 4 points either way.</span> <span>The coloured number on a bar: the seat that took that spot and at which pick of the draft. The strip: the win chance of the best free spot for the seat that picked, at each pick.</span></p></details>`
+    : `<details class="su-inf sc-inf"><summary aria-label="${f("About the numbers")}">i</summary><p>The review checks a short list at each pick: the spot picked and the free spots that looked best. Only those have a win chance; the other free spots were not measured. The coloured number on a bar: the seat that took that spot and at which pick of the draft. The strip: the win chance of the best free spot for the seat that picked, at each pick.</p></details>`;
   return `<div class="sc" data-sc><div class="sc-h"><b>Spots by win chance</b>${info}</div><div class="sc-list" data-sclist>${groups}</div>${strip}</div>`;
 }
 

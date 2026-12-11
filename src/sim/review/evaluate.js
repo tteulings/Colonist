@@ -231,7 +231,7 @@ export function evaluateRecord(g, rec, load, opts = {}) {
   } catch (_) { /* labels only */ }
   const res = { ...base, aim, simple, rush: g._rushPos || undefined, why, label: played.label, focus: played.focus || null, move: { k: rec.k, a: rec.a || {} }, win: winP == null ? null : r4(winP), best: best ? { label: b.label, focus: b.focus, gain: r4(b.m), se: b.se, seats: r.seats?.[best] || null } : null, seats: r.seats?.[0] || null,
     loss, lossRaw, spread, lead, trivial, skip: trivial ? "trivial" : null, acc: trivial || small || !scored.includes(rec.k) ? null : Math.round(accuracyOf(lossRaw) * 10) / 10,
-    cands, futures: r.vals[0].filter((v) => v != null).length, rollouts: r.rollouts, ...(r.more ? { more: r.more } : {}), ms };
+    cands, ...(r.spots ? { spots: r.spots.map((x) => [x.node, r4(x.prior)]) } : {}), futures: r.vals[0].filter((v) => v != null).length, rollouts: r.rollouts, ...(r.more ? { more: r.more } : {}), ms };
   // v1.82 explain run (opts.explain): A's and B's paired futures carried the mover's feature records (search.js o.trace): reasons from them
   if (opts.explain && r.feats && best) {
     const A = r.feats[best].map((f, j) => f), B = r.feats[0];
