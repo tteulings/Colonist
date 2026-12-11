@@ -1,8 +1,8 @@
 // v2.0.22 AI Lab: positions to ask a bot about. Your own games first (Past games, src/history.js: a game kept with its review recording
 // has the position before every decision you made, and, once reviewed, the review's options with their win chances), else a sample
 // position from a bot game played on the spot (same seed every time). A position: { key, base, rec, res, title, gameId, turn }.
-import { HistoryStore } from "./history.js?v=2046";
-import { unpackRecs } from "./review/pack.js?v=2046";
+import { HistoryStore } from "./history.js?v=2047";
+import { unpackRecs } from "./review/pack.js?v=2047";
 import { isSeaBoard } from "./sim/index.js";
 
 const hist = new HistoryStore(); // "colonist_history": read only here
