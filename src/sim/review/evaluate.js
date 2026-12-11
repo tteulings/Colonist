@@ -19,8 +19,9 @@ import { FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, TRIVIAL as TRIV, 
 export { vcOf, seOf, VERDICTS, SEVERE, WORSE, FMT, LIMITS, SETUP_LIMITS, GREAT, BEST_LEAD, CLASSES, clsOf, markOfCls, gpOf, tradeShow, decide, totals } from "./score.js";
 
 // v1.03 review engines: the ONE place where the depth of the Game review is chosen. After the game there is
-// time, so each decision gets a deeper search than a Master move. `sec`: seconds per decision in a desktop
-// worker (the screen's time estimate; a phone is ~3–4× slower). `bands`: the bots' accuracy measured with that
+// time, so each decision gets a deeper search than a Master move. `sec`: CPU seconds of one decision in one request on a desktop core
+// (w47: the fixture game post199/r1, 10 decisions a seat, the kinds interleaved), a record of the engine's cost, NOT a time estimate:
+// every time the app shows comes from src/review/eta.js (this device's measured rate; its defaults rest on a phone's run). `bands`: the bots' accuracy measured with that
 // engine (src/review-game.js shows them only as an average over 5+ games).
 //   full  1000 rollouts, 14-turn look-ahead (18 in set-up). As a playing seat (rel89 harness, paired):
 //         +12.5 ± 12.7 pp over Master-100 vs 3 Experts; loss SD between two runs 0.85 pp (Master-100: 3.3).
@@ -44,7 +45,7 @@ export const REVIEW_ENGINES = {
   // reference of 8x the futures (scratchpad w41g): decisions that flip between scored and not 16.0 % -> 4.3 %, class changes 49.7 % ->
   // 37.2 % (two classes or more apart: 8.5 % -> 4.7 %), the same class as the reference 61.8 % -> 67.9 %, a class that contradicts it
   // 7.1 % -> 4.6 %; rollouts 0.83x over all decisions, 0.96x over the real choices (the bench's review proxy).
-  full: { budget: { nPer: 60, timeMs: 0, depth: 20, setupDepth: 24, leaf: "gbm" }, steady: { z: 1, batch: 25, nMax: 300, per: 150 }, trivialZ: TRIVIAL_Z, sec: 6, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], // eng-130 shipmove: Seafarers
+  full: { budget: { nPer: 60, timeMs: 0, depth: 20, setupDepth: 24, leaf: "gbm" }, steady: { z: 1, batch: 25, nMax: 300, per: 150 }, trivialZ: TRIVIAL_Z, sec: 0.63, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], // eng-130 shipmove: Seafarers
     // v1.16: k 0.10 (stricter curve, was 0.06) and Best = any move under 1 point. Bands: every preset's own moves scored like a
     // human's (the seat plays on as Expert), the same 300 positions as v1.21, now with the gbm leaf (eng-124). [name, accuracy, SE]
     bands: BOT_BANDS },
@@ -53,12 +54,14 @@ export const REVIEW_ENGINES = {
   // no futures played (2 per move only for the hidden cards); "deep" (Deep) is more futures and a longer look-ahead than "full"
   // (Standard). Measured against played-out truth (scratchpad rerev142/tests/rv-model.mjs on eng130's rv-var truth, 75 decisions, 300
   // futures a move to the end): best move found (truth gap > 2 pp) Quick 46 %, Standard 57 %, Deep 59 %; loss MAE 3.36 / 3.06 / 3.00 pp
-  // (Deep - Standard -0.06 [-0.25, +0.15]); r(loss) 0.68 / 0.73 / 0.78; time 6 ms / 5.9 s / 15.8 s a decision (Deep 2.7x).
-  direct: { budget: { nPer: 2, timeMs: 0, depth: 0, setupDepth: 0, leaf: "gbm" }, sec: 0.05, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
+  // (Deep - Standard -0.06 [-0.25, +0.15]); r(loss) 0.68 / 0.73 / 0.78; time 6 ms / 5.9 s / 15.8 s a decision (Deep 2.7x) with v1.42's budgets on that
+  // bench. w47: today's budgets (w41 steady) on one request at a time, CPU 4 ms / 0.63 s / 1.69 s (Deep 2.7x); on a recent phone with 3 lanes a
+  // Deep review's own decisions came to ~0.6 s each, wall (src/review/eta.js).
+  direct: { budget: { nPer: 2, timeMs: 0, depth: 0, setupDepth: 0, leaf: "gbm" }, sec: 0.004, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
   // w41 Deep: the same steady design scaled (190 futures a move in the race, the best pair up to 750 in steps of 50): rollouts 0.87x of
   // v2.0.40's Deep over the protocol's 443 decisions, 0.96x over the real choices (replayed, one seed); its stability was not measured
-  deep: { budget: { nPer: 190, timeMs: 0, depth: 24, setupDepth: 28, leaf: "gbm" }, steady: { z: 1, batch: 50, nMax: 750, per: 375 }, trivialZ: TRIVIAL_Z, sec: 16, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
-  m100: { budget: { n: 160, timeMs: 0, leaf: "fit" }, sec: 0.5, k: 0.08, trivial: 0.02, scored: ["setup", "build", "bank", "robber", "end", "shipmove"], bands: [["Simple", 85], ["Beginner", 86], ["Intermediate", 88], ["Expert", 89]] },
+  deep: { budget: { nPer: 190, timeMs: 0, depth: 24, setupDepth: 28, leaf: "gbm" }, steady: { z: 1, batch: 50, nMax: 750, per: 375 }, trivialZ: TRIVIAL_Z, sec: 1.69, k: 0.10, trivial: 0.02, scored: ["setup", "build", "bank", "buy", "play", "robber", "end", "shipmove"], bands: null },
+  m100: { budget: { n: 160, timeMs: 0, leaf: "fit" }, sec: 0.14, k: 0.08, trivial: 0.02, scored: ["setup", "build", "bank", "robber", "end", "shipmove"], bands: [["Simple", 85], ["Beginner", 86], ["Intermediate", 88], ["Expert", 89]] },
 };
 export const REVIEW_ENGINE = "full";
 export const REVIEW = REVIEW_ENGINES[REVIEW_ENGINE];
