@@ -7,6 +7,7 @@ import { moveTerse, spotText } from "./post-text.js";
 import { stdGeo } from "./lessons-geo.js";
 import { boardMap, bindMap } from "./post-map.js";
 import { qiIcon, qiOf, qLabel, deepCards } from "./post-ui.js";
+import { pickGradeOf, seatGradeOf, starOf } from "./review/coach-rules.js";
 import { qualityOf, normQuality } from "./review/coach-rules.js";
 import { resIcon, cropSvg } from "./lessons-view.js";
 import { RES_COLOR } from "./resources.js";
@@ -83,87 +84,85 @@ function compareHtml(g, m, p, sl, top0, onTop) {
   const num = (key) => { const k = sl.findIndex((c, j) => mapKey(c, j) === key); return k < 0 ? null : k + 1; };
   const inset = (role, node, label, key, ref, dref, spotLabel, col) => {
     const mp = boardMap(g, { i: p.i, markers: [{ key, role, f: { node }, label: null, rank: num(key) ? rankLabel(nn, num(key) - 1) : null }], you: m.pid, id: `z${nn}${key}`, zoom: true, live: false, label });
-    return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span>${num(key) ? `<span data-i18n-skip> · ${rankLabel(nn, num(key) - 1)}</span>` : ""}</b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
+    return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span>${num(key) ? `<span class="px-rk" data-i18n-skip> · ${rankLabel(nn, num(key) - 1)}</span>` : ""}</b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
   };
   const rb = X.slRef(nn, 0, p);
   const body = `<div class="bd-cmp">${inset("you", p.node, pickWord(m), "you", `pick${nn}.win`, p.spot ? `pick${nn}.dots` : null, p.label, "var(--p" + m.pid + ")")}${inset("best", top0.node, "Best spot", "best", rb.win, top0.spot ? rb.dots : null, top0.label, "#F0B45C")}</div>`;
   return fold(`cmp${nn}`, `<span>${m.you ? "Compare your spot and the best spot" : f("Compare {x}’s spot and the best spot", { x: esc(m.me.name) })}</span>`, body, { cls: "px-cmp" });
 }
-/** one start pick (shown when its tab of the switch is on): the verdict, the whole board, the legend, the top 5 spots (a tap lights the spot), "Compare", what to take (every number a fact) */
-function pickCard(g, m, p, on) {
+/** one start pick's details (w45: folded under the pick's row on the Start board, opened by its "Top 5" button): the sentence, the top 5 spots (a tap lights the spot on the
+ *  board), "Compare", what to take (every number a fact) */
+function pickDetail(g, m, p) {
   const X = m.F, lg = isNL() ? "nl" : "en", nn = p.n, sl = p.shortlist || [], top0 = sl[0], onTop = !!top0?.played;
   const shown = sl.map((c, k) => [c, k]).filter(([c, k]) => k < 5 || c.played);
-  // v2.0.41 the rows carry the Start board's rank labels ("1a" = the best spot for pick 1; your own pick in the seat colour) and its keys: a tap lights the spot on the board at the top
+  // v2.0.41 the rows carry the Start board's rank labels ("1a" = the best spot for pick 1; your own pick in the seat colour) and its keys: a tap lights the spot on the board
   const rows = shown.map(([c, k]) => { const rf = X.slRef(nn, k, p), tag = c.played ? `<em class="px-you">${m.you ? "You" : "Pick"}</em>` : k === 0 ? `<em class="px-bst">Best</em>` : ""; const dv = c.played ? `<span class="px-sdv me">${m.you ? "you" : "pick"}</span>` : X.has(rf.dv) ? X.n(rf.dv, { cls: "px-sdv" }) : `<span class="px-sdv z">–</span>`; // w43 the difference with your pick on top, its win chance under it
     return `<button type="button" class="px-sl${c.played ? " me" : ""}${k === 0 && !c.played ? " bst" : ""}${c.node != null ? " sel" : ""}" data-sbk="${c.played ? `p${nn}` : `b${nn}${RANK[k] || ""}`}" aria-pressed="false"><i class="px-rn ${c.played ? "me" : "gd"}"${c.played ? ` style="--c:var(--p${m.pid})"` : ""} aria-hidden="true">${rankLabel(nn, k)}</i><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b class="px-slv">${dv}${X.n(rf.win, { cls: "px-slw" })}</b></button>`; }).join("");
   const P = { n: nn, x: esc(m.me.name), y: `<span class="mx">${spotView(m, `pick${nn}`, p.node, p.spot, p.label)}</span>`, a: X.n(`pick${nn}.win`) };
   if (top0 && !onTop) { P.b = `<span class="mx">${spotView(m, `sl${nn}.0`, top0.node, top0.spot, top0.label)}</span>`; P.c = X.n(X.slRef(nn, 0, p).win); }
-  const key = !top0 ? "s2.alone" : onTop ? "s2.top" : "s2.you", sent = atr(lg, m.you ? key : { "s2.you": "s2.3", "s2.top": "s2.top.3", "s2.alone": "s2.alone.3" }[key], P); // v2.0.36 another player's page: "s2.you.3" was no key (the raw key showed) and "alone" said "you took"
-  // v2.0.41 no map of its own: the Start board at the top of the tab shows this pick, its road and the best spots (the same rank labels as these rows)
-  return `<section class="rv-card px-card px-pickc bd-card" data-pick="${nn}" data-pmcard${on ? "" : " hidden"}><p class="px-vs" data-i18n-skip>${sent}</p>${rows ? `<div class="px-sls"><b class="px-slt">Top 5 spots for this pick</b><p class="px-fn">tap a row: it lights up on the board at the top</p><div class="px-slh"><span></span><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Difference</b></div>${rows}</div>` : ""}${compareHtml(g, m, p, sl, top0, onTop)}${startAdvice(m, p)}</section>`;
+  const key = !top0 ? "s2.alone" : onTop ? "s2.top" : "s2.you", sent = atr(lg, m.you ? key : { "s2.you": "s2.3", "s2.top": "s2.top.3", "s2.alone": "s2.alone.3" }[key], P);
+  const k2 = `su.p.${m.su?.picks?.find((q) => q.i === p.i)?.j}`, mg = X.has(`${k2}.margin`) ? `<p class="px-fn">${X.ph("Margin of this check: {s}", { s: [`${k2}.margin`] })}</p>` : "";
+  return `<p class="px-vs" data-i18n-skip>${sent}</p>${mg}${rows ? `<div class="px-sls"><b class="px-slt">Top 5 spots for this pick</b><p class="px-fn">tap a row: it lights up on the board</p><div class="px-slh"><span></span><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Difference</b></div>${rows}</div>` : ""}${compareHtml(g, m, p, sl, top0, onTop)}${startAdvice(m, p)}`;
 }
-function startCards(g, m) {
-  const S = m.start; if (!S?.picks?.length) return "";
-  const X = m.F, plan = S.plan ? `<span class="px-plan">${esc(PLAN_NAME[S.plan] || "")}</span>` : "";
-  const sel = S.picks.some((p) => p.n === g._pxPick) ? g._pxPick : (S.picks.slice().sort((a, b) => (b.gp ?? 0) - (a.gp ?? 0))[0] || S.picks[0]).n;
-  const seg = `<div class="bd-seg" role="tablist" aria-label="Start pick">${S.picks.map((p) => { const good = p.followed || p.shortlist?.[0]?.played; return `<button type="button" role="tab" class="${p.n === sel ? "on" : ""}" aria-selected="${p.n === sel}" data-pxpick="${p.n}"><b>${f("Pick {n}", { n: p.n })}</b> ${good ? `<span class="px-ok">Good pick</span>` : `<span class="px-no">${X.d(`pick${p.n}.cost`)}</span>`}</button>`; }).join("")}</div>`;
-  return `<section class="rv-card px-card px-l2"><div class="rv-gt"><b>Start</b>${plan}</div><p class="px-fn px-dk">${DOT_KEY}</p><p class="px-fn px-dk2">Win chance also counts the resource mix and room to expand, not only dots.</p>${seg}</section>${S.picks.map((p) => pickCard(g, m, p, p.n === sel)).join("")}`;
+/** w45 a verdict chip of the Start tab: the Move quality icon and colour of its grade (null: grey, no class), a label and one number (a fact) */
+const NEUTRAL = `<i class="qi q-none" style="--s:20px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 12h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></i>`;
+const svChip = (key, grade, label, num, star = false) => `<span class="svd-c q-${grade || "none"}" data-svk="${key}" data-svq="${grade || "none"}">${grade ? qiIcon(grade, 20, star) : NEUTRAL}<span class="svd-q" data-i18n-skip>${esc(grade ? qLabel(star ? "star" : grade) : "")}</span><span class="svd-l">${label}</span>${num}</span>`;
+/** the grades of the Start tab (one place: the verdict chips and the pick rows of the board read them) */
+export function startGrades(m) {
+  const X = m.F, fair = X.v("su.fair"), picks = (m.start?.picks || []).map((p) => { const d = m.ds.find((x) => x.i === p.i); return { p, d, q: d ? pickGradeOf(d) : null, star: d ? pickGradeOf(d) === "good" && starOf(d) : false }; });
+  return { seat: X.has("su.seat") ? seatGradeOf(X.v("su.seat")) : null, after: X.has("su.after") && fin(fair) ? seatGradeOf(X.v("su.after") - fair) : null, picks };
 }
-/** w43 "From your first pick to after the set-up": ONE equation that adds up exactly, in whole percent, every number a fact of the set-up line (src/post-facts.js setupFacts):
- *    before your first pick (su.anchor: that pick's own check, its best option) + each of your picks (minus its regret: the badge of the Start box) [+ the others' picks between your
- *    picks, su.btw, only when there are any] + the rest (su.rst: the others' later picks and the re-measuring between the per-pick checks and the game line, one line with an (i):
- *    the re-measuring is estimator drift, not a game event, so it never gets its own line) = after the set-up (su.after).
- *  "After the set-up" is then shown once more as its own row: another moment (after ALL set-up picks) and another source (the game's win-chance line, W), not "right after your pick".
- *  A seat that does not pick first: the picks before its first pick are inside the anchor (they were made before it could choose; the first decision's prior is a world it never
- *  faced). The live v2.0.42 report: "before picks 15%" next to a best option of 49% (the prior was the first picker's best play). */
-export function setupLineCard(g, m) {
+const fin = (v) => typeof v === "number" && Number.isFinite(v);
+/** w45 THE START VERDICT (top of the Start tab): graded chips with the Move quality icons and colours, then one short sentence.
+ *    Seat & board: the win chance before the first pick (su.anchor) against the fair share (su.seat = anchor - fair), graded by coach-rules seatGradeOf (symmetric: +-3 neutral,
+ *    +3..+10 Good, >= +10 Great, -3..-10 Weaker, <= -10 Mistake); every pick: its cost (pick<n>.cost) with its own Move quality class (coach-rules pickGradeOf); After set-up:
+ *    su.after against the fair share, graded like the seat. Every number is a fact; the sum behind it is in "How does this add up" (setupSumCard). */
+export function startVerdictCard(g, m) {
+  const X = m.F, you = m.you, S = m.start; if (!X.has("su.anchor") || !X.has("su.fair")) return "";
+  const G = startGrades(m), plan = S?.plan ? `<span class="px-plan">${esc(PLAN_NAME[S.plan] || "")}</span>` : "";
+  const chips = [svChip("seat", G.seat, "Seat &amp; board", X.n("su.anchor"))];
+  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), X.n(`pick${p.n}.cost`, { bare: true }), star)); });
+  if (X.has("su.after")) chips.push(svChip("after", G.after, "After set-up", X.n("su.after")));
+  // the sentence (<= 14 words): the seat in one word, then the picks: good, or what they cost (su.mine = startCost, the picks added up)
+  const seatW = G.seat === "great" || G.seat === "good" ? "strong" : G.seat ? "weak" : "fair", allPicks = G.picks.length && G.picks.every((x) => x.q);
+  const good = allPicks && G.picks.every((x) => x.q === "great" || x.q === "good") || (X.v("su.mine") ?? 0) > -2;
+  const T = { strong: [`Strong seat and good picks.`, you ? `Strong seat, but your picks cost {n} points.` : `Strong seat, but the picks cost {n} points.`],
+    fair: [`Ordinary seat and good picks.`, you ? `Ordinary seat; your picks cost {n} points.` : `Ordinary seat; the picks cost {n} points.`],
+    weak: [`Weak seat, but good picks.`, you ? `Weak seat, and your picks cost {n} points.` : `Weak seat, and the picks cost {n} points.`] }[seatW];
+  const sent = !allPicks ? "" : good ? T[0] : X.ph(T[1], { n: ["su.mine", { abs: true, bare: true }] });
+  return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b>${plan}</div><div class="svd-cs">${chips.join("")}</div>${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""}<p class="px-fn svd-f">${X.ph("Seat and after set-up against a fair share of {b}", { b: ["su.fair"] })}</p></section>`;
+}
+/** w45 "How does this add up" (folded, under the board): ONE sum that adds up exactly, in whole percent, every number a fact of the set-up line (src/post-facts.js setupFacts):
+ *    before your first pick (su.anchor) + your picks (startCost = su.mine: the pick costs added up) + the re-check at your last pick (su.j2, with an (i)) + the others' picks and
+ *    drift (su.rx, with an (i)) = after the set-up (su.after). su.j2 + su.rx = su.rest (the w43 rest; the w43b split at the others' picks between yours is gone: those steps
+ *    telescope with the junctions after them, src/review/setup-line.js). */
+export function setupSumCard(g, m) {
   const X = m.F, L = m.su, you = m.you;
   if (!L) return m.suWait ? `<section class="rv-card px-card px-sucard" data-su="wait"><div class="rv-gt"><b>Win chance through the set-up</b></div><p class="px-l">${X.ph("Start: fair share {b} for now (still computing: the set-up picks are being checked).", { b: ["fair"] })}</p></section>` : "";
   const own = L.picks.filter((p) => p.pid === m.pid); if (!own.length || !X.has("su.anchor")) return "";
-  const rows = [`<div class="px-sur su-anc" data-sur="anchor"><span>${you ? "Before your first pick" : "Before the first pick"}</span>${X.n("su.anchor")}<small>${L.early ? (you ? "the best spot you had at your first pick; the picks before yours are already in it" : "the best spot at the first pick; the picks before it are already in it") : (you ? "the best spot you had at your first pick" : "the best spot at the first pick")}</small></div>`];
-  own.forEach((p) => {
-    const k = `su.p.${p.j}`, hm = X.has(`${k}.margin`), s0 = { a: [`${k}.a`], b: [`${k}.b`], s: [`${k}.margin`] };
-    const sub = X.ph(you ? (hm ? "{a} right after your pick · best spot {b} (margin {s})" : "{a} right after your pick · best spot {b}") : (hm ? "{a} right after the pick · best spot {b} (margin {s})" : "{a} right after the pick · best spot {b}"), s0);
-    rows.push(`<div class="px-sur me" data-sur="pick" data-j="${p.j}"><span>${you ? f("Your pick {n}", { n: p.k }) : f("Pick {n}", { n: p.k })}</span>${X.d(`${k}.gp`)}<small>${sub}</small></div>`);
-  });
+  const choice = X.has("startCost") && X.v("startCost") === X.v("su.mine") ? "startCost" : "su.mine";
+  const inf = (k, lab, txt) => `<details class="su-inf" data-suinf="${k}"><summary aria-label="${lab}">i</summary><p>${txt}</p></details>`;
+  const row = (k, lab, v, sub = "") => `<div class="px-sur${k === "mine" ? " me" : ""}" data-sur="${k}"><span>${lab}</span>${v}${sub ? `<small>${sub}</small>` : ""}</div>`;
+  const rows = [row("anchor", you ? "Before your first pick" : "Before the first pick", X.n("su.anchor"), L.early ? (you ? "your seat, the board and the picks before yours" : "the seat, the board and the picks before it") : (you ? "your seat and the board" : "the seat and the board")),
+    row("mine", you ? "Your picks" : "The picks", X.d(choice), "each pick against the best free spot")];
   if (L.after != null) {
-    const bt = L.nb > 0 && X.has("su.btw");
-    if (bt) rows.push(`<div class="px-sur" data-sur="btw"><span>${you ? "The others’ picks between yours" : "The others’ picks in between"}</span>${X.d("su.btw")}<small>${X.ph(you ? "{n} picks by the others after your first pick and before your last" : "{n} picks by the others between the first and the last pick", { n: ["su.nb"] })}</small></div>`);
-    const info = `<details class="su-inf"><summary aria-label="${f("What is in the rest?")}">i</summary><p>The others’ picks after the last pick, plus the difference between the check at each pick and the game line (two estimates of the same board that do not match exactly). That difference is not something that happened in the game.</p></details>`;
-    rows.push(`<div class="px-sur" data-sur="rest"><span>The rest ${info}</span>${X.d("su.rst")}</div>`);
-    rows.push(`<p class="px-fn px-eq su-eq" data-sur="eq">${bt ? X.ph(you ? "before {a} + your picks {b} + others between {e} + rest {c} = after the set-up {f}" : "before {a} + the picks {b} + others between {e} + rest {c} = after the set-up {f}", { a: ["su.anchor"], b: ["su.mine", { bare: true }], e: ["su.btw", { bare: true }], c: ["su.rst", { bare: true }], f: ["su.after"] }) : X.ph(you ? "before your picks {a} + your picks {b} + the rest {c} = after the set-up {f}" : "before the picks {a} + the picks {b} + the rest {c} = after the set-up {f}", { a: ["su.anchor"], b: ["su.mine", { bare: true }], c: ["su.rst", { bare: true }], f: ["su.after"] })}</p>`);
-    rows.push(`<div class="px-sur su-aft" data-sur="after"><span>After the set-up <em>game line</em></span>${X.n("su.after")}<small>${you ? "another moment and source: after all set-up picks, the first point of the win chance chart (and ‘after the start’ in the verdict). Not the same as ‘right after your pick’." : "another moment and source: after all set-up picks, the first point of the win chance chart (and ‘after the start’ in the verdict). Not the same as ‘right after the pick’."}</small></div>`);
+    if (X.has("su.j2")) rows.push(row("j2", `${you ? "Re-checked at your pick 2" : "Re-checked at pick 2"} ${inf("j2", "Why a re-check?", you ? "Your pick 2 was checked against the best free spot. The checks before it expected a second spot about as good as the one you took, so most of pick 2’s cost comes back here." : "Pick 2 was checked against the best free spot. The checks before it expected a second spot about as good as the one taken, so most of pick 2’s cost comes back here.")}`, X.d("su.j2")));
+    rows.push(row("rx", `${you ? "The others’ picks and drift" : "The others’ picks and drift"} ${inf("rx", "What is in this line?", "The others’ picks after the first pick, plus the difference between the checks and the game line (two estimates of the same board that do not match exactly).")}`, X.d("su.rx")));
+    rows.push(row("after", "= after the set-up", X.n("su.after")));
+    const term = (ref) => `<span class="su-op">${(X.v(ref) ?? 0) < 0 ? "−" : "+"}</span> ${X.n(ref, { abs: true, bare: true })}`; // (the sign is the operator: "38% − 27 + 16 − 3 = 24%")
+    const eq = [X.n("su.anchor"), term(choice), X.has("su.j2") ? term("su.j2") : "", term("su.rx"), `= ${X.n("su.after")}`].filter(Boolean).join(" ");
+    rows.push(`<p class="px-fn px-eq su-eq" data-sur="eq">${eq}</p>`);
   } else rows.push(`<p class="px-fn">${X.ph("After the set-up: still computing (the win chance line is not ready yet). Last measured right after the set-up picks: {a}.", { a: ["su.last"] })}</p>`);
-  if (X.has("startCost")) rows.push(`<p class="px-fn">${X.ph(you ? "Your picks {m} = Start picks on the Moves tab (the badges above added up)." : "The picks {m} = Start picks on the Moves tab (the badges above added up).", { m: ["startCost"] })}</p>`);
-  return `<section class="rv-card px-card px-sucard" data-su="1"><div class="rv-gt"><b>${you ? "From your first pick to after the set-up" : "From the first pick to after the set-up"}</b><small>in percentage points</small></div>${rows.join("")}</section>`;
-}
-/** w44 THE START SPLIT (top of the Start tab): did the start go wrong through the CHOICE or through the SEAT? One sum that adds up exactly, in whole percent, every number a fact:
- *    before your first pick (su.anchor: the seat, the board and the picks made before yours) + your choices (startCost: the Spel table's "Start choice" row, the pick badges added up;
- *    = su.mine) + the others' picks between yours (su.btw, a snake draft) + the rest (su.rst, with its (i)) = after the set-up (su.after).
- *  Above the sum, as context and NOT a term of it: the seat and the board against a fair share (su.seat = su.anchor - su.fair, the share 100 / players). */
-export function startSplitCard(g, m) {
-  const X = m.F, L = m.su, you = m.you;
-  if (!L || L.after == null || !["su.anchor", "su.after", "su.mine", "su.rst", "su.fair", "su.seat"].every((r) => X.has(r))) return "";
-  const choice = X.has("startCost") && X.v("startCost") === X.v("su.mine") ? "startCost" : "su.mine", bt = L.nb > 0 && X.has("su.btw");
-  const ctx = `<p class="px-fn su-ctx" data-sus="seat">${X.ph(you ? "Seat and board: {a} before your first pick, fair share {b} ({c}). Not in the sum." : "Seat and board: {a} before the first pick, fair share {b} ({c}). Not in the sum.", { a: ["su.anchor"], b: ["su.fair"], c: ["su.seat"] })}</p>`;
-  const row = (k, lab, v, sub = "") => `<div class="px-sur${k === "choice" ? " me" : ""}" data-sus="${k}"><span>${lab}</span>${v}${sub ? `<small>${sub}</small>` : ""}</div>`;
-  const info = `<details class="su-inf"><summary aria-label="${f("What is in the rest?")}">i</summary><p>The others’ picks after the last pick, plus the difference between the check at each pick and the game line (two estimates of the same board that do not match exactly). That difference is not something that happened in the game.</p></details>`;
-  const rows = [
-    row("anchor", you ? "Before your first pick" : "Before the first pick", X.n("su.anchor"), you ? "your seat, the board and the picks before yours" : "the seat, the board and the picks before it"),
-    row("choice", you ? "Your choices" : "The choices", X.d(choice), "the Start choice row: each pick against the best free spot"),
-    bt ? row("btw", you ? "The others’ picks between yours" : "The others’ picks in between", X.d("su.btw")) : "",
-    row("rest", `The rest ${info}`, X.d("su.rst")),
-    row("after", "= after the set-up", X.n("su.after")),
-  ].join("");
-  return `<section class="rv-card px-card px-sucard su-split" data-susplit><div class="rv-gt"><b>${you ? "Your start: seat or choice?" : "The start: seat or choice?"}</b><small>in percentage points</small></div>${ctx}${rows}</section>`;
+  return `<section class="rv-card px-card px-sucard su-sum" data-su="1">${fold("susum", `<span>How does this add up</span>`, `<p class="px-fn">in percentage points</p>${rows.join("")}`, { cls: "su-fold" })}</section>`;
 }
 export function startTab(g, ds, rv) {
-  const r = ready(g, g._rvPid), sb = (m) => { try { return startBoard(g, m, g._rvPid) || startBoardPlain(g, g._rvPid); } catch (e) { console.error("review card startboard", e); return startBoardPlain(g, g._rvPid); } }, sbind = (el, m) => { try { bindStartBoard(g, el, m); } catch (e) { console.error("start board", e); } };
+  const r = ready(g, g._rvPid), det = (m) => (p) => { try { return pickDetail(g, m, p); } catch (e) { console.error("pick detail", e); return ""; } };
+  const sb = (m) => { try { return startBoard(g, m, g._rvPid, m ? det(m) : null) || startBoardPlain(g, g._rvPid); } catch (e) { console.error("review card startboard", e); return startBoardPlain(g, g._rvPid); } }, sbind = (el, m) => { try { bindStartBoard(g, el, m, m ? det(m) : null); } catch (e) { console.error("start board", e); } };
   if (!r.m) return { html: `${sb(null)}${progressCard(g, g._rvPid)}`, bind: (el) => sbind(el, null) }; // v2.0.41 the picks show before the check has a model
-  const m = r.m, body0 = startCards(g, m), suc = (() => { try { return setupLineCard(g, m); } catch (e) { console.error("setup line", e); return ""; } })();
-  const body = body0 ? body0.replace(/(<\/section>)/, `$1${suc}`) : suc;
-  const split = (() => { try { return startSplitCard(g, m); } catch (e) { console.error("start split", e); return ""; } })(); // w44 at the top: seat or choice
-  return { html: `${split}${sb(m)}${body || `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`}`, bind: (el) => { sbind(el, m); bindPost(g, el, m); bindMap(el); el.querySelectorAll("[data-pxpick]").forEach((b) => b.addEventListener("click", () => { g._pxPick = +b.dataset.pxpick; g._rvDrawReview(); })); } };
+  const m = r.m, safe = (fn, nm) => { try { return fn(g, m); } catch (e) { console.error(nm, e); return ""; } };
+  const top = safe(startVerdictCard, "start verdict"), sum = safe(setupSumCard, "setup sum"); // w45 verdict on top, the board with one row per pick, the sum folded
+  const none = m.start?.picks?.length ? "" : `<section class="rv-card px-card"><div class="rv-gt"><b>Start</b></div><p class="px-l">No start picks were checked.</p></section>`;
+  return { html: `${top}${sb(m)}${sum}${none}`, bind: (el) => { sbind(el, m); bindPost(g, el, m); bindMap(el); } };
 }
 /** Strategy keeps one line that points to the Start tab (the start content lives there only) */
 function startLink(g, m) { return m.start?.picks?.length ? `<button type="button" class="rv-card px-card px-tz" data-pxtab="start"><b>Start</b><span>${m.you ? "Your start picks, the best spots and the board are on the Start tab." : f("{x}’s start picks, the best spots and the board are on the Start tab.", { x: esc(m.me.name) })}</span>${IC.chev}</button>` : ""; }

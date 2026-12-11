@@ -64,7 +64,7 @@ export class Facts {
   all() { return [...this.map.values()]; }
   // ── html: every number element carries data-fact ──
   /** a plain number */
-  n(ref, o = {}) { const f = this.get(ref); if (!f) return `<span class="px-n z">–</span>`; return `<span class="px-n${o.cls ? ` ${o.cls}` : ""}" data-fact="${this.keyOf(ref)}"${o.word ? " data-i18n-skip" : ""}>${fmt(f, o)}</span>`; }
+  n(ref, o = {}) { const f = this.get(ref); if (!f) return `<span class="px-n z">–</span>`; return `<span class="px-n${o.cls ? ` ${o.cls}` : ""}" data-fact="${this.keyOf(ref)}"${o.bare ? " data-pts" : ""}${o.word ? " data-i18n-skip" : ""}>${fmt(f, o)}</span>`; } // (data-pts: a win-chance change shown as bare points, "−27", by design)
   /** a signed win-chance change as a pill: green ▲ / tinted ▼ for everybody; ±0 stays neutral */
   d(ref, o = {}) {
     const f = this.get(ref); if (!f) return `<b class="px-d z">–</b>`;
@@ -76,12 +76,12 @@ export class Facts {
   /** a phrase with numbers in it: "{n} of {n2} decisions are scored". vars: [ref, opts?] = a number of the store; anything else is plain text (names are never read as refs). The whole phrase is ONE element
    *  with data-fact="ref ref ..." (the localizer reads the phrase as one text, so English templates still turn Dutch). */
   ph(tpl, vars = {}, o = {}) {
-    const keys = []; const sub = {};
+    const keys = []; const sub = {}; let pts = false;
     Object.entries(vars).forEach(([k, v]) => {
-      if (Array.isArray(v)) { const [ref, oo = {}] = v; if (this.has(ref)) { keys.push(this.keyOf(ref)); sub[k] = this.t(ref, oo); } else sub[k] = "–"; } else sub[k] = v == null ? "–" : String(v);
+      if (Array.isArray(v)) { const [ref, oo = {}] = v; if (oo.bare) pts = true; if (this.has(ref)) { keys.push(this.keyOf(ref)); sub[k] = this.t(ref, oo); } else sub[k] = "–"; } else sub[k] = v == null ? "–" : String(v);
     });
     const text = tpl.replace(/\{(\w+)\}/g, (m, k) => (k in sub ? sub[k] : m));
-    return keys.length ? `<span class="px-ph" data-fact="${keys.join(" ")}"${o.skip ? " data-i18n-skip" : ""}>${text}</span>` : text;
+    return keys.length ? `<span class="px-ph" data-fact="${keys.join(" ")}"${pts ? " data-pts" : ""}${o.skip ? " data-i18n-skip" : ""}>${text}</span>` : text;
   }
   /** the same, for a sentence already in the app language (data-i18n-skip) built from `atr` keys: numbers in `vars` are replaced by their tagged element */
   tag(ref, o = {}) { return this.has(ref) ? this.n(ref, o) : "–"; }
@@ -347,7 +347,7 @@ function setupFacts(S, g, m) {
   const me = m.pid, L = m.su, P = (id, unit, v, label, src = "setup line") => S.put(id, me, unit, v, label, src);
   S.data.su = null; if (!L) return;
   P("su.anchor", "wc", L.anchor, "fact.suAnchor"); P("su.fair", "wc", r0(100 / m.n), "fact.fair"); P("su.seat", "wcDelta", L.anchor - r0(100 / m.n), "fact.suSeat"); /* w44 the seat and the board against a fair share (context, not in the set-up sum) */ P("su.mine", "wcDelta", L.mine, "fact.suMine"); P("su.last", "wc", L.last, "fact.suLast"); P("su.early", "count", L.early, "fact.suEarly");
-  if (L.after != null) { P("su.after", "wc", L.after, "fact.vdAfter"); P("su.rest", "wcDelta", L.rest, "fact.setupRest"); P("su.start", "wcDelta", L.after - L.anchor, "fact.suStart"); P("su.close", "wcDelta", L.close, "fact.suJn"); P("su.jn", "wcDelta", L.jn, "fact.suJn"); P("su.oth", "wcDelta", L.oth, "fact.suOth"); P("su.btw", "wcDelta", L.btw, "fact.suBtw"); P("su.rst", "wcDelta", L.rst, "fact.suRst"); P("su.nb", "count", L.nb, "fact.suNb"); }
+  if (L.after != null) { P("su.after", "wc", L.after, "fact.vdAfter"); P("su.rest", "wcDelta", L.rest, "fact.setupRest"); P("su.start", "wcDelta", L.after - L.anchor, "fact.suStart"); P("su.close", "wcDelta", L.close, "fact.suJn"); P("su.jn", "wcDelta", L.jn, "fact.suJn"); P("su.oth", "wcDelta", L.oth, "fact.suOth"); P("su.btw", "wcDelta", L.btw, "fact.suBtw"); P("su.rst", "wcDelta", L.rst, "fact.suRst"); P("su.nb", "count", L.nb, "fact.suNb"); if (L.two) P("su.j2", "wcDelta", L.j2, "fact.suJ2"); P("su.rx", "wcDelta", L.rx, "fact.suRx"); } // w45 the rest as re-check at the last pick (su.j2) + the others and drift (su.rx)
   L.picks.forEach((p) => {
     const k = `su.p.${p.j}`; P(`${k}.b`, "wc", p.b, "fact.suB"); P(`${k}.a`, "wc", p.a, "fact.suA"); P(`${k}.d`, "wcDelta", p.d, "fact.suD"); P(`${k}.jn`, "wcDelta", p.jn, "fact.suJn");
     if (p.pid === me) { if (p.se != null) P(`${k}.margin`, "margin", Math.max(0.5, Math.round(p.se * 1000) / 10), "fact.margin", "decisions"); P(`${k}.gp`, "wcDelta", -p.gp, "fact.pickCost", "decisions"); }

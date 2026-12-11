@@ -190,6 +190,26 @@ export function qualityOf(d) {
   if (GOODCLS.includes(d.cls)) return d.cls === "great" && !(d.gp > 0) ? "great" : "good";
   return "weak";
 }
+/** w45 THE CLASS OF A SET-UP PICK on the Start tab: the Move quality class the pick gets as a move (qualityOf on the pick's own class, score.js SETUP_LIMITS), with the
+ *  error rows allowed: qualityOf keeps start picks out of Mistake / Blunder (they are counted on the Start row), so a pick 27 points behind the best spot would read
+ *  Weaker there. Here: a clear error (SEVERE class, gap >= 1, a better spot, verdict clear) is a Mistake or a Blunder, exactly as an in-scope move of that class
+ *  (= qualityOf of the same decision outside the set-up); Great / Good / Weaker as qualityOf. null: no real choice. */
+export function pickGradeOf(d) {
+  if (!d || d.cls === "triv") return null;
+  if (SEVERE.includes(d.cls) && d.gp >= 1 && !!d.x?.best && d.vc === "clear") return d.cls === "blunder" ? "blunder" : "mistake";
+  if (d.cls === "best" || d.cls === "great" || d.cls === "good") return d.gp > 0 ? "good" : d.cls === "great" ? "great" : "good";
+  if (d.cls === "close" || d.cls === "lean") return "good";
+  return "weak";
+}
+/** w45 THE SEAT GRADE (Start tab verdict chips "Seat & board" and "After set-up"): a win chance against the fair share (100 / players), in whole points, graded
+ *  symmetrically: diff >= +GREAT Great, +GOOD .. +GREAT Good, within +-GOOD (exclusive) neutral (null: grey, no class), -GREAT .. -GOOD Weaker, <= -GREAT Mistake.
+ *  (+10 / +3: a seat 10 points above a fair share of 25 is a 40 % better start; 3 points is about the margin of one set-up check.) */
+export const SEAT_GRADE = { great: 10, good: 3 };
+export function seatGradeOf(diff) {
+  if (!Number.isFinite(diff)) return null;
+  const v = Math.sign(diff) * Math.round(Math.abs(diff)); // (rounded as the number is shown, the same both ways: +2.5 and -2.5 both read 3)
+  return v >= SEAT_GRADE.great ? "great" : v >= SEAT_GRADE.good ? "good" : v <= -SEAT_GRADE.great ? "mistake" : v <= -SEAT_GRADE.good ? "weak" : null;
+}
 /** The star of a Good move: the played move was CLEARLY the best (score.js starOf on its candidates). false for every other row. */
 export const starOf = (d) => qualityOf(d) === "good" && starOfResult(d?.x);
 export function tallyQuality(ds) {

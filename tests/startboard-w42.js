@@ -14,7 +14,7 @@ const LOOK = () => {
   const g = window.__colonistGame, sc = document.querySelector(".rv .rv-scroll"), card = sc?.querySelector("[data-sbcard], [data-sbplain]");
   const svg = card?.querySelector(".px-map svg"), hexes = svg ? svg.querySelectorAll("[data-hex]").length : 0;
   const pts = [...document.querySelectorAll(".gs-rows")].some(vis) || (() => { const tw = document.createTreeWalker(document.body, 4); for (let n = tw.nextNode(); n; n = tw.nextNode()) if (/points came from|punten vandaan|Points by source|Punten per bron/i.test(n.nodeValue) && vis(n.parentElement)) return true; return false; })();
-  return { tab: g._rvTab, tabs: !!document.querySelector(".rv .rv-tabs"), first: (sc?.firstElementChild?.hasAttribute("data-susplit") ? sc.firstElementChild.nextElementSibling : sc?.firstElementChild) === card, /* w44: after the seat-or-choice split card */ board: !!svg && vis(svg), hexes, live: !!card?.querySelector(".sb-live"), none: !!card?.querySelector(".sb-none"), plain: !!card?.hasAttribute("data-sbplain"), picks: card ? card.querySelectorAll("g[data-sbk^=p]").length : 0, fail: !!sc?.querySelector("[data-cardfail=startboard]"), pts, text: (card?.innerText || "").replace(/\s+/g, " ").slice(0, 160) };
+  return { tab: g._rvTab, tabs: !!document.querySelector(".rv .rv-tabs"), first: (sc?.firstElementChild?.hasAttribute("data-svd") ? sc.firstElementChild.nextElementSibling : sc?.firstElementChild) === card, /* w45: after the start verdict strip */ board: !!svg && vis(svg), hexes, live: !!card?.querySelector(".sb-live"), none: !!card?.querySelector(".sb-none"), plain: !!card?.hasAttribute("data-sbplain"), picks: card ? card.querySelectorAll("g[data-sbk^=p]").length : 0, fail: !!sc?.querySelector("[data-cardfail=startboard]"), pts, text: (card?.innerText || "").replace(/\s+/g, " ").slice(0, 160) };
 };
 (async () => {
   const b = await chromium.launch();
@@ -33,7 +33,7 @@ const LOOK = () => {
       const G = (fn, a) => page.evaluate(fn, a); await G((s) => { window.__sbLook = s; }, LOOK.toString());
       const start = async () => { await page.evaluate(() => document.querySelector('[data-rvt="start"]').click()); await sleep(600); return G(LOOK); };
       const must = (r, what, o = {}) => {
-        ok(r.tab === "start" && r.board && r.hexes > 0 && r.first, `${tag} ${what}: the board is the first card of the Start tab (after the w44 split card)`, r);
+        ok(r.tab === "start" && r.board && r.hexes > 0 && r.first, `${tag} ${what}: the board is the first card of the Start tab (after the w45 verdict strip)`, r);
         ok(!r.pts, `${tag} ${what}: no "points came from" chart on screen`, r);
         ok(!r.fail, `${tag} ${what}: no "could not be shown" card for the board`, r);
         if (o.live != null) ok(r.live === o.live, `${tag} ${what}: the "best spots follow" line ${o.live ? "shows" : "is gone"}`, r);
