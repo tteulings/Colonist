@@ -15,6 +15,7 @@ import { liveWinMode, setLiveWin, liveRefineOn, setLiveRefine } from "../live-ba
 import { recapPoints, setRecapPoints } from "../review-recap.js";
 import { langChoice, setLang } from "../i18n.js";
 import { shakeSupported, shakeOn, setShakeOn } from "../shake-roll.js";
+import { etaDeepX } from "../review/eta.js"; // w47 the ratio from the same estimate as every review time
 
 /** v1.67 Text size (Compact / Normal / Large): a device preference, applied to <html data-textsize> (themes/base.css scales it). */
 export function getTextSize() { try { const v = localStorage.getItem("colonist_textsize"); return v === "normal" || v === "large" ? v : "compact"; } catch (_) { return "compact"; } }
@@ -197,7 +198,7 @@ export class SettingsUI {
         row("Live win chance", "A thin bar under the players, or a number on each player. Quick model, a rough guide.", seg("data-live", "Live win chance", [["off", "Off"], ["bar", "Bar"], ["chips", "On players"]], liveWinMode()), "shLwT") +
         row("Keep refining (simulates more games)", "Like a chess engine: the numbers deepen by playing out more games while you think. Off saves battery.", swBtn("data-refine", liveRefineOn(), "shLrT"), "shLrT") +
         row("Review automatically after a game", "Checks your moves in the background.", swBtn("data-rvauto", auto, "shRaT"), "shRaT") +
-        row("Review model", "Quick is rough; Deep takes almost 3x as long.", seg("data-rvmodel", "Review model", [["quick", "Quick"], ["standard", "Standard"], ["deep", "Deep"]], mdl), "shRmT") +
+        row("Review model", `Quick is rough; Deep takes about ${etaDeepX()}x as long.`, seg("data-rvmodel", "Review model", [["quick", "Quick"], ["standard", "Standard"], ["deep", "Deep"]], mdl), "shRmT") +
         row("Recap turning points", "How many moments the AI recap tells about.", seg("data-pts", "Recap turning points", [2, 3, 4].map((k) => [k, String(k)]), recapPoints()), "shRpT") +
         `<details class="sh-bots-d"><summary><b>Bot personalities</b><small>Fine-tune each bot, and see how you do against them</small></summary><button type="button" class="sh-set-row sh-set-link" data-go="bots"><span class="sh-set-t"><b>Leaderboard and profiles</b><small>Who is strongest, and how you do against each bot</small></span>${CHEV}</button><div class="sh-set-embed" data-mount="bots"></div></details>`)}
       ${this.group("shLearnH", "Learn",

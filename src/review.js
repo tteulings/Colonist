@@ -17,6 +17,7 @@ import { masterRequest, masterAvailable, reviewRequest, reviewLaneCount } from "
 import { REVIEW_ENGINE, REVIEW, FMT, needsFull, rescoreReview, liftReview, analysisOpts, engineId, REVIEW_MODELS } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { packRecs, unpackRecs } from "./review/pack.js";
+import { etaTimer, etaRecordFrac, kindOf } from "./review/eta.js"; // w47 this device's review rate (every time estimate)
 
 const KEY = "colonist_review_v1";
 // v1.29 The others at the table (the bots; in pass & play after every person): checked after your own review, one at a time,
@@ -253,14 +254,18 @@ export const ReviewMixin = {
       const opts = analysisOpts(eng, lanes);
       if (eng === run.final) run.eid = engineId(lanes, run.model); // v1.41 the final round's engine (its look-ahead depends on the lanes); v1.42 and the model
       let next = 0, last = now();
+      // w47 this device's rate per kind (src/review/eta.js); a check during the game (one lane, beside the bots) is not this device's review pace
+      const T = mid && !this.winner ? null : etaTimer(kindOf(eng, !this.players[pid]?.isHuman), lanes);
       const lane = async (w) => { // w: the review worker's number (0 = the first lane)
         while (next < items.length) {
           if (run.stop || !live()) return;
+          if (run.paused || hiddenTab()) T?.pause();
           await gate();
           if (run.stop || !live() || next >= items.length) return;
           const [rec, i] = items[next++];
-          const m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts }, 40000, w);
+          const t0 = now(), m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts }, 40000, w);
           if (!live()) return;
+          if (m?.result) T?.req(now() - t0);
           const k = rv.results.findIndex((x) => x.i === i);
           let r = m?.result ? { ...m.result, i } : null;
           if (!r) r = k >= 0 ? { ...rv.results[k], eng: REVIEW_ENGINE, err: true } : { k: rec.k, pid, t: rec.t, s: rec.s, e: rec.e, i, skip: "error", eng };
@@ -279,6 +284,7 @@ export const ReviewMixin = {
       const loops = Array.from({ length: nl }, (_, w) => lane(w + off));
       if (off && !run.stop) { R.lkEnd = () => { R.lkEnd = null; if (!run.stop && live() && next < items.length) for (let w = 0; w < off; w += 1) loops.push(lane(w)); }; }
       try { while (loops.length) { const l = loops.splice(0); await Promise.all(l); } } finally { R.lkEnd = null; }
+      if (!run.stop && live()) T?.end();
     };
     run.promise = (async () => {
       try {
@@ -293,6 +299,7 @@ export const ReviewMixin = {
           }
           const quick = todo.filter(([, i]) => !has(i)).sort((a, b) => (b[0].k === "setup") - (a[0].k === "setup") || a[1] - b[1]); // set-up picks first
           if (quick.length) await round("m100", quick);
+          if (quick.length === todo.length && !run.stop && live()) etaRecordFrac(this.players[pid]?.isHuman ? "mine" : "bots", todo.filter(([, i]) => { const x = rv.results.find((y) => y.i === i); return x && this._rvNeedsFull(x) && !(this._rvBotSeat(pid) && this._rvQuickDone(x)); }).length, todo.length); // w47 the share for the deep round
           // the deep round; a bot's (stage "top"): only its biggest moments of the quick round, unless you opened its review meanwhile (run.full)
           for (let pass = 0; pass < 2 && !run.stop && live(); pass += 1) {
             if (run.stage === "quick" && !run.full) break; // ("deep": everything, like yours)

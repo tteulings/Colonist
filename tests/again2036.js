@@ -45,6 +45,12 @@ const FRESH = async () => { const g = window.__colonistGame, M = await import("/
     ok(!r.length, `seat ${q}: another player's page is about that player (result line, Start tab), no raw key`, r);
   }
   // ── the job ──
+  // w47 the time estimates: before the first review on this device (no record) the sheet quotes the defaults of src/review/eta.js
+  const pre = await page.evaluate(async (model) => { const g = window.__colonistGame, E = await import("/src/review/eta.js"); let raw = "x"; try { raw = localStorage.getItem(E.ETA_KEY); } catch (_) { raw = "x"; }
+    g._raAsk = true; g._raPick = model; g._raRedraw(); const sheet = [...document.querySelectorAll("[data-rabox] .ra-m small")].map((x) => x.textContent); g._raAsk = false; g._raRedraw();
+    const est = g._raEstimate(model); return { raw, sheet, est, txt: E.etaText(est.sec) }; }, MODEL);
+  ok(pre.raw == null && pre.sheet.length === 3 && pre.sheet.some((t) => t.includes(pre.txt) || t.includes(pre.txt.replace("about", "ongeveer"))), "w47 the sheet's model times come from src/review/eta.js (defaults before any run)", pre);
+  const tJob = Date.now();
   await page.evaluate((model) => { const g = window.__colonistGame; g._raStart(model); }, MODEL);
   const seen = []; let applied = 0, t0 = Date.now(), lastPlan = null;
   const doneBots = new Set();
@@ -71,6 +77,12 @@ const FRESH = async () => { const g = window.__colonistGame, M = await import("/
   const ups = seen.filter((s, k) => k > 0 && s.eta > seen[k - 1].eta + 5);
   ok(ups.length <= 1, "the time left is for the whole job: it does not jump up when the next bot starts", seen.map((s) => s.eta).join(","));
   ok(applied >= 1 || bots.length <= 1, "at least one bot's new numbers showed while the job was still running", applied);
+  // w47 the run calibrated this device: one versioned key with the kinds this model ran; the next estimate of the same job is close to its real time
+  const jobSec = (Date.now() - tJob) / 1000;
+  const post = await page.evaluate(async (model) => { const g = window.__colonistGame, E = await import("/src/review/eta.js"); const rec = JSON.parse(localStorage.getItem(E.ETA_KEY) || "null"); return { rec, est: g._raEstimate(model).sec }; }, MODEL);
+  const want = MODEL === "quick" ? ["direct", "b.direct"] : ["q", "b.q", MODEL === "deep" ? "deep" : "full", MODEL === "deep" ? "b.deep" : "b.full", "luck"];
+  ok(post.rec?.v === 1 && want.every((k) => post.rec.u?.[k]?.n > 0) && post.rec.lanes >= 1, "w47 the job stored this device's rate per kind (one versioned key)", post.rec);
+  ok(post.est >= jobSec / 2 && post.est <= jobSec * 2, "w47 after the run the estimate of the same job is within 2x of its real time", { est: post.est, jobSec, pre: pre.est.sec });
   // ── 3. after the job ──
   await sleep(800);
   const st = await page.evaluate(() => { const g = window.__colonistGame; return g.players.filter((p) => !p.isHuman).map((p) => { const rv = g._rv.revs[p.id]; return { pid: p.id, pol: rv?.pol, app: rv?.app, complete: g._rvReviewComplete(p.id) }; }); });

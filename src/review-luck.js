@@ -10,6 +10,7 @@ import { REVIEW, decide, totals } from "./sim/index.js";
 import { luckEvents, LUCK_MC } from "./sim/index.js";
 import { wEvents, wbEvents, wdEvents, ldHave, wbReuse, wbPair, ledgerOrder } from "./review/ledger.js";
 import { W_ID, WB_ID } from "./sim/index.js";
+import { etaTimer } from "./review/eta.js"; // w47 this device's rate of luck events
 
 /** Version of the numbers: results of another version or budget are computed again. */
 /** v1.31 time limit: when the run would take longer than LITE_AFTER_S (measured over its first events, late events cost ~1.5x the
@@ -147,17 +148,19 @@ export const ReviewLuckMixin = {
       const lanes = await reviewLaneCount();
       run.lanes = lanes;
       let next = 0, last = now();
+      const T = etaTimer("luck", lanes); // w47 the luck events only (the ledger's positions are other work)
       const lane = async (w) => { while (next < todo.length) {
-        while (live() && hiddenTab()) { if (!run.paused) { run.paused = true; this._rvTick?.(); } await sleep(400); }
+        while (live() && hiddenTab()) { if (!run.paused) { run.paused = true; T.pause(); this._rvTick?.(); } await sleep(400); }
         if (run.paused) { run.paused = false; this._rvTick?.(); }
         if (!live() || next >= todo.length) break;
         const ev = todo[next++];
         if (ev.kind === "wb" && ev.reuse) { L.res[keyOf(ev)] = wbReuse(ev); run.j += 1; continue; } // v2.0.40 W-eff: known already (= after the played move): nothing to compute
         const { i, ...plain } = ev; // the record goes along whole (its position); (a ledger position: its record is the position itself)
         if (ev.kind === "wb") { const pair = wbPair(R.recs, L.res, ev, this._ldViewer()); if (pair) plain.pair = pair; } // v2.0.40 W-eff: paired with the played move's W
-        const m = await reviewRequest({ type: "luck", base: R.base, ev: plain, opts: { leaf: this.sea ? SEA_LEAF : REVIEW.budget.leaf || "gbm", ...this._lkBudget(lanes) } }, 120000, w);
+        const t0 = now(), m = await reviewRequest({ type: "luck", base: R.base, ev: plain, opts: { leaf: this.sea ? SEA_LEAF : REVIEW.budget.leaf || "gbm", ...this._lkBudget(lanes) } }, 120000, w);
         if (!live() && this._rv !== R) break;
         const x = m?.result;
+        if (x && ev.kind !== "w" && ev.kind !== "wb" && !this._rv?.luck?.lite) T.req(now() - t0);
         L.res[keyOf(ev)] = luckRecord(ev, x);
         if (ev.kind === "w") tryCall(() => this._ldProgress?.()); // v2.0.40 W-eff: the line is drawn as far as it is exact while W comes in
         run.j += 1; { const t = now(); run.times.push(t - last); last = t; }
@@ -172,6 +175,7 @@ export const ReviewLuckMixin = {
       run.grow = () => { run.grow = null; if (live()) for (let w = nl; w < lanes; w += 1) loops.push(lane(w)); };
       while (loops.length) { const l = loops.splice(0); await Promise.all(l); }
       run.grow = null;
+      if (live()) T.end();
       if (this._rv === R) { R.lrun = null; R.share = false; R.lkEnd?.(); if (this._lkEvents().every((ev) => L.res[keyOf(ev)])) Object.assign(L, this._raStamp?.() || {}); this._rvSave?.(); this._rvTick?.(); this._ldAfterRun?.(); }
     })();
     return run.promise;
