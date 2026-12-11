@@ -15,8 +15,9 @@ import { oicon } from "./ui-icons.js";
 import { isNL } from "./i18n.js";
 import { REVIEW_MODELS, modelOfId, STAR_Z, STAR_MIN } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
-import { summarize, REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./sim/index.js";
-import { reviewAvailable } from "./master.js";
+import { summarize, REVIEW, REVIEW_ENGINE, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./sim/index.js";
+import { reviewAvailable, GM_WORKERS } from "./master.js";
+import { etaWork, etaUnit, etaText, etaPer, etaPerText, kindOf } from "./review/eta.js"; // w47 every time estimate (this device's measured rate)
 import { cardsText, topText, tileOf, sentence } from "./sim/index.js";
 import { segsText } from "./review/ai-ledger.js";
 import { BOT_PROFILES } from "./bot-profiles.js";
@@ -115,7 +116,7 @@ export const ReviewGameMixin = {
     const pid = this._rvMidPid();
     if (pid == null) return "";
     const rv = this._rvOf(pid), left = this._rvTodo(pid).filter(([, i]) => !rv?.results.some((x) => x.i === i)).length;
-    const when = left ? `about ${Math.max(1, Math.round((left * REVIEW.sec) / 60))} min` : "already checked";
+    const when = left ? etaText(left * etaUnit("full")) : "already checked"; // w47 one lane, the Standard engine (review.js: a check during the game)
     return `Up to turn ${this.turn} · ${when}`;
   },
   _rvOpenMid() { const pid = this._rvMidPid(); if (pid != null) this._rvOpenReview(pid, { mid: true }); },
@@ -143,7 +144,7 @@ export const ReviewGameMixin = {
     if (run?.pid === p.id && run.round) g = run.paused ? "paused" : "checking"; // v1.52 the numbers are in the progress card above
     else if (done) g = this._rvStale(p.id) ? "Re-check" : `accuracy ${sum?.acc ?? "–"}`;
     else if (sum) g = this._rvStale(p.id) ? "Re-check" : "provisional";
-    else { x = "Review this game"; g = `≈${Math.max(1, Math.round((n * REVIEW.sec) / 60))} min`; }
+    else { x = "Review this game"; g = this._rvSoonText(n); }
     const mc = done && rv.midCheck ? `<small class="mc">checked during the game</small>` : ""; // v1.04: such a game stays out of the bot average
     return `<span class="t">${IC.review}</span><span class="x">${x}${mc}</span><span class="g">${g}</span>${IC.chev}`;
   },
@@ -152,7 +153,12 @@ export const ReviewGameMixin = {
     return `<button type="button" class="rvb" data-rvreview="${p.id}">${this._rvRowInner(p)}</button>`;
   },
   // ── v1.52 one progress for the whole review on the end screen: Quick look → Luck → Your moves → Bots ──
-  _rvEtaText(sec) { return sec >= 90 ? `about ${Math.round(sec / 60)} min` : sec < 10 ? "a few seconds" : `about ${Math.round(sec / 10) * 10} s`; },
+  _rvEtaText(sec) { return etaText(sec); },
+  /** w47 "≈2 min": the person's review (their decisions with the chosen model, and the luck) on this device (src/review/eta.js). */
+  _rvSoonText(n) {
+    const ev = this._lkNa?.() ? 0 : this._lkEvents?.().length || 0, W = etaWork({ model: reviewModel(), mine: n, luck: ev, lanes: GM_WORKERS() });
+    return `≈${etaText(W.mine + W.luck).replace(/^about /, "")}`;
+  },
   /** Where the whole check stands: { steps: [{ k, label, st: done|run|wait|stop, j, n }], cur, etaMine, etaLuck, etaBots, running, stopped } or null when everything is done. */
   _rvFlow() {
     const R = this._rv;
@@ -160,7 +166,7 @@ export const ReviewGameMixin = {
     const hum = this.players.filter((p) => p.isHuman && this._rvTodo(p.id).length), bots = this._rvOthers();
     if (!hum.length && !bots.length) return null;
     if (R.again) return this._raFlow(R.again);
-    const LK = this._lkState(), run = R.run, lrun = R.lrun, U = this._raUnit ? this._raUnit() : { quick: 0.5, deep: 3, luck: 0.45 };
+    const LK = this._lkState(), run = R.run, lrun = R.lrun, U = this._raUnit(reviewModel()); // w47 src/review/eta.js
     const quickModel = reviewModel() === "quick", hrun = run?.round && this.players[run.pid]?.isHuman ? run : null, brun = run?.round && !this.players[run.pid]?.isHuman ? run : null;
     const per = (r, d) => (r?.times?.length >= 2 ? r.times.reduce((a, b) => a + b, 0) / r.times.length / 1000 : d);
     const left = (p, quick) => this._rvTodo(p.id).filter(([, i]) => { const x = R.revs[p.id]?.results.find((y) => y.i === i); return quick ? !x : !x || this._rvNeedsFull(x); }).length;
@@ -187,10 +193,11 @@ export const ReviewGameMixin = {
     }
     if (steps.every((x) => x.st === "done")) return null;
     // time left: the person's part (quick look, luck, deep), the bots apart
-    const qSec = hrun && (quickModel || hrun.round.eng === "m100") ? Math.max(0, hrun.round.n - hrun.round.j) * per(hrun, U.quick) : qLeft * U.quick;
+    const uq = quickModel ? U.direct : U.quick;
+    const qSec = hrun && (quickModel || hrun.round.eng === "m100") ? Math.max(0, hrun.round.n - hrun.round.j) * per(hrun, uq) : qLeft * uq;
     const dRun = hrun && hrun.round.eng !== "m100" && !quickModel;
     const dSec = quickModel ? 0 : dRun ? Math.max(0, hrun.round.n - hrun.round.j) * per(hrun, U.deep) + Math.max(0, dLeft - hrun.round.n) * U.deep : dLeft * U.deep;
-    const bSec = botsLeft.reduce((a, p) => a + left(p, true) * U.quick + 0.4 * (this._rvTodo(p.id).length) * U.deep, 0);
+    const bSec = botsLeft.reduce((a, p) => a + left(p, true) * (quickModel ? U.bdirect : U.bq) + (quickModel ? 0 : U.bfrac * this._rvTodo(p.id).length * U.bdeep), 0);
     const cur = steps.find((x) => x.st !== "done") || null;
     return { steps, cur, etaLuck: luckSec + (qDone ? 0 : qSec), etaMine: qSec + luckSec + dSec, etaBots: bSec, running: steps.some((x) => x.st === "run"), stopped: steps.some((x) => x.st === "stop"), started: steps.some((x) => x.st === "done" || x.st === "run" || (x.j || 0) > 0) };
   },
@@ -715,9 +722,9 @@ export const ReviewGameMixin = {
     const R = this._rv, run = R.run, rv = R.revs[pid], mid = !!this._rvMid;
     if (run && run.pid === pid && run.round) {
       const r = run.round, n = Math.max(1, r.n), j = Math.min(r.j, n);
-      const per = run.times.length >= 2 ? run.times.reduce((a, b) => a + b, 0) / run.times.length : (REVIEW_ENGINES[r.eng]?.sec || REVIEW.sec) * 1000;
+      const per = run.times.length >= 2 ? run.times.reduce((a, b) => a + b, 0) / run.times.length : (etaUnit(kindOf(r.eng, !this.players[pid]?.isHuman)) / Math.max(1, run.lanes || 1)) * 1000; // w47 src/review/eta.js
       const left = Math.round((per * (r.n - j)) / 1000);
-      const t = left >= 90 ? `${Math.round(left / 60)} min` : `${Math.max(1, left)} s`;
+      const t = left < 10 ? `${Math.max(1, left)} s` : etaText(left).replace(/^about /, "");
       const title = mid ? "Checking your moves" : r.eng === "m100" ? "Quick look" : "Deepening";
       return `<section class="rv-card rv-prog" role="status"><div class="pr"><b>${title}</b><small>${run.paused ? "paused" : `${j} of ${r.n}${j < r.n && (run.times.length >= 2 || j === 0) ? ` · ~${t}` : ""}`}</small><button type="button" class="rv-btn" data-rvstop>Stop</button></div>
         <div class="rv-pbar"><i style="width:${Math.round((100 * j) / n)}%"></i></div></section>`;
@@ -851,7 +858,7 @@ export const ReviewGameMixin = {
       <p><b>The bots</b>: scored on their own moves with this same check${bands}. Compare over 5+ games.</p>
       <p><b>The others at the table</b>: after your review each bot is checked too, one at a time, in the background (Stop holds it; it goes on when you come back). First the quick look, then the deep check of the moves the quick look found to be a real choice (the others have no accuracy anyway). Measured on 16 bots against checking every move deeply: ${OTHERS_NOTE}. A bot's accuracy appears when its check is done; dice luck is there at once.</p>
       <p><b>A check during the game</b> keeps its moves for the review at the end, but that game stays out of your average. The board is shown after the game.</p>
-      <p><b>Provisional</b> is the quick look (about half a second a move). The deep check (about ${REVIEW.sec} s a move) follows, biggest differences first, and the numbers shift as it goes.</p>${this.isRush?.() ? `
+      <p><b>Provisional</b> is the quick look (about ${etaPerText(etaPer("q", GM_WORKERS()))} a move). The deep check (about ${etaPerText(etaPer(reviewModel() === "deep" ? "deep" : "full", GM_WORKERS()))} a move) follows, biggest differences first, and the numbers shift as it goes.</p>${this.isRush?.() ? `
       <p><b>Approximate in Rush</b>: Rush has no turns, so each move you made is checked as if it were your turn in a Classic game: the same position, then the table plays on turn by turn with one dice roll per turn. A roll in the list is the roll interval you moved in. “Wait” means building nothing right then. Not modelled: the clock, several players moving within one interval, and a spot lost to a faster bot. In a test of 17 positions the Rush-shaped and the turn-by-turn futures ranked the moves no differently than two runs of the same method do, but treat the numbers as a guide, not a verdict. Turn starts and End turn do not exist here, so they are not checked.</p>` : ""}${this.players.length >= 5 ? `
       <p><b>5–6 players</b>: moves in the build window between turns are not checked (it is nobody's turn there). The check looks 20 turns ahead, which is ${(20 / this.players.length).toFixed(1)} rounds at this table (3.5 with four players); with more players the check takes longer (the budget is the same).</p>` : ""}</div>`;
     const close = () => { this._rvInfoOpen = false; d.remove(); };

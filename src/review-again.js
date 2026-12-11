@@ -10,16 +10,16 @@ import { reviewModel } from "./review/evaluate.js"; // the page's device prefere
 import { OTHERS } from "./review.js";
 import { LUCK_ID, luckKey, luckRecord } from "./review-luck.js";
 import { APP_VERSION } from "./themes/settings-ui.js";
+import { etaWork, etaUnit, etaLanes, etaText, etaTimer, etaRecordFrac, etaFrac, etaDeepX, kindOf } from "./review/eta.js";
 
 /** Today's engine for a model (src/review/evaluate.js engineId: the model and its fixed budget, the same on every device). */
 export const currentEngineId = (model = reviewModel()) => engineId(1, model); // v1.42 the same on every device
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hiddenTab = () => typeof document !== "undefined" && (document.hidden || document.visibilityState === "hidden");
-// seconds of one desktop core: a decision in the quick round, in the deep round, a luck event (measured: 4 players, 87 events in ~35 s)
-// CAL: measured on this machine (4 cores, 3 lanes): the sum below divided by the lanes came out 0.6x (12 decisions, 17 s) to 4.3x
-// (124 decisions and 87 events, 417 s) too low; 2.5 keeps both within a factor 2
-const SEC = { quick: REVIEW_ENGINES.m100?.sec ?? 0.5, deep: REVIEW.sec ?? 3, luck: 0.45, phone: 2.5, cal: 1.25, direct: 0.01, deepX: 2.7 }; // v1.42 direct: ~6 ms a decision; Deep: 2.7x Standard's deep round (measured, rv-model, 75 decisions)
+// w47 every time estimate comes from src/review/eta.js (this device's measured lane-seconds per decision and per luck event; until it has
+// run a review, defaults anchored on a recent phone). The fixed desktop seconds x phone factor that were here quoted a Deep review of a
+// 4-player game at about 28 min where it took about 2.5 min.
 
 export const ReviewAgainMixin = {
   /** The stamp a finished block gets. */
@@ -38,26 +38,26 @@ export const ReviewAgainMixin = {
     return !!R?.recs?.length && !!this.winner && !this._rvMid && !this.hotseat && this._rvCovered?.() && !R.again
       && this.players.some((p) => p.isHuman && this._rvTodo(p.id).length && this._rvReviewComplete(p.id));
   },
-  /** The work and an estimate of its time, in seconds on this device (lanes: the review's parallel workers). */
+  /** The work and an estimate of its time, in seconds on this device (src/review/eta.js: the device's measured rate, else the defaults):
+   *  { decisions, events, sec, mine, luck, bots } (each part in seconds). */
   _raEstimate(model = "standard") {
-    const lanes = Math.max(1, Math.min(3, GM_WORKERS())), phone = typeof navigator !== "undefined" && /Mobi|Android/i.test(navigator.userAgent || "") ? SEC.phone : 1;
-    let s = 0, n = 0;
+    let mine = 0, bots = 0;
     this.players.forEach((p) => {
       if (!p.isHuman && !this._rv.bots) return;
-      const k = this._rvTodo(p.id).length; n += k;
-      if (model === "quick") s += k * SEC.direct;
-      else s += k * (SEC.quick + (p.isHuman ? 1 : 0.4) * SEC.deep * (model === "deep" ? SEC.deepX : 1)); // a bot's deep round covers its real choices (about 40 %)
+      const k = this._rvTodo(p.id).length;
+      if (p.isHuman) mine += k; else bots += k;
     });
     const ev = model === "quick" && this._rv.luck ? 0 : this._lkNa?.() ? 0 : this._lkEvents?.().length || 0; // (Quick keeps the luck there is)
-    s += ev * SEC.luck;
-    return { decisions: n, events: ev, sec: Math.round((s * phone * SEC.cal) / lanes) };
+    const W = etaWork({ model, mine, bots, luck: ev, lanes: GM_WORKERS() });
+    return { decisions: mine + bots, events: ev, sec: Math.round(W.total), mine: W.mine, luck: W.luck, bots: W.bots };
   },
-  /** Seconds per unit of work on this device: a quick decision, a deep decision, a luck event (the same numbers as the estimate above). */
-  _raUnit() {
-    const lanes = Math.max(1, Math.min(3, GM_WORKERS())), phone = typeof navigator !== "undefined" && /Mobi|Android/i.test(navigator.userAgent || "") ? SEC.phone : 1, f = (phone * SEC.cal) / lanes;
-    return { quick: SEC.quick * f, deep: SEC.deep * f, luck: SEC.luck * f };
+  /** Wall seconds per unit of work on this device's lanes (src/review/eta.js), for a model: q the first look, d the model's deep round,
+   *  direct Quick's round, luck an event; b* the same for a bot's decisions. */
+  _raUnit(model = "standard") {
+    const L = etaLanes(GM_WORKERS()), u = (k) => etaUnit(k) / L, d = model === "deep" ? "deep" : "full";
+    return { quick: u("q"), deep: u(d), direct: u("direct"), luck: u("luck"), bq: u("b.q"), bdeep: u(`b.${d}`), bdirect: u("b.direct"), bfrac: etaFrac("bots") };
   },
-  _raTime(sec) { return sec >= 90 ? `about ${Math.round(sec / 60)} min` : sec < 10 ? "a few seconds" : `about ${Math.round(sec / 10) * 10} s`; },
+  _raTime(sec) { return etaText(sec); },
 
   /** The row under the review button: what made the review, and Review again (with weight when the engine changed). While it runs:
    *  its progress and Stop. */
@@ -71,7 +71,7 @@ export const ReviewAgainMixin = {
     const pick = (this._raPick ||= reviewModel()), info = !!this._raInfo;
     const opt = (m) => `<label class="ra-m${pick === m ? " on" : ""}"><input type="radio" name="ramodel" value="${m}"${pick === m ? " checked" : ""} data-ram="${m}"><b>${REVIEW_MODELS[m].label}</b><small>${this._raTime(this._raEstimate(m).sec)}${m === "quick" ? " · rough" : ""}</small></label>`;
     const conf = this._raAsk ? `<div class="ra-ask" role="dialog" aria-label="Review again"><div class="ra-hd"><p>Review this game again with v${APP_VERSION}?</p><button type="button" class="lk-ib" data-rainfo aria-expanded="${info}" aria-label="About the models"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
-      ${info ? `<p class="lk-it">Measured on 75 decisions against games played out: the best move found in 46% (Quick, the model alone), 57% (Standard), 59% (Deep, 2.7x the time). Each model keeps its own average.</p>` : ""}
+      ${info ? `<p class="lk-it">Measured on 75 decisions against games played out: the best move found in 46% (Quick, the model alone), 57% (Standard), 59% (Deep, about ${etaDeepX()}x the time). Each model keeps its own average.</p>` : ""}
       <div class="ra-ms" role="radiogroup" aria-label="Model">${["quick", "standard", "deep"].map(opt).join("")}</div>
       <div class="ra-go"><button type="button" class="rv-btn" data-raa="no">Cancel</button><button type="button" class="rv-btn pri" data-raa="go">Review again</button></div></div>` : "";
     const ml = M.model ? ` · ${REVIEW_MODELS[M.model].label}` : "";
@@ -105,10 +105,11 @@ export const ReviewAgainMixin = {
    *  has found it), the luck; done = what is finished. The rate is measured once a little is done (else the estimate of _raUnit), and the time left never jumps up
    *  when the next bot starts (w42: it rises at most 1 s per 4 s). { mine: {j, n}, bots: {j, n}: moves done / in total, eta: seconds left }. */
   _raProg(A) {
-    const U = this._raUnit(), quick = A.model === "quick", wq = quick ? U.quick * 0.02 : U.quick, wd = quick ? 0 : U.deep * (A.model === "deep" ? SEC.deepX : 1);
+    const U = (A.U ||= this._raUnit(A.model)), quick = A.model === "quick"; // (the units of the job are fixed at its start: a block recorded meanwhile does not move them)
     let tot = 0, done = 0; const mv = { mine: { j: 0, n: 0 }, bots: { j: 0, n: 0 } };
     (A.plan || []).forEach((e) => {
-      const cur = A.cur === e, n = e.n, nd = quick ? 0 : e.nd ?? n;
+      const wq = quick ? (e.bot ? U.bdirect : U.direct) : e.bot ? U.bq : U.quick, wd = quick ? 0 : e.bot ? U.bdeep : U.deep;
+      const cur = A.cur === e, n = e.n, nd = quick ? 0 : e.nd ?? Math.round(n * (e.fr ?? 1));
       const jq = e.done ? n : cur ? (A.round === "quick" ? A.j : n) : 0, jd = e.done ? nd : cur && A.round === "deep" ? A.j : 0;
       const W = wq * n + wd * nd, D = wq * jq + wd * jd;
       tot += W; done += D;
@@ -143,7 +144,7 @@ export const ReviewAgainMixin = {
     const bots = R.bots ? this.players.filter((p) => !p.isHuman && this._rvTodo(p.id).length).map((p) => p.id) : [];
     const tick = () => { this._raRedraw(); this._rvChipSync?.(); };
     A.people = people.length; A.hasLuck = !R.noLuck && !this._lkNa?.() && !(model === "quick" && R.luck); A.bots = bots.length; A.phase = "mine"; A.bi = 0;
-    A.plan = [...people.map((pid) => ({ pid, bot: false })), ...bots.map((pid) => ({ pid, bot: true }))].map((e) => ({ ...e, n: this._rvTodo(e.pid).length, nd: null, done: false }));
+    A.plan = [...people.map((pid) => ({ pid, bot: false })), ...bots.map((pid) => ({ pid, bot: true }))].map((e) => ({ ...e, n: this._rvTodo(e.pid).length, nd: null, fr: etaFrac(e.bot ? "bots" : "mine"), done: false }));
     A.t0 = now(); try { A.luckN = A.hasLuck ? this._lkEvents?.().length || 0 : 0; } catch (_) { A.luckN = 0; }
     this._raRedraw();
     try {
@@ -183,14 +184,16 @@ export const ReviewAgainMixin = {
     const lanes = await reviewLaneCount(), opts = analysisOpts(eng, lanes), R = this._rv;
     if (eng === A.final) A.eid = engineId(lanes, A.model);
     let next = 0;
+    const T = etaTimer(kindOf(eng, !!A.cur?.bot), lanes); // w47 this device's rate (src/review/eta.js)
     const lane = async (w) => {
       while (next < items.length) {
-        while (live() && hiddenTab()) { if (!A.paused) { A.paused = true; tick(); } await sleep(400); }
+        while (live() && hiddenTab()) { if (!A.paused) { A.paused = true; T.pause(); tick(); } await sleep(400); }
         if (A.paused) { A.paused = false; tick(); }
         if (!live() || next >= items.length) return;
         const [rec, i] = items[next++];
-        const m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts }, 40000, w);
+        const t0 = now(), m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts }, 40000, w);
         if (!live()) return;
+        if (m?.result) T.req(now() - t0);
         const r = m?.result ? { ...m.result, i } : { k: rec.k, pid: rec.pid, t: rec.t, s: rec.s, e: rec.e, i, skip: "error", eng };
         const k = into.findIndex((x) => x.i === i);
         if (k >= 0) into[k] = r; else into.push(r);
@@ -198,6 +201,7 @@ export const ReviewAgainMixin = {
       }
     };
     await Promise.all(Array.from({ length: lanes }, (_, w) => lane(w)));
+    if (live()) T.end();
   },
   /** One seat's review into a new object: quick round for every decision, then the deep round (a person: every real choice; a bot:
    *  OTHERS' policy, the moves its quick round found to be a real choice). null when stopped. */
@@ -220,6 +224,7 @@ export const ReviewAgainMixin = {
     const quickDone = (x) => x.eng === "m100" && !x.err && (x.trivial || x.skip === "trivial");
     const deep = todo.filter(([, i]) => { const x = results.find((y) => y.i === i); return x && needsFull(x) && !(bot && OTHERS.policy === "real" && quickDone(x)); });
     if (E) E.nd = deep.length;
+    etaRecordFrac(bot ? "bots" : "mine", deep.length, todo.length); // w47 the share that goes to the deep round
     A.j = 0; A.n = deep.length; A.round = "deep"; tick();
     await this._raItems(deep, A.final !== REVIEW_ENGINE ? A.final : bot ? OTHERS.engine : REVIEW_ENGINE, A, live, tick, results);
     if (!live()) return null;
@@ -236,20 +241,23 @@ export const ReviewAgainMixin = {
     const lanes = await reviewLaneCount();
     const keep = R.luck; R.luck = L; let budget; try { budget = this._lkBudget(lanes); } finally { R.luck = keep; } // the budget as for a new run
     let next = 0;
+    const T = etaTimer("luck", lanes); // w47 this device's rate
     const lane = async (w) => {
       while (next < evs.length) {
-        while (live() && hiddenTab()) { if (!A.paused) { A.paused = true; tick(); } await sleep(400); }
+        while (live() && hiddenTab()) { if (!A.paused) { A.paused = true; T.pause(); tick(); } await sleep(400); }
         if (A.paused) { A.paused = false; tick(); }
         if (!live() || next >= evs.length) return;
         const ev = evs[next++];
         const { i, ...plain } = ev;
-        const m = await reviewRequest({ type: "luck", base: R.base, ev: plain, opts: { leaf: this.sea ? SEA_LEAF : REVIEW.budget.leaf || "gbm", ...budget } }, 120000, w);
+        const t0 = now(), m = await reviewRequest({ type: "luck", base: R.base, ev: plain, opts: { leaf: this.sea ? SEA_LEAF : REVIEW.budget.leaf || "gbm", ...budget } }, 120000, w);
         if (!live()) return;
+        if (m?.result) T.req(now() - t0);
         L.res[luckKey(ev)] = luckRecord(ev, m?.result);
         A.j += 1; tick();
       }
     };
     await Promise.all(Array.from({ length: lanes }, (_, w) => lane(w)));
+    if (live()) T.end();
     return live() ? L : null;
   },
 };
