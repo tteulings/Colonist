@@ -121,7 +121,7 @@ export class GamesBoard {
   }
   bindLink(root, game) {
     if (!this.on()) return;
-    root.querySelectorAll("[data-glb-open]").forEach((b) => b.addEventListener("click", () => { game?.sfx?.click?.(); this.open(game); }));
+    root.querySelectorAll("[data-glb-open]").forEach((b) => b.addEventListener("click", () => { game?.sfx?.click?.(); this.show(game); }));
     this.refreshLink();
   }
   /** Your week for the Play card: one small fetch, at most every 2 minutes (the API allows 240 per 10), or now (`force`, the board just closed). */
@@ -134,24 +134,32 @@ export class GamesBoard {
   }
 
   // ── the sheet ──
-  open(game = this.game) {
+  /** The board as the Leaderboard TAB root when Home is up (the tab bar stays; Back / another tab closes it), else as a sheet of its own
+   *  (Settings opened from a running game). The Play card and Settings "Open" come here. */
+  show(game = this.game) {
+    const c = game?.home?.chrome;
+    if (game?.home?.open && c) { if (game.settingsUI?.el) game.settingsUI.close(); c.go("board"); }
+    else this.open(game);
+  }
+  open(game = this.game, { tab = false } = {}) {
     if (typeof document === "undefined" || !this.on()) return;
-    this.game = game || null; this.close(true); this.view = "board";
+    this.game = game || null; this.close(true); this.view = "board"; this.tabMode = !!tab;
+    if (!tab || !this.dailyLb() || this.part !== "daily") this.part = "games"; // the tab remembers the Daily puzzle part; the first open (and the sheet) shows Games
     const el = document.createElement("div");
-    el.className = "hs glb"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "glbH"); el.setAttribute("data-i18n-skip", "");
-    el.innerHTML = `<div class="hs-bar"><button type="button" class="hs-x" data-glb="close" aria-label="${esc(GT("back"))}">${BACK}</button><div class="glb-bt"><h3 id="glbH">${esc(GT("title"))}</h3><small class="glb-tag">${esc(GT("selfShort"))}</small></div>${this.infoBtn("self", " glb-i-bar")}</div><div class="hs-scroll glb-scroll"></div>`;
+    el.className = `hs glb${tab ? " glb-tab" : ""}${this.part === "daily" ? " glb-part-daily" : ""}`; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "glbH"); el.setAttribute("data-i18n-skip", "");
+    el.innerHTML = `<div class="hs-bar"><button type="button" class="hs-x" data-glb="close" aria-label="${esc(GT("back"))}">${BACK}</button><div class="glb-bt"><h3 id="glbH">${esc(GT(tab ? "tabT" : "title"))}</h3><small class="glb-tag">${esc(GT("selfShort"))}</small></div>${this.infoBtn("self", " glb-i-bar")}</div><div class="hs-scroll glb-scroll"></div>`;
     this.el = el;
     el.addEventListener("click", (e) => this.onClick(e));
     el.addEventListener("input", (e) => { if (e.target.matches("#glbNick, #glbCode")) this.err(""); });
     el.addEventListener("submit", (e) => { e.preventDefault(); const f = e.target.closest("[data-glb-form]"); if (f?.dataset.glbForm === "join") this.submitJoin(f); else if (f) this.submitEnter(false); });
-    el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); this.view === "board" ? this.close() : this.go("board"); } });
+    el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); this.view === "board" ? this.close() : this.go("board"); } }); // also Back (src/nav.js layer "gamesboard")
     document.body.appendChild(el);
     this.paint();
     setTimeout(() => { try { el.querySelector(".hs-x").focus({ preventScroll: true }); } catch (_) {} }, 30);
     el.addEventListener("change", (e) => { const x = e.target.closest("[data-glb-sel]"); if (!x) return; this[x.dataset.glbSel] = x.value; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); });
     this.sync().then(() => { this.flush(); this.load(); });
     // w53 the board stays fresh while open: again when the app comes back to the front, and every minute while it is in view (well inside the rate limit)
-    const fresh = () => { if (this.el && this.view === "board" && document.visibilityState !== "hidden") this.load(); };
+    const fresh = () => { if (this.el && this.view === "board" && this.part !== "daily" && document.visibilityState !== "hidden") this.load(); };
     this._vis = () => { if (document.visibilityState === "visible") fresh(); };
     document.addEventListener("visibilitychange", this._vis);
     this._iv = setInterval(fresh, 60e3);
@@ -186,9 +194,19 @@ export class GamesBoard {
   paint() {
     if (!this.el) return;
     const sc = this.el.querySelector(".glb-scroll");
-    sc.innerHTML = this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : this.boardHtml();
+    const daily = this.view === "board" && this.part === "daily" && this.dailyLb();
+    this.el.classList.toggle("glb-part-daily", !!daily);
+    sc.innerHTML = (this.view === "board" ? this.partHtml() : "") + (this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : daily ? daily.cardHtml() : this.boardHtml());
+    if (daily) daily.bind(sc);
     this.watchMe();
     if (this.view === "join" || this.view === "enter") setTimeout(() => { try { sc.querySelector("input[type=text]")?.focus({ preventScroll: true }); } catch (_) {} }, 30);
+  }
+  /** w53 the Daily puzzle board (src/leaderboard.js), when this app has one: the tab shows it too. */
+  dailyLb() { const lb = this.game?.dailyUi?.pz?.lb; return lb?.on?.() ? lb : null; }
+  /** In the tab: "Games | Daily puzzle" at the top (the two leaderboards in one place). */
+  partHtml() {
+    if (!this.tabMode || !this.dailyLb()) return "";
+    return `<div class="sh-seg glb-parts" role="radiogroup" aria-label="${esc(GT("tabT"))}">${["games", "daily"].map((k) => `<button type="button" role="radio" data-glb-part="${k}" aria-checked="${this.part === k}" class="${this.part === k ? "on" : ""}">${esc(GT(k === "games" ? "partGames" : "partDaily"))}</button>`).join("")}</div>`;
   }
   paintBody() { const b = this.el?.querySelector("[data-glb-body]"); if (b) b.innerHTML = this.bodyHtml(); this.watchMe(); }
   /** w53 the "You: #59" chip hides while your own row is in view. */
@@ -213,12 +231,11 @@ export class GamesBoard {
   }
   boardHtml() {
     const d = load(), j = this.joined();
-    const head = `${this.infoHtml("self", "selfMore")}<section class="sh-card glb-card glb-board" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
+    const head = `<section class="sh-card glb-card glb-board" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
       ${this.seg("sort", SORTS, this.sort, GT("sort"), (k) => SORT_T[k])}
       <div class="glb-filt">${this.pick("mode", MODES, GT("modeL"), (k) => PICK_T.mode[k])}${this.pick("scope", SCOPES, GT("scope"), (k) => PICK_T.scope[k])}</div>
       <div class="glb-body" data-glb-body aria-live="polite">${this.bodyHtml()}</div></section>`;
-    const foot = j ? this.mineHtml(d) : this.ctaHtml(d);
-    return head + foot;
+    return this.infoHtml("self", "selfMore") + (j ? head + this.mineHtml(d) : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
   }
   bodyHtml() {
     const k = this.key(), b = this.cache[k], st = this.state[k];
@@ -308,6 +325,8 @@ export class GamesBoard {
     const t = e.target;
     const s = t.closest("[data-glb-sort]"), a = t.closest("[data-glb]"), inf = t.closest("[data-glb-i]");
     if (inf) { this.toggleInfo(inf, this.el); return; }
+    const pt = t.closest("[data-glb-part]");
+    if (pt) { if (pt.dataset.glbPart !== this.part) { this.part = pt.dataset.glbPart; this.paint(); if (this.part === "games" && !this.cache[this.key()]) this.load(); } return; }
     if (s) { this.sort = s.dataset.glbSort; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); return; } // Mode and Period: the pickers' "change"
     if (!a) return;
     const k = a.dataset.glb;
@@ -463,7 +482,7 @@ export class GamesBoard {
   }
   bindSettings(body, rerender, game) {
     if (!this.on()) return;
-    body.querySelector('[data-glb-set="open"]')?.addEventListener("click", () => this.open(game));
+    body.querySelector('[data-glb-set="open"]')?.addEventListener("click", () => this.show(game));
     const rm = body.querySelector('[data-glb-set="remove"]');
     LB.armRemove(rm, GT("remove"), GT("removeSure"), async () => {
       const r = await req("DELETE", "games/me");

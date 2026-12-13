@@ -377,9 +377,17 @@ button.pz-top { display: grid; grid-template-columns: 24px minmax(0, 1fr) 48px 5
 /* w48 GAMES LEADERBOARD (src/games-board.js): a full-screen sheet on the Past-games frame (.hs), the link card on Play, the Settings group.
    Text >= 12 px, tap targets >= 44 px (chips 40 px), phone first (360 wide). */
 .glb { z-index: 66; } /* a modal sheet over the tab bar, with its own Back (the Past-games frame hides Back while the tabs show) */
-body.sh-tabs-on .glb { padding-bottom: 0; }
-body.sh-tabs-on .glb > .hs-bar .hs-x { display: grid; }
-body.sh-tabs-on .glb > .hs-bar { padding-left: 12px; padding-right: 12px; }
+body.sh-tabs-on .glb:not(.glb-tab) { padding-bottom: 0; }
+body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar .hs-x { display: grid; }
+body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right: 12px; }
+/* w53 the Leaderboard tab root: under the tab bar like Review and Bots (no back arrow, room for the gear) */
+.glb.glb-tab { z-index: 62; }
+.glb-tab > .hs-bar .hs-x { display: none; }
+.sh-seg.glb-parts { margin: 0 0 10px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.22); } /* on the sea, like the bar: white labels, the current one a light pill */
+.sh-seg.glb-parts button { min-height: 40px; font-size: 14px; color: #fff; }
+.sh-seg.glb-parts button.on { background: var(--sheet, #FDFBF6); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.2), inset 0 0 0 2px var(--accent); }
+.glb-part-daily .hs-bar .glb-tag, .glb-part-daily .hs-bar .glb-i-bar, .glb-part-daily #glbM-self { display: none; } /* the Daily puzzle board is graded by the server: no "self-reported" */
+.glb-scroll > .plb-card .sh-card-head { display: none; } /* the tab already says "Leaderboard" */
 .glb .btn { min-height: 44px; }
 .glb-card { display: flex; flex-direction: column; gap: 10px; }
 .glb-card h2 { margin: 0; font: var(--display-weight, 750) 18px/1.25 var(--font-display, inherit); color: var(--heading); overflow-wrap: anywhere; }

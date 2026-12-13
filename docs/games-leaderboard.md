@@ -210,3 +210,9 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   lines up; Settings counts "{n} games on the leaderboard"; a successful send refreshes the Play card's week line.
 - **Round 4** (client only): not ranked yet, the chip says how many to go ("You: 3 to go"); sorted by Time the time is coloured, not
   enlarged; the (i) circle ends on the 16 px gutter; right after joining the Play card reads "This week: no games yet" until the server answers.
+- **Leaderboard tab** (client only): with the API set the tab bar has a 5th tab, "Leaderboard" / "Ranglijst" (outline trophy). It opens the
+  games board as a tab root (`GamesBoard.open(game, { tab: true })`, class `glb-tab`): under the tab bar, gear shown, no back arrow, one nav
+  layer like Review/Bots (Back returns to Play; a form in it goes back to the board first). At the top "Games | Daily puzzle" switches to the
+  Daily puzzle board (the same `Leaderboard.cardHtml()` as on the Daily puzzle tab, which keeps it too). Not joined: the opt-in card comes first.
+  The Play card stays (status once joined: "This week: #5 · 6 games"; otherwise the way in) and, like Settings "Open", opens the tab; from a
+  running game (Settings over the game, no Home) the board still opens as a sheet. Without an API address: four tabs as before.

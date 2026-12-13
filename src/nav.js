@@ -19,6 +19,7 @@ const q = (s) => document.querySelector(s);
 const shown = (el) => !!el && el.isConnected && el.style.display !== "none" && !el.hidden;
 const tap = (s) => { const b = q(s); if (b) b.click(); return !!b; };
 const GUARD_OFF_MS = 2500;
+const glbBack = () => q(".hs.glb")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
 /** [name, open?(game), close(game)]; the first open one is the top. */
 const LAYERS = [
@@ -26,6 +27,7 @@ const LAYERS = [
   ["profile", () => q(".bp-sheet"), () => closeProfileSheet()],
   ["names", () => q(".nm-sheet"), () => tap(".nm-sheet [data-close]")],
   ["rvinfo", () => q(".rv-info"), () => tap(".rv-info [data-rvinfo-x]")],
+  ["gamesboard", () => q(".hs.glb:not(.glb-tab)"), () => glbBack()], // w53 the games leaderboard as a sheet (from Settings in a game): over Settings
   ["gamemenu", (g) => g._histEl && g._pxHmenu && q(".px-hmenu"), (g) => g._pxHmenuClose?.()], // v2.0.24 the ⋯ menu of a past game
   ["intro", (g) => g.onboarding?.open, (g) => g.onboarding.endIntro()],
   ["settings", (g) => g.settingsUI?.el, (g) => g.settingsUI.backStep()], // v1.99 a layer of Settings (Theme) goes back to the page first
@@ -50,6 +52,7 @@ const LAYERS = [
   ["review", (g) => g._rvEl, (g) => tap("[data-rvclose]") || g._rvBack()],
   ["bots", (g) => g._bpgEl, (g) => g.botsClose()],
   ["pastgames", (g) => g._histEl, (g) => g.histClose()],
+  ["boardtab", () => q(".hs.glb.glb-tab"), () => glbBack()], // w53 the Leaderboard tab root (a form in it goes back to the board first)
   ["finalboard", () => q(".gs-seeback"), () => tap(".gs-seeback")],
   ["endscreen", (g) => !g.home?.open && q(".game-over-overlay, .gs-count"), (g) => g._stLeave()],
   ["game", (g) => g._navGuardOn(), (g) => g._navGuardPop()],

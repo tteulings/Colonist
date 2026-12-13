@@ -78,6 +78,13 @@ async function flow(browser, { lang, pal, tag }) {
   await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: m })), fakeMetas(1).map((m) => ({ ...m, id: "pre00001", end: NOW }))[0]); await sleep(300);
   ok(!log.some((x) => x.route === "games/result"), `${tag}: nothing is sent before Join`);
   await page.click("[data-glb-open]"); await waitBody(page); await sleep(200);
+  // w53 the Play card opens the Leaderboard TAB: a tab root (tab bar + gear stay, no back arrow), the 5th tab, labels in full, taps >= 40 px
+  const tb = await G(() => ({ tab: document.querySelector(".glb")?.classList.contains("glb-tab"), cur: document.querySelector(".sh-tabs [aria-current]")?.dataset.tab, bar: !document.querySelector(".sh-tabs").hidden, gear: !document.querySelector(".sh-gear").hidden, back: getComputedStyle(document.querySelector(".glb .hs-x")).display, n: document.querySelectorAll(".sh-tab").length, labels: [...document.querySelectorAll(".sh-tab")].map((t) => { const l = t.querySelector(".sh-tab-l"), r = t.getBoundingClientRect(); return { t: l.textContent, cut: l.scrollWidth > l.clientWidth, w: Math.round(r.width), h: Math.round(r.height) }; }), under: (() => { const t = document.querySelector(".sh-tabs").getBoundingClientRect(), x = document.elementFromPoint(innerWidth / 2, t.top + 10); return !!x?.closest(".sh-tabs"); })() }));
+  ok(tb.tab && tb.cur === "board" && tb.bar && tb.gear && tb.back === "none" && tb.under, `${tag}: the Play card opens the Leaderboard tab (a tab root: bar and gear stay)`, tb);
+  ok(tb.n === 5 && tb.labels[4].t === (nl ? "Ranglijst" : "Leaderboard") && tb.labels.every((l) => !l.cut && l.w >= 40 && l.h >= 40), `${tag}: five tabs, labels in full, taps >= 40 px at ${VW}`, tb.labels);
+  const segOn = await G(() => [...document.querySelectorAll(".glb-parts button")].map((b) => ({ k: b.dataset.glbPart, on: b.classList.contains("on") && b.getAttribute("aria-checked") === "true", bg: getComputedStyle(b).backgroundColor })));
+  ok(segOn.length === 2 && segOn[0].on && !segOn[1].on && segOn[0].bg !== segOn[1].bg, `${tag}: Games | Daily puzzle, Games selected and visibly so`, segOn);
+  await shot(page, `${tag}-tab-0-optin.png`);
   const t0 = await G(() => document.querySelector(".glb").innerText);
   ok(nl ? /Zelf gemeld/.test(t0) && /Zet je spellen op de ranglijst/.test(t0) : /Self-reported/.test(t0) && /Put your games on the leaderboard/.test(t0), `${tag}: the board says self-reported, the opt-in card shows`);
   ok(nl ? /Je naam is openbaar/.test(t0) : /Your name is public/.test(t0), `${tag}: the opt-in card says the name is public`);
@@ -194,7 +201,23 @@ async function flow(browser, { lang, pal, tag }) {
   ok((await G(() => document.querySelector(".glb-code")?.textContent.trim())) === code, `${tag}: the code can be shown again on this phone`);
   await shot(page, `${tag}-9-code-again.png`);
   await page.click("[data-glb=board]"); await sleep(100);
-  await page.click("[data-glb=close]"); await sleep(200);
+  // w53 the Daily puzzle board in the same tab: "Games | Daily puzzle" at the top
+  await page.click(".glb [data-glb-part=daily]"); await page.waitForFunction(() => /\d/.test(document.querySelector(".glb [data-lb-body]")?.innerText || ""), null, { timeout: 8000 }).catch(() => {});
+  const dp = await G(() => ({ card: !!document.querySelector(".glb .plb-card"), rows: document.querySelectorAll(".glb .plb-card .plb-row").length, self: getComputedStyle(document.querySelector(".glb .hs-bar .glb-tag")).display, cur: document.querySelector(".sh-tabs [aria-current]")?.dataset.tab }));
+  ok(dp.card && dp.rows > 0 && dp.self === "none" && dp.cur === "board", `${tag}: the tab's Daily puzzle part: that board, no "self-reported"`, dp);
+  await shot(page, `${tag}-tab-daily.png`);
+  await page.click(".glb [data-glb-part=games]"); await waitBody(page); await sleep(150);
+  ok(await G(() => !!document.querySelector(".glb [data-glb-body] .glb-row")), `${tag}: back to the games board`);
+  // the Play tab closes it (tab roots: no history entry each); the Leaderboard tab opens it again; Back returns to Play
+  await page.click(".sh-tabs [data-tab=play]"); await sleep(250);
+  ok(await G(() => !document.querySelector(".glb") && document.querySelector(".sh-tabs [aria-current]")?.dataset.tab === "play"), `${tag}: the Play tab closes the Leaderboard tab`);
+  await page.click(".sh-tabs [data-tab=board]"); await waitBody(page); await sleep(250);
+  ok(await G(() => !!document.querySelector(".glb.glb-tab") && document.querySelector(".sh-tabs [aria-current]")?.dataset.tab === "board"), `${tag}: the Leaderboard tab opens it`);
+  await page.click(".sh-tabs [data-tab=review]"); await sleep(400);
+  ok(await G(() => !document.querySelector(".glb") && document.querySelector(".sh-tabs [aria-current]")?.dataset.tab === "review"), `${tag}: another tab replaces it`);
+  await page.click(".sh-tabs [data-tab=board]"); await waitBody(page); await sleep(300);
+  await page.goBack().catch(() => {}); await sleep(500);
+  ok(await G(() => !document.querySelector(".glb") && window.__colonistGame.home.open && document.querySelector(".sh-tabs [aria-current]")?.dataset.tab === "play"), `${tag}: Back from the Leaderboard tab: Play`);
   // w53 the Play card shows your week once you are on the board
   const lk = await G(() => document.querySelector("[data-glb-linksub]")?.textContent || "");
   ok((nl ? /^Deze week: (#\d+ · )?\d+ spel(len)?$/ : /^This week: (#\d+ · )?\d+ games?$/).test(lk), `${tag}: the Play card: your week`, lk);
@@ -254,6 +277,7 @@ async function flow(browser, { lang, pal, tag }) {
   const browser = await chromium.launch();
   { await seed(); const { page, G, errs, ctx } = await open(browser, { lb: false });
     ok(!(await G(() => document.querySelector("[data-glb-open]"))), "no address: no games-board link");
+    ok(await G(() => document.querySelectorAll(".sh-tab").length === 4 && !document.querySelector(".sh-tab[data-tab=board]")), "no address: four tabs (no Leaderboard tab)");
     await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
     ok(!(await G(() => document.querySelector(".glb-set"))), "no address: no games-board group in Settings");
     ok(log.length === 0, "no address: not one request", log.length);

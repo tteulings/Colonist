@@ -91,6 +91,8 @@ html[data-palette="night"] .sh-daily-art, html[data-palette="dusk"] .sh-daily-ar
 .sh-tab.on .sh-tab-i { background: var(--sh-teal-soft); }
 .sh-tab.on .sh-tab-l { font-weight: 800; }
 .sh-tab-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-tabs.five .sh-tab-i { width: 48px; } /* w53 five tabs (+ Leaderboard): a slimmer pill, labels in full at 360 */
+.sh-tabs.five .sh-tab { padding: 0; }
 .sh-badge { position: absolute; top: 0; left: calc(50% + 10px); width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--sheet); }
 .sh-gear { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); z-index: 64; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 10px;
   background: var(--btn); background-image: var(--btn-image); border: var(--btn-border); box-shadow: var(--btn-shadow); color: var(--heading); cursor: pointer; -webkit-tap-highlight-color: transparent; }

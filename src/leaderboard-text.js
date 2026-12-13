@@ -54,6 +54,7 @@ export const LB_TX = {
 // w53 cut to the minimum: short labels, one line where needed, the rest behind an (i) ("more" keys).
 export const GLB_TX = {
   title: ["Games leaderboard", "Ranglijst spellen"],
+  tabT: ["Leaderboard", "Ranglijst"], partGames: ["Games", "Spellen"], partDaily: ["Daily puzzle", "Dagpuzzel"], // w53 the Leaderboard tab
   selfShort: ["Self-reported", "Zelf gemeld"],
   selfMore: ["Players report their own results: after each game against bots the app sends a summary. The server checks that it is plausible, not that it happened.", "Spelers melden hun eigen uitslagen: na elk spel tegen bots stuurt de app een samenvatting. De server controleert of die kan kloppen, niet of het spel echt gespeeld is."],
   info: ["More info", "Meer info"],
