@@ -56,7 +56,7 @@ const CROWD = () => {
   const pills = [...svg.querySelectorAll(".lb rect"), ...document.querySelectorAll('.pz-gh[data-on="1"] .pz-gb rect')].map((e) => { const r = e.getBoundingClientRect(); return { t: e.parentNode.textContent, x0: r.left - box.left, x1: r.right - box.left, y0: r.top - box.top, y1: r.bottom - box.top }; });
   const near = [], onTok = [], onPort = [];
   const big = Math.max(...badges.map((a) => a.r), 9), MIN = 2 * big + 6; // (28 px for the usual 11 px letter; a small board, a wide map: smaller letters, 25 px)
-  badges.forEach((a, i) => badges.forEach((c, j) => { if (j > i && Math.hypot(a.x - c.x, a.y - c.y) < MIN - 0.6) near.push(`${a.n}/${c.n} ${Math.round(Math.hypot(a.x - c.x, a.y - c.y))}`); }));
+  badges.forEach((a, i) => badges.forEach((c, j) => { if (j > i && Math.hypot(a.x - c.x, a.y - c.y) < MIN - 0.6) near.push(`${a.n}/${c.n} ${Math.round(Math.hypot(a.x - c.x, a.y - c.y))}`);  if (j > i && Math.max(Math.abs(a.x - c.x), Math.abs(a.y - c.y)) - a.r - c.r < 3) near.push(`w53 r8 ${a.n}/${c.n} boxes under 3 px apart`); }));
   badges.forEach((a) => toks.forEach(([x, y, r]) => { if (Math.hypot(a.x - x, a.y - y) < r + a.r - 0.6) onTok.push(`${a.n} on token`); }));
   pills.forEach((p) => toks.forEach(([x, y, r]) => { const nx = Math.max(p.x0, Math.min(x, p.x1)), ny = Math.max(p.y0, Math.min(y, p.y1)); if (Math.hypot(x - nx, y - ny) < r - 0.6) onTok.push(`pill ${p.t} on token`); }));
   [...badges.map((a) => ({ t: a.n, x0: a.x - a.r, x1: a.x + a.r, y0: a.y - a.r, y1: a.y + a.r })), ...pills].forEach((p) => ports.forEach((q) => { if (Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0) > 1.5 && Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) > 1.5) onPort.push(`${p.t} on a harbour`); }));
@@ -69,8 +69,9 @@ const CROWD = () => {
   rings.forEach((g) => toks.forEach(([x, y, r]) => { if (Math.hypot(g.x - x, g.y - y) < g.R + r - 0.6) ringBad.push(`${g.k} ring on a token`); }));
   rings.forEach((a, i) => rings.forEach((c, j) => { if (j > i && Math.hypot(a.x - c.x, a.y - c.y) < a.R + c.R - 0.6) ringBad.push("rings overlap"); }));
   const yr = rings.find((g) => g.k === "you"), yp = [...svg.querySelectorAll(".lb rect")].map((e) => e.getBoundingClientRect())[0];
-  if (yr && yp) { const nx = Math.max(yp.left - box.left, Math.min(yr.x, yp.right - box.left)), ny = Math.max(yp.top - box.top, Math.min(yr.y, yp.bottom - box.top)), gap = Math.hypot(yr.x - nx, yr.y - ny) - yr.R; const ln = !!svg.querySelector(".lb line"); if (gap > 90 || (gap > 11 && !ln)) ringBad.push(`You pill ${Math.round(gap)} px from its ring${ln ? "" : ", no line to it"}`); }
+  if (yr && yp) { const nx = Math.max(yp.left - box.left, Math.min(yr.x, yp.right - box.left)), ny = Math.max(yp.top - box.top, Math.min(yr.y, yp.bottom - box.top)), gap = Math.hypot(yr.x - nx, yr.y - ny) - yr.R; const ln = !!svg.querySelector(".lb line"); if (gap > 52 || (gap > 11 && !ln)) ringBad.push(`You pill ${Math.round(gap)} px from its ring${ln ? "" : ", no line to it"}`); }
   if (svg.querySelector(".mk.you") && !yp) ringBad.push("w53 r5 a You ring without its You pill");
+  if (document.querySelector('.pz-gh[data-on="1"] .pz-gb line')) ringBad.push("w53 r8 the preview's name pill sits right by its spot (no line) or goes to the caption");
   return { n: badges.length, toks: toks.length, rings: rings.length, bad: [...near, ...onTok, ...onPort, ...ringBad] };
 };
 const crowd = (G) => G(CROWD);
@@ -169,7 +170,7 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok(c.cap && c.ic && c.t.startsWith(c.want) && c.left <= 12 && c.top <= 12 && /not on the board/.test(c.bar) && c.gh !== "1", "w53 an option without a spot: a small icon chip in the board's top-left corner (its piece, letter, short name), the bar says 'not on the board', no ghost", c);
     { const other = await G((ci) => { const ui = window.__colonistGame.dailyUi.pz, p = ui.puzzle(); return p.c.findIndex((c, k) => k !== ci && c.f); }, ci); // a finger on another option: the old pick dims
       await G((o) => window.__colonistGame.dailyUi.pz.link.highlight(o), other); await sleep(200);
-      const d = await G(() => ({ pv: !!document.querySelector(".pz-q.pz-pv"), op: getComputedStyle(document.querySelector(".pz-opt.on")).opacity, bs: getComputedStyle(document.querySelector(".pz-opt.on")).borderTopStyle, cap: document.querySelector("[data-pz-cap]").classList.contains("on") }));
+      const d = await G(() => ({ pv: !!document.querySelector(".pz-q.pz-pv"), op: getComputedStyle(document.querySelector(".pz-opt.on")).opacity, bs: getComputedStyle(document.querySelector(".pz-opt.on")).borderTopStyle, cap: (() => { const c = document.querySelector("[data-pz-cap]"); return c.classList.contains("on") && !c.classList.contains("at"); })() })); // (w53 r8 "at": the caption of an option on the board whose name had no free place by its spot)
       await G(() => window.__colonistGame.dailyUi.pz.link.highlight(null)); await sleep(200);
       const u = await G(() => ({ pv: !!document.querySelector(".pz-q.pz-pv"), cap: document.querySelector("[data-pz-cap]").classList.contains("on") }));
       ok(d.pv && +d.op === 1 && d.bs === "dashed" && !d.cap && !u.pv && u.cap, "w53 while another option is live the old pick keeps a dashed outline (not greyed); let go: the pick (and its corner chip) back", { d, u }); }
