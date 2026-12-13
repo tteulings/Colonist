@@ -208,3 +208,36 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   row is in view); sort tabs 40 px; the pickers say what they filter ("All modes", "This week"); names take a second line instead of being
   cut; the footer drops the minimum when your not-ranked row already says it; hours keep two-digit minutes ("5 h 09 m") so the "h"/"u"
   lines up; Settings counts "{n} games on the leaderboard"; a successful send refreshes the Play card's week line.
+- **Round 4** (client only): not ranked yet, the chip says how many to go ("You: 3 to go"); sorted by Time the time is coloured, not
+  enlarged; the (i) circle ends on the 16 px gutter; right after joining the Play card reads "This week: no games yet" until the server answers.
+- **Leaderboard tab** (client only): with the API set the tab bar has a 5th tab, "Leaderboard" / "Ranglijst" (outline trophy). It opens the
+  games board as a tab root (`GamesBoard.open(game, { tab: true })`, class `glb-tab`): under the tab bar, gear shown, no back arrow, one nav
+  layer like Review/Bots (Back returns to Play; a form in it goes back to the board first). At the top "Games | Daily puzzle" switches to the
+  Daily puzzle board (the same `Leaderboard.cardHtml()` as on the Daily puzzle tab, which keeps it too). Not joined: the opt-in card comes first.
+  The Play card stays (status once joined: "This week: #5 · 6 games"; otherwise the way in) and, like Settings "Open", opens the tab; from a
+  running game (Settings over the game, no Home) the board still opens as a sheet. Without an API address: four tabs as before.
+- **Tab, critic round 4**: "Games  Daily puzzle" is now the title row itself (header-style: the current one underlined, no pill or ring; the
+  bar's "Leaderboard" title is visually hidden, the tab bar says it). The sort's first option is "Played" / "Aantal" (it was "Games" /
+  "Spellen" twice on screen). Not joined: the opt-in is one row: Join, "I have a code" as a text link, and the (i), which now says "Your
+  name is public." before what is sent. First player at 360: about 245 px joined (was about 290), about 333 px not joined (was about 470).
+  The tapped tab no longer keeps the global `button:hover` lift (real hover styles only under `@media (hover: hover)`). The Daily puzzle
+  board's "Choose a name" / "Join" is the standard bold centred button (`nm-done`), and its wording is "name", not "nickname". The time
+  column is 72 px. An open (i) no longer gets a shaded disc (with its -12px margin the disc reached 4 px from the screen edge); the icon turns teal instead.
+
+### w54 (client only)
+
+- **Empty period, no false "not on it yet":** a period with no rows says which period ("Nobody played today yet."; with a mode filter, "… Mode: Rush."). When you are joined but have no games in that period, the board shows your all-time place instead ("Today: no games yet. All time: #1 · 4 games"), plus one tap, "Show all time". The all-time board is fetched once and cached (`probe()`). "You are not on it yet" now shows only when you have no games at all. The "0 players" foot is gone.
+- **Filters:** the period is a segmented row, All time · Month · Week · Today. All time is first and is the default. Only a period you choose is remembered (`colonist.glb.view` with `v: 2`; the "week" saved before w54 was not a choice). The mode picker sits on the same row as a compact icon picker (sliders), teal when filtering; the foot names a chosen mode. Up to the first player at 360, joined: no taller than in w53.
+- **Self-reported** is no longer a visible label; the bar's (i) starts with it.
+- **Automatic backfill:**
+  - There is no checkbox. Joining (board or name prompt) also sends Past games: the newest 100 of the last 400 days, games of 2 minutes or more.
+  - An account that joined before w54 and never backfilled (`games/me` → `backfill: true`) is sent them once, on the next app start (Play card) or board open. The server marks it done (`a.bf`) whatever it took, even with no games. This phone also keeps `bf` in `colonist.glb.v1`, so it never runs twice.
+  - Server rule `not_before_join` (`end > join + 5 min`): games before the join are accepted. Games after the join were sent live, so they come back as duplicates, or are rejected only if they never went live.
+  - The backfill is per account: a second phone linked by code does not add its history.
+  - Afterwards the board's cache is cleared and the board and the Play card refresh.
+  - The (i) says "Your finished games from Past games are included".
+  - No API change.
+- **R6:**
+  - The mode picker's face is a word ("Alle ⌄" / "All ⌄"). A chosen mode becomes a removable chip under the period row ("Rush ✕"); the face then turns into a teal sliders icon. Your chip names it: "Rush: #3" / "Rush: nog 2".
+  - Empty period: the dashed line no longer repeats the period ("Jij, altijd: #37 · 4 spellen", with no-break spaces).
+  - Period row: one text weight whether selected or not, 44 px taps, and its own teal selection (the sort row keeps the accent ring). The first player stays at 239 px.

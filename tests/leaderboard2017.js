@@ -79,7 +79,9 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     await toTab(page); await waitRows(page);
     let b = await board(G);
     ok(b && b.scope === "today" && b.rows.length === 5 && b.rows[0].p.startsWith("3") && !b.rows.some((r) => r.me), "the card: today's top list (named players only), nobody lit yet", b?.rows);
-    ok(/Choose a nickname/.test(b.text), "the card invites you to choose a nickname");
+    const cb = await G(() => { const x = document.querySelector("[data-lb-a=nick]"), cs = getComputedStyle(x); return { nm: x.classList.contains("nm-done"), jc: cs.justifyContent, ta: cs.textAlign, fw: cs.fontWeight, img: cs.backgroundImage, bg: cs.backgroundColor }; });
+    ok(/Choose a name/.test(b.text) && !/nickname/.test(b.text) && cb.nm && (cb.jc === "center" || cb.ta === "center") && parseInt(cb.fw) >= 700 && cb.img === "none", "the card invites you to choose a name (the standard bold centred button)", { cb, t: b.text.slice(0, 200) });
+    await G(() => document.querySelector("[data-lb-a=nick]").scrollIntoView({ block: "center" })); await sleep(100); await shot(page, "lb-en-night-412-choose-name.png");
     // practice first: never sent
     await page.click("[data-pz=practice]"); await page.waitForSelector(".pz-task"); await pick(page, 0);
     ok(answers().length === 0 && !(await G(() => document.querySelector(".plb-sheet"))), "a practice puzzle is never sent and asks nothing");
@@ -160,8 +162,8 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     o = await overflow(G); ok(o.page <= 0 && !o.wide.length, "offline card: no overflow", o);
     down = false; await page.click("[data-lb-a=retry]"); await waitRows(page); await sleep(300);
     b = await board(G);
-    ok(answers().length === 1 && !b.err && b.rows.length === 6 && b.rows[5].me && /You \(no nickname\)/.test(b.rows[5].t) && (await G(() => JSON.parse(localStorage.getItem("colonist.lb.v1")).queue.length)) === 0, "back online: Try again sends the queued answer and shows the board (skipped the nickname: not in the list, only your own row below it)", { sent: answers().length, rows: b.rows });
-    ok(/Choose a nickname/.test(b.text), "skipped the nickname: the card still offers one");
+    ok(answers().length === 1 && !b.err && b.rows.length === 6 && b.rows[5].me && /You \(no name\)/.test(b.rows[5].t) && (await G(() => JSON.parse(localStorage.getItem("colonist.lb.v1")).queue.length)) === 0, "back online: Try again sends the queued answer and shows the board (skipped the nickname: not in the list, only your own row below it)", { sent: answers().length, rows: b.rows });
+    ok(/Choose a name/.test(b.text), "skipped the nickname: the card still offers one");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
   var o;
 

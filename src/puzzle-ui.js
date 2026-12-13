@@ -120,7 +120,7 @@ export class PuzzleUi {
     const G = g.geometry, n = p.c[k]?.f?.node; if (n == null || !G.nodes[n]) return null;
     const hs = G.nodes[n].adjacentHexes.map((h) => G.hexes[h]).filter((h) => h && h.number && RES_W[h.resource]);
     const port = (g.ports || []).find((q) => G.edges[q.edgeId]?.nodes.includes(n)), rob = hs.find((h) => h.id === g.robberHexId);
-    return { dots: hs.reduce((a, h) => a + 6 - Math.abs(7 - h.number), 0), res: new Set(hs.map((h) => h.resource)), hot: hs.filter((h) => h.number === 6 || h.number === 8).map((h) => h.number), port: port ? port.type : null, rob: rob ? [rob.resource, rob.number] : null };
+    return { tiles: hs.map((h) => [h.resource, h.number, 6 - Math.abs(7 - h.number)]), dots: hs.reduce((a, h) => a + 6 - Math.abs(7 - h.number), 0), res: new Set(hs.map((h) => h.resource)), hot: hs.filter((h) => h.number === 6 || h.number === 8).map((h) => h.number), port: port ? port.type : null, rob: rob ? [rob.resource, rob.number] : null };
   }
   /** w53 why spot a beats spot b, the first real difference: [kind, words] (the robber on b, a resource b lacks, a 6 or 8, a harbour, more dots, else the mix) */
   spotDiff(p, a, b) {
@@ -131,31 +131,42 @@ export class PuzzleUi {
     if (A.hot.length && !B.hot.length) return { k: "hot", m: A.hot[0], A, B };
     if (A.port && !B.port) return { k: "port", m: A.port === "any" ? "3:1" : `2:1 ${W(A.port)}`, A, B };
     if (A.dots > B.dots) return { k: "dots", A, B };
+    // w53 r6 the mix made concrete: a resource b only has on a poor number (2, 3, 11, 12) that a has on a better one; fewer 6s and 8s; b's poorest number
+    const best = (F, r) => Math.max(0, ...F.tiles.filter((t) => t[0] === r).map((t) => t[2])), low = [...A.res].map((r) => [r, best(A, r), best(B, r)]).filter(([, x, y]) => y > 0 && y <= 2 && x >= y + 2).sort((u, v) => v[1] - v[2] - (u[1] - u[2]))[0];
+    if (low) { const n = B.tiles.filter((t) => t[0] === low[0]).sort((u, v) => v[2] - u[2])[0][1]; return { k: "low", m: W(low[0]), n, A, B }; }
+    if (A.hot.length > B.hot.length) return { k: "hot2", A, B };
+    const poor = (F) => Math.min(...F.tiles.map((t) => t[2])), pb = B.tiles.length ? B.tiles.find((t) => t[2] === poor(B)) : null;
+    if (pb && A.tiles.length && poor(B) < poor(A)) return { k: "poor", m: W(pb[0]), n: pb[1], A, B };
     return { k: "mix", A, B };
   }
-  /** w53 Why (a start spot without a stored reason), one sentence: "D gives Ore; your spot E doesn't (12 vs 11 dots)" */
+  /** w53 Why (every start spot: never the best spot alone), one sentence comparing the best spot with yours: "A gives wool; your spot D doesn't, and A has 13 vs 11 dots" */
   spotWhy(p, ci) {
     const other = ci !== 0 ? ci : 1, d = this.spotDiff(p, 0, other); if (!d) return "";
-    const A = this.letter(p, 0), B = this.letter(p, other), yours = ci !== 0, nl = this.nl();
+    const A = this.letter(p, 0), B = this.letter(p, other), yours = ci !== 0;
     const sp = yours ? this.L(`your spot ${B}`, `jouw plek ${B}`) : this.L(`the next spot ${B}`, `de volgende plek ${B}`), Sp = sp[0].toUpperCase() + sp.slice(1);
-    const dots = d.A.dots === d.B.dots ? "" : this.L(`(${d.A.dots} vs ${d.B.dots} dots)`, `(${d.A.dots} vs ${d.B.dots} stippen)`); // w53 r5 equal dots say nothing: no "10 vs 10"
+    const a = d.A.dots, b = d.B.dots, an = (n) => (n === 8 || n === 11 ? `an ${n}` : `a ${n}`); // (EN: an 8, an 11)
     const t = {
       rob: this.L(`The robber sits on ${sp} (${d.m}); ${A} is free`, `Op ${sp} staat de rover (${d.m}); ${A} is vrij`),
       res: this.L(`${A} gives ${d.k === "res" ? d.m.join(" and ") : ""}; ${sp} doesn't`, `${A} geeft ${d.k === "res" ? d.m.join(" en ") : ""}; ${sp} niet`),
-      hot: this.L(`${A} touches a ${d.m}; ${sp} no 6 or 8`, `${A} ligt aan een ${d.m}; ${sp} aan geen 6 of 8`),
+      hot: this.L(`${A} touches ${an(d.m)}; ${sp} touches no 6 or 8`, `${A} ligt aan een ${d.m}; ${sp} aan geen 6 of 8`),
       port: this.L(`${A} is on a ${d.m} harbour; ${sp} isn't`, `${A} ligt aan een ${d.m}-haven; ${sp} niet`),
-      dots: this.L(`${A} has more dots than ${sp}`, `${A} heeft meer stippen dan ${sp}`),
-      mix: this.L(`${Sp} has as many dots or more, but ${A} has the better mix and more room to expand`, `${Sp} heeft evenveel of meer stippen, maar ${A} heeft de betere mix en meer ruimte om uit te breiden`),
+      dots: this.L(`${A} has more dots than ${sp}: ${a} vs ${b}`, `${A} heeft meer stippen dan ${sp}: ${a} tegen ${b}`),
+      low: this.L(`${Sp} has ${d.m} only on ${an(d.n)}; ${A} on a better number`, `${Sp} heeft ${d.m} alleen op een ${d.n}; ${A} op een beter getal`),
+      hot2: this.L(`${A} touches more 6s and 8s than ${sp}`, `${A} ligt aan meer zessen en achten dan ${sp}`),
+      poor: this.L(`${Sp} leans on ${d.m} ${d.n}, a poor number; ${A} has none that low`, `${Sp} leunt op ${d.m} ${d.n}, een zwak getal; ${A} heeft er geen zo laag`),
+      mix: this.L(`${A} and ${sp} are close on paper; the simulated games favour ${A}`, `${A} en ${sp} liggen op papier dicht bij elkaar; de gesimuleerde spellen kiezen ${A}`),
     }[d.k];
-    void nl; return dots ? `${t} ${dots}` : t;
+    if (d.k === "dots" || a === b) return t; // (equal dots: nothing to add)
+    return a > b ? this.L(`${t}, and ${A} has ${a} vs ${b} dots`, `${t}, en ${A} heeft ${a} tegen ${b} stippen`) : this.L(`${t}, though ${B} has ${b} vs ${a} dots`, `${t}, al heeft ${B} ${b} tegen ${a} stippen`);
   }
   /** w53 a start-spot row whose dots say more than its grade: the short reason ("but no Ore"), against the better spot with fewer dots */
   spotBut(p, k) {
     const fk = this.spotFacts(p, k); if (!fk) return "";
     const j = p.c.map((_, x) => x).filter((x) => x !== k && p.c[x].w > p.c[k].w).find((x) => (this.spotFacts(p, x)?.dots ?? 99) < fk.dots); if (j == null) return "";
     const d = this.spotDiff(p, j, k); if (!d) return "";
-    const w = { rob: this.L("the robber is on it", "de rover staat erop"), res: d.k === "res" ? this.L(`no ${d.m.join(" or ")}`, `geen ${d.m.join(" of ")}`) : "", hot: this.L("no 6 or 8", "geen 6 of 8"), port: this.L("no harbour", "geen haven"), dots: "", mix: this.L("a weaker mix", "een zwakkere mix") }[d.k];
-    return w ? this.L(`but ${w}`, `maar ${w}`) : "";
+    const w = { rob: this.L("the robber is on it", "de rover staat erop"), res: d.k === "res" ? this.L(`no ${d.m.join(" or ")}`, `geen ${d.m.join(" of ")}`) : "", hot: this.L("no 6 or 8", "geen 6 of 8"), port: this.L("no harbour", "geen haven"), dots: "", low: this.L(`${d.m} only on ${d.n === 8 || d.n === 11 ? "an" : "a"} ${d.n}`, `${d.m} alleen op een ${d.n}`), hot2: this.L("fewer 6s and 8s", "minder zessen en achten"), poor: this.L(`leans on ${d.n === 8 || d.n === 11 ? "an" : "a"} ${d.n}`, `leunt op een ${d.n}`), mix: "" }[d.k]; // w53 r6 concrete, or nothing
+    const top = this.spotFacts(p, 0)?.dots ?? 0, but = fk.dots >= top; // w53 r7 "but" only against the best spot's dots (as many or more); fewer dots: "and"
+    return w ? (but ? this.L(`but ${w}`, `maar ${w}`) : this.L(`and ${w}`, `en ${w}`)) : "";
   }
   /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
   /** w50 the difficulty badge: the signal-bars icon in the level's colour and the word */
@@ -428,10 +439,10 @@ export class PuzzleUi {
   showOn(p, id) {
     const b = this.pb?.b, el = this.screen?.el; if (!b || !el) return;
     const ci = id == null ? null : +id, c = ci != null ? p.c[ci] : null, o = c ? this.optParts(p, ci) : null;
-    if (ci != null && this.bl?.has(ci)) this.bl.highlight(ci, { piece: o.piece, label: p.k === "setup" ? this.letter(p, ci) : this.optShort(p, ci) }); else this.bl?.clear(); // w53 a start spot: its letter is enough
+    if (ci != null && this.bl?.has(ci)) this.bl.highlight(ci, { piece: o.piece, letter: this.letter(p, ci), label: p.k === "setup" ? this.letter(p, ci) : this.optShort(p, ci) }); else this.bl?.clear(); // w53 a start spot: its letter is enough
     el.querySelectorAll(".pz-board .mk[data-pmk]").forEach((m) => m.classList.toggle("hl", ci != null && m.dataset.pmk === `o${ci}`));
     const cap = el.querySelector("[data-pz-cap]"); // w53 an option without a spot: a small chip in the board's top-left corner (its piece, letter, short name), also while dragging
-    if (cap) { const show = c && !c.f; cap.classList.toggle("on", !!show); if (show) cap.innerHTML = `${this.pieceIc(o.piece)}<b>${this.letter(p, ci)}</b><span>${esc(o.short)}</span>`; }
+    if (cap) { const show = c && (!c.f || (this.bl?.has(ci) && b.gCap)); cap.classList.toggle("on", !!show); cap.classList.toggle("at", !!(show && c.f)); if (show) cap.innerHTML = `${this.pieceIc(o.piece)}<b>${this.letter(p, ci)}</b><span>${esc(o.short)}</span>`; }
     const pv = !this.screen.revealed && this.link?.hl != null && this.link.sel != null && this.link.hl !== this.link.sel;
     el.querySelector(".pz-q")?.classList.toggle("pz-pv", !!pv); // w53 a finger on another option: the old pick dims
     if (!this.screen.revealed) this.barText(p, this.link?.hl != null && this.link.hl !== this.link.sel ? +this.link.hl : null);
@@ -575,7 +586,7 @@ export class PuzzleUi {
       return `<button type="button" class="pz-top${k === ci ? " you" : ""}${k === best ? " best" : ""}" data-bl-id="${k}" aria-pressed="false"><span class="pz-n">${this.letter(p, k)}</span><span class="pz-tb">${this.optBody(p, k, "", true, true)}</span><span class="pz-dv${k === best ? " z" : ""}">${k === best ? "0" : F.d(k)}</span><b class="pz-w">${F.w(k)}</b>${l2}</button>`;
     }).join("");
     const stored = (p.why && !/\bfewer\b/.test(p.why.h || "") && (whyLine(p.why.h, nl ? "nl" : "en") || "")) || ""; // (a line that counts against the best move, "9 dots (3 fewer)", is no reason: left out)
-    const why = stored || (p.k === "setup" ? this.spotWhy(p, ci) : this.gainLine(p));
+    const why = p.k === "setup" ? this.spotWhy(p, ci) || stored : stored || this.gainLine(p); // w53 r6 a start spot: always the comparing sentence (a stored line describes the best spot alone)
     const fall = this.L(`From here the best move wins about ${F.w(0)} of the games, the next option ${F.w(1)}.`, `Vanaf hier wint de beste zet ongeveer ${F.w(0)} van de spellen, de volgende optie ${F.w(1)}.`); // (only when there is no concrete reason)
     let seen = PuzzleUi.scaleSeen; try { seen ||= sessionStorage.getItem("colonist.pz.scale") === "1"; } catch (_) { /* private mode */ }
     const wide = p.k === "setup" && !seen ? `<p class="pz-scale">${esc(this.L(`Start spots are graded on a wider scale: Good up to ${SETUP_LIMITS[1][0]}% behind, Weaker up to ${SETUP_LIMITS[2][0]}%.`, `Startplekken worden ruimer beoordeeld: Goed tot ${SETUP_LIMITS[1][0]}% achter, Zwakker tot ${SETUP_LIMITS[2][0]}%.`))}</p>` : "";

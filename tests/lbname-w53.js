@@ -2,7 +2,7 @@
 // A mock of the leaderboard API runs in this process on PORT+1 (the real handlers of api/src/lib on an in-memory table), as in games-board-w48.js.
 // Checks: a first run shows the sheet once, on Home after the splash; Skip is remembered (a reload does not ask again) and the entry points stay
 // (Play card, Settings); Join works against the mock (the name on the server, the recovery code right after, compact, with Copy; the backfill
-// box OFF by default and nothing backfilled unless ticked); an existing user (puzzle nickname, history, no prompt flag) is asked once, prefilled;
+// w54 no box: the Past games go along with the join, once); an existing user (puzzle nickname, history, no prompt flag) is asked once, prefilled;
 // an already-joined phone is never asked (locally, or known to the server); never during a running game or the review (it waits and shows on
 // Play afterwards); no sideways overflow at 360 and 412, text >= 11.5 px, taps >= 40 px, Dutch with no English; no page errors.
 // SHOTS: the sheet, its (i) and the code, at 360x780 NL light and 412x923 EN dark.
@@ -80,7 +80,7 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     ok(await G(() => document.body.dataset.shTab === "" && document.querySelector(".sh-tabs").hidden), "the tab bar steps back while the sheet is up");
     await shot(page, "nl-light-360-ask.png");
     // w53 round 2: the line says Skip is fine (and where to find it later); the (i) stays inside the card's padding; a short error
-    ok(/Overslaan kan, later via Spelen/.test(st.t), "the line: Skip is fine, later via Play", st.t);
+    ok(/Overslaan kan, later via Ranglijst/.test(st.t), "the line: Skip is fine, later via Ranglijst (the tab)", st.t);
     const gut = await G(() => { const c = document.querySelector(".glb-ask-card").getBoundingClientRect(), i = document.querySelector(".glb-ask [data-glb-i=ask] circle").getBoundingClientRect(), pr = parseFloat(getComputedStyle(document.querySelector(".glb-ask-card")).paddingRight), f = document.querySelector(".glb-ask #glbNick").getBoundingClientRect(); return { edge: Math.round(c.right - pr), circle: Math.round(i.right * 10) / 10, field: Math.round(f.right), page: document.documentElement.scrollWidth - innerWidth }; });
     ok(gut.circle <= gut.edge + 0.5 && gut.circle >= gut.edge - 4 && Math.abs(gut.field - gut.edge) <= 1 && gut.page <= 0, "the (i) circle lines up with the content edge (inside the gutter, as the field)", gut);
     await page.fill(".glb-ask #glbNick", ""); await page.click(".glb-ask .glb-go"); await sleep(200);
@@ -103,13 +103,13 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     ok(await G(() => /Niet op de ranglijst/.test(document.querySelector(".glb-set")?.innerText || "")), "Settings still offers the games leaderboard");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
-  // ── 2. join (EN 412 dark), against the mock: the code right after, compact, with Copy; the backfill box OFF ──
+  // ── 2. join (EN 412 dark), against the mock: the code right after, compact, with Copy; w54 no backfill box: Past games come along ──
   { await seed(); const { page, G, errs, ctx } = await open(browser, { c: CONF.en, pre: { "colonist.lbname.v1": "skip" } });
     // a phone with 5 finished games, then Home shows again with the flag gone (as after the update)
     await G((m) => { const H = window.__colonistGame.hist; return H.open().then(() => { H.metas.push(...m); localStorage.removeItem("colonist.lbname.v1"); window.__colonistGame.home.show(); }); }, fakeMetas(5));
     ok(await waitAsk(page), "en: the sheet shows on Home");
-    const j = await G(() => ({ bf: document.querySelector(".glb-ask #glbBf")?.checked, label: document.querySelector(".glb-ask .glb-check")?.innerText, t: document.querySelector(".glb-ask").innerText }));
-    ok(j.bf === false && /5 earlier games/.test(j.label), "the backfill box (5 games) is OFF by default", j);
+    const j = await G(() => ({ box: !!document.querySelector(".glb-ask #glbBf, .glb-ask .glb-check"), t: document.querySelector(".glb-ask").innerText, more: document.querySelector(".glb-ask .glb-more")?.textContent || "" }));
+    ok(!j.box && /from Past games are included/.test(j.more), "no backfill box; the (i) says Past games are included", j);
     ok(/Choose a name for the leaderboard/.test(j.t) && /Public name · self-reported boards/.test(j.t) && /Skip/.test(j.t), "en: title, the one line, Skip", j.t.replace(/\n/g, " | "));
     let s = await sizes(G), o = await overflow(G);
     ok(!s.small.length && !s.tiny.length, "412: text >= 11.5 px, taps >= 40 px", s); ok(o.page <= 0 && !o.wide.length, "412: no sideways overflow", o);
@@ -133,26 +133,41 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     ok(Math.abs(w1.w - w0) < 0.5 && Math.abs(d1 - d0) < 0.5 && /Copied/.test(w1.t), "Copy keeps its width (Copy / Copied); Done does not move", { w0, ...w1, d0, d1 });
     const top = (await GS.getGamesBoard(store, env, { query: { scope: "all" } })).body;
     ok(log.filter((x) => x.route === "games/join").length === 2 && (await store.get("Players", "n", "tessa")) && (await flag(G)) === "joined", "the server has Tessa; the prompt is answered", { flag: await flag(G) });
-    ok(!log.some((x) => x.route === "games/backfill"), "not ticked: nothing backfilled", top.count);
+    const bf0 = log.filter((x) => x.route === "games/backfill");
+    ok(bf0.length === 1 && bf0[0].body.games.length === 5 && top.top.some((x) => x.nick === "Tessa" && x.games === 5), "joined: the 5 Past games are backfilled once (no box), on the board", { n: bf0.length, top: top.top.map((x) => x.nick + ":" + x.games) });
     ok(await G(() => JSON.parse(localStorage.getItem("colonist.lb.v1")).nick === "Tessa"), "one name on both boards (the Daily puzzle nickname is Tessa)");
     s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, "code: sizes and no overflow", { s, o });
     await shot(page, "en-dark-412-ask-code.png");
     await page.click(".glb-ask [data-glb-ask=done]"); await sleep(200);
     ok((await askOpen(G)) === 0, "Done closes it");
+    const lk = await G(() => document.querySelector("[data-glb-linksub]")?.textContent || "");
+    ok(lk === "This week: #1 · 1 game", "the Play card right after joining: this week with the backfilled game (5 Past games, 1 of them this week)", lk); // w54 the backfill comes along
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"));
     ok(!(await waitAsk(page, 4000)), "joined: never asked again");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
-  // ── 2b. NL 360: join with the backfill ticked, the code screen in Dutch ──
+  // ── 2b. NL 360: join (the Past games come along), the code screen in Dutch ──
   { await seed(); const { page, G, errs, ctx } = await open(browser, { pre: { "colonist.lbname.v1": "skip" } });
     await G((m) => { const H = window.__colonistGame.hist; return H.open().then(() => { H.metas.push(...m); localStorage.removeItem("colonist.lbname.v1"); window.__colonistGame.home.show(); }); }, fakeMetas(3));
-    await waitAsk(page); await page.fill(".glb-ask #glbNick", "Femke"); await page.click(".glb-ask #glbBf"); await page.click(".glb-ask .glb-go");
+    await waitAsk(page); await page.fill(".glb-ask #glbNick", "Femke"); await page.click(".glb-ask .glb-go");
     await page.waitForSelector(".glb-ask .glb-code", { timeout: 8000 }).catch(() => {});
     const bf = log.filter((x) => x.route === "games/backfill");
-    ok(bf.length === 1 && bf[0].body.games.length === 3, "ticked: the 3 earlier games are backfilled once", bf.length);
+    ok(bf.length === 1 && bf[0].body.games.length === 3, "the 3 earlier games are backfilled once", bf.length);
     ok((await english(G)).length === 0 && /Je staat erop als Femke/.test(await G(() => document.querySelector(".glb-ask").innerText)), "nl: the code screen is Dutch", await english(G));
     const s = await sizes(G), o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, "360 code: sizes and no overflow", { s, o });
     await shot(page, "nl-light-360-ask-code.png");
+    // w53 round 4: on the real 360 viewport: the (i) circle sits on the 16 px gutter line; "Kopieer" -> "Gekopieerd" keeps the button's width
+    const vi = await G(() => { const c = document.querySelector(".glb-ask [data-glb-i] circle").getBoundingClientRect(); return { vw: innerWidth, right: Math.round(c.right * 10) / 10, gap: Math.round((innerWidth - c.right) * 10) / 10 }; });
+    ok(vi.gap >= 15.5 && vi.gap <= 17.5, "360: the (i) circle ends on the 16 px gutter", vi);
+    await page.click(".glb-ask [data-glb-i]"); await sleep(120); // R4 open: no shaded disc past the gutter (the button has a -12px margin)
+    const vo = await G(() => { const b = document.querySelector(".glb-ask [data-glb-i]"), c = b.querySelector("circle").getBoundingClientRect(), cs = getComputedStyle(b); return { open: b.getAttribute("aria-expanded"), bg: cs.backgroundColor, gap: Math.round((innerWidth - c.right) * 10) / 10 }; });
+    ok(vo.open === "true" && vo.bg === "rgba(0, 0, 0, 0)" && vo.gap >= 15.5, "360: the (i) open: the icon turns teal, no shaded disc reaching the screen edge", vo);
+    await shot(page, "nl-light-360-ask-info-open.png");
+    await page.click(".glb-ask [data-glb-i]"); await sleep(80);
+    const cb = () => G(() => { const b = document.querySelector(".glb-ask [data-glb-ask=copy]"), k = document.querySelector(".glb-ask [data-glb-ask=done]"); return { t: b.textContent, w: Math.round(b.getBoundingClientRect().width * 10) / 10, done: Math.round(k.getBoundingClientRect().left * 10) / 10 }; });
+    const c0 = await cb(); await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {}); await page.click(".glb-ask [data-glb-ask=copy]"); await sleep(150); const c1 = await cb();
+    ok(c1.t === "Gekopieerd" && c0.w === c1.w && c0.done === c1.done, "nl: Kopieer -> Gekopieerd: same width, Klaar does not move", { c0, c1 });
+    await shot(page, "nl-light-360-ask-copied.png");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
   // ── 3. an existing user after the update: asked once, the puzzle nickname prefilled ──
