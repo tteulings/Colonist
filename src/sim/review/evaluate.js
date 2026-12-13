@@ -198,6 +198,10 @@ export function evaluateRecord(g, rec, load, opts = {}) {
   const eng = opts.engine && REVIEW_ENGINES[opts.engine] ? opts.engine : REVIEW_ENGINE, E = REVIEW_ENGINES[eng];
   const bud = { ...(opts.budget || {}) };
   if (opts.explain) { const dp = Math.min(100, Math.max(24, g.players.length * (checkpoints(g.turn)[1] - g.turn + 1))); bud.trace = true; bud.depth = bud.setupDepth = dp; bud.noHalve = true; bud.nPer = bud.nPer || 200; }
+  // w48 opts.setupAll (the caller's choice: a person's own pick or the opening, Settings "Start spots in review: All"): every legal spot raced
+  // (Seafarers keeps its shortlist; a refinement of one label and an explain run are not a fresh list)
+  const setupAll = rec.k === "setup" && !!opts.setupAll && !g.sea && bud.only == null && !opts.explain;
+  if (setupAll) { bud.setupSelect = "heuristic"; bud.topSetup = 999; }
   if (bud.only != null && g._rushPos) bud.only = String(bud.only).replace(/^Wait/, "End turn"); // (the stored label says Wait, the engine End turn)
   // w41 the steady extra futures (score.js moreAsk) on the engine's own budget only: not for a refinement (o.only), an explain run, or a
   // caller that sets its own number of futures (tests, measurements)
@@ -234,7 +238,7 @@ export function evaluateRecord(g, rec, load, opts = {}) {
   } catch (_) { /* labels only */ }
   const res = { ...base, aim, simple, rush: g._rushPos || undefined, why, label: played.label, focus: played.focus || null, move: { k: rec.k, a: rec.a || {} }, win: winP == null ? null : r4(winP), best: best ? { label: b.label, focus: b.focus, gain: r4(b.m), se: b.se, seats: r.seats?.[best] || null } : null, seats: r.seats?.[0] || null,
     loss, lossRaw, spread, lead, trivial, skip: trivial ? "trivial" : null, acc: trivial || small || !scored.includes(rec.k) ? null : Math.round(accuracyOf(lossRaw) * 10) / 10,
-    cands, ...(r.spots ? { spots: r.spots.map((x) => [x.node, r4(x.prior)]) } : {}), futures: r.vals[0].filter((v) => v != null).length, rollouts: r.rollouts, ...(r.more ? { more: r.more } : {}), ms };
+    cands, ...(setupAll ? { all: 1 } : {}), ...(r.spots ? { spots: r.spots.map((x) => [x.node, r4(x.prior)]) } : {}), futures: r.vals[0].filter((v) => v != null).length, rollouts: r.rollouts, ...(r.more ? { more: r.more } : {}), ms };
   // v1.82 explain run (opts.explain): A's and B's paired futures carried the mover's feature records (search.js o.trace): reasons from them
   if (opts.explain && r.feats && best) {
     const A = r.feats[best].map((f, j) => f), B = r.feats[0];

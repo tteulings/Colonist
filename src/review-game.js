@@ -17,7 +17,8 @@ import { REVIEW_MODELS, modelOfId, STAR_Z, STAR_MIN } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { summarize, REVIEW, REVIEW_ENGINE, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./sim/index.js";
 import { reviewAvailable, GM_WORKERS } from "./master.js";
-import { etaWork, etaUnit, etaText, etaPer, etaPerText, kindOf } from "./review/eta.js"; // w47 every time estimate (this device's measured rate)
+import { etaWork, etaUnit, etaText, etaPer, etaPerText, kindOf, SETUP_UNITS } from "./review/eta.js"; // w47 every time estimate (this device's measured rate)
+import { setupWork } from "./review/setup-spots.js"; // w48 Start spots in review: All / Fast
 import { cardsText, topText, tileOf, sentence } from "./sim/index.js";
 import { segsText } from "./review/ai-ledger.js";
 import { BOT_PROFILES } from "./bot-profiles.js";
@@ -156,7 +157,7 @@ export const ReviewGameMixin = {
   _rvEtaText(sec) { return etaText(sec); },
   /** w47 "≈2 min": the person's review (their decisions with the chosen model, and the luck) on this device (src/review/eta.js). */
   _rvSoonText(n) {
-    const ev = this._lkNa?.() ? 0 : this._lkEvents?.().length || 0, W = etaWork({ model: reviewModel(), mine: n, luck: ev, lanes: GM_WORKERS() });
+    const ev = this._lkNa?.() ? 0 : this._lkEvents?.().length || 0, W = etaWork({ model: reviewModel(), mine: n, luck: ev, lanes: GM_WORKERS(), setup: setupWork(this._rv?.recs, this.players) }); // w48 Start spots: All
     return `≈${etaText(W.mine + W.luck).replace(/^about /, "")}`;
   },
   /** Where the whole check stands: { steps: [{ k, label, st: done|run|wait|stop, j, n }], cur, etaMine, etaLuck, etaBots, running, stopped } or null when everything is done. */
@@ -197,9 +198,12 @@ export const ReviewGameMixin = {
     const qSec = hrun && (quickModel || hrun.round.eng === "m100") ? Math.max(0, hrun.round.n - hrun.round.j) * per(hrun, uq) : qLeft * uq;
     const dRun = hrun && hrun.round.eng !== "m100" && !quickModel;
     const dSec = quickModel ? 0 : dRun ? Math.max(0, hrun.round.n - hrun.round.j) * per(hrun, U.deep) + Math.max(0, dLeft - hrun.round.n) * U.deep : dLeft * U.deep;
+    // w48 Start spots "All": the own set-up picks not yet raced over every spot, and the opening while it is missing (src/review/eta.js SETUP_UNITS)
+    const suW = quickModel ? null : setupWork(R.recs, this.players), suOwn = suW ? hum.reduce((a, p) => a + this._rvTodo(p.id).filter(([rec, i]) => rec.k === "setup" && !R.revs[p.id]?.results.find((y) => y.i === i)?.all).length, 0) : 0;
+    const suOpen = suW?.opening && hum.some((p) => !R.revs[p.id]?.open) ? 1 : 0, suSec = (suOwn * (SETUP_UNITS.all - SETUP_UNITS.fast) + suOpen * SETUP_UNITS.open) * U.deep;
     const bSec = botsLeft.reduce((a, p) => a + left(p, true) * (quickModel ? U.bdirect : U.bq) + (quickModel ? 0 : U.bfrac * this._rvTodo(p.id).length * U.bdeep), 0);
     const cur = steps.find((x) => x.st !== "done") || null;
-    return { steps, cur, etaLuck: luckSec + (qDone ? 0 : qSec), etaMine: qSec + luckSec + dSec, etaBots: bSec, running: steps.some((x) => x.st === "run"), stopped: steps.some((x) => x.st === "stop"), started: steps.some((x) => x.st === "done" || x.st === "run" || (x.j || 0) > 0) };
+    return { steps, cur, etaLuck: luckSec + (qDone ? 0 : qSec), etaMine: qSec + luckSec + dSec + suSec, etaBots: bSec, running: steps.some((x) => x.st === "run"), stopped: steps.some((x) => x.st === "stop"), started: steps.some((x) => x.st === "done" || x.st === "run" || (x.j || 0) > 0) };
   },
   _rvFlowHtml() {
     const F_moves = (j, n) => `${j}/${n} ${n === 1 ? "move" : "moves"}`; // v2.0.36 Review again counts moves (first look and deep check in one)
@@ -982,7 +986,7 @@ export const ReviewGameMixin = {
     // v2.0.40 View board (src/post-hist.js) lies inside the review frame: a redraw under it (the luck / W run's tick, a refine, a recap) replaced the
     // frame's content and took the board away within a second (longer W runs since v2.0.40). Under an open board the draw waits; it runs when the board closes.
     const bd = this._pxBoardEl;
-    if (bd && this._rvEl && bd.parentNode === this._rvEl) { this._rvDrawHeld = { selI: selI ?? this._rvDrawHeld?.selI ?? null }; return; }
+    if ((bd && this._rvEl && bd.parentNode === this._rvEl) || this._scScrub) { this._rvDrawHeld = { selI: selI ?? this._rvDrawHeld?.selI ?? null }; return; } // (w48 also while a finger scrubs the Start chart: the draw runs when it lifts)
     this._rvDrawHeld = null;
     try { return this._rvDrawReviewRaw(selI); } catch (e) {
       errLog(e, "review draw");

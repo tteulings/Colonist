@@ -7,10 +7,11 @@
 import { reviewRequest, reviewLaneCount, GM_WORKERS, SEA_LEAF } from "./master.js";
 import { REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, FMT, needsFull, liftReview, analysisOpts, engineId, REVIEW_MODELS, modelOfId } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
+import { itemOpts, needsOpening, openingRun, setupWork, ALL_TIMEOUT } from "./review/setup-spots.js"; // w48 Start spots in review: All / Fast
 import { OTHERS } from "./review.js";
 import { LUCK_ID, luckKey, luckRecord } from "./review-luck.js";
 import { APP_VERSION } from "./themes/settings-ui.js";
-import { etaWork, etaUnit, etaLanes, etaText, etaTimer, etaRecordFrac, etaFrac, etaDeepX, kindOf } from "./review/eta.js";
+import { etaWork, etaUnit, etaLanes, etaText, etaTimer, etaRecordFrac, etaFrac, etaDeepX, kindOf, SETUP_UNITS } from "./review/eta.js";
 
 /** Today's engine for a model (src/review/evaluate.js engineId: the model and its fixed budget, the same on every device). */
 export const currentEngineId = (model = reviewModel()) => engineId(1, model); // v1.42 the same on every device
@@ -48,7 +49,7 @@ export const ReviewAgainMixin = {
       if (p.isHuman) mine += k; else bots += k;
     });
     const ev = model === "quick" && this._rv.luck ? 0 : this._lkNa?.() ? 0 : this._lkEvents?.().length || 0; // (Quick keeps the luck there is)
-    const W = etaWork({ model, mine, bots, luck: ev, lanes: GM_WORKERS() });
+    const W = etaWork({ model, mine, bots, luck: ev, lanes: GM_WORKERS(), setup: setupWork(this._rv.recs, this.players) }); // w48 Start spots: All
     return { decisions: mine + bots, events: ev, sec: Math.round(W.total), mine: W.mine, luck: W.luck, bots: W.bots };
   },
   /** Wall seconds per unit of work on this device's lanes (src/review/eta.js), for a model: q the first look, d the model's deep round,
@@ -111,9 +112,16 @@ export const ReviewAgainMixin = {
       const wq = quick ? (e.bot ? U.bdirect : U.direct) : e.bot ? U.bq : U.quick, wd = quick ? 0 : e.bot ? U.bdeep : U.deep;
       const cur = A.cur === e, n = e.n, nd = quick ? 0 : e.nd ?? Math.round(n * (e.fr ?? 1));
       const jq = e.done ? n : cur ? (A.round === "quick" ? A.j : n) : 0, jd = e.done ? nd : cur && A.round === "deep" ? A.j : 0;
-      const W = wq * n + wd * nd, D = wq * jq + wd * jd;
+      // w48 Start spots "All": a person's own set-up picks raced over every spot, and the opening once (src/review/eta.js SETUP_UNITS), in the deep round
+      if (e.sx == null) { const su = !e.bot && !quick ? setupWork(this._rv?.recs, this.players) : null; e.sx = su ? (this._rvTodo(e.pid).filter(([rec]) => rec.k === "setup").length * (SETUP_UNITS.all - SETUP_UNITS.fast) + (su.opening && e === A.plan.find((x) => !x.bot) ? SETUP_UNITS.open : 0)) * wd : 0; }
+      const W = wq * n + wd * nd + e.sx, D = wq * jq + wd * jd + (e.done ? e.sx : cur && A.round === "deep" && nd > 0 ? (e.sx * Math.min(jd, nd)) / nd : 0);
       tot += W; done += D;
-      const g = e.bot ? mv.bots : mv.mine; g.n += n; g.j += W > 0 ? Math.round((n * D) / W) : e.done ? n : 0;
+      // w48 the moves shown: the first look fills the seat's share of the count up to jb (its share of the work with the deep count still estimated),
+      // the deep check the rest. jb is fixed from the estimate, so the count never steps back when the first look finds the real deep count
+      // (it used to: n·D/W with W re-based on the real count, "Bots 50 -> 49" in again2036)
+      const ne = quick ? 0 : Math.round(n * (e.fr ?? 1)), We = wq * n + wd * ne, jb = We > 0 ? Math.round((n * wq * n) / We) : n;
+      const g = e.bot ? mv.bots : mv.mine; g.n += n;
+      g.j += e.done ? n : jd > 0 || (cur && A.round === "deep") ? jb + (nd > 0 ? Math.round(((n - jb) * Math.min(jd, nd)) / nd) : 0) : We > 0 ? Math.min(jb, Math.round((n * wq * jq) / We)) : 0;
     });
     if (A.hasLuck) { const nl = A.luckN ?? 0, jl = A.phase === "luck" ? A.j : A.phase === "bots" ? nl : 0; tot += U.luck * nl; done += U.luck * jl; }
     const el = (now() - (A.t0 || now())) / 1000, left = Math.max(0, tot - done);
@@ -191,7 +199,8 @@ export const ReviewAgainMixin = {
         if (A.paused) { A.paused = false; tick(); }
         if (!live() || next >= items.length) return;
         const [rec, i] = items[next++];
-        const t0 = now(), m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts }, 40000, w);
+        const o = itemOpts(opts, rec, this.players, eng); // w48 an own set-up pick under "All": every free spot
+        const t0 = now(), m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts: o }, o.setupAll ? ALL_TIMEOUT : 40000, w);
         if (!live()) return;
         if (m?.result) T.req(now() - t0);
         const r = m?.result ? { ...m.result, i } : { k: rec.k, pid: rec.pid, t: rec.t, s: rec.s, e: rec.e, i, skip: "error", eng };
@@ -226,11 +235,16 @@ export const ReviewAgainMixin = {
     if (E) E.nd = deep.length;
     etaRecordFrac(bot ? "bots" : "mine", deep.length, todo.length); // w47 the share that goes to the deep round
     A.j = 0; A.n = deep.length; A.round = "deep"; tick();
+    // w48 the opening (Start spots: All): a person's review races every spot on the empty board once (the first picker's view), beside the deep round
+    const opEng = A.final !== REVIEW_ENGINE ? A.final : REVIEW_ENGINE, old = this._rv?.revs?.[pid] || null;
+    let open = !bot && old?.open?.eng === opEng ? old.open : null;
+    const opening = !bot && !open && needsOpening(this._rv, { pid }, opEng) ? reviewLaneCount().then((ln) => openingRun(this._rv, opEng, ln, reviewRequest, 0)).then((o) => { open = o; }).catch(() => null) : null;
     await this._raItems(deep, A.final !== REVIEW_ENGINE ? A.final : bot ? OTHERS.engine : REVIEW_ENGINE, A, live, tick, results);
+    if (opening) await opening;
     if (!live()) return null;
     results.sort((a, b) => a.i - b.i);
     if (E) E.done = true;
-    const rv = { pid, results, fmt: FMT, total: todo.length, done: true, ...(bot ? { pol: OTHERS.policy } : {}), ...this._raStamp(A.eid) }; // v2.0.35 pol: the bot policy it was made under
+    const rv = { pid, results, ...(open ? { open } : {}), fmt: FMT, total: todo.length, done: true, ...(bot ? { pol: OTHERS.policy } : {}), ...this._raStamp(A.eid) }; // v2.0.35 pol: the bot policy it was made under
     liftReview(rv);
     return rv;
   },
