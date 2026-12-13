@@ -105,12 +105,12 @@ const txt = (G) => G(() => [...document.querySelectorAll(".pz-screen, .sh-home")
     }
     ok(!bad.length, `${vw}: all ${Object.keys(sb.byKey).length} boards (every map) draw, every marker inside the board`, bad.slice(0, 4));
     if (vw === 412) {
-    const w = await G(async () => { const ui = window.__colonistGame.dailyUi.pz, P = await import("/src/puzzle.js"), out = { eq: [], caps: [], and: [], solo: [], vague: [], n: 0 }, N = Math.min(40, (await P.loadSetupBank()).list.length), keep = ui.puzzle();
+    const w = await G(async () => { const ui = window.__colonistGame.dailyUi.pz, P = await import("/src/puzzle.js"), out = { eq: [], caps: [], and: [], solo: [], vague: [], conj: [], n: 0 }, N = Math.min(40, (await P.loadSetupBank()).list.length), keep = ui.puzzle();
         for (let i = 0; i < N; i++) { await ui.open({ trainer: true, index: i }); const p = ui.puzzle();
           for (let k = 0; k < p.c.length; k++) { let y = "", b = ""; try { y = ui.spotWhy(p, k); b = ui.spotBut(p, k); } catch (_) { continue; } out.n++;
-            if (/\((\d+) vs \1 /.test(y)) out.eq.push(y); if (/\b(Lumber|Brick|Wool|Grain|Ore)\b/.test(y + " " + b)) out.caps.push(y + " | " + b); if (/^but no \w+ and /.test(b)) out.and.push(b); if (k && !/[Yy]our spot [A-E]/.test(y)) out.solo.push(y); if (/mix|\ba 8\b|\ba 11\b/.test(y + " " + b)) out.vague.push(y + " | " + b); } }
+            if (/\((\d+) vs \1 /.test(y)) out.eq.push(y); if (/\b(Lumber|Brick|Wool|Grain|Ore)\b/.test(y + " " + b)) out.caps.push(y + " | " + b); if (/^but no \w+ and /.test(b)) out.and.push(b); if (k && !/[Yy]our spot [A-E]/.test(y)) out.solo.push(y); if (/mix|\ba 8\b|\ba 11\b/.test(y + " " + b)) out.vague.push(y + " | " + b); if (/spot [A-E] no 6/.test(y)) out.vague.push(y); if (b) { const dk = ui.spotFacts(p, k).dots, d0 = ui.spotFacts(p, 0).dots; if (/^but /.test(b) !== dk >= d0 || !/^(but|and) /.test(b)) out.conj.push(`${b} (${dk} vs best ${d0})`); } } }
         void keep; return out; });
-      ok(w.n > 20 && !w.eq.length && !w.caps.length && !w.and.length && !w.solo.length && !w.vague.length, "w53 r5/r6 Why / but: always comparing the best spot with yours, no vague mix, no 'a 8', no '10 vs 10 dots', resource names lower case mid-sentence, 'but no ore or grain'", { n: w.n, eq: w.eq.slice(0, 2), caps: w.caps.slice(0, 2), and: w.and.slice(0, 2), solo: w.solo.slice(0, 2), vague: w.vague.slice(0, 2) });
+      ok(w.n > 20 && !w.eq.length && !w.caps.length && !w.and.length && !w.solo.length && !w.vague.length && !w.conj.length, "w53 r5-r7 Why / but ('but' only with as many dots as the best, else 'and'; 'touches no 6 or 8'): always comparing the best spot with yours, no vague mix, no 'a 8', no '10 vs 10 dots', resource names lower case mid-sentence, 'but no ore or grain'", { n: w.n, eq: w.eq.slice(0, 2), caps: w.caps.slice(0, 2), and: w.and.slice(0, 2), solo: w.solo.slice(0, 2), vague: w.vague.slice(0, 2), conj: w.conj.slice(0, 2) });
     }
     ok(!errs.length, `${vw}: no page errors`, errs); await ctx.close();
   }

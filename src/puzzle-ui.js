@@ -148,7 +148,7 @@ export class PuzzleUi {
     const t = {
       rob: this.L(`The robber sits on ${sp} (${d.m}); ${A} is free`, `Op ${sp} staat de rover (${d.m}); ${A} is vrij`),
       res: this.L(`${A} gives ${d.k === "res" ? d.m.join(" and ") : ""}; ${sp} doesn't`, `${A} geeft ${d.k === "res" ? d.m.join(" en ") : ""}; ${sp} niet`),
-      hot: this.L(`${A} touches ${an(d.m)}; ${sp} no 6 or 8`, `${A} ligt aan een ${d.m}; ${sp} aan geen 6 of 8`),
+      hot: this.L(`${A} touches ${an(d.m)}; ${sp} touches no 6 or 8`, `${A} ligt aan een ${d.m}; ${sp} aan geen 6 of 8`),
       port: this.L(`${A} is on a ${d.m} harbour; ${sp} isn't`, `${A} ligt aan een ${d.m}-haven; ${sp} niet`),
       dots: this.L(`${A} has more dots than ${sp}: ${a} vs ${b}`, `${A} heeft meer stippen dan ${sp}: ${a} tegen ${b}`),
       low: this.L(`${Sp} has ${d.m} only on ${an(d.n)}; ${A} on a better number`, `${Sp} heeft ${d.m} alleen op een ${d.n}; ${A} op een beter getal`),
@@ -165,7 +165,8 @@ export class PuzzleUi {
     const j = p.c.map((_, x) => x).filter((x) => x !== k && p.c[x].w > p.c[k].w).find((x) => (this.spotFacts(p, x)?.dots ?? 99) < fk.dots); if (j == null) return "";
     const d = this.spotDiff(p, j, k); if (!d) return "";
     const w = { rob: this.L("the robber is on it", "de rover staat erop"), res: d.k === "res" ? this.L(`no ${d.m.join(" or ")}`, `geen ${d.m.join(" of ")}`) : "", hot: this.L("no 6 or 8", "geen 6 of 8"), port: this.L("no harbour", "geen haven"), dots: "", low: this.L(`${d.m} only on ${d.n === 8 || d.n === 11 ? "an" : "a"} ${d.n}`, `${d.m} alleen op een ${d.n}`), hot2: this.L("fewer 6s and 8s", "minder zessen en achten"), poor: this.L(`leans on ${d.n === 8 || d.n === 11 ? "an" : "a"} ${d.n}`, `leunt op een ${d.n}`), mix: "" }[d.k]; // w53 r6 concrete, or nothing
-    return w ? this.L(`but ${w}`, `maar ${w}`) : "";
+    const top = this.spotFacts(p, 0)?.dots ?? 0, but = fk.dots >= top; // w53 r7 "but" only against the best spot's dots (as many or more); fewer dots: "and"
+    return w ? (but ? this.L(`but ${w}`, `maar ${w}`) : this.L(`and ${w}`, `en ${w}`)) : "";
   }
   /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
   /** w50 the difficulty badge: the signal-bars icon in the level's colour and the word */

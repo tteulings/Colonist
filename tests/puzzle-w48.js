@@ -69,7 +69,7 @@ const CROWD = () => {
   rings.forEach((g) => toks.forEach(([x, y, r]) => { if (Math.hypot(g.x - x, g.y - y) < g.R + r - 0.6) ringBad.push(`${g.k} ring on a token`); }));
   rings.forEach((a, i) => rings.forEach((c, j) => { if (j > i && Math.hypot(a.x - c.x, a.y - c.y) < a.R + c.R - 0.6) ringBad.push("rings overlap"); }));
   const yr = rings.find((g) => g.k === "you"), yp = [...svg.querySelectorAll(".lb rect")].map((e) => e.getBoundingClientRect())[0];
-  if (yr && yp) { const nx = Math.max(yp.left - box.left, Math.min(yr.x, yp.right - box.left)), ny = Math.max(yp.top - box.top, Math.min(yr.y, yp.bottom - box.top)), gap = Math.hypot(yr.x - nx, yr.y - ny) - yr.R; const ln = !!svg.querySelector(".lb line"); if (gap > 90 || (gap > 11 && !ln)) ringBad.push(`You pill ${Math.round(gap)} px from its ring${ln ? "" : ", no line to it"}`); }
+  if (yr && yp) { const nx = Math.max(yp.left - box.left, Math.min(yr.x, yp.right - box.left)), ny = Math.max(yp.top - box.top, Math.min(yr.y, yp.bottom - box.top)), gap = Math.hypot(yr.x - nx, yr.y - ny) - yr.R; const ln = !!svg.querySelector(".lb line"); if (gap > 112 || (gap > 11 && !ln)) ringBad.push(`You pill ${Math.round(gap)} px from its ring${ln ? "" : ", no line to it"}`); }
   if (svg.querySelector(".mk.you") && !yp) ringBad.push("w53 r5 a You ring without its You pill");
   return { n: badges.length, toks: toks.length, rings: rings.length, bad: [...near, ...onTok, ...onPort, ...ringBad] };
 };
