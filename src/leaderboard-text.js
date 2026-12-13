@@ -73,7 +73,7 @@ export const GLB_TX = {
   // w54 an empty period says which, and where you are instead; the period row (All time first)
   empty_today: ["Nobody played today yet.", "Vandaag heeft nog niemand gespeeld."], empty_week: ["Nobody played this week yet.", "Deze week heeft nog niemand gespeeld."],
   empty_month: ["Nobody played this month yet.", "Deze maand heeft nog niemand gespeeld."],
-  meElse: ["{p}: no games yet. {q}: {r} · {n} {g}", "{p}: nog geen spellen. {q}: {r} · {n} {g}"], showP: ["Show {p}", "Toon {p}"], emptyMode: ["{t} Mode: {m}.", "{t} Spelvorm: {m}."],
+  meElse: ["You, {q}: {r} ·\u00a0{n}\u00a0{g}", "Jij, {q}: {r} ·\u00a0{n}\u00a0{g}"], showP: ["Show {p}", "Toon {p}"], emptyMode: ["{t} Mode: {m}.", "{t} Spelvorm: {m}."], modeClear: ["{m}: show all modes", "{m}: toon alle spelvormen"],
   segAll: ["All time", "Altijd"], segMonth: ["Month", "Maand"], segWeek: ["Week", "Week"], segToday: ["Today", "Vandaag"],
   minNote: ["{what}: from {n} games", "{what}: vanaf {n} spellen"],
   minNoteAcc: ["Accuracy: from {n} reviewed games", "Precisie: vanaf {n} beoordeelde spellen"],
@@ -84,7 +84,7 @@ export const GLB_TX = {
   fromN: ["From {n} games ({k} to go)", "Vanaf {n} spellen (nog {k})"],
   fromRev: ["From {n} reviewed ({k} to go)", "Vanaf {n} beoordeeld (nog {k})"],
   timeUnknown: ["Time not known yet", "Tijd nog onbekend"],
-  meChip: ["You: {r}", "Jij: {r}"], meChipK: ["You: {k} to go", "Jij: nog {k}"], meJump: ["Go to your row: {r} · {n} {g}", "Naar je eigen rij: {r} · {n} {g}"],
+  meChip: ["You: {r}", "Jij: {r}"], meChipK: ["You: {k} to go", "Jij: nog {k}"], meChipM: ["{m}: {r}", "{m}: {r}"], meChipKM: ["{m}: {k} to go", "{m}: nog {k}"], meJump: ["Go to your row: {r} · {n} {g}", "Naar je eigen rij: {r} · {n} {g}"],
   zeroMe: ["You are not on it yet: finish a game against bots.", "Je staat er nog niet op: speel een spel tegen bots uit."],
   // joining
   joinT: ["Put your games on the leaderboard", "Zet je spellen op de ranglijst"],

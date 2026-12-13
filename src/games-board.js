@@ -28,6 +28,7 @@ const NICK_RE = /^[\p{L}\p{N} _-]{2,16}$/u;
 const tidy = (s) => String(s || "").normalize("NFC").trim().replace(/\s+/g, " ");
 const BACK = `<svg viewBox="0 0 24 24" aria-hidden="true" class="ic" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg>`;
 const INFO = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>`;
+const XS = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>`;
 const DOWN = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>`;
 const say = async (text) => { try { (await import("./toast.js")).toast?.({ text, icon: "check" }); } catch (_) {} };
 const CHEV = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 5 7 7-7 7"/></svg>`;
@@ -262,16 +263,17 @@ export class GamesBoard {
   pick(name, keys, label, txt) {
     return `<label class="glb-sel${this[name] !== keys[0] && name === "mode" ? " on" : ""}"><span class="glb-vh">${esc(label)}</span><select data-glb-sel="${name}">${keys.map((k) => `<option value="${k}"${k === this[name] ? " selected" : ""}>${esc(GT(txt(k)))}</option>`).join("")}</select>${DOWN}</label>`;
   }
-  /** w54 Mode: a compact picker beside the period row (an icon on phones (the foot names a chosen mode), the name from 520 px; teal when filtering). */
+  /** w54 Mode: a compact picker beside the period row; its face says "All" (R6), or, filtering, a teal sliders icon with the mode as a chip below. */
   modePick() {
     const on = this.mode !== "all";
-    return `<label class="glb-sel glb-mode${on ? " on" : ""}"><span class="glb-mode-ic" aria-hidden="true">${oicon("sliders")}</span><span class="glb-vh">${esc(GT("modeL"))}</span><select data-glb-sel="mode" aria-label="${esc(GT("modeL"))}">${MODES.map((k) => `<option value="${k}"${k === this.mode ? " selected" : ""}>${esc(GT(PICK_T.mode[k]))}</option>`).join("")}</select>${DOWN}</label>`;
+    return `<label class="glb-sel glb-mode${on ? " on" : ""}"><span class="glb-mode-f" aria-hidden="true">${on ? oicon("sliders") : esc(GT("mAll"))}</span><span class="glb-vh">${esc(GT("modeL"))}</span><select data-glb-sel="mode" aria-label="${esc(GT("modeL"))}">${MODES.map((k) => `<option value="${k}"${k === this.mode ? " selected" : ""}>${esc(GT(PICK_T.mode[k]))}</option>`).join("")}</select>${DOWN}</label>`;
   }
   boardHtml() {
     const d = load(), j = this.joined();
     const head = `<section class="sh-card glb-card glb-board" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
       ${this.seg("sort", SORTS, this.sort, GT("sort"), (k) => SORT_T[k])}
       <div class="glb-filt">${this.seg("scope", PERIODS, this.scope, GT("scope"), (k) => SEG_P[k])}${this.modePick()}</div>
+      ${this.mode !== "all" ? `<div class="glb-mchips"><button type="button" class="glb-mchip" data-glb="modeall" aria-label="${esc(GT("modeClear", { m: GT(PICK_T.mode[this.mode]) }))}">${esc(GT(PICK_T.mode[this.mode]))}${XS}</button></div>` : ""}
       <div class="glb-body" data-glb-body aria-live="polite">${this.bodyHtml()}</div></section>`;
     return this.infoHtml("self", "selfMore") + (j ? head + this.mineHtml(d) : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
   }
@@ -299,7 +301,7 @@ export class GamesBoard {
     const left = me && me.ok === false && this.sort !== "time" ? Math.max(1, (b.min | 0) - (accCol ? me.accN | 0 : me.games | 0)) : 0; // not ranked yet: "You: 3 to go"
     const r0 = me && me.ok !== false && me.rank ? "#" + me.rank : "–";
     const chip = j && me && me.games > 0
-      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}">${esc(left ? GT("meChipK", { k: left }) : GT("meChip", { r: r0 }))}</button>` : "";
+      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}">${esc(this.mode !== "all" ? (left ? GT("meChipKM", { k: left, m: GT(PICK_T.mode[this.mode]) }) : GT("meChipM", { r: r0, m: GT(PICK_T.mode[this.mode]) })) : left ? GT("meChipK", { k: left }) : GT("meChip", { r: r0 }))}</button>` : "";
     const headRow = `<div class="plb-row glb-row glb-hd"><span class="glb-hd-me">${chip}</span>${hd("games", "sGames")}${hd("time", "sTime", " glb-t")}${accCol ? hd("acc", "sAcc") : hd("win", "sWin")}</div>`;
     // w54 an empty period says which ("Nobody played today yet"), and offers the nearest period with rows; joined but not in this period:
     // where you are instead ("Today: no games yet. This month: #1 · 2 games"), never "not on it yet" (that is only for no games at all)
@@ -309,7 +311,7 @@ export class GamesBoard {
     if (me && !inTop && me.nick && me.games > 0) html += `<ol class="plb-list plb-mine">${row(me)}</ol>`;
     else if (j && !inTop && (!me || !(me.games > 0))) {
       const m = alt?.me?.me;
-      if (m) { html += `<p class="glb-zero glb-else">${esc(GT("meElse", { p: P(this.scope), q: P(alt.me.s), r: m.ok !== false && m.rank ? "#" + m.rank : GT("notRanked"), n: m.games, g: GT(m.games === 1 ? "game" : "games") }))}</p>`; to = to || alt.me.s; }
+      if (m) { html += `<p class="glb-zero glb-else">${esc(GT("meElse", { q: lc(P(alt.me.s)), r: m.ok !== false && m.rank ? "#" + m.rank : GT("notRanked"), n: m.games, g: GT(m.games === 1 ? "game" : "games") }))}</p>`; to = to || alt.me.s; }
       else if (alt && !alt.fail && this.mode === "all") html += `<p class="glb-zero">${esc(GT("zeroMe"))}</p>`; // no games at all: not on it yet (a mode filter: the empty line says enough)
     }
     if (to) html += `<button type="button" class="nm-b glb-show" data-glb-scope="${to}">${esc(GT("showP", { p: lc(P(to)) }))}</button>`;
@@ -398,6 +400,7 @@ export class GamesBoard {
     else if (k === "me") { const r = this.el.querySelector("#glbMe"); if (r) { r.scrollIntoView({ block: "center", behavior: matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); r.classList.remove("flash"); void r.offsetWidth; r.classList.add("flash"); } }
     else if (k === "retry") { this.state[this.key()] = null; this.paintBody(); this.flush().then(() => this.load()); }
     else if (k === "join" || k === "enter" || k === "board" || k === "code") { this.freshCode = false; this.go(k); }
+    else if (k === "modeall") { this.mode = "all"; this.remember(); this.paint(); this.load(); try { this.el?.querySelector("[data-glb-sel=mode]")?.focus({ preventScroll: true }); } catch (_) {} } // R6 the mode chip's ✕
     else if (k === "saved") { this.freshCode = false; this.go("board"); this.load(); }
     else if (k === "copy") { const d = load(); try { await navigator.clipboard.writeText(d.code); a.textContent = GT("copied"); } catch (_) { const p = this.el.querySelector(".glb-code"); try { const r = document.createRange(); r.selectNodeContents(p); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (__) {} } }
     else if (k === "rotate" || k === "signout") {

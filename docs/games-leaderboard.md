@@ -237,3 +237,7 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   - Afterwards the board's cache is cleared and the board and the Play card refresh.
   - The (i) says "Your finished games from Past games are included".
   - No API change.
+- **R6:**
+  - The mode picker's face is a word ("Alle ⌄" / "All ⌄"). A chosen mode becomes a removable chip under the period row ("Rush ✕"); the face then turns into a teal sliders icon. Your chip names it: "Rush: #3" / "Rush: nog 2".
+  - Empty period: the dashed line no longer repeats the period ("Jij, altijd: #37 · 4 spellen", with no-break spaces).
+  - Period row: one text weight whether selected or not, 44 px taps, and its own teal selection (the sort row keeps the accent ring). The first player stays at 239 px.

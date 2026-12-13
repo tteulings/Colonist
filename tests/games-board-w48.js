@@ -139,9 +139,10 @@ async function flow(browser, { lang, pal, tag }) {
   // the boards: own row lit; sorts, modes, periods
   const opts = await G(() => ({ mode: [...document.querySelectorAll("[data-glb-sel] option")].map((o) => o.textContent).join("|"), per: [...document.querySelectorAll(".glb-filt [data-glb-scope]")].map((b) => b.textContent).join("|"), label: document.querySelector("[data-glb-sel=mode]").getAttribute("aria-label") }));
   ok(opts.mode === (nl ? "Alle spelvormen|Klassiek|Rush|Zeevaarders" : "All modes|Classic|Rush|Seafarers") && opts.per === (nl ? "Altijd|Maand|Week|Vandaag" : "All time|Month|Week|Today") && opts.label === (nl ? "Spelvorm" : "Mode"), `${tag}: Mode (a picker) and Period (a row: All time first) say what they filter`, opts);
-  const row = await G(() => { const f = document.querySelector(".glb-filt").getBoundingClientRect(), its = [...document.querySelectorAll(".glb-filt [data-glb-scope], .glb-filt .glb-mode")].map((e) => e.getBoundingClientRect()); const per = [...document.querySelectorAll(".glb-filt [data-glb-scope]")].map((b) => b.scrollWidth <= b.clientWidth + 1); return { one: its.every((r) => Math.abs(r.top - its[0].top) < 6), h: Math.round(f.height), taps: its.every((r) => r.width >= 40 && r.height >= 40), full: per.every(Boolean) }; });
-  ok(row.one && row.taps && row.full && row.h <= 48, `${tag}: Period and Mode in one row at ${VW}, labels in full, taps >= 40 px`, row);
-  const fit = await G(() => [...document.querySelectorAll("[data-glb-sel]")].filter((x) => getComputedStyle(x).color !== "rgba(0, 0, 0, 0)").map((sel) => { const cs = getComputedStyle(sel), c = document.createElement("canvas").getContext("2d"); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const room = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return Math.max(...[...sel.options].map((o) => c.measureText(o.textContent).width)) <= room + 0.5; }));
+  const row = await G(() => { const f = document.querySelector(".glb-filt").getBoundingClientRect(), its = [...document.querySelectorAll(".glb-filt [data-glb-scope], .glb-filt .glb-mode")].map((e) => e.getBoundingClientRect()); const pb = [...document.querySelectorAll(".glb-filt [data-glb-scope]")]; return { one: its.every((r) => Math.abs(r.top - its[0].top) < 6), h: Math.round(f.height), taps: its.every((r) => r.width >= 40 && r.height >= 44), full: pb.every((b) => b.scrollWidth <= b.clientWidth + 1), fw: [...new Set(pb.map((b) => getComputedStyle(b).fontWeight))], face: document.querySelector(".glb-mode-f").textContent, onBg: getComputedStyle(pb.find((b) => b.classList.contains("on"))).backgroundColor, sortBg: getComputedStyle(document.querySelector("[data-glb-sort].on")).backgroundColor }; });
+  ok(row.one && row.taps && row.full && row.h <= 54, `${tag}: Period and Mode in one row at ${VW} (<= 54 px), labels in full, taps >= 44 px`, row);
+  ok(row.fw.length === 1 && row.face === (nl ? "Alle" : "All") && row.onBg !== row.sortBg, `${tag}: R6 the period row: one text weight (no jump), its own tint; the Mode picker says "${nl ? "Alle" : "All"}"`, row);
+  const fit = await G(() => [...document.querySelectorAll("[data-glb-sel]")].filter((x) => !x.closest(".glb-mode")).map((sel) => { const cs = getComputedStyle(sel), c = document.createElement("canvas").getContext("2d"); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const room = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return Math.max(...[...sel.options].map((o) => c.measureText(o.textContent).width)) <= room + 0.5; }));
   ok(fit.every(Boolean), `${tag}: every picker option fits in full`, fit);
   await pick(page, "scope", "all"); await waitBody(page); await sleep(200);
   let me = await G(() => document.querySelector(".glb .plb-row.me")?.innerText || "");
@@ -197,6 +198,8 @@ async function flow(browser, { lang, pal, tag }) {
   ok(tgA >= 8, `${tag}: Time sort, all time: still >= 8 px between the number and the time`, Math.round(tgA * 10) / 10);
   s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: Time board: sizes and no overflow`, { s, o });
   await page.click("[data-glb-sort=acc]"); await pick(page, "mode", "classic"); await pick(page, "scope", "today"); await waitBody(page); await sleep(200);
+  const mc = await G(() => ({ chip: document.querySelector(".glb-mchip")?.textContent, face: !!document.querySelector(".glb-mode.on .glb-mode-f svg"), me: document.querySelector(".glb-mechip")?.textContent || "" }));
+  ok(mc.chip === (nl ? "Klassiek" : "Classic") && mc.face && (!mc.me || mc.me.startsWith(nl ? "Klassiek: " : "Classic: ")), `${tag}: R6 a chosen mode: a chip with its name (and an ✕), the picker a teal icon, your chip says it is your ${nl ? "Klassiek" : "Classic"} place`, mc);
   await shot(page, `${tag}-7-board-acc-classic-today.png`);
   await page.click("[data-glb-sort=games]"); await pick(page, "mode", "rush"); await pick(page, "scope", "week"); await waitBody(page); await sleep(200);
   ok((await G(() => [...document.querySelectorAll(".glb .plb-row")].length)) > 0, `${tag}: Rush · Week lists players`);
@@ -324,7 +327,7 @@ async function w54(browser, { lang, pal, tag }) {
   await page.waitForSelector(".glb .glb-else", { timeout: 8000 }).catch(() => {});
   const e = await G(() => ({ t: document.querySelector(".glb [data-glb-body]").innerText, btn: document.querySelector(".glb .glb-show")?.dataset.glbScope, bt: document.querySelector(".glb .glb-show")?.textContent }));
   ok((nl ? /Vandaag heeft nog niemand gespeeld\./ : /Nobody played today yet\./).test(e.t), `${tag}: empty period: "Nobody played today yet."`, e.t);
-  ok((nl ? /Vandaag: nog geen spellen\. Altijd: #1 · 4 spellen/ : /Today: no games yet\. All time: #1 · 4 games/).test(e.t), `${tag}: your all-time place instead`, e.t);
+  ok((nl ? /Jij, altijd: #1 ·\u00a04\u00a0spellen/ : /You, all time: #1 ·\u00a04\u00a0games/).test(e.t) && (e.t.match(nl ? /Vandaag/g : /today/gi) || []).length === 1, `${tag}: your all-time place instead, said once (no repeat of the period; "· 4 games" kept together)`, e.t);
   ok(!/not on it yet|staat er nog niet op/.test(e.t) && !/\b0 (players|spelers)\b/.test(e.t), `${tag}: never "not on it yet", no "0 players"`, e.t);
   ok(e.btn === "all" && e.bt === (nl ? "Toon altijd" : "Show all time"), `${tag}: one tap to All time`, e);
   let o = await overflow(G); let sz = await sizes(G); ok(o.page <= 0 && !o.wide.length && !sz.small.length && !sz.tiny.length, `${tag}: empty period: no overflow, sizes`, { o, sz });
@@ -343,8 +346,10 @@ async function w54(browser, { lang, pal, tag }) {
   ok(first <= 250, `${tag}: joined: the first player within 250 px (the period row replaced the pickers)`, first);
   await page.selectOption("[data-glb-sel=mode]", "rush"); await waitBody(page); await sleep(300);
   const md = await G(() => ({ on: document.querySelector(".glb-mode").classList.contains("on"), t: document.querySelector(".glb [data-glb-body]").innerText }));
-  ok(md.on && (nl ? /Nog niemand\. Spelvorm: Rush\./ : /Nobody here yet\. Mode: Rush\./).test(md.t) && !/not on it yet|staat er nog niet op/.test(md.t), `${tag}: Mode filtering: the picker is lit, the empty line names the mode`, md);
   await shot(page, `${tag}-w54-3-mode-rush.png`);
+  await page.click(".glb-mchip"); await waitBody(page); await sleep(200);
+  ok(await G(() => !document.querySelector(".glb-mchip") && !document.querySelector(".glb-mode.on") && document.querySelector("[data-glb-sel=mode]").value === "all"), `${tag}: R6 the chip's ✕ shows all modes again`);
+  ok(md.on && (nl ? /Nog niemand\. Spelvorm: Rush\./ : /Nobody here yet\. Mode: Rush\./).test(md.t) && !/not on it yet|staat er nog niet op/.test(md.t), `${tag}: Mode filtering: the picker is lit, the empty line names the mode`, md);
   ok(errs.length === 0, `${tag}: no page errors`, errs); await ctx.close();
 }
 
