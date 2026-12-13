@@ -1172,7 +1172,7 @@ class ColonistFullGame extends GameCore {
     const pts = ids.map((n) => g.nodes[n]).filter(Boolean); if (!pts.length) return;
     const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
     const scale = Math.min(this._maxScale(), Math.max(SIDE / hs, this._fitScale * 1.4)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const { vp } = this._viewFrame(); // phones: the board area above the open card
+    const vp = this._freeVp(); // phones: the board area above the open card and below the floating tools
     this._userZoomed = true; this._trayKeep = scale; // closing the card refits, as with the zoom the card kept
     this._animateView({ scale, offsetX: vp.l + vp.W / 2 - cx * scale, offsetY: vp.t + vp.H / 2 - cy * scale }, 260);
   }
@@ -1188,16 +1188,53 @@ class ColonistFullGame extends GameCore {
     if (this.settings?.board !== "double" || !this.isMobileLayout || !this.geometry || this.labMode) return;
     const back = this._nudgeView && Math.abs(this.view.scale - this._nudgeView) < 1e-6;
     if (!back && this.view.scale > this._fitScale * 1.02) return; // the player zoomed: leave it
-    const g = this.geometry, s = this._legalPlacementSpots(), nodes = s?.nodes || [];
+    const g = this.geometry, hs = g.hexSize, s = this._legalPlacementSpots(), nodes = s?.nodes || [];
     if (nodes.length < 20) return;
     const pip = (n) => (n ? 6 - Math.abs(7 - n) : 0);
     const sc = nodes.map((id) => g.nodes[id].adjacentHexes.reduce((a, h) => a + pip(g.hexes[h]?.number), 0)), cut = [...sc].sort((a, b) => b - a)[Math.min(9, sc.length - 1)];
-    const pts = nodes.filter((_, i) => sc[i] >= cut).map((id) => g.nodes[id]);
-    const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length, cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
-    const scale = Math.min(this._maxScale(), this._fitScale * 1.2), { vp } = this._viewFrame();
-    const t = this._clampView({ scale, offsetX: vp.l + vp.W / 2 - cx * scale, offsetY: vp.t + vp.H / 2 - cy * scale });
+    const lit = nodes.filter((_, i) => sc[i] >= cut).map((id) => g.nodes[id]);
+    // w51 r4: frame the lit corners, their number tokens and the harbours next to them (not a fixed zoom round the middle)
+    const box = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity }, add = (x, y, m) => { box.l = Math.min(box.l, x - m); box.r = Math.max(box.r, x + m); box.t = Math.min(box.t, y - m); box.b = Math.max(box.b, y + m); };
+    lit.forEach((n) => { add(n.x, n.y, hs * 0.35); n.adjacentHexes.forEach((h) => { const c = g.hexes[h]?.center; if (c && g.hexes[h].resource !== "sea") add(c.x, c.y, hs * 0.5); }); });
+    const u = hs / 100;
+    harbourBadges(this, harbourScale(this)).forEach((q) => { const x = g.centerX + q.x * u, y = g.centerY + q.y * u; if (lit.some((n) => Math.hypot(n.x - x, n.y - y) < hs * 1.6)) { add(x - q.w / 2 * u, y, q.h / 2 * u); add(x + q.w / 2 * u, y, q.h / 2 * u); } });
+    const F = this._freeVp(), M = 8;
+    const top = Math.min(this._maxScale(), this._fitScale * 1.25, (F.W - 2 * M) / (box.r - box.l), (F.H - 2 * M) / (box.b - box.t));
+    const cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2;
+    const pills = harbourBadges(this, harbourScale(this)).map((q) => { const x = g.centerX + q.x * u, y = g.centerY + q.y * u; return { x0: x - q.w / 2 * u, x1: x + q.w / 2 * u, y0: y - q.h / 2 * u, y1: y + q.h / 2 * u, near: lit.some((n) => Math.hypot(n.x - x, n.y - y) < hs * 2.2) }; });
+    const land = g.hexes.filter((h) => h.resource !== "sea").map((h) => h.center);
+    const inF = (x, y) => x >= F.l && x <= F.l + F.W && y >= F.t && y <= F.t + F.H;
+    const BW = this.boardWidth, BH = this.boardHeight, cv = this.canvas.getBoundingClientRect(), kk = cv.width ? BW / cv.width : 1;
+    const tools = ["fitBoardBtn", "zoomInBtn", "zoomOutBtn", "lastDiceDisplay"].map((id) => document.getElementById(id)?.getBoundingClientRect()).filter((q) => q?.width && q.height).map((q) => ({ l: (q.left - cv.left) * kk - 3, r: (q.right - cv.left) * kk + 3, t: (q.top - cv.top) * kk - 3, b: (q.bottom - cv.top) * kk + 3 }));
+    tools.push({ l: 0, r: BW, t: F.t + F.H, b: BH }); // the hand
+    const hits = (a, b, c, d) => tools.some((T) => b > T.l && a < T.r && d > T.t && c < T.b);
+    // the zoom: the largest (from 1.25x down) at which some placement keeps the frame whole, puts no harbour pill under the tools or the hand,
+    // and keeps the pills next to a lit corner whole; within that, most land on screen. None: stay at Fit.
+    let best = null;
+    for (let scale = top; scale >= this._fitScale * 1.06 && !best; scale -= this._fitScale * 0.03) {
+      const sx = Math.max(0, F.W - 2 * M - (box.r - box.l) * scale) / 2, sy = Math.max(0, F.H - 2 * M - (box.b - box.t) * scale) / 2;
+      for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+        const ox = F.l + F.W / 2 - cx * scale + (sx * i) / 4, oy = F.t + F.H / 2 - cy * scale + (sy * j) / 4, X = (x) => ox + x * scale, Y = (y) => oy + y * scale;
+        const cut = pills.some((q) => { const a = X(q.x0), b = X(q.x1), c = Y(q.y0), d = Y(q.y1); return hits(a, b, c, d) || (q.near && !(inF(a, c) && inF(b, d))); });
+        if (cut) continue;
+        const sc2 = land.filter((c) => inF(X(c.x), Y(c.y))).length - (Math.abs(i) + Math.abs(j)) * 0.01;
+        if (!best || sc2 > best.sc) best = { sc: sc2, ox, oy, scale };
+      }
+    }
+    if (!best) { if (back) { this._nudgeView = null; this._userZoomed = false; this._animateView(this._fitTarget(), 300); } return; } // no clean frame: stay at Fit
+    const scale = best.scale;
+    const t = this._clampView({ scale, offsetX: best.ox, offsetY: best.oy });
     this._userZoomed = true; this._nudgeView = t.scale;
     window.setTimeout(() => { if (this.setupPhase && this.setupAction === "settlement") this._animateView(t, 420); }, 350);
+  }
+
+  /** w51 r4 phones: the board's free area (the fit frame: strip, ticker, hand, an open card) below the floating tools (Fit, zoom, last roll). */
+  _freeVp() {
+    const { vp } = this._viewFrame(), cv = this.canvas?.getBoundingClientRect?.(), k = cv?.width ? this.boardWidth / cv.width : 1;
+    let top = vp.t;
+    ["fitBoardBtn", "zoomInBtn", "zoomOutBtn", "lastDiceDisplay"].forEach((id) => { const q = document.getElementById(id)?.getBoundingClientRect(); if (cv && q?.width && q.height && q.bottom > cv.top) top = Math.max(top, (q.bottom - cv.top) * k + 4); });
+    const d = Math.min(top - vp.t, vp.H * 0.4);
+    return { l: vp.l, t: vp.t + d, W: vp.W, H: vp.H - d };
   }
 
   handleHumanBuyDevCard() {
@@ -4639,7 +4676,7 @@ class ColonistFullGame extends GameCore {
     }
     this.resourceCardStrip.style.setProperty("--hn", String(n));
     this.resourceCardStrip.toggleAttribute("data-crowd", n >= 7); // w51: 7 kinds (5 resources + 2 dev) at 360 px already cut names
-    this.resourceCardStrip.toggleAttribute("data-deep", RESOURCES.some((r) => human.resources[r] >= 7)); // v1.87: big stacks: the bank pills step aside
+    this.resourceCardStrip.toggleAttribute("data-deep", this.settings?.board !== "double" && RESOURCES.some((r) => human.resources[r] >= 7)); // v1.87: big stacks: the bank pills step aside (w51 r4: not in Roar Special, where 7+ of a kind is common and the bank counts matter)
     this.resourceCardStrip.innerHTML = html;
     this.resourceCardStrip.querySelectorAll(".card[data-card]").forEach((el) => {
       el.addEventListener("click", (e) => {
@@ -5040,18 +5077,15 @@ class ColonistFullGame extends GameCore {
     const r = strip.getBoundingClientRect();
     if (seen || !r.width || !r.height) return;
     try { localStorage.setItem("colonist.chipHint", "1"); } catch (_) { /* private mode */ }
-    const tk = document.querySelector(".tkrow, #ticker");
-    let top = Math.max(r.bottom, tk ? tk.getBoundingClientRect().bottom : 0) + 6;
-    // w51 under the board tools and the dice (Fit, zoom + / -, last roll) too, never over them: the hint spans the width
-    let under = false;
-    document.querySelectorAll("#fitBoardBtn, #zoomInBtn, #zoomOutBtn, #lastDiceDisplay").forEach((b) => { const q = b.getBoundingClientRect(); if (q.width && q.height && q.bottom > top - 6 && q.top < top + 60) { top = Math.max(top, q.bottom + 8); under = true; } });
+    // w51 r4: a small callout hanging from the player strip (over the ticker for a few seconds), never over the board; gone after ~6 s or the first tap
     const el = document.createElement("div");
-    el.id = "chipHint"; el.className = "chip-hint" + (under ? " below-tools" : ""); el.setAttribute("role", "status");
-    el.style.top = `${top}px`;
+    el.id = "chipHint"; el.className = "chip-hint callout"; el.setAttribute("role", "status");
+    el.style.top = `${Math.round(r.bottom + 4)}px`;
     el.innerHTML = `<span class="chip-hint-t">Tap a player to see what the numbers mean</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
     el.querySelector("button").addEventListener("click", () => this._dismissChipHint());
     document.body.appendChild(el);
-    this._chipHintGone = window.setTimeout(() => this._dismissChipHint(), 11000);
+    this._chipHintGone = window.setTimeout(() => this._dismissChipHint(), 6000);
+    window.setTimeout(() => document.addEventListener("pointerdown", () => this._dismissChipHint(), { once: true, capture: true }), 300);
   }
   _dismissChipHint() {
     window.clearTimeout(this._chipHintGone);

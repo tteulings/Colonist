@@ -1,7 +1,7 @@
 // w51 Dutch for Roar Special (the "double" board: two base sets, 3-6 players, 13 points). "Roar Special" is a name, the same in both
 // languages. [English, Dutch] pairs, loaded last by i18n-nl.js.
 export const NL_W51 = [
-  ["Then you", "Daarna jij"], ["38 tiles", "38 tegels"], ["Build window at 5–6", "Bouwvenster bij 5–6"], ["Maps for 3–4 players", "Kaarten voor 3–4 spelers"], ["Add {x}", "{x} erbij"], ["Then {x}", "Daarna {x}"],
+  ["Then you", "Daarna jij"], ["Build window at 5–6", "Bouwvenster bij 5–6"], ["Maps for 3–4 players", "Kaarten voor 3–4 spelers"], ["Add {x}", "{x} erbij"], ["Then {x}", "Daarna {x}"],
   ["Classic · Roar Special", "Klassiek · Roar Special"], ["38 tiles · 13 pt", "38 tegels · 13 pt"], ["Classic only", "Alleen Klassiek"], ["Needs 3–6 players", "Voor 3–6 spelers"],
   ["Your harbours", "Jouw havens"], ["Village", "Dorp"],
   ["13 points in Roar Special.", "13 punten in Roar Special."],

@@ -480,7 +480,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
       <section class="sh-sec"><div class="sh-lab-row"><h3 class="sh-lab" id="shOppL">Opponents</h3><span class="sh-chip" aria-live="polite">${nBots === 1 ? "1 bot" : `${nBots} bots`}</span></div>
         <div class="sh-bots" role="group" aria-labelledby="shOppL">${avatars()}</div>
         ${mePlays()}
-        ${sea() ? `<p class="sh-help">Seafarers is a 3–4 player scenario.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is a 3–4 player map.</p>` : classicOnly(d.board) ? `<p class="sh-chips" aria-label="Roar Special"><span>38 tiles</span><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>` : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
+        ${sea() ? `<p class="sh-help">Seafarers is a 3–4 player scenario.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is a 3–4 player map.</p>` : classicOnly(d.board) ? `<p class="sh-chips" aria-label="Roar Special"><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>` : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
       <section class="sh-sec"><h3 class="sh-lab">Level</h3>
         ${seg("level", LEVELS, inMain ? lv : "", "Bot level")}
         ${inMain ? "" : `<p class="sh-help">Now: <b>${esc(levelSummary())}</b></p>`}

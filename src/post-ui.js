@@ -142,7 +142,7 @@ export function headVariants(m) {
     return atr(lg, `hd.lk.${g}${two ? "" : "1"}.${yk}`, { y, t: L.Ts[0], t2: L.Ts[1], d: tg("hl.rolls"), x: name });
   };
   const join = (own, lk) => {
-    if (!lk) return `${own}.`;
+    if (!lk) return o.k === "clean" ? own : `${own}.`; // w51 r4: the clean line ends on its chip, no stray period after it
     if (won) return `${own}: ${lk}.`;
     if (L?.k === "own" && L.good) { const ev = L.ev && lk === luckClause(0), yy = L.ev && L.ev.actor === m.pid && you ? "" : seatName(L?.ev?.actor); return `${own}, ${atr(lg, "hd.despite")} ${ev ? atr(lg, yy ? "hd.lk.ev.g" : "hd.lk.ev.g.you", { y: yy, n: tg("hl.ev.n"), t: L.ev.T, d: tg("hl.ev.d") }) : lk}.`; }
     return o.k === "clean" ? `${own}: ${lk}.` : `${own} ${atr(lg, "and")} ${lk}.`;
