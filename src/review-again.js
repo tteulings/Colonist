@@ -179,7 +179,9 @@ export const ReviewAgainMixin = {
     } catch (e) { console.warn("review again", e); }
     if (R.again === A) R.again = null;
     this._rvChipSync?.();
-    if (this._rv === R) { this._rvSave(); this._histSoon?.(); this._raRedraw(); this._rvTick?.(); this._rvRender?.(); if (this._rvEl) this._rvDrawReview?.(); }
+    // w53 a stopped job draws nothing more: _raStop already redrew. Its last request can come back seconds later (a busy phone) and redrew the open
+    // review then, over whatever is on screen by that time (an error card and its Back button, a later review); the results kept are saved as before
+    if (this._rv === R) { this._rvSave(); this._histSoon?.(); if (!A.stop) { this._raRedraw(); this._rvTick?.(); this._rvRender?.(); if (this._rvEl) this._rvDrawReview?.(); } }
   },
 
   /** v2.0.36 a block is replaced: the end screen and the open review (not a move being looked at) show the new numbers now. */
