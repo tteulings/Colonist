@@ -188,7 +188,7 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-top { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 12px; background: var(--chip); font: 600 14px/1.3 var(--font-body); color: var(--ink); }
 .pz-top.best { box-shadow: inset 0 0 0 2px #F0B45C; } .pz-top.you:not(.best) { box-shadow: inset 0 0 0 2px var(--p0); }
 .pz-w { font: 800 16px/1 var(--font-body); color: var(--heading); flex: none; }
-.pz-tag { font-style: normal; font: 800 11px/1 var(--font-body); padding: 3px 7px; border-radius: 9px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
+.pz-tag { font-style: normal; font: 800 11.5px/1 var(--font-body); padding: 3px 7px; border-radius: 9px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
 .pz-tag.best { background: #F0B45C; color: #3a2a08; } .pz-tag.you { background: var(--p0); color: #fff; }
 .pz-why { margin: 0; font: 500 14px/1.45 var(--font-body); color: var(--ink); } .pz-why b { font-weight: 800; }
 .pz-next { display: flex; flex-direction: column; gap: 10px; }
@@ -242,8 +242,56 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-trow:first-child { border-top: 0; } .pz-trow b { font-weight: 800; color: var(--heading); } .pz-trow span { color: var(--ink-soft); }
 .pz-trainer .dl-two .btn svg { width: 18px; height: 18px; margin-left: 2px; }
 .pz-filter { display: flex; flex-wrap: wrap; gap: 6px; }
-.pz-filter button { min-height: 36px; padding: 0 12px; border-radius: 18px; background: var(--chip); border: 2px solid transparent; font: 700 13px/1 var(--font-body); color: var(--ink); cursor: pointer; }
+.pz-filter button { min-height: 40px; padding: 0 12px; border-radius: 18px; background: var(--chip); border: 2px solid transparent; font: 700 13px/1 var(--font-body); color: var(--ink); cursor: pointer; }
 .pz-filter button[aria-pressed="true"] { border-color: var(--accent, #F0B45C); background: color-mix(in srgb, var(--accent, #F0B45C) 16%, var(--chip)); }
+
+/* w48 DAILY PUZZLE: letters, the linked board (ghost piece, letter strip), the review's class chips in the reveal */
+.pz-sit { margin: -4px 0 0 !important; font: 600 13.5px/1.35 var(--font-body) !important; color: var(--ink-soft); }
+.pz-stick { position: sticky; top: 0; z-index: 2; margin: 0 -14px; padding: 4px 14px 6px; background: var(--sheet); background-image: var(--sheet-image); display: flex; flex-direction: column; gap: 6px; }
+.pz-board svg.pz-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; overflow: visible; }
+.pz-gh { transition: transform .15s ease-out, opacity .15s ease-out; opacity: 1; }
+.pz-gh[data-on="0"] { opacity: 0; }
+.pz-gpc { opacity: .82; } .pz-gr { filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.pz-board .mk.hl .nm circle { fill: var(--accent, #F0B45C); } .pz-board .mk.hl .nm text { fill: #3a2a08; }
+.pz-board .mk .nm circle { transition: fill .15s; } .pz-board .mk.cand .nm { transition: transform .15s ease-out; }
+.pz-q .pz-board .mk.cand.on .nm, .pz-q .pz-board .mk.cand.hl .nm, .pz-rev .pz-board .mk.cand.on .nm, .pz-rev .pz-board .mk.cand.hl .nm { transform: translate(16px, -16px); } /* the letter steps aside for the ghost piece */
+.pz-q .pz-board .mk.on .sel { stroke: transparent; }
+.pz-cap { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); max-width: calc(100% - 16px); margin: 0; padding: 4px 10px; border-radius: 12px; background: #1F2937; color: #fff; font: 700 12.5px/1.3 var(--font-body); text-align: center; opacity: 0; pointer-events: none; transition: opacity .15s; box-shadow: 0 0 0 1.8px #fff; }
+.pz-cap.on { opacity: 1; }
+.pz-strip { display: flex; gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.pz-sc { flex: 1; min-width: 40px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; background: var(--chip); border: 2px solid transparent; color: var(--ink); transition: background-color .15s, border-color .15s, transform .15s; }
+.pz-sc b { font: 800 15px/1 var(--font-body); } .pz-pi { width: 16px; height: 16px; flex: none; opacity: .75; }
+.pz-sc.hl { border-color: var(--accent, #F0B45C); transform: translateY(-2px); }
+.pz-sc.on { border-color: var(--accent, #F0B45C); background: color-mix(in srgb, var(--accent, #F0B45C) 22%, var(--chip)); }
+.pz-strip.pz-rs .pz-sc { position: relative; overflow: hidden; flex-direction: column; gap: 2px; min-height: 52px; justify-content: flex-end; padding: 4px 0 5px; }
+.pz-sb { position: absolute; left: 0; right: 0; bottom: 0; height: var(--h); background: color-mix(in srgb, var(--ink-soft) 22%, transparent); border-radius: 0 0 10px 10px; transition: height .15s; }
+.pz-sc.pz-r.you .pz-sb { background: color-mix(in srgb, var(--p0) 40%, transparent); } .pz-sc.pz-r.best .pz-sb { background: color-mix(in srgb, #F0B45C 55%, transparent); } /* (your answer = the best: gold) */
+.pz-sc.pz-r b, .pz-sc.pz-r small { position: relative; } .pz-sc.pz-r small { font: 750 12px/1 var(--font-body); color: var(--ink); }
+.pz-opts .pz-opt { align-items: flex-start; } .pz-opt .pz-n, .pz-top .pz-n { margin-top: 1px; }
+.pz-oh { display: block; font: 700 15px/1.3 var(--font-body); color: var(--heading); }
+.pz-tls { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pz-tls .px-tile.ic { width: 30px; height: 32px; }
+.pz-os { display: block; margin-top: 3px; font: 600 12.5px/1.3 var(--font-body); color: var(--ink-soft); }
+.pz-opt.hl:not(.on) { border-color: color-mix(in srgb, var(--accent, #F0B45C) 55%, transparent); }
+.pz-verdict { flex-direction: row; align-items: center; gap: 12px; background: color-mix(in srgb, var(--qc) 15%, var(--sheet)); color: var(--ink); border: 2px solid var(--qc); }
+.pz-verdict .qi { flex: none; }
+.pz-vt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pz-verdict b { color: var(--heading); } .pz-verdict small { color: var(--ink); }
+.pz-yours { display: block; font: 650 13px/1.5 var(--font-body); color: var(--ink-soft); }
+.pz-yours .pz-n { display: inline-grid; width: 22px; height: 22px; margin: 0 3px; vertical-align: -5px; background: var(--p0); color: #fff; font-size: 12px; }
+.pz-th { align-items: flex-end; } .pz-thr { display: flex; gap: 10px; } .pz-thr span { width: 52px; text-align: right; white-space: nowrap; letter-spacing: .02em; } .pz-thr span:last-child { width: 46px; }
+button.pz-top { width: 100%; border: 0; text-align: left; cursor: pointer; align-items: flex-start; min-height: 48px; padding: 8px 10px; transition: background-color .15s, box-shadow .15s; }
+.pz-tb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.pz-top .pz-ol { display: block; }
+.pz-qc { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; font: 750 12.5px/1 var(--font-body); color: var(--ink); }
+.pz-dv { width: 52px; flex: none; text-align: right; font: 750 14px/1.3 var(--font-body); color: var(--q-mistake); margin-top: 1px; } .pz-dv.z { color: var(--ink-soft); }
+.pz-top .pz-w { width: 46px; text-align: right; margin-top: 1px; }
+.pz-top.on, .pz-top.hl { background: color-mix(in srgb, var(--accent, #F0B45C) 18%, var(--chip)); }
+.pz-again svg { flex: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pz-gh, .pz-sc, .pz-sb, .pz-cap, button.pz-top, .pz-board .mk .nm circle, .pz-board .mk.cand .nm { transition: none !important; }
+  .pz-sc.hl { transform: none; }
+}
 
 /* w48 GAMES LEADERBOARD (src/games-board.js): a full-screen sheet on the Past-games frame (.hs), the link card on Play, the Settings group.
    Text >= 12 px, tap targets >= 44 px (chips 40 px), phone first (360 wide). */
