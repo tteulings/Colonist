@@ -456,7 +456,7 @@ class ColonistFullGame extends GameCore {
   _savedSummary() {
     if (!this._homeSave || this.winner || !this.players?.length) return null;
     return {
-      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : ""), // ⚓
+      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : ""), // ⚓ (w51 the Big board)
       turn: this.turn || 1,
       players: this.players.map((p) => ({ name: p.name, seat: p.id, vp: p.isHuman && !this.hotseat ? p.victoryPoints : (p.publicVictoryPoints ?? p.victoryPoints) })),
     };
@@ -1831,7 +1831,7 @@ class ColonistFullGame extends GameCore {
 
   // ── View: limits, clamping, motion ──────────────────────────────────────
   _minScale() { return this._fitScale; }
-  _maxScale() { return this._fitScale * (this.sea ? 3.4 : this.bigBoard ? 3 : 2.5); } // ⚓ the Seafarers map is bigger: zoom in further
+  _maxScale() { return this._fitScale * (this.sea ? 3.4 : this.bigBoard || this.settings?.board === "double" ? 3 : 2.5); } // ⚓ the Seafarers map is bigger: zoom in further
 
   /** Island bounds (world) and the visible board area (screen), shared by fit and clamping. */
   _viewFrame() {

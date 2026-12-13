@@ -11,7 +11,7 @@ const crypto = require("node:crypto");
 const core = require("./core.js");
 const { hashOf, cleanNick, dayIdOf, range, claim, nickKey, limited, out, bad, devOf } = core;
 
-const MODES = ["classic", "rush", "seafarers"];
+const MODES = ["classic", "rush", "seafarers", "big"]; // w51 "big": Roar Special, board "double" (two base sets, 13 points); needs a deploy before the app sends it (src/leaderboard-config.js GAMES_BIG)
 const LEVELS = ["beginner", "simple", "intermediate", "expert", "trader", "builder", "shark", "master", "super", "grandmaster", "superplus", "custom"];
 const SCOPES = ["today", "week", "month", "all"];
 const SORTS = ["games", "win", "acc"];

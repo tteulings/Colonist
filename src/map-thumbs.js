@@ -2,7 +2,7 @@
 // Colours are CSS variables (--mt-*, defined in themes/shell.css for light and for night/dusk), so a palette change repaints them without a redraw.
 // Rows: x offset in half-hex widths, then one char per hex: f forest p pasture w wheat b brick o ore d desert, "." = sea, "~" = the lake of the Lake map.
 // v1.99.3 Lake, Isthmus and Random shape: the Isthmus and the Random shape card are drawn from the same hex lists the game builds them from (src/maps.js).
-import { isthmusHexes, randomShapeHexes } from "./sim/index.js";
+import { isthmusHexes, randomShapeHexes, doubleAxialHexes } from "./sim/index.js";
 /** Hex list [{q, r}] -> rows; the terrain letters cycle so that no two neighbours match, `d` where `desert(c)`. */
 const rowsOf = (cells, desert) => {
   const r0 = Math.min(...cells.map((c) => c.r)), x0 = Math.min(...cells.map((c) => c.q + c.r / 2)), rows = [];
@@ -20,6 +20,7 @@ const MAPS = {
   lake: [[2, "opf"], [1, "wbwp"], [0, "fw~bp"], [1, "pofw"], [2, "wfb"]],
   isthmus: rowsOf(isthmusHexes(), (c) => c.neck),
   shape: rowsOf(SHAPE_DEMO, (c) => c === SHAPE_DEMO[9]),
+  double: rowsOf(doubleAxialHexes(), (c) => (c.r === -2 && c.q === 0) || (c.r === 1 && c.q === -1)), // w51 the Big board: its 38 hexes, two deserts
   randsea: [[0, "fw..o.p"], [1, "bdp..f."], [0, "pwb.o.."], [1, ".....pf"], [0, "o.w...."]], // v2.0.1 Random Seafarers: a home island, small islands across the sea and a "?"
 };
 const hexPts = (cx, cy, r) => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 180) * (60 * i - 30); return (cx + r * Math.cos(a)).toFixed(2) + "," + (cy + r * Math.sin(a)).toFixed(2); }).join(" ");
@@ -30,7 +31,7 @@ const TERRAIN = { f: ["#5E9A55", "#457A42"], p: ["#B8D57A", "#97B95C"], w: ["#ED
 export function mapThumb(kind) {
   const rows = MAPS[kind] || MAPS.island, R = 10, W = Math.sqrt(3) * R, cells = [];
   rows.forEach(([off, s], ri) => [...s].forEach((ch, ci) => cells.push({ ri, ci, ch, x: off * W / 2 + ci * W + W / 2, y: ri * 1.5 * R + R })));
-  const xs = cells.map((c) => c.x), ys = cells.map((c) => c.y), pad = kind === "seafarers" || kind === "randsea" ? 4 : kind === "isthmus" || kind === "shape" ? 3 : 6;
+  const xs = cells.map((c) => c.x), ys = cells.map((c) => c.y), pad = kind === "seafarers" || kind === "randsea" ? 4 : kind === "isthmus" || kind === "shape" || kind === "double" ? 3 : 6;
   const x0 = Math.min(...xs) - W / 2 - pad, x1 = Math.max(...xs) + W / 2 + pad, y0 = Math.min(...ys) - R - pad, y1 = Math.max(...ys) + R + pad;
   const land = cells.filter((c) => c.ch !== "." && c.ch !== "~"), lake = cells.filter((c) => c.ch === "~");
   let g = "";

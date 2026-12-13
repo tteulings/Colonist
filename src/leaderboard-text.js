@@ -56,7 +56,7 @@ export const GLB_TX = {
   open: ["Games leaderboard", "Ranglijst spellen"], openSub: ["Most games, win % and accuracy", "Meeste spellen, winst % en precisie"],
   back: ["Back", "Terug"],
   sort: ["Rank by", "Sorteer op"], sGames: ["Games", "Spellen"], sWin: ["Win %", "Winst %"], sAcc: ["Accuracy", "Precisie"],
-  modeL: ["Mode", "Spelvorm"], mAll: ["All", "Alle"], mClassic: ["Classic", "Klassiek"], mRush: ["Rush", "Rush"], mSea: ["Seafarers", "Zeevaarders"],
+  modeL: ["Mode", "Spelvorm"], mAll: ["All", "Alle"], mClassic: ["Classic", "Klassiek"], mRush: ["Rush", "Rush"], mSea: ["Seafarers", "Zeevaarders"], mBig: ["Roar Special", "Roar Special"],
   scope: ["Period", "Periode"], today: ["Today", "Vandaag"], week: ["Week", "Week"], month: ["Month", "Maand"], all: ["All time", "Altijd"],
   loading: ["Loading…", "Laden…"],
   offline: ["Leaderboard not reachable", "Ranglijst niet bereikbaar"], offlineSub: ["Your games are kept and sent later.", "Je spellen worden bewaard en later verstuurd."],

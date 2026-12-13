@@ -35,14 +35,18 @@ const puzzleNick = () => { try { return JSON.parse(ls()?.getItem(LB.KEY || "colo
 export function summaryOf(m) {
   if (!m || m.hot || m.me == null || (m.result !== "won" && m.result !== "lost") || !Array.isArray(m.seats) || !m.id) return null;
   const you = m.seats.find((s) => s.you); if (!you) return null;
-  const mode = /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic";
+  const mode = m.board === "double" ? "big" : /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic"; // w51 the Big board: its own mode
+  if (mode === "big" && !bigOn()) return null; // not sent until the server knows the mode (src/leaderboard-config.js GAMES_BIG)
   const g = { id: String(m.id), end: m.end, mode, n: m.seats.length, bots: m.seats.filter((s) => !s.you).map((s) => (s.custom ? "custom" : s.prof || "custom")), pts: m.pts, vp: you.vp | 0, won: m.result === "won", ms: Math.round(m.ms || 0), turns: m.turns | 0 };
   if (m.acc != null && !m.prov && Number.isFinite(+m.acc)) g.acc = Math.round(m.acc * 10) / 10; // only a final review's accuracy
   return g;
 }
 
-const SORTS = ["games", "win", "acc"], MODES = ["all", "classic", "rush", "seafarers"], SCOPES = ["today", "week", "month", "all"];
-const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, SORT_T = { games: "sGames", win: "sWin", acc: "sAcc" };
+const bigOn = () => CFG.GAMES_BIG === true;
+const SORTS = ["games", "win", "acc"], SCOPES = ["today", "week", "month", "all"];
+const MODES_ALL = ["all", "classic", "rush", "seafarers", "big"], MODES = { includes: (k) => modesOn().includes(k) };
+const modesOn = () => MODES_ALL.filter((k) => k !== "big" || bigOn()); // w51 "big" only once the server takes it
+const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, SORT_T = { games: "sGames", win: "sWin", acc: "sAcc" };
 
 export class GamesBoard {
   constructor() {
@@ -150,7 +154,7 @@ export class GamesBoard {
     const d = load(), j = this.joined();
     const head = `<section class="sh-card glb-card" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
       ${this.seg("sort", SORTS, this.sort, GT("sort"), (k) => SORT_T[k])}
-      <div class="glb-chips" role="radiogroup" aria-label="${esc(GT("modeL"))}">${MODES.map((k) => `<button type="button" role="radio" data-glb-mode="${k}" aria-checked="${k === this.mode}" class="${k === this.mode ? "on" : ""}">${esc(GT(MODE_T[k]))}</button>`).join("")}</div>
+      <div class="glb-chips" role="radiogroup" aria-label="${esc(GT("modeL"))}">${modesOn().map((k) => `<button type="button" role="radio" data-glb-mode="${k}" aria-checked="${k === this.mode}" class="${k === this.mode ? "on" : ""}">${esc(GT(MODE_T[k]))}</button>`).join("")}</div>
       ${this.seg("scope", SCOPES, this.scope, GT("scope"), (k) => k)}
       <div class="glb-body" data-glb-body aria-live="polite">${this.bodyHtml()}</div>
       <p class="glb-self">${esc(GT("self"))}</p></section>`;

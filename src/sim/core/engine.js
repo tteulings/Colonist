@@ -189,7 +189,8 @@ export class Engine {
   setChance(src) { this._src = { dice: src?.dice || null, steal: src?.steal || null }; return this; }
 
   mode() {
-    const g = this.g, rush = g.isRush(), sea = !!g.sea, big = !!g.bigBoard, wp = g.winPoints, dl = g._discardLimit(), variant = g.variant?.id ?? DEFAULT_VARIANT;
+    // big: a 5-6 player table (its build window). w51: the Big board seats 5-6 on its own 38 hexes (no bigBoard), so its build window counts too
+    const g = this.g, rush = g.isRush(), sea = !!g.sea, big = !!g.bigBoard || !!g._sbpEnabled?.(), wp = g.winPoints, dl = g._discardLimit(), variant = g.variant?.id ?? DEFAULT_VARIANT;
     const m = this._mode; // v1.99: the same object while nothing in it changed (isLegal / apply ask on every judged action)
     if (m && m.variant === variant && m.rush === rush && m.sea === sea && m.big === big && m.winPoints === wp && m.discardLimit === dl) return m;
     // variant (V2): the board's variant id (src/sim/rules/variants.js: island | lake | isthmus | shape | seafarers | randsea), additive to the flags
@@ -753,7 +754,7 @@ export class Engine {
       const saved = copy(trk.est[i]); est.push(copy(g._aiEstimate(p))); Object.assign(trk.est[i], saved);
     });
     const known = me >= 0 ? devSum(g.players[me].devCards) + devSum(g.players[me].newDevCards) + g.players[me].devVictoryPoints : 0;
-    const deck = g.bigBoard ? BIG_DEV_DECK : DEV_DECK;
+    const deck = g.variant?.devDeck ?? (g.bigBoard ? BIG_DEV_DECK : DEV_DECK); // w51 the Big board: its own 50
     const v = {
       mode: { ...this.mode() }, turn: g.turn, phase: g.phase, current: g.currentPlayerIndex, winner: g.winner ? g.winner.id : null, prompts: this.prompts(),
       board: boardOf(g),

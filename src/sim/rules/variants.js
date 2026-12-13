@@ -2,13 +2,16 @@
 //
 // A variant is what settings.board names ("island", "lake", "isthmus", "shape", "seafarers", "randsea"). Its descriptor says everything the
 // rules, the bots and the win chance need to know about it, so code asks the descriptor instead of testing board ids:
-//   family     "classic" | "maps" | "seafarers"
+//   family     "classic" | "maps" | "seafarers" | "double" (the Big board: two base sets on one table, ./double-board.js)
 //   players    [min, max] seats the rules support (the 5-6 player island is the classic variant with a seat-count layout, see layoutFor)
 //   board      { kind } the makeBoard kind (./boards.js)
 //   caps       capabilities: pieces, thieves, ships, gold, islands, fog, harbors, beginnerLayout, randomShape, shipMove, setupOn
 //   winPoints  { def, edit } the target; edit = [lo, hi] when the player may set it, null when the variant fixes it (Seafarers: 14)
 //   terms      the word set the texts use ("classic" | "sea")
 //   scenario   the fixed Seafarers scenario, or null
+//   bank, devDeck, limits  (optional) the variant's own bank size per resource, development deck and piece limits; absent = the base game's
+//              (the 5-6 player table's 24 / 34 follow the seat count, not the variant: GameCore.bigBoard)
+//   rush       false when the variant is Classic only (the Big board)
 // Unsupported combinations (an unknown board, a seat count outside `players`, e.g. Seafarers for 5-6) are refused by checkVariant / assertVariant,
 // never silently clamped. normalizeSettings (./game-core.js) still clamps what a person picked on the settings screen into the supported range.
 //
@@ -19,6 +22,7 @@ import { BOARD_KINDS } from "./boards.js";
 import { WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/scenario.js";
 import { SEA_STYLES, SEA_STYLE_NAME, SEA_STYLE_NL } from "./seafarers/randsea.js";
 import { BIG_MIN_PLAYERS } from "./six-board.js";
+import { doubleAxialHexes, DOUBLE_WIN_POINTS, DOUBLE_BANK_SIZE, DOUBLE_DEV_DECK, DOUBLE_LIMITS } from "./double-board.js";
 import { mapLayout } from "./maps.js";
 import { layoutHexes } from "./seafarers/scenario.js";
 import { randSeaLayout } from "./seafarers/randsea.js";
@@ -41,6 +45,7 @@ const def = (v) => {
   const d = { scenario: null, styles: null, ...v, board: getter({}, "kind", () => BOARD_KINDS[v.id]), players: Object.freeze(v.players) };
   Object.freeze(d.board);
   if (typeof v.styles === "function") { let s = null; getter(d, "styles", () => (s ??= Object.freeze([...v.styles()]))); }
+  if (v.lazy) { delete d.lazy; for (const [k, f] of Object.entries(v.lazy)) getter(d, k, f); } // read when asked (./double-board.js sits inside the same import cycle)
   return Object.freeze(d);
 };
 
@@ -51,6 +56,9 @@ export const VARIANTS = Object.freeze({
   isthmus: def({ id: "isthmus", family: "maps", players: [2, 4], name: { en: "Isthmus", nl: "Landengte" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "map" }), winPoints: EDIT_POINTS, terms: "classic" }),
   shape: def({ id: "shape", family: "maps", players: [2, 4], name: { en: "Random shape", nl: "Willekeurige vorm" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "map", randomShape: true }), winPoints: EDIT_POINTS, terms: "classic" }),
   seafarers: def({ id: "seafarers", family: "seafarers", players: [2, 4], name: { en: "Seafarers", nl: "Zeevaarders" }, caps: SEA_CAPS, winPoints: SEA_POINTS, terms: "sea", scenario: "newShores" }),
+  double: def({ id: "double", family: "double", players: [3, 6], name: { en: "Roar Special", nl: "Roar Special" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "double", beginnerLayout: false }),
+    winPoints: Object.freeze({ get def() { return DOUBLE_WIN_POINTS; }, edit: null }), terms: "classic", rush: false,
+    lazy: { bank: () => DOUBLE_BANK_SIZE, devDeck: () => DOUBLE_DEV_DECK, limits: () => DOUBLE_LIMITS } }),
   randsea: def({ id: "randsea", family: "seafarers", players: [2, 4], name: { en: "Random Seafarers", nl: "Willekeurige Zeevaarders" }, caps: Object.freeze({ ...SEA_CAPS, randomShape: true }), winPoints: SEA_POINTS, terms: "sea", styles: () => SEA_STYLES }),
 });
 export const VARIANT_IDS = Object.freeze(Object.keys(VARIANTS));
@@ -89,13 +97,18 @@ export function layoutOf(V, shape = null) {
   V = variantOf(V);
   if (V.caps.ships) return { hexes: V.scenario === "newShores" ? layoutHexes() : shape ? randSeaLayout(shape) : null, shaped: false };
   if (V.family === "maps") { const hexes = mapLayout(V.id, shape); return { hexes, shaped: !!hexes }; }
+  if (V.family === "double") return { hexes: doubleAxialHexes(), shaped: true };
   return { hexes: null, shaped: false };
 }
 /** The win target of a game of this variant with these settings (Seafarers: fixed 14; the others: settings.winPoints, default 10). */
 export const winPointsOf = (V, settings) => { const W = variantOf(V).winPoints; return W.edit ? Number(settings?.winPoints ?? W.def) : W.def; };
 /** Costs and piece limits of the variant (constants.js tables; the ship only where caps.ships). */
 export const costsOf = (V) => (variantOf(V).caps.ships ? COSTS_SEA : COSTS);
-export const limitsOf = (V) => (variantOf(V).caps.ships ? PIECE_LIMITS_SEA : PIECE_LIMITS);
+export const limitsOf = (V) => (variantOf(V).limits ?? (variantOf(V).caps.ships ? PIECE_LIMITS_SEA : PIECE_LIMITS));
+/** Does the variant play Rush too? (false: Classic only, the Big board) */
+export const rushOf = (V) => variantOf(V).rush !== false;
+/** The fewest seats the variant is dealt for (the Big board: 3). */
+export const minPlayersOf = (V) => variantOf(V).players[0];
 
 /** The derived forms of the old predicates (same answers as src/maps.js; checked by tests/variants2040.mjs). */
 export const variantHasShips = (b) => !!variantById(b)?.caps.ships;
@@ -107,6 +120,7 @@ export const variantShortName = (b) => (variantIsMap(b) ? VARIANTS[b].name.en : 
 export function variantLabel(m, lang = "en") {
   const nl = lang === "nl", V = variantById(m?.board);
   const head = V?.caps.ships ? (nl ? "Zeevaarders" : "Seafarers") : m?.mode === "rush" ? "Rush" : nl ? "Klassiek" : "Classic";
+  if (V?.family === "double") return V.name[nl ? "nl" : "en"];
   if (V?.family === "maps") return head + " · " + V.name[nl ? "nl" : "en"];
   if (V?.id === "randsea") { const st = (nl ? SEA_STYLE_NL : SEA_STYLE_NAME)[m.sty]; return head + " · " + (nl ? "Willekeurig" : "Random") + (st ? " · " + st : ""); }
   return head;

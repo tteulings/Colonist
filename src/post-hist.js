@@ -150,7 +150,7 @@ function botsDraw(g, keep) {
   const S = g._bpg, seg = S.seg || "strength", tab = S.tab || "classic", measured = MEASURED_TABS.has(tab), top = el.querySelector(".hs-scroll")?.scrollTop || 0;
   const W = Math.max(280, Math.min(460, el.clientWidth - 24) - 30);
   const metas = (g.hist?.metas || []).filter((m) => m.me != null && m.result);
-  const mine = metas.filter((m) => m.n === 4 && m.mode !== "rush" && !isSeaBoard(m.board) && !isMapBoard(m.board));
+  const mine = metas.filter((m) => m.n === 4 && m.mode !== "rush" && !isSeaBoard(m.board) && !isMapBoard(m.board) && m.board !== "double");
   const rows = KEYS.map((key) => ({ key, p: P[key], win: tab === "classic" ? BOT_STATS[key]?.win : winOf(key, tab), acc: accOf(key, P[key].label) })).filter((r) => r.win?.v != null);
   const sorted = [...rows].sort((a, b) => b.win.v - a.win.v);
   const fair = FAIR[tab] ?? 25;

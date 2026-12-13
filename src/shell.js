@@ -11,7 +11,7 @@ import { toast } from "./toast.js";
 import { reviewAvailable } from "./master.js";
 import { isNL } from "./i18n.js";
 import { mapThumb } from "./map-thumbs.js";
-import { isSeaBoard } from "./sim/index.js";
+import { isSeaBoard, VARIANTS } from "./sim/index.js";
 import { gamesBoard } from "./games-board.js"; // w48 the games leaderboard (off while src/leaderboard-config.js has no address)
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -126,14 +126,21 @@ export function reviewEntryHtml(game) {
 // ── the quick picks (Home card and New game sheet share these, so both always agree) ──
 /** Map picker: small cards, thumbnail on top and the name below (Home and the New game sheet; the sheet adds the one-line subtitle). Every map but the classic Island is for 2-4 players:
  *  with 5-6 they are disabled and the reason sits on the thumbnail. `attrs(id)` gives the data attributes of a card (Home: data-q, sheet: data-set). */
-export const MAPS = [["island", "Island", "One big island"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
+export const MAPS = [["island", "Island", "One big island"], ["double", "Roar Special", "Two sets, 13 points"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
 export const mapCardsHtml = (board, players, attrs) => {
-  const bigT = players > SEA_MAX_BOTS + 1;
-  const card = ([id, name, sub]) => { const on = board === id, off = id !== "island" && bigT;
-    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}<span class="hm-map-why">Needs 3–4 players</span></span><span class="hm-map-n"><b>${name}</b><small>${sub}</small></span></button>`; };
+  const card = ([id, name, sub]) => { const on = board === id, off = !seatsFit(id, players);
+    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}<span class="hm-map-why">${fewMap(id) ? "Needs 3–4 players" : "Needs 3–6 players"}</span></span><span class="hm-map-n"><b>${name}</b><small>${sub}</small></span></button>`; };
   return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.map(card).join("")}</div>`;
 };
-const seaOn = (d) => d.board !== "island"; // a 2-4 player map: Seafarers, Lake, Isthmus, Random shape
+/** A 2-4 player map (Seafarers, Lake, Isthmus, Random shape); the Island and the Big board seat up to 6. */
+const fewMap = (board) => (VARIANTS[board]?.players?.[1] ?? 6) <= SEA_MAX_BOTS + 1;
+/** w51 the fewest bots a map is played with (the Big board: 3 players, so 2 bots). */
+const minBotsFor = (board) => Math.max(1, (VARIANTS[board]?.players?.[0] ?? 2) - 1);
+/** Can this map be played by this many players? */
+const seatsFit = (board, players) => players >= minBotsFor(board) + 1 && (!fewMap(board) || players <= SEA_MAX_BOTS + 1);
+/** w51 a Classic-only map (the Big board): Rush is off there. */
+const classicOnly = (board) => VARIANTS[board]?.rush === false;
+const seaOn = (d) => fewMap(d.board);
 const maxBotsOf = (D, d) => (seaOn(d) ? SEA_MAX_BOTS : D.PLAYER_CONFIG.length - 1);
 /** 5–6 players: Rush rolls every 15 s by default (back to the 8 s default for a smaller table). `prev` = the bots before the change. */
 export function bigAdjustD(D, d, prev) {
@@ -148,10 +155,12 @@ export function setBoardD(game, D, d, raw) {
   d.board = raw;
   if (seaOn(d) && d.numBots > SEA_MAX_BOTS) { game._ngBotsIsland = d.numBots; d.numBots = SEA_MAX_BOTS; }
   else if (!seaOn(d) && game._ngBotsIsland) { d.numBots = game._ngBotsIsland; game._ngBotsIsland = 0; }
+  if (d.numBots < minBotsFor(d.board)) d.numBots = minBotsFor(d.board); // w51 the Big board: 3 players at least
+  if (classicOnly(d.board) && d.mode === "rush") setModeD(d, "classic"); // w51 the Big board is Classic only
   bigAdjustD(D, d, prev);
 }
 /** Total players at the table (you included). */
-export function setPlayersD(D, d, n) { const prev = d.numBots; d.numBots = clampN(n - 1, 1, maxBotsOf(D, d)); bigAdjustD(D, d, prev); }
+export function setPlayersD(D, d, n) { const prev = d.numBots; d.numBots = clampN(n - 1, minBotsFor(d.board), maxBotsOf(D, d)); bigAdjustD(D, d, prev); }
 
 // ───────────────────────────── Home: the Play tab and the Daily puzzle tab ─────────────────────────────
 const bigN = (n) => n >= 4;
@@ -224,7 +233,7 @@ export class Home {
   summaryParts(last) {
     const lvl = last.botStyleMode === "each" ? "Mixed levels" : (this.game.shellLevelLabel?.(last.allPreset) || "Medium");
     const people = 1 + (last.mode === "rush" ? 0 : last.humans.slice(0, last.numBots).filter(Boolean).length);
-    const pts = isSeaBoard(last.board) ? 14 : last.winPoints;
+    const pts = isSeaBoard(last.board) ? 14 : VARIANTS[last.board]?.winPoints?.edit === null ? VARIANTS[last.board].winPoints.def : last.winPoints; // w51 the Big board: 13
     return [lvl, `${pts} pt`, explainOn(this.game) ? "Explain on" : "Explain off",
       people > 1 ? `${people} people` : "", last.friendlyRobber ? "Friendly robber" : "",
       last.dice && last.dice !== "random" ? `${last.dice === "deck" ? "event deck" : last.dice} dice` : "",
@@ -233,14 +242,14 @@ export class Home {
 
   /** The three quick picks: Type, Map, Players. One tap = saved through the same path as the sheet. */
   quickHtml(last) {
-    const rush = last.mode === "rush", sea = last.board !== "island", hot = !rush && last.humans.slice(0, last.numBots).some(Boolean);
+    const rush = last.mode === "rush", sea = fewMap(last.board), hot = !rush && last.humans.slice(0, last.numBots).some(Boolean), co = classicOnly(last.board);
     const seg = (key, label, opts, value, off = [], lab = null) => `<div class="hm-qrow"><span class="hm-ql" aria-hidden="true">${esc(label)}</span><div class="sh-seg" role="radiogroup" aria-label="${esc(label)}">${opts.map(([v, l]) =>
       `<button type="button" role="radio" data-q="${key}:${v}" data-k="${key}:${v}" aria-checked="${String(v) === String(value)}" class="${String(v) === String(value) ? "on" : ""}"${lab ? ` aria-label="${lab(v)}"` : ""}${off.includes(v) ? ' disabled' : ""}>${l}</button>`).join("")}</div></div>`;
-    const note = hot ? "Classic only with a friend" : "";
-    return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", "Rush"]], last.mode, hot ? ["rush"] : [])}
+    const note = hot ? "Classic only with a friend" : co ? "Roar Special: Classic only" : "";
+    return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", "Rush"]], last.mode, hot || co ? ["rush"] : [])}
       <div class="hm-qrow hm-qmap"><span class="hm-ql" aria-hidden="true">Map</span>${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`)}</div>
       ${seg("players", "Players", [3, 4, 5, 6].map((n) => [n, `<span class="hm-pp" aria-hidden="true">${PERSON_IC.repeat(n)}</span><b class="hm-pn" aria-hidden="true">${n}</b>`]), last.numBots + 1, sea ? [5, 6] : [], (v) => `${v} players`)}
-      ${note ? `<p class="hm-qnote">${note}</p>` : ""}</div>`;
+      <p class="hm-qnote"${note ? "" : " hidden"}>${note}</p></div>`;
   }
 
   render() {
@@ -336,13 +345,15 @@ export class Home {
   patchQuick(last) {
     const root = this.el;
     if (!root) return;
-    const sea = last.board !== "island", big = last.numBots + 1 > SEA_MAX_BOTS + 1, hot = last.mode !== "rush" && last.humans.slice(0, last.numBots).some(Boolean);
+    const sea = fewMap(last.board), hot = last.mode !== "rush" && last.humans.slice(0, last.numBots).some(Boolean), co = classicOnly(last.board);
     const want = { mode: last.mode, board: last.board, players: String(last.numBots + 1) };
     root.querySelectorAll("[data-q]").forEach((b) => {
       const [k, v] = b.dataset.q.split(":"), on = want[k] === v;
       b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on));
-      b.disabled = (k === "mode" && v === "rush" && hot) || (k === "board" && v !== "island" && big) || (k === "players" && sea && Number(v) > SEA_MAX_BOTS + 1);
+      b.disabled = (k === "mode" && v === "rush" && (hot || co)) || (k === "board" && !seatsFit(v, last.numBots + 1)) || (k === "players" && sea && Number(v) > SEA_MAX_BOTS + 1);
     });
+    const nt = root.querySelector(".hm-qnote"), note = hot ? "Classic only with a friend" : co ? "Roar Special: Classic only" : ""; // w51 the note follows the picks too
+    if (nt) { nt.hidden = !note; nt.textContent = note; }
     this.revealMap();
     const sum = root.querySelector(".hm-sum");
     if (sum) sum.innerHTML = this.summaryParts(last).map((x) => `<span>${esc(x)}</span>`).join(" · ");
@@ -404,7 +415,8 @@ export function openNewGame(game, deps, { friend = false } = {}) {
   const levelName = (k) => D.AI_PRESET_INFO[k]?.label || "Custom";
   const allKeys = () => D.byStrength(Object.keys(D.AI_PRESETS));
   const sea = () => isSeaBoard(d.board);
-  const few = () => d.board !== "island"; // a 2-4 player map
+  const few = () => fewMap(d.board); // a 2-4 player map
+  const minBots = () => minBotsFor(d.board); // w51 the Big board: 2 bots at least
   const maxBots = () => (few() ? SEA_MAX_BOTS : P.length - 1);
   const botSeats = () => Array.from({ length: d.numBots }, (_, i) => i + 1).filter((id) => !(d.mode !== "rush" && d.humans[id - 1]));
   const seg = (key, options, value, label, off = []) => `<div class="sh-seg" role="radiogroup" aria-label="${esc(label)}">${options.map(([v, l]) =>
@@ -414,7 +426,8 @@ export function openNewGame(game, deps, { friend = false } = {}) {
   const sw = (action, on, label) => `<button type="button" class="sh-switch${on ? " on" : ""}" role="switch" aria-checked="${on}" data-action="${action}" data-k="${action}" aria-label="${esc(label)}"><i></i></button>`;
   const botCount = () => botSeats().length;
   const levelSummary = () => (d.botStyleMode === "each" ? "A level per bot" : levelName(d.allPreset));
-  const rulesSummary = () => [sea() ? "14 points" : `${d.winPoints} points`, `${d.dice === "deck" ? "event deck" : d.dice} dice`,
+  const fixedPts = () => (sea() ? 14 : VARIANTS[d.board]?.winPoints?.edit === null ? VARIANTS[d.board].winPoints.def : null); // w51 the Big board: 13
+  const rulesSummary = () => [fixedPts() ? `${fixedPts()} points` : `${d.winPoints} points`, `${d.dice === "deck" ? "event deck" : d.dice} dice`,
     1 + d.humans.slice(0, d.numBots).filter((h) => h && d.mode !== "rush").length > 1 ? "friend on this phone" : ""].filter(Boolean).join(", ");
 
   // v1.99.3 characters: d.look[seat] = the character in that seat (a permutation; seat 0 is you); every character has one colour
@@ -433,7 +446,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
       <div class="sh-lab-row"><h3 class="sh-lab" id="shPkT" tabindex="-1">${me ? "You play as" : "Change opponent"}</h3><button type="button" class="sh-x" data-action="pickclose" data-k="pickx" aria-label="Close">${oicon("close")}</button></div>
       ${D.charGridHtml({ look: look(), numBots: d.numBots, mode: me ? "me" : "seat", seat: pick })}
       ${me ? `<label class="ch-name"><span>Your name</span><input class="hs-name-in" data-me value="${esc(D.Names.me())}" placeholder="You" maxlength="14" autocomplete="off" spellcheck="false"></label>` : ""}
-      ${!me && pick > 1 ? `<button type="button" class="sh-row sh-row-link sh-drop" data-action="dropbot" data-k="dropbot"><span class="sh-row-t"><b>Play without this bot</b><small>${pick > d.numBots ? "" : pick < d.numBots ? "The bots after it leave too" : "One bot fewer"}</small></span></button>` : ""}
+      ${!me && pick > minBots() ? `<button type="button" class="sh-row sh-row-link sh-drop" data-action="dropbot" data-k="dropbot"><span class="sh-row-t"><b>Play without this bot</b><small>${pick > d.numBots ? "" : pick < d.numBots ? "The bots after it leave too" : "One bot fewer"}</small></span></button>` : ""}
       <button type="button" class="btn primary block" data-action="pickclose" data-k="pickdone">Done</button></div></div>`;
   };
 
@@ -446,12 +459,12 @@ export function openNewGame(game, deps, { friend = false } = {}) {
       <section class="sh-sec"><h3 class="sh-lab">Type</h3>
         <div class="sh-tiles">
           <button type="button" class="sh-tile${d.mode === "classic" ? " on" : ""}" data-set="mode:classic" data-mode="classic" data-k="mode:classic" aria-pressed="${d.mode === "classic"}"><b>Classic</b><small>Take turns</small></button>
-          <button type="button" class="sh-tile${d.mode === "rush" ? " on" : ""}" data-set="mode:rush" data-mode="rush" data-k="mode:rush" aria-pressed="${d.mode === "rush"}"${hot ? " disabled" : ""}><b>Rush</b><small>${hot ? "Classic only with a friend" : "Everyone at once"}</small></button>
+          <button type="button" class="sh-tile${d.mode === "rush" ? " on" : ""}" data-set="mode:rush" data-mode="rush" data-k="mode:rush" aria-pressed="${d.mode === "rush"}"${hot || classicOnly(d.board) ? " disabled" : ""}><b>Rush</b><small>${hot ? "Classic only with a friend" : classicOnly(d.board) ? "Roar Special: Classic only" : "Everyone at once"}</small></button>
         </div></section>
       <section class="sh-sec"><div class="sh-lab-row"><h3 class="sh-lab" id="shOppL">Opponents</h3><span class="sh-chip" aria-live="polite">${nBots === 1 ? "1 bot" : `${nBots} bots`}</span></div>
         <div class="sh-bots" role="group" aria-labelledby="shOppL">${avatars()}</div>
         ${mePlays()}
-        ${sea() ? `<p class="sh-help">Seafarers is a 3–4 player scenario.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is a 3–4 player map.</p>` : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
+        ${sea() ? `<p class="sh-help">Seafarers is a 3–4 player scenario.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is a 3–4 player map.</p>` : classicOnly(d.board) ? `<p class="sh-help">${bigN(d.numBots) ? "Roar Special, 3–6 players: two sets combined, 13 points to win, and a build window between turns." : "Roar Special, 3–6 players: two sets combined, 13 points to win."}</p>` : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
       <section class="sh-sec"><h3 class="sh-lab">Level</h3>
         ${seg("level", LEVELS, inMain ? lv : "", "Bot level")}
         ${inMain ? "" : `<p class="sh-help">Now: <b>${esc(levelSummary())}</b></p>`}
@@ -486,13 +499,13 @@ export function openNewGame(game, deps, { friend = false } = {}) {
     return `<header class="sh-sheet-head sh-layer-head"><button type="button" class="sh-x sh-back" data-action="back" aria-label="Back">${BACK}</button><h2 id="shMoreT" tabindex="-1">More rules</h2></header>
       <div class="sh-sheet-body">
         <section class="sh-sec"><h3 class="sh-lab">Points to win</h3>
-          ${sea() ? `<p class="sh-help">14 points in the Seafarers scenario.</p>` : stepper("winPoints", d.winPoints, 5, 15, "Points to win")}</section>
+          ${sea() ? `<p class="sh-help">14 points in the Seafarers scenario.</p>` : fixedPts() ? `<p class="sh-help">13 points in Roar Special.</p>` : stepper("winPoints", d.winPoints, 5, 15, "Points to win")}</section>
         <section class="sh-sec"><h3 class="sh-lab">Dice</h3>
           ${seg("dice", [["random", "Random"], ["balanced", "Balanced"], ["deck", "Event deck"]], d.dice, "Dice")}
           <p class="sh-help">${{ random: "Two independent dice, every roll a fresh throw.", balanced: "Real dice odds, but long streaks and droughts are smoothed out.", deck: "All 36 dice results drawn from a deck, reshuffled when empty." }[d.dice]}</p></section>
         <section class="sh-sec"><h3 class="sh-lab">Board layout</h3>
           ${seg("map", [["random", "Random"], ["balanced", "Balanced"], ["beginner", "Beginner (fixed)"]], d.map, "Board layout")}
-          <p class="sh-help">${D.isBigTable(d.numBots + 1) && d.map === "beginner" ? "There is no official 5–6 player starter layout, so you get a balanced island." : d.map === "beginner" && ["lake", "isthmus", "shape", "randsea"].includes(d.board) ? "There is no official starter layout for this map, so you get a balanced board." : { random: "Tiles and numbers shuffled freely.", balanced: "No adjacent 6/8 or equal numbers, every resource on fair numbers.", beginner: "The official fixed starter layout." }[d.map]}</p></section>
+          <p class="sh-help">${D.isBigTable(d.numBots + 1) && d.map === "beginner" ? "There is no official 5–6 player starter layout, so you get a balanced island." : d.map === "beginner" && ["lake", "isthmus", "shape", "randsea", "double"].includes(d.board) ? "There is no official starter layout for this map, so you get a balanced board." : { random: "Tiles and numbers shuffled freely.", balanced: "No adjacent 6/8 or equal numbers, every resource on fair numbers.", beginner: "The official fixed starter layout." }[d.map]}</p></section>
         <section class="sh-sec"><div class="sh-row sh-row-sw"><span class="sh-row-t"><b>Friendly robber</b><small>Can't block or rob players with 2 points or fewer</small></span>${sw("friendly", d.friendlyRobber, "Friendly robber")}</div></section>
         <section class="sh-sec"><h3 class="sh-lab">Discard limit</h3>
           ${stepper("discardLimit", limit, rush ? D.RUSH_DISCARD_LIMIT : 7, 12, "Discard limit")}
@@ -607,11 +620,11 @@ export function openNewGame(game, deps, { friend = false } = {}) {
     else if (a === "character") { pick = 0; focusKey = ""; }
     else if (a === "pickclose") { pick = null; focusKey = "character"; }
     else if (t.dataset.set) { const i = t.dataset.set.indexOf(":"); set(t.dataset.set.slice(0, i), t.dataset.set.slice(i + 1)); }
-    else if (a === "dropbot") { const prev = d.numBots; d.numBots = clampN(pick - 1, 1, maxBots()); pick = null; focusKey = ""; bigAdjust(prev); }
+    else if (a === "dropbot") { const prev = d.numBots; d.numBots = clampN(pick - 1, minBots(), maxBots()); pick = null; focusKey = ""; bigAdjust(prev); }
     else if (t.dataset.bot) { // opponents are the first N seats. v1.99.3: tapping a bot at the table opens its character picker (swap it, or leave it out); tapping a seat beyond the table adds bots up to it
       const id = Number(t.dataset.bot), prev = d.numBots;
       if (id <= d.numBots) { pick = id; focusKey = ""; changed = false; render(); return; }
-      d.numBots = clampN(id, 1, maxBots());
+      d.numBots = clampN(id, minBots(), maxBots());
       bigAdjust(prev);
     } else if (t.dataset.level) { set("level", t.dataset.level); }
     else if (t.dataset.step) {
