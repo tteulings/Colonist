@@ -208,6 +208,8 @@ function lessonRow(meta, payload) {
   try { if (meta.me != null && meta.rec && meta.acc != null && payload?.rv?.reviews) { const lr = rowOf(payload, meta); meta.lr = lr || { v: ROW_V, k: rowKey(meta), none: 1 }; } } catch (_) { /* the Lessons make it later, in the background */ }
   return meta;
 }
+/** w48 tell the games leaderboard (src/games-board.js, opt-in) that a finished game's entry was saved; it sends only a summary, and only when joined. */
+const savedEvt = (meta, ok) => { try { if (ok && typeof document !== "undefined") document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: meta })); } catch (_) { /* no DOM */ } return ok; };
 export const HistoryMixin = {
   _hist: null,
   get hist() { return this._hist || (this._hist = Object.assign(new HistoryStore(), { onChange: () => { this._histChanged?.(); } })); },
@@ -285,7 +287,8 @@ export const HistoryMixin = {
     const m = this.hist.metas.find((x) => x.id === v.id);
     if (!m || (m.me == null && !m.hn)) return;
     const payload = { state: v.state, rv: { base: R.base, recs: packRecs(R.recs), reviews: this._rvAll(R), bots: R.bots ? 1 : 0, ...(R.luck ? { luck: R.luck } : {}), ...(R.recap ? { recap: R.recap } : {}), ...(R.vdAi ? { vdAi: R.vdAi } : {}), ...(R.ai ? { ai: R.ai } : {}) } };
-    await this.hist.put(lessonRow({ ...m, ...(m.hn ? { hn: this._histHn(R, m.hn) } : this._histRev(R.revs?.[m.me], m.me, m)), rec: true }, payload), payload);
+    const meta = lessonRow({ ...m, ...(m.hn ? { hn: this._histHn(R, m.hn) } : this._histRev(R.revs?.[m.me], m.me, m)), rec: true }, payload);
+    savedEvt(meta, await this.hist.put(meta, payload));
   },
 
   /** Game over (and again when the review finishes): keep this game. Never throws, never waits. */
@@ -299,7 +302,8 @@ export const HistoryMixin = {
       const state = this.serializeState();
       state.logEntries = [];
       const payload = { state, rv: rv ? { base: rv.base, recs: packRecs(rv.recs), reviews: this._rvAll(rv), bots: rv.bots ? 1 : 0, ...(rv.luck ? { luck: rv.luck } : {}), ...(rv.recap ? { recap: rv.recap } : {}), ...(rv.vdAi ? { vdAi: rv.vdAi } : {}), ...(rv.ai ? { ai: rv.ai } : {}) } : null }; // v1.29 packed records (src/review/pack.js), the bots' decisions too
-      return H.put(lessonRow(this._histMeta(undefined, prev), payload), payload);
+      const meta = lessonRow(this._histMeta(undefined, prev), payload);
+      return savedEvt(meta, await H.put(meta, payload));
     }).catch(() => false);
   },
   /** What the old single-slot storage holds (strings, read before a new game can clear it). */
