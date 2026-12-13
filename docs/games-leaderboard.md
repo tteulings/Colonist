@@ -193,3 +193,14 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   Home (up to a minute) and otherwise asks the next time Home opens. Joining shows the recovery code right away (Copy, Done).
 - **Less text**: the board, opt-in, join, code, enter-code and Settings screens keep one short line each; what is sent, what "self-reported"
   means and what the code does sit behind (i) taps. "Self-reported" stays as a small tag in the bar.
+- **Round 2** (client only): Mode and Period are two compact pickers in one row; the sorted column's header is underlined; a sticky chip
+  "You: #59 · 6 games" at the top jumps to your row (not when your row is in the first five); not ranked yet says what it takes ("From 10 games
+  (4 to go)", "From 10 reviewed (…)", on a line of its own under your row); a joined phone with no games on a board gets a one-line empty state;
+  the open board reloads when the app comes back to the front and every minute while in view (≤ 10 board reads per 10 min; the limit is 240).
+  Linking with a code shows a toast and then reads the server's count (`games/me`). The Play card shows your week once joined ("This week: #5 ·
+  6 games", one read at most every 2 minutes) and sits above the stats card. Settings: the groups are "Daily puzzle leaderboard" and "Games
+  leaderboard"; Remove arms for 4 s (filled red, then back by itself), says whether the shared name stays on the puzzle board, and ends with a
+  toast. The Daily puzzle name sheet uses the games prompt's pattern (title, one line, the field prefilled with the games name, no keyboard by
+  itself); its points line is "Points: ★ 3 · good 2 · weaker 1" with the rule behind an (i). Errors use the theme's `--danger` colour and mark
+  the field. Kept on purpose (the user's spec): time as "12 h 40 m" (not "16:23") and "self-reported" visible (a plain small label under the
+  title, the prompt's line).

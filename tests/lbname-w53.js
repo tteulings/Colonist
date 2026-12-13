@@ -79,6 +79,14 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     ok(!s.small.length && !s.tiny.length, "360: text >= 11.5 px, taps >= 40 px", s); ok(o.page <= 0 && !o.wide.length, "360: no sideways overflow", o);
     ok(await G(() => document.body.dataset.shTab === "" && document.querySelector(".sh-tabs").hidden), "the tab bar steps back while the sheet is up");
     await shot(page, "nl-light-360-ask.png");
+    // w53 round 2: the line says Skip is fine (and where to find it later); the (i) stays inside the card's padding; a short error
+    ok(/Overslaan kan, later via Spelen/.test(st.t), "the line: Skip is fine, later via Play", st.t);
+    const gut = await G(() => { const c = document.querySelector(".glb-ask-card").getBoundingClientRect(), i = document.querySelector(".glb-ask [data-glb-i=ask]").getBoundingClientRect(), pr = parseFloat(getComputedStyle(document.querySelector(".glb-ask-card")).paddingRight); return { gap: Math.round(c.right - i.right), pr }; });
+    ok(gut.gap >= gut.pr - 0.5, "the (i) stays inside the card's padding", gut);
+    await page.fill(".glb-ask #glbNick", ""); await page.click(".glb-ask .glb-go"); await sleep(200);
+    const e0 = await G(() => ({ t: document.querySelector(".glb-ask #glbErr").textContent, bad: document.querySelector(".glb-ask #glbNick").classList.contains("bad") }));
+    ok(/^2–16 tekens/.test(e0.t) && e0.t.length <= 48 && e0.bad, "a short error, the field marked", e0);
+    await page.fill(".glb-ask #glbNick", ""); await sleep(50);
     await page.click(".glb-ask [data-glb-i=ask]"); await sleep(100);
     const more = await G(() => document.querySelector("#glbM-ask")?.hidden === false ? document.querySelector("#glbM-ask").textContent : "");
     ok(/datum, spelvorm/.test(more) && /Geen zetten/.test(more), "(i): what is sent, only when asked", more);
@@ -117,6 +125,11 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     ok(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(code || ""), "joined: the recovery code is shown right away", code);
     const t = await G(() => document.querySelector(".glb-ask").innerText);
     ok(/You're on it as Tessa/.test(t) && /Copy/.test(t) && /Done/.test(t) && t.split("\n").filter(Boolean).length <= 6, "compact: who you are, the code, Copy and Done", t.replace(/\n/g, " | "));
+    ok(/Also in Settings later\. Keep it private\./.test(t), "the code: also in Settings later", t);
+    const w0 = await G(() => document.querySelector(".glb-ask [data-glb-ask=copy]").getBoundingClientRect().width);
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {}); await page.click(".glb-ask [data-glb-ask=copy]"); await sleep(150);
+    const w1 = await G(() => ({ w: document.querySelector(".glb-ask [data-glb-ask=copy]").getBoundingClientRect().width, t: document.querySelector(".glb-ask [data-glb-ask=copy]").textContent }));
+    ok(Math.abs(w1.w - w0) < 0.5, "Copy keeps its width (Copy / Copied)", { w0, ...w1 });
     const top = (await GS.getGamesBoard(store, env, { query: { scope: "all" } })).body;
     ok(log.filter((x) => x.route === "games/join").length === 2 && (await store.get("Players", "n", "tessa")) && (await flag(G)) === "joined", "the server has Tessa; the prompt is answered", { flag: await flag(G) });
     ok(!log.some((x) => x.route === "games/backfill"), "not ticked: nothing backfilled", top.count);

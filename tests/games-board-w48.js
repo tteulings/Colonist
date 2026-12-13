@@ -47,6 +47,7 @@ async function open(browser, { lang = "en", pal = "night", lb = true, keep = nul
   await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(400);
   return { ctx, page, errs, G: (f, a) => page.evaluate(f, a) };
 }
+const pick = async (page, name, v) => { await page.selectOption(`[data-glb-sel=${name}]`, v); }; // w53 Mode and Period are two pickers in one row
 const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); };
 const waitBody = (page) => page.waitForFunction(() => { const b = document.querySelector("[data-glb-body]"); return b && !/Loading|Laden/.test(b.textContent); }, null, { timeout: 10000 }).catch(() => {});
 const overflow = (G) => G(() => ({ page: document.documentElement.scrollWidth - innerWidth, wide: [...document.querySelectorAll(".glb *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }));
@@ -123,13 +124,28 @@ async function flow(browser, { lang, pal, tag }) {
   await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: { ...m, acc: 83.27 } })), meta); await sleep(300);
   ok(log.filter((x) => x.route === "games/result").length === 2, `${tag}: not sent again`);
   // the boards: own row lit; sorts, modes, periods
-  await page.click("[data-glb-scope=all]"); await waitBody(page); await sleep(200);
+  await pick(page, "scope", "all"); await waitBody(page); await sleep(200);
   let me = await G(() => document.querySelector(".glb .plb-row.me")?.innerText || "");
   ok(/Tessa/.test(me), `${tag}: your own row is lit`, me);
   await shot(page, `${tag}-5-board-games-all.png`);
   await page.click("[data-glb-sort=win]"); await waitBody(page); await sleep(200);
   ok((await G(() => document.querySelector("[data-glb-body]").innerText)).match(nl ? /Winst %: vanaf 10 spellen/ : /Win %: from 10 games/), `${tag}: Win % shows its minimum`);
   await shot(page, `${tag}-6-board-win-all.png`);
+  // w53 not ranked yet: the reason says what it takes, in full; a sticky chip at the top says where you are and jumps to your row
+  const nr = await G(() => { const r = document.querySelector(".glb .plb-row.me"), w = r?.querySelector(".glb-why"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 || w.scrollHeight > w.clientHeight + 1 : true, chip: document.querySelector(".glb-mechip")?.textContent || "", pos: document.querySelector(".glb-mechip") && getComputedStyle(document.querySelector(".glb-mechip")).position, hd: document.querySelector(".glb-hd .glb-c.on")?.textContent }; });
+  const myN = tag.startsWith("nl") ? 8 : 1;
+  ok((nl ? new RegExp(`^Vanaf 10 spellen \\(nog ${10 - myN}\\)$`) : new RegExp(`^From 10 games \\(${10 - myN} to go\\)$`)).test(nr.why) && !nr.cut, `${tag}: not ranked: "from 10 games (N to go)", never cut`, nr);
+  ok((nl ? new RegExp(`^Jij: niet gerangschikt · ${myN} spel(len)?$`) : new RegExp(`^You: not ranked · ${myN} games?$`)).test(nr.chip) && nr.pos === "sticky", `${tag}: the sticky chip with your place`, nr.chip);
+  ok(nr.hd === (nl ? "Winst %" : "Win %"), `${tag}: the sorted column's header is marked`, nr.hd);
+  await G(() => document.querySelector(".glb-scroll").scrollTo(0, 0)); await page.click(".glb-mechip"); await sleep(900);
+  ok(await G(() => { const r = document.querySelector("#glbMe").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), `${tag}: the chip jumps to your row`);
+  await shot(page, `${tag}-6a-not-ranked-chip.png`);
+  // w53 the board refreshes while open: a new result elsewhere shows when the app comes back to the front (and every minute)
+  const before = await G(() => document.querySelector("[data-glb-body]").innerText);
+  for (let i = 0; i < 9; i++) { core._hits.clear(); await GS.postResult(store, env, { deviceId: uuid(105), body: { game: game({ end: NOW - 1000 * (i + 1) }) } }); }
+  await G(() => document.dispatchEvent(new Event("visibilitychange"))); await sleep(500);
+  const after = await G(() => document.querySelector("[data-glb-body]").innerText);
+  ok(!/Fenna/.test(before) && /Fenna/.test(after), `${tag}: the board refreshes when the app comes back to the front`);
   // w53 time played: a column on every row ("35 m" / "1 u 15 m"), and its own sort
   await page.click("[data-glb-sort=time]"); await waitBody(page); await sleep(200);
   const tm = await G(() => [...document.querySelectorAll(".glb ol:not(.plb-mine) .plb-row")].map((r) => ({ n: r.querySelector(".plb-nick").textContent.trim(), t: r.querySelector(".glb-t").textContent.trim(), on: r.querySelector(".glb-t").classList.contains("on") })));
@@ -139,11 +155,11 @@ async function flow(browser, { lang, pal, tag }) {
   ok((await G(() => document.querySelector(".glb .glb-hd").innerText)).match(nl ? /Spellen[\s\S]*Tijd[\s\S]*Winst %/ : /Games[\s\S]*Time[\s\S]*Win %/), `${tag}: columns Games, Time, Win %`);
   await shot(page, `${tag}-6b-board-time.png`);
   s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: Time board: sizes and no overflow`, { s, o });
-  await page.click("[data-glb-sort=acc]"); await page.click("[data-glb-mode=classic]"); await page.click("[data-glb-scope=today]"); await waitBody(page); await sleep(200);
+  await page.click("[data-glb-sort=acc]"); await pick(page, "mode", "classic"); await pick(page, "scope", "today"); await waitBody(page); await sleep(200);
   await shot(page, `${tag}-7-board-acc-classic-today.png`);
-  await page.click("[data-glb-sort=games]"); await page.click("[data-glb-mode=rush]"); await page.click("[data-glb-scope=week]"); await waitBody(page); await sleep(200);
+  await page.click("[data-glb-sort=games]"); await pick(page, "mode", "rush"); await pick(page, "scope", "week"); await waitBody(page); await sleep(200);
   ok((await G(() => [...document.querySelectorAll(".glb .plb-row")].length)) > 0, `${tag}: Rush · Week lists players`);
-  await page.click("[data-glb-mode=all]"); await page.click("[data-glb-scope=month]"); await waitBody(page); await sleep(200);
+  await pick(page, "mode", "all"); await pick(page, "scope", "month"); await waitBody(page); await sleep(200);
   me = await G(() => document.querySelector(".glb .plb-row.me")?.innerText || "");
   ok(/Tessa/.test(me), `${tag}: own rank on Month`, me);
   await G(() => document.querySelector(".glb .plb-row.me")?.scrollIntoView({ block: "center" })); await sleep(100);
@@ -156,24 +172,44 @@ async function flow(browser, { lang, pal, tag }) {
   await shot(page, `${tag}-9-code-again.png`);
   await page.click("[data-glb=board]"); await sleep(100);
   await page.click("[data-glb=close]"); await sleep(200);
+  // w53 the Play card shows your week once you are on the board
+  const lk = await G(() => document.querySelector("[data-glb-linksub]")?.textContent || "");
+  ok((nl ? /^Deze week: (#\d+ · )?\d+ spel(len)?$/ : /^This week: (#\d+ · )?\d+ games?$/).test(lk), `${tag}: the Play card: your week`, lk);
+  await G(() => { const sc = document.querySelector(".sh-home"); const c = document.querySelector("[data-glb-open]"); if (sc && c) sc.scrollTop = c.getBoundingClientRect().top - 300; }); await sleep(100);
+  await shot(page, `${tag}-9b-play-link-joined.png`);
   // another phone: enter the code
   const two = await open(browser, { lang, pal });
   await two.G(() => { const sc = document.querySelector(".sh-home"); const c = document.querySelector("[data-glb-open]"); if (sc && c) sc.scrollTop = c.getBoundingClientRect().top - 300; });
   await two.page.click("[data-glb-open]"); await waitBody(two.page); await sleep(150);
   await two.page.click("[data-glb=enter]"); await sleep(200);
+  ok((await two.G(() => document.querySelector("#glbCodeH")?.textContent || "")) === (nl ? "Staat op je andere telefoon: Instellingen › Ranglijst spellen › Herstelcode" : "On your other phone: Settings › Games leaderboard › Recovery code"), `${tag}: enter code: where to find it`);
   await two.page.fill("#glbCode", "ABCD-EFGH-JKMN-PQRS"); await two.page.click(".glb-go"); await sleep(300);
-  ok(!!(await two.G(() => document.querySelector("#glbErr").textContent)), `${tag}: a wrong code is refused`);
+  const bad = await two.G(() => ({ t: document.querySelector("#glbErr").textContent, c: getComputedStyle(document.querySelector("#glbErr")).color, b: getComputedStyle(document.querySelector("#glbCode")).borderTopColor, d: getComputedStyle(document.documentElement).getPropertyValue("--danger").trim(), inv: document.querySelector("#glbCode").getAttribute("aria-invalid") }));
+  ok(!!bad.t && bad.c === bad.b && bad.inv === "true", `${tag}: a wrong code is refused: the error and the field in the error colour`, bad);
+  await shot(two.page, `${tag}-10a-enter-code-wrong.png`);
   await two.page.fill("#glbCode", code.toLowerCase().replace(/-/g, " "));
   await shot(two.page, `${tag}-10-enter-code.png`);
   s = await sizes(two.G); ok(!s.small.length && !s.tiny.length, `${tag}: enter code: text >= 11.5 px, taps >= 40 px`, s);
   await two.page.click(".glb-go"); await sleep(600);
   const t2 = await two.G(() => document.querySelector(".glb").innerText);
   ok(/Tessa/.test(t2), `${tag}: the second phone plays as Tessa`, t2.slice(0, 120));
+  const toast2 = await two.G(() => document.querySelector(".sh-toast")?.innerText || "");
+  ok((nl ? /Gekoppeld\. Deze telefoon speelt nu als Tessa/ : /Linked\. This phone now plays as Tessa/).test(toast2), `${tag}: the second phone says it is linked (a toast)`, toast2);
+  const srvN = (await GS.getMe(store, env, { deviceId: await two.G(() => JSON.parse(localStorage.getItem("colonist.lb.v1")).dev) })).body.games;
+  await two.G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+  const set2 = await two.G(() => document.querySelector(".glb-set")?.innerText || "");
+  ok(srvN > 0 && new RegExp(`\\b${srvN} (spel|game)`).test(set2), `${tag}: the second phone shows the server's count of games`, { srvN, set2 });
   ok(two.errs.length === 0, `${tag}: no page errors (phone 2)`, two.errs); await two.ctx.close();
   // Settings: remove me, two taps
   await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
   await G(() => document.querySelector(".glb-set").scrollIntoView({ block: "center" })); await sleep(100);
   ok(/Tessa/.test(await G(() => document.querySelector(".glb-set").innerText)), `${tag}: Settings: on the leaderboard as Tessa`);
+  const sub0 = await G(() => document.querySelector("[data-glb-rmsg]").textContent);
+  ok(nl ? /Je naam blijft op de ranglijst van de Dagpuzzel/.test(sub0) : /Your name stays on the Daily puzzle board/.test(sub0), `${tag}: remove says the shared name stays on the puzzle board`, sub0);
+  await page.click('[data-glb-set="remove"]'); await sleep(150);
+  ok(await G(() => document.querySelector('[data-glb-set="remove"]').classList.contains("sure")), `${tag}: remove: armed (filled)`);
+  await page.clock.runFor(4300); await sleep(100);
+  ok(await G(() => { const r = document.querySelector('[data-glb-set="remove"]'); return !r.classList.contains("sure") && !/Tik nog eens|Tap again/.test(r.innerText); }), `${tag}: remove: back by itself after 4 s`);
   await page.click('[data-glb-set="remove"]'); await sleep(150);
   await shot(page, `${tag}-11-remove-confirm.png`);
   s = await sizes(G, ".glb-set"); ok(!s.small.length && !s.tiny.length, `${tag}: Settings: text >= 11.5 px, taps >= 40 px`, s);
@@ -181,6 +217,7 @@ async function flow(browser, { lang, pal, tag }) {
   ok(!log.some((x) => x.route === "games/me" && x.method === "DELETE"), `${tag}: nothing deleted after one tap`);
   await page.click('[data-glb-set="remove"]'); await sleep(400);
   ok(log.some((x) => x.route === "games/me" && x.method === "DELETE"), `${tag}: removed after the second tap`);
+  ok((nl ? /Gewist\. Je spellen staan niet meer op de ranglijst/ : /Removed\. Your games are no longer/).test(await G(() => document.querySelector(".sh-toast")?.innerText || "")), `${tag}: a toast says it is removed`);
   const left = [...(store.tables.get("Games") || new Map()).values()].filter((g) => g.nick === "Tessa").length + (await GS.getGamesBoard(store, env, { query: { scope: "all" } })).body.top.filter((x) => x.nick === "Tessa").length;
   ok(left === 0, `${tag}: Tessa is gone from the boards`);
   ok(/Niet op de ranglijst|Not on the leaderboard/.test(await G(() => document.querySelector(".glb-set").innerText)), `${tag}: Settings: not on the leaderboard`);

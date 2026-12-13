@@ -23,6 +23,8 @@ const NICK_RE = /^[\p{L}\p{N} _-]{2,16}$/u;
 const tidy = (s) => String(s || "").normalize("NFC").trim().replace(/\s+/g, " ");
 const BACK = `<svg viewBox="0 0 24 24" aria-hidden="true" class="ic" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg>`;
 const INFO = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>`;
+const DOWN = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>`;
+const say = async (text) => { try { (await import("./toast.js")).toast?.({ text, icon: "check" }); } catch (_) {} };
 const CHEV = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 5 7 7-7 7"/></svg>`;
 
 // ── storage ──
@@ -106,14 +108,33 @@ export class GamesBoard {
   // ── the entry points: a link card (Play tab) and the Settings group ──
   linkHtml() {
     if (!this.on()) return "";
-    return `<button type="button" class="sh-card dl-link glb-link" data-glb-open data-i18n-skip><span class="dl-link-ic">${oicon("trophy")}</span><span class="dl-link-t"><b>${esc(GT("open"))}</b><small>${esc(GT("openSub"))}</small></span>${CHEV}</button>`;
+    return `<button type="button" class="sh-card dl-link glb-link" data-glb-open data-i18n-skip><span class="dl-link-ic">${oicon("trophy")}</span><span class="dl-link-t"><b>${esc(GT("open"))}</b><small data-glb-linksub>${esc(this.linkSub())}</small></span>${CHEV}</button>`;
   }
-  bindLink(root, game) { if (!this.on()) return; root.querySelectorAll("[data-glb-open]").forEach((b) => b.addEventListener("click", () => { game?.sfx?.click?.(); this.open(game); })); }
+  /** w53 the card's subline: joined, your week ("This week: #5 · 6 games", from the last week board fetched); else what the boards show. */
+  linkSub() {
+    if (!this.joined()) return GT("openSub");
+    const me = this.linkMe; if (!me) return GT("setOn", { nick: load().nick || "" });
+    const n = me.games | 0, g = GT(n === 1 ? "game" : "games");
+    return !n ? GT("linkNone") : me.rank ? GT("linkMe", { r: me.rank, n, g }) : GT("linkMeN", { n, g });
+  }
+  bindLink(root, game) {
+    if (!this.on()) return;
+    root.querySelectorAll("[data-glb-open]").forEach((b) => b.addEventListener("click", () => { game?.sfx?.click?.(); this.open(game); }));
+    this.refreshLink();
+  }
+  /** Your week for the Play card: one small fetch, at most every 2 minutes (the API allows 240 per 10), or now (`force`, the board just closed). */
+  refreshLink(force = false) {
+    const paint = () => { if (typeof document !== "undefined") document.querySelectorAll("[data-glb-linksub]").forEach((e) => { e.textContent = this.linkSub(); }); };
+    paint();
+    if (!this.joined() || (!force && Date.now() - (this.linkAt || 0) < 120e3)) return;
+    this.linkAt = Date.now();
+    req("GET", "games/board?scope=week&mode=all&sort=games").then((r) => { if (r.status === 200 && r.body.me) { this.linkMe = r.body.me; paint(); } });
+  }
 
   // ── the sheet ──
   open(game = this.game) {
     if (typeof document === "undefined" || !this.on()) return;
-    this.game = game || null; this.close(); this.view = "board";
+    this.game = game || null; this.close(true); this.view = "board";
     const el = document.createElement("div");
     el.className = "hs glb"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "glbH"); el.setAttribute("data-i18n-skip", "");
     el.innerHTML = `<div class="hs-bar"><button type="button" class="hs-x" data-glb="close" aria-label="${esc(GT("back"))}">${BACK}</button><div class="glb-bt"><h3 id="glbH">${esc(GT("title"))}</h3><small class="glb-tag">${esc(GT("selfShort"))}</small></div>${this.infoBtn("self", " glb-i-bar")}</div><div class="hs-scroll glb-scroll"></div>`;
@@ -125,9 +146,20 @@ export class GamesBoard {
     document.body.appendChild(el);
     this.paint();
     setTimeout(() => { try { el.querySelector(".hs-x").focus({ preventScroll: true }); } catch (_) {} }, 30);
+    el.addEventListener("change", (e) => { const x = e.target.closest("[data-glb-sel]"); if (!x) return; this[x.dataset.glbSel] = x.value; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); });
     this.sync().then(() => { this.flush(); this.load(); });
+    // w53 the board stays fresh while open: again when the app comes back to the front, and every minute while it is in view (well inside the rate limit)
+    const fresh = () => { if (this.el && this.view === "board" && document.visibilityState !== "hidden") this.load(); };
+    this._vis = () => { if (document.visibilityState === "visible") fresh(); };
+    document.addEventListener("visibilitychange", this._vis);
+    this._iv = setInterval(fresh, 60e3);
   }
-  close() { this.el?.remove(); this.el = null; }
+  close(quiet = false) {
+    const was = !!this.el; this.el?.remove(); this.el = null;
+    if (this._vis) { document.removeEventListener("visibilitychange", this._vis); this._vis = null; }
+    if (this._iv) { clearInterval(this._iv); this._iv = 0; }
+    if (was && !quiet && this.on()) this.refreshLink(true); // the Play card under it: your week now
+  }
   go(view) { this.view = view; this.paint(); try { this.el?.querySelector(".glb-scroll")?.scrollTo(0, 0); } catch (_) {} }
   /** The server's word on this device (joined? signed out by another phone?). */
   async sync() {
@@ -144,7 +176,7 @@ export class GamesBoard {
   async load() {
     const k = this.key();
     const r = await req("GET", `games/board?scope=${this.scope}&mode=${this.mode}&sort=${this.sort}`);
-    if (r.status === 200 && Array.isArray(r.body.top)) { this.cache[k] = r.body; this.state[k] = "ok"; } else this.state[k] = "err";
+    if (r.status === 200 && Array.isArray(r.body.top)) { this.cache[k] = r.body; this.state[k] = "ok"; if (this.scope === "week" && this.mode === "all" && r.body.me) this.linkMe = r.body.me; } else if (!this.cache[k]) this.state[k] = "err"; // a failed refresh keeps the last board
     if (this.el && this.view === "board" && k === this.key()) this.paintBody();
   }
   remember() { try { ls()?.setItem("colonist.glb.view", JSON.stringify({ sort: this.sort, mode: this.mode, scope: this.scope })); } catch (_) {} }
@@ -158,18 +190,21 @@ export class GamesBoard {
   paintBody() { const b = this.el?.querySelector("[data-glb-body]"); if (b) b.innerHTML = this.bodyHtml(); }
 
   /** w53 an (i) tap: the details stay out of sight until asked for. `id` names the detail; it stays open across repaints. */
-  infoBtn(id, cls = "") { const on = !!this.more?.[id]; return `<button type="button" class="glb-i${cls}" data-glb-i="${id}" aria-expanded="${on}" aria-controls="glbM-${id}" aria-label="${esc(GT("info"))}">${INFO}</button>`; }
+  infoBtn(id, cls = "", label = "") { const on = !!this.more?.[id]; return `<button type="button" class="glb-i${cls}" data-glb-i="${id}" aria-expanded="${on}" aria-controls="glbM-${id}"${label ? "" : ` aria-label="${esc(GT("info"))}"`}>${label ? `<span class="glb-tag">${esc(label)}</span>` : ""}${INFO}</button>`; }
   infoHtml(id, key) { return `<p class="glb-more" id="glbM-${id}"${this.more?.[id] ? "" : " hidden"}>${esc(GT(key))}</p>`; }
   toggleInfo(b, root) { this.more = this.more || {}; const id = b.dataset.glbI, on = !this.more[id]; this.more[id] = on; b.setAttribute("aria-expanded", String(on)); const p = root.querySelector(`#glbM-${id}`); if (p) p.hidden = !on; }
   seg(name, keys, cur, label, txt) {
     return `<div class="sh-seg glb-seg" role="radiogroup" aria-label="${esc(label)}">${keys.map((k) => `<button type="button" role="radio" data-glb-${name}="${k}" aria-checked="${k === cur}" class="${k === cur ? "on" : ""}">${esc(GT(txt(k)))}</button>`).join("")}</div>`;
   }
+  /** w53 a compact picker (a native select dressed as a chip): Mode and Period sit in one row. */
+  pick(name, keys, label, txt) {
+    return `<label class="glb-sel${this[name] !== keys[0] && name === "mode" ? " on" : ""}"><span class="glb-vh">${esc(label)}</span><select data-glb-sel="${name}">${keys.map((k) => `<option value="${k}"${k === this[name] ? " selected" : ""}>${esc(GT(txt(k)))}</option>`).join("")}</select>${DOWN}</label>`;
+  }
   boardHtml() {
     const d = load(), j = this.joined();
     const head = `${this.infoHtml("self", "selfMore")}<section class="sh-card glb-card" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
       ${this.seg("sort", SORTS, this.sort, GT("sort"), (k) => SORT_T[k])}
-      <div class="glb-chips" role="radiogroup" aria-label="${esc(GT("modeL"))}">${MODES.map((k) => `<button type="button" role="radio" data-glb-mode="${k}" aria-checked="${k === this.mode}" class="${k === this.mode ? "on" : ""}">${esc(GT(MODE_T[k]))}</button>`).join("")}</div>
-      ${this.seg("scope", SCOPES, this.scope, GT("scope"), (k) => k)}
+      <div class="glb-filt">${this.pick("mode", MODES, GT("modeL"), (k) => MODE_T[k])}${this.pick("scope", SCOPES, GT("scope"), (k) => k)}</div>
       <div class="glb-body" data-glb-body aria-live="polite">${this.bodyHtml()}</div></section>`;
     const foot = j ? this.mineHtml(d) : this.ctaHtml(d);
     return head + foot;
@@ -180,15 +215,27 @@ export class GamesBoard {
     // w49 every row shows Games and Win % side by side (the sorted one in bold); w53 + Time played. Three number columns: Games, Time and
     // Win % (Accuracy in place of Win % when sorting by it); what is left goes to the subline.
     const accTxt = (x) => (x.acc == null ? "–" : (isNL() ? x.acc.toFixed(1).replace(".", ",") : x.acc.toFixed(1)));
-    const accCol = this.sort === "acc";
+    const accCol = this.sort === "acc", j = this.joined();
     const cell = (k, t) => `<b class="glb-c${k === "time" ? " glb-t" : ""}${this.sort === k ? " on" : ""}">${esc(t)}</b>`;
-    const sub = (x) => (accCol ? `${x.win}% ${GT("won")}` : x.acc == null ? `${x.wins} ${GT("won")}` : `${GT("sAcc")} ${accTxt(x)}`);
-    const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true"' : ""}><span class="plb-rank">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick">${esc(x.nick || "")}${x.me ? ` <em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(x.me && x.ok === false ? GT("notYet") + " · " + sub(x) : sub(x))}</small></span>${cell("games", String(x.games))}${cell("time", fmtTime(x.time))}${accCol ? cell("acc", accTxt(x)) : cell("win", `${x.win}%`)}</li>`;
-    const headRow = `<div class="plb-row glb-row glb-hd" aria-hidden="true"><span></span><span></span><small class="glb-c">${esc(GT("sGames"))}</small><small class="glb-c glb-t">${esc(GT("sTime"))}</small><small class="glb-c">${esc(GT(accCol ? "sAcc" : "sWin"))}</small></div>`;
-    const top = b.top || [];
-    let html = top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(GT("empty"))}</p>`;
-    if (b.me && !top.some((x) => x.me) && b.me.nick && (b.me.games > 0)) html += `<ol class="plb-list plb-mine">${row(b.me)}</ol>`;
-    const min = b.min && this.sort !== "games" ? (this.sort === "acc" ? GT("minNoteAcc", { n: b.min }) : GT("minNote", { what: GT("sWin"), n: b.min })) : "";
+    const sub = (x) => (accCol ? GT("winSub", { n: x.win }) : x.acc == null ? `${x.wins} ${GT("won")}` : `${GT("sAcc")} ${accTxt(x)}`);
+    // w53 not ranked yet: say what it takes ("From 10 games (4 to go)"), on as many lines as it needs
+    const why = (x) => {
+      if (this.sort === "time") return GT("timeUnknown");
+      const min = b.min | 0, have = accCol ? x.accN | 0 : x.games | 0;
+      return GT(accCol ? "fromRev" : "fromN", { n: min, k: Math.max(1, min - have) });
+    };
+    const notRanked = (x) => x.me && x.ok === false;
+    const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="plb-rank">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${cell("games", String(x.games))}${cell("time", fmtTime(x.time))}${accCol ? cell("acc", accTxt(x)) : cell("win", `${x.win}%`)}${notRanked(x) ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
+    const hd = (k, key, t = "") => `<small class="glb-c${t}${this.sort === k ? " on" : ""}">${esc(GT(key))}</small>`;
+    const headRow = `<div class="plb-row glb-row glb-hd" aria-hidden="true"><span></span><span></span>${hd("games", "sGames")}${hd("time", "sTime", " glb-t")}${accCol ? hd("acc", "sAcc") : hd("win", "sWin")}</div>`;
+    const top = b.top || [], me = b.me, inTop = top.some((x) => x.me);
+    // w53 your place in a sticky chip at the top (a tap jumps to your row), unless your row is already in the first five
+    const chip = j && me && me.games > 0 && !(inTop && me.rank && me.rank <= 5)
+      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump"))}">${esc(GT("meChip", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}</button>` : "";
+    let html = chip + (top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(GT("empty"))}</p>`);
+    if (me && !inTop && me.nick && me.games > 0) html += `<ol class="plb-list plb-mine">${row(me)}</ol>`;
+    else if (j && !inTop && (!me || !(me.games > 0))) html += `<p class="glb-zero">${esc(GT("zeroMe"))}</p>`; // joined, no games here yet
+    const min = b.min && this.sort !== "games" && this.sort !== "time" ? (accCol ? GT("minNoteAcc", { n: b.min }) : GT("minNote", { what: GT("sWin"), n: b.min })) : "";
     html += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
     return html;
   }
@@ -231,23 +278,26 @@ export class GamesBoard {
   enterHtml() {
     return `<form class="sh-card glb-card glb-form" data-glb-form="enter" novalidate><h2>${esc(GT("enterT"))}</h2>
       <label class="plb-lab glb-vh" for="glbCode">${esc(GT("codeLabel"))}</label>
-      <input class="nm-in plb-in glb-codein" type="text" id="glbCode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" aria-describedby="glbErr" placeholder="XXXX-XXXX-XXXX-XXXX">
+      <p class="glb-hint" id="glbCodeH">${esc(GT("enterHint"))}</p>
+      <input class="nm-in plb-in glb-codein" type="text" id="glbCode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" aria-describedby="glbCodeH glbErr" placeholder="XXXX-XXXX-XXXX-XXXX">
       <p class="plb-sheet-err" id="glbErr" role="alert"></p>
       <div class="glb-btns"><button type="button" class="nm-b" data-glb="board">${esc(GT("back"))}</button><button type="submit" class="nm-done glb-go">${esc(GT("link"))}</button></div></form>`;
   }
 
-  err(html) { const e = this.el?.querySelector("#glbErr"); if (e) e.innerHTML = html; }
+  /** The error line under a field, and the field itself marked (red border, aria-invalid) while it shows. */
+  err(html) {
+    const e = this.el?.querySelector("#glbErr"); if (e) e.innerHTML = html;
+    const i = this.el?.querySelector("#glbNick, #glbCode"); if (i) { i.classList.toggle("bad", !!html); if (html) i.setAttribute("aria-invalid", "true"); else i.removeAttribute("aria-invalid"); }
+  }
   async onClick(e) {
     const t = e.target;
-    const s = t.closest("[data-glb-sort]"), m = t.closest("[data-glb-mode]"), sc = t.closest("[data-glb-scope]"), a = t.closest("[data-glb]"), inf = t.closest("[data-glb-i]");
+    const s = t.closest("[data-glb-sort]"), a = t.closest("[data-glb]"), inf = t.closest("[data-glb-i]");
     if (inf) { this.toggleInfo(inf, this.el); return; }
-    if (s || m || sc) {
-      if (s) this.sort = s.dataset.glbSort; if (m) this.mode = m.dataset.glbMode; if (sc) this.scope = sc.dataset.glbScope;
-      this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); return;
-    }
+    if (s) { this.sort = s.dataset.glbSort; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); return; } // Mode and Period: the pickers' "change"
     if (!a) return;
     const k = a.dataset.glb;
     if (k === "close") this.close();
+    else if (k === "me") { const r = this.el.querySelector("#glbMe"); if (r) { r.scrollIntoView({ block: "center", behavior: matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); r.classList.remove("flash"); void r.offsetWidth; r.classList.add("flash"); } }
     else if (k === "retry") { this.state[this.key()] = null; this.paintBody(); this.flush().then(() => this.load()); }
     else if (k === "join" || k === "enter" || k === "board" || k === "code") { this.freshCode = false; this.go(k); }
     else if (k === "saved") { this.freshCode = false; this.go("board"); this.load(); }
@@ -297,8 +347,9 @@ export class GamesBoard {
     if (r.status === 409 && r.body.error === "linked") { this.err(`${esc(GT("replaceQ", { n: r.body.games | 0 }))} <button type="button" class="nm-b" data-glb="replace">${esc(GT("replaceGo"))}</button>`); return; }
     if (r.status !== 200) { this.err(esc(GT("failed"))); return; }
     const d = load(); Object.assign(d, { joined: true, dev: device(), nick: r.body.nick, code: raw.toUpperCase().replace(/[\s-]/g, "").match(/.{4}/g).join("-"), relink: false, games: r.body.games | 0 }); save(d);
-    this.cache = {}; this.go("board"); this.load(); this.flush();
-    try { (await import("./toast.js")).toast?.(GT("linked", { nick: r.body.nick || "" })); } catch (_) {}
+    this.cache = {}; this.linkAt = 0; this.go("board"); this.load(); this.flush();
+    say(GT("linked", { nick: r.body.nick || "" }));
+    this.sync(); // the server's count of this name's games (the Settings line and the board)
   }
 
   // ── w53 the one-time name prompt (Home, Play tab, after the splash) ──
@@ -342,7 +393,7 @@ export class GamesBoard {
       <p class="plb-sheet-err" id="glbErr" role="alert"></p>
       <div class="glb-btns"><button type="button" class="nm-b" data-glb-ask="skip" data-close>${esc(GT("skip"))}</button><button type="submit" class="nm-done glb-go">${esc(GT("join"))}</button></div></form>`;
     this.askEl = el;
-    const err = (html) => { const e = el.querySelector("#glbErr"); if (e) e.innerHTML = html; };
+    const err = (html) => { const e = el.querySelector("#glbErr"); if (e) e.innerHTML = html; const i = el.querySelector("#glbNick"); if (i) { i.classList.toggle("bad", !!html); if (html) i.setAttribute("aria-invalid", "true"); else i.removeAttribute("aria-invalid"); } };
     el.addEventListener("click", async (e) => {
       const t = e.target, inf = t.closest("[data-glb-i]"), a = t.closest("[data-glb-ask], [data-glb]");
       if (inf) { this.toggleInfo(inf, el); return; }
@@ -389,21 +440,21 @@ export class GamesBoard {
     const d = load(), j = this.joined();
     return `<section class="sh-group glb-set" aria-labelledby="shGlbH" data-i18n-skip><h2 class="sh-group-h" id="shGlbH">${esc(GT("setT"))}</h2><div class="sh-group-card">
       <div class="sh-set-row"><div class="sh-set-t"><b>${esc(j ? GT("setOn", { nick: d.nick || "" }) : GT("setOff"))}</b><small>${esc(j ? GT((d.games | 0) === 1 ? "setSub1" : "setSub", { n: d.games | 0 }) : GT("openSub"))}</small></div><button type="button" class="btn sm" data-glb-set="open">${esc(GT("setOpen"))}</button></div>
-      ${j ? `<button type="button" class="sh-set-row sh-set-link plb-remove" data-glb-set="remove"><span class="sh-set-t"><b>${esc(GT("remove"))}</b><small data-glb-rmsg>${esc(GT("removeSub"))}</small></span></button>` : ""}</div></section>`;
+      ${j ? `<button type="button" class="sh-set-row sh-set-link plb-remove" data-glb-set="remove"><span class="sh-set-t"><b>${esc(GT("remove"))}</b><small data-glb-rmsg>${esc(GT(this.nameShared() ? "removeSubP" : "removeSub"))}</small></span></button>` : ""}</div></section>`;
+  }
+  /** The name is also this phone's Daily puzzle name: removing the games entry keeps it there (api deleteGamesMe). */
+  nameShared() { const p = puzzleData(); return !!(p?.nick && !p.optOut && tidy(p.nick).toLowerCase() === tidy(load().nick).toLowerCase());
   }
   bindSettings(body, rerender, game) {
     if (!this.on()) return;
     body.querySelector('[data-glb-set="open"]')?.addEventListener("click", () => this.open(game));
     const rm = body.querySelector('[data-glb-set="remove"]');
-    rm?.addEventListener("click", async () => {
-      const msg = rm.querySelector("[data-glb-rmsg]");
-      if (rm.dataset.sure !== "1") { rm.dataset.sure = "1"; rm.querySelector("b").textContent = GT("removeSure"); return; }
-      rm.disabled = true;
+    LB.armRemove(rm, GT("remove"), GT("removeSure"), async () => {
       const r = await req("DELETE", "games/me");
-      rm.disabled = false;
-      if (r.status !== 200) { rm.dataset.sure = ""; rm.querySelector("b").textContent = GT("remove"); msg.textContent = GT("failed"); return; }
-      save({ queue: [], sent: {} }); this.cache = {};
-      rerender?.();
+      if (r.status !== 200) { rm.querySelector("[data-glb-rmsg]").textContent = GT("failed"); return false; }
+      save({ queue: [], sent: {} }); this.cache = {}; this.linkMe = null;
+      rerender?.(); say(GT("removed"));
+      return true;
     });
   }
 }

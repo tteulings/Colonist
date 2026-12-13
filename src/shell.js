@@ -371,8 +371,8 @@ export class Home {
         <p class="hm-sum" aria-label="Your last settings">${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</p>
         <button type="button" class="btn primary block hm-start" data-home="start" data-mode="${last.mode}">Start game</button>
       </section>
-      ${this.statsHtml()}
       ${gamesBoard().linkHtml()}
+      ${this.statsHtml()}
     </div>`;
   }
 
