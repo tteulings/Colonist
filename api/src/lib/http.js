@@ -1,13 +1,26 @@
 // Request plumbing shared by the Azure functions and the local mock server: CORS, JSON in/out, the routes.
 "use strict";
 const core = require("./core.js");
+const games = require("./games.js"); // w48 the games leaderboard
 
 const ROUTES = [
   ["POST", "answer", core.postAnswer],
   ["GET", "board", core.getBoard],
   ["POST", "nick", core.postNick],
   ["DELETE", "me", core.deleteMe],
+  // w48 the games leaderboard (src/lib/games.js)
+  ["GET", "games/me", games.getMe],
+  ["POST", "games/join", games.postJoin],
+  ["POST", "games/result", games.postResult],
+  ["POST", "games/backfill", games.postBackfill],
+  ["POST", "games/claim", games.postClaim],
+  ["POST", "games/code", games.postCode],
+  ["POST", "games/nick", games.postGamesNick],
+  ["DELETE", "games/me", games.deleteGamesMe],
+  ["GET", "games/board", games.getGamesBoard],
 ];
+/** The largest request body a route takes (bytes): the backfill sends up to 100 game summaries at once. */
+const maxBody = (route) => (route === "games/backfill" ? 40000 : 4000);
 /** Handle one request. r: { method, route, origin, query, body (parsed or null), deviceId, ip }. Returns { status, headers, body }. */
 async function handle(store, env, r) {
   const allow = core.corsOrigin(env.ALLOWED_ORIGIN, r.origin);
@@ -25,4 +38,4 @@ async function handle(store, env, r) {
     return { status: 500, headers, body: { error: "server" } };
   }
 }
-module.exports = { handle, ROUTES };
+module.exports = { handle, ROUTES, maxBody };

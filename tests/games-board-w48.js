@@ -1,0 +1,185 @@
+// w48 GAMES LEADERBOARD (client): node tests/games-board-w48.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs ROOT PORT)
+// A mock of the API runs in this process on PORT+1 (the real handlers of api/src/lib on an in-memory table); the page uses it via ?lbapi= (localhost only).
+// Checks: hidden without an address; opt-in only (nothing sent before Join); join reuses the puzzle nickname; the backfill box is OFF by default and
+// sends nothing unless ticked; the recovery code is shown once and copyable; a finished game is sent as a summary only (no other fields) and its
+// accuracy follows later; the boards (sort × mode × period) with your own row lit, labelled self-reported; another phone claims the identity with
+// the code; Settings: remove me (two taps) deletes everything on the server; no sideways overflow at 360 wide; text >= 11.5 px and taps >= 40 px
+// on every games-board screen; Dutch shows no English of ours; no page errors. SHOTS: every screen at 360x780, NL light and EN night.
+const { chromium } = require("playwright"); const fs = require("fs"), path = require("path"), http = require("http");
+const core = require("../api/src/lib/core.js"), GS = require("../api/src/lib/games.js"), { handle } = require("../api/src/lib/http.js"), { memStore } = require("../api/src/lib/memstore.js");
+const port = +process.argv[2] || 8941, SHOTS = process.env.SHOTS || process.argv[3], APORT = port + 1;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0;
+const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); if (!c) fails++; };
+const DAY = "2026-12-02T10:00:00+01:00", NOW = Date.parse(DAY);
+
+let store = memStore(), log = [];
+const env = { PEPPER: "mock-pepper", ALLOWED_ORIGIN: "http://localhost:*", get now() { return NOW + 60e3; } };
+const api = http.createServer((req, res) => {
+  let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", async () => {
+    const u = new URL(req.url, "http://x"); let body = null; if (raw) { try { body = JSON.parse(raw); } catch (_) { body = undefined; } }
+    const r = { method: req.method, route: u.pathname.replace(/^\/api\//, ""), origin: req.headers.origin, query: Object.fromEntries(u.searchParams), body, deviceId: req.headers["x-device-id"], ip: "127.0.0.1" };
+    if (req.method !== "OPTIONS") log.push({ method: r.method, route: r.route, body });
+    core._hits.clear();
+    const out = await handle(store, env, r); res.writeHead(out.status, out.headers); res.end(out.body == null ? "" : JSON.stringify(out.body));
+  });
+});
+const uuid = (k) => `00000000-0000-4000-8000-${String(k).padStart(12, "0")}`;
+let gid = 0; const game = (o = {}) => ({ id: "m" + (++gid).toString(36).padStart(7, "0"), end: NOW - 3600e3, mode: "classic", n: 4, bots: ["expert", "expert", "master"], pts: 10, vp: 10, won: true, acc: 80, ms: 35 * 60e3, turns: 60, ...o });
+async function seed() {
+  store = memStore(); log = [];
+  const pl = [["Anna", 9, 6, 86.4], ["Bram", 7, 2, 71.2], ["Cor", 5, 4, 90.1], ["Dewi", 4, 1, null], ["Eva", 12, 5, 78.8], ["Fenna", 2, 2, 95]];
+  for (const [i, [nick, n, w, acc]] of pl.entries()) {
+    const k = 100 + i; await GS.postJoin(store, env, { deviceId: uuid(k), body: { nick } });
+    for (let j = 0; j < n; j++) { core._hits.clear(); await GS.postResult(store, env, { deviceId: uuid(k), body: { game: game({ won: j < w, vp: j < w ? 10 : 7, acc, mode: j % 3 === 2 ? "rush" : "classic", end: NOW - (j % 2 ? 2 : 0.1) * 3600e3 }) } }); }
+  }
+  core._hits.clear(); GS._fails.clear();
+}
+
+const BASE = `http://localhost:${port}/index.html`;
+async function open(browser, { lang = "en", pal = "night", lb = true, keep = null, vw = 360, vh = 780 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: SHOTS ? 2 : 1, hasTouch: true, isMobile: true, serviceWorkers: "block", locale: lang === "nl" ? "nl-NL" : "en-US", colorScheme: pal === "night" ? "dark" : "light", ...(keep ? { storageState: keep } : {}) });
+  await ctx.clock.install({ time: new Date(DAY) });
+  await ctx.addInitScript(([l, p, k]) => { try { if (!sessionStorage.__t) { sessionStorage.__t = 1; if (!k) localStorage.clear(); localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_lang", l); localStorage.setItem("colonist.palette", p); localStorage.setItem("colonist.paletteAuto", "off"); localStorage.setItem("colonist_intro_seen", "1"); localStorage.setItem("colonist.intro", "done"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist.explain", "off"); } } catch (_) {} }, [lang, pal === "night" ? "night" : "light", !!keep]);
+  const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  await page.goto(lb ? `${BASE}?lbapi=http://localhost:${APORT}` : BASE);
+  await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(400);
+  return { ctx, page, errs, G: (f, a) => page.evaluate(f, a) };
+}
+const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); };
+const waitBody = (page) => page.waitForFunction(() => { const b = document.querySelector("[data-glb-body]"); return b && !/Loading|Laden/.test(b.textContent); }, null, { timeout: 10000 }).catch(() => {});
+const overflow = (G) => G(() => ({ page: document.documentElement.scrollWidth - innerWidth, wide: [...document.querySelectorAll(".glb *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }));
+/** text >= 11.5 px and taps >= 40 px inside the games-board screens (and its Settings group) */
+const sizes = (G, sel = ".glb, .glb-set, .glb-link") => G((sel) => {
+  const small = [], tiny = [];
+  for (const root of document.querySelectorAll(sel)) for (const e of root.querySelectorAll("*")) {
+    const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    const cs = getComputedStyle(e);
+    if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(cs.fontSize) < 11.5 && cs.visibility !== "hidden" && !e.closest(".glb-vh")) small.push(e.className + ":" + cs.fontSize);
+    if (e.matches("button, input, a[href], label.glb-check") && !e.disabled && !e.matches("label.glb-check input") && (r.height < 40 || r.width < 40)) tiny.push(e.className + ":" + Math.round(r.width) + "x" + Math.round(r.height));
+  }
+  return { small: small.slice(0, 5), tiny: tiny.slice(0, 5) };
+}, sel);
+const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + String(i).padStart(5, "0"), v: 1, start: NOW - (i + 2) * 864e5 - 40 * 60e3, end: NOW - (i + 2) * 864e5, mode: "classic", board: i % 4 === 3 ? "seafarers" : "island", n: 4, pts: i % 4 === 3 ? 14 : 10, hot: false, seats: [{ name: "You", vp: i % 2 ? 7 : (i % 4 === 3 ? 14 : 10), you: true }, { name: "B1", vp: 5, prof: "expert" }, { name: "B2", vp: i % 2 ? 10 : 6, prof: "master" }, { name: "B3", vp: 4, prof: "simple", custom: false }], me: 0, winner: i % 2 ? 2 : 0, result: i % 2 ? "lost" : "won", turns: 70, ms: 38 * 60e3, star: false, rec: false, acc: i % 3 ? 81.5 : null }));
+
+async function flow(browser, { lang, pal, tag }) {
+  await seed();
+  const nl = lang === "nl", { page, G, errs, ctx } = await open(browser, { lang, pal });
+  // a puzzle nickname from earlier (the Daily puzzle board): reused
+  await core.postNick(store, env, { body: { deviceId: await G(() => { const d = JSON.parse(localStorage.getItem("colonist.lb.v1") || "{}"); if (!d.dev) { d.dev = crypto.randomUUID(); d.queue = []; } d.nick = "Tessa"; localStorage.setItem("colonist.lb.v1", JSON.stringify(d)); return d.dev; }), nick: "Tessa" } });
+  await G((m) => { const H = window.__colonistGame.hist; return H.open().then(() => { H.metas.push(...m); }); }, fakeMetas(7));
+  // the link card on Play
+  await G(() => { const sc = document.querySelector(".sh-home"); const c = document.querySelector("[data-glb-open]"); if (sc && c) sc.scrollTop = c.getBoundingClientRect().top - 300; }); await sleep(150);
+  ok(!!(await G(() => document.querySelector("[data-glb-open]"))), `${tag}: the link card is on the Play tab`);
+  await shot(page, `${tag}-0-play-link.png`);
+  // nothing sent before joining: a finished game is ignored
+  await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: m })), fakeMetas(1).map((m) => ({ ...m, id: "pre00001", end: NOW }))[0]); await sleep(300);
+  ok(!log.some((x) => x.route === "games/result"), `${tag}: nothing is sent before Join`);
+  await page.click("[data-glb-open]"); await waitBody(page); await sleep(200);
+  const t0 = await G(() => document.querySelector(".glb").innerText);
+  ok(nl ? /Zelf gemeld/.test(t0) && /Zet je spellen op de ranglijst/.test(t0) : /Self-reported/.test(t0) && /Put your games on the leaderboard/.test(t0), `${tag}: the board says self-reported, the opt-in card shows`);
+  ok((await G(() => document.querySelectorAll(".glb .plb-row").length)) > 0, `${tag}: the board lists players before joining`);
+  await shot(page, `${tag}-1-board-optin.png`);
+  await G(() => document.querySelector(".glb-cta").scrollIntoView()); await sleep(100); await shot(page, `${tag}-2-optin-card.png`);
+  let s = await sizes(G); ok(!s.small.length && !s.tiny.length, `${tag}: board: text >= 11.5 px, taps >= 40 px`, s);
+  let o = await overflow(G); ok(o.page <= 0 && !o.wide.length, `${tag}: board: no sideways overflow at 360`, o);
+  // join: the nickname is the puzzle nickname; the backfill box is off by default
+  await page.click("[data-glb=join]"); await sleep(200);
+  const j = await G(() => ({ nick: document.querySelector("#glbNick").value, bf: document.querySelector("#glbBf")?.checked, label: document.querySelector(".glb-check")?.innerText }));
+  ok(j.nick === "Tessa", `${tag}: join reuses the Daily puzzle nickname`, j.nick);
+  ok(j.bf === false && /7/.test(j.label), `${tag}: the backfill box (7 games) is OFF by default`, j);
+  await page.fill("#glbNick", "Kut"); await page.click(".glb-go"); await sleep(200);
+  ok(!!(await G(() => document.querySelector("#glbErr").textContent)), `${tag}: a rude nickname is refused`);
+  await page.fill("#glbNick", "Tessa");
+  await shot(page, `${tag}-3-join-nickname.png`);
+  s = await sizes(G); ok(!s.small.length && !s.tiny.length, `${tag}: join: text >= 11.5 px, taps >= 40 px`, s);
+  if (tag.startsWith("nl")) await page.click("#glbBf"); // NL run: consent given; EN run: not
+  await page.click(".glb-go"); await page.waitForSelector(".glb-code", { timeout: 8000 }); await sleep(150);
+  const code = await G(() => document.querySelector(".glb-code").textContent.trim());
+  ok(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(code), `${tag}: the recovery code is shown`, code);
+  const bfs = log.filter((x) => x.route === "games/backfill");
+  if (tag.startsWith("nl")) ok(bfs.length === 1 && bfs[0].body.games.length === 7 && bfs[0].body.games.every((g) => Object.keys(g).every((k) => ["id", "end", "mode", "n", "bots", "pts", "vp", "won", "ms", "turns", "acc"].includes(k))), `${tag}: ticked: the 7 games are backfilled, summaries only`, bfs[0]?.body.games[0]);
+  else ok(bfs.length === 0, `${tag}: not ticked: no backfill`);
+  await shot(page, `${tag}-4-code-once.png`);
+  s = await sizes(G); ok(!s.small.length && !s.tiny.length, `${tag}: code: text >= 11.5 px, taps >= 40 px`, s);
+  o = await overflow(G); ok(o.page <= 0 && !o.wide.length, `${tag}: code: no sideways overflow`, o);
+  await page.click("[data-glb=saved]"); await waitBody(page); await sleep(200);
+  // a finished game: sent as a summary; its accuracy follows
+  const meta = { ...fakeMetas(1)[0], id: "new00001", end: NOW + 30e3, acc: null };
+  await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: m })), meta); await sleep(500);
+  await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: { ...m, acc: 83.27 } })), meta); await sleep(500);
+  const rs = log.filter((x) => x.route === "games/result");
+  ok(rs.length === 2 && !("acc" in rs[0].body.game) && rs[1].body.game.acc === 83.3 && !rs[0].body.game.seats && !rs[0].body.game.name, `${tag}: the game is sent as a summary, its accuracy once it is known`, rs.map((x) => x.body.game));
+  await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: { ...m, acc: 83.27 } })), meta); await sleep(300);
+  ok(log.filter((x) => x.route === "games/result").length === 2, `${tag}: not sent again`);
+  // the boards: own row lit; sorts, modes, periods
+  await page.click("[data-glb-scope=all]"); await waitBody(page); await sleep(200);
+  let me = await G(() => document.querySelector(".glb .plb-row.me")?.innerText || "");
+  ok(/Tessa/.test(me), `${tag}: your own row is lit`, me);
+  await shot(page, `${tag}-5-board-games-all.png`);
+  await page.click("[data-glb-sort=win]"); await waitBody(page); await sleep(200);
+  ok((await G(() => document.querySelector("[data-glb-body]").innerText)).match(nl ? /telt vanaf 10 spellen/ : /counts from 10 games/), `${tag}: Win % shows its minimum`);
+  await shot(page, `${tag}-6-board-win-all.png`);
+  await page.click("[data-glb-sort=acc]"); await page.click("[data-glb-mode=classic]"); await page.click("[data-glb-scope=today]"); await waitBody(page); await sleep(200);
+  await shot(page, `${tag}-7-board-acc-classic-today.png`);
+  await page.click("[data-glb-sort=games]"); await page.click("[data-glb-mode=rush]"); await page.click("[data-glb-scope=week]"); await waitBody(page); await sleep(200);
+  ok((await G(() => [...document.querySelectorAll(".glb .plb-row")].length)) > 0, `${tag}: Rush · Week lists players`);
+  await page.click("[data-glb-mode=all]"); await page.click("[data-glb-scope=month]"); await waitBody(page); await sleep(200);
+  me = await G(() => document.querySelector(".glb .plb-row.me")?.innerText || "");
+  ok(/Tessa/.test(me), `${tag}: own rank on Month`, me);
+  await G(() => document.querySelector(".glb .plb-row.me")?.scrollIntoView({ block: "center" })); await sleep(100);
+  await shot(page, `${tag}-8-own-rank.png`);
+  s = await sizes(G); ok(!s.small.length && !s.tiny.length, `${tag}: boards: text >= 11.5 px, taps >= 40 px`, s);
+  o = await overflow(G); ok(o.page <= 0 && !o.wide.length, `${tag}: boards: no sideways overflow`, o);
+  // show the code again / rotate
+  await page.click("[data-glb=code]"); await sleep(200);
+  ok((await G(() => document.querySelector(".glb-code")?.textContent.trim())) === code, `${tag}: the code can be shown again on this phone`);
+  await shot(page, `${tag}-9-code-again.png`);
+  await page.click("[data-glb=board]"); await sleep(100);
+  await page.click("[data-glb=close]"); await sleep(200);
+  // another phone: enter the code
+  const two = await open(browser, { lang, pal });
+  await two.G(() => { const sc = document.querySelector(".sh-home"); const c = document.querySelector("[data-glb-open]"); if (sc && c) sc.scrollTop = c.getBoundingClientRect().top - 300; });
+  await two.page.click("[data-glb-open]"); await waitBody(two.page); await sleep(150);
+  await two.page.click("[data-glb=enter]"); await sleep(200);
+  await two.page.fill("#glbCode", "ABCD-EFGH-JKMN-PQRS"); await two.page.click(".glb-go"); await sleep(300);
+  ok(!!(await two.G(() => document.querySelector("#glbErr").textContent)), `${tag}: a wrong code is refused`);
+  await two.page.fill("#glbCode", code.toLowerCase().replace(/-/g, " "));
+  await shot(two.page, `${tag}-10-enter-code.png`);
+  s = await sizes(two.G); ok(!s.small.length && !s.tiny.length, `${tag}: enter code: text >= 11.5 px, taps >= 40 px`, s);
+  await two.page.click(".glb-go"); await sleep(600);
+  const t2 = await two.G(() => document.querySelector(".glb").innerText);
+  ok(/Tessa/.test(t2), `${tag}: the second phone plays as Tessa`, t2.slice(0, 120));
+  ok(two.errs.length === 0, `${tag}: no page errors (phone 2)`, two.errs); await two.ctx.close();
+  // Settings: remove me, two taps
+  await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+  await G(() => document.querySelector(".glb-set").scrollIntoView({ block: "center" })); await sleep(100);
+  ok(/Tessa/.test(await G(() => document.querySelector(".glb-set").innerText)), `${tag}: Settings: on the leaderboard as Tessa`);
+  await page.click('[data-glb-set="remove"]'); await sleep(150);
+  await shot(page, `${tag}-11-remove-confirm.png`);
+  s = await sizes(G, ".glb-set"); ok(!s.small.length && !s.tiny.length, `${tag}: Settings: text >= 11.5 px, taps >= 40 px`, s);
+  ok(/Tik nog eens|Tap again/.test(await G(() => document.querySelector(".glb-set").innerText)), `${tag}: remove asks to tap again`);
+  ok(!log.some((x) => x.route === "games/me" && x.method === "DELETE"), `${tag}: nothing deleted after one tap`);
+  await page.click('[data-glb-set="remove"]'); await sleep(400);
+  ok(log.some((x) => x.route === "games/me" && x.method === "DELETE"), `${tag}: removed after the second tap`);
+  const left = [...(store.tables.get("Games") || new Map()).values()].filter((g) => g.nick === "Tessa").length + (await GS.getGamesBoard(store, env, { query: { scope: "all" } })).body.top.filter((x) => x.nick === "Tessa").length;
+  ok(left === 0, `${tag}: Tessa is gone from the boards`);
+  ok(/Niet op de ranglijst|Not on the leaderboard/.test(await G(() => document.querySelector(".glb-set").innerText)), `${tag}: Settings: not on the leaderboard`);
+  await shot(page, `${tag}-12-removed.png`);
+  if (nl) { const txt = await G(() => document.querySelector(".glb-set").innerText); ok(!/leaderboard|games|Remove/i.test(txt), `${tag}: no English of ours in Dutch`, txt); }
+  ok(errs.length === 0, `${tag}: no page errors`, errs); await ctx.close();
+}
+
+(async () => {
+  await new Promise((r) => api.listen(APORT, r));
+  const browser = await chromium.launch();
+  { await seed(); const { page, G, errs, ctx } = await open(browser, { lb: false });
+    ok(!(await G(() => document.querySelector("[data-glb-open]"))), "no address: no games-board link");
+    await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+    ok(!(await G(() => document.querySelector(".glb-set"))), "no address: no games-board group in Settings");
+    ok(log.length === 0, "no address: not one request", log.length);
+    ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
+  await flow(browser, { lang: "nl", pal: "light", tag: "nl-light-360" });
+  await flow(browser, { lang: "en", pal: "night", tag: "en-dark-360" });
+  await browser.close(); api.close();
+  console.log(fails ? `\n${fails} FAILED` : "\nALL OK"); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

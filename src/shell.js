@@ -12,6 +12,7 @@ import { reviewAvailable } from "./master.js";
 import { isNL } from "./i18n.js";
 import { mapThumb } from "./map-thumbs.js";
 import { isSeaBoard } from "./sim/index.js";
+import { gamesBoard } from "./games-board.js"; // w48 the games leaderboard (off while src/leaderboard-config.js has no address)
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const store = {
@@ -259,6 +260,7 @@ export class Home {
     on("[data-home='adjust']", () => this.opts.onAdjust());
     on("[data-home='start']", () => this.opts.onStartLast());
     this.game.dailyUi.bind(this.el);
+    gamesBoard().bindLink(this.el, this.game);
     this.el.scrollTop = keep;
     this.revealMap();
   }
@@ -369,6 +371,7 @@ export class Home {
         <button type="button" class="btn primary block hm-start" data-home="start" data-mode="${last.mode}">Start game</button>
       </section>
       ${this.statsHtml()}
+      ${gamesBoard().linkHtml()}
     </div>`;
   }
 

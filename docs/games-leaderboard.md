@@ -1,0 +1,175 @@
+# W48 — Games leaderboard (design)
+
+Branch `claude/wip-w48-lb` (worktree `scratchpad/wt-w48-lb`). Extends the Daily-puzzle leaderboard API (`api/`, Azure Functions v4 on
+Azure Table Storage, same storage account, same `PEPPER`, same `hashOf`). Nothing is deployed by this work.
+
+User decisions: per-game SUMMARY only (no move log); PUBLIC with nicknames; identity = RECOVERY CODE (no account, no email).
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+## 0. Identity model in one paragraph
+
+A *device* is what exists today: a random UUID in `localStorage["colonist.lb.v1"].dev`, sent as `X-Device-Id`, stored only as
+`h = hashOf(PEPPER, uuid)` (40 hex). A *games identity* (`aid`, 40 hex) is new: it owns the game rows and a nickname, and one or more
+devices are linked to it. `aid` is the device hash of the device that joined first (so the nickname row it already owns on the puzzle
+board, `Players p/<h>`, *is* the identity's nickname: one name on both boards, no second nickname system, `claim()` reused unchanged).
+Only if that value is already taken by an older identity (a device that was signed out and joins again) is `aid` a fresh random value.
+A second phone joins the identity by entering the *recovery code*.
+
+## 1. Storage schema (Azure Table Storage, same account as `Answers` / `Players`; tables are created on first use by `store.js`)
+
+| table | PartitionKey | RowKey | properties | size |
+|---|---|---|---|---|
+| `GIds` (identity) | `a` | `aid` | `rc` (hash of the current recovery code), `ts` created, `rcTs` code issued, `bf` backfill done (0/1), `own` (1 = nickname is games-only, removed with the identity) | ~0.2 KB |
+| `GIds` (device link) | `d` | device hash `h` | `aid`, `ts` | ~0.15 KB |
+| `GIds` (recovery code) | `r` | `hashOf(PEPPER, "rc:" + CODE)` | `aid`, `ts` | ~0.15 KB |
+| `Games` (one finished game) | `aid` | game id (the app's `stats.id`, `[0-9a-z]{6,24}`) | `day` (Amsterdam day id of the end), `end` (ms), `mode` (`classic`/`rush`/`seafarers`), `n` players, `bots` ("expert,master,…", the other seats' levels), `pts` target, `vp` your points, `won` (bool), `acc` (0-100, 1 decimal, or absent), `ms` play time, `turns`, `src` (`live`/`backfill`), `rep` (server receive ms), `rday` (receive day) | ~0.35 KB (≤ 1 KB worst case) |
+| `GStats` (derived board rows) | `<period>|<mode>`; period = `D<day>` / `W<monday day>` / `M<yyyymm>` / `A`; mode = `classic`/`rush`/`seafarers`/`all` | `aid` | `g` games, `w` wins, `an` games with accuracy, `as` sum of accuracy, `ts` | ~0.15 KB |
+
+The nickname is the existing `Players p/<aid>` row (+ `Players n/<lower nick>` ownership row with `dev = aid`). The raw device id and the
+plain recovery code are never stored. No IP, no email, no user agent is stored. `GStats` is a cache: it can always be rebuilt from `Games`.
+
+Storage at scale: 1 000 players × 500 games = 500k rows × 0.35 KB ≈ 175 MB of `Games` (≈ € 0.01 / month on LRS); `GStats` ≤ 8 rows per
+game-day per player.
+
+## 2. Endpoints (all under `/api/games/…`; auth = the device hash from the `X-Device-Id` header, as `GET /api/board` does today)
+
+Every write first resolves `h → aid` through `GIds d/<h>`. No link = `403 {error:"not_joined"}` (except `join` and `claim`).
+
+| method + route | request body | response 200 |
+|---|---|---|
+| `GET games/me` | – | `{joined, nick, games, wins, codeTs, devices}`; not joined: `{joined:false, nick}` (nick = this device's puzzle nickname, offered for reuse) |
+| `POST games/join` | `{nick?}` | `{nick, code}` — creates the identity, links this device, issues the first recovery code. 409 `taken` + `suggest` when a new nickname is taken; 400 `need_nick` when the device has none and none is given; 409 `joined` when already linked |
+| `POST games/result` | `{game:{id,end,mode,n,bots[],pts,vp,won,acc?,ms,turns}}` | `{ok:true, dup, accSet}` — dedupe by (aid, id): the first report wins; a later report of the same id may only *add* the accuracy (within 3 days), nothing else |
+| `POST games/backfill` | `{games:[… ≤ 100]}` | `{added, dup, rejected:[{id,why}]}` — once per identity (opt-in, with consent in the app) |
+| `POST games/claim` | `{code, replace?}` | `{nick, games}` — links this device to the identity of the code. 409 `linked` + `{games}` when this device already belongs to another identity with games (the app asks, then sends `replace:true`); 404 `bad_code`; 429 after too many tries |
+| `POST games/code` | `{signOut?}` | `{code}` — rotates: a new code, the old one stops working at once. `signOut:true` also unlinks every *other* device |
+| `POST games/nick` | `{nick}` | `{nick}` / 409 `taken`+`suggest` / 400 `bad_nick` — the identity's nickname (= the puzzle nickname of the first device) |
+| `DELETE games/me` | – | `{removed}` — all `Games` rows, all `GStats` rows, all device links, the recovery code row and the identity row (+ the nickname if it is games-only) |
+| `GET games/board?scope=today|week|month|all&mode=all|classic|rush|seafarers&sort=games|win|acc` | – | `{scope, mode, sort, min, from, to, count, selfReported:true, top:[{rank,nick,games,wins,win,acc,accN}], me?}` |
+
+The function entry keeps its 4 000-byte body limit, except `games/backfill` (40 000 bytes).
+
+## 3. Recovery code
+
+- **Generation**: server side, `crypto.randomBytes(10)` = **80 bits**, written as 16 Crockford base-32 characters in 4 groups
+  (`7KQ2-M9XD-4HRT-B0WN`). No I, L, O, U; on entry the server folds `O→0`, `I/L→1`, case and dashes/spaces away. The client never
+  chooses the code, so it cannot be weak.
+- **Storage**: only `hashOf(PEPPER, "rc:" + code)` (the existing peppered SHA-256; `hashOf` itself is unchanged) as the RowKey of
+  `GIds r/…` → `aid`, and the same hash in `GIds a/<aid>.rc` so a rotation can delete the old row. A fast hash is enough here because the
+  secret has 80 bits of entropy (unlike a password) and the pepper is not in the table: a leaked table alone cannot be brute-forced.
+- **Shown** once by the server (join / rotate). The app keeps a copy in its own `localStorage` (the device already *is* the identity, so
+  this adds no exposure) to "Show my code" again; "New code" rotates.
+- **Linked to the device hash** via `GIds d/<h> → aid`; the code row points to the same `aid`.
+- **Rotate**: `POST games/code` deletes `r/<old>` and writes `r/<new>`; the old code fails immediately.
+  **Revoke**: rotation + `signOut:true` removes all other `d/*` links of the identity (a lost/stolen phone, or someone who saw the code).
+  "Remove me" removes everything.
+- **Claim on another device**: enter the code → server hashes it → `r/<hash>` → `aid` → writes `d/<h_new> → aid`. The phone now reports
+  into and reads as that identity; its own puzzle-board rows are untouched.
+- **Brute force**: 2^80 codes. Per-instance limits: 5 wrong codes per device hash per hour and 20 per client IP per hour (the IP is used
+  in memory only, never stored); `429 slow_down` after that. Even at a sustained 1 000 guesses/s across many IPs for a year (≈ 2^35
+  guesses) against 2^14 live codes the chance of any hit is ≈ 2^-31. Wrong and right codes take the same path (one table read).
+
+## 4. Rate limits and plausibility checks (results are CLIENT-REPORTED; every board says so: "Self-reported results")
+
+- **Limits** (per instance, like today): 60 game writes per identity per hour; 40 games per identity per Amsterdam day (counted from the
+  `Games` partition by receive day, so this one holds across instances); board reads 240 per 10 min per device/IP; claims as above;
+  backfill once per identity, ≤ 100 games, only games that ended before the identity was created.
+- **Checks on a game** (400 with a reason; backfill lists the reasons per game):
+  `id` `[0-9a-z]{6,24}` · `mode` ∈ classic/rush/seafarers · `n` 3-6 (2-4 at sea) · `bots` = n-1 known levels (or `custom`) ·
+  `pts` 5-20 · `vp` 0…pts+3 · `won` ⇒ `vp ≥ pts`; lost ⇒ `vp ≤ pts+1` · `acc` absent or 0-100 · `ms` 2 min … 24 h · `turns` 4 … 1 000 and
+  `ms/turns ≥ 1.5 s` · `end` not in the future (+5 min skew); live: `end` within the last 3 days; backfill: within 400 days ·
+  dedupe by (identity, game id).
+- Not checkable: whether the game was really played or won (see the threat model).
+
+## 5. One-time backfill (opt-in, with consent)
+
+When joining, the sheet shows "Also add my N finished games from this device" — a checkbox, **off by default**, with the exact list
+of what is sent (date, mode, players, bot levels, points, won/lost, accuracy). If ticked, the app reads its Past games (IndexedDB
+`colonist_history`, store `games`, entries with you at the table and a won/lost result, not pass & play) and sends them in one
+`POST games/backfill`. The server takes it once per identity (`GIds a.bf`), tags the rows `src:"backfill"`, and counts them on the
+boards of the days they were played. Nothing else from the history (no move log, no replay, no review) leaves the phone.
+
+## 6. "Remove me"
+
+`DELETE games/me`: list `Games` (PK = aid) → delete each row; delete the `GStats` rows of every period × mode those games touched;
+delete every `GIds d/*` row pointing to aid (one query: `PartitionKey eq 'd' and aid eq '<aid>'`, the new optional `where` of `store.list`), `GIds r/<rc>`, `GIds a/<aid>`; and the nickname rows when the nickname
+is games-only. The app forgets the code and the link. The Daily-puzzle entries and its nickname have their own "Remove me" (unchanged).
+
+## 7. Boards and how they are computed
+
+- Boards: **Most games**, **Win %**, **Avg accuracy**, each for **All modes / Classic / Rush / Seafarers**, and **Today / This week /
+  This month / All time** (Amsterdam days, week = Monday-today, month = 1st-today: the puzzle board's periods). Win % and accuracy need a
+  minimum number of games in that period (Win %: 3 today, 5 week, 10 month, 10 all time; accuracy: the same minimum of *reviewed*
+  games). Ties share a rank; the next tie-break is more games, then the nickname.
+- **Efficiently**: each accepted game updates the `GStats` rows of its 4 periods × 2 modes (its own + `all`) = 8 rows, by re-summing
+  that identity's games for those periods from its own `Games` partition (one partition query, ≤ 40 games/day, so it is idempotent and
+  a lost concurrent update heals on the next game). A board read is **one partition query** (`PK = "W20346|all"`): one row per
+  player active in that period, sorted in memory, top 50 + your own row. No scan of `Games` on read. The all-time partition grows with
+  the number of players (≈ 1 000 rows → one 1 000-entity page), which is fine at this scale; beyond ~20k players it would want a
+  periodic pre-sorted top list.
+
+## 8. Threat model (in short)
+
+A cheater **can**: report games that never happened or results they did not get (wins, points, accuracy), within the plausibility
+bounds and the daily cap — so they can reach the top of Most games (≤ 40/day) and Win % / Accuracy. This is why boards are labelled
+"self-reported" and the caps exist. They can also create many identities (one per device id).
+A cheater **cannot**: write into another identity (needs that identity's device id or recovery code: 122 / 80 bits); guess a recovery
+code (80 bits + rate limit); read anyone's code or device id from the server (only peppered hashes are stored); exceed 40 games/day or
+report a game twice; change a reported game afterwards (first report wins, only a missing accuracy can be added); inject markup (nicknames
+are whitelisted characters, escaped in the app). Someone who *sees* your code can join your identity until you press "New code + sign out
+other devices". Nobody learns anything about you but your nickname and your self-reported game summaries.
+
+## 9. Client (as built)
+
+- `src/games-board.js` (new): opt-in sheet on the Past-games frame (`.hs`), opened from a link card on the Play tab and from Settings;
+  listens to `colonist:gameSaved` (fired by `src/history.js` after a game's entry is saved, at game over and when its review moves on).
+  Summary mapping `summaryOf(meta)`; offline queue in `localStorage["colonist.glb.v1"]`; same device id as the puzzle board
+  (`lbDevice()` / `lbReq()` now exported by `src/leaderboard.js`). Kill switch `GAMES_ON` in `src/leaderboard-config.js`.
+- Texts `GLB_TX` (EN + NL) in `src/leaderboard-text.js`; styles `.glb-*` in `themes/daily.css`; `sw.js` precaches `src/games-board.js`.
+- Screens: board (sort Games / Win % / Accuracy, mode chips All / Classic / Rush / Seafarers, period Today / Week / Month / All time, your row lit,
+  minimum note, "self-reported" line); opt-in card; join (nickname prefilled from the puzzle board, backfill checkbox OFF); recovery code
+  (copy / I saved it; again later + New code + New code and sign out other phones); enter code (wrong code, too many tries, "this phone already
+  has N games" → Switch anyway); Settings group (status, Open, Remove me with a second tap).
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+## 10. Deploy checklist and rollback
+
+Nothing here has been run. No push, no deploy, no Azure CLI call was made. Names only, no values.
+
+### What a deploy creates or changes
+
+| # | resource | action | detail |
+|---|---|---|---|
+| 1 | Function App (the existing one behind `LB_API`, `katan-lb-…`) | **code update** | new HTTP functions: `lb-games-me` (GET + DELETE `/api/games/me`), `lb-games-join`, `lb-games-result`, `lb-games-backfill`, `lb-games-claim`, `lb-games-code`, `lb-games-nick`, `lb-games-board`. Existing `lb-answer`, `lb-board`, `lb-nick`, `lb-me` keep their names, routes and behaviour (registration now groups methods per route). |
+| 2 | Storage account (the one in `TABLES_CONNECTION`) | **3 new tables, created by the code on first use** | `GIds`, `Games`, `GStats`. Existing `Answers`, `Players` unchanged in schema; `Players` gets rows for games-only nicknames (rare case). |
+| 3 | App settings | **no change** | still `TABLES_CONNECTION`, `PEPPER`, `ALLOWED_ORIGIN` (names only). `PEPPER` must NOT change. No new setting. |
+| 4 | Platform CORS on the Function App | **no change** | the allowed origin already covers every route; GET/POST/DELETE + `X-Device-Id` are already used by the puzzle board. |
+| 5 | GitHub Actions secrets / variables | **no change** | `AZURE_FUNCTIONAPP_PUBLISH_PROFILE`, `AZURE_FUNCTIONAPP_NAME` (names only) as today. |
+| 6 | GitHub Pages (the app) | **code update** | `src/games-board.js` (new), `src/history.js`, `src/shell.js`, `src/themes/settings-ui.js`, `src/leaderboard*.js`, `themes/daily.css`, `sw.js` precache list. At release: bump `CACHE`/`VERSION` in `sw.js` as usual. |
+
+Note: `.github/workflows/deploy-api.yml` deploys automatically on a push to `main` that touches `api/**`. Merging this branch therefore
+deploys items 1–2. If the API should go live later than the app (or the other way round), merge with `GAMES_ON = false` first.
+
+### Order
+
+1. Review + approve this branch (BESLUIT NODIG items in the report).
+2. Local: `cd api && node --test test/*.test.js` (23 pass), `node tests/golden/run.mjs` (ALL 37 MATCH), `node api/scripts/build-grades.mjs --check`,
+   `node scripts/sync-contract.mjs --check`, browser: `node tests/serve.mjs . 8941` + `node tests/games-board-w48.js 8941` and `node tests/leaderboard2017.js 8941`.
+3. Merge to `main` with `GAMES_ON = false` in `src/leaderboard-config.js` (API deploys, app shows nothing new).
+4. Smoke the live API without the app (read-only first): `GET /api/games/board?scope=all` → `{"selfReported":true,"top":[],...}`;
+   `GET /api/board?scope=today` (puzzle board) still answers as before.
+5. Flip `GAMES_ON = true`, bump the app version, push: Pages ships the client.
+6. Watch for a day: Function errors (5xx) in the portal / App Insights if enabled; table sizes.
+
+### Rollback
+
+- **App only (fast, no data loss)**: set `GAMES_ON = false` (+ version bump) → link card, sheet and Settings group disappear, nothing is sent; queued
+  games stay on the phones. The puzzle board is untouched.
+- **API**: re-run "Deploy leaderboard API" (workflow_dispatch) on the previous `main` commit. The games routes return 404; the client keeps its
+  queue on 404 (it does not drop games). The puzzle routes are the same code as before.
+- **Data**: the three tables can stay (harmless, cost ≈ 0). Only on an explicit decision to purge: delete tables `GIds`, `Games`, `GStats` in the
+  storage account (portal → Storage browser → Tables). This removes all games-board entries and recovery codes; it does not touch `Answers` /
+  `Players`. Games-only nickname rows in `Players` (identities with `own = 1`) would then be orphaned but invisible (no answers).
+- Never roll back by changing `PEPPER` (that would orphan every puzzle and games identity).

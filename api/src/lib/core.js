@@ -173,4 +173,6 @@ function corsOrigin(allowed, origin) {
   return null;
 }
 
-module.exports = { postAnswer, getBoard, postNick, deleteMe, cleanNick, corsOrigin, dayIdOf, indexOf, range, hashOf, POINTS, GRADES, _hits: hits };
+module.exports = { postAnswer, getBoard, postNick, deleteMe, cleanNick, corsOrigin, dayIdOf, indexOf, range, hashOf, POINTS, GRADES, _hits: hits,
+  // w48 shared with the games leaderboard (src/lib/games.js)
+  devOf, claim, nickKey, limited, out, bad, dateOfDay };

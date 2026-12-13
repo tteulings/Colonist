@@ -19,6 +19,12 @@ Zolang `LB_API` in `src/leaderboard-config.js` leeg is, staat de ranglijst uit e
 - Rate limit per toestel-hash (per instance): 30 schrijfacties per uur, 240 leesacties per 10 minuten.
 - `api/grades.json` komt uit `src/puzzles/bank.json`: `node api/scripts/build-grades.mjs` (na elke nieuwe puzzelbank), `--check` controleert (draait in de tests en in de workflow).
 
+## Ranglijst spellen (w48)
+
+Dezelfde Function App en hetzelfde storage account dragen ook de ranglijst van gespeelde spellen (`/api/games/*`, code `api/src/lib/games.js`,
+nieuwe tabellen `GIds`, `Games`, `GStats`, geen nieuwe app settings). Ontwerp, endpoints, herstelcode, dreigingsmodel, deploy-checklist en
+rollback: `docs/games-leaderboard.md`. In de app aan/uit met `GAMES_ON` in `src/leaderboard-config.js`.
+
 ## App settings
 
 | naam | waarde |
