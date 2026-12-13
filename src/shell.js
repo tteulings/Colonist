@@ -195,6 +195,7 @@ export class Home {
       else open.then(() => { this.histReady = true; this.histLoaded(); }, () => { this.histReady = true; this.histLoaded(); });
     } catch (_) { this.histReady = true; }
     this.autoDarkToast();
+    gamesBoard().maybePrompt(this.game); // w53 the one-time name prompt (waits for the splash, sheets and toasts; never in a game)
   }
 
   close() {

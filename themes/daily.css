@@ -311,20 +311,20 @@ body.sh-tabs-on .glb > .hs-bar { padding-left: 12px; padding-right: 12px; }
 .glb-chips button { appearance: none; min-height: 40px; padding: 0 13px; border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); background: transparent; color: var(--ink); font: 700 13px/1 var(--font-body); }
 .glb-chips button.on { background: var(--sh-teal-soft); border-color: var(--sh-teal-ink); color: var(--heading); }
 .glb-body { display: flex; flex-direction: column; gap: 8px; min-height: 48px; }
-.glb-row { grid-template-columns: 30px minmax(0, 1fr) 52px 52px; min-height: 48px; gap: 6px; }
-.glb-row.c3 { grid-template-columns: 30px minmax(0, 1fr) 46px 46px 52px; }
+.glb-row { grid-template-columns: 24px minmax(0, 1fr) 40px 68px 54px; min-height: 48px; gap: 6px; } /* w53 Games, Time, Win % (or Accuracy) */
+.glb-c.glb-t { white-space: nowrap; letter-spacing: -.01em; }
+.glb-c.glb-t.on { font-size: 15px; }
+.glb-hd .glb-c { white-space: nowrap; }
 .glb-c { text-align: right; font: 600 14px/1.2 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.glb-c.on { font-size: 16px; font-weight: 800; color: var(--ink); }
+.glb-c.on { font-size: 15.5px; font-weight: 800; color: var(--ink); }
 .glb-hd { min-height: 28px; border-top: 0; }
 .glb-hd .glb-c { font: 650 11.5px/1.2 var(--font-body); color: var(--ink-soft); }
 .glb-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .glb-who small { font: 550 12px/1.25 var(--font-body); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .glb-val { font-size: 16px; }
-.glb-self { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--chip, rgba(0,0,0,.05)); font: 600 12.5px/1.4 var(--font-body); color: var(--ink-soft); }
 .glb-p { margin: 0; font: 550 13.5px/1.45 var(--font-body); color: var(--ink); }
 .glb-hint { margin: 0; font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
 .glb-warn { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--sh-accent-soft); font: 650 13px/1.4 var(--font-body); color: var(--heading); }
-.glb-alt { min-height: 44px; white-space: normal; line-height: 1.25; font-size: 13.5px; }
 .glb-rowbtn { width: 100%; min-height: 56px; text-align: left; background: none; border: 0; padding: 6px 0; color: inherit; display: flex; align-items: center; gap: 10px; }
 .glb-rowbtn + .glb-rowbtn { border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
 .glb-rowbtn .sh-set-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -335,8 +335,35 @@ body.sh-tabs-on .glb > .hs-bar { padding-left: 12px; padding-right: 12px; }
 .glb-check input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; accent-color: var(--primary, #1d6b66); }
 .glb-check span { display: flex; flex-direction: column; gap: 2px; } .glb-check b { font: 700 14px/1.3 var(--font-body); color: var(--heading); } .glb-check small { font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
 .glb-btns { display: flex; gap: 8px; align-items: center; } .glb-btns .nm-done { flex: 1; margin-top: 0; text-align: center; justify-content: center; } .glb-btns .nm-b { min-height: 48px; padding: 0 18px; }
-.glb .glb-card p.glb-code { margin: 4px 0; padding: 14px 8px; border-radius: 14px; border: 2px dashed var(--sh-teal-ink); background: var(--sh-teal-soft); text-align: center; color: var(--ink);
+.glb .glb-card p.glb-code, .glb-ask p.glb-code { margin: 4px 0; padding: 14px 8px; border-radius: 14px; border: 2px dashed var(--sh-teal-ink); background: var(--sh-teal-soft); text-align: center; color: var(--ink);
   font: 800 clamp(18px, 5.4vw, 26px)/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: .03em; white-space: nowrap; user-select: all; -webkit-user-select: all; }
 .glb-codein { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace !important; letter-spacing: .05em; text-transform: uppercase; }
 .glb-link { margin-top: 0; }
 .glb-set .sh-set-row { gap: 10px; }
+/* w53 less text: the (i) taps (details hidden until asked), the small "self-reported" tag, the one-line footer */
+.glb-i { appearance: none; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -8px -8px -8px 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--ink-soft); cursor: pointer; }
+.glb-i svg { width: 20px; height: 20px; }
+.glb-i[aria-expanded="true"] { color: var(--sh-teal-ink, var(--heading)); background: var(--sh-teal-soft); }
+.glb-i-bar { margin: 0 0 0 auto; color: #fff; width: 44px; height: 44px; } .glb-i-bar[aria-expanded="true"] { color: #fff; background: rgba(255,255,255,.18); }
+.glb-bt { min-width: 0; }
+.hs-bar .glb-tag { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,.2); font: 700 12px/1.5 var(--font-body); letter-spacing: .01em; opacity: 1; }
+.glb-line { display: flex; align-items: center; gap: 6px; } .glb-line .glb-p { flex: 1; min-width: 0; }
+.glb-more { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--chip, rgba(0,0,0,.05)); font: 550 12.5px/1.45 var(--font-body); color: var(--ink-soft); }
+.glb-more[hidden] { display: none; }
+.glb-scroll > .glb-more { margin: 0 0 10px; background: var(--sheet, #FDFBF6); color: var(--ink); }
+.glb-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.glb-cta .glb-btns .nm-b { padding: 0 16px; }
+/* w53 the one-time name prompt (a bottom sheet over Home) */
+.glb-ask { z-index: 110; }
+.glb-ask-card { display: flex; flex-direction: column; gap: 10px; background: var(--sheet, #FDFBF6); color: var(--ink); padding-top: 18px; outline: none; }
+.glb-ask-h { display: flex; align-items: center; gap: 10px; }
+.glb-ask-h h3 { margin: 0; font: var(--display-weight, 750) 19px/1.2 var(--font-display, inherit); color: var(--heading); }
+.glb-ask-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--sh-teal-soft); color: var(--sh-teal-ink, var(--heading)); }
+.glb-ask-ic svg { width: 22px; height: 22px; }
+.glb-ask-ic.ok { border-radius: 999px; }
+.glb-ask .glb-p { color: var(--ink-soft); font-size: 13px; }
+.glb-ask .glb-p b { color: var(--heading); }
+.glb-ask .plb-in { width: 100%; box-sizing: border-box; }
+.glb-ask .glb-check { align-items: center; }
+.glb-ask .glb-check input { margin: 0; }
+.glb-ask p.glb-code { margin: 0; }

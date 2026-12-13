@@ -24,7 +24,7 @@ A second phone joins the identity by entering the *recovery code*.
 | `GIds` (device link) | `d` | device hash `h` | `aid`, `ts` | ~0.15 KB |
 | `GIds` (recovery code) | `r` | `hashOf(PEPPER, "rc:" + CODE)` | `aid`, `ts` | ~0.15 KB |
 | `Games` (one finished game) | `aid` | game id (the app's `stats.id`, `[0-9a-z]{6,24}`) | `day` (Amsterdam day id of the end), `end` (ms), `mode` (`classic`/`rush`/`seafarers`), `n` players, `bots` ("expert,master,…", the other seats' levels), `pts` target, `vp` your points, `won` (bool), `acc` (0-100, 1 decimal, or absent), `ms` play time, `turns`, `src` (`live`/`backfill`), `rep` (server receive ms), `rday` (receive day) | ~0.35 KB (≤ 1 KB worst case) |
-| `GStats` (derived board rows) | `<period>|<mode>`; period = `D<day>` / `W<monday day>` / `M<yyyymm>` / `A`; mode = `classic`/`rush`/`seafarers`/`all` | `aid` | `g` games, `w` wins, `an` games with accuracy, `as` sum of accuracy, `ts` | ~0.15 KB |
+| `GStats` (derived board rows) | `<period>|<mode>`; period = `D<day>` / `W<monday day>` / `M<yyyymm>` / `A`; mode = `classic`/`rush`/`seafarers`/`all` | `aid` | `g` games, `w` wins, `an` games with accuracy, `as` sum of accuracy, `t` time played (sum of `ms`, w53; absent on rows written before = unknown), `ts` | ~0.15 KB |
 
 The nickname is the existing `Players p/<aid>` row (+ `Players n/<lower nick>` ownership row with `dev = aid`). The raw device id and the
 plain recovery code are never stored. No IP, no email, no user agent is stored. `GStats` is a cache: it can always be rebuilt from `Games`.
@@ -46,7 +46,7 @@ Every write first resolves `h → aid` through `GIds d/<h>`. No link = `403 {err
 | `POST games/code` | `{signOut?}` | `{code}` — rotates: a new code, the old one stops working at once. `signOut:true` also unlinks every *other* device |
 | `POST games/nick` | `{nick}` | `{nick}` / 409 `taken`+`suggest` / 400 `bad_nick` — the identity's nickname (= the puzzle nickname of the first device) |
 | `DELETE games/me` | – | `{removed}` — all `Games` rows, all `GStats` rows, all device links, the recovery code row and the identity row (+ the nickname if it is games-only) |
-| `GET games/board?scope=today|week|month|all&mode=all|classic|rush|seafarers&sort=games|win|acc` | – | `{scope, mode, sort, min, from, to, count, selfReported:true, top:[{rank,nick,games,wins,win,acc,accN}], me?}` |
+| `GET games/board?scope=today|week|month|all&mode=all|classic|rush|seafarers&sort=games|time|win|acc` | – | `{scope, mode, sort, min, from, to, count, selfReported:true, top:[{rank,nick,games,wins,win,acc,accN,time}], me?}` (`time` ms, `null` = unknown) |
 
 The function entry keeps its 4 000-byte body limit, except `games/backfill` (40 000 bytes).
 
@@ -173,3 +173,23 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   storage account (portal → Storage browser → Tables). This removes all games-board entries and recovery codes; it does not touch `Answers` /
   `Players`. Games-only nickname rows in `Players` (identities with `own = 1`) would then be orphaned but invisible (no answers).
 - Never roll back by changing `PEPPER` (that would orphan every puzzle and games identity).
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+## 11. W53: time played, the one-time name prompt, less text
+
+- **Time played** (server, `api/src/lib/games.js`): `GStats` rows also hold `t` = the sum of the games' `ms`; boards return `time` per row and take
+  `sort=time` (no minimum; ties by games, then name). Rows written before this change have no `t`: they read as `time: null` (unknown, shown "–",
+  never 0, not ranked on the Time board). They heal without a migration: every accepted game (live, accuracy update, backfill) now rebuilds,
+  besides its own rows, all rows a board can show today (the 4 current periods × 4 modes), and `GET games/me` of a joined phone whose `A|all` row
+  lacks `t` does the same (the app calls it whenever the board or the name prompt opens). Older period rows (past days/weeks/months) are never
+  read, so they need nothing. Cost: ≤ 16 GStats writes per game instead of 8. Display: "12 h 40 m" / "12 u 40 m", under an hour "35 m". Columns:
+  Games · Time · Win % (Accuracy in place of Win % when sorting by it); the rest on the subline.
+- **Name prompt** (client, `GamesBoard.maybePrompt`, called by `Home.show()`): once per phone — also once for everyone who had the app before —
+  a bottom sheet "Choose a name for the leaderboard" with one line (public name · self-reported boards; details behind an (i)), the name
+  (prefilled from the puzzle board), the backfill box (OFF), Skip and Join. Answer kept in `localStorage["colonist.lbname.v1"]` (`skip` /
+  `joined`); Skip (or Back / Escape) also stops the Daily puzzle from asking by itself. Never asked when joined (here or known to the server via
+  `games/me`), opted out of the puzzle board, offline, in a game, in the review/another tab, over a sheet, a toast or a waiting update: it waits on
+  Home (up to a minute) and otherwise asks the next time Home opens. Joining shows the recovery code right away (Copy, Done).
+- **Less text**: the board, opt-in, join, code, enter-code and Settings screens keep one short line each; what is sent, what "self-reported"
+  means and what the code does sit behind (i) taps. "Self-reported" stays as a small tag in the bar.
