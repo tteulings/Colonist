@@ -163,17 +163,30 @@ export class PuzzleBoard {
     pd.forEach(({ badge: q }) => [q, q?.ship].forEach((b) => { if (!b) return; const [x0, y0] = this.xy({ x: G.centerX + (b.x - b.w / 2) * u, y: G.centerY + (b.y - b.h / 2) * u }), [x1, y1] = this.xy({ x: G.centerX + (b.x + b.w / 2) * u, y: G.centerY + (b.y + b.h / 2) * u }); out.push({ x0, x1, y0, y1 }); }));
     return out;
   }
+  /** w53 r6 the harbours' piers (the thin poles from a pill to its two corners), as screen segments [x1, y1, x2, y2], the last 9 px at the corner left out (an option's letter may sit on its corner) */
+  poles() {
+    const G = this.g.geometry, u = G.hexSize / 100, out = [];
+    let pd = []; try { pd = this.r.portData(); } catch (_) { return out; }
+    const P = (q) => this.xy({ x: G.centerX + (q.x ?? q[0]) * u, y: G.centerY + (q.y ?? q[1]) * u });
+    pd.forEach(({ badge: q }) => (q?.piers || []).forEach(([c, e, kn]) => {
+      const pts = [P(c), ...(kn ? [P(kn)] : []), P(e)];
+      for (let i = 0; i + 1 < pts.length; i++) { let [x1, y1] = pts[i]; const [x2, y2] = pts[i + 1];
+        if (i === 0) { const L = Math.hypot(x2 - x1, y2 - y1); if (L <= 9) continue; x1 += ((x2 - x1) * 9) / L; y1 += ((y2 - y1) * 9) / L; }
+        out.push({ seg: [x1, y1, x2, y2] }); }
+    }));
+    return out;
+  }
   /** w53 the outward direction at a point (away from the island's middle: toward the sea) */
   outward(x, y) { const [cx, cy] = this.xy({ x: this.g.geometry.centerX, y: this.g.geometry.centerY }); const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1; return [dx / d, dy / d]; }
   /** w53 a label pill (w x h) beside a spot (s.x, s.y; rr its radius): the free place closest to the sea, off the number tokens and the letters (avoid: [{x, y, r}] circles and
    *  [{x0, x1, y0, y1}] boxes), inside the board. Returns its centre and box. */
-  placePill(s, rr, w, h, avoid) {
+  placePill(s, rr, w, h, avoid, soft = [], maxFar = 72) { // (w53 r6 soft: the letters, kept a little further from the pill where it can, so a crowded corner reads as one ring, one pill)
     const [ox, oy] = this.outward(s.x, s.y), gap = 5, tries = [];
-    for (const far of [0, 3, 6, 10, 15, 21, 28, 36, 46, 58, 72]) for (let k = 0; k < 24; k++) { // (a crowded spot: a little further out, never on a token)
+    for (const far of [0, 3, 6, 10, 15, 21, 28, 36, 46, 58, 72, 90, 110].filter((f) => f <= maxFar)) for (let k = 0; k < 24; k++) { // (a crowded spot: a little further out, never on a token)
       const a = (k * Math.PI) / 12, ux = Math.cos(a), uy = Math.sin(a);
       const ex = Math.abs(ux) * (w / 2) + Math.abs(uy) * (h / 2); // (from the pill's middle to its edge along u, roughly)
       const x = s.x + ux * (rr + gap + far + ex), y = s.y + uy * (rr + gap + far + h / 2 + Math.abs(ux) * 2);
-      tries.push({ x, y, pref: -(ux * ox + uy * oy) + far / 4 });
+      tries.push({ x, y, far, pref: -(ux * ox + uy * oy) + far / 4 });
     }
     let best = null;
     for (const t of tries) {
@@ -188,7 +201,8 @@ export class PuzzleBoard {
         const sx = x - s.x, sy = y - s.y, L2 = sx * sx + sy * sy || 1, u = Math.max(0, Math.min(1, ((q.x - s.x) * sx + (q.y - s.y) * sy) / L2)), d = Math.hypot(s.x + u * sx - q.x, s.y + u * sy - q.y);
         if (d < q.r && Math.hypot(q.x - s.x, q.y - s.y) > rr + 2) cross += (q.r - d) * 0.5 + 2; } // (only when there is no other free place)
       const moved = Math.hypot(x - t.x, y - t.y); // (pushed back inside the board: it may now sit on the spot)
-      const score = hit * 40 + cross * 12 + moved * 3 + t.pref * 4;
+      let near = 0; for (const q of soft) { const nx = Math.max(b.x0, Math.min(q.x, b.x1)), ny = Math.max(b.y0, Math.min(q.y, b.y1)), d = Math.hypot(q.x - nx, q.y - ny) - q.r; if (d < 8) near += 8 - d; }
+      const score = hit * 1000 + cross * 12 + near + moved * 3 + t.pref * 4 + t.far; // (w53 r6 the shortest free side: each px of leader line counts double)
       if (!best || score < best.score) best = { x, y, r: b, score, hit };
     }
     return best;
@@ -201,18 +215,23 @@ export class PuzzleBoard {
       let moved = false;
       for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
         const a = items[i], b = items[j], [ux, uy, d] = dir(a, b.x, b.y);
-        const mn = Math.max(MIN, a.r + b.r + 6) + (a.fix !== b.fix ? 8 : 0); // (a ring's letter keeps its slot: the other letter moves the whole way, and keeps a little more room)
+        const mn = Math.max(MIN, a.r + b.r + 6) + (a.fix !== b.fix ? 10 : 8); // (a ring's letter keeps its slot: the other letter moves the whole way, and keeps a little more room; w53 r6 two letters keep 8 px more where there is room)
         if (d < mn - 0.01) { const m = (mn - d) / 2 + 0.2, fa = a.fix && !b.fix ? 0 : !a.fix && b.fix ? 2 : 1, fb = 2 - fa; a.x += ux * m * fa; a.y += uy * m * fa; b.x -= ux * m * fb; b.y -= uy * m * fb; clamp(a); clamp(b); moved = true; }
       }
       for (const a of items) for (const o of obst) {
         if (o.own === a.key && !o.hard) continue;
+        if (o.seg) { // w53 r6 a harbour's pier: off the thin pole
+          const [x1, y1, x2, y2] = o.seg, sx = x2 - x1, sy = y2 - y1, t = Math.max(0, Math.min(1, ((a.x - x1) * sx + (a.y - y1) * sy) / (sx * sx + sy * sy || 1))), [ux, uy, d] = dir(a, x1 + t * sx, y1 + t * sy), need = a.r + 3;
+          if (d < need - 0.01) { const m = need - d + 0.2; a.x += ux * m; a.y += uy * m; clamp(a); moved = true; }
+          continue;
+        }
         if (o.x0 != null) { // a box (a harbour pill): off its nearest edge
           const nx = Math.max(o.x0, Math.min(a.x, o.x1)), ny = Math.max(o.y0, Math.min(a.y, o.y1)), inside = nx === a.x && ny === a.y;
           const [ux, uy, d] = inside ? dir(a, (o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2) : dir(a, nx, ny), need = a.r + 5.5; // (w53 r5 a clear gap to a harbour pill, never touching)
           if (inside || d < need - 0.01) { const m = inside ? need + Math.min(o.x1 - o.x0, o.y1 - o.y0) / 2 : need - d + 0.2; a.x += ux * m; a.y += uy * m; clamp(a); moved = true; }
           continue;
         }
-        const [ux, uy, d] = dir(a, o.x, o.y), need = o.r + a.r + 2.5; // (the badge's white edge and a little air)
+        const [ux, uy, d] = dir(a, o.x, o.y), need = o.r + a.r + 2.5 + (o.own === a.key ? 0 : o.pad || 0); // (the badge's white edge and a little air; o.pad: more where there is room, w53 r6 8 px off a ring)
         if (d < need - 0.01) { const m = need - d + 0.2; a.x += ux * m; a.y += uy * m; clamp(a); moved = true; }
       }
       if (!moved) break;
@@ -221,8 +240,9 @@ export class PuzzleBoard {
     const viol = (a, x, y) => { let v = 0;
       for (const b of items) if (b !== a) { const d = Math.hypot(x - b.x, y - b.y), mn = Math.max(MIN, a.r + b.r + 6); if (d < mn) v += mn - d; } // (the extra room by a ring's letter is a wish: a crowded corner settles at the usual gap)
       for (const o of obst) { if (o.own === a.key && !o.hard) continue;
+        if (o.seg) { const [x1, y1, x2, y2] = o.seg, sx = x2 - x1, sy = y2 - y1, t = Math.max(0, Math.min(1, ((x - x1) * sx + (y - y1) * sy) / (sx * sx + sy * sy || 1))), d = Math.hypot(x - x1 - t * sx, y - y1 - t * sy); if (d < a.r + 1.5) v += a.r + 1.5 - d; continue; }
         if (o.x0 != null) { const nx = Math.max(o.x0, Math.min(x, o.x1)), ny = Math.max(o.y0, Math.min(y, o.y1)), d = Math.hypot(x - nx, y - ny); if (d < a.r + 5.5) v += a.r + 5.5 - d; }
-        else { const d = Math.hypot(x - o.x, y - o.y); if (d < o.r + a.r + 2.5) v += o.r + a.r + 2.5 - d;
+        else { const d = Math.hypot(x - o.x, y - o.y), pd = o.own === a.key ? 0 : o.pad || 0; if (d < o.r + a.r + 2.5) v += o.r + a.r + 2.5 - d; if (pd && d < o.r + a.r + 2.5 + pd) v += Math.min(pd, o.r + a.r + 2.5 + pd - d) * 0.7; // (w53 r6 a ring's 8 px: a lighter wish, worth a short move)
           if (o.own == null) { const sx = x - a.ax, sy = y - a.ay, L2 = sx * sx + sy * sy || 1, u = Math.max(0, Math.min(1, ((o.x - a.ax) * sx + (o.y - a.ay) * sy) / L2)), q = Math.hypot(a.ax + u * sx - o.x, a.ay + u * sy - o.y); if (q < o.r) v += (o.r - q) * 2; } } } // (nor its line back over a number token)
       if (x < a.r + 2 || x > this.w - a.r - 2 || y < a.r + 2 || y > this.h - a.r - 2) v += 50;
       return v; };
@@ -281,13 +301,16 @@ export class PuzzleBoard {
       i.x = best.x; i.y = best.y; if (best.pen < 1) { i.fix = true; fixed.push(best); } // (no free slot, a crowded corner: the letters share the room as before)
     });
     // w53 the letters first (off tokens, harbours, pieces and the rings), then the You pill next to its ring where they left room
-    const avoid = [...toks, ...prt, ...pcs, ...rings.filter((q) => list.find((i) => i.key === q.own)?.m.role !== "you"), ...list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: R0 + 1 })) /* (w53 r5 room for the option's letter on its spot) */, ...fixed.map((q) => ({ x: q.x, y: q.y, r: 9 }))];
-    const obst = [...toks, ...prt, ...pcs, ...rings, ...list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: 3, own: i.key }))]; // (and no letter on another option's spot)
+    const avoid = [...toks, ...prt, ...pcs, ...rings.filter((q) => list.find((i) => i.key === q.own)?.m.role !== "you"), ...list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: R0 + 1, cs: 1 })) /* (w53 r5 room for the option's letter on its spot) */, ...fixed.map((q) => ({ x: q.x, y: q.y, r: 9 }))];
+    const obst = [...toks, ...prt, ...this.poles(), ...pcs, ...rings.map((q) => ({ ...q, pad: 4.5 })), ...list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: 3, own: i.key }))]; // (and no letter on another option's spot)
     this.spread(list.filter((i) => i.m.n != null), obst);
     this.badges = list.filter((i) => i.m.n != null).map((i) => ({ key: i.key, x: i.x, y: i.y, r: i.r }));
-    avoid.push(...this.badges.map((b) => ({ x: b.x, y: b.y, r: b.r + 1 }))); // w53 r5 the letters first, then the You pill where they left room (a line back to its ring when it sits further out)
+    const avoid0 = [...avoid]; let respread = false; // (w53 r6 no room left by the letters: the pill takes its place first and the option letters move round it)
+    avoid.push(...this.badges.map((b) => ({ x: b.x, y: b.y, r: b.r + 1, bd: b.key }))); // w53 r5 the letters first, then the You pill where they left room (a line back to its ring when it sits further out)
     const labs = list.filter((i) => i.m.label && i.m.role === "you").map(({ m, s, rr }) => {
-      const w = 7.4 * String(m.label).length + 14, h = 19, R0 = rr || 10, P = this.placePill(s, R0, w, h, avoid);
+      const w = 7.4 * String(m.label).length + 14, h = 19, R0 = rr || 10;
+      let P = this.placePill(s, R0, w, h, avoid, this.badges.filter((b) => b.key !== m.key));
+      if (P.hit > 0) { const av = [...avoid0.map((q) => (q.cs ? { x: q.x, y: q.y, r: 4 } : q)), ...avoid.filter((q) => q.x0 != null && !avoid0.includes(q))]; let P2 = this.placePill(s, R0, w, h, av, []); if (P2.hit > 0) P2 = this.placePill(s, R0, w, h, av, [], 110); if (P2.hit === 0) { P = P2; respread = true; } } // (then, the last resort, a longer line)
       if (P.hit > 0) return ""; // no free place next to its ring: no pill (the letter in your colour, the strip and the row say it), never one on a token or floating off
       avoid.push(P.r);
       // a pill pushed a little away from its ring (a crowded spot) keeps a short line to it: never a label floating on its own
@@ -296,6 +319,7 @@ export class PuzzleBoard {
       return `<g class="lb" pointer-events="none" transform="translate(${f1(P.x)},${f1(P.y)})">${line}<rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
     }).join("");
     this.pills = avoid.filter((q) => q.x0 != null && !prt.includes(q));
+    if (respread) { this.spread(list.filter((i) => i.m.n != null), [...obst, ...this.pills]); this.badges = list.filter((i) => i.m.n != null).map((i) => ({ key: i.key, x: i.x, y: i.y, r: i.r })); }
     const items = list.map(({ m, s, rr, x, y }) => {
       const c = m.role === "best" ? BEST : m.role === "you" ? you : "#1F2937"; // w53 r5 the best ring is green, as in the strip, the table and the chip (gold says Weaker)
       let body = "";
@@ -354,7 +378,10 @@ export class PuzzleBoard {
     const lab = String(g.label || ""), w = 7.2 * lab.length + 16, h = 21;
     const avoid = [...this.tokens(), ...this.ports(), ...this.pieces([g.f]), ...(this.badges || []).filter((q) => q.key !== g.key), ...(this.pills || [])]; // w53 nor on the roads and pieces
     const P = lab ? this.placePill(s, rr + 2, w, h, avoid) : null;
-    gh.querySelector(".pz-gb").innerHTML = P ? `<g transform="translate(${f1(P.x - s.x)},${f1(P.y - s.y)})"><rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(lab)}</text></g>` : "";
+    let ln = ""; // w53 r6 a pill set further out keeps a line to its spot, as the You pill does: never floating on its own
+    if (P) { const R1 = rr + 4.3, dx = s.x - P.x, dy = s.y - P.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, te = Math.min(Math.abs(ux) > 1e-6 ? w / 2 / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-6 ? h / 2 / Math.abs(uy) : 1e9);
+      if (d - te - R1 > 4) { const L = `x1="${f1(ux * te)}" y1="${f1(uy * te)}" x2="${f1(ux * (d - R1))}" y2="${f1(uy * (d - R1))}"`; ln = `<line ${L} stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><line ${L} stroke="var(--pz-pill, #1F2937)" stroke-width="2" stroke-linecap="round"/>`; } }
+    gh.querySelector(".pz-gb").innerHTML = P ? `<g transform="translate(${f1(P.x - s.x)},${f1(P.y - s.y)})">${ln}<rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(lab)}</text></g>` : "";
     const tr = `translate(${f1(s.x)}px, ${f1(s.y)}px)`;
     if (wasOff) { gh.style.transition = "none"; gh.style.transform = tr; void gh.getBoundingClientRect(); gh.style.transition = ""; }
     else gh.style.transform = tr;

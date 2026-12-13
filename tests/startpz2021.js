@@ -70,7 +70,7 @@ const txt = (G) => G(() => [...document.querySelectorAll(".pz-screen, .sh-home")
     v = await verdict(G);
     const loss = Math.round(s.ws[0] - s.ws[worst]), loss1 = (Math.round((s.ws[0] - s.ws[worst]) * 10) / 10).toFixed(1); // (w53 one decimal where whole numbers would mislead)
     ok(!/q-best/.test(v.cls) && (v.t.includes(`−${loss}%`) || v.t.includes(`−${loss1}%`)) && v.you && v.best && /1 of 2 best/.test(v.score), "a worse spot: a lower grade and its cost, You and Best on the board, session 1 of 2", { t: v.t, score: v.score });
-    ok(/gives|touches|harbour|robber|dots/.test(v.why) && /\b[A-E]\b/.test(v.why), "w53 Why (start spot): the real difference by letter (a resource, a 6/8, a harbour, the robber, then dots)", v.why);
+    ok(/gives|touches|harbour|robber|dots|only on|leans on|close on paper/.test(v.why) && /[Yy]our spot [A-E]/.test(v.why) && /\b[A-E]\b/.test(v.why), "w53 Why (start spot): the real difference by letter (a resource, a 6/8, a harbour, the robber, then dots)", v.why);
     ok(await G(() => !document.querySelector(".pz-scale")), "w53 the scale note only once per session");
     await shot(page, "en-night-412-reveal.png");
     let o = await overflow(G); ok(o.page <= 0 && o.el <= 0 && !o.wide.length, "412: the reveal has no sideways overflow", o);
@@ -105,12 +105,12 @@ const txt = (G) => G(() => [...document.querySelectorAll(".pz-screen, .sh-home")
     }
     ok(!bad.length, `${vw}: all ${Object.keys(sb.byKey).length} boards (every map) draw, every marker inside the board`, bad.slice(0, 4));
     if (vw === 412) {
-    const w = await G(async () => { const ui = window.__colonistGame.dailyUi.pz, P = await import("/src/puzzle.js"), out = { eq: [], caps: [], and: [], n: 0 }, N = Math.min(40, (await P.loadSetupBank()).list.length), keep = ui.puzzle();
+    const w = await G(async () => { const ui = window.__colonistGame.dailyUi.pz, P = await import("/src/puzzle.js"), out = { eq: [], caps: [], and: [], solo: [], vague: [], n: 0 }, N = Math.min(40, (await P.loadSetupBank()).list.length), keep = ui.puzzle();
         for (let i = 0; i < N; i++) { await ui.open({ trainer: true, index: i }); const p = ui.puzzle();
           for (let k = 0; k < p.c.length; k++) { let y = "", b = ""; try { y = ui.spotWhy(p, k); b = ui.spotBut(p, k); } catch (_) { continue; } out.n++;
-            if (/\((\d+) vs \1 /.test(y)) out.eq.push(y); if (/\b(Lumber|Brick|Wool|Grain|Ore)\b/.test(y + " " + b)) out.caps.push(y + " | " + b); if (/^but no \w+ and /.test(b)) out.and.push(b); } }
+            if (/\((\d+) vs \1 /.test(y)) out.eq.push(y); if (/\b(Lumber|Brick|Wool|Grain|Ore)\b/.test(y + " " + b)) out.caps.push(y + " | " + b); if (/^but no \w+ and /.test(b)) out.and.push(b); if (k && !/[Yy]our spot [A-E]/.test(y)) out.solo.push(y); if (/mix|\ba 8\b|\ba 11\b/.test(y + " " + b)) out.vague.push(y + " | " + b); } }
         void keep; return out; });
-      ok(w.n > 20 && !w.eq.length && !w.caps.length && !w.and.length, "w53 r5 Why / but: no '10 vs 10 dots', resource names lower case mid-sentence, 'but no ore or grain'", { n: w.n, eq: w.eq.slice(0, 2), caps: w.caps.slice(0, 2), and: w.and.slice(0, 2) });
+      ok(w.n > 20 && !w.eq.length && !w.caps.length && !w.and.length && !w.solo.length && !w.vague.length, "w53 r5/r6 Why / but: always comparing the best spot with yours, no vague mix, no 'a 8', no '10 vs 10 dots', resource names lower case mid-sentence, 'but no ore or grain'", { n: w.n, eq: w.eq.slice(0, 2), caps: w.caps.slice(0, 2), and: w.and.slice(0, 2), solo: w.solo.slice(0, 2), vague: w.vague.slice(0, 2) });
     }
     ok(!errs.length, `${vw}: no page errors`, errs); await ctx.close();
   }
