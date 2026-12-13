@@ -258,7 +258,7 @@ export class PuzzleUi {
     const pts = (v) => this.L(`${v} ${v === 1 ? "point" : "points"}`, `${v} ${v === 1 ? "punt" : "punten"}`);
     const lead = p.vp[top] > me ? this.L(`${names[top]} leads with ${p.vp[top]}`, `${names[top]} staat voor met ${p.vp[top]}`) : p.vp[top] === me ? this.L(`level with ${names[top]}`, `gelijk met ${names[top]}`) : this.L("you lead", "jij staat voor");
     const n = p.cards?.[0] ?? 0;
-    return `${this.L("You", "Jij")} ${pts(me)} · ${lead} · ${this.L(`${n} ${n === 1 ? "card" : "cards"} in hand`, `${n} ${n === 1 ? "kaart" : "kaarten"} in je hand`)}`;
+    return `${this.L("You", "Jij")} ${pts(me)} · ${lead} · ${this.L(`${n} ${n === 1 ? "card" : "cards"} in hand`, `je hebt ${n} ${n === 1 ? "kaart" : "kaarten"}`)}`;
   }
 
   /** the real board of this puzzle (one per puzzle: the baked board layer is kept between the question and the reveal) */
