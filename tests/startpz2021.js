@@ -59,7 +59,7 @@ const txt = (G) => G(() => [...document.querySelectorAll(".pz-screen, .sh-home")
     await tapMarker(page, 0); await check(page);
     let v = await verdict(G);
     ok(/q-best/.test(v.cls) && /Best move/.test(v.t) && /1 of 1 best/.test(v.score) && v.best && !v.you && v.tops >= 3 && v.next && v.why.length > 20, "the best spot: Best move, session 1 of 1, Best on the board, top 3, a why, Next", { t: v.t, score: v.score, why: v.why });
-    ok(/First spot|Second spot/.test(v.stats) && /1 played/.test(v.stats), "the stats line per spot", v.stats);
+    ok(/First spot|Second spot/.test(v.stats) && /1×/.test(v.stats), "the stats line per spot (w53 short: '1× · 100% best')", v.stats);
     await shot(page, "en-night-412-reveal-best.png");
     const seen = [s.src];
     await page.click("[data-pz-a=next]"); await page.waitForSelector(".pz-trainer [data-pz-a=check]"); await baked(page);
@@ -67,8 +67,8 @@ const txt = (G) => G(() => [...document.querySelectorAll(".pz-screen, .sh-home")
     ok(s.k === "setup" && s.src !== seen[0] && /1 of 1 best/.test(s.sub), "Next: at once a new set-up puzzle, the score in the header", s.sub);
     const worst = s.ws.length - 1; await tapMarker(page, worst); await check(page);
     v = await verdict(G);
-    const loss = Math.round(s.ws[0] - s.ws[worst]);
-    ok(!/q-best/.test(v.cls) && v.t.includes(`−${loss}%`) && v.you && v.best && /1 of 2 best/.test(v.score), "a worse spot: a lower grade and its cost, You and Best on the board, session 1 of 2", { t: v.t, score: v.score });
+    const loss = Math.round(s.ws[0] - s.ws[worst]), loss1 = (Math.round((s.ws[0] - s.ws[worst]) * 10) / 10).toFixed(1); // (w53 one decimal where whole numbers would mislead)
+    ok(!/q-best/.test(v.cls) && (v.t.includes(`−${loss}%`) || v.t.includes(`−${loss1}%`)) && v.you && v.best && /1 of 2 best/.test(v.score), "a worse spot: a lower grade and its cost, You and Best on the board, session 1 of 2", { t: v.t, score: v.score });
     await shot(page, "en-night-412-reveal.png");
     let o = await overflow(G); ok(o.page <= 0 && o.el <= 0 && !o.wide.length, "412: the reveal has no sideways overflow", o);
     for (let k = 0; k < 5; k++) { await page.click("[data-pz-a=next]"); await page.waitForSelector(".pz-trainer [data-pz-a=check]"); s = await cur(G); seen.push(s.src); if (s.k !== "setup") break; await G(() => { const ui = window.__colonistGame.dailyUi.pz; ui.sel = 1; ui.check(); }); }
@@ -82,8 +82,8 @@ const txt = (G) => G(() => [...document.querySelectorAll(".pz-screen, .sh-home")
     const line = await G(() => document.querySelector("[data-pz=trainer] small")?.textContent || "");
     ok(/7 played · \d+% best/.test(line), "back on the tab: the link shows the stats", line);
     // the practice filter: Start serves set-up puzzles
-    await page.click("[data-pz=practice]"); await page.waitForSelector(".pz-filter"); await baked(page);
-    for (const [f, k] of [["setup", "setup"], ["trade", "trade"], ["robber", "robber"]]) { await page.click(`[data-pz-f="${f}"]`); await page.waitForSelector(`[data-pz-f="${f}"][aria-pressed="true"]`); const q = await cur(G); ok(q.k === k && !q.trainer, `the practice filter ${f}: a ${k} puzzle from the daily bank`, q.k); }
+    await page.click("[data-pz=practice]"); await page.waitForSelector(".pz-fbtn"); await baked(page);
+    for (const [f, k] of [["setup", "setup"], ["trade", "trade"], ["robber", "robber"]]) { await page.click("[data-pz-ft]"); await page.click(`[data-pz-f="${f}"]`); await page.waitForSelector(`[data-pz-f="${f}"][aria-pressed="true"]`, { state: "attached" }); await page.waitForSelector(".pz-fbtn"); /* (w53 the panel closes after a pick) */ const q = await cur(G); ok(q.k === k && !q.trainer, `the practice filter ${f}: a ${k} puzzle from the daily bank`, q.k); }
     ok(!errs.length, "no page errors", errs); await ctx.close(); }
 
   // ── 3. every board in the set-up bank draws, every marker inside it (412 and 360) ──

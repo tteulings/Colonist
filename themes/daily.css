@@ -254,13 +254,14 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-board svg.pz-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; overflow: visible; }
 .pz-gh { transition: transform .15s ease-out, opacity .15s ease-out; opacity: 1; }
 .pz-gh[data-on="0"] { opacity: 0; }
-.pz-gpc { opacity: .82; } .pz-gr { filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.pz-gpc { opacity: .7; } .pz-gr { filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
 .pz-board .mk.hl .nm circle { fill: var(--accent, #F0B45C); } .pz-board .mk.hl .nm text { fill: #3a2a08; }
 .pz-board .mk .nm circle { transition: fill .15s; } .pz-board .mk.cand .nm { transition: transform .15s ease-out; }
-.pz-q .pz-board .mk.cand.on .nm, .pz-q .pz-board .mk.cand.hl .nm, .pz-rev .pz-board .mk.cand.on .nm, .pz-rev .pz-board .mk.cand.hl .nm { transform: translate(16px, -16px); } /* the letter steps aside for the ghost piece */
+.pz-board .mk.on .nm, .pz-board .mk.hl .nm { opacity: 0; } /* w53 the ghost's pill carries the letter now (one letter, placed off the number tokens) */
+.pz-board .mk .nm { transition: opacity .15s; }
 .pz-q .pz-board .mk.on .sel { stroke: transparent; }
-.pz-cap { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); max-width: calc(100% - 16px); margin: 0; padding: 4px 10px; border-radius: 12px; background: #1F2937; color: #fff; font: 700 12.5px/1.3 var(--font-body); text-align: center; opacity: 0; pointer-events: none; transition: opacity .15s; box-shadow: 0 0 0 1.8px #fff; }
-.pz-cap.on { opacity: 1; }
+.pz-board p.pz-cap { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); max-width: calc(100% - 16px); margin: 0; padding: 4px 10px; border-radius: 12px; background: #1F2937; color: #fff; font: 700 12.5px/1.3 var(--font-body); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; pointer-events: none; transition: opacity .15s; box-shadow: 0 0 0 1.8px #fff; }
+.pz-board p.pz-cap.on { opacity: 1; } /* w53 at the board's top edge (the sea), white on dark: the shell's ".sh-card p" colour no longer wins */
 .pz-strip { display: flex; gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
 .pz-sc { flex: 1; min-width: 40px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; background: var(--chip); border: 2px solid transparent; color: var(--ink); transition: background-color .15s, border-color .15s, transform .15s; }
 .pz-sc b { font: 800 15px/1 var(--font-body); } .pz-pi { width: 16px; height: 16px; flex: none; opacity: .75; }
@@ -282,19 +283,51 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-verdict b { color: var(--heading); } .pz-verdict small { color: var(--ink); }
 .pz-yours { display: block; font: 650 13px/1.5 var(--font-body); color: var(--ink-soft); }
 .pz-yours .pz-n { display: inline-grid; width: 22px; height: 22px; margin: 0 3px; vertical-align: -5px; background: var(--p0); color: #fff; font-size: 12px; }
-.pz-th { align-items: flex-end; } .pz-thr { display: flex; gap: 10px; } .pz-thr span { width: 52px; text-align: right; white-space: nowrap; letter-spacing: .02em; } .pz-thr span:last-child { width: 46px; }
+.pz-th { align-items: flex-end; gap: 8px; } .pz-thr { display: flex; gap: 10px; flex: none; } .pz-thr span { width: 52px; text-align: right; white-space: nowrap; letter-spacing: .02em; } .pz-thr span:last-child { width: 62px; letter-spacing: 0; }
 button.pz-top { width: 100%; border: 0; text-align: left; cursor: pointer; align-items: flex-start; min-height: 48px; padding: 8px 10px; transition: background-color .15s, box-shadow .15s; }
 .pz-tb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .pz-top .pz-ol { display: block; }
 .pz-qc { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; font: 750 12.5px/1 var(--font-body); color: var(--ink); }
 .pz-dv { width: 52px; flex: none; text-align: right; font: 750 14px/1.3 var(--font-body); color: var(--q-mistake); margin-top: 1px; } .pz-dv.z { color: var(--ink-soft); }
-.pz-top .pz-w { width: 46px; text-align: right; margin-top: 1px; }
+.pz-top .pz-w { width: 62px; text-align: right; margin-top: 1px; }
 .pz-top.on, .pz-top.hl { background: color-mix(in srgb, var(--accent, #F0B45C) 18%, var(--chip)); }
 .pz-again svg { flex: none; }
 @media (prefers-reduced-motion: reduce) {
-  .pz-gh, .pz-sc, .pz-sb, .pz-cap, button.pz-top, .pz-board .mk .nm circle, .pz-board .mk.cand .nm { transition: none !important; }
+  .pz-gh, .pz-sc, .pz-sb, .pz-board .pz-cap, button.pz-top, .pz-board .mk .nm circle, .pz-board .mk .nm, .pz-tip { transition: none !important; }
+  .pz-tipf { animation: none !important; display: none; }
   .pz-sc.hl { transform: none; }
 }
+
+/* w53 the critic's round: compact top at 360, a one-time swipe hint, the bar follows the preview, the reveal unstuck, the Filter chip */
+.pz-vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pz-sit1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-hand { padding-top: 0; border-top: 0; gap: 4px; }
+.pz-res1 { flex-wrap: nowrap; gap: 5px; } .pz-res1 .pz-res { flex: 1 1 0; min-width: 0; justify-content: center; gap: 4px; padding: 0 4px; min-height: 30px; font-size: 14px; }
+.pz-stick p.pz-tip { position: absolute; left: 14px; right: 14px; bottom: 56px; z-index: 3; margin: 0; padding: 7px 12px; border-radius: 12px; background: #1F2937; color: #fff; font: 700 13px/1.3 var(--font-body); text-align: center; box-shadow: 0 0 0 1.8px #fff, 0 4px 14px rgba(0,0,0,.3); pointer-events: none; transition: opacity .15s; }
+.pz-board ~ .pz-tip::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: #1F2937; transform: rotate(45deg); }
+.pz-stick p.pz-tip.off { opacity: 0; }
+.pz-tipf { position: absolute; left: 8%; bottom: -39px; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--accent, #F0B45C) 70%, transparent); box-shadow: 0 0 0 3px rgba(255,255,255,.85); animation: pz-swipe 1.8s ease-in-out infinite; }
+@keyframes pz-swipe { 0%, 12% { left: 6%; opacity: 0; } 22% { opacity: 1; } 78% { opacity: 1; } 88%, 100% { left: calc(94% - 20px); opacity: 0; } }
+.pz-bar-t .pz-bt { display: flex; flex-direction: column; min-width: 0; } .pz-bar-t .pz-bt b { font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pz-bar-t .pz-bt small { font: 600 12px/1.2 var(--font-body); color: var(--ink-soft); }
+.pz-bar-t.pv { opacity: .62; } .pz-bar-t.pv .pz-n { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px currentColor; }
+.pz-screen { scroll-padding-top: calc(var(--pz-stick, 0px) + 8px); scroll-padding-bottom: 96px; }
+.pz-opt, .pz-top { scroll-margin-top: calc(var(--pz-stick, 0px) + 8px); scroll-margin-bottom: 96px; }
+.pz-screen .dl-col:has(> .pz-bar) { padding-bottom: calc(66px + 16px); } /* the bar's height + 16 */
+.pz-stick.pz-still { position: static; } /* the reveal: the board scrolls away, your row is never hidden behind it */
+.pz-verdict .pz-yours { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.pz-yours .pz-n { flex: none; margin: 0; vertical-align: 0; } .pz-yt { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ink); }
+.pz-scale { margin: 2px 2px 0 !important; font: 600 12px/1.35 var(--font-body) !important; color: var(--ink-soft); }
+.pz-fbar { display: flex; align-items: center; gap: 8px; }
+.pz-fbtn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 0 14px; border-radius: 22px; background: var(--chip); border: 2px solid transparent; font: 600 13.5px/1.2 var(--font-body); color: var(--ink); cursor: pointer; }
+.pz-fbtn svg { width: 20px; height: 20px; flex: none; } .pz-fbtn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pz-fbtn b { font-weight: 800; color: var(--heading); }
+.pz-fbtn[aria-expanded="true"] { border-color: var(--accent, #F0B45C); }
+.pz-fpanel { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 16px; background: var(--sheet); border: var(--chip-border); }
+.pz-fpanel[hidden] { display: none; }
+.pz-flab { font: 800 11.5px/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+.pz-fpanel .pz-filter button { min-height: 44px; border-radius: 22px; border-color: color-mix(in srgb, var(--ink) 14%, transparent); }
+.pz-fpanel .pz-filter button[aria-pressed="true"] { border-color: var(--accent, #F0B45C); }
+.pz-fnote { margin: 0; font: 700 13.5px/1.35 var(--font-body); color: #fff; text-shadow: 0 1px 6px rgba(0,25,50,.45); }
+.pz-meta .pz-type { color: var(--heading); font-weight: 750; }
 
 /* w48 GAMES LEADERBOARD (src/games-board.js): a full-screen sheet on the Past-games frame (.hs), the link card on Play, the Settings group.
    Text >= 12 px, tap targets >= 44 px (chips 40 px), phone first (360 wide). */
