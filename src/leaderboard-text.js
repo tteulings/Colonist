@@ -94,7 +94,7 @@ export const GLB_TX = {
   failed: ["Not reachable. Try again later.", "Niet bereikbaar. Probeer het later opnieuw."],
   // w53 the one-time name prompt (on Home, after the splash)
   askT: ["Choose a name for the leaderboard", "Kies een naam voor de ranglijst"],
-  askP: ["Public name · self-reported boards. Skip is fine: later via Play.", "Naam is openbaar · lijsten zijn zelf gemeld. Overslaan kan, later via Spelen."],
+  askP: ["Public name · self-reported boards. Skip is fine: later via Leaderboard.", "Naam is openbaar · lijsten zijn zelf gemeld. Overslaan kan, later via Ranglijst."],
   skip: ["Skip", "Overslaan"],
   doneT: ["You're on it as {nick}", "Je staat erop als {nick}"],
   done: ["Done", "Klaar"],

@@ -388,8 +388,8 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 .glb-has-parts .hs-bar h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the tab bar already says "Leaderboard" */
 .glb-ptabs:empty { display: none; }
 .glb-parts { display: flex; gap: 18px; align-items: flex-end; margin-top: -4px; }
-.glb-parts button { appearance: none; position: relative; min-height: 40px; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; color: rgba(255,255,255,.78); font: 800 20px/1.1 var(--font-display, var(--font-body)); letter-spacing: -.01em; white-space: nowrap; cursor: pointer; overflow: visible; -webkit-tap-highlight-color: transparent; }
-.glb-parts button::after { content: ""; position: absolute; inset: auto 0 3px 0; height: 3px; border-radius: 2px; background: transparent; opacity: 1; transition: none; } /* (styles.css gives every button a ripple ::after: inset 0, opacity 0) */
+.glb-parts button { appearance: none; position: relative; min-height: 44px; padding: 0; margin: -2px 0; /* R5 a 44 px tap area, same look (the -2px keeps the row where it was) */ border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; color: rgba(255,255,255,.78); font: 800 20px/1.1 var(--font-display, var(--font-body)); letter-spacing: -.01em; white-space: nowrap; cursor: pointer; overflow: visible; -webkit-tap-highlight-color: transparent; }
+.glb-parts button::after { content: ""; position: absolute; inset: auto 0 5px 0; height: 3px; border-radius: 2px; background: transparent; opacity: 1; transition: none; } /* (styles.css gives every button a ripple ::after: inset 0, opacity 0) */
 .glb-parts button.on { color: #fff; }
 .glb-parts button.on::after { background: currentColor; }
 .glb-parts button:hover, .glb-parts button:active { transform: none; box-shadow: none; }

@@ -80,7 +80,7 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     ok(await G(() => document.body.dataset.shTab === "" && document.querySelector(".sh-tabs").hidden), "the tab bar steps back while the sheet is up");
     await shot(page, "nl-light-360-ask.png");
     // w53 round 2: the line says Skip is fine (and where to find it later); the (i) stays inside the card's padding; a short error
-    ok(/Overslaan kan, later via Spelen/.test(st.t), "the line: Skip is fine, later via Play", st.t);
+    ok(/Overslaan kan, later via Ranglijst/.test(st.t), "the line: Skip is fine, later via Ranglijst (the tab)", st.t);
     const gut = await G(() => { const c = document.querySelector(".glb-ask-card").getBoundingClientRect(), i = document.querySelector(".glb-ask [data-glb-i=ask] circle").getBoundingClientRect(), pr = parseFloat(getComputedStyle(document.querySelector(".glb-ask-card")).paddingRight), f = document.querySelector(".glb-ask #glbNick").getBoundingClientRect(); return { edge: Math.round(c.right - pr), circle: Math.round(i.right * 10) / 10, field: Math.round(f.right), page: document.documentElement.scrollWidth - innerWidth }; });
     ok(gut.circle <= gut.edge + 0.5 && gut.circle >= gut.edge - 4 && Math.abs(gut.field - gut.edge) <= 1 && gut.page <= 0, "the (i) circle lines up with the content edge (inside the gutter, as the field)", gut);
     await page.fill(".glb-ask #glbNick", ""); await page.click(".glb-ask .glb-go"); await sleep(200);
