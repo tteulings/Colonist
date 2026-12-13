@@ -43,6 +43,8 @@ const AGAIN = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true
 const PIECE = { settle: `<path d="M-6,5 V-1 L0,-6 L6,-1 V5 Z"/>`, city: `<path d="M-7.5,5.5 V-1.5 H-2 V-5.5 L2,-8.5 L6,-5.5 V-1.5 H7.5 V5.5 Z"/>`, road: `<path d="M-7,5 L7,-5" stroke-width="4" stroke-linecap="round"/>`,
   robber: `<circle cy="-5" r="3.4"/><path d="M-5,6 Q-5.5,-1.5 0,-2.6 Q5.5,-1.5 5,6 Z"/>`, card: `<path fill-rule="evenodd" d="M-4.6,-7.5 H4.6 A1.8,1.8 0 0 1 6.4,-5.7 V5.7 A1.8,1.8 0 0 1 4.6,7.5 H-4.6 A1.8,1.8 0 0 1 -6.4,5.7 V-5.7 A1.8,1.8 0 0 1 -4.6,-7.5 Z M0,-4.2 L1.25,-1.5 4.1,-1.2 2,.75 2.6,3.6 0,2.15 -2.6,3.6 -2,.75 -4.1,-1.2 -1.25,-1.5 Z"/>`,
   end: `<path d="M-5.8,-7.4 H5.8 M-5.8,7.4 H5.8" fill="none" stroke-width="2" stroke-linecap="round"/><path d="M-4.4,-6.4 Q-4.4,-1.6 0,0 Q-4.4,1.6 -4.4,6.4 H4.4 Q4.4,1.6 0,0 Q4.4,-1.6 4.4,-6.4 Z" fill="none" stroke-width="1.7" stroke-linejoin="round"/><path d="M-3,5.6 Q0,1.8 3,5.6 Z"/>`, trade: `<path d="M-6,-3 H5 M2,-6 L5,-3 L2,0 M6,3 H-5 M-2,0 L-5,3 L-2,6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` };
+const ANYLV = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" opacity=".55"><rect x="2" y="9" width="3" height="5" rx="1"/><rect x="6.5" y="6" width="3" height="8" rx="1"/><rect x="11" y="3" width="3" height="11" rx="1"/></svg>`; // w53 "Any level": grey bars, no level's colour
+const HAND = `<svg class="pz-hand-ic" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h6M2 3.5l1.8-1.6M2 3.5l1.8 1.6M14 3.5h6M20 3.5l-1.8-1.6M20 3.5l-1.8 1.6"/><path d="M9.6 10.2V6.6a1.3 1.3 0 0 1 2.6 0v4M12.2 9.4a1.3 1.3 0 0 1 2.6 0v1.4M9.6 10.2l-1-1a1.3 1.3 0 0 0-1.9 1.8l2.6 3.6a3.6 3.6 0 0 0 2.9 1.4h1.2a2.8 2.8 0 0 0 2.8-2.8v-2.2a1.3 1.3 0 0 0-2.6 0"/></svg>`; // w53 the swipe hint: a finger and two arrows
 const FLAG = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>`;
 
 export class PuzzleUi {
@@ -111,29 +113,48 @@ export class PuzzleUi {
     if (none === "level") { const got = LEVEL_ADJ[P.difficultyOf(p)] || LEVEL_ADJ[2]; return this.L(`No ${what}s. Here is a ${got[0]} one.`, `Geen ${what}s. Dit is een ${got[1]}.`); }
     return this.L(`New ${what}`, `Nieuwe ${what}`);
   }
-  /** w53 why the best start spot beats yours (or the next one): the real difference read from the board, in this order: the robber on your spot, a resource it
-   *  gives that yours lacks, a 6 or 8, a harbour, then the dots. "C gives Grain, D doesn't; C touches an 8, D no 6 or 8" (a set-up puzzle without a stored reason) */
+  /** w53 a start spot's facts from the board: dots, resources, 6/8 numbers, harbour, the robber on it */
+  spotFacts(p, k) {
+    let g; try { g = this.board(p).g; } catch (_) { return null; }
+    const G = g.geometry, n = p.c[k]?.f?.node; if (n == null || !G.nodes[n]) return null;
+    const hs = G.nodes[n].adjacentHexes.map((h) => G.hexes[h]).filter((h) => h && h.number && RES_W[h.resource]);
+    const port = (g.ports || []).find((q) => G.edges[q.edgeId]?.nodes.includes(n)), rob = hs.find((h) => h.id === g.robberHexId);
+    return { dots: hs.reduce((a, h) => a + 6 - Math.abs(7 - h.number), 0), res: new Set(hs.map((h) => h.resource)), hot: hs.filter((h) => h.number === 6 || h.number === 8).map((h) => h.number), port: port ? port.type : null, rob: rob ? [rob.resource, rob.number] : null };
+  }
+  /** w53 why spot a beats spot b, the first real difference: [kind, words] (the robber on b, a resource b lacks, a 6 or 8, a harbour, more dots, else the mix) */
+  spotDiff(p, a, b) {
+    const W = (r) => RES_W[r][this.nl() ? 1 : 0], A = this.spotFacts(p, a), B = this.spotFacts(p, b); if (!A || !B) return null;
+    const miss = [...A.res].filter((r) => !B.res.has(r)).slice(0, 2).map(W).join(this.L(" and ", " en "));
+    if (B.rob && !A.rob) return { k: "rob", m: `${W(B.rob[0])} ${B.rob[1]}`, A, B };
+    if (miss) return { k: "res", m: miss, A, B };
+    if (A.hot.length && !B.hot.length) return { k: "hot", m: A.hot[0], A, B };
+    if (A.port && !B.port) return { k: "port", m: A.port === "any" ? "3:1" : `2:1 ${W(A.port)}`, A, B };
+    if (A.dots > B.dots) return { k: "dots", A, B };
+    return { k: "mix", A, B };
+  }
+  /** w53 Why (a start spot without a stored reason), one sentence: "D gives Ore; your spot E doesn't (12 vs 11 dots)" */
   spotWhy(p, ci) {
-    let g; try { g = this.board(p).g; } catch (_) { return ""; }
-    const G = g.geometry, nl = this.nl(), other = ci !== 0 ? ci : 1, W = (r) => RES_W[r][nl ? 1 : 0];
-    const facts = (k) => {
-      const n = p.c[k]?.f?.node; if (n == null || !G.nodes[n]) return null;
-      const hs = G.nodes[n].adjacentHexes.map((h) => G.hexes[h]).filter((h) => h && h.number && RES_W[h.resource]);
-      const port = (g.ports || []).find((q) => G.edges[q.edgeId]?.nodes.includes(n));
-      const rob = hs.find((h) => h.id === g.robberHexId);
-      return { dots: hs.reduce((a, h) => a + 6 - Math.abs(7 - h.number), 0), res: new Set(hs.map((h) => h.resource)), hot: hs.filter((h) => h.number === 6 || h.number === 8).map((h) => h.number), port: port ? port.type : null, rob: rob ? `${W(rob.resource)} ${rob.number}` : null };
-    };
-    const a = facts(0), b = facts(other); if (!a || !b) return "";
-    const A = this.letter(p, 0), B = this.letter(p, other), out = [];
-    if (b.rob && !a.rob) out.push(this.L(`the robber sits on ${B}'s ${b.rob}`, `de rover staat op ${b.rob} van ${B}`));
-    const miss = [...a.res].filter((r) => !b.res.has(r));
-    if (miss.length) { const m = miss.slice(0, 2).map(W).join(this.L(" and ", " en ")); out.push(this.L(`${A} gives ${m}, ${B} doesn't`, `${A} geeft ${m}, ${B} niet`)); }
-    if (a.hot.length && !b.hot.length) out.push(this.L(`${A} touches a ${a.hot[0]}, ${B} no 6 or 8`, `${A} ligt aan een ${a.hot[0]}, ${B} aan geen 6 of 8`));
-    if (a.port && !b.port) out.push(a.port === "any" ? this.L(`${A} is on a 3:1 harbour`, `${A} ligt aan een 3:1-haven`) : this.L(`${A} is on a 2:1 ${W(a.port)} harbour`, `${A} ligt aan een 2:1-haven voor ${W(a.port)}`));
-    if (a.dots > b.dots && out.length < 2) out.push(this.L(`${A} ${a.dots} dots, ${B} ${b.dots}`, `${A} ${a.dots} stippen, ${B} ${b.dots}`));
-    if (!out.length) out.push(this.L(`${B} has as many dots or more (${b.dots} vs ${a.dots}), but ${A} has the better mix and more room to expand`, `${B} heeft evenveel of meer stippen (${b.dots} tegen ${a.dots}), maar ${A} heeft de betere mix en meer ruimte om uit te breiden`));
-    const t = out.slice(0, 2).join("; ");
-    return t[0].toUpperCase() + t.slice(1);
+    const other = ci !== 0 ? ci : 1, d = this.spotDiff(p, 0, other); if (!d) return "";
+    const A = this.letter(p, 0), B = this.letter(p, other), yours = ci !== 0, nl = this.nl();
+    const sp = yours ? this.L(`your spot ${B}`, `jouw plek ${B}`) : this.L(`the next spot ${B}`, `de volgende plek ${B}`), Sp = sp[0].toUpperCase() + sp.slice(1);
+    const dots = this.L(`(${d.A.dots} vs ${d.B.dots} dots)`, `(${d.A.dots} vs ${d.B.dots} stippen)`);
+    const t = {
+      rob: this.L(`The robber sits on ${sp} (${d.m}); ${A} is free`, `Op ${sp} staat de rover (${d.m}); ${A} is vrij`),
+      res: this.L(`${A} gives ${d.m}; ${sp} doesn't`, `${A} geeft ${d.m}; ${sp} niet`),
+      hot: this.L(`${A} touches a ${d.m}; ${sp} no 6 or 8`, `${A} ligt aan een ${d.m}; ${sp} aan geen 6 of 8`),
+      port: this.L(`${A} is on a ${d.m} harbour; ${sp} isn't`, `${A} ligt aan een ${d.m}-haven; ${sp} niet`),
+      dots: this.L(`${A} has more dots than ${sp}`, `${A} heeft meer stippen dan ${sp}`),
+      mix: this.L(`${Sp} has as many dots or more, but ${A} has the better mix and more room to expand`, `${Sp} heeft evenveel of meer stippen, maar ${A} heeft de betere mix en meer ruimte om uit te breiden`),
+    }[d.k];
+    void nl; return `${t} ${dots}`;
+  }
+  /** w53 a start-spot row whose dots say more than its grade: the short reason ("but no Ore"), against the better spot with fewer dots */
+  spotBut(p, k) {
+    const fk = this.spotFacts(p, k); if (!fk) return "";
+    const j = p.c.map((_, x) => x).filter((x) => x !== k && p.c[x].w > p.c[k].w).find((x) => (this.spotFacts(p, x)?.dots ?? 99) < fk.dots); if (j == null) return "";
+    const d = this.spotDiff(p, j, k); if (!d) return "";
+    const w = { rob: this.L("the robber is on it", "de rover staat erop"), res: this.L(`no ${d.m}`, `geen ${d.m}`), hot: this.L("no 6 or 8", "geen 6 of 8"), port: this.L("no harbour", "geen haven"), dots: "", mix: this.L("a weaker mix", "een zwakkere mix") }[d.k];
+    return w ? this.L(`but ${w}`, `maar ${w}`) : "";
   }
   /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
   /** w50 the difficulty badge: the signal-bars icon in the level's colour and the word */
@@ -144,14 +165,7 @@ export class PuzzleUi {
     const lv = [0, 1, 2, 3].map((k) => `<option value="${k}"${dv === k ? " selected" : ""}>${esc(k ? this.L(...DIFF[k]) : this.L("Any level", "Elk niveau"))}</option>`).join("");
     const ty = W.map(([k, en, nl]) => `<option value="${k}"${f === k ? " selected" : ""}>${esc(this.L(en, nl))}</option>`).join("");
     // w53 two compact selects on one row (a choice applies at once and the list closes): the board stays above the fold
-    return `<div class="pz-fbar"><label class="pz-fsel"><span class="pz-vh">${this.L("Level", "Niveau")}</span><i class="pz-fic" aria-hidden="true">${diffIcon(dv || 2, 16)}</i><select data-pz-fs="d" aria-label="${this.L("Level", "Niveau")}">${lv}</select></label><label class="pz-fsel"><span class="pz-vh">${this.L("Type", "Soort")}</span><i class="pz-fic" aria-hidden="true">${oicon("sliders")}</i><select data-pz-fs="f" aria-label="${this.L("Puzzle type", "Soort puzzel")}">${ty}</select></label></div>`;
-  }
-  /** w53 a short note over the screen that goes by itself ("New hard Trade puzzle") */
-  toast(t) {
-    const el = this.screen?.el; if (!el || !t) return;
-    el.querySelector(".pz-toast")?.remove();
-    const n = document.createElement("p"); n.className = "pz-toast pz-fnote"; n.setAttribute("role", "status"); n.textContent = t; el.appendChild(n);
-    setTimeout(() => { n.classList.add("off"); setTimeout(() => n.remove(), 250); }, 2600);
+    return `<div class="pz-fbar"><label class="pz-fsel"><span class="pz-vh">${this.L("Level", "Niveau")}</span><i class="pz-fic" aria-hidden="true">${dv ? diffIcon(dv, 16) : ANYLV}</i><select data-pz-fs="d" aria-label="${this.L("Level", "Niveau")}">${lv}</select></label><label class="pz-fsel"><span class="pz-vh">${this.L("Type", "Soort")}</span><i class="pz-fic" aria-hidden="true">${oicon("sliders")}</i><select data-pz-fs="f" aria-label="${this.L("Puzzle type", "Soort puzzel")}">${ty}</select></label></div>`;
   }
   /** v2.0.21 the line under the Start trainer link: what it is, or how it went so far (this device) */
   trainerLine() {
@@ -170,15 +184,16 @@ export class PuzzleUi {
   sessionLine() { const z = this.session || { n: 0, best: 0 }; if (!z.n) return this.L("First and second start spot", "Eerste en tweede startplek"); return this.L(`${z.best} of ${z.n} best this session`, `${z.best} van ${z.n} beste deze sessie`); }
 
   // ── the screen ──
-  async open({ practice = false, index = null, day = null, trainer = false, replay = false } = {}) {
+  async open({ practice = false, index = null, day = null, trainer = false, replay = false, inPlace = false } = {}) {
     const d = day ?? this.today();
+    if (inPlace && this.screen?.practice && !this.screen.trainer && this.bank) return this.swapPractice(); // w53 a filter change: a new puzzle in the same screen
     this.close(true);
     if (trainer) return this.openTrainer(index);
     const el = document.createElement("div");
     el.className = "home sh-home dl-screen pz-screen"; el.dataset.dlScreen = "puzzle"; el.setAttribute("role", "region"); el.setAttribute("data-i18n-skip", "");
     el.innerHTML = `<div class="hm-col sh-col dl-col">${this.headHtml(practice, d)}<p class="pz-load">${this.L("Loading the puzzle…", "De puzzel laden…")}</p></div>`;
     el.addEventListener("click", (e) => this.onClick(e));
-    el.addEventListener("change", (e) => { const sl = e.target.closest?.("[data-pz-fs]"); if (!sl) return; this.game.sfx?.click?.(); if (sl.dataset.pzFs === "d") this.pdiff = +sl.value || 0; else this.pfilter = sl.value; this.pchanged = true; this.open({ practice: true }); });
+    el.addEventListener("change", (e) => { const sl = e.target.closest?.("[data-pz-fs]"); if (!sl) return; this.game.sfx?.click?.(); if (sl.dataset.pzFs === "d") this.pdiff = +sl.value || 0; else this.pfilter = sl.value; this.pchanged = true; this.open({ practice: true, inPlace: true }); });
     el.addEventListener("keydown", (e) => { const m = e.target.closest?.(".pz-board .mk[data-pmk]"); if (m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.onClick({ target: m }); } });
     document.body.appendChild(el);
     this.screen = { el, practice, replay: practice && replay, day: d, index: null };
@@ -193,16 +208,32 @@ export class PuzzleUi {
         if (f && !pool.length) { none = "type"; pool = this.bank.list.map((x, k) => k).filter((k) => k !== t); }
         if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k]) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
         const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
-        i = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (n > 1 ? (t + 1) % n : 0);
-        if (this.pchanged || none) this.screen.fnote = this.filterNote(none, this.bank.list[i]); // w53 a filter change says what came; an empty filter says so (the empty state)
-        this.pchanged = false;
+        i = this.practicePick();
       }
       else { i = ans?.i ?? P.dayIndex(d, this.bank.list); if (ans?.src && this.bank.list[i]?.src !== ans.src) { const j = this.bank.list.findIndex((x) => x.src === ans.src); if (j >= 0) i = j; } } // (a newer bank: the answered puzzle by its source)
     }
     this.screen.index = i; this.sel = null;
     if (ans && !practice) this.reveal(ans.c, ans); else this.render();
-    if (this.screen?.fnote) this.toast(this.screen.fnote);
     return el;
+  }
+  /** v2.0.21 a practice puzzle for the filters (a type, a level), not today's, not an obvious one; w53 a filter change (or an empty filter) says what came, in the bar */
+  practicePick() {
+    const n = this.bank.list.length, t = P.dayIndex(this.today(), this.bank.list), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null;
+    let pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f)), none = null;
+    if (f && !pool.length) { none = "type"; pool = this.bank.list.map((x, k) => k).filter((k) => k !== t); }
+    if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k]) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
+    const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
+    const i = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (n > 1 ? (t + 1) % n : 0);
+    this.note = this.pchanged || none ? { t: this.filterNote(none, this.bank.list[i]), until: Date.now() + 2600 } : null;
+    if (this.note) setTimeout(() => { const p = this.screen?.index != null && this.puzzle(); if (p && !this.screen.revealed && this.sel == null) this.barText(p); }, 2650);
+    this.pchanged = false;
+    return i;
+  }
+  /** w53 a filter change: the next practice puzzle drawn in the same screen (no new screen, no entry transition) */
+  swapPractice() {
+    const s = this.screen; s.replay = false; s.index = this.practicePick(); s.revealed = false; this.sel = null;
+    this.render(); s.el.scrollTop = 0;
+    return s.el;
   }
   /** v2.0.21 the Start trainer: set-up puzzles from src/puzzles/setup-bank.json, one after the other (Next), a session score and stats on this device.
    *  It never touches the days, the streak or the leaderboard. */
@@ -280,8 +311,8 @@ export class PuzzleUi {
       case "city": head = this.L("City", "Stad"); piece = "city"; tiles = tl(P.spot); break;
       case "road": head = P.lr ? this.L("Road for Longest road", "Weg voor de langste route") : P.coast ? this.L("Road toward the coast", "Weg naar de kust") : P.spot ? this.L("Road toward", "Weg richting") : this.L("Road", "Weg"); piece = "road"; tiles = tl(P.spot); break;
       case "robber": head = this.L("Robber", "Rover") + (P.dir && DIR_W[P.dir] ? ` (${w(DIR_W[P.dir])})` : ""); piece = "robber"; tiles = tl(P.spot); break;
-      case "end": head = this.L("End turn", "Beurt beëindigen"); short = this.L("End turn", "Beurt klaar"); piece = "end"; break;
-      case "dev": head = this.L("Buy a dev card", "Koop een ontwikkelkaart"); short = this.L("Dev card", "Ontwikkelkaart"); piece = "card"; break;
+      case "end": head = this.L("End turn", "Beurt klaar"); piece = "end"; break; // w53 one name everywhere (rows, bar, board chip, reveal)
+      case "dev": head = this.L("Dev card", "Ontwikkelkaart"); piece = "card"; break;
       case "play": head = this.L(`Play ${w(CARD_W[P.card])}`, `Speel ${w(CARD_W[P.card])}`); piece = "card"; break;
       case "bank": head = moveTerse(l, nl ? "nl" : "en") || l; piece = "trade"; break;
       default: head = this.optText(p, ci);
@@ -294,8 +325,8 @@ export class PuzzleUi {
   /** a small piece glyph (the strip under the board) */
   pieceIc(k) { return PIECE[k] ? `<svg class="pz-pi" viewBox="-9 -9 18 18" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="0">${PIECE[k]}</svg>` : ""; }
   /** the option's words in a row: head, tile chips, the trade before it */
-  optBody(p, ci, extra = "", short = false) {
-    const o = this.optParts(p, ci), dots = p.k === "setup" && o.tiles.length ? o.tiles.reduce((a, [, n]) => a + 6 - Math.abs(7 - n), 0) : null; // w53 a start spot: its dots, so the rows differ at a glance
+  optBody(p, ci, extra = "", short = false, noPip = false) {
+    const o = this.optParts(p, ci), dots = noPip ? null : p.k === "setup" && o.tiles.length ? o.tiles.reduce((a, [, n]) => a + 6 - Math.abs(7 - n), 0) : null; // w53 a start spot: its dots, so the rows differ at a glance
     const pip = dots != null ? `<small class="pz-pip">${dots} ${this.L(dots === 1 ? "dot" : "dots", dots === 1 ? "stip" : "stippen")}</small>` : "";
     return `<span class="pz-ol"><span class="pz-oh">${esc(short ? o.short : o.head)}</span>${this.tilesHtml(o.tiles)}${pip}${extra}${o.sub ? `<small class="pz-os">${esc(o.sub)}</small>` : ""}</span>`;
   }
@@ -362,7 +393,7 @@ export class PuzzleUi {
   mountBoard(p, markers, live) {
     const el = this.screen?.el?.querySelector("[data-pz-board]"); if (!el) return;
     const b = this.board(p);
-    const draw = () => { const svg = el.querySelector("svg.pz-mk"); if (svg) { svg.innerHTML = b.marks(markers, { live }); svg.dataset.tok = b.tokens().map((q) => [q.x, q.y, q.r].map((v) => Math.round(v * 10) / 10).join(",")).join(";"); } this.link?.paint(); this.syncSel(); this.stickVar(); }; // (data-tok: the number tokens, for tests/puzzle-w48.js)
+    const draw = () => { const svg = el.querySelector("svg.pz-mk"); if (svg) { svg.innerHTML = b.marks(markers, { live }); svg.dataset.pcs = (b.pcs || []).map((q) => [q.x, q.y, q.r].map((v) => Math.round(v * 10) / 10).join(",")).join(";"); svg.dataset.tok = b.tokens().map((q) => [q.x, q.y, q.r].map((v) => Math.round(v * 10) / 10).join(",")).join(";"); } this.link?.paint(); this.syncSel(); this.stickVar(); }; // (data-tok: the number tokens, for tests/puzzle-w48.js)
     b.onResize = draw;
     { // w53 the board's height leaves the first two rows above the bar (the question) or the table's first row above the fold (the reveal); never under 240 px
       const scr = this.screen.el, top = el.getBoundingClientRect().top - scr.getBoundingClientRect().top + scr.scrollTop, tip = scr.querySelector("[data-pz-tip]") ? 28 : 0;
@@ -399,7 +430,7 @@ export class PuzzleUi {
     const t = this.screen?.el?.querySelector(".pz-bar-t"); if (!t || !p) return;
     const ci = pv ?? this.sel, n = p.c.length;
     t.classList.toggle("pv", pv != null);
-    if (ci == null) { t.innerHTML = esc(this.L(`Pick A–${LET[n - 1]}`, `Kies A–${LET[n - 1]}`)); return; }
+    if (ci == null) { const nt = this.note && Date.now() < this.note.until ? this.note.t : ""; t.innerHTML = nt ? `<span class="pz-toast pz-fnote" role="status">${esc(nt)}</span>` : esc(this.L(`Pick A–${LET[n - 1]}`, `Kies A–${LET[n - 1]}`)); return; } // w53 a filter change says what came here, for a moment
     const off = !p.c[ci].f ? `<small>${esc(this.L("not on the board", "niet op het bord"))}</small>` : "";
     t.innerHTML = `<span class="pz-n">${this.letter(p, ci)}</span><span class="pz-bt"><b>${esc(this.optParts(p, ci).short)}</b>${off}</span>`;
   }
@@ -421,7 +452,7 @@ export class PuzzleUi {
     s.revealed = false; s.you = null;
     const markers = ord.map((ci) => (p.c[ci].f ? { key: `o${ci}`, role: "cand", f: p.c[ci].f, n: this.letter(p, ci), aria: `${this.letter(p, ci)}. ${this.optText(p, ci)}` } : null)).filter(Boolean);
     const rows = ord.map((ci) => `<button type="button" class="pz-opt${this.sel === ci ? " on" : ""}" data-pz-o="${ci}" data-bl-id="${ci}" aria-pressed="${this.sel === ci}"><span class="pz-n">${this.letter(p, ci)}</span>${this.optBody(p, ci)}</button>`).join("");
-    const tip = markers.length && !this.hintSeen() ? `<p class="pz-tip" data-pz-tip role="note"><span class="pz-tipt" aria-hidden="true"><i class="pz-tipf"></i></span>${esc(this.L(`Swipe across A–${LET[p.c.length - 1]}`, `Veeg over A–${LET[p.c.length - 1]}`))}</p>` : ""; // w53 a one-time swipe hint: one slim line under the strip, never on the board
+    const tip = markers.length && !this.hintSeen() ? `<p class="pz-tip" data-pz-tip role="note"><span class="pz-tipt" aria-hidden="true">${HAND}</span>${esc(this.L(`Swipe across A–${LET[p.c.length - 1]}`, `Veeg over A–${LET[p.c.length - 1]}`))}</p>` : ""; // w53 a one-time swipe hint: one slim line under the strip, never on the board
     s.el.querySelector(".dl-col").innerHTML = `${this.headHtml(s.practice, s.day)}${s.practice && !s.trainer && !s.replay ? this.filterHtml() : ""}
       <section class="sh-card pz-card pz-q">${this.metaHtml(p)}
         <h2 class="pz-task">${esc(this.task(p))}</h2>${this.sitHtml(p)}
@@ -511,7 +542,7 @@ export class PuzzleUi {
       case "road": return nums.length ? `${pre} ${list}: ${this.L("room for your next settlement", "ruimte voor je volgende dorp")}` : "";
       case "robber": return nums.length ? `${pre}: ${this.L(`blocks ${list} for the others`, `blokkeert ${list} voor de anderen`)}` : "";
       case "end": return `${pre}: ${this.L("keep your cards for a better move next turn", "je houdt je kaarten voor een betere zet in je volgende beurt")}`;
-      case "card": return /^(Buy|Koop)/.test(o.head) ? `${pre}: ${this.L("a Knight, a point or another action card for later", "een ridder, een punt of een andere actiekaart voor later")}` : "";
+      case "card": return /^(Dev card|Ontwikkelkaart)$/.test(o.head) ? `${pre}: ${this.L("a Knight, a point or another action card for later", "een ridder, een punt of een andere actiekaart voor later")}` : "";
       default: return nl ? "" : "";
     }
   }
@@ -525,17 +556,19 @@ export class PuzzleUi {
     if (p.c[best].f) markers.push({ key: `o${best}`, role: "best", f: p.c[best].f, n: this.letter(p, best), aria: `${this.letter(p, best)}. ${this.L("Best", "Beste")}` }); // w53 no Best pill on the board (the gold ring, the strip and the row say it)
     if (ci !== best && p.c[ci].f) markers.push({ key: `o${ci}`, role: "you", f: p.c[ci].f, n: this.letter(p, ci), label: this.L("You", "Jij"), aria: `${this.letter(p, ci)}. ${this.L("You", "Jij")}` });
     const lead = F.raw(Math.max(0, p.c[0].w - (p.c[1]?.w ?? p.c[0].w)));
-    const sub = g.cls === "best" ? this.L(`+${lead}% lead over the next option`, `+${lead}% voorsprong op de volgende optie`) : this.L(`${F.d(ci)} vs the best move`, `${F.d(ci)} t.o.v. de beste zet`);
+    const sub = g.cls === "best" ? this.L(`+${lead}% lead over the next option`, `+${lead}% voorsprong op de volgende optie`) : this.L(`${F.d(ci)} win chance vs best`, `${F.d(ci)} winkans t.o.v. beste`);
     const [q0, st0] = QOF[g.cls] || ["weak", false];
     const rows = all.map((k) => {
-      const tags = `${this.qChip(p, k)}${k === ci ? `<em class="pz-tag you">${this.L("You", "Jij")}</em>` : ""}`; // w53 the class chip on the title line (the best row: "Best move ★"), no separate Best tag
-      return `<button type="button" class="pz-top${k === ci ? " you" : ""}${k === best ? " best" : ""}" data-bl-id="${k}" aria-pressed="false"><span class="pz-n">${this.letter(p, k)}</span><span class="pz-tb">${this.optBody(p, k, tags, true)}</span><span class="pz-dv${k === best ? " z" : ""}">${k === best ? "0" : F.d(k)}</span><b class="pz-w">${F.w(k)}</b></button>`;
+      const o = this.optParts(p, k), dots = p.k === "setup" && o.tiles.length ? o.tiles.reduce((a, [, n]) => a + 6 - Math.abs(7 - n), 0) : null, but = dots != null && k !== best ? this.spotBut(p, k) : "";
+      const l2 = `<span class="pz-l2">${dots != null ? `<small class="pz-pip">${dots} ${this.L(dots === 1 ? "dot" : "dots", dots === 1 ? "stip" : "stippen")}</small>` : ""}${this.qChip(p, k)}${k === ci ? `<em class="pz-tag you">${this.L("You", "Jij")}</em>` : ""}</span>${but ? `<small class="pz-but">${esc(but)}</small>` : ""}`; // w53 dots · class · You on one line; the reason when the dots disagree
+      return `<button type="button" class="pz-top${k === ci ? " you" : ""}${k === best ? " best" : ""}" data-bl-id="${k}" aria-pressed="false"><span class="pz-n">${this.letter(p, k)}</span><span class="pz-tb">${this.optBody(p, k, "", true, true)}</span><span class="pz-dv${k === best ? " z" : ""}">${k === best ? "0" : F.d(k)}</span><b class="pz-w">${F.w(k)}</b>${l2}</button>`;
     }).join("");
     const stored = (p.why && !/\bfewer\b/.test(p.why.h || "") && (whyLine(p.why.h, nl ? "nl" : "en") || "")) || ""; // (a line that counts against the best move, "9 dots (3 fewer)", is no reason: left out)
     const why = stored || (p.k === "setup" ? this.spotWhy(p, ci) : this.gainLine(p));
     const fall = this.L(`From here the best move wins about ${F.w(0)} of the games, the next option ${F.w(1)}.`, `Vanaf hier wint de beste zet ongeveer ${F.w(0)} van de spellen, de volgende optie ${F.w(1)}.`); // (only when there is no concrete reason)
-    const wide = p.k === "setup" && !PuzzleUi.scaleSeen ? `<p class="pz-scale">${esc(this.L(`Start spots are graded on a wider scale: Good up to ${SETUP_LIMITS[1][0]}% behind, Weaker up to ${SETUP_LIMITS[2][0]}%.`, `Startplekken worden ruimer beoordeeld: Goed tot ${SETUP_LIMITS[1][0]}% achter, Zwakker tot ${SETUP_LIMITS[2][0]}%.`))}</p>` : "";
-    if (p.k === "setup") PuzzleUi.scaleSeen = true; // w53 the scale note once per session
+    let seen = PuzzleUi.scaleSeen; try { seen ||= sessionStorage.getItem("colonist.pz.scale") === "1"; } catch (_) { /* private mode */ }
+    const wide = p.k === "setup" && !seen ? `<p class="pz-scale">${esc(this.L(`Start spots are graded on a wider scale: Good up to ${SETUP_LIMITS[1][0]}% behind, Weaker up to ${SETUP_LIMITS[2][0]}%.`, `Startplekken worden ruimer beoordeeld: Goed tot ${SETUP_LIMITS[1][0]}% achter, Zwakker tot ${SETUP_LIMITS[2][0]}%.`))}</p>` : "";
+    if (p.k === "setup") { PuzzleUi.scaleSeen = true; try { sessionStorage.setItem("colonist.pz.scale", "1"); } catch (_) { /* private mode */ } } // w53 the scale note once per session
     const st = P.streak(this.today());
     const tail = s.trainer ? "" : s.replay ? `<p class="dl-note">${this.L("A replay doesn't change your answer of the day or your streak.", "Opnieuw spelen verandert je antwoord van de dag en je reeks niet.")}</p>` : s.practice ? `<p class="dl-note">${this.L("Practice puzzles don't count for your streak.", "Oefenpuzzels tellen niet voor je reeks.")}</p>`
       : `${this.lb.lineHtml(s.day)}<p class="dl-streak-line">${SUN}<span><b>${st.cur}</b> ${this.L(st.cur === 1 ? "day in a row" : "days in a row", st.cur === 1 ? "dag op rij" : "dagen op rij")}</span></p><p class="dl-count" data-pz-count aria-live="off">${this.countdown()}</p>`;

@@ -62,11 +62,14 @@ const CROWD = () => {
   [...badges.map((a) => ({ t: a.n, x0: a.x - a.r, x1: a.x + a.r, y0: a.y - a.r, y1: a.y + a.r })), ...pills].forEach((p) => ports.forEach((q) => { if (Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0) > 1.5 && Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) > 1.5) onPort.push(`${p.t} on a harbour`); }));
   // w53 the Best / You rings (on a corner or a road): off the number tokens (the robber is one of them), off each other; the You pill next to its ring
   const rings = [...svg.querySelectorAll(".mk.best, .mk.you")].filter((m) => !/^h/.test(m.dataset.at)).map((m) => { const c = [...m.querySelectorAll(":scope > circle")].find((e) => e.getAttribute("stroke") === "#fff" && e.getAttribute("stroke-width") === "7"); if (!c) return null; const r = c.getBoundingClientRect(); return { k: m.dataset.role, x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top, R: r.width / 2 }; }).filter(Boolean);
-  const ringBad = [];
+  const ringBad = [], pcs = (svg.dataset.pcs || "").split(";").filter(Boolean).map((t) => t.split(",").map(Number));
+  badges.forEach((a) => pcs.forEach(([x, y, r]) => { if (Math.hypot(a.x - x, a.y - y) < r + a.r - 0.6) ringBad.push(`${a.n} on a piece`); }));
+  pills.forEach((p) => pcs.forEach(([x, y, r]) => { const nx = Math.max(p.x0, Math.min(x, p.x1)), ny = Math.max(p.y0, Math.min(y, p.y1)); if (Math.hypot(x - nx, y - ny) < r - 0.6) ringBad.push(`pill ${p.t} on a piece`); }));
+  rings.forEach((g) => badges.forEach((a) => { if (Math.hypot(a.x - g.x, a.y - g.y) < g.R + 3.5 + a.r - 0.6) ringBad.push(`${a.n} on the ${g.k} ring`); }));
   rings.forEach((g) => toks.forEach(([x, y, r]) => { if (Math.hypot(g.x - x, g.y - y) < g.R + r - 0.6) ringBad.push(`${g.k} ring on a token`); }));
   rings.forEach((a, i) => rings.forEach((c, j) => { if (j > i && Math.hypot(a.x - c.x, a.y - c.y) < a.R + c.R - 0.6) ringBad.push("rings overlap"); }));
   const yr = rings.find((g) => g.k === "you"), yp = [...svg.querySelectorAll(".lb rect")].map((e) => e.getBoundingClientRect())[0];
-  if (yr && yp) { const nx = Math.max(yp.left - box.left, Math.min(yr.x, yp.right - box.left)), ny = Math.max(yp.top - box.top, Math.min(yr.y, yp.bottom - box.top)), gap = Math.hypot(yr.x - nx, yr.y - ny) - yr.R; const ln = !!svg.querySelector(".lb line"); if (gap > 36 || (gap > 12 && !ln)) ringBad.push(`You pill ${Math.round(gap)} px from its ring${ln ? "" : ", no line to it"}`); }
+  if (yr && yp) { const nx = Math.max(yp.left - box.left, Math.min(yr.x, yp.right - box.left)), ny = Math.max(yp.top - box.top, Math.min(yr.y, yp.bottom - box.top)), gap = Math.hypot(yr.x - nx, yr.y - ny) - yr.R; const ln = !!svg.querySelector(".lb line"); if (gap > 34 || (gap > 11 && !ln)) ringBad.push(`You pill ${Math.round(gap)} px from its ring${ln ? "" : ", no line to it"}`); }
   return { n: badges.length, toks: toks.length, rings: rings.length, bad: [...near, ...onTok, ...onPort, ...ringBad] };
 };
 const crowd = (G) => G(CROWD);
@@ -164,10 +167,10 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok(c.cap && c.ic && c.t.startsWith(c.want) && c.left <= 12 && c.top <= 12 && /not on the board/.test(c.bar) && c.gh !== "1", "w53 an option without a spot: a small icon chip in the board's top-left corner (its piece, letter, short name), the bar says 'not on the board', no ghost", c);
     { const other = await G((ci) => { const ui = window.__colonistGame.dailyUi.pz, p = ui.puzzle(); return p.c.findIndex((c, k) => k !== ci && c.f); }, ci); // a finger on another option: the old pick dims
       await G((o) => window.__colonistGame.dailyUi.pz.link.highlight(o), other); await sleep(200);
-      const d = await G(() => ({ pv: !!document.querySelector(".pz-q.pz-pv"), op: getComputedStyle(document.querySelector(".pz-opt.on")).opacity, cap: document.querySelector("[data-pz-cap]").classList.contains("on") }));
+      const d = await G(() => ({ pv: !!document.querySelector(".pz-q.pz-pv"), op: getComputedStyle(document.querySelector(".pz-opt.on")).opacity, bs: getComputedStyle(document.querySelector(".pz-opt.on")).borderTopStyle, cap: document.querySelector("[data-pz-cap]").classList.contains("on") }));
       await G(() => window.__colonistGame.dailyUi.pz.link.highlight(null)); await sleep(200);
       const u = await G(() => ({ pv: !!document.querySelector(".pz-q.pz-pv"), cap: document.querySelector("[data-pz-cap]").classList.contains("on") }));
-      ok(d.pv && +d.op <= 0.6 && !d.cap && !u.pv && u.cap, "w53 while another option is live the old pick dims; let go: the pick (and its corner chip) back", { d, u }); }
+      ok(d.pv && +d.op === 1 && d.bs === "dashed" && !d.cap && !u.pv && u.cap, "w53 while another option is live the old pick keeps a dashed outline (not greyed); let go: the pick (and its corner chip) back", { d, u }); }
     await shot(page, "en-night-412-question-nospot.png");
     const o = await overflow(G); ok(o.page <= 0 && o.el <= 0 && !o.wide.length, "412: no sideways overflow", o);
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
@@ -221,8 +224,10 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number), L = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
       const dv = [...document.querySelectorAll(".pz-top .pz-dv:not(.z)")].map((e) => { const a = L(rgb(getComputedStyle(e).color)), b = L(rgb(bgOf(e))); return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100; });
       const cells = [...document.querySelectorAll("[data-pz-strip] .pz-sc")].map((e) => ({ q: (e.className.match(/q-(\w+)/) || [])[1], you: e.classList.contains("you"), bc: getComputedStyle(e).borderTopColor }));
-      return { th: Math.round(th.top), r0: Math.round(r0.top), ih: innerHeight, dv, cells, rows: [...document.querySelectorAll(".pz-top")].map((r) => r.querySelector(".pz-qc")?.className.match(/q-(\w+)/)?.[1]) }; });
+      const bs = getComputedStyle(document.querySelector(".pz-top.best")).boxShadow, ys = getComputedStyle(document.querySelector(".pz-top.you:not(.best)")).boxShadow, tg = getComputedStyle(document.querySelector(".pz-tag.you")).backgroundColor, qb = getComputedStyle(document.querySelector(".pz-top.best .pz-qc .qi")).backgroundColor;
+      return { bs, ys, tg, qb, th: Math.round(th.top), r0: Math.round(r0.top), ih: innerHeight, dv, cells, rows: [...document.querySelectorAll(".pz-top")].map((r) => r.querySelector(".pz-qc")?.className.match(/q-(\w+)/)?.[1]) }; });
     ok(rx.th < rx.ih && rx.r0 <= rx.ih - 40, "w53 360: the table starts above the fold", rx);
+    ok(rx.bs.includes(rx.qb) && !/192, 57, 43/.test(rx.ys + rx.tg) && rx.ys !== "none", "w53 one colour rule: the best row's border is its chip's green; your row an outline and a neutral 'Jij' (not red)", { bs: rx.bs, qb: rx.qb, ys: rx.ys, tg: rx.tg });
     ok(rx.dv.length && rx.dv.every((c) => c >= 4.5), "w53 the Δ colour: contrast >= 4.5:1 on its row", rx.dv);
     ok(rx.cells.every((c) => c.q) && rx.cells.find((c) => c.you)?.bc !== rx.cells.find((c) => !c.you)?.bc, "w53 the strip coloured by class, your answer outlined", rx.cells);
     ok(/\+1 punt en dubbele opbrengst op 9, 8 en 11/.test(rv.why) && !/Vanaf hier wint/.test(rv.why), "w53 Waarom: one concrete reason (what the best move gains), not the generic sentence", rv.why);

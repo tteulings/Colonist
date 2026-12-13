@@ -146,6 +146,16 @@ export class PuzzleBoard {
     if (rb) { const ex = (ts - 1) * s.r, [x, y] = this.xy({ x: rb.center.x + ((T.robberDx ?? 46) + ex) * u, y: rb.center.y + ((T.robberDy ?? -12) - 6) * u }); out.push({ x, y, r: 24 * u * V.scale, rob: true }); }
     return out;
   }
+  /** w53 the players' pieces on screen as circles (css px): settlements and cities, and three points along each road; the option spots themselves are left out
+   *  (skip: their focuses), so a letter can still sit on its own spot */
+  pieces(skip = []) {
+    const G = this.g.geometry, H = G.hexSize * this.g.view.scale, out = [];
+    const sn = new Set(skip.map((f) => f?.node ?? f?.city).filter((x) => x != null)), se = new Set(skip.map((f) => f?.edge).filter((x) => x != null));
+    G.nodes.forEach((n, id) => { if (!n.structure || sn.has(id)) return; const [x, y] = this.xy({ x: n.x, y: n.y }); out.push({ x, y: y - 0.08 * H, r: (n.structure === "city" ? 0.32 : 0.26) * H, pc: 1 }); });
+    G.edges.forEach((e, id) => { if (e.owner == null || se.has(id)) return; const a = G.nodes[e.nodes[0]], b = G.nodes[e.nodes[1]]; if (!a || !b) return;
+      for (const t of [0.3, 0.5, 0.7]) { const [x, y] = this.xy({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); out.push({ x, y, r: 0.08 * H, pc: 2 }); } });
+    return out;
+  }
   /** w53 the harbour pills and boats on screen: [{ x0, x1, y0, y1 }] (css px), kept free of letters and pills too */
   ports() {
     const G = this.g.geometry, u = G.hexSize / 100, out = [];
@@ -158,8 +168,8 @@ export class PuzzleBoard {
   /** w53 a label pill (w x h) beside a spot (s.x, s.y; rr its radius): the free place closest to the sea, off the number tokens and the letters (avoid: [{x, y, r}] circles and
    *  [{x0, x1, y0, y1}] boxes), inside the board. Returns its centre and box. */
   placePill(s, rr, w, h, avoid) {
-    const [ox, oy] = this.outward(s.x, s.y), gap = 6, tries = [];
-    for (const far of [0, 4, 8, 13, 19, 26]) for (let k = 0; k < 16; k++) { // (a crowded spot: a little further out, never on a token)
+    const [ox, oy] = this.outward(s.x, s.y), gap = 5, tries = [];
+    for (const far of [0, 3, 6, 10, 15, 21]) for (let k = 0; k < 16; k++) { // (a crowded spot: a little further out, never on a token)
       const a = (k * Math.PI) / 8, ux = Math.cos(a), uy = Math.sin(a);
       const ex = Math.abs(ux) * (w / 2) + Math.abs(uy) * (h / 2); // (from the pill's middle to its edge along u, roughly)
       const x = s.x + ux * (rr + gap + far + ex), y = s.y + uy * (rr + gap + far + h / 2 + Math.abs(ux) * 2);
@@ -191,7 +201,7 @@ export class PuzzleBoard {
         const mn = Math.max(MIN, a.r + b.r + 6); if (d < mn - 0.01) { const m = (mn - d) / 2 + 0.2; a.x += ux * m; a.y += uy * m; b.x -= ux * m; b.y -= uy * m; clamp(a); clamp(b); moved = true; }
       }
       for (const a of items) for (const o of obst) {
-        if (o.own === a.key) continue;
+        if (o.own === a.key && !o.hard) continue;
         if (o.x0 != null) { // a box (a harbour pill): off its nearest edge
           const nx = Math.max(o.x0, Math.min(a.x, o.x1)), ny = Math.max(o.y0, Math.min(a.y, o.y1)), inside = nx === a.x && ny === a.y;
           const [ux, uy, d] = inside ? dir(a, (o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2) : dir(a, nx, ny), need = a.r + 3;
@@ -206,7 +216,7 @@ export class PuzzleBoard {
     // a letter still in a clash (a crowded corner): the nearest free place round its spot, searched ring by ring
     const viol = (a, x, y) => { let v = 0;
       for (const b of items) if (b !== a) { const d = Math.hypot(x - b.x, y - b.y), mn = Math.max(MIN, a.r + b.r + 6); if (d < mn) v += mn - d; }
-      for (const o of obst) { if (o.own === a.key) continue;
+      for (const o of obst) { if (o.own === a.key && !o.hard) continue;
         if (o.x0 != null) { const nx = Math.max(o.x0, Math.min(x, o.x1)), ny = Math.max(o.y0, Math.min(y, o.y1)), d = Math.hypot(x - nx, y - ny); if (d < a.r + 3) v += a.r + 3 - d; }
         else { const d = Math.hypot(x - o.x, y - o.y); if (d < o.r + a.r + 2.5) v += o.r + a.r + 2.5 - d;
           if (o.own == null) { const sx = x - a.ax, sy = y - a.ay, L2 = sx * sx + sy * sy || 1, u = Math.max(0, Math.min(1, ((o.x - a.ax) * sx + (o.y - a.ay) * sy) / L2)), q = Math.hypot(a.ax + u * sx - o.x, a.ay + u * sy - o.y); if (q < o.r) v += (o.r - q) * 2; } } } // (nor its line back over a number token)
@@ -215,7 +225,7 @@ export class PuzzleBoard {
     for (let pass = 0; pass < 3; pass++) for (const a of items) {
       if (viol(a, a.x, a.y) < 0.5) continue;
       let best = null;
-      for (let rad = 0; rad <= 48 && !(best && best.v < 0.5); rad += 4) for (let k = 0; k < 24; k++) {
+      for (let rad = 0; rad <= 64 && !(best && best.v < 0.5); rad += 4) for (let k = 0; k < 24; k++) {
         const x = a.ax + Math.cos((k * Math.PI) / 12) * rad, y = a.ay + Math.sin((k * Math.PI) / 12) * rad, v = viol(a, x, y);
         if (!best || v < best.v - 1e-6) best = { x, y, v };
         if (rad === 0) break;
@@ -237,14 +247,28 @@ export class PuzzleBoard {
       if (m.role !== "cand" && s.kind !== "hex") { // w53 the Best / You ring stays off the number tokens and off the other ring (two near spots: both smaller)
         toks.forEach((q) => { rr = Math.min(rr, Math.hypot(q.x - s.x, q.y - s.y) - q.r - 4.5); });
         markers.forEach((o) => { if (o === m || o.role === "cand") return; const t = this.screenOf(o.f); if (t) rr = Math.min(rr, Math.hypot(t.x - s.x, t.y - s.y) / 2 - 4); });
+        rr = Math.min(rr, 15);
         if (rr < 8) rr = 0; // (no room for a ring: the coloured piece alone, with its letter)
       }
       // the letter: on the spot (a corner, a road), above the number token on a tile; beside the ring for Best / You
       let nx = 0, ny = s.kind === "hex" ? -Math.min(rr, 22) : 0;
-      if (m.role !== "cand") { const [ox, oy] = this.outward(s.x, s.y), a = Math.atan2(oy, ox), sx = Math.cos(a) >= 0 ? 1 : -1, sy = Math.sin(a) >= 0 ? 1 : -1; nx = sx * (rr * 0.72 + 4); ny = sy * (rr * 0.72 + 4); }
+      if (m.role !== "cand") { const [ox, oy] = this.outward(s.x, s.y), a = Math.atan2(oy, ox), sx = Math.cos(a) >= 0 ? 1 : -1, sy = Math.sin(a) >= 0 ? 1 : -1, D = ((rr || 10) + 3.5 + 9 + 2) / Math.SQRT2; nx = sx * D; ny = sy * D; } // w53 Best / You: the letter just outside the ring, never over the piece
       list.push({ m, s, rr, key: m.key, x: s.x + nx, y: s.y + ny, ax: s.x, ay: s.y, r: m.role === "cand" ? R0 : 9 });
     });
-    const prt = this.ports(), obst = [...toks, ...prt, ...list.filter((i) => i.m.role !== "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: i.rr + 2, own: i.key })), ...list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: 3, own: i.key }))]; // (and no letter on another option's spot)
+    const prt = this.ports(), pcs = (this.pcs = this.pieces(markers.map((m) => m.f)).filter((q) => q.pc === 1)) /* (the settlements and cities: a letter may cross a thin road, never sit on a building) */, rings = list.filter((i) => i.m.role !== "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: i.rr ? i.rr + 4.5 : 9, own: i.key, hard: true })); // (a ring: no letter on it, its own neither)
+    // w53 the You pill first, right next to its ring (off tokens, harbours, pieces and the other ring); the letters then keep off it
+    const avoid = [...toks, ...prt, ...pcs, ...rings.filter((q) => list.find((i) => i.key === q.own)?.m.role !== "you"), ...list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: 4 }))];
+    const labs = list.filter((i) => i.m.label && i.m.role === "you").map(({ m, s, rr }) => {
+      const w = 7.4 * String(m.label).length + 14, h = 19, R0 = rr || 10, P = this.placePill(s, R0, w, h, avoid);
+      if (P.hit > 0) return ""; // no free place next to its ring: no pill (the letter in your colour, the strip and the row say it), never one on a token or floating off
+      avoid.push(P.r);
+      // a pill pushed a little away from its ring (a crowded spot) keeps a short line to it: never a label floating on its own
+      const dx = s.x - P.x, dy = s.y - P.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, te = Math.min(Math.abs(ux) > 1e-6 ? w / 2 / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-6 ? h / 2 / Math.abs(uy) : 1e9), gap = d - te - R0 - 3.5;
+      const L = `x1="${f1(ux * te)}" y1="${f1(uy * te)}" x2="${f1(ux * (d - R0 - 3.5))}" y2="${f1(uy * (d - R0 - 3.5))}"`, line = gap > 4 ? `<line ${L} stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><line ${L} stroke="var(--pz-pill, #1F2937)" stroke-width="2" stroke-linecap="round"/>` : "";
+      return `<g class="lb" pointer-events="none" transform="translate(${f1(P.x)},${f1(P.y)})">${line}<rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
+    }).join("");
+    this.pills = avoid.filter((q) => q.x0 != null && !prt.includes(q));
+    const obst = [...toks, ...prt, ...pcs, ...this.pills, ...rings, ...list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: 3, own: i.key }))]; // (and no letter on another option's spot)
     this.spread(list.filter((i) => i.m.n != null), obst);
     this.badges = list.filter((i) => i.m.n != null).map((i) => ({ key: i.key, x: i.x, y: i.y, r: i.r }));
     const items = list.map(({ m, s, rr, x, y }) => {
@@ -264,17 +288,6 @@ export class PuzzleBoard {
       const hit = live ? `<circle class="hit" r="22" cx="${f1(nx)}" cy="${f1(ny)}" fill="transparent"/>` : "";
       return { svg: `<g class="mk ${m.role}" data-pmk="${esc(m.key)}" data-role="${m.role}" data-at="${s.kind[0]}${m.f.edge ?? m.f.hex ?? m.f.city ?? m.f.node}"${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(s.x)},${f1(s.y)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${f1(rr + 6)}" cx="${f1(m.role === "cand" ? nx : 0)}" cy="${f1(m.role === "cand" ? ny : 0)}" fill="none"/>${hit}${body}${num}</g>`, lead, lab: m.label && m.role === "you" ? [m, s, rr] : null };
     });
-    const avoid = [...toks, ...prt, ...this.badges];
-    const labs = items.filter((i) => i.lab).map(({ lab: [m, s, rr] }) => {
-      const w = 7.4 * String(m.label).length + 14, h = 19, R0 = rr || 9, P = this.placePill(s, R0, w, h, avoid);
-      if (P.hit > 0) return ""; // w53 no free place next to its ring: no pill (the letter in your colour, the strip and the row say it), never one on a token or floating off
-      avoid.push(P.r);
-      // w53 a pill pushed away from its ring (a crowded spot) keeps a short line to it: never a label floating on its own
-      const dx = s.x - P.x, dy = s.y - P.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, te = Math.min(Math.abs(ux) > 1e-6 ? w / 2 / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-6 ? h / 2 / Math.abs(uy) : 1e9), gap = d - te - R0 - 3.5;
-      const line = gap > 6 ? `<line x1="${f1(ux * te)}" y1="${f1(uy * te)}" x2="${f1(ux * (d - R0 - 3.5))}" y2="${f1(uy * (d - R0 - 3.5))}" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><line x1="${f1(ux * te)}" y1="${f1(uy * te)}" x2="${f1(ux * (d - R0 - 3.5))}" y2="${f1(uy * (d - R0 - 3.5))}" stroke="var(--pz-pill, #1F2937)" stroke-width="2" stroke-linecap="round"/>` : "";
-      return `<g class="lb" pointer-events="none" transform="translate(${f1(P.x)},${f1(P.y)})">${line}<rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
-    }).join("");
-    this.pills = avoid.filter((q) => q.x0 != null && !prt.includes(q));
     return `<g class="lds" pointer-events="none">${items.map((i) => i.lead).join("")}</g>` + items.map((i) => i.svg).join("") + labs;
   }
   /** w48 the board half of the list <-> board link, the same shape as src/board-link.js createBoardLink (the Start chart, claude/wip-w47-setup), so the two can merge:
@@ -307,11 +320,12 @@ export class PuzzleBoard {
     } else {
       body = (g.piece === "city" || s.city ? city(col) : house(col)); rr = 18;
     }
+    if (s.kind !== "hex") { this.tokens().forEach((q) => { rr = Math.min(rr, Math.hypot(q.x - s.x, q.y - s.y) - q.r - 5.5); }); rr = Math.max(rr, 11); } // w53 the dashed ring stays off the number tokens
     const ring = `<circle class="pz-gr" r="${f1(rr + 3)}" fill="none" stroke="#fff" stroke-width="2.6" stroke-dasharray="4 3"/>`;
     gh.querySelector(".pz-gp").innerHTML = ring + `<g class="pz-gpc">${body}</g>`;
     // the label pill: w53 beside the spot on the free side toward the sea, off the number tokens and the other letters (placePill), inside the board
     const lab = String(g.label || ""), w = 7.2 * lab.length + 16, h = 21;
-    const avoid = [...this.tokens(), ...this.ports(), ...(this.badges || []).filter((q) => q.key !== g.key), ...(this.pills || [])];
+    const avoid = [...this.tokens(), ...this.ports(), ...this.pieces([g.f]), ...(this.badges || []).filter((q) => q.key !== g.key), ...(this.pills || [])]; // w53 nor on the roads and pieces
     const P = lab ? this.placePill(s, rr + 2, w, h, avoid) : null;
     gh.querySelector(".pz-gb").innerHTML = P ? `<g transform="translate(${f1(P.x - s.x)},${f1(P.y - s.y)})"><rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(lab)}</text></g>` : "";
     const tr = `translate(${f1(s.x)}px, ${f1(s.y)}px)`;
