@@ -173,7 +173,8 @@ export function startSpots(g, m, pid) {
     // w47 ext: the other free spots of the chart, drawn on the board only while lit: the raced spots past the shortlist (exact, ranks 7 to 12) and the spots the
     // review did not race (the model's estimate, key e<pick>-<node>, label ~)
     // (w48 under All the pick itself can rank past the shortlist: it stays on the chart, key p<n>, with its own token on the board)
-    const ext = [...(sp?.raced || []).slice(all.length).map((c, j) => ({ ...c, k: all.length + j, key: c.played ? `p${p.n}` : `b${p.n}${RANK[all.length + j]}`, label: rankLabel(p.n, all.length + j) })),
+    // (past rank 12 there is no letter: key x<pick>-<node>, label its rank)
+    const ext = [...(sp?.raced || []).slice(all.length).map((c, j) => { const k = all.length + j, ok = k < RANK.length; return { ...c, k, key: c.played ? `p${p.n}` : ok ? `b${p.n}${RANK[k]}` : `x${p.n}-${c.node}`, label: ok ? rankLabel(p.n, k) : String(k + 1) }; }),
       ...(sp?.est || []).map((c) => ({ ...c, key: `e${p.n}-${c.node}`, label: String(rankAll(sp, c)) }))];
     return { ...p, sp, sl: all.slice(0, 3), more: all.slice(3).filter((c) => !c.played), ext, rk: own < 0 ? null : own };
   });
