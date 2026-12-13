@@ -1,6 +1,6 @@
 // v1.99 SHELL: the screens around the game (design: docs/design/start-en-navigatie.md).
 //  - Home            Play tab (Continue row, Daily puzzle card "Coming soon", New game card) and the Daily puzzle tab
-//  - Chrome          the tab bar (Play, Daily puzzle, Review, Bots) and the gear; shown on the four tab roots only
+//  - Chrome          the tab bar (Play, Daily puzzle, Review, Bots, + w53 Leaderboard when the leaderboard API is set) and the gear; shown on the tab roots only
 //  - openNewGame()   the New game bottom sheet (+ the "More rules" and "Levels" second layers)
 //  - GameMenu        the Pause sheet (5 rows)
 //  - explainOn()     the "Explain the set-up" preference
@@ -46,7 +46,9 @@ export function explainOn(game) {
 export function setExplain(on) { store.set(EXPLAIN_KEY, on ? "on" : "off"); }
 
 // ───────────────────────────── the tab bar and the gear ─────────────────────────────
-const TABS = [["play", "Play", () => oicon("dice")], ["daily", "Daily puzzle", () => PUZZLE_IC], ["review", "Review", () => oicon("history")], ["bots", "Bots", () => oicon("bars")]];
+const TABS = [["play", "Play", () => oicon("dice")], ["daily", "Daily puzzle", () => PUZZLE_IC], ["review", "Review", () => oicon("history")], ["bots", "Bots", () => oicon("bars")], ["board", "Leaderboard", () => oicon("trophy")]];
+// w53 the Leaderboard tab: only while the leaderboard API is set (src/leaderboard-config.js); its label is ours (NL "Ranglijst"), not the localizer's
+const tabLabel = (k, l) => (k === "play" && isNL() ? "Spelen" : k === "board" ? (isNL() ? "Ranglijst" : "Leaderboard") : l);
 
 /** The tab bar and the gear are one pair of fixed elements; they show only while a tab root is on screen (Home open, no sheet or deeper screen over it). */
 export class Chrome {
@@ -55,7 +57,9 @@ export class Chrome {
     this.tab = null;
     const nav = document.createElement("nav");
     nav.className = "sh-tabs"; nav.setAttribute("aria-label", "Main menu"); nav.hidden = true;
-    nav.innerHTML = TABS.map(([k, l, ic]) => `<button type="button" class="sh-tab" data-tab="${k}"><span class="sh-tab-i">${ic()}<i class="sh-badge" hidden></i></span><span class="sh-tab-l"${k === "play" ? " data-i18n-skip" : ""}>${k === "play" && isNL() ? "Spelen" : l}</span></button>`).join("");
+    const tabs = TABS.filter(([k]) => k !== "board" || gamesBoard().on());
+    nav.style.gridTemplateColumns = `repeat(${tabs.length}, minmax(0, 1fr))`; nav.classList.toggle("five", tabs.length > 4);
+    nav.innerHTML = tabs.map(([k, l, ic]) => `<button type="button" class="sh-tab" data-tab="${k}"><span class="sh-tab-i">${ic()}<i class="sh-badge" hidden></i></span><span class="sh-tab-l"${k === "play" || k === "board" ? " data-i18n-skip" : ""}>${tabLabel(k, l)}</span></button>`).join("");
     nav.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) this.go(b.dataset.tab); });
     const gear = document.createElement("button");
     gear.type = "button"; gear.className = "sh-gear"; gear.setAttribute("aria-label", "Settings"); gear.hidden = true;
@@ -65,7 +69,7 @@ export class Chrome {
     this.nav = nav; this.gear = gear;
     let t = 0;
     new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => this.sync(), 30); }).observe(document.body, { childList: true });
-    addEventListener("colonist:lang", () => { const p = nav.querySelector('[data-tab="play"] .sh-tab-l'); if (p) p.textContent = isNL() ? "Spelen" : "Play"; this.sync(); }); // "Play" has an older Dutch ("Speel"): the tab says "Spelen"
+    addEventListener("colonist:lang", () => { for (const k of ["play", "board"]) { const p = nav.querySelector(`[data-tab="${k}"] .sh-tab-l`); if (p) p.textContent = tabLabel(k, k === "play" ? "Play" : "Leaderboard"); } this.sync(); }); // "Play" has an older Dutch ("Speel"): the tab says "Spelen"
   }
   /** Which tab root is on screen (null: none, the bar is hidden). */
   current() {
@@ -73,6 +77,7 @@ export class Chrome {
     if (!g.home?.open) return null;
     const over = q(".newgame-modal, .tm-settings, .welcome, .nm-sheet, .bp-sheet, .menu-sheet, .rv-info, .tm-modal.menu-sheet, .dl-sheet-wrap, .dl-screen") || g._rvEl || g._lnEl || g._rpUi || g.settingsUI?.el;
     if (over) return null;
+    const gb = gamesBoard(); if (gb.el) return gb.tabMode ? "board" : null; // w53 the Leaderboard tab root (opened from Settings in a game it is a plain sheet)
     if (g._histEl) return "review";
     if (g._bpgEl) return "bots";
     return g.home.tab === "daily" ? "daily" : "play";
@@ -95,8 +100,9 @@ export class Chrome {
       const sc = tab === "play" || tab === "daily" ? g.home.el : q(".hs .hs-scroll, .hs");
       sc?.scrollTo?.({ top: 0, behavior: "smooth" }); return;
     }
-    g.histClose?.(); g.botsClose?.(); g.lessonsClose?.();
-    if (tab === "review") { g.home.tab = "play"; g.home.render(); g.histOpen?.(); }
+    g.histClose?.(); g.botsClose?.(); g.lessonsClose?.(); gamesBoard().close(true);
+    if (tab === "board") { g.home.tab = "play"; g.home.render(); gamesBoard().open(g, { tab: true }); }
+    else if (tab === "review") { g.home.tab = "play"; g.home.render(); g.histOpen?.(); }
     else if (tab === "bots") { g.home.tab = "play"; g.home.render(); g.botsOpen?.(); }
     else { g.home.tab = tab; g.home.render(); }
     this.sync();

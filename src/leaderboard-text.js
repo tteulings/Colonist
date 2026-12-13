@@ -13,8 +13,8 @@ export const LB_TX = {
   retry: ["Try again", "Opnieuw"],
   empty: ["No answers yet. Be the first!", "Nog geen antwoorden. Wees de eerste!"],
   you: ["you", "jij"],
-  noNick: ["You (no nickname)", "Jij (geen bijnaam)"],
-  choose: ["Choose a nickname", "Kies een bijnaam"],
+  noNick: ["You (no name)", "Jij (geen naam)"],
+  choose: ["Choose a name", "Kies een naam"],
   join: ["Join the leaderboard", "Doe mee met de ranglijst"],
   players: ["players", "spelers"], player: ["player", "speler"],
   day: ["day", "dag"], days: ["days", "dagen"],
@@ -54,13 +54,14 @@ export const LB_TX = {
 // w53 cut to the minimum: short labels, one line where needed, the rest behind an (i) ("more" keys).
 export const GLB_TX = {
   title: ["Games leaderboard", "Ranglijst spellen"],
+  tabT: ["Leaderboard", "Ranglijst"], partGames: ["Games", "Spellen"], partDaily: ["Daily puzzle", "Dagpuzzel"], // w53 the Leaderboard tab
   selfShort: ["Self-reported", "Zelf gemeld"],
   selfMore: ["Players report their own results: after each game against bots the app sends a summary. The server checks that it is plausible, not that it happened.", "Spelers melden hun eigen uitslagen: na elk spel tegen bots stuurt de app een samenvatting. De server controleert of die kan kloppen, niet of het spel echt gespeeld is."],
   info: ["More info", "Meer info"],
   open: ["Games leaderboard", "Ranglijst spellen"], openSub: ["Games, time, win % and accuracy", "Spellen, tijd, winst % en precisie"],
   linkMe: ["This week: #{r} · {n} {g}", "Deze week: #{r} · {n} {g}"], linkMeN: ["This week: {n} {g}", "Deze week: {n} {g}"], linkNone: ["This week: no games yet", "Deze week: nog geen spellen"],
   back: ["Back", "Terug"],
-  sort: ["Rank by", "Sorteer op"], sGames: ["Games", "Spellen"], sTime: ["Time", "Tijd"], hU: ["h", "u"], sWin: ["Win %", "Winst %"], sAcc: ["Accuracy", "Precisie"],
+  sort: ["Rank by", "Sorteer op"], sGames: ["Played", "Aantal"], sTime: ["Time", "Tijd"], hU: ["h", "u"], sWin: ["Win %", "Winst %"], sAcc: ["Accuracy", "Precisie"],
   modeL: ["Mode", "Spelvorm"], mAll: ["All", "Alle"], mClassic: ["Classic", "Klassiek"], mRush: ["Rush", "Rush"], mSea: ["Seafarers", "Zeevaarders"], mBig: ["Roar Special", "Roar Special"],
   scope: ["Period", "Periode"], today: ["Today", "Vandaag"], week: ["Week", "Week"], month: ["Month", "Maand"], all: ["All time", "Altijd"],
   // w53 the pickers say what they filter
@@ -78,7 +79,7 @@ export const GLB_TX = {
   fromN: ["From {n} games ({k} to go)", "Vanaf {n} spellen (nog {k})"],
   fromRev: ["From {n} reviewed ({k} to go)", "Vanaf {n} beoordeeld (nog {k})"],
   timeUnknown: ["Time not known yet", "Tijd nog onbekend"],
-  meChip: ["You: {r}", "Jij: {r}"], meJump: ["Go to your row: {r} · {n} {g}", "Naar je eigen rij: {r} · {n} {g}"],
+  meChip: ["You: {r}", "Jij: {r}"], meChipK: ["You: {k} to go", "Jij: nog {k}"], meJump: ["Go to your row: {r} · {n} {g}", "Naar je eigen rij: {r} · {n} {g}"],
   zeroMe: ["You are not on it yet: finish a game against bots.", "Je staat er nog niet op: speel een spel tegen bots uit."],
   // joining
   joinT: ["Put your games on the leaderboard", "Zet je spellen op de ranglijst"],
@@ -93,7 +94,7 @@ export const GLB_TX = {
   failed: ["Not reachable. Try again later.", "Niet bereikbaar. Probeer het later opnieuw."],
   // w53 the one-time name prompt (on Home, after the splash)
   askT: ["Choose a name for the leaderboard", "Kies een naam voor de ranglijst"],
-  askP: ["Public name · self-reported boards. Skip is fine: later via Play.", "Naam is openbaar · lijsten zijn zelf gemeld. Overslaan kan, later via Spelen."],
+  askP: ["Public name · self-reported boards. Skip is fine: later via Leaderboard.", "Naam is openbaar · lijsten zijn zelf gemeld. Overslaan kan, later via Ranglijst."],
   skip: ["Skip", "Overslaan"],
   doneT: ["You're on it as {nick}", "Je staat erop als {nick}"],
   done: ["Done", "Klaar"],
