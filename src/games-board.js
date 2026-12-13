@@ -5,11 +5,16 @@
 //   - identity: the same device id as the Daily puzzle board (localStorage "colonist.lb.v1", X-Device-Id). Joining makes a games identity on the
 //     server and shows a RECOVERY CODE once (kept on this phone to show again); "Enter your code" on another phone links that phone to it.
 //   - the nickname is the Daily puzzle nickname (one name on both boards).
-//   - backfill: when joining, a checkbox (off by default) also sends the summaries of the finished games already in Past games, once.
-//   - boards: Games / Win % / Accuracy × All / Classic / Rush / Seafarers × Today / Week / Month / All time, labelled self-reported.
+//   - backfill: w54 automatic (no box): joining also sends the summaries of the finished games already in Past games (the newest 100 of the last
+//     400 days, 2+ min), once per account; someone who joined before w54 and never backfilled (games/me says backfill: true) is sent them once
+//     on the next app start or board open. The (i) says so.
+//   - boards: Played / Time / Win % / Accuracy × All / Classic / Rush / Seafarers × All time / Month / Week / Today (w54: a period row, All time
+//     first and the default; only a chosen period is remembered). Self-reported: said behind the (i) of the title row. An empty period says
+//     which ("Nobody played today yet") and, when you are joined, your all-time place ("Today: no games yet. All time: #1 · 4 games"), with
+//     one tap to All time; "not on it yet" only when you have no games at all.
 //   - Settings: status, recovery code (show, new, new + sign out other phones), remove me.
 //   - w53 a one-time name prompt on Home (maybePrompt): once per phone, also once for everyone who had the app before; Skip is remembered
-//     (localStorage "colonist.lbname.v1"); joining there is the same join as on the board (+ the backfill box, off) and shows the code right after.
+//     (localStorage "colonist.lbname.v1"); joining there is the same join as on the board (with the backfill) and shows the code right after.
 // Server: api/src/lib/games.js. Text: GLB_TX in src/leaderboard-text.js (EN + NL); the screens are data-i18n-skip. Styles: themes/daily.css (.glb-*).
 import * as CFG from "./leaderboard-config.js";
 import { GLB_TX } from "./leaderboard-text.js";
@@ -23,6 +28,7 @@ const NICK_RE = /^[\p{L}\p{N} _-]{2,16}$/u;
 const tidy = (s) => String(s || "").normalize("NFC").trim().replace(/\s+/g, " ");
 const BACK = `<svg viewBox="0 0 24 24" aria-hidden="true" class="ic" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg>`;
 const INFO = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>`;
+const XS = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>`;
 const DOWN = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg>`;
 const say = async (text) => { try { (await import("./toast.js")).toast?.({ text, icon: "check" }); } catch (_) {} };
 const CHEV = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 5 7 7-7 7"/></svg>`;
@@ -52,6 +58,7 @@ export function summaryOf(m) {
 }
 
 const SORTS = ["games", "time", "win", "acc"], MODES = ["all", "classic", "rush", "seafarers"], SCOPES = ["today", "week", "month", "all"];
+const PERIODS = ["all", "month", "week", "today"], SEG_P = { all: "segAll", month: "segMonth", week: "segWeek", today: "segToday" }; // w54 All time first
 const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
 const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
 /** w53 time played: "12 h 40 m" / "12 u 40 m" (minutes as two digits: "5 u 09 m"); under an hour "35 m"; unknown (a row from before the server summed it) "–". */
@@ -65,7 +72,7 @@ export class GamesBoard {
   constructor() {
     this.cache = {}; this.state = {}; this.el = null; this.view = "board"; this.busy = null; this.game = null; this.me = null;
     const v = (() => { try { return JSON.parse(ls()?.getItem("colonist.glb.view") || "null") || {}; } catch (_) { return {}; } })();
-    this.sort = SORTS.includes(v.sort) ? v.sort : "games"; this.mode = MODES.includes(v.mode) ? v.mode : "all"; this.scope = SCOPES.includes(v.scope) ? v.scope : "week";
+    this.sort = SORTS.includes(v.sort) ? v.sort : "games"; this.mode = MODES.includes(v.mode) ? v.mode : "all"; this.scopeSet = v.v === 2 && SCOPES.includes(v.scope); this.scope = this.scopeSet ? v.scope : "all"; this.alt = {}; // w54 All time unless you chose a period (v2: before w54 the period was saved without a choice)
     if (typeof document !== "undefined") {
       try { document.addEventListener("colonist:gameSaved", (e) => this.afterGame(e.detail)); addEventListener("online", () => this.flush()); } catch (_) {}
     }
@@ -121,6 +128,7 @@ export class GamesBoard {
   }
   bindLink(root, game) {
     if (!this.on()) return;
+    if (game && !this.game) this.game = game; // w54 the backfill owed from before reads Past games through it
     root.querySelectorAll("[data-glb-open]").forEach((b) => b.addEventListener("click", () => { game?.sfx?.click?.(); this.show(game); }));
     this.refreshLink();
   }
@@ -128,6 +136,7 @@ export class GamesBoard {
   refreshLink(force = false) {
     const paint = () => { if (typeof document !== "undefined") document.querySelectorAll("[data-glb-linksub]").forEach((e) => { e.textContent = this.linkSub(); }); };
     paint();
+    if (this.joined() && !load().bf && !this._bfCheck) { this._bfCheck = true; this.sync(); } // w54 app start: a backfill owed from before w54 (once)
     if (!this.joined() || (!force && Date.now() - (this.linkAt || 0) < 120e3)) return;
     this.linkAt = Date.now();
     req("GET", "games/board?scope=week&mode=all&sort=games").then((r) => { if (r.status === 200 && r.body.me) { this.linkMe = r.body.me; paint(); } });
@@ -147,7 +156,7 @@ export class GamesBoard {
     if (!tab || !this.dailyLb() || this.part !== "daily") this.part = "games"; // the tab remembers the Daily puzzle part; the first open (and the sheet) shows Games
     const el = document.createElement("div");
     el.className = `hs glb${tab ? " glb-tab" : ""}${this.part === "daily" ? " glb-part-daily" : ""}`; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "glbH"); el.setAttribute("data-i18n-skip", "");
-    el.innerHTML = `<div class="hs-bar"><button type="button" class="hs-x" data-glb="close" aria-label="${esc(GT("back"))}">${BACK}</button><div class="glb-bt"><h3 id="glbH">${esc(GT(tab ? "tabT" : "title"))}</h3><div class="glb-ptabs" data-glb-parts></div><small class="glb-tag">${esc(GT("selfShort"))}</small></div>${this.infoBtn("self", " glb-i-bar")}</div><div class="hs-scroll glb-scroll"></div>`;
+    el.innerHTML = `<div class="hs-bar"><button type="button" class="hs-x" data-glb="close" aria-label="${esc(GT("back"))}">${BACK}</button><div class="glb-bt"><h3 id="glbH">${esc(GT(tab ? "tabT" : "title"))}</h3><div class="glb-ptabs" data-glb-parts></div></div>${this.infoBtn("self", " glb-i-bar")}</div><div class="hs-scroll glb-scroll"></div>`;
     this.el = el;
     el.addEventListener("click", (e) => this.onClick(e));
     el.addEventListener("input", (e) => { if (e.target.matches("#glbNick, #glbCode")) this.err(""); });
@@ -156,7 +165,7 @@ export class GamesBoard {
     document.body.appendChild(el);
     this.paint();
     setTimeout(() => { try { el.querySelector(".hs-x").focus({ preventScroll: true }); } catch (_) {} }, 30);
-    el.addEventListener("change", (e) => { const x = e.target.closest("[data-glb-sel]"); if (!x) return; this[x.dataset.glbSel] = x.value; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); });
+    el.addEventListener("change", (e) => { const x = e.target.closest("[data-glb-sel]"); if (!x) return; this[x.dataset.glbSel] = x.value; if (x.dataset.glbSel === "scope") this.scopeSet = true; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); });
     this.sync().then(() => { this.flush(); this.load(); });
     // w53 the board stays fresh while open: again when the app comes back to the front, and every minute while it is in view (well inside the rate limit)
     const fresh = () => { if (this.el && this.view === "board" && this.part !== "daily" && document.visibilityState !== "hidden") this.load(); };
@@ -176,20 +185,43 @@ export class GamesBoard {
     const r = await req("GET", "games/me");
     if (r.status !== 200) return;
     this.me = r.body; const d = load();
-    if (r.body.joined) { Object.assign(d, { joined: true, dev: device(), nick: r.body.nick, games: r.body.games }); }
+    if (r.body.joined) { Object.assign(d, { joined: true, dev: device(), nick: r.body.nick, games: r.body.games }); if (r.body.backfill === false) d.bf = true; }
     else if (d.joined) { d.joined = false; d.relink = true; }
     if (!r.body.joined && r.body.nick && !d.nick) d.nick = r.body.nick;
     save(d);
     if (this.el) this.paint();
+    if (r.body.joined && r.body.backfill === true && !d.bf) await this.backfill(); // w54 joined before the backfill was automatic: once
   }
   key() { return `${this.scope}|${this.mode}|${this.sort}`; }
-  async load() {
+  /** w54 a board kept for a look elsewhere (cache, or one fetch at a time per key): null when it failed. */
+  fetchB(scope, mode, sort) {
+    const k = `${scope}|${mode}|${sort}`;
+    if (this.cache[k]) return Promise.resolve(this.cache[k]);
+    this.inflight = this.inflight || {};
+    return (this.inflight[k] = this.inflight[k] || req("GET", `games/board?scope=${scope}&mode=${mode}&sort=${sort}`).then((r) => {
+      delete this.inflight[k];
+      if (r.status === 200 && Array.isArray(r.body.top)) { this.cache[k] = r.body; this.state[k] = "ok"; return r.body; }
+      return null;
+    }));
+  }
+  /** w54 an empty period, or you not in it: the all-time board (fetched once, cached) says whether there is anything, and your all-time place. */
+  async probe() {
+    const k = this.key(), b = this.cache[k]; if (!b) return;
+    const needBoard = !(b.top || []).length, needMe = this.joined() && !(b.me && b.me.games > 0);
+    const x = (!needBoard && !needMe) || this.scope === "all" ? null : await this.fetchB("all", this.mode, this.sort), alt = {};
+    if ((!needBoard && !needMe) || this.scope === "all") {} // nothing to look up: this is all time
+    else if (!x) alt.fail = true;
+    else { if (needBoard && (x.top || []).length) alt.board = "all"; if (needMe && x.me && x.me.games > 0) alt.me = { s: "all", me: x.me }; }
+    this.alt[k] = alt;
+    if (this.el && this.view === "board" && k === this.key()) this.paintBody();
+  }
+  async load({ quiet = false } = {}) {
     const k = this.key();
     const r = await req("GET", `games/board?scope=${this.scope}&mode=${this.mode}&sort=${this.sort}`);
     if (r.status === 200 && Array.isArray(r.body.top)) { this.cache[k] = r.body; this.state[k] = "ok"; if (this.scope === "week" && this.mode === "all" && r.body.me) this.linkMe = r.body.me; } else if (!this.cache[k]) this.state[k] = "err"; // a failed refresh keeps the last board
-    if (this.el && this.view === "board" && k === this.key()) this.paintBody();
+    if (!quiet && this.el && this.view === "board" && k === this.key()) { this.paintBody(); this.probe(); }
   }
-  remember() { try { ls()?.setItem("colonist.glb.view", JSON.stringify({ sort: this.sort, mode: this.mode, scope: this.scope })); } catch (_) {} }
+  remember() { try { ls()?.setItem("colonist.glb.view", JSON.stringify({ sort: this.sort, mode: this.mode, ...(this.scopeSet ? { scope: this.scope, v: 2 } : {}) })); } catch (_) {} }
 
   paint() {
     if (!this.el) return;
@@ -231,11 +263,17 @@ export class GamesBoard {
   pick(name, keys, label, txt) {
     return `<label class="glb-sel${this[name] !== keys[0] && name === "mode" ? " on" : ""}"><span class="glb-vh">${esc(label)}</span><select data-glb-sel="${name}">${keys.map((k) => `<option value="${k}"${k === this[name] ? " selected" : ""}>${esc(GT(txt(k)))}</option>`).join("")}</select>${DOWN}</label>`;
   }
+  /** w54 Mode: a compact picker beside the period row; its face says "All" (R6), or, filtering, a teal sliders icon with the mode as a chip below. */
+  modePick() {
+    const on = this.mode !== "all";
+    return `<label class="glb-sel glb-mode${on ? " on" : ""}"><span class="glb-mode-f" aria-hidden="true">${on ? oicon("sliders") : esc(GT("mAll"))}</span><span class="glb-vh">${esc(GT("modeL"))}</span><select data-glb-sel="mode" aria-label="${esc(GT("modeL"))}">${MODES.map((k) => `<option value="${k}"${k === this.mode ? " selected" : ""}>${esc(GT(PICK_T.mode[k]))}</option>`).join("")}</select>${DOWN}</label>`;
+  }
   boardHtml() {
     const d = load(), j = this.joined();
     const head = `<section class="sh-card glb-card glb-board" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
       ${this.seg("sort", SORTS, this.sort, GT("sort"), (k) => SORT_T[k])}
-      <div class="glb-filt">${this.pick("mode", MODES, GT("modeL"), (k) => PICK_T.mode[k])}${this.pick("scope", SCOPES, GT("scope"), (k) => PICK_T.scope[k])}</div>
+      <div class="glb-filt">${this.seg("scope", PERIODS, this.scope, GT("scope"), (k) => SEG_P[k])}${this.modePick()}</div>
+      ${this.mode !== "all" ? `<div class="glb-mchips"><button type="button" class="glb-mchip" data-glb="modeall" aria-label="${esc(GT("modeClear", { m: GT(PICK_T.mode[this.mode]) }))}">${esc(GT(PICK_T.mode[this.mode]))}${XS}</button></div>` : ""}
       <div class="glb-body" data-glb-body aria-live="polite">${this.bodyHtml()}</div></section>`;
     return this.infoHtml("self", "selfMore") + (j ? head + this.mineHtml(d) : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
   }
@@ -263,14 +301,23 @@ export class GamesBoard {
     const left = me && me.ok === false && this.sort !== "time" ? Math.max(1, (b.min | 0) - (accCol ? me.accN | 0 : me.games | 0)) : 0; // not ranked yet: "You: 3 to go"
     const r0 = me && me.ok !== false && me.rank ? "#" + me.rank : "–";
     const chip = j && me && me.games > 0
-      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}">${esc(left ? GT("meChipK", { k: left }) : GT("meChip", { r: r0 }))}</button>` : "";
+      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}">${esc(this.mode !== "all" ? (left ? GT("meChipKM", { k: left, m: GT(PICK_T.mode[this.mode]) }) : GT("meChipM", { r: r0, m: GT(PICK_T.mode[this.mode]) })) : left ? GT("meChipK", { k: left }) : GT("meChip", { r: r0 }))}</button>` : "";
     const headRow = `<div class="plb-row glb-row glb-hd"><span class="glb-hd-me">${chip}</span>${hd("games", "sGames")}${hd("time", "sTime", " glb-t")}${accCol ? hd("acc", "sAcc") : hd("win", "sWin")}</div>`;
-    let html = (top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(GT("empty"))}</p>`);
+    // w54 an empty period says which ("Nobody played today yet"), and offers the nearest period with rows; joined but not in this period:
+    // where you are instead ("Today: no games yet. This month: #1 · 2 games"), never "not on it yet" (that is only for no games at all)
+    const alt = this.alt[k], P = (s) => GT(PICK_T.scope[s]), lc = (t) => t.charAt(0).toLocaleLowerCase() + t.slice(1);
+    let to = !top.length && alt?.board ? alt.board : null;
+    let html = (top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg glb-empty">${esc(this.mode === "all" ? GT(this.scope === "all" ? "empty" : "empty_" + this.scope) : GT("emptyMode", { t: GT(this.scope === "all" ? "empty" : "empty_" + this.scope), m: GT(PICK_T.mode[this.mode]) }))}</p>`);
     if (me && !inTop && me.nick && me.games > 0) html += `<ol class="plb-list plb-mine">${row(me)}</ol>`;
-    else if (j && !inTop && (!me || !(me.games > 0))) html += `<p class="glb-zero">${esc(GT("zeroMe"))}</p>`; // joined, no games here yet
+    else if (j && !inTop && (!me || !(me.games > 0))) {
+      const m = alt?.me?.me;
+      if (m) { html += `<p class="glb-zero glb-else">${esc(GT("meElse", { q: lc(P(alt.me.s)), r: m.ok !== false && m.rank ? "#" + m.rank : GT("notRanked"), n: m.games, g: GT(m.games === 1 ? "game" : "games") }))}</p>`; to = to || alt.me.s; }
+      else if (alt && !alt.fail && this.mode === "all") html += `<p class="glb-zero">${esc(GT("zeroMe"))}</p>`; // no games at all: not on it yet (a mode filter: the empty line says enough)
+    }
+    if (to) html += `<button type="button" class="nm-b glb-show" data-glb-scope="${to}">${esc(GT("showP", { p: lc(P(to)) }))}</button>`;
     const mineShown = me && !inTop && me.nick && me.games > 0 && me.ok === false; // your row already says what it takes
     const min = b.min && this.sort !== "games" && this.sort !== "time" && !mineShown ? (accCol ? GT("minNoteAcc", { n: b.min }) : GT("minNote", { what: GT("sWin"), n: b.min })) : "";
-    html += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
+    if (b.count | 0) html += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}${this.mode !== "all" ? ` · ${esc(GT(PICK_T.mode[this.mode]))}` : ""}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
     return html;
   }
   ctaHtml(d) {
@@ -287,7 +334,24 @@ export class GamesBoard {
       <p class="glb-p">${esc(GT((d.games | 0) === 1 ? "setSub1" : "setSub", { n: d.games | 0 }))}</p>
       <button type="button" class="sh-set-row sh-set-link glb-rowbtn" data-glb="code"><span class="sh-set-t"><b>${esc(GT("showCode"))}</b><small>${esc(GT("showCodeSub"))}</small></span>${CHEV}</button></section>`;
   }
-  eligible() { const ms = this.game?.hist?.metas || []; return ms.map(summaryOf).filter((g) => g && g.ms >= 120e3 && g.end <= Date.now()); }
+  /** Past games the server takes as a backfill: 2+ min, finished, of the last 400 days (BACKFILL_AGE), the newest 100 (BACKFILL_MAX). */
+  eligible() { const ms = this.game?.hist?.metas || [], now = Date.now(); return ms.map(summaryOf).filter((g) => g && g.ms >= 120e3 && g.end <= now && g.end > now - 399 * 864e5).sort((a, b) => b.end - a.end).slice(0, 100); }
+  /** w54 the one-time backfill, automatic: right after joining, or once for an account that joined before (games/me: backfill true).
+   *  The server marks it done whatever it took (also with no games), so it never runs twice; nor does this phone (d.bf). */
+  async backfill() {
+    const d0 = load(), H = this.game?.hist; if (!d0.joined || d0.bf || this._bfBusy || !H) return; this._bfBusy = true; // no history yet: later, never an empty "done"
+    try {
+      try { await H.open(); } catch (_) {} // Past games read in full first
+      const games = this.eligible();
+      const b = await req("POST", "games/backfill", { games });
+      if (b.status === 200 || (b.status === 409 && b.body?.error === "backfill_done")) {
+        const x = load(); x.bf = true;
+        if (b.status === 200) { for (const g of games) x.sent[g.id] = g.acc != null ? 2 : 1; x.games = (x.games | 0) + (b.body.added | 0); }
+        save(x);
+        if ((b.body?.added | 0) > 0) { this.cache = {}; this.alt = {}; if (this.el && this.view === "board") { this.paint(); this.load(); } this.refreshLink(true); } // the board and the Play card with them
+      }
+    } finally { this._bfBusy = false; }
+  }
   joinHtml() {
     const d = load(), nick = d.nick || puzzleNick() || this.me?.nick || "", n = this.eligible().length;
     return `<form class="sh-card glb-card glb-form" data-glb-form="join" novalidate><h2>${esc(GT("joinT"))}</h2>
@@ -295,12 +359,9 @@ export class GamesBoard {
       <label class="plb-lab" for="glbNick">${esc(GT("nickLabel"))}</label>
       <input class="nm-in plb-in" type="text" id="glbNick" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" value="${esc(nick)}" aria-describedby="glbNickH glbErr">
       <p class="glb-hint" id="glbNickH">${esc(GT("nickHint"))}</p>
-      ${n ? this.bfHtml(n) : ""}
       <p class="plb-sheet-err" id="glbErr" role="alert"></p>
       <div class="glb-btns"><button type="button" class="nm-b" data-glb="board">${esc(GT("back"))}</button><button type="submit" class="nm-done glb-go">${esc(GT("join"))}</button></div></form>`;
   }
-  /** The one-time backfill: OFF unless ticked (what it sends is under the (i) of the public line). */
-  bfHtml(n) { return `<label class="glb-check"><input type="checkbox" id="glbBf"><span><b>${esc(GT("backfill", { n }))}</b></span></label>`; }
   codeHtml() {
     const d = load(), fresh = !!this.freshCode;
     const code = d.code ? `<p class="glb-code" aria-label="${esc(GT("codeT"))}">${esc(d.code)}</p><div class="glb-btns"><button type="button" class="nm-b" data-glb="copy">${esc(GT("copy"))}</button><button type="button" class="nm-done glb-go" data-glb="${fresh ? "saved" : "board"}">${esc(fresh ? GT("saved") : GT("back"))}</button></div>` : `<p class="glb-warn">${esc(GT("noCode"))}</p>`;
@@ -330,6 +391,8 @@ export class GamesBoard {
     if (inf) { this.toggleInfo(inf, this.el); return; }
     const pt = t.closest("[data-glb-part]");
     if (pt) { if (pt.dataset.glbPart !== this.part) { this.part = pt.dataset.glbPart; this.paint(); if (this.part === "games" && !this.cache[this.key()]) this.load(); } return; }
+    const sp = t.closest("[data-glb-scope]");
+    if (sp) { this.scope = sp.dataset.glbScope; this.scopeSet = true; this.remember(); this.paint(); this.load(); return; } // w54 "Show this month"
     if (s) { this.sort = s.dataset.glbSort; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); return; } // Mode and Period: the pickers' "change"
     if (!a) return;
     const k = a.dataset.glb;
@@ -337,6 +400,7 @@ export class GamesBoard {
     else if (k === "me") { const r = this.el.querySelector("#glbMe"); if (r) { r.scrollIntoView({ block: "center", behavior: matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); r.classList.remove("flash"); void r.offsetWidth; r.classList.add("flash"); } }
     else if (k === "retry") { this.state[this.key()] = null; this.paintBody(); this.flush().then(() => this.load()); }
     else if (k === "join" || k === "enter" || k === "board" || k === "code") { this.freshCode = false; this.go(k); }
+    else if (k === "modeall") { this.mode = "all"; this.remember(); this.paint(); this.load(); try { this.el?.querySelector("[data-glb-sel=mode]")?.focus({ preventScroll: true }); } catch (_) {} } // R6 the mode chip's ✕
     else if (k === "saved") { this.freshCode = false; this.go("board"); this.load(); }
     else if (k === "copy") { const d = load(); try { await navigator.clipboard.writeText(d.code); a.textContent = GT("copied"); } catch (_) { const p = this.el.querySelector(".glb-code"); try { const r = document.createRange(); r.selectNodeContents(p); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (__) {} } }
     else if (k === "rotate" || k === "signout") {
@@ -349,27 +413,23 @@ export class GamesBoard {
     else if (k === "replace") this.submitEnter(true);
   }
   /** The join itself (the board's form and the Home prompt share it): { ok, code } or { err } (html, may hold a "Use name2" button). */
-  async doJoin(nick, bf) {
+  async doJoin(nick) {
     nick = tidy(nick);
     if (!NICK_RE.test(nick) || !/[\p{L}\p{N}]/u.test(nick)) return { err: esc(GT("badNick")) };
     const r = await req("POST", "games/join", { nick });
     if (r.status === 409 && r.body.error === "taken") return { err: `${esc(GT("taken"))}${r.body.suggest ? ` <button type="button" class="nm-b" data-glb="use" data-v="${esc(r.body.suggest)}">${esc(GT("takeIt", { s: r.body.suggest }))}</button>` : ""}` };
     if (r.status === 400) return { err: esc(GT("badNick")) };
     if (r.status !== 200 && !(r.status === 409 && r.body.error === "joined")) return { err: esc(GT("failed")) };
-    const d = load(); Object.assign(d, { joined: true, dev: device(), nick: r.body.nick || nick, relink: false, games: 0 }); if (r.body.code) d.code = r.body.code; save(d);
+    const d = load(); Object.assign(d, { joined: true, dev: device(), nick: r.body.nick || nick, relink: false, games: 0, bf: false }); if (r.body.code) d.code = r.body.code; save(d);
     try { const p = JSON.parse(ls()?.getItem(LB.KEY || "colonist.lb.v1") || "null"); if (p && !p.optOut) { p.nick = r.body.nick || nick; p.nickPending = false; p.asked = true; ls()?.setItem(LB.KEY || "colonist.lb.v1", JSON.stringify(p)); } } catch (_) {} // one name on both boards
-    if (bf) { // the one-time backfill, with consent (the box was ticked)
-      const games = this.eligible().slice(0, 100);
-      const b = await req("POST", "games/backfill", { games });
-      if (b.status === 200) { const x = load(); for (const g of games) x.sent[g.id] = g.acc != null ? 2 : 1; x.games = (x.games | 0) + (b.body.added | 0); save(x); }
-    }
+    await this.backfill(); // w54 your Past games come along (no box): the (i) says so
     setAsk("joined"); this.cache = {};
     this.linkMe = { games: 0, rank: null }; this.refreshLink(true); // the Play card: "This week: no games yet" at once, then the server's word (a backfill may add some)
     return { ok: true, code: r.body.code || null, nick: r.body.nick || nick };
   }
   async submitJoin(form) {
     const btn = form.querySelector(".glb-go"); btn.disabled = true; btn.textContent = GT("joining");
-    const r = await this.doJoin(form.querySelector("#glbNick").value, !!form.querySelector("#glbBf")?.checked);
+    const r = await this.doJoin(form.querySelector("#glbNick").value);
     btn.disabled = false; btn.textContent = GT("join");
     if (!r.ok) { this.err(r.err); return; }
     this.freshCode = !!r.code; this.go(r.code ? "code" : "board"); this.load();
@@ -427,7 +487,6 @@ export class GamesBoard {
       ${this.pubLine("ask", "askP")}
       <label class="plb-lab glb-vh" for="glbNick">${esc(GT("nickLabel"))}</label>
       <input class="nm-in plb-in" type="text" id="glbNick" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" value="${esc(nick)}" placeholder="${esc(GT("nickLabel"))}" aria-describedby="glbErr">
-      ${n ? this.bfHtml(n) : ""}
       <p class="plb-sheet-err" id="glbErr" role="alert"></p>
       <div class="glb-btns"><button type="button" class="nm-b" data-glb-ask="skip" data-close>${esc(GT("skip"))}</button><button type="submit" class="nm-done glb-go">${esc(GT("join"))}</button></div></form>`;
     this.askEl = el;
@@ -446,7 +505,7 @@ export class GamesBoard {
     el.addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = el.querySelector("form"), btn = f.querySelector(".glb-go"); btn.disabled = true; btn.textContent = GT("joining");
-      const r = await this.doJoin(f.querySelector("#glbNick").value, !!f.querySelector("#glbBf")?.checked);
+      const r = await this.doJoin(f.querySelector("#glbNick").value);
       btn.disabled = false; btn.textContent = GT("join");
       if (!r.ok) { err(r.err); return; }
       if (!r.code) { this.closeAsk(); try { (await import("./toast.js")).toast?.({ text: GT("doneT", { nick: r.nick }), icon: "check" }); } catch (_) {} return; }
