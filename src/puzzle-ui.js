@@ -439,10 +439,10 @@ export class PuzzleUi {
   showOn(p, id) {
     const b = this.pb?.b, el = this.screen?.el; if (!b || !el) return;
     const ci = id == null ? null : +id, c = ci != null ? p.c[ci] : null, o = c ? this.optParts(p, ci) : null;
-    if (ci != null && this.bl?.has(ci)) this.bl.highlight(ci, { piece: o.piece, label: p.k === "setup" ? this.letter(p, ci) : this.optShort(p, ci) }); else this.bl?.clear(); // w53 a start spot: its letter is enough
+    if (ci != null && this.bl?.has(ci)) this.bl.highlight(ci, { piece: o.piece, letter: this.letter(p, ci), label: p.k === "setup" ? this.letter(p, ci) : this.optShort(p, ci) }); else this.bl?.clear(); // w53 a start spot: its letter is enough
     el.querySelectorAll(".pz-board .mk[data-pmk]").forEach((m) => m.classList.toggle("hl", ci != null && m.dataset.pmk === `o${ci}`));
     const cap = el.querySelector("[data-pz-cap]"); // w53 an option without a spot: a small chip in the board's top-left corner (its piece, letter, short name), also while dragging
-    if (cap) { const show = c && !c.f; cap.classList.toggle("on", !!show); if (show) cap.innerHTML = `${this.pieceIc(o.piece)}<b>${this.letter(p, ci)}</b><span>${esc(o.short)}</span>`; }
+    if (cap) { const show = c && (!c.f || (this.bl?.has(ci) && b.gCap)); cap.classList.toggle("on", !!show); cap.classList.toggle("at", !!(show && c.f)); if (show) cap.innerHTML = `${this.pieceIc(o.piece)}<b>${this.letter(p, ci)}</b><span>${esc(o.short)}</span>`; }
     const pv = !this.screen.revealed && this.link?.hl != null && this.link.sel != null && this.link.hl !== this.link.sel;
     el.querySelector(".pz-q")?.classList.toggle("pz-pv", !!pv); // w53 a finger on another option: the old pick dims
     if (!this.screen.revealed) this.barText(p, this.link?.hl != null && this.link.hl !== this.link.sel ? +this.link.hl : null);

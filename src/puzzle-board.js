@@ -194,6 +194,7 @@ export class PuzzleBoard {
       const b = { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
       let hit = 0, cross = 0;
       for (const q of avoid) {
+        if (q.bd != null) { const g = Math.max(b.x0 - q.x - q.r, q.x - q.r - b.x1, b.y0 - q.y - q.r, q.y - q.r - b.y1); if (g < 3) hit += 3 - g + 4; continue; } // w53 r8 a letter: 3 px clear of the pill's box, its corners too
         if (q.r != null) { const nx = Math.max(b.x0, Math.min(q.x, b.x1)), ny = Math.max(b.y0, Math.min(q.y, b.y1)), d = Math.hypot(q.x - nx, q.y - ny); if (d < q.r + 3) { if (q.pc === 2) cross += (q.r + 3 - d) * 0.6 + 1; else hit += q.r + 3 - d + 4; } } // (w53 r7 a thin road under the pill: allowed, at a cost)
         else { const ix = Math.min(b.x1, q.x1) - Math.max(b.x0, q.x0), iy = Math.min(b.y1, q.y1) - Math.max(b.y0, q.y0); if (ix > 0 && iy > 0) hit += Math.min(ix, iy) + 4; }
       }
@@ -207,19 +208,21 @@ export class PuzzleBoard {
       const moved = Math.hypot(x - t.x, y - t.y); // (pushed back inside the board: it may now sit on the spot)
       let near = 0; for (const q of soft) { const nx = Math.max(b.x0, Math.min(q.x, b.x1)), ny = Math.max(b.y0, Math.min(q.y, b.y1)), d = Math.hypot(q.x - nx, q.y - ny) - q.r; if (d < 8) near += 8 - d; }
       const score = hit * 1000 + cross * 12 + near + moved * 3 + t.pref * 4 + t.far; // (w53 r6 the shortest free side: each px of leader line counts double)
-      if (!best || score < best.score) best = { x, y, r: b, score, hit };
+      if (!best || score < best.score) best = { x, y, r: b, score, hit, moved, far: t.far };
     }
     return best;
   }
   /** w53 the letter badges spread out: two letters closer than 28 px move apart, a letter on a number token moves off it (along the line between them, or toward the sea) */
   spread(items, obst) {
     const MIN = 2 * (items.find((i) => i.m?.role === "cand")?.r ?? 11) + 6, clamp = (it) => { it.x = Math.max(it.r + 2, Math.min(this.w - it.r - 2, it.x)); it.y = Math.max(it.r + 2, Math.min(this.h - it.r - 2, it.y)); };
+    const cheb = (a, x, y, o) => Math.max(o.x0 - x - a.r, x - a.r - o.x1, o.y0 - y - a.r, y - a.r - o.y1); // (a letter's box to a pill's box)
+    const box = (a, b, dx, dy, d) => (d * (a.r + b.r + 4)) / (Math.max(Math.abs(dx), Math.abs(dy)) || 1e-3); // w53 r8 two letters' boxes 4 px apart too (a diagonal pair needs a little more than its circles: never 'touching' by their corners)
     const dir = (a, bx, by) => { let dx = a.x - bx, dy = a.y - by, d = Math.hypot(dx, dy); if (d < 0.5) { [dx, dy] = this.outward(a.ax, a.ay); d = 1; } return [dx / d, dy / d, d]; };
     for (let it = 0; it < 60; it++) {
       let moved = false;
       for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
         const a = items[i], b = items[j], [ux, uy, d] = dir(a, b.x, b.y);
-        const mn = Math.max(MIN, a.r + b.r + 6) + (a.fix !== b.fix ? 10 : 8); // (a ring's letter keeps its slot: the other letter moves the whole way, and keeps a little more room; w53 r6 two letters keep 8 px more where there is room)
+        const mn = Math.max(MIN, a.r + b.r + 6, box(a, b, a.x - b.x, a.y - b.y, d)) + (a.fix !== b.fix ? 10 : 8); // (a ring's letter keeps its slot: the other letter moves the whole way, and keeps a little more room; w53 r6 two letters keep 8 px more where there is room)
         if (d < mn - 0.01) { const m = (mn - d) / 2 + 0.2, fa = a.fix && !b.fix ? 0 : !a.fix && b.fix ? 2 : 1, fb = 2 - fa; a.x += ux * m * fa; a.y += uy * m * fa; b.x -= ux * m * fb; b.y -= uy * m * fb; clamp(a); clamp(b); moved = true; }
       }
       for (const a of items) for (const o of obst) {
@@ -232,7 +235,7 @@ export class PuzzleBoard {
         if (o.x0 != null) { // a box (a harbour pill): off its nearest edge
           const nx = Math.max(o.x0, Math.min(a.x, o.x1)), ny = Math.max(o.y0, Math.min(a.y, o.y1)), inside = nx === a.x && ny === a.y;
           const [ux, uy, d] = inside ? dir(a, (o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2) : dir(a, nx, ny), need = a.r + 5.5; // (w53 r5 a clear gap to a harbour pill, never touching)
-          if (inside || d < need - 0.01) { const m = inside ? need + Math.min(o.x1 - o.x0, o.y1 - o.y0) / 2 : need - d + 0.2; a.x += ux * m; a.y += uy * m; clamp(a); moved = true; }
+          if (inside || d < need - 0.01) { const m = inside ? need + Math.min(o.x1 - o.x0, o.y1 - o.y0) / 2 : need - d + 0.2; a.x += ux * m; a.y += uy * m; clamp(a); moved = true; } else { const cg = cheb(a, a.x, a.y, o); if (cg < 4 - 0.01) { a.x += ux * (4 - cg + 0.2); a.y += uy * (4 - cg + 0.2); clamp(a); moved = true; } } // w53 r8 its corner too: the letter's box 4 px off the pill's
           continue;
         }
         const [ux, uy, d] = dir(a, o.x, o.y), need = o.r + a.r + 2.5 + (o.own === a.key ? 0 : o.pad || 0); // (the badge's white edge and a little air; o.pad: more where there is room, w53 r6 8 px off a ring)
@@ -242,10 +245,10 @@ export class PuzzleBoard {
     }
     // a letter still in a clash (a crowded corner): the nearest free place round its spot, searched ring by ring
     const viol = (a, x, y) => { let v = 0;
-      for (const b of items) if (b !== a) { const d = Math.hypot(x - b.x, y - b.y), mn = Math.max(MIN, a.r + b.r + 6); if (d < mn) v += (mn - d) * 3; } // (w53 r7 two letters apart first: never touching) // (the extra room by a ring's letter is a wish: a crowded corner settles at the usual gap)
+      for (const b of items) if (b !== a) { const d = Math.hypot(x - b.x, y - b.y), mn = Math.max(MIN, a.r + b.r + 6, box(a, b, x - b.x, y - b.y, d)); if (d < mn) v += (mn - d) * 3; } // (w53 r7 two letters apart first: never touching) // (the extra room by a ring's letter is a wish: a crowded corner settles at the usual gap)
       for (const o of obst) { if (o.own === a.key && !o.hard) continue;
         if (o.seg) { const [x1, y1, x2, y2] = o.seg, sx = x2 - x1, sy = y2 - y1, t = Math.max(0, Math.min(1, ((x - x1) * sx + (y - y1) * sy) / (sx * sx + sy * sy || 1))), d = Math.hypot(x - x1 - t * sx, y - y1 - t * sy); if (d < a.r + 4) v += a.r + 4 - d; continue; }
-        if (o.x0 != null) { const nx = Math.max(o.x0, Math.min(x, o.x1)), ny = Math.max(o.y0, Math.min(y, o.y1)), d = Math.hypot(x - nx, y - ny); if (d < a.r + 5.5) v += a.r + 5.5 - d; }
+        if (o.x0 != null) { const nx = Math.max(o.x0, Math.min(x, o.x1)), ny = Math.max(o.y0, Math.min(y, o.y1)), d = Math.hypot(x - nx, y - ny), cg = cheb(a, x, y, o); if (d < a.r + 5.5) v += a.r + 5.5 - d; if (cg < 4) v += 4 - cg; }
         else { const d = Math.hypot(x - o.x, y - o.y), pd = o.own === a.key ? 0 : o.pad || 0; if (d < o.r + a.r + 2.5) v += o.r + a.r + 2.5 - d; if (pd && d < o.r + a.r + 2.5 + pd) v += Math.min(pd, o.r + a.r + 2.5 + pd - d) * 0.7; // (w53 r6 a ring's 8 px: a lighter wish, worth a short move)
           if (o.own == null) { const sx = x - a.ax, sy = y - a.ay, L2 = sx * sx + sy * sy || 1, u = Math.max(0, Math.min(1, ((o.x - a.ax) * sx + (o.y - a.ay) * sy) / L2)), q = Math.hypot(a.ax + u * sx - o.x, a.ay + u * sy - o.y); if (q < o.r) v += (o.r - q) * 2; } } } // (nor its line back over a number token)
       if (x < a.r + 2 || x > this.w - a.r - 2 || y < a.r + 2 || y > this.h - a.r - 2) v += 50;
@@ -260,6 +263,11 @@ export class PuzzleBoard {
       }
       if (best && best.v < viol(a, a.x, a.y)) { a.x = best.x; a.y = best.y; }
     }
+    // w53 r8 an option's letter just off its spot (the dot would peek out at its edge, a lone dot): back over its spot, else far enough out for a visible line to it
+    for (const a of items) { if (a.m?.role !== "cand" || a.s?.kind === "hex") continue;
+      const dx = a.x - a.ax, dy = a.y - a.ay, dn = Math.hypot(dx, dy); if (dn <= a.r - 1 || dn >= a.r + 9) continue;
+      const v0 = viol(a, a.x, a.y) + 0.05;
+      for (const t of [a.r - 1.5, a.r + 9.5]) { const x = a.ax + (dx / dn) * t, y = a.ay + (dy / dn) * t; if (viol(a, x, y) <= v0) { a.x = x; a.y = y; break; } } }
     return items;
   }
 
@@ -312,18 +320,17 @@ export class PuzzleBoard {
     const avoid0 = [...avoid], plines = []; let respread = false; // (w53 r6 no room left by the letters: the pill takes its place first and the option letters move round it)
     avoid.push(...this.badges.map((b) => ({ x: b.x, y: b.y, r: b.r + 1, bd: b.key }))); // w53 r5 the letters first, then the You pill where they left room (a line back to its ring when it sits further out)
     const labs = list.filter((i) => i.m.label && i.m.role === "you").map(({ m, s, rr }) => {
-      const w = 7.4 * String(m.label).length + 14, h = 19, R0 = rr || 10;
-      let P = this.placePill(s, R0, w, h, avoid, this.badges.filter((b) => b.key !== m.key));
-      if (P.hit > 0) { const av = [...avoid0.map((q) => (q.cs ? { x: q.x, y: q.y, r: 4 } : q)), ...avoid.filter((q) => q.x0 != null && !avoid0.includes(q))]; let P2 = this.placePill(s, R0, w, h, av, []); if (P2.hit > 0) P2 = this.placePill(s, R0, w, h, av, [], 110); if (P2.hit > 0) P2 = this.placePill(s, R0, w, h, av, [], 110, false); if (P2.hit === 0) { P = P2; respread = true; } } // (then, the last resort, a longer line)
-      if (P.hit > 0) return ""; // no free place next to its ring: no pill (the letter in your colour, the strip and the row say it), never one on a token or floating off
+      let w = 7.4 * String(m.label).length + 14, h = 19, fs = 12.5; const R0 = rr || 10;
+      let P = this.placePill(s, R0, w, h, avoid, this.badges.filter((b) => b.key !== m.key), 46);
+      if (P.hit > 0) { const av = [...avoid0.map((q) => (q.cs ? { x: q.x, y: q.y, r: 4 } : q)), ...avoid.filter((q) => q.x0 != null && !avoid0.includes(q))]; let P2 = this.placePill(s, R0, w, h, av, [], 46); const tight = av.map((q) => (q.r != null && q.r > 3 ? { ...q, r: q.r - 2.5 } : q)); for (const sm of [0, 1]) { if (sm) { if (P2.hit === 0) break; const w2 = 6.8 * String(m.label).length + 11, P3 = this.placePill(s, R0, w2, 17, tight, [], 46); if (P3.hit < P2.hit) { P2 = P3; w = w2; h = 17; fs = 11.5; } continue; } for (const k of [0, 5, 10, 15, 20, 25]) { if (P2.hit === 0) break; const P3 = this.placePill(s, R0 - k, w, h, tight, [], k ? 0 : 46); if (P3.hit < P2.hit) P2 = P3; } } /* (touching, not covering: the 3 px of air given up first) */ P = P2; respread = true; } // w53 r8 a line of at most ~50 px; no free place within that: the pill against its ring on the least crowded side (no line), and the letters move round it
       avoid.push(P.r);
       // a pill pushed a little away from its ring (a crowded spot) keeps a short line to it: never a label floating on its own
       const dx = s.x - P.x, dy = s.y - P.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, te = Math.min(Math.abs(ux) > 1e-6 ? w / 2 / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-6 ? h / 2 / Math.abs(uy) : 1e9), gap = d - te - R0 - 3.5;
       if (gap > 4) plines.push({ seg: [P.x + ux * te, P.y + uy * te, P.x + ux * (d - R0 - 3.5), P.y + uy * (d - R0 - 3.5)] });
       const L = `x1="${f1(ux * te)}" y1="${f1(uy * te)}" x2="${f1(ux * (d - R0 - 3.5))}" y2="${f1(uy * (d - R0 - 3.5))}"`, line = gap > 4 ? `<line ${L} stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><line ${L} stroke="var(--pz-pill, #1F2937)" stroke-width="2" stroke-linecap="round"/>` : "";
-      return `<g class="lb" pointer-events="none" transform="translate(${f1(P.x)},${f1(P.y)})">${line}<rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
+      return `<g class="lb" pointer-events="none" transform="translate(${f1(P.x)},${f1(P.y)})">${line}<rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="${fs < 12 ? 4.2 : 4.6}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(m.label)}</text></g>`;
     }).join("");
-    this.pills = avoid.filter((q) => q.x0 != null && !prt.includes(q));
+    this.pills = avoid.filter((q) => q.x0 != null && !prt.includes(q)); this.plines = plines;
     if (respread) { this.spread(list.filter((i) => i.m.n != null), [...obst, ...this.pills, ...plines]); this.badges = list.filter((i) => i.m.n != null).map((i) => ({ key: i.key, x: i.x, y: i.y, r: i.r })); }
     const items = list.map(({ m, s, rr, x, y }) => {
       const c = m.role === "best" ? BEST : m.role === "you" ? you : "#1F2937"; // w53 r5 the best ring is green, as in the strip, the table and the chip (gold says Weaker)
@@ -338,13 +345,14 @@ export class PuzzleBoard {
       if (m.role !== "cand" && rr) body += `<circle r="${f1(rr)}" fill="${pc ? "#fff" : "none"}"${pc ? ' fill-opacity=".92"' : ""} stroke="#fff" stroke-width="7"/><circle r="${f1(rr)}" fill="none" stroke="${c}" stroke-width="3.6"/>`;
       if (pc) body += rr ? `<g transform="scale(${Math.min(1, (rr - 2.5) / (s.city ? 13.6 : 11.4)).toFixed(2)})">${pc}</g>` : pc; // w53 r5 the piece on top of its ring (on a light disc), scaled to fit inside: a city reads as a city, not a disc
       const nx = x - s.x, ny = y - s.y, off = m.role === "cand" && Math.hypot(nx, ny - (s.kind === "hex" ? -Math.min(rr, 22) : 0)) > 3;
-      const lead = off && s.kind !== "hex" ? `<g class="ld" data-k="${esc(m.key)}" transform="translate(${f1(s.x)},${f1(s.y)})"><line x1="0" y1="0" x2="${f1(nx)}" y2="${f1(ny)}" stroke="#1F2937" stroke-width="2.4"/><circle r="3.4" fill="#1F2937" stroke="#fff" stroke-width="1.6"/></g>` : ""; // (under every letter: drawn first) // (a letter moved off its spot: a short line back to it)
+      const dn = Math.hypot(nx, ny), Rn = (m.role === "cand" ? R0 : 9) + 1; // w53 r8 a letter off its spot: a short line from the spot's dot to the letter's edge, drawn over the rings and pieces
+      const lead = off && s.kind !== "hex" && dn > Rn - 1 ? `<g class="ld" data-k="${esc(m.key)}" transform="translate(${f1(s.x)},${f1(s.y)})">${dn > Rn + 1 ? `<line x1="0" y1="0" x2="${f1((nx * (dn - Rn)) / dn)}" y2="${f1((ny * (dn - Rn)) / dn)}" stroke="#fff" stroke-width="4.6" stroke-linecap="round"/><line x1="0" y1="0" x2="${f1((nx * (dn - Rn)) / dn)}" y2="${f1((ny * (dn - Rn)) / dn)}" stroke="#1F2937" stroke-width="2.4" stroke-linecap="round"/>` : ""}<circle r="3.4" fill="#1F2937" stroke="#fff" stroke-width="1.6"/></g>` : ""; // (a letter within its own radius covers its spot: no dot)
       const num = m.n != null ? `<g class="nm" transform="translate(${f1(nx)},${f1(ny)})"><circle r="${m.role === "cand" ? R0 : 9}" fill="${m.role === "you" ? you : "#1F2937"}" stroke="#fff" stroke-width="2"/><text y="4.4" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${m.n}</text></g>` : "";
       const aria = esc(m.aria || [m.label, m.n != null ? `#${m.n}` : ""].filter(Boolean).join(" "));
       const hit = live ? `<circle class="hit" r="22" cx="${f1(nx)}" cy="${f1(ny)}" fill="transparent"/>` : "";
       return { svg: `<g class="mk ${m.role}" data-pmk="${esc(m.key)}" data-role="${m.role}" data-at="${s.kind[0]}${m.f.edge ?? m.f.hex ?? m.f.city ?? m.f.node}"${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(s.x)},${f1(s.y)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${f1(rr + 6)}" cx="${f1(m.role === "cand" ? nx : 0)}" cy="${f1(m.role === "cand" ? ny : 0)}" fill="none"/>${hit}${body}${num}</g>`, lead, lab: m.label && m.role === "you" ? [m, s, rr] : null };
     });
-    return `<g class="lds" pointer-events="none">${items.map((i) => i.lead).join("")}</g>` + items.map((i) => i.svg).join("") + labs;
+    return items.map((i) => i.svg).join("") + `<g class="lds" pointer-events="none">${items.map((i) => i.lead).join("")}</g>` + labs;
   }
   /** w48 the board half of the list <-> board link, the same shape as src/board-link.js createBoardLink (the Start chart, claude/wip-w47-setup), so the two can merge:
    *  highlight(id, { label, piece, color }) -> drawn?, onBoardTap(cb(id, ev)), tap(id, ev) (the host: a tap hit option id), clear(), has(id), destroy(). focusOf(id): the option's focus. */
@@ -379,14 +387,19 @@ export class PuzzleBoard {
     if (s.kind !== "hex") { this.tokens().forEach((q) => { rr = Math.min(rr, Math.hypot(q.x - s.x, q.y - s.y) - q.r - 5.5); }); rr = Math.max(rr, 11); } // w53 the dashed ring stays off the number tokens
     const ring = `<circle class="pz-gr" r="${f1(rr + 3)}" fill="none" stroke="#fff" stroke-width="2.6" stroke-dasharray="4 3"/>`;
     gh.querySelector(".pz-gp").innerHTML = ring + `<g class="pz-gpc">${body}</g>`;
-    // the label pill: w53 beside the spot on the free side toward the sea, off the number tokens and the other letters (placePill), inside the board
-    const lab = String(g.label || ""), w = 7.2 * lab.length + 16, h = 21;
-    const avoid = [...this.tokens(), ...this.ports(), ...this.pieces([g.f]), ...(this.badges || []).filter((q) => q.key !== g.key), ...(this.pills || [])]; // w53 nor on the roads and pieces
-    const P = lab ? this.placePill(s, rr + 2, w, h, avoid) : null;
-    let ln = ""; // w53 r6 a pill set further out keeps a line to its spot, as the You pill does: never floating on its own
-    if (P) { const R1 = rr + 4.3, dx = s.x - P.x, dy = s.y - P.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, te = Math.min(Math.abs(ux) > 1e-6 ? w / 2 / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-6 ? h / 2 / Math.abs(uy) : 1e9);
-      if (d - te - R1 > 4) { const L = `x1="${f1(ux * te)}" y1="${f1(uy * te)}" x2="${f1(ux * (d - R1))}" y2="${f1(uy * (d - R1))}"`; ln = `<line ${L} stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><line ${L} stroke="var(--pz-pill, #1F2937)" stroke-width="2" stroke-linecap="round"/>`; } }
-    gh.querySelector(".pz-gb").innerHTML = P ? `<g transform="translate(${f1(P.x - s.x)},${f1(P.y - s.y)})">${ln}<rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(lab)}</text></g>` : "";
+    // the label: w53 r8 a pill only right by its spot (no line, never pushed in from the board's edge) and on nothing: no number token, piece (a road neither),
+    // letter, pill or harbour label. Otherwise just the letter beside the piece, and the host shows the name in the board's caption (this.gCap = the label it could not place).
+    const lab = String(g.label || ""), letter = String(g.letter || lab.charAt(0) || ""); let h = 21;
+    const avoid = [...this.tokens(), ...this.ports().map((q) => ({ x0: q.x0 - 2, x1: q.x1 + 2, y0: q.y0 - 2, y1: q.y1 + 2 })), ...this.pieces([g.f]).map(({ pc, ...q }) => ({ ...q, r: pc === 2 ? q.r + 1 : q.r })), ...(this.badges || []).filter((q) => q.key !== g.key), ...(this.pills || []), ...(this.plines || []).flatMap(({ seg: [a, b, c, d] }) => [0, 0.25, 0.5, 0.75, 1].map((t) => ({ x: a + (c - a) * t, y: b + (d - b) * t, r: 2.5 })))];
+    const fits = (P) => P && P.hit === 0 && P.moved < 0.5;
+    let w = 7.2 * lab.length + 16, P = lab ? this.placePill(s, rr + 2, w, h, avoid, [], 6) : null, txt = lab, cap = null;
+    if (lab && !fits(P)) { // (the letter alone: a small round badge, the nearest free place, never with a line)
+      cap = lab === letter ? null : lab; txt = letter; w = h = 22;
+      P = letter ? this.placePill(s, rr + 1, w, h, avoid, [], 6) : null;
+      if (P && !fits(P)) P = this.placePill(s, rr - 9, w, h, avoid, [], 0, false); // (no room beside it: on the ring's edge, on its least crowded side, like a badge on the piece)
+    }
+    this.gCap = cap;
+    gh.querySelector(".pz-gb").innerHTML = P ? `<g transform="translate(${f1(P.x - s.x)},${f1(P.y - s.y)})"><rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(txt)}</text></g>` : "";
     const tr = `translate(${f1(s.x)}px, ${f1(s.y)}px)`;
     if (wasOff) { gh.style.transition = "none"; gh.style.transform = tr; void gh.getBoundingClientRect(); gh.style.transition = ""; }
     else gh.style.transform = tr;
