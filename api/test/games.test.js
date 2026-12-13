@@ -96,6 +96,49 @@ test("boards: most games, win % and accuracy with a minimum, per mode and period
   assert.ok(await s.get("GStats", "A|all", H(1))); assert.ok(await s.get("GStats", "D" + TODAY + "|classic", H(1)));
 });
 
+test("w53 time played: summed per period and mode, sort=time, the minimum does not apply", async () => {
+  const s = memStore();
+  await join(s, 1, "Anna"); await join(s, 2, "Bram"); await join(s, 3, "Cor");
+  const put = async (k, list) => { for (const o of list) { core._hits.clear(); assert.equal((await call(G.postResult, s, k, { game: game(o) })).status, 200); } };
+  await put(1, [{ ms: 30 * 60e3 }, { ms: 45 * 60e3 }]); // 75 min, 2 games
+  await put(2, [{ ms: 200 * 60e3, mode: "rush" }]); // 200 min, 1 game
+  await put(3, [{ ms: 50 * 60e3, end: NOW - 864e5 * 2 }]); // Monday: this week, not today
+  let b = await board(s, 1, { scope: "week", sort: "time" });
+  assert.equal(b.sort, "time"); assert.equal(b.min, 0);
+  assert.deepEqual(b.top.map((x) => [x.rank, x.nick, x.time, x.games]), [[1, "Bram", 200 * 60e3, 1], [2, "Anna", 75 * 60e3, 2], [3, "Cor", 50 * 60e3, 1]]);
+  assert.equal(b.me.time, 75 * 60e3);
+  b = await board(s, 1, { scope: "today", sort: "time", mode: "classic" }); assert.deepEqual(b.top.map((x) => [x.nick, x.time]), [["Anna", 75 * 60e3]]);
+  b = await board(s, 1, { scope: "week", sort: "games" }); assert.ok(b.top.every((x) => typeof x.time === "number"), "every row carries its time");
+  assert.equal((await s.get("GStats", "A|all", H(2))).t, 200 * 60e3);
+  // an accuracy added later does not count the time twice
+  const g = game({ ms: 10 * 60e3, acc: null }); core._hits.clear(); await call(G.postResult, s, 3, { game: g }); core._hits.clear(); await call(G.postResult, s, 3, { game: { ...g, acc: 70 } });
+  assert.equal((await s.get("GStats", "A|all", H(3))).t, 60 * 60e3);
+});
+
+test("w53 time played: rows from before the time sum read as unknown (not 0) and heal on the next game or GET games/me", async () => {
+  const s = memStore();
+  await join(s, 1, "Anna"); await join(s, 2, "Bram");
+  core._hits.clear(); await call(G.postResult, s, 1, { game: game({ ms: 30 * 60e3 }) });
+  core._hits.clear(); await call(G.postResult, s, 1, { game: game({ ms: 20 * 60e3, mode: "rush" }) });
+  core._hits.clear(); await call(G.postResult, s, 2, { game: game({ ms: 40 * 60e3 }) });
+  // simulate rows written by the old server: no `t`
+  const strip = async (aid) => { for (const [k, v] of s.tables.get("GStats")) if (v.rowKey === aid) { const { t, ...old } = v; s.tables.get("GStats").set(k, old); } };
+  await strip(H(1)); await strip(H(2));
+  let b = await board(s, 1, { scope: "week", sort: "games" });
+  assert.deepEqual(b.top.map((x) => [x.nick, x.time]), [["Anna", null], ["Bram", null]], "unknown, never 0");
+  b = await board(s, 1, { scope: "week", sort: "time" }); assert.deepEqual(b.top, [], "unknown times are not ranked"); assert.equal(b.me.ok, false);
+  // Anna plays a classic game: every current row of hers is rebuilt, the rush rows too
+  core._hits.clear(); await call(G.postResult, s, 1, { game: game({ ms: 5 * 60e3 }) });
+  b = await board(s, 1, { scope: "week", sort: "time" }); assert.deepEqual(b.top.map((x) => [x.nick, x.time]), [["Anna", 55 * 60e3]]);
+  b = await board(s, 1, { scope: "week", sort: "time", mode: "rush" }); assert.deepEqual(b.top.map((x) => [x.nick, x.time]), [["Anna", 20 * 60e3]]);
+  // Bram only opens the app (GET games/me): healed too
+  core._hits.clear(); assert.equal((await call(G.getMe, s, 2)).body.games, 1);
+  b = await board(s, 1, { scope: "all", sort: "time" }); assert.deepEqual(b.top.map((x) => [x.nick, x.time]), [["Anna", 55 * 60e3], ["Bram", 40 * 60e3]]);
+  // remove me still removes every row (the rebuilt ones included)
+  core._hits.clear(); await call(G.deleteGamesMe, s, 1);
+  assert.ok(![...s.tables.get("GStats").values()].some((v) => v.rowKey === H(1)));
+});
+
 test("recovery: another device claims the identity; wrong codes are rate limited; rotate revokes; sign out others", async () => {
   const s = memStore(); const { code } = await join(s, 1);
   await call(G.postResult, s, 1, { game: game() });

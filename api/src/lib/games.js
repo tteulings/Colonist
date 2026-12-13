@@ -5,7 +5,10 @@
 // hashOf(PEPPER, "rc:" + code)) links another device. aid = the hash of the first device when that is free, so its puzzle nickname row
 // (Players p/<aid>) is the identity's nickname: one name on both boards.
 // Tables: GIds (a/<aid>: identity; d/<device hash>: link; r/<code hash>: recovery code), Games (PK aid, RK game id), GStats (PK "<period>|<mode>",
-// RK aid: games, wins, accuracy sum + count; derived from Games, rebuilt per identity on every accepted game).
+// RK aid: games, wins, accuracy sum + count, w53 time played `t` (sum of ms); derived from Games, rebuilt per identity on every accepted game).
+// w53 TIME: rows written before v53 have no `t`: read as unknown (null, never 0; not on the Time board) until they are rebuilt. Every accepted game
+// (and GET games/me of a joined phone whose all-time row lacks `t`) rebuilds all the rows a board can show today (4 current periods × 4 modes),
+// so an identity heals the first time it plays or opens the board after the deploy. No one-off migration is needed.
 "use strict";
 const crypto = require("node:crypto");
 const core = require("./core.js");
@@ -14,7 +17,7 @@ const { hashOf, cleanNick, dayIdOf, range, claim, nickKey, limited, out, bad, de
 const MODES = ["classic", "rush", "seafarers", "big"]; // w51 "big": Roar Special, board "double" (two base sets, 13 points); needs a deploy before the app sends it (src/leaderboard-config.js GAMES_BIG)
 const LEVELS = ["beginner", "simple", "intermediate", "expert", "trader", "builder", "shark", "master", "super", "grandmaster", "superplus", "custom"];
 const SCOPES = ["today", "week", "month", "all"];
-const SORTS = ["games", "win", "acc"];
+const SORTS = ["games", "win", "acc", "time"];
 const MIN = { today: 3, week: 5, month: 10, all: 10 }; // games needed in the period for Win % (and reviewed games for accuracy)
 const DAY_CAP = 40, HOUR_CAP = 60, BACKFILL_MAX = 100, ACC_WINDOW = 3 * 864e5, LIVE_AGE = 3 * 864e5, BACKFILL_AGE = 400 * 864e5, SKEW = 5 * 60e3;
 const TOP = 50;
@@ -44,6 +47,9 @@ const failAdd = (k, now) => { const a = (fails.get(k) || []).filter((t) => now -
 function periodsOf(day) { return ["D" + day, "W" + range("week", day)[0], "M" + range("month", day)[0], "A"]; }
 function periodKey(scope, today) { return scope === "all" ? "A" : scope === "today" ? "D" + today : (scope === "week" ? "W" : "M") + range(scope, today)[0]; }
 const keysOf = (g) => periodsOf(g.day).flatMap((p) => [p + "|" + g.mode, p + "|all"]);
+/** w53 every row a board can show today (the four current periods × all modes): rebuilt along with a game's own rows, so old rows get their `t`. */
+const nowKeys = (now) => periodsOf(dayIdOf(now)).flatMap((p) => ["all", ...MODES].map((m) => p + "|" + m));
+const withNow = (keys, now) => [...new Set([...keys, ...nowKeys(now)])];
 
 async function who(store, env, req) {
   const d = await devOf(env, req.deviceId || req.body?.deviceId); if (d.err) return d;
@@ -88,11 +94,11 @@ async function refresh(store, aid, games, keys) {
   const want = new Set(keys), agg = new Map();
   for (const g of games) for (const k of keysOf(g)) {
     if (!want.has(k)) continue;
-    const a = agg.get(k) || { g: 0, w: 0, an: 0, as: 0 }; a.g += 1; if (g.won) a.w += 1; if (g.acc != null) { a.an += 1; a.as += g.acc; } agg.set(k, a);
+    const a = agg.get(k) || { g: 0, w: 0, an: 0, as: 0, t: 0 }; a.g += 1; if (g.won) a.w += 1; if (g.acc != null) { a.an += 1; a.as += g.acc; } a.t += Math.max(0, +g.ms || 0); agg.set(k, a);
   }
   for (const k of want) {
     const a = agg.get(k);
-    if (a) await store.upsert("GStats", { partitionKey: k, rowKey: aid, g: a.g, w: a.w, an: a.an, as: Math.round(a.as * 10) / 10 }); else await store.del("GStats", k, aid);
+    if (a) await store.upsert("GStats", { partitionKey: k, rowKey: aid, g: a.g, w: a.w, an: a.an, as: Math.round(a.as * 10) / 10, t: Math.round(a.t) }); else await store.del("GStats", k, aid);
   }
 }
 
@@ -103,6 +109,7 @@ async function getMe(store, env, req) {
   if (!w.aid) return out(200, { joined: false, nick: await nickOf(store, w.h) });
   const a = await store.get("GIds", "a", w.aid);
   const games = await store.list("Games", { pk: w.aid }), devs = await store.list("GIds", { pk: "d", where: { aid: w.aid } });
+  if (games.length) { const r = await store.get("GStats", "A|all", w.aid); if (!r || r.t == null) await refresh(store, w.aid, games, nowKeys(now)); } // w53 heal rows from before the time sum
   return out(200, { joined: true, nick: await nickOf(store, w.aid), games: games.length, wins: games.filter((g) => g.won).length, devices: devs.length, codeTs: a?.rcTs || null, backfill: !a?.bf });
 }
 
@@ -141,7 +148,7 @@ async function postResult(store, env, req) {
   if (prev) { // the first report wins; a later one may only add a missing accuracy, within 3 days
     if (prev.acc == null && c.row.acc != null && now - prev.rep <= ACC_WINDOW) {
       const upd = { ...prev, partitionKey: w.aid, acc: c.row.acc }; await store.upsert("Games", upd);
-      await refresh(store, w.aid, games.map((g) => (g.rowKey === upd.rowKey ? upd : g)), keysOf(upd));
+      await refresh(store, w.aid, games.map((g) => (g.rowKey === upd.rowKey ? upd : g)), withNow(keysOf(upd), now));
       return out(200, { ok: true, dup: true, accSet: true });
     }
     return out(200, { ok: true, dup: true, accSet: false });
@@ -149,7 +156,7 @@ async function postResult(store, env, req) {
   if (games.filter((g) => g.src === "live" && g.rday === c.row.rday).length >= DAY_CAP) return out(429, { error: "day_cap", cap: DAY_CAP });
   const row = { partitionKey: w.aid, ...c.row };
   try { await store.create("Games", row); } catch (e) { if (e.code === "exists") return out(200, { ok: true, dup: true, accSet: false }); throw e; }
-  await refresh(store, w.aid, [...games, row], keysOf(row));
+  await refresh(store, w.aid, [...games, row], withNow(keysOf(row), now));
   return out(200, { ok: true, dup: false, accSet: false });
 }
 
@@ -171,7 +178,7 @@ async function postBackfill(store, env, req) {
     have.add(row.rowKey); games.push(row); keysOf(row).forEach((k) => keys.add(k)); added += 1;
   }
   await store.upsert("GIds", { ...a, partitionKey: "a", rowKey: w.aid, bf: 1 });
-  if (keys.size) await refresh(store, w.aid, games, [...keys]);
+  if (keys.size) await refresh(store, w.aid, games, withNow([...keys], now));
   return out(200, { added, dup, rejected });
 }
 
@@ -241,16 +248,16 @@ async function getGamesBoard(store, env, req) {
   const today = dayIdOf(now), min = MIN[scope];
   const rows = await store.list("GStats", { pk: periodKey(scope, today) + "|" + mode });
   const nicks = new Map((await store.list("Players", { pk: "p" })).map((p) => [p.rowKey, p.nick]));
-  const all = rows.map((r) => ({ aid: r.rowKey, nick: nicks.get(r.rowKey) || null, games: r.g | 0, wins: r.w | 0, win: r.g ? Math.round((100 * r.w) / r.g) : 0, accN: r.an | 0, acc: r.an ? Math.round((10 * r.as) / r.an) / 10 : null }));
-  const ok = (x) => (sort === "games" ? x.games > 0 : sort === "win" ? x.games >= min : x.accN >= min);
-  const val = (x) => (sort === "games" ? x.games : sort === "win" ? x.win : x.acc);
+  const all = rows.map((r) => ({ aid: r.rowKey, nick: nicks.get(r.rowKey) || null, games: r.g | 0, wins: r.w | 0, win: r.g ? Math.round((100 * r.w) / r.g) : 0, accN: r.an | 0, acc: r.an ? Math.round((10 * r.as) / r.an) / 10 : null, time: r.t == null ? null : +r.t }));
+  const ok = (x) => (sort === "games" ? x.games > 0 : sort === "time" ? x.games > 0 && x.time != null : sort === "win" ? x.games >= min : x.accN >= min); // w53 an unknown time (an old row) is not on the Time board
+  const val = (x) => (sort === "games" ? x.games : sort === "time" ? x.time : sort === "win" ? x.win : x.acc);
   const tie = (x) => (sort === "acc" ? x.accN : x.games);
   const named = all.filter((x) => x.nick && ok(x)).sort((x, y) => val(y) - val(x) || tie(y) - tie(x) || x.nick.localeCompare(y.nick));
   named.forEach((x) => { x.rank = 1 + named.filter((y) => val(y) > val(x)).length; });
-  const row = (x) => ({ rank: x.rank ?? null, nick: x.nick, games: x.games, wins: x.wins, win: x.win, acc: x.acc, accN: x.accN, ...(x.aid === aid ? { me: true } : {}) });
+  const row = (x) => ({ rank: x.rank ?? null, nick: x.nick, games: x.games, wins: x.wins, win: x.win, acc: x.acc, accN: x.accN, time: x.time, ...(x.aid === aid ? { me: true } : {}) });
   const from = scope === "all" ? null : range(scope, today)[0];
-  const body = { scope, mode, sort, min: sort === "games" ? 0 : min, from, to: today, count: named.length, selfReported: true, top: named.slice(0, TOP).map(row) };
-  if (aid) { const m = all.find((x) => x.aid === aid); body.me = m ? { ...row(m), ok: ok(m) } : { rank: null, nick: await nickOf(store, aid), games: 0, wins: 0, win: 0, acc: null, accN: 0, me: true, ok: false }; }
+  const body = { scope, mode, sort, min: sort === "games" || sort === "time" ? 0 : min, from, to: today, count: named.length, selfReported: true, top: named.slice(0, TOP).map(row) };
+  if (aid) { const m = all.find((x) => x.aid === aid); body.me = m ? { ...row(m), ok: ok(m) } : { rank: null, nick: await nickOf(store, aid), games: 0, wins: 0, win: 0, acc: null, accN: 0, time: 0, me: true, ok: false }; }
   return out(200, body);
 }
 

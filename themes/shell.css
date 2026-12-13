@@ -368,7 +368,7 @@ html[data-palette="night"], html[data-palette="dusk"] { --mt-lake: #2A7B86; --mt
 .hm-qmap .hm-maps { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -2px; padding: 0 2px 2px; scroll-padding: 0 2px; overscroll-behavior-x: contain; }
 .hm-qmap .hm-maps::-webkit-scrollbar { display: none; }
 .hm-qmap .hm-map { flex: 0 0 calc((100% - 12px) / 3); padding: 4px 3px 5px; scroll-snap-align: start; scroll-snap-stop: always; }
-.hm-qmap .hm-map-n b { overflow-wrap: anywhere; }
+.hm-qmap .hm-map-n b { overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; } /* w53 a long word breaks with a hyphen ("Zeevaar-ders"), not anywhere */
 .hm-qmap .hm-map-th { height: 56px; }
 .hm-qmap .hm-map-n small { display: none; }
 .hm-qmap .hm-map-n { min-height: 34px; }

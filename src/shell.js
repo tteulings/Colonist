@@ -210,6 +210,7 @@ export class Home {
       else open.then(() => { this.histReady = true; this.histLoaded(); }, () => { this.histReady = true; this.histLoaded(); });
     } catch (_) { this.histReady = true; }
     this.autoDarkToast();
+    gamesBoard().maybePrompt(this.game); // w53 the one-time name prompt (waits for the splash, sheets and toasts; never in a game)
   }
 
   close() {
@@ -389,8 +390,8 @@ export class Home {
         <p class="hm-sum" aria-label="Your last settings">${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</p>
         <button type="button" class="btn primary block hm-start" data-home="start" data-mode="${last.mode}">Start game</button>
       </section>
-      ${this.statsHtml()}
       ${gamesBoard().linkHtml()}
+      ${this.statsHtml()}
     </div>`;
   }
 
