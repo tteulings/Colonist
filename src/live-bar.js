@@ -30,7 +30,7 @@ export function setLiveRefine(on) {
 }
 /** w48 a game's futures seed; never from Math.random (the game's own stream stays untouched). */
 const lbSeed = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0]; } catch (_) { return (Date.now() ^ Math.round(performance.now() * 1000)) >>> 0; } };
-const NOTE = "Quick model, then refined by simulating games. Not a promise.";
+const NOTE = "From simulated games, more precise as the dots fill. Not a promise.", NOTE_Q = "Quick model, a rough guide. Not a promise."; // w48 the tap note: futures, or the quick model where none run
 export const LIVE_MC = { cap: 400, batch: 10, depth: 20 };
 
 export const LiveBarMixin = {
@@ -186,7 +186,7 @@ export const LiveBarMixin = {
     el.innerHTML = `<div class="lb-row"><div class="lb-track"></div><span class="lb-prec" data-l="0" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="lb-depth"></span></div><div class="lb-note" hidden>${t(NOTE)}</div>`;
     el.addEventListener("click", () => {
       const n = el.querySelector(".lb-note");
-      if (n.hidden) n.textContent = `${t(NOTE)} (${this._lbModel(this._lbNn)})`; // v2.0.31 the depth ("400×", "quick") is told here, not on the bar
+      if (n.hidden) n.textContent = `${t(this._lbNn ? NOTE : NOTE_Q)} (${this._lbModel(this._lbNn)})`; // v2.0.31 the depth ("400×", "quick") is told here, not on the bar
       n.hidden = !n.hidden;
       clearTimeout(this._lbNoteT); if (!n.hidden) this._lbNoteT = setTimeout(() => { n.hidden = true; }, 4000);
     });
