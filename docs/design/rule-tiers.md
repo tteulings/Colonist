@@ -28,7 +28,7 @@ Een puzzel is zo moeilijk als het laagste niveau waarvan de regels de beste zet 
 
 Bron: `getNodeProductionScore`, met de termen van AI Lab `_treeSpotTerms` en `_nodeDims`. Het niveau rekent met de placement-knop van zijn bot.
 
-- **Basis** (placement simple): alleen de getallen, de stippen.
+- **Basis** (placement simple, BASIS): alleen de getallen (stippen); bij een gelijke stand de plek met meer soorten grondstof.
 - **Gevorderd** (placement medium) voegt toe:
   - variatie;
   - schaarste (wat je nog niet maakt);
@@ -46,7 +46,7 @@ De onthulling noemt de term die de beste plek voorbij de sterkste rivaal brengt,
 
 Bron: `_aiRobberCandidates`, met de awareness van elk niveau. Dit is exact de botscore.
 
-- **Basis** (none): blokkeer de meeste stippen van tegenstanders, niet je eigen.
+- **Basis** (BASIS, de regel van beide basisbots): het vak van de leider met de meeste stippen (een stad telt dubbel), nooit je eigen.
 - **Gevorderd** (basic): weegt wie voorstaat zwaarder en telt een diefstal uit een grote hand.
 - **Expert** (advanced): jaagt op de leider, het hardst vlak voor het eind.
 
@@ -56,7 +56,7 @@ Puzzels van het type build, trade, dev en end. Bijna elke optie in de bank is ee
 
 De bots kiezen een bouw met een plan over meerdere beurten (`_aiPlan`: waarde per verwachte beurt). Daar zijn de hele hand en de inkomsten voor nodig. Daarom is elk niveau hier een regel op de tekst van de optie, die zegt wat dat botniveau weegt:
 
-- **Basis** (expansion simple): de vaste volgorde van de Easy-bot: dorp, stad, weg, ontwikkelkaart.
+- **Basis** (expansion simple, BASIS): de vaste volgorde van beide basisbots: stad, dorp, weg, ontwikkelkaart.
   - Binnen één soort gaan meer stippen voor.
   - Een ruil telt als de bouw die hij afmaakt (trading conservative), net na diezelfde bouw zonder ruil.
   - Beurt klaar komt als laatste.
@@ -81,12 +81,12 @@ De onthulling noemt de regel van de mechaniek waar de beste zet onder valt: buil
 
 Deze voorstellen zijn voor later. In deze branch is aan geen enkele bot iets veranderd.
 
-1. **Simple-bot (`simple`, de regelbot) tegenover Easy-bot (`beginner`).** Beide horen bij Basis, maar ze verschillen op drie punten:
-   - Startplek: de regelbot breekt een gelijke stand op meer soorten grondstof. Easy en placement simple doen dat niet, en de niveaus volgen Easy.
-   - Bouwvolgorde: de regelbot doet stad > dorp > ridder > weg > kaart > ruil > beurt klaar. Easy kiest wat het minst ver weg is, met dorp > stad > weg > kaart.
-   - Rover: de regelbot zet hem op het vak van de leider met de meeste stippen. Easy (awareness none) kiest het drukste vak van tegenstanders, ongeacht wie leidt.
-
-   Voorstel: één Basis-regelset voor beide.
+1. **Opgelost in w55-basis (goedgekeurd voorstel 1):** de Simple-bot en de Easy-bot hebben één Basis-regelset (`src/sim/bots/basis.js` BASIS). Per verschil gemeten met 2000 partijen per variant tegen het veld Easy, Simple, Medium en Hard (seed 7):
+   - **Gelijke stand bij een startplek:** de keuze is meer soorten grondstof. Easy wint 12,6% [11,2–14,1], zonder die regel 10,7% [9,4–12,1]. Simple wint 3,3% tegen 3,9%; het verschil valt binnen de ruis.
+   - **Bouwvolgorde:** de keuze is stad vóór dorp. Easy wint 12,6% tegen 12,6% bij dorp eerst; Simple 3,3% tegen 3,1%. Dat is gelijk, en "een stad eerst" is regel 1 van de regelbot en de lessen.
+   - **Rover:** de keuze is het vak van de leider met de meeste stippen. Easy wint 12,6% tegen 12,3% bij het drukste vak van tegenstanders; Simple 3,3% tegen 3,6%. Ook dat is gelijk, en de regel is eenvoudiger uit te leggen.
+   - Ter vergelijking, de oude stand: Easy 10,9% [9,7–12,4] en Simple 3,6%.
+   - Wat blijft verschillen: Easy steelt willekeurig en Simple van de leider. Verder blijven de eigen keuzes van elke bot zoals ze waren: Easy speelt met zijn knoppen (weg naar de dichtstbijzijnde plek, ruilen conservative), Simple met zijn checklist.
 2. **De contest-term zit in placement medium.** Gevorderd telt nu dus "een tegenstander bouwt hierheen" mee. Als les is dat eerder een awareness- of Expert-idee. Voorstel: contest naar complex, of aan awareness koppelen.
 3. **Bouwkeuze heeft geen score per optie.** Basis, Gevorderd en Expert zijn hier tekstregels die de knop beschrijven, niet de score van de bot zelf. Voorstel: `_aiPlan` per optie beschikbaar maken voor een stand uit de bank. Daarvoor moeten de handen van de tegenstanders meegaan; de bank bewaart nu alleen hun aantal kaarten.
 4. **Ruilen: Medium en Hard staan allebei op balanced.** Tussen Gevorderd en Expert zit voor ruil dus geen verschil in de bots. De Expert-ruilregel ("een ruil die een race wint") komt uit expansion complex.

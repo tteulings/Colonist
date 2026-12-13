@@ -2,13 +2,15 @@
 //   Basis      = what the Easy bot ("beginner") weighs: placement simple, expansion simple, trading conservative, dev cards reactive, awareness none
 //   Gevorderd  = what the Medium bot ("intermediate") weighs: placement medium, expansion medium, trading balanced, dev cards reactive, awareness basic
 //   Expert     = what the Hard bot ("expert", the review's reference player) weighs: placement complex, expansion complex, dev cards strategic, awareness advanced
-// The scores are the bots' own (game-core getNodeProductionScore and its terms, _aiRobberCandidates); where a bot level has no option-level score the
+// Basis is also the Simple rules bot ("simple"): both basic bots share one rule set (src/sim/bots/basis.js BASIS: a spot tie to more kinds of resource,
+// a city before a settlement, the robber on the leader's tile with the most dots). The scores are the bots' own (game-core getNodeProductionScore and its terms, _aiRobberCandidates); where a bot level has no option-level score the
 // puzzles can read (the build plan needs the whole hand and the plan's turns), the tier is a label rule that says what that level considers (MOVES below,
 // listed as a difference in docs/design/rule-tiers.md). Nothing here changes a bot. Read by the puzzle difficulty and its reveal (src/puzzle.js findOf,
 // src/puzzle-ui.js) and the lessons (src/lessons-data.js: each category's tier rules). Pure: no DOM.
 import { presetStrategies } from "./sim/bots/registry.js";
 import { GameCore } from "./sim/rules/game-core.js";
 import { PIPS } from "./sim/core/constants.js";
+import { BASIS } from "./sim/bots/basis.js";
 
 /** the tiers, lowest first: id, names [en, nl], the bot level whose dials define it */
 export const TIERS = [
@@ -22,7 +24,7 @@ export const dialsOf = (tier) => ({ ...(presetStrategies()[TIERS[tier - 1]?.bot]
 /** the rules per mechanic and tier, [en, nl]: what each tier adds (the lessons show these; the puzzle reveal names the one that decides) */
 export const RULES = {
   setup: {
-    basis: { dots: ["Basic rule: the most dots", "Basisregel: de meeste stippen"] },
+    basis: { dots: ["Basic rule: the most dots", "Basisregel: de meeste stippen"], kinds: ["Basic rule: as many dots, more kinds of resource", "Basisregel: evenveel stippen, meer soorten grondstof"] },
     gevorderd: { variety: ["Advanced: more kinds of resource", "Gevorderd: meer soorten grondstof"], scarcity: ["Advanced: a resource you don't make yet", "Gevorderd: een grondstof die je nog niet maakt"],
       port: ["Advanced: a harbour that fits", "Gevorderd: een haven die past"], contest: ["Advanced: a spot a rival is heading for", "Gevorderd: een plek waar een tegenstander heen bouwt"] },
     expert: { sets: ["Expert: a resource set (ore + grain, lumber + brick)", "Expert: een set (erts + graan, hout + steen)"], magnet: ["Expert: fewer robber magnets (6 and 8)", "Expert: minder rovermagneten (6 en 8)"],
@@ -30,12 +32,12 @@ export const RULES = {
       plan: ["Expert: the whole plan (sets, scarcity, harbours, magnets)", "Expert: het hele plan (sets, schaarste, havens, magneten)"] },
   },
   robber: {
-    basis: { block: ["Basic rule: block the most opponent dots, not your own", "Basisregel: blokkeer de meeste stippen van tegenstanders, niet je eigen"] },
+    basis: { block: ["Basic rule: the leader's tile with the most dots, never your own", "Basisregel: het vak van de leider met de meeste stippen, nooit je eigen"] },
     gevorderd: { rich: ["Advanced: block the player ahead and steal from a big hand", "Gevorderd: blokkeer wie voorstaat en steel uit een grote hand"] },
     expert: { leader: ["Expert: hunt the leader, most of all near the end", "Expert: jaag op de leider, vooral aan het eind"] },
   },
   build: {
-    basis: { order: ["Basic rule: build what you can, a settlement first, then a city, a road, a dev card", "Basisregel: bouw wat kan, eerst een dorp, dan een stad, een weg, een ontwikkelkaart"] },
+    basis: { order: ["Basic rule: build what you can, a city first, then a settlement, a road, a dev card", "Basisregel: bouw wat kan, eerst een stad, dan een dorp, een weg, een ontwikkelkaart"] },
     gevorderd: { gain: ["Advanced: the most points and production for your cards", "Gevorderd: de meeste punten en productie voor je kaarten"] },
     expert: { race: ["Expert: race for Longest road and the harbours you can reach", "Expert: race om de langste weg en de havens die je haalt"] },
   },
@@ -77,8 +79,9 @@ export function scoreable(g) {
 /** START SPOT: the lowest tier whose placement score picks nodes[0] -> { tier (0 = none), rule }. g: scoreable(), me: the player ({ id, settlements, cities }) */
 export function spotTier(g, me, nodes) {
   const at = (tier) => nodes.map((n) => { const parts = { terms: {} }; const P = { ...me, strategy: dialsOf(tier) }; return { v: C.getNodeProductionScore.call(g, n, P, null, parts), t: parts.terms }; });
-  const s1 = at(1);
-  if (topOf(s1.map((x) => [x.v])) === 0) return { tier: 1, rule: RULES.setup.basis.dots };
+  const s1 = at(1), kinds = (n) => new Set(g.geometry.nodes[n].adjacentHexes.map((h) => g.geometry.hexes[h]).filter((h) => h.number && h.resource !== "desert").map((h) => h.resource)).size;
+  const k1 = s1.map((x, i) => [Math.round(x.v * 1e6) / 1e6, BASIS.spotTie === "kinds" ? kinds(nodes[i]) : 0]);
+  if (topOf(k1) === 0) return { tier: 1, rule: k1.slice(1).every((x) => x[0] < k1[0][0]) ? RULES.setup.basis.dots : RULES.setup.basis.kinds };
   const s2 = at(2), R2 = RULES.setup.gevorderd;
   if (topOf(s2.map((x) => [x.v])) === 0) return { tier: 2, rule: carrier(s2.map((x) => [x.v]), s2.map((x) => x.t), [["scarcity", R2.scarcity], ["variety", R2.variety], ["port", R2.port], ["contest", R2.contest]]) || R2.variety };
   const s3 = at(3), R3 = RULES.setup.expert;
@@ -89,7 +92,14 @@ export function spotTier(g, me, nodes) {
 /** ROBBER: the lowest tier whose robber score (_aiRobberCandidates at its awareness) picks hexes[0]. players: [{ id, publicVictoryPoints, resources }] */
 export function robberTier(g, me, hexes) {
   const R = RULES.robber, rules = [R.basis.block, R.gevorderd.rich, R.expert.leader];
-  for (let tier = 1; tier <= 3; tier++) {
+  if (BASIS.robber === "leader") { // the basic rule (src/sim/bots/ai-rules.js _rulesRobber): the leader's tile with the most dots (cities twice), never your own; then all opponents' dots
+    const G = g.geometry, opp = g.players.filter((q) => q.id !== me.id), lead = opp.reduce((b, q) => (!b || q.publicVictoryPoints > b.publicVictoryPoints ? q : b), null);
+    const sc = hexes.map((h) => { const hx = G.hexes[h], pips = hx.number && hx.resource !== "desert" ? PIPS[hx.number] || 0 : 0; let own = false, ld = 0, any = 0;
+      hx.nodes.forEach((id) => { const n = G.nodes[id]; if (n.owner == null || n.structure == null) return; const k = n.structure === "city" ? 2 : 1; if (n.owner === me.id) own = true; else { any += pips * k; if (lead && n.owner === lead.id) ld += pips * k; } });
+      return own ? [-1, 0] : [ld, any]; });
+    if (topOf(sc) === 0) return { tier: 1, rule: RULES.robber.basis.block };
+  }
+  for (let tier = BASIS.robber === "leader" ? 2 : 1; tier <= 3; tier++) {
     const P = { ...me, strategy: dialsOf(tier) }, sc = C._aiRobberCandidates.call(g, P, hexes.map((h) => g.geometry.hexes[h]));
     if (topOf(sc.map((x) => [x.score])) === 0) return { tier, rule: rules[tier - 1] };
   }
@@ -98,7 +108,7 @@ export function robberTier(g, me, hexes) {
 
 // ── MOVES (build, trade, dev, end): read off an option's words. The bots plan a build over turns (_aiPlan: value per expected turn), which a single
 // position's option list does not carry, so each tier is the rule its level follows, said as a score on the option:
-//   Basis (expansion simple): the fixed order of the Easy bot, settlement, city, road, dev card (more dots first within one); a trade counts as the build it
+//   Basis (expansion simple, BASIS.build): the basic bots' order, a city, a settlement, a road, a dev card (more dots first within one); a trade counts as the build it
 //     finishes, after that build without a trade (trading conservative); End turn last
 //   Gevorderd (expansion medium): points and production now: a city or settlement 10 + its dots, a dev card 4, a road 1 + a quarter of the dots it heads to,
 //     a bank trade alone 0.5, End turn 0, a trade first 0.5 less
@@ -106,7 +116,7 @@ export function robberTier(g, me, hexes) {
 const DOTS_RE = /(Lumber|Brick|Wool|Grain|Ore|Gold) (\d+)/g;
 export const labDots = (l) => { let n = 0; for (const m of String(l || "").matchAll(DOTS_RE)) n += PIPS[+m[2]] || 0; return n; };
 const tailOf = (l) => (l.includes(", then ") ? l.slice(l.indexOf(", then ") + 7) : l);
-const ORDER = (t) => (/^Settlement on/.test(t) ? 0 : /^City on/.test(t) ? 1 : /^Road|Longest road/.test(t) ? 2 : /^(Dev card|Development card|Play )/.test(t) ? 3 : /^Bank trade/.test(t) ? 4 : 5);
+const ORDER = (t) => (/^City on/.test(t) ? (BASIS.build === "city" ? 0 : 1) : /^Settlement on/.test(t) ? (BASIS.build === "city" ? 1 : 0) : /^Road|Longest road/.test(t) ? 2 : /^(Dev card|Development card|Play )/.test(t) ? 3 : /^Bank trade/.test(t) ? 4 : 5);
 function moveScore(l, tier) {
   const tail = tailOf(l), pre = tail === l ? 0 : -0.5;
   if (tier === 1) return [-ORDER(tail) + pre * 0.1, labDots(tail)];
