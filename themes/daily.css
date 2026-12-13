@@ -330,7 +330,7 @@ body.sh-tabs-on .glb > .hs-bar { padding-left: 12px; padding-right: 12px; }
 .glb-body { display: flex; flex-direction: column; gap: 8px; min-height: 48px; }
 .glb-row { grid-template-columns: 24px minmax(0, 1fr) 40px 68px 54px; min-height: 48px; gap: 4px 4px; } /* w53 Games, Time, Win % (or Accuracy) */
 .glb-c.glb-t { white-space: nowrap; letter-spacing: -.01em; }
-.glb-c.glb-t.on { font-size: 15px; }
+.glb-c.glb-t.on { font-size: 14px; font-weight: 700; color: var(--heading); } /* w53 sorted by Time: colour, not size (a wide bold time crowded the Games number at 360) */
 .glb-hd .glb-c { white-space: nowrap; }
 .glb-c { text-align: right; font: 600 14px/1.2 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .glb-c.on { font-size: 15.5px; font-weight: 800; color: var(--ink); }
@@ -373,7 +373,7 @@ body.sh-tabs-on .glb > .hs-bar { padding-left: 12px; padding-right: 12px; }
 .glb-link { margin-top: 0; }
 .glb-set .sh-set-row { gap: 10px; }
 /* w53 less text: the (i) taps (details hidden until asked), the small "self-reported" tag, the one-line footer */
-.glb-i { appearance: none; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -8px -10px -8px 0; /* the circle's edge on the content edge */ padding: 0; border: 0; border-radius: 999px; background: none; color: var(--ink-soft); cursor: pointer; }
+.glb-i { appearance: none; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -8px -12px -8px 0; /* the drawn circle (r 7.5 px in a 40 px button) ends on the content edge */ padding: 0; border: 0; border-radius: 999px; background: none; color: var(--ink-soft); cursor: pointer; }
 .glb-i svg { width: 20px; height: 20px; }
 .glb-i[aria-expanded="true"] { color: var(--sh-teal-ink, var(--heading)); background: var(--sh-teal-soft); }
 .glb-i-bar { margin: 0 0 0 auto; color: #fff; width: 44px; height: 44px; } .glb-i-bar[aria-expanded="true"] { color: #fff; background: rgba(255,255,255,.18); }

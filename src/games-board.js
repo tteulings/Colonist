@@ -241,9 +241,10 @@ export class GamesBoard {
     const top = b.top || [], me = b.me, inTop = top.some((x) => x.me);
     // w53 your place sits in the column-header band, which sticks to the top while the list scrolls; a tap jumps to your row.
     // It hides while your own row is in view (an IntersectionObserver, see watchMe).
+    const left = me && me.ok === false && this.sort !== "time" ? Math.max(1, (b.min | 0) - (accCol ? me.accN | 0 : me.games | 0)) : 0; // not ranked yet: "You: 3 to go"
     const r0 = me && me.ok !== false && me.rank ? "#" + me.rank : "–";
     const chip = j && me && me.games > 0
-      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}">${esc(GT("meChip", { r: r0 }))}</button>` : "";
+      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}">${esc(left ? GT("meChipK", { k: left }) : GT("meChip", { r: r0 }))}</button>` : "";
     const headRow = `<div class="plb-row glb-row glb-hd"><span class="glb-hd-me">${chip}</span>${hd("games", "sGames")}${hd("time", "sTime", " glb-t")}${accCol ? hd("acc", "sAcc") : hd("win", "sWin")}</div>`;
     let html = (top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(GT("empty"))}</p>`);
     if (me && !inTop && me.nick && me.games > 0) html += `<ol class="plb-list plb-mine">${row(me)}</ol>`;
@@ -341,6 +342,7 @@ export class GamesBoard {
       if (b.status === 200) { const x = load(); for (const g of games) x.sent[g.id] = g.acc != null ? 2 : 1; x.games = (x.games | 0) + (b.body.added | 0); save(x); }
     }
     setAsk("joined"); this.cache = {};
+    this.linkMe = { games: 0, rank: null }; this.refreshLink(true); // the Play card: "This week: no games yet" at once, then the server's word (a backfill may add some)
     return { ok: true, code: r.body.code || null, nick: r.body.nick || nick };
   }
   async submitJoin(form) {

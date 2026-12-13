@@ -208,3 +208,5 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   row is in view); sort tabs 40 px; the pickers say what they filter ("All modes", "This week"); names take a second line instead of being
   cut; the footer drops the minimum when your not-ranked row already says it; hours keep two-digit minutes ("5 h 09 m") so the "h"/"u"
   lines up; Settings counts "{n} games on the leaderboard"; a successful send refreshes the Play card's week line.
+- **Round 4** (client only): not ranked yet, the chip says how many to go ("You: 3 to go"); sorted by Time the time is coloured, not
+  enlarged; the (i) circle ends on the 16 px gutter; right after joining the Play card reads "This week: no games yet" until the server answers.

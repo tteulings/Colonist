@@ -147,7 +147,7 @@ async function flow(browser, { lang, pal, tag }) {
   const nr = await G(() => { const r = document.querySelector(".glb .plb-row.me"), w = r?.querySelector(".glb-why"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 || w.scrollHeight > w.clientHeight + 1 : true, chip: document.querySelector(".glb-mechip")?.textContent || "", pos: document.querySelector(".glb-mechip") && getComputedStyle(document.querySelector(".glb-hd")).position, hd: document.querySelector(".glb-hd .glb-c.on")?.textContent }; });
   const myN = tag.startsWith("nl") ? 8 : 1;
   ok((nl ? new RegExp(`^Vanaf 10 spellen \\(nog ${10 - myN}\\)$`) : new RegExp(`^From 10 games \\(${10 - myN} to go\\)$`)).test(nr.why) && !nr.cut, `${tag}: not ranked: "from 10 games (N to go)", never cut`, nr);
-  ok((nl ? /^Jij: –$/ : /^You: –$/).test(nr.chip) && nr.pos === "sticky", `${tag}: "You: –" in the sticky header band`, nr);
+  ok(nr.chip === (nl ? `Jij: nog ${10 - myN}` : `You: ${10 - myN} to go`) && nr.pos === "sticky", `${tag}: "You: N to go" in the sticky header band`, nr);
   const al = await G(() => document.querySelector(".glb-mechip").getAttribute("aria-label"));
   ok((nl ? new RegExp(`^Naar je eigen rij: niet gerangschikt · ${myN} spel(len)?$`) : new RegExp(`^Go to your row: not ranked · ${myN} games?$`)).test(al), `${tag}: the chip's label says it in full`, al);
   ok(nr.hd === (nl ? "Winst %" : "Win %"), `${tag}: the sorted column's header is marked`, nr.hd);
@@ -175,6 +175,8 @@ async function flow(browser, { lang, pal, tag }) {
   ok(/^(Eva|Anna)/.test(tm[0].n) && mins(tm.find((x) => /^Eva/.test(x.n)).t) === 12 * 35, `${tag}: Time = the sum of the games' play time (Eva: 12 × 35 m = 7 h 0 m)`, tm.find((x) => /^Eva/.test(x.n)));
   ok((await G(() => document.querySelector(".glb .glb-hd").innerText)).match(nl ? /Spellen[\s\S]*Tijd[\s\S]*Winst %/ : /Games[\s\S]*Time[\s\S]*Win %/), `${tag}: columns Games, Time, Win %`);
   await shot(page, `${tag}-6b-board-time.png`);
+  const tg = await G(() => Math.min(...[...document.querySelectorAll(".glb ol .glb-row")].map((r) => { const ext = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }; return ext(r.querySelector(".glb-t")).left - ext(r.querySelectorAll(".glb-c")[0]).right; })));
+  ok(tg >= 8, `${tag}: Time sort: the Games number keeps its distance from the time (>= 8 px)`, Math.round(tg * 10) / 10);
   s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: Time board: sizes and no overflow`, { s, o });
   await page.click("[data-glb-sort=acc]"); await pick(page, "mode", "classic"); await pick(page, "scope", "today"); await waitBody(page); await sleep(200);
   await shot(page, `${tag}-7-board-acc-classic-today.png`);

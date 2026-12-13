@@ -78,7 +78,7 @@ export const GLB_TX = {
   fromN: ["From {n} games ({k} to go)", "Vanaf {n} spellen (nog {k})"],
   fromRev: ["From {n} reviewed ({k} to go)", "Vanaf {n} beoordeeld (nog {k})"],
   timeUnknown: ["Time not known yet", "Tijd nog onbekend"],
-  meChip: ["You: {r}", "Jij: {r}"], meJump: ["Go to your row: {r} · {n} {g}", "Naar je eigen rij: {r} · {n} {g}"],
+  meChip: ["You: {r}", "Jij: {r}"], meChipK: ["You: {k} to go", "Jij: nog {k}"], meJump: ["Go to your row: {r} · {n} {g}", "Naar je eigen rij: {r} · {n} {g}"],
   zeroMe: ["You are not on it yet: finish a game against bots.", "Je staat er nog niet op: speel een spel tegen bots uit."],
   // joining
   joinT: ["Put your games on the leaderboard", "Zet je spellen op de ranglijst"],

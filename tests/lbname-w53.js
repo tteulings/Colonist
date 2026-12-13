@@ -139,6 +139,8 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     await shot(page, "en-dark-412-ask-code.png");
     await page.click(".glb-ask [data-glb-ask=done]"); await sleep(200);
     ok((await askOpen(G)) === 0, "Done closes it");
+    const lk = await G(() => document.querySelector("[data-glb-linksub]")?.textContent || "");
+    ok(lk === "This week: no games yet", "the Play card right after joining: this week, no games yet", lk);
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"));
     ok(!(await waitAsk(page, 4000)), "joined: never asked again");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
@@ -153,6 +155,13 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     ok((await english(G)).length === 0 && /Je staat erop als Femke/.test(await G(() => document.querySelector(".glb-ask").innerText)), "nl: the code screen is Dutch", await english(G));
     const s = await sizes(G), o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, "360 code: sizes and no overflow", { s, o });
     await shot(page, "nl-light-360-ask-code.png");
+    // w53 round 4: on the real 360 viewport: the (i) circle sits on the 16 px gutter line; "Kopieer" -> "Gekopieerd" keeps the button's width
+    const vi = await G(() => { const c = document.querySelector(".glb-ask [data-glb-i] circle").getBoundingClientRect(); return { vw: innerWidth, right: Math.round(c.right * 10) / 10, gap: Math.round((innerWidth - c.right) * 10) / 10 }; });
+    ok(vi.gap >= 15.5 && vi.gap <= 17.5, "360: the (i) circle ends on the 16 px gutter", vi);
+    const cb = () => G(() => { const b = document.querySelector(".glb-ask [data-glb-ask=copy]"), k = document.querySelector(".glb-ask [data-glb-ask=done]"); return { t: b.textContent, w: Math.round(b.getBoundingClientRect().width * 10) / 10, done: Math.round(k.getBoundingClientRect().left * 10) / 10 }; });
+    const c0 = await cb(); await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {}); await page.click(".glb-ask [data-glb-ask=copy]"); await sleep(150); const c1 = await cb();
+    ok(c1.t === "Gekopieerd" && c0.w === c1.w && c0.done === c1.done, "nl: Kopieer -> Gekopieerd: same width, Klaar does not move", { c0, c1 });
+    await shot(page, "nl-light-360-ask-copied.png");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
   // ── 3. an existing user after the update: asked once, the puzzle nickname prefilled ──
