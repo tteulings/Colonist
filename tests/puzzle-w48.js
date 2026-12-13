@@ -112,6 +112,7 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
 
   // ── 4. an option without a spot (End turn, a dev card): a caption on the board instead of a ghost ──
   { const { page, G, errs, ctx } = await open(browser, { time: DAY_B, vw: 412, vh: 923, pal: "night" }); await openToday(page);
+    await G(async () => { const ui = window.__colonistGame.dailyUi.pz, i = ui.bank.list.findIndex((p) => p.c.some((c) => !c.f)); if (!ui.puzzle().c.some((c) => !c.f)) await ui.open({ practice: true, index: i }); }); await page.waitForSelector(".pz-task"); await baked(page); // (the day walk may serve a start spot: then a practice puzzle with such an option)
     const ci = await G(() => window.__colonistGame.dailyUi.pz.puzzle().c.findIndex((c) => !c.f));
     await page.click(`[data-pz-o="${ci}"]`); await sleep(250);
     const c = await G(() => ({ cap: document.querySelector("[data-pz-cap]").classList.contains("on"), t: document.querySelector("[data-pz-cap]").textContent, gh: document.querySelector(".pz-gh")?.dataset.on }));

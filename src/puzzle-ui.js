@@ -151,11 +151,12 @@ export class PuzzleUi {
     let i = index;
     if (i == null) {
       if (practice) {
-        const t = P.indexOf(this.today(), n), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null; // v2.0.21 the practice filter (a type)
-        const pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f));
+        const t = P.dayIndex(this.today(), this.bank.list), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null; // v2.0.21 the practice filter (a type)
+        let pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f));
+        const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
         i = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (n > 1 ? (t + 1) % n : 0);
       }
-      else { i = ans?.i ?? P.indexOf(d, n); if (ans?.src && this.bank.list[i]?.src !== ans.src) { const j = this.bank.list.findIndex((x) => x.src === ans.src); if (j >= 0) i = j; } } // (a newer bank: the answered puzzle by its source)
+      else { i = ans?.i ?? P.dayIndex(d, this.bank.list); if (ans?.src && this.bank.list[i]?.src !== ans.src) { const j = this.bank.list.findIndex((x) => x.src === ans.src); if (j >= 0) i = j; } } // (a newer bank: the answered puzzle by its source)
     }
     this.screen.index = i; this.sel = null;
     if (ans && !practice) this.reveal(ans.c, ans); else this.render();
@@ -174,7 +175,8 @@ export class PuzzleUi {
     document.body.appendChild(el);
     try { this.bank = await P.loadSetupBank(); } catch (_) { el.querySelector(".pz-load").textContent = this.L("The puzzle could not be loaded. Check your connection.", "De puzzel kon niet laden. Controleer je verbinding."); return el; }
     if (this.screen?.el !== el) return el;
-    const n = this.bank.list.length, seq = this.bank.list.map((_, k) => k);
+    let seq = this.bank.list.map((_, k) => k); const real = seq.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) seq = real; // w48 the trainer skips obvious spots too
+    const n = seq.length;
     for (let k = n - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [seq[k], seq[j]] = [seq[j], seq[k]]; }
     if (index != null) seq.unshift(index);
     this.session.seq = seq;
@@ -208,7 +210,7 @@ export class PuzzleUi {
   }
   metaHtml(p) {
     const extra = p.m ? `<span class="sh-chip pz-map">${esc(this.L(...(MAP_W[p.m] || MAP_W.island)))}</span>` : "";
-    return `<div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span>${extra}<span class="sh-chip pz-diff d${p.d}">${this.L(...DIFF[p.d] || DIFF[2])}</span></div>`;
+    return `<div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span>${extra}<span class="sh-chip pz-diff d${P.difficultyOf(p)}">${this.L(...DIFF[P.difficultyOf(p)] || DIFF[2])}</span></div>`;
   }
   /** v2.0.21 who placed before you (the Start trainer: 3 or 4 players, any seat): "3 players · you place 2nd" */
   orderLine(p) {
@@ -391,7 +393,7 @@ export class PuzzleUi {
     }
     if (s.practice) P.countPractice(); else { first = !P.answerOf(s.day); rec = P.answer(s.day, rec); }
     this.reveal(rec.c, rec);
-    if (first && rec.i === P.indexOf(s.day, this.bank.list.length)) this.lb.afterAnswer({ day: s.day, index: rec.i, choice: rec.c }); // the day's own puzzle, first answer only
+    if (first && rec.i === P.dayIndex(s.day, this.bank.list)) this.lb.afterAnswer({ day: s.day, index: rec.i, choice: rec.c }); // the day's own puzzle, first answer only
     this.game.home?.chrome?.sync?.();
   }
 
