@@ -23,7 +23,7 @@ export function getTextSize() { try { const v = localStorage.getItem("colonist_t
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.0.52";
+export const APP_VERSION = "2.0.53";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -196,8 +196,8 @@ export class SettingsUI {
         row("Language", "Menus, the game, reviews and the AI recap.", seg("data-lang", "Language", [["en", "English", " data-i18n-skip"], ["nl", "Nederlands", " data-i18n-skip"]], lc), "shLgT") +
         `<div class="sh-set-embed" data-mount="game"></div>` +
         (shakeSupported() ? row("Shake to roll", "Shake your phone on your turn to roll the dice.", swBtn("data-shake", shakeOn(), "shShT"), "shShT") : "") +
-        row("Live win chance", "A thin bar under the players, or a number on each player. Quick model, a rough guide.", seg("data-live", "Live win chance", [["off", "Off"], ["bar", "Bar"], ["chips", "On players"]], liveWinMode()), "shLwT") +
-        row("Keep refining (simulates more games)", "Like a chess engine: the numbers deepen by playing out more games while you think. Off saves battery.", swBtn("data-refine", liveRefineOn(), "shLrT"), "shLrT") +
+        row("Live win chance", "A thin bar under the players, or a number on each player. Simulates games, more precise as you watch (the dots).", seg("data-live", "Live win chance", [["off", "Off"], ["bar", "Bar"], ["chips", "On players"]], liveWinMode()), "shLwT") +
+        row("Keep refining (simulates more games)", "Like a chess engine: the numbers come from simulated games and sharpen while you think (the dots fill). Off: the quick model only, saves battery.", swBtn("data-refine", liveRefineOn(), "shLrT"), "shLrT") +
         row("Review automatically after a game", "Checks your moves in the background.", swBtn("data-rvauto", auto, "shRaT"), "shRaT") +
         row("Review model", `Quick is rough; Deep takes about ${etaDeepX()}x as long.`, seg("data-rvmodel", "Review model", [["quick", "Quick"], ["standard", "Standard"], ["deep", "Deep"]], mdl), "shRmT") +
         row("Recap turning points", "How many moments the AI recap tells about.", seg("data-pts", "Recap turning points", [2, 3, 4].map((k) => [k, String(k)]), recapPoints()), "shRpT") +

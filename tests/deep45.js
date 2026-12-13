@@ -16,6 +16,17 @@ const STATE = () => { const g = window.__colonistGame, app = document.querySelec
   const pts = [[0.5, 0.2], [0.5, 0.5], [0.5, 0.8], [0.2, 0.5], [0.8, 0.5]].map(([x, y]) => document.elementFromPoint(innerWidth * x, innerHeight * y));
   const bg = pts.every((p) => !p || p === document.body || p === document.documentElement || p === app);
   return { appTop: app.scrollTop, bg, mid: e ? `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 24)}` : null, pick: g._raPick || null }; };
+// w53 under load (a CPU load of ~30) the review's last throttled redraw (_rvLive, at most one a second) or a late tick of a stopped job can land
+// after the check reads "finished" and redraw the sheet: a button the test just found is detached (seen on v2.0.47 and v2.0.52 alike, no page error).
+// So before a tap the review must be idle: no check, no pending redraw, and its frame unchanged for 1.5 s.
+const quiet = (page) => page.waitForFunction(() => {
+  const g = window.__colonistGame, R = g._rv, el = document.querySelector(".rv");
+  if (!R || R.run || R.lrun || R.again || g._rvDrawT) { window.__q = null; return false; }
+  if (!el) return true;
+  if (!window.__q || window.__q.el !== el) { const q = { el, t: Date.now() }; q.mo = new MutationObserver(() => { q.t = Date.now(); }); q.mo.observe(el, { childList: true }); window.__q = q; return false; }
+  if (Date.now() - window.__q.t < 1500) return false;
+  window.__q.mo.disconnect(); window.__q = null; return true;
+}, null, { timeout: 300000, polling: 250 });
 (async () => {
   const b = await chromium.launch();
   const j = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "post199", "r1.json"), "utf8")); const { meta, format, v, calib, ...rec } = j;
@@ -33,6 +44,7 @@ const STATE = () => { const g = window.__colonistGame, app = document.querySelec
     await page.waitForSelector(".rv .rv-tabs", { timeout: 60000 });
     // the rest of the check (the bots, the luck) finishes first: the sheet is redrawn while it runs
     await page.waitForFunction(() => { const g = window.__colonistGame, R = g._rv; return !!R && !R.run && !R.lrun && g._raCan?.(); }, null, { timeout: 300000 });
+    await quiet(page);
     if (where === "result") { await page.evaluate(() => window.__colonistGame._rvCloseReview(true)); await sleep(500); }
     else { await page.evaluate(() => { const g = window.__colonistGame; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(400); }
     const scope = where === "review" ? ".rv [data-rabox]" : ".game-over-overlay [data-rabox]";
@@ -47,12 +59,19 @@ const STATE = () => { const g = window.__colonistGame, app = document.querySelec
     ok(s1.pick === "deep", `${tag}: Deep is picked`, s1);
     const go = await page.evaluate((scope) => { const b = document.querySelector(`${scope} [data-raa="go"]`); if (!b) return null; const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; }, scope);
     ok(go && go.bottom > 0 && go.top < go.h, `${tag}: the sheet's Review again button is on screen`, go);
+    await page.evaluate(() => { const g = window.__colonistGame, f = g._raStart; g._raStart = function (...a) { return (window.__raJob = f.apply(this, a)); }; }); // w53 the job's promise
     await tap(`${scope} [data-raa="go"]`); await sleep(1500);
     await shot(page, `${w}x${h}-${lang}-${where}-running`); const s2 = await page.evaluate(STATE), A = await page.evaluate(() => { const A = window.__colonistGame._rv?.again; return A ? { model: A.model, phase: A.phase } : null; });
     ok(A?.model === "deep", `${tag}: Review again runs with the Deep model`, A);
     ok(s2.appTop === 0 && !s2.bg, `${tag}: while it runs the screen is filled`, s2);
     if (where === "result") { await page.locator(".game-over-overlay .px-row").first().tap(); await sleep(1200); const s3 = await page.evaluate(STATE); ok(s3.appTop === 0 && !s3.bg && (await page.evaluate(() => (document.querySelector(".rv")?.innerText || "").trim().length > 50)), `${tag}: a player row opens a filled review during the Deep job`, s3); }
-    await page.evaluate(() => window.__colonistGame._raStop?.()); await sleep(300);
+    // w53 Stop: the job's last request still comes back (later on a busy phone); the stopped job then draws nothing (it redrew the open review, over an error card)
+    const late = await page.evaluate(async () => { const g = window.__colonistGame, n = { draw: 0, render: 0 }, d = g._rvDrawReview, r = g._rvRender;
+      g._raStop?.();
+      g._rvDrawReview = function (...a) { n.draw++; return d.apply(this, a); }; g._rvRender = function (...a) { n.render++; return r.apply(this, a); };
+      try { await window.__raJob; } finally { delete g._rvDrawReview; delete g._rvRender; delete g._raStart; } return n; });
+    ok(late.draw === 0 && late.render === 0, `${tag}: a stopped Review again job draws nothing when its last request comes back`, late);
+    await sleep(300); await quiet(page);
     ok(!errors.length, `${tag}: no page or console errors`, errors.slice(0, 4)); errors.length = 0;
     // ── 2. the guard (once per size) ──
     if (where === "review") {

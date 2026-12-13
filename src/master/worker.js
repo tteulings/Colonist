@@ -28,7 +28,7 @@ const { evaluateRecord } = await import("../sim/index.js");
 const { luckEvent } = await import("../sim/index.js");
 const { posValue } = await import("../review/step-mc.js");
 const { snapshot, restore, rollout, withoutAgents, mulberry32 } = await import("../sim/index.js");
-const { gbmProbs } = await import("../sim/index.js");
+const { gbmProbs, finishSetup } = await import("../sim/index.js");
 const { playDay } = await import("../sim/index.js");
 const g = bootCore(); // prepared for the search; v1.02: this copy never records a review (bootCore sets _rvOff and the analysis state)
 const H = g.constructor.labHelpers;
@@ -112,13 +112,48 @@ function playGame(m) {
 // v1.60 live win chance that keeps deepening (src/live-bar.js): futures of the position as it stands (nobody's hand hidden, as the
 // Quick model sees it), `depth` turn ends of normal bot play each, scored by the gbm leaf; posted as a running average after every batch.
 // Its own RNG (mulberry32 on a clock seed), never the game's. A new "start" replaces the job at the next batch; "stop" drops it.
-let LJ = null;
+let LJ = null, LPREV = null;
+/** w48 the bar's value after n futures of a position: the running average, steadied by the position before it (a control variate).
+ *  Future k of both positions played on the same stream (one seed per game), so for the first futures the new average is corrected by
+ *  how far the previous position's own first futures were off the value it ended on: E = mean(F) - beta (mean(Fp) - Ep), beta from the
+ *  pairs (0..1; a roll, whose dice no longer line up, gets ~0 and keeps the plain average). Futures past the previous position's count
+ *  enter plainly, so the value runs into the plain average. Measured (5 games, first 4 rounds and the set-up): after 10 futures the bar's
+ *  change is 0.4 points per seat in the set-up (plain 3.8), 1.0 after a build (3.8), 2.0 after a turn end (3.6), unchanged on a roll. */
+export function liveEstimate(F, prev) {
+  const n = F.length, k = prev ? Math.min(n, prev.F.length) : 0, S = F[0].length, out = new Array(S);
+  for (let q = 0; q < S; q++) {
+    let plain = 0; for (let j = 0; j < n; j++) plain += F[j][q];
+    if (k < 2) { out[q] = plain / n; continue; }
+    let ma = 0, mb = 0; for (let j = 0; j < k; j++) { ma += F[j][q]; mb += prev.F[j][q]; } ma /= k; mb /= k;
+    let c = 0, v = 0; for (let j = 0; j < k; j++) { c += (F[j][q] - ma) * (prev.F[j][q] - mb); v += (prev.F[j][q] - mb) ** 2; }
+    const beta = v > 1e-12 ? Math.max(0, Math.min(1, c / v)) : 0;
+    let rest = 0; for (let j = k; j < n; j++) rest += F[j][q];
+    out[q] = (k * (ma - beta * (mb - prev.E[q])) + rest) / n;
+  }
+  let z = 0; for (let q = 0; q < S; q++) { out[q] = Math.min(1, Math.max(0, out[q])); z += out[q]; }
+  return z > 0 ? out.map((x) => x / z) : out.map(() => 1 / S);
+}
 function liveStart(m) {
+  // w48 the job before this one (same game seed, same seats, some futures played) steadies this one's first batches (liveEstimate)
+  const old = LPREV; LPREV = null;
   LJ = null;
   loadPosition(g, { state: m.state, trk: m.trk, turnSerial: m.turnSerial || 0, seat: m.seat });
   g.players.forEach((p, i) => { if (m.humans?.[i]) p.strategy = { ...H.AI_PRESETS.expert }; });
-  LJ = { job: m.job, root: snapshot(g), n: 0, sum: g.players.map(() => 0), cap: m.cap, batch: m.batch, depth: m.depth, seed: (Date.now() ^ (m.job * 2654435761)) >>> 0, paused: false };
+  // w48: m.seed is the game's own seed (the page keeps one per game): future k of every position plays on the same random stream
+  // (common random numbers), so two positions in a row differ by what changed on the board, not by fresh dice. Without it: the clock.
+  const seed = Number.isFinite(m.seed) ? m.seed >>> 0 : (Date.now() ^ (m.job * 2654435761)) >>> 0;
+  const prev = old && old.seed === seed && old.F.length && old.F[0].length === g.players.length && old.E ? { F: old.F, E: old.E } : null;
+  LJ = { job: m.job, root: snapshot(g), n: 0, F: [], E: null, prev, cap: m.cap, batch: m.batch, depth: m.depth, seed, paused: false };
+  LPREV = LJ;
   setTimeout(liveStep, 0);
+}
+/** One future of the live bar: w48 a position in the set-up is first finished by the seats' own set-up policies (W's finishSetup; a
+ *  settlement still waiting for its road gets it), then `depth` turn ends of bot play, the gbm leaf at the end. */
+function liveFuture(root, depth, r) {
+  restore(g, root);
+  if (g.setupPhase) finishSetup(g, r);
+  if (!g.winner && !g.setupPhase) rollout(g, depth, r);
+  return gbmProbs(g);
 }
 function liveStep() {
   const J = LJ;
@@ -127,12 +162,13 @@ function liveStep() {
   const t0 = performance.now();
   for (let k = 0; k < J.batch && J.n < J.cap; k++) {
     const r = mulberry32(J.seed + J.n * 7919);
-    const w = withoutAgents(g, () => { restore(g, J.root); if (!g.winner) rollout(g, J.depth, r); return gbmProbs(g); });
-    w.forEach((x, i) => { J.sum[i] += x; });
+    const w = withoutAgents(g, () => liveFuture(J.root, J.depth, r));
+    J.F.push(w);
     J.n += 1;
   }
   restore(g, J.root);
-  self.postMessage({ type: "live", job: J.job, n: J.n, p: J.sum.map((x) => x / J.n), ms: Math.round(performance.now() - t0) });
+  J.E = liveEstimate(J.F, J.prev);
+  self.postMessage({ type: "live", job: J.job, n: J.n, p: J.E, ms: Math.round(performance.now() - t0) });
   if (J.n < J.cap) setTimeout(liveStep, 0); else if (LJ === J) LJ = null;
 }
 
