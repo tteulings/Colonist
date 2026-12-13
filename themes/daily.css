@@ -269,7 +269,6 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-sc.on { border-color: var(--accent, #F0B45C); background: color-mix(in srgb, var(--accent, #F0B45C) 22%, var(--chip)); }
 .pz-strip.pz-rs .pz-sc { position: relative; overflow: hidden; flex-direction: column; gap: 2px; min-height: 52px; justify-content: flex-end; padding: 4px 0 5px; }
 .pz-sb { position: absolute; left: 0; right: 0; bottom: 0; height: var(--h); background: color-mix(in srgb, var(--ink-soft) 22%, transparent); border-radius: 0 0 10px 10px; transition: height .15s; }
-.pz-sc.pz-r.you .pz-sb { background: color-mix(in srgb, var(--p0) 40%, transparent); } .pz-sc.pz-r.best .pz-sb { background: color-mix(in srgb, #F0B45C 55%, transparent); } /* (your answer = the best: gold) */
 .pz-sc.pz-r b, .pz-sc.pz-r small { position: relative; } .pz-sc.pz-r small { font: 750 12px/1 var(--font-body); color: var(--ink); }
 .pz-opts .pz-opt { align-items: flex-start; } .pz-opt .pz-n, .pz-top .pz-n { margin-top: 1px; }
 .pz-oh { display: block; font: 700 15px/1.3 var(--font-body); color: var(--heading); }
@@ -303,11 +302,6 @@ button.pz-top { width: 100%; border: 0; text-align: left; cursor: pointer; align
 .pz-sit1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pz-hand { padding-top: 0; border-top: 0; gap: 4px; }
 .pz-res1 { flex-wrap: nowrap; gap: 5px; } .pz-res1 .pz-res { flex: 1 1 0; min-width: 0; justify-content: center; gap: 4px; padding: 0 4px; min-height: 30px; font-size: 14px; }
-.pz-stick p.pz-tip { position: absolute; left: 14px; right: 14px; bottom: 56px; z-index: 3; margin: 0; padding: 7px 12px; border-radius: 12px; background: #1F2937; color: #fff; font: 700 13px/1.3 var(--font-body); text-align: center; box-shadow: 0 0 0 1.8px #fff, 0 4px 14px rgba(0,0,0,.3); pointer-events: none; transition: opacity .15s; }
-.pz-board ~ .pz-tip::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: #1F2937; transform: rotate(45deg); }
-.pz-stick p.pz-tip.off { opacity: 0; }
-.pz-tipf { position: absolute; left: 8%; bottom: -39px; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--accent, #F0B45C) 70%, transparent); box-shadow: 0 0 0 3px rgba(255,255,255,.85); animation: pz-swipe 1.8s ease-in-out infinite; }
-@keyframes pz-swipe { 0%, 12% { left: 6%; opacity: 0; } 22% { opacity: 1; } 78% { opacity: 1; } 88%, 100% { left: calc(94% - 20px); opacity: 0; } }
 .pz-bar-t .pz-bt { display: flex; flex-direction: column; min-width: 0; } .pz-bar-t .pz-bt b { font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pz-bar-t .pz-bt small { font: 600 12px/1.2 var(--font-body); color: var(--ink-soft); }
 .pz-bar-t.pv { opacity: .62; } .pz-bar-t.pv .pz-n { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px currentColor; }
 .pz-screen { scroll-padding-top: calc(var(--pz-stick, 0px) + 8px); scroll-padding-bottom: 96px; }
@@ -328,6 +322,39 @@ button.pz-top { width: 100%; border: 0; text-align: left; cursor: pointer; align
 .pz-fpanel .pz-filter button[aria-pressed="true"] { border-color: var(--accent, #F0B45C); }
 .pz-fnote { margin: 0; font: 700 13.5px/1.35 var(--font-body); color: #fff; text-shadow: 0 1px 6px rgba(0,25,50,.45); }
 .pz-meta .pz-type { color: var(--heading); font-weight: 750; }
+
+/* w53 round 3: compact rows, the hint under the strip, a corner chip for an option without a spot, the reveal coloured by class, two filter selects, a toast */
+.pz-stick p.pz-tip { display: inline-flex; align-items: center; gap: 8px; align-self: center; margin: 0; padding: 3px 12px 3px 6px; border-radius: 12px; background: var(--chip); color: var(--ink); font: 700 12.5px/1.3 var(--font-body); white-space: nowrap; pointer-events: none; transition: opacity .15s; }
+.pz-stick p.pz-tip.off { opacity: 0; }
+.pz-tipt { position: relative; width: 30px; height: 14px; flex: none; border-radius: 7px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.pz-tipf { position: absolute; left: 1px; top: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent, #F0B45C); animation: pz-swipe 1.6s ease-in-out infinite; }
+@keyframes pz-swipe { 0%, 10% { transform: translateX(0); } 60%, 100% { transform: translateX(16px); } }
+.pz-ol { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pz-oh { display: inline; }
+.pz-ol .pz-tls { margin-top: 0; gap: 3px; } .pz-ol .pz-tls .px-tile.ic { width: 26px; height: 28px; }
+.pz-ol .pz-os { flex-basis: 100%; margin-top: 0; }
+.pz-pip { font: 700 12.5px/1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
+.pz-opts { gap: 6px; } .pz-opts .pz-opt { align-items: center; min-height: 48px; padding: 6px 12px; } .pz-opt .pz-n { margin-top: 0; }
+.pz-top .pz-ol { display: flex; } .pz-tb { gap: 0; }
+.pz-top .pz-dv { width: 48px; } .pz-top .pz-w { width: 56px; } .pz-thr span { width: 48px; letter-spacing: 0; } .pz-thr span:last-child { width: 56px; } .pz-top { gap: 8px; } .pz-thr { gap: 8px; }
+.pz-ol .pz-qc { align-self: center; } .pz-ol .pz-tag { margin-left: 0; }
+.pz-q.pz-pv .pz-opt.on, .pz-q.pz-pv .pz-sc.on { opacity: .5; } /* a finger on another option: the old pick dims */
+.pz-q.pz-pv .pz-board .mk.on .nm { opacity: .5; }
+.pz-board p.pz-cap { left: 8px; top: 8px; transform: none; max-width: calc(100% - 16px); display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; white-space: nowrap; }
+.pz-board p.pz-cap .pz-pi { width: 16px; height: 16px; opacity: 1; color: #fff; } .pz-board p.pz-cap b { font-weight: 800; } .pz-board p.pz-cap span { overflow: hidden; text-overflow: ellipsis; }
+.pz-sc.pz-r .pz-sb { background: color-mix(in srgb, var(--qc, var(--ink-soft)) 45%, transparent); }
+.pz-sc.pz-r.you { border-color: var(--heading); } /* your answer: an outline, whatever its class */
+.pz-dv { color: #A8442A; } [data-palette="night"] .pz-dv { color: var(--q-mistake); } .pz-dv.z { color: var(--ink-soft); } /* 5.9:1 on white */
+.pz-verdict small .pz-n { display: inline-grid; width: 20px; height: 20px; vertical-align: -4px; background: var(--p0); color: #fff; font-size: 11.5px; }
+.pz-fbar { gap: 8px; }
+.pz-fsel { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+.pz-fic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 18px; height: 18px; pointer-events: none; color: var(--ink); z-index: 1; } .pz-fic svg { width: 18px; height: 18px; display: block; }
+.pz-fsel select { width: 100%; min-height: 44px; padding: 0 30px 0 38px; border-radius: 22px; background: var(--chip); border: 2px solid color-mix(in srgb, var(--ink) 14%, transparent); font: 700 14px/1.2 var(--font-body); color: var(--heading); appearance: none; -webkit-appearance: none; text-overflow: ellipsis; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23778' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+.pz-fsel select option { color: #1F2937; background: #fff; }
+.pz-toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 20; max-width: calc(100vw - 32px); margin: 0; padding: 8px 14px; border-radius: 14px; background: #1F2937; color: #fff !important; text-shadow: none !important; font: 700 13.5px/1.3 var(--font-body); box-shadow: 0 0 0 1.8px #fff, 0 6px 18px rgba(0,0,0,.3); transition: opacity .25s; pointer-events: none; }
+.pz-toast.off { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .pz-tipf { animation: none !important; } .pz-toast { transition: none; } }
 
 /* w48 GAMES LEADERBOARD (src/games-board.js): a full-screen sheet on the Past-games frame (.hs), the link card on Play, the Settings group.
    Text >= 12 px, tap targets >= 44 px (chips 40 px), phone first (360 wide). */
