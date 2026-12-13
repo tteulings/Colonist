@@ -1,4 +1,4 @@
-// w48 SETTINGS "Start spots in review: All / Fast" (src/review/evaluate.js setupSpotsPref, src/review/setup-spots.js, src/review/eta.js SETUP_UNITS).
+// w48 SETTINGS "Start spots in review: All / Top picks" (stored "fast") (src/review/evaluate.js setupSpotsPref, src/review/setup-spots.js, src/review/eta.js SETUP_UNITS).
 //   node tests/spots-w48.mjs [PORT]      (with PORT: also the Settings row in the app; server: node tests/serve.mjs ROOT PORT)
 // Checked:
 //   1. the preference: All by default, Fast when stored, All when storage is missing or throws;
@@ -79,7 +79,7 @@ if (port) {
     const s0 = await open();
     if (!s0.n) { ok(false, `${lang}: the Settings row is there`, s0); await ctx.close(); continue; }
     ok(s0.n === 2 && s0.on.join() === "all", `${lang}: the row All / Fast, All selected by default`, s0);
-    ok(lang === "nl" ? /Startplekken in review/.test(s0.text) && /Alle/.test(s0.text) && /Snel/.test(s0.text) : /Start spots in review/.test(s0.text), `${lang}: its words`, s0.text);
+    ok(lang === "nl" ? /Startplekken in review/.test(s0.text) && /Alle/.test(s0.text) && /Top-keuzes/.test(s0.text) && !/Snel:/.test(s0.text) && /\+30 s/.test(s0.text) : /Start spots in review/.test(s0.text) && /Top picks/.test(s0.text) && /\+30 s/.test(s0.text), `${lang}: its words (w48 R1: "Top picks", not "Fast" beside the review model's Quick; the cost of All)`, s0.text);
     await page.evaluate(() => document.querySelector('[data-rvspots="fast"]').click()); await page.waitForTimeout(200);
     const st = await page.evaluate(() => localStorage.getItem("colonist_review_spots"));
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 60000 });

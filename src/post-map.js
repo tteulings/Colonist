@@ -66,7 +66,7 @@ export function boardMap(g, o = {}) {
     const [cx, cy] = pt(h.center), des = !h.number, red = h.number === 6 || h.number === 8, fill = RES_COLOR[h.resource] || LAND_FILL[h.resource] || "#D9C79A";
     return `<g data-hex="${h.id}"><polygon points="${h.corners.map((c) => `${f1(X(c.x))},${f1(Y(c.y))}`).join(" ")}" fill="${fill}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>`
       + (ICON[h.resource] ? `<g transform="translate(${f1(cx - 6)},${f1(cy - 25)}) scale(1.2)" fill="#fff" fill-opacity=".92">${ICON[h.resource]}</g>` : "")
-      + (des ? "" : `<circle cx="${f1(cx)}" cy="${f1(cy + (z - 1) * 4)}" r="${z === 1 ? 11.5 : f1(11.5 * z)}" fill="#faf3e0" stroke="rgba(0,0,0,.25)" stroke-width=".8"/><text x="${f1(cx)}" y="${f1(cy + 1 + (z - 1) * 4)}" text-anchor="middle" font-size="${z === 1 ? 13 : f1(13 * z)}" font-weight="800" fill="${red ? "#B8312A" : "#2c1810"}" font-family="Inter,sans-serif">${h.number}</text>`
+      + (des ? "" : `<circle class="px-nt" cx="${f1(cx)}" cy="${f1(cy + (z - 1) * 4)}" r="${z === 1 ? 11.5 : f1(11.5 * z)}" fill="#faf3e0" stroke="rgba(0,0,0,.25)" stroke-width=".8"/><text x="${f1(cx)}" y="${f1(cy + 1 + (z - 1) * 4)}" text-anchor="middle" font-size="${z === 1 ? 13 : f1(13 * z)}" font-weight="800" fill="${red ? "#B8312A" : "#2c1810"}" font-family="Inter,sans-serif">${h.number}</text>`
         + Array.from({ length: PIP[h.number] || 0 }, (_, j) => `<circle cx="${f1(cx + (j - ((PIP[h.number] || 1) - 1) / 2) * 3.1 * Math.min(z, 1.3))}" cy="${f1(cy + 7.4 * z + (z - 1) * 4)}" r="${z === 1 ? 1.15 : f1(1.15 * Math.min(z, 1.3))}" fill="${red ? "#B8312A" : "#2c1810"}"/>`).join("")) + `</g>`;
   }).join("");
 

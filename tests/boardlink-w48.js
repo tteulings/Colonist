@@ -85,17 +85,37 @@ const view = () => { const v = document.querySelector("[data-sc] [data-scg]:not(
     const chips = await page.evaluate(() => [...document.querySelectorAll("[data-sc] .sc-oc")].map((c) => ({ g: c.dataset.scord, me: c.classList.contains("me"), node: c.dataset.scnode, scp: c.dataset.scp || null })));
     for (const c of [chips.find((x) => !x.me && /^d/.test(x.scp || "")), chips.find((x) => x.me && x.scp)].filter(Boolean)) {
       await page.evaluate((gno) => { window.__colonistGame._sbSel = {}; document.querySelector(`[data-sc] .sc-oc[data-scord="${gno}"]`).click(); }, c.g); await sleep(400);
-      const r = await page.evaluate(({ node }) => { const q = document.querySelector("[data-sc] [data-scg]:not([hidden])"), cs = [...q.querySelectorAll(".sc-c")], best = cs.find((x) => x.dataset.scnode !== node); return { view: q.dataset.scg, best: best?.dataset.scnode, bestLab: best?.querySelector(".sc-l").textContent, val: q.querySelector(`.sc-c[data-scnode="${node}"] .sc-v`)?.textContent, sel: document.querySelector(`.sc-oc[aria-selected="true"]`)?.dataset.scp }; }, c);
+      const r = await page.evaluate(({ node }) => { const q = document.querySelector("[data-sc] [data-scg]:not([hidden])"), cs = [...q.querySelectorAll(".sc-c")], best = cs.find((x) => x.dataset.scnode !== node); return { view: q.dataset.scg, best: best?.dataset.scnode, bestLab: best?.querySelector(".sc-l").textContent, bestVal: best?.querySelector(".sc-v")?.textContent, val: q.querySelector(`.sc-c[data-scnode="${node}"] .sc-v`)?.textContent, sel: document.querySelector(`.sc-oc[aria-selected="true"]`)?.dataset.scp }; }, c);
       const gh = await page.evaluate(ghosts), main = gh.find((x) => !x.alt), alt = gh.find((x) => x.alt);
       ok(r.view === c.scp && r.sel === c.scp, `${tag}: chip ${c.g} (${c.me ? "own" : "other seat"}) shows its pick's view`, r);
       ok(main && main.id === c.node && main.text.includes(c.g) && main.text.includes(r.val), `${tag}: chip ${c.g}: the spot chosen there on the board, with its win chance`, { main, r });
-      ok(alt && alt.id === r.best && alt.text.includes(r.bestLab), `${tag}: chip ${c.g}: the best other spot on the board (dashed)`, { alt, r });
+      ok(alt && alt.id === r.best && /best spot|beste plek/.test(alt.text) && (!r.bestVal || alt.text.includes(r.bestVal)), `${tag}: chip ${c.g}: the best other spot on the board (dashed, "best spot · n%")`, { alt, r });
       ok(gh.every((x) => x.fs >= 11.5), `${tag}: ghost labels at least 11.5 px on screen`, gh.map((x) => x.fs));
     }
     await page.evaluate(() => { window.__colonistGame._sbSel = {}; document.querySelector("[data-sc] .sc-st").click(); }); await sleep(400);
     const st = await page.evaluate(() => ({ view: document.querySelector("[data-sc] [data-scg]:not([hidden])")?.dataset.scg, node: String(window.__colonistGame._rv.revs[+document.querySelector("[data-sbcard]").dataset.sbcard].open?.node) }));
     const gs = await page.evaluate(ghosts);
     ok(st.view === "s" && gs.some((x) => !x.alt && x.id === st.node && /Start/.test(x.text)), `${tag}: the Start chip shows the opening and the first spot chosen`, { st, gs });
+
+    // w48 R1 5. the label pills keep off the board's numbers: no pill covers more than a sliver of a number token
+    const cover = await page.evaluate(() => { const sv = document.querySelector("[data-sbcard] svg.px-mapsvg"), nts = [...sv.querySelectorAll("circle.px-nt")].map((c) => c.getBoundingClientRect());
+      return [...sv.querySelectorAll(".bl-g.on .bl-p")].filter((p) => p.style.display !== "none").map((p) => { const r = p.getBoundingClientRect(); let worst = 0; nts.forEach((n) => { const ix = Math.min(r.right, n.right) - Math.max(r.left, n.left), iy = Math.min(r.bottom, n.bottom) - Math.max(r.top, n.top); if (ix > 0 && iy > 0) worst = Math.max(worst, (ix * iy) / (n.width * n.height)); }); return Math.round(worst * 100); }); });
+    ok(cover.length > 0 && cover.every((x) => x <= 15), `${tag}: the ghost labels do not cover the board's number tokens (at most 15 % of one)`, cover);
+    // w48 R1 6. an open (i) stays open while the review redraws the tab (about once a second during a check)
+    await page.evaluate(() => { document.querySelector("[data-sbcard] details[data-inf=sc] summary").click(); document.querySelector("[data-sbcard] details[data-inf=sb] summary").click(); }); await sleep(200);
+    await page.evaluate(() => { const g = window.__colonistGame; g._rvDrawReview(); }); await sleep(400);
+    const inf = await page.evaluate(() => ({ sc: !!document.querySelector("[data-sbcard] details[data-inf=sc]")?.open, sb: !!document.querySelector("[data-sbcard] details[data-inf=sb]")?.open, items: document.querySelectorAll("[data-sbcard] details[data-inf=sc] li").length }));
+    ok(inf.sc && inf.sb && inf.items === 3, `${tag}: the chart's (i) and the board key's (i) stay open over a redraw; the chart's (i) in three points`, inf);
+    await page.evaluate(() => { document.querySelectorAll("[data-sbcard] details[data-inf]").forEach((d) => { d.open = false; }); }); await sleep(200);
+    // w48 R1 7. a column tapped with the board out of view: its small copy floats ~2 s (the page stays put); the tip is a sentence
+    await page.evaluate(() => { window.__colonistGame._sbSel = {}; const l = document.querySelector("[data-sc] [data-scg]:not([hidden]) [data-sclist]"), s = document.querySelector(".rv-scroll"), r = l.getBoundingClientRect(); s.scrollTop += r.bottom - (innerHeight - 30); }); await sleep(500);
+    const ct = await page.evaluate(() => { const sv = document.querySelector("[data-sbcard] svg.px-mapsvg").getBoundingClientRect(), vr = document.querySelector(".rv-scroll").getBoundingClientRect(), c = [...document.querySelectorAll("[data-sc] [data-scg]:not([hidden]) .sc-c")].find((x) => x.offsetWidth > 0), r = c.getBoundingClientRect(); return { out: sv.top < vr.top || sv.bottom > vr.bottom, x: r.left + r.width / 2, y: r.top + r.height * 0.6, top: document.querySelector(".rv-scroll").scrollTop }; });
+    await page.touchscreen.tap(ct.x, ct.y); await sleep(500);
+    const c1 = await page.evaluate(() => ({ mini: !!document.querySelector(".bl-mini"), top: document.querySelector(".rv-scroll").scrollTop, tip: document.querySelector("[data-sc] [data-scg]:not([hidden]) [data-sctip]")?.textContent.replace(/\s+/g, " ").trim() }));
+    await sleep(2300); const c2 = await page.evaluate(() => !!document.querySelector(".bl-mini"));
+    ok(!ct.out || (c1.mini && !c2), `${tag}: a column tapped with the board out of view: the board's small copy floats ~2 s`, { ct, c1, c2 });
+    ok(Math.abs(c1.top - ct.top) <= 2, `${tag}: a column tap leaves the page where it is`, { before: ct.top, after: c1.top });
+    ok(/^(Spot|Plek) \S+ · \d+%/.test(c1.tip || ""), `${tag}: the tip is a sentence ("Spot 4 · 26% · rank 4")`, c1.tip);
 
     // 4. motion
     const tr = await page.evaluate(() => getComputedStyle(document.querySelector(".bl-g")).transitionDuration);

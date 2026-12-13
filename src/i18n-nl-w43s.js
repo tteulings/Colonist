@@ -70,6 +70,13 @@ export const NL_W43S = [
   ["You picked first in the draft", "Jij koos als eerste"], ["Pick {n} of the draft: {x}", "Keuze {n} van de opstelling: {x}"], ["Draft order", "Volgorde van de opstelling"], ["Order", "Volgorde"],
   ["not among the spots of this pick", "niet bij de plekken van deze keuze"], ["took this spot", "nam deze plek"],
   // w48 the chart's views (Start, own picks, other seats' picks), the legend and the board link
+  // w48 R1 (critic round 1): one number per spot in another seat's view, names never "you" on somebody else's page, the tip a sentence, the (i) in three points
+  ["{b} free spots from the start ranking (estimate)", "{b} vrije plekken uit de startranglijst (schatting)"], ["Before {x}’s pick {n}, {a} of their top {b} were gone", "Voor keuze {n} van {x} waren {a} van hun top {b} al weg"],
+  ["Before {x}’s pick {n}, {a} spots were gone", "Voor keuze {n} van {x} waren al {a} plekken weg"], ["{x} picked first in the draft", "{x} koos als eerste"],
+  ["striped = estimate", "gestreept = schatting"], ["below: label or rank", "onder: label of rang"], ["Spot", "Plek"], ["rank", "rang"], ["best spot", "beste plek"],
+  ["Gold: the spot played out many times (exact). Striped: an estimate (the model’s quick read, or the start ranking for another seat’s pick), a few points either way.", "Goud: de plek vaak uitgespeeld (exact). Gestreept: een schatting (de snelle inschatting van het model, of de ranglijst van de start voor de keuze van een ander), een paar punten ernaast."],
+  ["Under a column: its name on the board, or its rank. The coloured dot: the seat that took the spot, at which pick.", "Onder een kolom: de naam op het bord, of de rang. De gekleurde stip: wie de plek nam, en bij welke keuze."],
+  ["Slide along the columns to see each spot on the board; tap the board, or a pick under Order, to jump to it.", "Schuif langs de kolommen om elke plek op het bord te zien; tik op het bord, of op een keuze bij Volgorde, om ernaartoe te gaan."],
   ["Spots by win chance · {x}", "Plekken op winkans · {x}"], ["Spots by win chance · pick {n}", "Plekken op winkans · keuze {n}"], ["Spots by win chance · {x}, pick {n}", "Plekken op winkans · {x}, keuze {n}"],
   ["top {t} + every spot chosen ({a} of {b})", "top {t} + alles wat gekozen is ({a} van {b})"], ["every spot ({b})", "elke plek ({b})"], ["x: spot, y: win chance", "x: plek, y: winkans"],
   ["gold = exact", "goud = exact"], ["light = estimate", "licht = schatting"], ["● chosen at pick n", "● gekozen bij keuze n"], ["⋯ = spots skipped", "⋯ = plekken overgeslagen"], ["number below = rank", "getal onder = rang"],
