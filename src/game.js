@@ -4865,11 +4865,12 @@ class ColonistFullGame extends GameCore {
           : awardStat("road", player.longestRoadLength, lr, `Longest road ${player.longestRoadLength}${lr ? " · Longest road (+2 points)" : " (5+ to win Longest road)"}`, "road", cicon),
       ];
       const pickStat = (k) => chipStats.find((x) => x.includes(`data-stat="${k}"`)) || "";
+      const lean = this.settings?.board === "double" && this.players.length >= 5 && this.isMobileLayout; // w51 Roar Special at 5-6 on a phone: points and hand only (a tap shows the rest)
       chips.push(`<div class="pchip pc-${idx}${active ? " active" : ""}${isReady ? " ready" : ""}${lead ? " leader" : ""}${building ? " building" : ""}" data-seat="${idx}"${this._tradeVerdict?.(idx) ? ` data-trade="${this._tradeVerdict(idx)}"` : ""} role="button" tabindex="0" aria-label="${player.name}: ${vp} points${goal ? ` of ${this.winPoints}` : ""}, ${totalCards} cards, ${totalDev} development cards${lead ? ", in the lead" : ""}${building ? ", building" : ""}${profileLabel(this, player)}${this._lbAria?.(idx) || ""}"${player.fullName && !player.isHuman ? ` title="${player.fullName}"` : ""}>
         <div class="row">${(avChip[idx] = framedAvatar(this, player), AV)}<div class="vpn${goal ? " goal" : ""}${lead ? " lead" : ""}"${lead ? ' title="In the lead"' : ""}><b>${vp}${goal}</b>${tileIc ? `<i class="vpi" title="${building ? "Building between turns" : "In the lead"}">${tileIc}</i>` : ""}</div>${this._lbPctHtml?.(idx) || ""}</div>
         <div class="pn">${player.short || player.name}</div>
-        <div class="mini main">${pickStat("cards")}${pickStat("dev")}</div>
-        <div class="mini feats">${pickStat("knights")}${pickStat("road")}</div>${isleChip}</div>`);
+        <div class="mini main">${pickStat("cards")}${lean ? "" : pickStat("dev")}</div>
+        ${lean ? "" : `<div class="mini feats">${pickStat("knights")}${pickStat("road")}</div>`}${isleChip}</div>`);
     });
     const changed = this._patchSeats("sb", this.scoreboard, rows, avRow);
     const goal = this.scoreboard.parentElement?.querySelector("h2 .sub");

@@ -40,7 +40,6 @@ export const SixUiMixin = {
 
   /** One six-up chip (design option A): avatar with a points badge, full name, cards + development cards. */
   _sixChip(player, { active, ready, vp, cards, dev, leader, building, awards, over, feats }) {
-    if (this.settings?.board === "double") { dev = 0; feats = ""; awards = ""; } // w51 Roar Special at 5-6: points and hand only on the chip (the rest is in its tap sheet)
     const cls = `pchip six pc-${player.id}${active ? " active" : ""}${ready ? " ready" : ""}${leader ? " leader" : ""}${building ? " building" : ""}`;
     return `<div class="${cls}" data-seat="${player.id}" role="button" tabindex="0" aria-label="${player.name}: ${vp} points, ${cards} cards, ${dev} development cards${leader ? ", in the lead" : ""}${building ? ", building" : ""}${profileLabel(this, player)}"${player.fullName && !player.isHuman ? ` title="${player.fullName}"` : ""}>
       <div class="sx-av">${framedAvatar(this, player)}<b class="sx-vp">${vp}</b>${leader ? CROWN : ""}${building ? `<span class="sx-sbp">${icon("build")}</span>` : ""}</div>

@@ -86,7 +86,7 @@
 .pstrip.six-up > .pchip.six .bdg .ic { font-size: 12px; }
 .pstrip.six-up > .pchip.six .sx-crown { position: absolute; left: -6px; top: -7px; width: 15px; height: 15px; }
 .pstrip.six-up > .pchip.six .sx-sbp {
-  position: absolute; left: -6px; bottom: -4px; /* w51 bottom-left: clear of the points badge (bottom-right) and the crown (top-left) */ width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
+  position: absolute; right: -4px; top: -5px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
   background: var(--glass-active, #FDFBF6); box-shadow: 0 1px 3px rgba(0,0,0,.25);
 }
 .pstrip.six-up > .pchip.six .sx-sbp .ic { font-size: 12px; width: 12px; height: 12px; }
@@ -158,3 +158,8 @@
 /* ── home: Opponents 1–5, a caption for the 5–6 player game ─────────────────────────────────── */
 .home .hm-cap { margin: 6px 0 0 84px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--ink-soft); }
 @media (max-width: 400px) { .home .hm-cap { margin-left: 76px; font-size: 12px; } }
+/* w51 six chips on a phone: the build-window hammer sits on the avatar's lower left, not inside the narrow points tile (it covered the number) */
+[data-theme] .app .pstrip.six-up .pchip.building .vpn { position: static; }
+[data-theme] .app .pstrip.six-up .pchip.building .vpn .vpi { position: absolute; left: 0; bottom: -3px; width: 17px !important; height: 17px !important; display: grid; place-items: center;
+  border-radius: 50%; background: var(--glass-active, #FDFBF6); color: var(--ink, #2E3A3D); box-shadow: 0 1px 3px rgba(0,0,0,.3); z-index: 4; }
+[data-theme] .app .pstrip.six-up .pchip.building .vpn .vpi svg, [data-theme] .app .pstrip.six-up .pchip.building .vpn .vpi .ic { width: 11px !important; height: 11px !important; }
