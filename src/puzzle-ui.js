@@ -326,7 +326,7 @@ export class PuzzleUi {
   }
   handHtml(p) {
     const nl = this.nl(), r = p.r || [0, 0, 0, 0, 0];
-    const res = R5.map((k, j) => `<span class="pz-res${r[j] ? "" : " zero"}"><i style="background:${RES_COLOR[k]}" aria-hidden="true"></i><b>${r[j]}</b> ${RES_W[k][nl ? 1 : 0]}</span>`).join("");
+    const res = R5.map((k, j) => `<span class="pz-res${r[j] ? "" : " zero"}"><i class="pz-ri" style="background:${RES_COLOR[k]}" aria-hidden="true"><img src="${RES_ICON_URL[k]}" alt="" draggable="false"></i><b>${r[j]}</b> ${RES_W[k][nl ? 1 : 0]}</span>`).join("");
     const dv = Object.entries(p.dv || {}).map(([k, n]) => { const nu = k.endsWith("*"), b = nu ? k.slice(0, -1) : k; return `<span class="pz-dev">${n}× ${DEV_W[b] ? DEV_W[b][nl ? 1 : 0] : esc(b)}${nu ? ` <small>(${this.L("new", "nieuw")})</small>` : ""}</span>`; }).join("");
     if (!r.some(Boolean) && !dv && !p.dvp) return ""; // (a start spot: nothing in hand yet)
     const vpc = p.dvp ? `<span class="pz-dev">${p.dvp}× ${this.L("point card", "puntenkaart")}</span>` : "";

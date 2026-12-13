@@ -28,7 +28,9 @@ export function setLiveRefine(on) {
   try { localStorage.setItem(RKEY, on ? "on" : "off"); } catch (_) {}
   window.dispatchEvent(new CustomEvent("livewin-change", { detail: liveWinOn() }));
 }
-const NOTE = "Quick model, then refined by simulating games. Not a promise.";
+/** w48 a game's futures seed; never from Math.random (the game's own stream stays untouched). */
+const lbSeed = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0]; } catch (_) { return (Date.now() ^ Math.round(performance.now() * 1000)) >>> 0; } };
+const NOTE = "From simulated games, more precise as the dots fill. Not a promise.", NOTE_Q = "Quick model, a rough guide. Not a promise."; // w48 the tap note: futures, or the quick model where none run
 export const LIVE_MC = { cap: 400, batch: 10, depth: 20 };
 
 export const LiveBarMixin = {
@@ -43,7 +45,7 @@ export const LiveBarMixin = {
     if (!on) { this._lbStop(); if (this._lbW || (this._lbEl && !this._lbEl.hidden) || !this._lbOffSeen) { this._lbOffSeen = true; if (this._lbW || document.querySelector(".lb-pct, #liveBar")) this._lbClear(); } return; }
     this._lbOffSeen = false;
     const P = this.players;
-    if (this._lbPl !== P) { this._lbPl = P; this._lbW = null; } // a new game: the old numbers are not shown
+    if (this._lbPl !== P) { this._lbPl = P; this._lbW = null; this._lbSeed = lbSeed(); } // a new game: the old numbers are not shown; w48 its own futures seed
     const key = [this.turn, this.phase, this.currentPlayerIndex, this.setupPhase ? 1 : 0, this.winner ? 1 : 0, this.robberHexId,
       ...P.map((p) => `${p.victoryPoints}.${p.settlements.size}.${p.cities.size}.${p.roads.size}.${p.ships?.size ?? 0}`)].join("|");
     if (key === this._lbKey) return;
@@ -62,7 +64,15 @@ export const LiveBarMixin = {
       try { w = gbmProbs(this); } catch (_) { w = null; }
       const ms = performance.now() - t0;
       const s = (window.__lbStats ||= { n: 0, ms: 0, max: 0, last: null }); s.n++; s.ms += ms; s.max = Math.max(s.max, ms); s.last = w;
-      this._lbDraw(w, 0);
+      // w48 like a chess engine's bar: where futures will be played the quick model is never drawn (in the set-up it is ~10 points off the
+      // futures and swings ~15 points a placement; in the main game ~5 points off). The numbers on show stay until the new position's first
+      // batch, then each batch eases the bar to the running average while the precision dots fill. While the futures only pause (a pending
+      // robber, discards, the special build phase) the last futures value stays; the quick model is shown only where no futures can run.
+      this._lbQuick = w;
+      const deep = this._lbCanDeep(), hold = !deep && this._lbNn > 0 && this._lbW && this._lbPausable();
+      // a new game with nothing of its own on show yet: an even split (empty dots) until the first batch, never the last game's bar
+      if (deep) { if (!this._lbW) this._lbDraw(this.players.map(() => 1 / this.players.length), 0); this._lbPrec(0); }
+      else if (!hold) this._lbDraw(w, 0);
       this._lbDeep(key);
     };
     if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 1200 }); else setTimeout(go, 0);
@@ -72,16 +82,28 @@ export const LiveBarMixin = {
     if (this._lbWorker) { try { this._lbWorker.postMessage({ type: "live", op: "stop" }); } catch (_) {} }
     clearInterval(this._lbPoll); this._lbPoll = null;
   },
-  /** Can the futures be played from here? A settled turn start or main phase of a turn-based game (not set-up, Rush, a pending 7). */
+  /** Can the futures be played from here? A settled turn start or main phase of a turn-based game (not Rush, a pending 7).
+   *  w48: and the set-up: each future first finishes the set-up with the seats' own policies (src/master/worker.js liveFuture). */
   _lbCanDeep() {
-    return liveRefineOn() && !this.setupPhase && !this.winner && this.settings?.mode !== "rush" && (this.phase === "pre_roll" || this.phase === "main")
+    return liveRefineOn() && !this.winner && this.settings?.mode !== "rush" && (this.phase === "pre_roll" || this.phase === "main")
       && !this.sbp && this.pendingAction !== "robber" && typeof Worker !== "undefined" && !this._lbBroken;
+  },
+  /** w48 a game where futures run, at a position where they only pause (not Rush, Keep refining on, a worker, no winner). */
+  _lbPausable() {
+    return liveRefineOn() && !this.winner && this.settings?.mode !== "rush" && typeof Worker !== "undefined" && !this._lbBroken;
+  },
+  /** w48 the precision dots of the bar (like an engine's depth): 0 to 4 filled as the futures go 10 / 50 / 150 / 400; none: the quick model. */
+  _lbPrec(n) {
+    const e = this._lbEl?.querySelector(".lb-prec");
+    if (!e) return;
+    e.dataset.l = String(n >= LIVE_MC.cap ? 4 : n >= 150 ? 3 : n >= 50 ? 2 : n >= 10 ? 1 : 0);
+    e.title = n ? this._lbModel(n) : "";
   },
   _lbDeep(key) {
     if (key !== this._lbKey || !this._lbCanDeep()) return;
     if (!this._lbWorker) {
       try {
-        const w = new Worker(new URL("./master/worker.js?v=2051", import.meta.url), { type: "module" });
+        const w = new Worker(new URL("./master/worker.js?v=2053", import.meta.url), { type: "module" });
         w.addEventListener("message", (e) => {
           const m = e.data;
           if (m.type === "live" && m.job === this._lbJob) { this._lbN = m.n; this._lbDraw(m.p, m.n); const s = (window.__lbStats ||= { n: 0, ms: 0, max: 0, last: null }); s.deep = { n: m.n, p: m.p }; }
@@ -98,9 +120,12 @@ export const LiveBarMixin = {
     if (st.pendingAction) st.pendingAction = null;
     const trk = this._aiTrkOut();
     const humans = this.players.map((p) => !!p.isHuman);
-    const msg = { type: "live", op: "start", job, state: st, trk, turnSerial: this.turnSerial, seat: this.currentPlayerIndex, humans, ...LIVE_MC };
+    // w48 seed: one per game, so every position plays its futures on the same streams (common random numbers): a placement or a build
+    // moves the numbers by what it changed, not by a fresh draw of dice (set-up: the largest seat move per placement 0.8 points, was 9 with fresh seeds)
+    const msg = { type: "live", op: "start", job, state: st, trk, turnSerial: this.turnSerial, seat: this.currentPlayerIndex, humans, seed: this._lbSeed, ...LIVE_MC };
     this._lbReady.then((ok) => {
-      if (!ok || this._lbJob !== job || key !== this._lbKey) return;
+      if (this._lbJob !== job || key !== this._lbKey) return;
+      if (!ok) { this._lbDraw(this._lbQuick, 0); return; } // w48 no worker after all: the quick model rather than nothing
       this._lbWorker.postMessage(msg);
       this._lbPaused = false;
       clearInterval(this._lbPoll);
@@ -158,10 +183,10 @@ export const LiveBarMixin = {
     if (!host) return null;
     const el = document.createElement("div");
     el.id = "liveBar"; el.className = "livebar"; el.hidden = true; el.setAttribute("role", "img");
-    el.innerHTML = `<div class="lb-row"><div class="lb-track"></div><span class="lb-depth"></span></div><div class="lb-note" hidden>${t(NOTE)}</div>`;
+    el.innerHTML = `<div class="lb-row"><div class="lb-track"></div><span class="lb-prec" data-l="0" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="lb-depth"></span></div><div class="lb-note" hidden>${t(NOTE)}</div>`;
     el.addEventListener("click", () => {
       const n = el.querySelector(".lb-note");
-      if (n.hidden) n.textContent = `${t(NOTE)} (${this._lbModel(this._lbNn)})`; // v2.0.31 the depth ("400×", "quick") is told here, not on the bar
+      if (n.hidden) n.textContent = `${t(this._lbNn ? NOTE : NOTE_Q)} (${this._lbModel(this._lbNn)})`; // v2.0.31 the depth ("400×", "quick") is told here, not on the bar
       n.hidden = !n.hidden;
       clearTimeout(this._lbNoteT); if (!n.hidden) this._lbNoteT = setTimeout(() => { n.hidden = true; }, 4000);
     });
@@ -174,6 +199,7 @@ export const LiveBarMixin = {
     const P = this.players, track = el.querySelector(".lb-track");
     el.querySelector(".lb-depth").textContent = n ? `${n}×` : t("quick");
     el.querySelector(".lb-depth").title = this._lbModel(n);
+    this._lbPrec(n);
     const me = P.findIndex((p) => p.isHuman);
     if (track.children.length !== P.length || this._lbBarPl !== P) {
       this._lbBarPl = P;
