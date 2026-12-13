@@ -70,7 +70,8 @@ export const LiveBarMixin = {
       // robber, discards, the special build phase) the last futures value stays; the quick model is shown only where no futures can run.
       this._lbQuick = w;
       const deep = this._lbCanDeep(), hold = !deep && this._lbNn > 0 && this._lbW && this._lbPausable();
-      if (deep) this._lbPrec(0);
+      // a new game with nothing of its own on show yet: an even split (empty dots) until the first batch, never the last game's bar
+      if (deep) { if (!this._lbW) this._lbDraw(this.players.map(() => 1 / this.players.length), 0); this._lbPrec(0); }
       else if (!hold) this._lbDraw(w, 0);
       this._lbDeep(key);
     };

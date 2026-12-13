@@ -30,14 +30,17 @@ localStorage.setItem("colonist_live_refine", "on");
 // no futures can run (Rush) or before any futures value exists
 globalThis.window = globalThis;
 const run = async (o) => {
-  const calls = { draw: 0, prec: [] };
-  const fake = { ...LiveBarMixin, phase: "pre_roll", settings: {}, _lbKey: "k", _masterBusy: false, ...o,
-    _lbDraw() { calls.draw++; }, _lbPrec(n) { calls.prec.push(n); }, _lbDeep() {} };
+  const calls = { draw: 0, prec: [], w: null };
+  const fake = { ...LiveBarMixin, phase: "pre_roll", settings: {}, players: [{}, {}, {}, {}, {}, {}], _lbKey: "k", _masterBusy: false, ...o,
+    _lbDraw(w) { calls.draw++; calls.w = w; }, _lbPrec(n) { calls.prec.push(n); }, _lbDeep() {} };
   localStorage.setItem("colonist_live_win", "bar");
   fake._lbRun("k"); await new Promise((r) => setTimeout(r, 20)); return calls;
 };
 localStorage.setItem("colonist_live_refine", "on");
-const r1 = await run({ setupPhase: true }), r2 = await run({ phase: "main", _lbW: [0.25, 0.25, 0.25, 0.25], _lbNn: 40 });
+const r0 = await run({ setupPhase: true, _lbW: null });
+check(r0.draw === 1 && r0.w.length === 6 && r0.w.every((x) => Math.abs(x - 1 / 6) < 1e-9) && r0.prec.at(-1) === 0,
+  "(1b) a new game's first position: an even split for its own seats until the first batch (not the last game's bar, not the quick model)");
+const r1 = await run({ setupPhase: true, _lbW: [0.3, 0.2, 0.1, 0.1, 0.2, 0.1], _lbNn: 400 }), r2 = await run({ phase: "main", _lbW: [0.25, 0.25, 0.25, 0.25], _lbNn: 40 });
 const r3 = await run({ phase: "main", pendingAction: "robber", _lbW: [0.3, 0.2, 0.25, 0.25], _lbNn: 400 }), r4 = await run({ phase: "main", pendingAction: "robber", _lbW: null, _lbNn: 0 });
 const r5 = await run({ phase: "main", settings: { mode: "rush" }, _lbW: [0.25, 0.25, 0.25, 0.25], _lbNn: 0 });
 check(r1.draw === 0 && r1.prec[0] === 0 && r2.draw === 0 && r2.prec[0] === 0, "(1b) set-up and main game: the quick model is not drawn, the numbers wait for the first batch (dots reset)");
