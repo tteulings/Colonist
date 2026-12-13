@@ -82,12 +82,19 @@ async function flow(browser, { lang, pal, tag }) {
   const tb = await G(() => ({ tab: document.querySelector(".glb")?.classList.contains("glb-tab"), cur: document.querySelector(".sh-tabs [aria-current]")?.dataset.tab, bar: !document.querySelector(".sh-tabs").hidden, gear: !document.querySelector(".sh-gear").hidden, back: getComputedStyle(document.querySelector(".glb .hs-x")).display, n: document.querySelectorAll(".sh-tab").length, labels: [...document.querySelectorAll(".sh-tab")].map((t) => { const l = t.querySelector(".sh-tab-l"), r = t.getBoundingClientRect(); return { t: l.textContent, cut: l.scrollWidth > l.clientWidth, w: Math.round(r.width), h: Math.round(r.height) }; }), under: (() => { const t = document.querySelector(".sh-tabs").getBoundingClientRect(), x = document.elementFromPoint(innerWidth / 2, t.top + 10); return !!x?.closest(".sh-tabs"); })() }));
   ok(tb.tab && tb.cur === "board" && tb.bar && tb.gear && tb.back === "none" && tb.under, `${tag}: the Play card opens the Leaderboard tab (a tab root: bar and gear stay)`, tb);
   ok(tb.n === 5 && tb.labels[4].t === (nl ? "Ranglijst" : "Leaderboard") && tb.labels.every((l) => !l.cut && l.w >= 40 && l.h >= 40), `${tag}: five tabs, labels in full, taps >= 40 px at ${VW}`, tb.labels);
-  const segOn = await G(() => [...document.querySelectorAll(".glb-parts button")].map((b) => ({ k: b.dataset.glbPart, on: b.classList.contains("on") && b.getAttribute("aria-checked") === "true", bg: getComputedStyle(b).backgroundColor })));
-  ok(segOn.length === 2 && segOn[0].on && !segOn[1].on && segOn[0].bg !== segOn[1].bg, `${tag}: Games | Daily puzzle, Games selected and visibly so`, segOn);
+  // w53 R4 the part switch IS the title row (header-style: the current one underlined, no pill or ring), one "Spellen"/"Games" on screen
+  const segOn = await G(() => [...document.querySelectorAll(".glb .hs-bar .glb-parts button")].map((b) => ({ k: b.dataset.glbPart, on: b.classList.contains("on") && b.getAttribute("aria-checked") === "true", line: getComputedStyle(b, "::after").backgroundColor, bg: getComputedStyle(b).backgroundColor, ring: getComputedStyle(b).boxShadow, t: b.textContent })));
+  ok(segOn.length === 2 && segOn[0].on && !segOn[1].on && segOn[0].line !== segOn[1].line && segOn.every((x) => x.bg === "rgba(0, 0, 0, 0)" && x.ring === "none"), `${tag}: Games | Daily puzzle in the title row, Games underlined (no pill)`, segOn);
+  const twice = await G(() => [...document.querySelectorAll(".glb button")].filter((b) => b.getBoundingClientRect().height && /^(Spellen|Games)$/.test(b.textContent.trim())).length);
+  ok(twice === 1, `${tag}: "Spellen"/"Games" is one button on screen (the sort says "Aantal"/"Played")`, twice);
+  const cta = await G(() => { const s = document.querySelector(".glb-cta"), r = s.getBoundingClientRect(), b = ["[data-glb=join]", "[data-glb=enter]", ".glb-cta-row [data-glb-i]"].map((q) => s.querySelector(q).getBoundingClientRect()); return { h: Math.round(r.height), row: b.every((x) => Math.abs((x.top + x.bottom) / 2 - (b[0].top + b[0].bottom) / 2) < 3), taps: b.every((x) => x.height >= 40 && x.width >= 40), more: document.querySelector("#glbM-cta").textContent }; });
+  ok(cta.row && cta.taps && cta.h <= 90, `${tag}: not joined: the opt-in is one row (Join, "I have a code", (i)), <= 90 px`, cta);
+  ok(nl ? /Je naam is openbaar/.test(cta.more) : /Your name is public/.test(cta.more), `${tag}: the (i) of the opt-in says the name is public`);
+  const first = await G(() => Math.round(document.querySelector(".glb ol .glb-row").getBoundingClientRect().top));
+  ok(first <= 400, `${tag}: not joined: the first player starts within 400 px`, first);
   await shot(page, `${tag}-tab-0-optin.png`);
   const t0 = await G(() => document.querySelector(".glb").innerText);
-  ok(nl ? /Zelf gemeld/.test(t0) && /Zet je spellen op de ranglijst/.test(t0) : /Self-reported/.test(t0) && /Put your games on the leaderboard/.test(t0), `${tag}: the board says self-reported, the opt-in card shows`);
-  ok(nl ? /Je naam is openbaar/.test(t0) : /Your name is public/.test(t0), `${tag}: the opt-in card says the name is public`);
+  ok(nl ? /Zelf gemeld/.test(t0) && /Doe mee/.test(t0) && /Ik heb een code/.test(t0) : /Self-reported/.test(t0) && /Join/.test(t0) && /I have a code/.test(t0), `${tag}: the board says self-reported, the opt-in card shows`);
   // the details are behind the (i): hidden until tapped, then shown (what is sent; that results are self-reported)
   const inf = await G(() => [...document.querySelectorAll(".glb .glb-more")].map((p) => p.hidden));
   ok(inf.length >= 2 && inf.every(Boolean), `${tag}: the details are hidden behind (i)`, inf);
@@ -180,10 +187,13 @@ async function flow(browser, { lang, pal, tag }) {
   ok(tm.length > 2 && tm.every((x) => x.on && Number.isFinite(mins(x.t))) && tm.every((x, i) => !i || mins(tm[i - 1].t) >= mins(x.t)) && tm.some((x) => (nl ? / u \d+ m$/ : / h \d+ m$/).test(x.t)), `${tag}: Time sort: rows by time played, "h u m m" / "m m"`, tm.slice(0, 4));
   ok(tm.filter((x) => / [hu] /.test(x.t)).every((x) => / [hu] \d\d m$/.test(x.t)), `${tag}: minutes as two digits after the hours ("7 u 00 m")`, tm.map((x) => x.t));
   ok(/^(Eva|Anna)/.test(tm[0].n) && mins(tm.find((x) => /^Eva/.test(x.n)).t) === 12 * 35, `${tag}: Time = the sum of the games' play time (Eva: 12 × 35 m = 7 h 0 m)`, tm.find((x) => /^Eva/.test(x.n)));
-  ok((await G(() => document.querySelector(".glb .glb-hd").innerText)).match(nl ? /Spellen[\s\S]*Tijd[\s\S]*Winst %/ : /Games[\s\S]*Time[\s\S]*Win %/), `${tag}: columns Games, Time, Win %`);
+  ok((await G(() => document.querySelector(".glb .glb-hd").innerText)).match(nl ? /Aantal[\s\S]*Tijd[\s\S]*Winst %/ : /Played[\s\S]*Time[\s\S]*Win %/), `${tag}: columns Played, Time, Win %`);
   await shot(page, `${tag}-6b-board-time.png`);
   const tg = await G(() => Math.min(...[...document.querySelectorAll(".glb ol .glb-row")].map((r) => { const ext = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }; return ext(r.querySelector(".glb-t")).left - ext(r.querySelectorAll(".glb-c")[0]).right; })));
   ok(tg >= 8, `${tag}: Time sort: the Games number keeps its distance from the time (>= 8 px)`, Math.round(tg * 10) / 10);
+  await pick(page, "scope", "all"); await waitBody(page); await sleep(200); // R4 all time: the widest times ("16 u 23 m")
+  const tgA = await G(() => Math.min(...[...document.querySelectorAll(".glb ol .glb-row")].map((r) => { const ext = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }; return ext(r.querySelector(".glb-t")).left - ext(r.querySelectorAll(".glb-c")[0]).right; })));
+  ok(tgA >= 8, `${tag}: Time sort, all time: still >= 8 px between the number and the time`, Math.round(tgA * 10) / 10);
   s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: Time board: sizes and no overflow`, { s, o });
   await page.click("[data-glb-sort=acc]"); await pick(page, "mode", "classic"); await pick(page, "scope", "today"); await waitBody(page); await sleep(200);
   await shot(page, `${tag}-7-board-acc-classic-today.png`);
@@ -208,11 +218,17 @@ async function flow(browser, { lang, pal, tag }) {
   await shot(page, `${tag}-tab-daily.png`);
   await page.click(".glb [data-glb-part=games]"); await waitBody(page); await sleep(150);
   ok(await G(() => !!document.querySelector(".glb [data-glb-body] .glb-row")), `${tag}: back to the games board`);
+  await G(() => document.querySelector(".glb-scroll").scrollTo(0, 0)); await sleep(100);
+  const firstJ = await G(() => Math.round(document.querySelector(".glb ol .glb-row").getBoundingClientRect().top));
+  ok(firstJ <= 330, `${tag}: joined: the first player starts within 330 px (the part switch is the title row)`, firstJ);
+  await shot(page, `${tag}-tab-joined-top.png`);
   // the Play tab closes it (tab roots: no history entry each); the Leaderboard tab opens it again; Back returns to Play
   await page.click(".sh-tabs [data-tab=play]"); await sleep(250);
   ok(await G(() => !document.querySelector(".glb") && document.querySelector(".sh-tabs [aria-current]")?.dataset.tab === "play"), `${tag}: the Play tab closes the Leaderboard tab`);
   await page.click(".sh-tabs [data-tab=board]"); await waitBody(page); await sleep(250);
   ok(await G(() => !!document.querySelector(".glb.glb-tab") && document.querySelector(".sh-tabs [aria-current]")?.dataset.tab === "board"), `${tag}: the Leaderboard tab opens it`);
+  const hv = await G(() => { const t = document.querySelector(".sh-tabs [data-tab=board]"), cs = getComputedStyle(t); return { sh: cs.boxShadow, tf: cs.transform, bg: cs.backgroundColor }; });
+  ok(hv.sh === "none" && hv.tf === "none" && hv.bg === "rgba(0, 0, 0, 0)", `${tag}: the tapped tab keeps no raised hover card`, hv);
   await page.click(".sh-tabs [data-tab=review]"); await sleep(400);
   ok(await G(() => !document.querySelector(".glb") && document.querySelector(".sh-tabs [aria-current]")?.dataset.tab === "review"), `${tag}: another tab replaces it`);
   await page.click(".sh-tabs [data-tab=board]"); await waitBody(page); await sleep(300);

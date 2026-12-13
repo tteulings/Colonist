@@ -383,9 +383,18 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 /* w53 the Leaderboard tab root: under the tab bar like Review and Bots (no back arrow, room for the gear) */
 .glb.glb-tab { z-index: 62; }
 .glb-tab > .hs-bar .hs-x { display: none; }
-.sh-seg.glb-parts { margin: 0 0 10px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.22); } /* on the sea, like the bar: white labels, the current one a light pill */
-.sh-seg.glb-parts button { min-height: 40px; font-size: 14px; color: #fff; }
-.sh-seg.glb-parts button.on { background: var(--sheet, #FDFBF6); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.2), inset 0 0 0 2px var(--accent); }
+/* w53 R4 "Games  Daily puzzle" IS the title row, header-style: white words on the sea, the current one underlined (no pill, no ring:
+   the Played/Time/Win % sort below is the segmented control) */
+.glb-has-parts .hs-bar h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the tab bar already says "Leaderboard" */
+.glb-ptabs:empty { display: none; }
+.glb-parts { display: flex; gap: 18px; align-items: flex-end; margin-top: -4px; }
+.glb-parts button { appearance: none; position: relative; min-height: 40px; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; color: rgba(255,255,255,.78); font: 800 20px/1.1 var(--font-display, var(--font-body)); letter-spacing: -.01em; white-space: nowrap; cursor: pointer; overflow: visible; -webkit-tap-highlight-color: transparent; }
+.glb-parts button::after { content: ""; position: absolute; inset: auto 0 3px 0; height: 3px; border-radius: 2px; background: transparent; opacity: 1; transition: none; } /* (styles.css gives every button a ripple ::after: inset 0, opacity 0) */
+.glb-parts button.on { color: #fff; }
+.glb-parts button.on::after { background: currentColor; }
+.glb-parts button:hover, .glb-parts button:active { transform: none; box-shadow: none; }
+@media (hover: hover) { .glb-parts button:not(.on):hover { color: #fff; } }
+.glb-parts button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .glb-part-daily .hs-bar .glb-tag, .glb-part-daily .hs-bar .glb-i-bar, .glb-part-daily #glbM-self { display: none; } /* the Daily puzzle board is graded by the server: no "self-reported" */
 .glb-scroll > .plb-card .sh-card-head { display: none; } /* the tab already says "Leaderboard" */
 .glb .btn { min-height: 44px; }
@@ -404,7 +413,7 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 .glb-sel option { color: #1d2b30; background: #fff; }
 @media (hover: hover) { .glb-sel select:hover { border-color: var(--sh-teal-ink); } .glb-mechip:hover { filter: brightness(1.04); } .glb-i:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
 .glb-body { display: flex; flex-direction: column; gap: 8px; min-height: 48px; }
-.glb-row { grid-template-columns: 24px minmax(0, 1fr) 40px 68px 54px; min-height: 48px; gap: 4px 4px; } /* w53 Games, Time, Win % (or Accuracy) */
+.glb-row { grid-template-columns: 24px minmax(0, 1fr) 40px 72px 54px; min-height: 48px; gap: 4px 4px; } /* w53 Games, Time, Win % (or Accuracy) */
 .glb-c.glb-t { white-space: nowrap; letter-spacing: -.01em; }
 .glb-c.glb-t.on { font-size: 14px; font-weight: 700; color: var(--heading); } /* w53 sorted by Time: colour, not size (a wide bold time crowded the Games number at 360) */
 .glb-hd .glb-c { white-space: nowrap; }
@@ -451,7 +460,7 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 /* w53 less text: the (i) taps (details hidden until asked), the small "self-reported" tag, the one-line footer */
 .glb-i { appearance: none; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -8px -12px -8px 0; /* the drawn circle (r 7.5 px in a 40 px button) ends on the content edge */ padding: 0; border: 0; border-radius: 999px; background: none; color: var(--ink-soft); cursor: pointer; }
 .glb-i svg { width: 20px; height: 20px; }
-.glb-i[aria-expanded="true"] { color: var(--sh-teal-ink, var(--heading)); background: var(--sh-teal-soft); }
+.glb-i[aria-expanded="true"] { color: var(--sh-teal-ink, var(--heading)); background: none; } /* w53 R4 no shaded disc when open: with the -12px margin it ran to 4px from the screen edge */
 .glb-i-bar { margin: 0 0 0 auto; color: #fff; width: 44px; height: 44px; } .glb-i-bar[aria-expanded="true"] { color: #fff; background: rgba(255,255,255,.18); }
 .glb-bt { min-width: 0; display: flex; flex-direction: column; }
 .hs-bar .glb-tag { margin-top: 1px; font: 650 12.5px/1.2 var(--font-body); letter-spacing: .01em; opacity: .92; } /* w53 "Self-reported": a plain small label under the title (no pill); what it means is behind the (i) */
@@ -460,7 +469,12 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 .glb-more[hidden] { display: none; }
 .glb-scroll > .glb-more { margin: 0 0 10px; background: var(--sheet, #FDFBF6); color: var(--ink); }
 .glb-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
-.glb-cta .glb-btns .nm-b { padding: 0 16px; }
+.glb-cta-row { display: flex; align-items: center; gap: 6px; } /* w53 R4 the way in, in one row: Join, "I have a code", (i) */
+.glb-cta-row .nm-done { flex: 0 1 auto; width: auto; min-width: 120px; margin: 0; padding: 0 22px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+.glb-txt { appearance: none; flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 6px; border: 0; background: none; box-shadow: none; color: var(--sh-teal-ink, var(--heading)); font: 750 14.5px/1.2 var(--font-body); text-decoration: underline 1.5px; text-underline-offset: 3px; text-align: left; cursor: pointer; }
+.glb-txt:hover, .glb-txt:active { transform: none; box-shadow: none; }
+.glb-cta-row .glb-i { margin-left: auto; }
+.glb-cta { gap: 6px; }
 /* w53 the one-time name prompt (a bottom sheet over Home) */
 .glb-ask { z-index: 110; }
 .glb-ask-card { display: flex; flex-direction: column; gap: 10px; background: var(--sheet, #FDFBF6); color: var(--ink); padding-top: 18px; outline: none; }
@@ -475,3 +489,7 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 .glb-ask .glb-check { align-items: center; }
 .glb-ask .glb-check input { margin: 0; }
 .glb-ask p.glb-code { margin: 0; }
+/* w53 R4 the Daily puzzle board's "Choose a name" / "Join": the standard bold centred button (was the old beige .btn) */
+.nm-done.plb-go { display: flex; align-items: center; justify-content: center; margin-top: 0; text-align: center; font: 800 16px/1.1 var(--font-body, inherit); } /* (beats `.home button { font: inherit }` on the Daily puzzle tab) */
+.plb-go:hover { transform: none; box-shadow: none; }
+.glb-has-parts .hs-bar .glb-i-bar { align-self: flex-start; margin-top: -2px; } /* level with "Games  Daily puzzle", not with the label under it */

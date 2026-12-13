@@ -216,3 +216,10 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   Daily puzzle board (the same `Leaderboard.cardHtml()` as on the Daily puzzle tab, which keeps it too). Not joined: the opt-in card comes first.
   The Play card stays (status once joined: "This week: #5 · 6 games"; otherwise the way in) and, like Settings "Open", opens the tab; from a
   running game (Settings over the game, no Home) the board still opens as a sheet. Without an API address: four tabs as before.
+- **Tab, critic round 4**: "Games  Daily puzzle" is now the title row itself (header-style: the current one underlined, no pill or ring; the
+  bar's "Leaderboard" title is visually hidden, the tab bar says it). The sort's first option is "Played" / "Aantal" (it was "Games" /
+  "Spellen" twice on screen). Not joined: the opt-in is one row: Join, "I have a code" as a text link, and the (i), which now says "Your
+  name is public." before what is sent. First player at 360: about 245 px joined (was about 290), about 333 px not joined (was about 470).
+  The tapped tab no longer keeps the global `button:hover` lift (real hover styles only under `@media (hover: hover)`). The Daily puzzle
+  board's "Choose a name" / "Join" is the standard bold centred button (`nm-done`), and its wording is "name", not "nickname". The time
+  column is 72 px. An open (i) no longer gets a shaded disc (with its -12px margin the disc reached 4 px from the screen edge); the icon turns teal instead.

@@ -158,6 +158,11 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     // w53 round 4: on the real 360 viewport: the (i) circle sits on the 16 px gutter line; "Kopieer" -> "Gekopieerd" keeps the button's width
     const vi = await G(() => { const c = document.querySelector(".glb-ask [data-glb-i] circle").getBoundingClientRect(); return { vw: innerWidth, right: Math.round(c.right * 10) / 10, gap: Math.round((innerWidth - c.right) * 10) / 10 }; });
     ok(vi.gap >= 15.5 && vi.gap <= 17.5, "360: the (i) circle ends on the 16 px gutter", vi);
+    await page.click(".glb-ask [data-glb-i]"); await sleep(120); // R4 open: no shaded disc past the gutter (the button has a -12px margin)
+    const vo = await G(() => { const b = document.querySelector(".glb-ask [data-glb-i]"), c = b.querySelector("circle").getBoundingClientRect(), cs = getComputedStyle(b); return { open: b.getAttribute("aria-expanded"), bg: cs.backgroundColor, gap: Math.round((innerWidth - c.right) * 10) / 10 }; });
+    ok(vo.open === "true" && vo.bg === "rgba(0, 0, 0, 0)" && vo.gap >= 15.5, "360: the (i) open: the icon turns teal, no shaded disc reaching the screen edge", vo);
+    await shot(page, "nl-light-360-ask-info-open.png");
+    await page.click(".glb-ask [data-glb-i]"); await sleep(80);
     const cb = () => G(() => { const b = document.querySelector(".glb-ask [data-glb-ask=copy]"), k = document.querySelector(".glb-ask [data-glb-ask=done]"); return { t: b.textContent, w: Math.round(b.getBoundingClientRect().width * 10) / 10, done: Math.round(k.getBoundingClientRect().left * 10) / 10 }; });
     const c0 = await cb(); await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {}); await page.click(".glb-ask [data-glb-ask=copy]"); await sleep(150); const c1 = await cb();
     ok(c1.t === "Gekopieerd" && c0.w === c1.w && c0.done === c1.done, "nl: Kopieer -> Gekopieerd: same width, Klaar does not move", { c0, c1 });

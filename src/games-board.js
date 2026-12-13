@@ -147,7 +147,7 @@ export class GamesBoard {
     if (!tab || !this.dailyLb() || this.part !== "daily") this.part = "games"; // the tab remembers the Daily puzzle part; the first open (and the sheet) shows Games
     const el = document.createElement("div");
     el.className = `hs glb${tab ? " glb-tab" : ""}${this.part === "daily" ? " glb-part-daily" : ""}`; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "glbH"); el.setAttribute("data-i18n-skip", "");
-    el.innerHTML = `<div class="hs-bar"><button type="button" class="hs-x" data-glb="close" aria-label="${esc(GT("back"))}">${BACK}</button><div class="glb-bt"><h3 id="glbH">${esc(GT(tab ? "tabT" : "title"))}</h3><small class="glb-tag">${esc(GT("selfShort"))}</small></div>${this.infoBtn("self", " glb-i-bar")}</div><div class="hs-scroll glb-scroll"></div>`;
+    el.innerHTML = `<div class="hs-bar"><button type="button" class="hs-x" data-glb="close" aria-label="${esc(GT("back"))}">${BACK}</button><div class="glb-bt"><h3 id="glbH">${esc(GT(tab ? "tabT" : "title"))}</h3><div class="glb-ptabs" data-glb-parts></div><small class="glb-tag">${esc(GT("selfShort"))}</small></div>${this.infoBtn("self", " glb-i-bar")}</div><div class="hs-scroll glb-scroll"></div>`;
     this.el = el;
     el.addEventListener("click", (e) => this.onClick(e));
     el.addEventListener("input", (e) => { if (e.target.matches("#glbNick, #glbCode")) this.err(""); });
@@ -196,17 +196,19 @@ export class GamesBoard {
     const sc = this.el.querySelector(".glb-scroll");
     const daily = this.view === "board" && this.part === "daily" && this.dailyLb();
     this.el.classList.toggle("glb-part-daily", !!daily);
-    sc.innerHTML = (this.view === "board" ? this.partHtml() : "") + (this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : daily ? daily.cardHtml() : this.boardHtml());
+    const parts = this.partHtml(), pt = this.el.querySelector("[data-glb-parts]"); // w53 R4: the switch IS the title row (header-style), not a control row of its own
+    if (pt) pt.innerHTML = parts; this.el.classList.toggle("glb-has-parts", !!parts);
+    sc.innerHTML = (this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : daily ? daily.cardHtml() : this.boardHtml());
     if (daily) daily.bind(sc);
     this.watchMe();
     if (this.view === "join" || this.view === "enter") setTimeout(() => { try { sc.querySelector("input[type=text]")?.focus({ preventScroll: true }); } catch (_) {} }, 30);
   }
   /** w53 the Daily puzzle board (src/leaderboard.js), when this app has one: the tab shows it too. */
   dailyLb() { const lb = this.game?.dailyUi?.pz?.lb; return lb?.on?.() ? lb : null; }
-  /** In the tab: "Games | Daily puzzle" at the top (the two leaderboards in one place). */
+  /** In the tab: "Games  Daily puzzle" as the title row, header-style (underlined, not a segmented control: the Played/Time sort below is one). */
   partHtml() {
-    if (!this.tabMode || !this.dailyLb()) return "";
-    return `<div class="sh-seg glb-parts" role="radiogroup" aria-label="${esc(GT("tabT"))}">${["games", "daily"].map((k) => `<button type="button" role="radio" data-glb-part="${k}" aria-checked="${this.part === k}" class="${this.part === k ? "on" : ""}">${esc(GT(k === "games" ? "partGames" : "partDaily"))}</button>`).join("")}</div>`;
+    if (!this.tabMode || !this.dailyLb() || this.view !== "board") return "";
+    return `<div class="glb-parts" role="radiogroup" aria-label="${esc(GT("tabT"))}">${["games", "daily"].map((k) => `<button type="button" role="radio" data-glb-part="${k}" aria-checked="${this.part === k}" class="${this.part === k ? "on" : ""}">${esc(GT(k === "games" ? "partGames" : "partDaily"))}</button>`).join("")}</div>`;
   }
   paintBody() { const b = this.el?.querySelector("[data-glb-body]"); if (b) b.innerHTML = this.bodyHtml(); this.watchMe(); }
   /** w53 the "You: #59" chip hides while your own row is in view. */
@@ -272,10 +274,11 @@ export class GamesBoard {
     return html;
   }
   ctaHtml(d) {
-    return `<section class="sh-card glb-card glb-cta" aria-labelledby="glbJH"><h2 id="glbJH">${esc(GT("joinT"))}</h2>
+    // w53 R4: one row: Join, "I have a code" as a text link, and the (i) (name public + what is sent)
+    return `<section class="sh-card glb-card glb-cta" aria-labelledby="glbJH"><h2 id="glbJH" class="glb-vh">${esc(GT("joinT"))}</h2>
       ${d.relink ? `<p class="glb-warn" role="status">${esc(GT("relink"))}</p>` : ""}
-      ${this.pubLine("cta")}
-      <div class="glb-btns"><button type="button" class="nm-b" data-glb="enter">${esc(GT("haveCode"))}</button><button type="button" class="nm-done glb-go" data-glb="join">${esc(GT("join"))}</button></div></section>`;
+      <div class="glb-cta-row"><button type="button" class="nm-done glb-go" data-glb="join">${esc(GT("join"))}</button><button type="button" class="glb-txt" data-glb="enter">${esc(GT("haveCode"))}</button>${this.infoBtn("cta")}</div>
+      <p class="glb-more" id="glbM-cta"${this.more?.cta ? "" : " hidden"}>${esc(GT("joinP"))} ${esc(GT("joinMore"))}</p></section>`;
   }
   /** "Your name is public." with the (i) for what is sent. */
   pubLine(id, key = "joinP") { return `<div class="glb-line"><p class="glb-p">${esc(GT(key))}</p>${this.infoBtn(id)}</div>${this.infoHtml(id, "joinMore")}`; }

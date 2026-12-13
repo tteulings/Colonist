@@ -87,6 +87,8 @@ html[data-palette="night"] .sh-daily-art, html[data-palette="dusk"] .sh-daily-ar
 .sh-tab-i { position: relative; width: 56px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background-color 120ms; }
 .sh-tab-i > svg { width: 24px; height: 24px; }
 .sh-tab:active .sh-tab-i { background: var(--seg-bg); }
+.sh-tab:hover, .sh-tab:active { transform: none; box-shadow: none; background: none; } /* w53 R4 the global button:hover lift stuck on a tapped tab (a white raised card) */
+@media (hover: hover) { .sh-tab:not(.on):hover .sh-tab-i { background: var(--seg-bg); } .sh-tab:not(.on):hover { color: var(--ink); } }
 .sh-tab.on { color: var(--sh-teal-ink); }
 .sh-tab.on .sh-tab-i { background: var(--sh-teal-soft); }
 .sh-tab.on .sh-tab-l { font-weight: 800; }

@@ -132,8 +132,8 @@ export class Leaderboard {
     let list = top.length ? `<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(T("empty"))}</p>`;
     if (b.me && !inTop && (b.me.days > 0 || b.me.nick)) list += `<ol class="plb-list plb-mine">${row({ ...b.me, me: true })}</ol>`;
     const n = b.count | 0;
-    const foot = d.optOut ? `<button type="button" class="btn block" data-lb-a="nick">${esc(T("join"))}</button>`
-      : !d.nick ? `<button type="button" class="btn block" data-lb-a="nick">${esc(T("choose"))}</button>` // w53 the button says it all
+    const foot = d.optOut ? `<button type="button" class="nm-done plb-go" data-lb-a="nick">${esc(T("join"))}</button>`
+      : !d.nick ? `<button type="button" class="nm-done plb-go" data-lb-a="nick">${esc(T("choose"))}</button>` // w53 the button says it all; R4: the standard bold centred button (the old .btn was beige in the tab, in dark too)
       : `<p class="plb-note">${n} ${esc(T(n === 1 ? "player" : "players"))}</p>`;
     return list + (st === "err" ? `<p class="plb-note plb-stale">${esc(T("offline"))}</p>` : "") + foot;
   }
