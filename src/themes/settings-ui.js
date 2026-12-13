@@ -17,13 +17,14 @@ import { langChoice, setLang } from "../i18n.js";
 import { shakeSupported, shakeOn, setShakeOn } from "../shake-roll.js";
 import { etaDeepX } from "../review/eta.js"; // w47 the ratio from the same estimate as every review time
 import { setupSpotsPref, SETUP_SPOTS_KEY } from "../review/evaluate.js"; // w48 Start spots in review: All / Fast
+import { gamesBoard } from "../games-board.js"; // w48 the games leaderboard group
 
 /** v1.67 Text size (Compact / Normal / Large): a device preference, applied to <html data-textsize> (themes/base.css scales it). */
 export function getTextSize() { try { const v = localStorage.getItem("colonist_textsize"); return v === "normal" || v === "large" ? v : "compact"; } catch (_) { return "compact"; } }
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.0.47";
+export const APP_VERSION = "2.0.52";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -207,6 +208,7 @@ export class SettingsUI {
         row("Explain the set-up", "For new games", swBtn("data-explain", explainOn(g), "shExT"), "shExT") +
         link("intro", "How does Katan work?", "Cards, robber, winning"))}
       ${g.dailyUi?.pz?.lb?.settingsHtml() || ""}
+      ${gamesBoard().settingsHtml()}
       ${this.group("shDataH", "Data",
         link("export", "Save my data", "Games, results and settings as a file"))}
       ${this.group("shAboutH", "About", `<div class="sh-set-embed" data-mount="version"></div>` +
@@ -240,6 +242,7 @@ export class SettingsUI {
     pick("[data-pts]", "data-pts", (v) => setRecapPoints(v));
     sw("[data-explain]", setExplain);
     g.dailyUi?.pz?.lb?.bindSettings(body, () => { if (this.el && this.view === "main") this.renderBody(true); });
+    gamesBoard().bindSettings(body, () => { if (this.el && this.view === "main") this.renderBody(true); }, g);
     on("[data-go]", (e) => {
       const k = e.currentTarget.dataset.go;
       if (k === "theme") { this.view = "theme"; this.renderBody(); this.el.querySelector("h1")?.focus({ preventScroll: true }); }

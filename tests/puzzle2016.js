@@ -40,6 +40,8 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok(bank.size < 400000, "the bank stays small", `${Math.round(bank.size / 1024)} KB`);
     const r = await G(() => { const P = window.__P; return { a: P.indexOf(335, 150), b: P.indexOf(335, 150), c: P.indexOf(336, 150), w: P.indexOf(485, 150) }; });
     ok(r.a === r.b && r.c === (r.a + 1) % 150 && r.w === r.a, "a day maps to one bank index, the next day to the next, wrapping round", r);
+    const dw = await G(async () => { const P = window.__P, L = (await P.loadBank()).list, ok = L.map((p, i) => i).filter((i) => !P.obvious(L[i])), seq = []; for (let d = 300; d < 300 + 2 * ok.length; d++) seq.push(P.dayIndex(d, L)); return { n: ok.length, obv: seq.filter((i) => P.obvious(L[i])).length, walk: seq.every((i, k) => k === 0 || ok.indexOf(i) === (ok.indexOf(seq[k - 1]) + 1) % ok.length), all: new Set(seq).size }; });
+    ok(dw.obv === 0 && dw.walk && dw.all === dw.n && dw.n >= 60, "w48 the day walk: never an obvious puzzle (the runner-up a Blunder), every other puzzle in turn", dw);
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
   // ── 2. Home: no gate, the card; the same puzzle for the same date in two fresh browsers ──
@@ -53,7 +55,8 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
   ok(seen[0].index === seen[1].index && seen[0].task === seen[1].task && seen[0].opts.join("|") === seen[1].opts.join("|"), "same date: the same puzzle, task and options in two fresh browsers", { i: seen[0].index, task: seen[0].task });
   ok(seen[0].svg && seen[0].opts.length >= 3, "the puzzle shows the whole board and 3+ options", seen[0].opts.length);
   { const { page, G, errs, ctx } = await open(browser, { time: DAY2 }); await openToday(page); const s = await state(G);
-    ok(s.index === (seen[0].index + 1) % bank.n, "the next day: the next puzzle", [seen[0].index, s.index]); ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
+    const want = await G(async () => { const P = await import("/src/puzzle.js"); return P.dayIndex(P.today(), (await P.loadBank()).list); }); // w48 the day walks through the puzzles that are not obvious
+    ok(s.index === want && s.index !== seen[0].index, "the next day: the next puzzle of the walk", [seen[0].index, s.index]); ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
   // ── 3. every type renders; best -> Best, worse -> a lower grade with its cost (practice: the streak is not touched) ──
   { const { page, G, errs, ctx } = await open(browser);

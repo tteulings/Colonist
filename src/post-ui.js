@@ -7,6 +7,7 @@ import { oicon, cicon } from "./ui-icons.js";
 import { CLASSES } from "./sim/index.js";
 import { moveFull, whyLine, whyChips } from "./post-text.js";
 import { isNL } from "./i18n.js";
+import { QGLYPH, qiIcon } from "./quality-icons.js";
 import * as MGR from "./themes/manager.js"; // namespace: charOf may be missing in a stale cached manager.js
 import { tr as atr } from "./review/analysis-text.js";
 import { seOf } from "./sim/index.js";
@@ -183,16 +184,8 @@ export function connectLine(m) {
 /** the ± margin of a move (its own uncertainty) as a small muted tag, "" when the review has none */
 export const pm = (X, i) => (X.has(`mv.${i}.margin`) ? `<small class="px-pm" title="margin">${X.n(`mv.${i}.margin`)}</small>` : "");
 // ── v2.1 the quality icons (round badge + glyph: the colour is never the only signal) and the per-player table ──
-export const QGLYPH = {
-  star: `<path d="M12 5.4l1.9 4.1 4.5.6-3.3 3.1.9 4.4L12 15.3 8 17.6l.9-4.4-3.3-3.1 4.5-.6z" fill="currentColor"/>`, // (a Good move that was clearly the best: the star in Good's colour)
-  great: `<path d="M7.2 12.2l4.8-4.3 4.8 4.3M7.2 16.8l4.8-4.3 4.8 4.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  good: `<path d="M7.4 12.6l3.1 3.1 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
-  weak: `<path d="M7.6 10.2l4.4 4.4 4.4-4.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
-  mistake: `<path d="M12 6.8v6M12 16.7v.1" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>`,
-  blunder: `<path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>`,
-};
-/** w42 star: a Good move that was clearly the best (coach-rules starOf) shows the star glyph on Good's badge */
-export const qiIcon = (k, s = 22, star = false) => (QGLYPH[k] ? `<i class="qi q-${k}${star && k === "good" ? " star" : ""}" style="--s:${s}px"><svg viewBox="0 0 24 24" aria-hidden="true">${QGLYPH[star && k === "good" ? "star" : k]}</svg></i>` : "");
+// w48 the quality glyphs and their round badge live in src/quality-icons.js (the Daily puzzle shows them too without loading the review)
+export { QGLYPH, qiIcon };
 /** the icon of a decision: its quality and its star */
 export const qiOf = (d, s = 22) => qiIcon(qualityOf(d), s, starOf(d));
 export const QLABEL = { great: ["Great", "Geweldig"], good: ["Good", "Goed"], weak: ["Weaker", "Zwakker"], mistake: ["Mistake", "Fout"], blunder: ["Blunder", "Blunder"], star: ["Good ★", "Goed ★"] };

@@ -27,21 +27,26 @@ const uuid = () => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 };
 
+/** w48 the device id (made on first use), shared with the games leaderboard (src/games-board.js): one device, one id, one hash on the server. */
+export function lbDevice() { const d = load(); if (!d.dev) { d.dev = uuid(); save(d); } return d.dev; }
+/** w48 one request to the leaderboard API with this device's id: { status (0 = offline / timeout), body }. */
+export async function lbReq(method, path, body) {
+  const ctl = typeof AbortController !== "undefined" ? new AbortController() : null, t = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
+  try {
+    const r = await fetch(lbApi() + "/api/" + path, { method, cache: "no-store", headers: { ...(body ? { "Content-Type": "application/json" } : {}), "X-Device-Id": lbDevice() }, body: body ? JSON.stringify(body) : undefined, signal: ctl?.signal });
+    let j = null; try { j = await r.json(); } catch (_) {}
+    return { status: r.status, body: j || {} };
+  } catch (_) { return { status: 0, body: {} }; } finally { clearTimeout(t); }
+}
+
 export class Leaderboard {
   constructor() { this.cache = {}; this.state = {}; this.scope = "today"; this.busy = null; this.lastErr = false; try { const s = ls()?.getItem("colonist.lb.scope"); if (["today", "week", "month"].includes(s)) this.scope = s; } catch (_) {} if (this.on()) { try { addEventListener("online", () => this.flush()); } catch (_) {} } }
   on() { return !!lbApi(); }
   data() { return load(); }
-  dev() { const d = load(); if (!d.dev) { d.dev = uuid(); save(d); } return d.dev; }
+  dev() { return lbDevice(); }
   nick() { return load().nick || null; }
 
-  async req(method, path, body) {
-    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null, t = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
-    try {
-      const r = await fetch(lbApi() + "/api/" + path, { method, cache: "no-store", headers: { ...(body ? { "Content-Type": "application/json" } : {}), "X-Device-Id": this.dev() }, body: body ? JSON.stringify(body) : undefined, signal: ctl?.signal });
-      let j = null; try { j = await r.json(); } catch (_) {}
-      return { status: r.status, body: j || {} };
-    } catch (_) { return { status: 0, body: {} }; } finally { clearTimeout(t); }
-  }
+  req(method, path, body) { return lbReq(method, path, body); }
 
   // ── the answer ──
   /** After the first answer of a day (src/puzzle-ui.js check()). rec: { day, index, choice }. */

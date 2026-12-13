@@ -24,6 +24,9 @@ const dayIdOf = (ts) => { const a = amsterdam(ts); return Math.round((Date.UTC(a
 const dateOfDay = (id) => { const t = new Date(EPOCH + (id - 1) * 864e5); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), wd: t.getUTCDay() }; };
 const dayIdOfDate = (y, m, d) => Math.round((Date.UTC(y, m - 1, d) - EPOCH) / 864e5) + 1;
 const indexOf = (day, n) => (n > 0 ? (((day - 1) % n) + n) % n : 0); // = src/puzzle.js indexOf
+// w48 the day walks through the puzzles that are not obvious (= src/puzzle.js dayIndex): obvious = the next-best option grades Blunder (its letter x)
+const WALK = GRADES.list.map((p, i) => (p.g[1] === "x" ? -1 : i)).filter((i) => i >= 0);
+const dayIndex = (day) => (WALK.length ? WALK[indexOf(day, WALK.length)] : indexOf(day, GRADES.n));
 const pk = (day) => String(day).padStart(5, "0");
 /** The days of a board: today; this week (Monday to today); this month (the 1st to today). */
 function range(scope, today) {
@@ -106,7 +109,7 @@ async function postAnswer(store, env, req) {
   const today = dayIdOf(now), day = b.day;
   if (!Number.isInteger(day) || (day !== today && day !== today - 1)) return bad("bad_day", { today });
   const n = GRADES.n, idx = b.puzzleIndex;
-  if (!Number.isInteger(idx) || idx !== indexOf(day, n)) return bad("bad_puzzle");
+  if (!Number.isInteger(idx) || idx !== dayIndex(day) || idx >= n) return bad("bad_puzzle");
   const g = GRADES.list[idx].g, ci = b.choice;
   if (!Number.isInteger(ci) || ci < 0 || ci >= g.length) return bad("bad_choice");
   let nick = null;
@@ -173,4 +176,6 @@ function corsOrigin(allowed, origin) {
   return null;
 }
 
-module.exports = { postAnswer, getBoard, postNick, deleteMe, cleanNick, corsOrigin, dayIdOf, indexOf, range, hashOf, POINTS, GRADES, _hits: hits };
+module.exports = { postAnswer, getBoard, postNick, deleteMe, cleanNick, corsOrigin, dayIdOf, indexOf, dayIndex, range, hashOf, POINTS, GRADES, _hits: hits,
+  // w48 shared with the games leaderboard (src/lib/games.js)
+  devOf, claim, nickKey, limited, out, bad, dateOfDay };
