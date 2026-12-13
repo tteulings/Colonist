@@ -33,18 +33,21 @@ export class OptionLink {
   bindScrub(el) {
     if (!el) return;
     let id0 = null, down = false;
+    const buzz = () => { try { if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(5); } catch (_) { /* not allowed */ } }; // w53 a tick on each new cell, where the device has one
     const on = (t, f) => { el.addEventListener(t, f); this._off.push(() => el.removeEventListener(t, f)); };
     on("pointerdown", (e) => { down = true; id0 = this.idAt(e.clientX, e.clientY); try { el.setPointerCapture(e.pointerId); } catch (_) { /* a synthetic event */ } if (id0 != null) this.highlight(id0); e.preventDefault(); });
-    on("pointermove", (e) => { if (!down) return; const id = this.idAt(e.clientX, e.clientY); if (id != null) { id0 = id; this.highlight(id); } });
+    on("pointermove", (e) => { if (!down) return; const id = this.idAt(e.clientX, e.clientY); if (id != null) { if (id !== id0) buzz(); id0 = id; this.highlight(id); } });
     on("pointerup", (e) => { if (!down) return; down = false; const id = this.idAt(e.clientX, e.clientY) ?? id0; if (id != null) this.select(id); else this.highlight(null); });
     on("pointercancel", () => { down = false; this.highlight(null); });
   }
   bindHover(el) {
     if (!el) return;
-    const over = (e) => { if (e.pointerType !== "mouse") return; const r = e.target.closest?.("[data-bl-id]"); if (r) this.highlight(r.dataset.blId); };
+    let armed = false; // w53 a row that appears under a still mouse (the reveal) is no hover: only after the mouse really moved
+    const move = (e) => { if (e.pointerType === "mouse" && (e.movementX || e.movementY)) { armed = true; const r = e.target.closest?.("[data-bl-id]"); if (r && el.contains(r) && r.dataset.blId !== this.hl) this.highlight(r.dataset.blId); } };
+    const over = (e) => { if (e.pointerType !== "mouse" || !armed) return; const r = e.target.closest?.("[data-bl-id]"); if (r) this.highlight(r.dataset.blId); };
     const out = (e) => { if (e.pointerType !== "mouse") return; if (!el.contains(e.relatedTarget)) this.highlight(null); };
-    el.addEventListener("pointerover", over); el.addEventListener("pointerout", out);
-    this._off.push(() => { el.removeEventListener("pointerover", over); el.removeEventListener("pointerout", out); });
+    el.addEventListener("pointerover", over); el.addEventListener("pointerout", out); el.addEventListener("pointermove", move);
+    this._off.push(() => { el.removeEventListener("pointerover", over); el.removeEventListener("pointerout", out); el.removeEventListener("pointermove", move); });
   }
   destroy() { this._off.forEach((f) => f()); this._off = []; this._tap = []; this._sel = []; this.show = null; this.root = null; }
 }
