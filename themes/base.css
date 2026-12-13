@@ -1891,7 +1891,7 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 [data-hand-counts="stack"] .app .hand .card:not(.dev) .rib { flex-direction: column; gap: 1px; left: 3%; right: 3%; bottom: 3%; height: 38%; padding-top: 1px; box-sizing: border-box; }
 [data-hand-counts="stack"] .app .hand .card:not(.dev) .rib b { font-size: 15px; margin-top: 0; }
 [data-hand-counts="stack"] .app .hand .card:not(.dev) .rib { padding-bottom: 2px; }
-/* 8+ kinds in hand (dev cards too): the cards sit side by side without overlap and the names take a size down, so none is cut by its neighbour */
+/* 7+ kinds in hand (dev cards too; 8+ before w51): the cards sit side by side without overlap and the names take a size down, so none is cut by its neighbour */
 [data-hand-counts="stack"] .app .hand .cards[data-crowd] .card { margin-right: 1px; }
 [data-hand-counts="stack"] .app .hand .cards[data-crowd] .card:last-child { margin-right: 14px; }
 [data-hand-counts="stack"] .app .hand .cards[data-crowd] .card:not(.dev) .rib span, .hand .cards[data-crowd] .card.slot .slot-name { font-size: 9px; letter-spacing: -.02em; }
@@ -1906,6 +1906,9 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 [data-hand-counts="stack"] .app .hand .card { --cw: clamp(40px, calc((var(--dvw, 100vw) - 68px) / var(--hn, 8) + 2px), 54px); margin-right: -2px; }
 [data-hand-counts="stack"] .app .hand .card:last-child { margin-right: 6px; }
 [data-hand-counts="stack"] .app .hand .sep { width: 8px; }
+/* w51: exactly 7 kinds (5 resources + 2 dev, crowd since w51) fit the width without a swipe: a touch narrower, a small tail */
+[data-hand-counts="stack"] .app .hand .cards[data-crowd]:not(:has(> .card:nth-child(9))) .card { --cw: clamp(40px, calc((var(--dvw, 100vw) - 64px) / 7), 54px); }
+[data-hand-counts="stack"] .app .hand .cards[data-crowd]:not(:has(> .card:nth-child(9))) .card:last-child { margin-right: 4px; }
 [data-theme="B"] { --rib-paper: #F3E6C8; --stack-1: #E2CFA4; --stack-2: #CDB582; --stack-3: #B39866; }
 [data-theme="C"] { --rib-paper: var(--c-paper, #FBF6EC); --stack-1: #E8E0CF; --stack-2: #CFC5B0; --stack-3: #B9AE96; }
 [data-theme="classic"] { --rib-paper: #F5EFE4; --stack-1: #E6DCC8; --stack-2: #D2C4A6; --stack-3: #BBA984; }

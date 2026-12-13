@@ -123,8 +123,8 @@ async function browser() {
     await shot(`picker-${w}-${lang}.png`);
     // ── the sheet ──
     await page.locator("[data-home=adjust]").tap(); await sleep(500);
-    const sh = await G(() => ({ help: document.querySelector(".sh-sheet .sh-chips")?.textContent || "", rush: document.querySelector('.sh-sheet [data-set="mode:rush"]')?.disabled }));
-    ok(sh.rush === true && /13/.test(sh.help), `${tag} Sheet: Rush off, the Big board note`, sh);
+    const sh = await G(() => ({ help: document.querySelector(".sh-sheet .sh-chips")?.textContent || "", rush: document.querySelector('.sh-sheet [data-set="mode:rush"]')?.disabled, why: document.querySelector('.sh-sheet [data-set="mode:rush"] small')?.textContent || "", n13: (document.querySelector(".sh-sheet")?.textContent.match(/13 (points|punten)/g) || []).length }));
+    ok(sh.rush === true && /38/.test(sh.help) && sh.n13 === 1 && /^(Classic only|Alleen Klassiek)$/.test(sh.why), `${tag} Sheet: Rush off ("Classic only" as on Home), the Big board chips, 13 points said once`, sh);
     await page.locator('.sh-bots [data-bot="2"]').tap(); await sleep(300); // opens its picker: "play without this bot" is not offered at 3 players
     await page.locator('.sh-bots [data-bot="3"]').tap().catch(() => {}); await sleep(200);
     await G(() => { const s = JSON.parse(localStorage.getItem("colonist_last_settings")); return s.numBots; });
@@ -137,6 +137,11 @@ async function browser() {
     await sleep(900);
     const info = await G(() => { const g = window.__colonistGame; return { board: g.settings.board, n: g.geometry.hexes.length, ports: g.ports.length, wp: g.winPoints, bank: g.bankSize, deck: g.devDeck.length, players: g.players.length }; });
     ok(info.board === "double" && info.n === 38 && info.ports === 15 && info.wp === 13 && info.bank === 38 && info.deck === 50 && info.players === 4, `${tag} game: the Big board is dealt`, info);
+    // w51 r3: on a phone the first set-up pick opens ~1.2x onto the ten richest corners (the end of the set-up refits); then Fit shows the whole land
+    await page.waitForFunction(() => { const g = window.__colonistGame; return g.setupPhase && g.currentPlayer?.isHuman && g.setupAction === "settlement"; }, null, { timeout: 30000 }).catch(() => {}); await sleep(1000);
+    const nudge = await G(() => { const g = window.__colonistGame; return { k: +(g.view.scale / g._fitScale).toFixed(3), hint: !!document.getElementById("chipHint") }; });
+    ok(Math.abs(nudge.k - 1.2) < 0.03 && !nudge.hint, `${tag} game: the set-up opens at ~1.2x onto the best corners, no chip hint over the board`, nudge);
+    await G(() => window.__colonistGame.fitView()); await sleep(200);
     const fit = await G(() => { const g = window.__colonistGame, v = g.view, cv = g.canvas.getBoundingClientRect(), k = cv.width / g.boardWidth;
       const hs = g.geometry.hexes.map((x) => ({ x: (x.center.x * v.scale + v.offsetX) * k, y: (x.center.y * v.scale + v.offsetY) * k })), r = g.geometry.hexSize * v.scale * k;
       return { l: Math.min(...hs.map((p) => p.x)) - r, r: Math.max(...hs.map((p) => p.x)) + r, t: Math.min(...hs.map((p) => p.y)) - r, b: Math.max(...hs.map((p) => p.y)) + r, w: cv.width, h: cv.height,

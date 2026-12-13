@@ -429,3 +429,4 @@ html[data-palette="night"], html[data-palette="dusk"] { --mt-lake: #2A7B86; --mt
 .sh-sheet-head h2 .sh-mode { display: block; margin-top: 2px; font: 700 12.5px/1.2 var(--font-body); color: var(--ink-soft); } /* w51 the in-game menu names the mode */
 .hm-more > summary small::after { content: " ▾"; }
 .hm-more[open] > summary small::after { content: " ▴"; }
+@media (max-width: 340px) { .hm-qmap .hm-map-double .hm-map-n small { font-size: 10px; letter-spacing: -.01em; } } /* w51 r3: "38 tegels · 13 pt" fits the third-width card at 320 px */

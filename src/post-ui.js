@@ -129,7 +129,7 @@ export function headVariants(m) {
     if (o.k === "miss") { const d = m.ds.find((q) => q.i === o.i), w = missWhat(m, d), p = { S, pos, t: T(o.i), d: tg(`mv.${o.i}.cost`) };
       if (won) return atr(lg, "hd.won.miss", p);
       return full ? (w.w ? atr(lg, "hd.lost.miss.w", { ...p, w: w.w }) : atr(lg, "hd.lost.miss", { ...p, k1: w.k1, k2: w.k2 })) : atr(lg, "hd.lost.miss.t", p); }
-    return atr(lg, won ? "hd.won.clean" : "hd.lost.clean", { S, d: tg("movesTotal") });
+    return atr(lg, won ? "hd.won.clean" : "hd.lost.clean", { S, d: X.n("movesTotal", { cls: "px-hchip" }) }); // w51 shorter, the total in a chip
   };
   const L = P.luck;
   const luckClause = (mode) => {
