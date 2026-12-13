@@ -52,12 +52,13 @@ export function summaryOf(m) {
 }
 
 const SORTS = ["games", "time", "win", "acc"], MODES = ["all", "classic", "rush", "seafarers"], SCOPES = ["today", "week", "month", "all"];
+const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
 const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
-/** w53 time played: "12 h 40 m" / "12 u 40 m"; under an hour "35 m"; unknown (a row from before the server summed it) "–". */
+/** w53 time played: "12 h 40 m" / "12 u 40 m" (minutes as two digits: "5 u 09 m"); under an hour "35 m"; unknown (a row from before the server summed it) "–". */
 export function fmtTime(ms) {
   if (ms == null || !Number.isFinite(+ms)) return "–";
   const m = Math.round(+ms / 60e3), h = Math.floor(m / 60);
-  return h ? `${h} ${GT("hU")} ${m % 60} m` : `${m} m`;
+  return h ? `${h} ${GT("hU")} ${String(m % 60).padStart(2, "0")} m` : `${m} m`; // w53 "5 u 09 m": the "u"/"h" lines up down the column
 }
 
 export class GamesBoard {
@@ -89,7 +90,7 @@ export class GamesBoard {
     if (!this.on() || !this.joined()) return Promise.resolve();
     if (this.busy) return this.busy;
     this.busy = (async () => {
-      const tried = new Set(); // a game queued while this runs (its accuracy, say) is sent in the same run
+      let sentOne = false; const tried = new Set(); // a game queued while this runs (its accuracy, say) is sent in the same run
       for (let g; (g = load().queue.find((x) => !tried.has(x.id + ":" + (x.acc ?? "")))); ) {
         tried.add(g.id + ":" + (g.acc ?? ""));
         const r = await req("POST", "games/result", { game: g });
@@ -97,10 +98,11 @@ export class GamesBoard {
         const d = load(); d.queue = d.queue.filter((x) => x.id !== g.id);
         if (r.status === 403) { d.joined = false; d.queue = []; save(d); break; } // signed out from another phone
         d.sent[g.id] = r.status === 200 ? (g.acc != null ? 2 : 1) : 2;
-        if (r.status === 200 && !r.body.dup) d.games = (d.games | 0) + 1;
+        if (r.status === 200 && !r.body.dup) { d.games = (d.games | 0) + 1; sentOne = true; }
         save(d);
       }
       this.cache = {};
+      if (sentOne) this.refreshLink(true); // the Play card's "This week: #5 · 6 games"
     })().finally(() => { this.busy = null; if (this.el && this.view === "board") this.paint(); });
     return this.busy;
   }
@@ -155,7 +157,7 @@ export class GamesBoard {
     this._iv = setInterval(fresh, 60e3);
   }
   close(quiet = false) {
-    const was = !!this.el; this.el?.remove(); this.el = null;
+    const was = !!this.el; this.el?.remove(); this.el = null; try { this._io?.disconnect(); } catch (_) {}
     if (this._vis) { document.removeEventListener("visibilitychange", this._vis); this._vis = null; }
     if (this._iv) { clearInterval(this._iv); this._iv = 0; }
     if (was && !quiet && this.on()) this.refreshLink(true); // the Play card under it: your week now
@@ -185,9 +187,18 @@ export class GamesBoard {
     if (!this.el) return;
     const sc = this.el.querySelector(".glb-scroll");
     sc.innerHTML = this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : this.boardHtml();
+    this.watchMe();
     if (this.view === "join" || this.view === "enter") setTimeout(() => { try { sc.querySelector("input[type=text]")?.focus({ preventScroll: true }); } catch (_) {} }, 30);
   }
-  paintBody() { const b = this.el?.querySelector("[data-glb-body]"); if (b) b.innerHTML = this.bodyHtml(); }
+  paintBody() { const b = this.el?.querySelector("[data-glb-body]"); if (b) b.innerHTML = this.bodyHtml(); this.watchMe(); }
+  /** w53 the "You: #59" chip hides while your own row is in view. */
+  watchMe() {
+    try { this._io?.disconnect(); } catch (_) {}
+    const sc = this.el?.querySelector(".glb-scroll"), row = sc?.querySelector("#glbMe"), chip = sc?.querySelector(".glb-mechip");
+    if (!row || !chip || typeof IntersectionObserver === "undefined") return;
+    this._io = new IntersectionObserver((es) => { for (const e of es) chip.classList.toggle("off", e.isIntersecting); }, { root: sc, threshold: 0.6 });
+    this._io.observe(row);
+  }
 
   /** w53 an (i) tap: the details stay out of sight until asked for. `id` names the detail; it stays open across repaints. */
   infoBtn(id, cls = "", label = "") { const on = !!this.more?.[id]; return `<button type="button" class="glb-i${cls}" data-glb-i="${id}" aria-expanded="${on}" aria-controls="glbM-${id}"${label ? "" : ` aria-label="${esc(GT("info"))}"`}>${label ? `<span class="glb-tag">${esc(label)}</span>` : ""}${INFO}</button>`; }
@@ -202,9 +213,9 @@ export class GamesBoard {
   }
   boardHtml() {
     const d = load(), j = this.joined();
-    const head = `${this.infoHtml("self", "selfMore")}<section class="sh-card glb-card" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
+    const head = `${this.infoHtml("self", "selfMore")}<section class="sh-card glb-card glb-board" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
       ${this.seg("sort", SORTS, this.sort, GT("sort"), (k) => SORT_T[k])}
-      <div class="glb-filt">${this.pick("mode", MODES, GT("modeL"), (k) => MODE_T[k])}${this.pick("scope", SCOPES, GT("scope"), (k) => k)}</div>
+      <div class="glb-filt">${this.pick("mode", MODES, GT("modeL"), (k) => PICK_T.mode[k])}${this.pick("scope", SCOPES, GT("scope"), (k) => PICK_T.scope[k])}</div>
       <div class="glb-body" data-glb-body aria-live="polite">${this.bodyHtml()}</div></section>`;
     const foot = j ? this.mineHtml(d) : this.ctaHtml(d);
     return head + foot;
@@ -226,16 +237,19 @@ export class GamesBoard {
     };
     const notRanked = (x) => x.me && x.ok === false;
     const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="plb-rank">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${cell("games", String(x.games))}${cell("time", fmtTime(x.time))}${accCol ? cell("acc", accTxt(x)) : cell("win", `${x.win}%`)}${notRanked(x) ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
-    const hd = (k, key, t = "") => `<small class="glb-c${t}${this.sort === k ? " on" : ""}">${esc(GT(key))}</small>`;
-    const headRow = `<div class="plb-row glb-row glb-hd" aria-hidden="true"><span></span><span></span>${hd("games", "sGames")}${hd("time", "sTime", " glb-t")}${accCol ? hd("acc", "sAcc") : hd("win", "sWin")}</div>`;
+    const hd = (k, key, t = "") => `<small class="glb-c${t}${this.sort === k ? " on" : ""}" aria-hidden="true">${esc(GT(key))}</small>`;
     const top = b.top || [], me = b.me, inTop = top.some((x) => x.me);
-    // w53 your place in a sticky chip at the top (a tap jumps to your row), unless your row is already in the first five
-    const chip = j && me && me.games > 0 && !(inTop && me.rank && me.rank <= 5)
-      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump"))}">${esc(GT("meChip", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}</button>` : "";
-    let html = chip + (top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(GT("empty"))}</p>`);
+    // w53 your place sits in the column-header band, which sticks to the top while the list scrolls; a tap jumps to your row.
+    // It hides while your own row is in view (an IntersectionObserver, see watchMe).
+    const r0 = me && me.ok !== false && me.rank ? "#" + me.rank : "–";
+    const chip = j && me && me.games > 0
+      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}">${esc(GT("meChip", { r: r0 }))}</button>` : "";
+    const headRow = `<div class="plb-row glb-row glb-hd"><span class="glb-hd-me">${chip}</span>${hd("games", "sGames")}${hd("time", "sTime", " glb-t")}${accCol ? hd("acc", "sAcc") : hd("win", "sWin")}</div>`;
+    let html = (top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(GT("empty"))}</p>`);
     if (me && !inTop && me.nick && me.games > 0) html += `<ol class="plb-list plb-mine">${row(me)}</ol>`;
     else if (j && !inTop && (!me || !(me.games > 0))) html += `<p class="glb-zero">${esc(GT("zeroMe"))}</p>`; // joined, no games here yet
-    const min = b.min && this.sort !== "games" && this.sort !== "time" ? (accCol ? GT("minNoteAcc", { n: b.min }) : GT("minNote", { what: GT("sWin"), n: b.min })) : "";
+    const mineShown = me && !inTop && me.nick && me.games > 0 && me.ok === false; // your row already says what it takes
+    const min = b.min && this.sort !== "games" && this.sort !== "time" && !mineShown ? (accCol ? GT("minNoteAcc", { n: b.min }) : GT("minNote", { what: GT("sWin"), n: b.min })) : "";
     html += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
     return html;
   }

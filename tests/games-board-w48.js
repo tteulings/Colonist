@@ -124,21 +124,41 @@ async function flow(browser, { lang, pal, tag }) {
   await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: { ...m, acc: 83.27 } })), meta); await sleep(300);
   ok(log.filter((x) => x.route === "games/result").length === 2, `${tag}: not sent again`);
   // the boards: own row lit; sorts, modes, periods
+  const opts = await G(() => [...document.querySelectorAll("[data-glb-sel] option")].map((o) => o.textContent));
+  ok(opts.join("|") === (nl ? "Alle spelvormen|Klassiek|Rush|Zeevaarders|Vandaag|Deze week|Deze maand|Altijd" : "All modes|Classic|Rush|Seafarers|Today|This week|This month|All time"), `${tag}: the pickers say what they filter`, opts);
+  const fit = await G(() => [...document.querySelectorAll("[data-glb-sel]")].map((sel) => { const cs = getComputedStyle(sel), c = document.createElement("canvas").getContext("2d"); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const room = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return Math.max(...[...sel.options].map((o) => c.measureText(o.textContent).width)) <= room + 0.5; }));
+  ok(fit.every(Boolean), `${tag}: every picker option fits in full`, fit);
   await pick(page, "scope", "all"); await waitBody(page); await sleep(200);
   let me = await G(() => document.querySelector(".glb .plb-row.me")?.innerText || "");
   ok(/Tessa/.test(me), `${tag}: your own row is lit`, me);
   await shot(page, `${tag}-5-board-games-all.png`);
+  // more players with 10+ games (a long board: your row out of view at the top); a long name that takes two lines at 360
+  for (const [i, nick] of ["Joost-Willem", ...Array.from({ length: 13 }, (_, k) => "Speler" + (k + 1))].entries()) {
+    const k = 200 + i; await GS.postJoin(store, env, { deviceId: uuid(k), body: { nick } });
+    for (let g = 0; g < 10 + (i % 3); g++) { core._hits.clear(); await GS.postResult(store, env, { deviceId: uuid(k), body: { game: game({ won: g < 2 + (i % 7), end: NOW - (g + 1) * 3600e3 - i * 60e3 }) } }); }
+  }
+  core._hits.clear();
   await page.click("[data-glb-sort=win]"); await waitBody(page); await sleep(200);
-  ok((await G(() => document.querySelector("[data-glb-body]").innerText)).match(nl ? /Winst %: vanaf 10 spellen/ : /Win %: from 10 games/), `${tag}: Win % shows its minimum`);
+  // the minimum: on your own (not yet ranked) row; the footer does not repeat it then
+  const wb = await G(() => ({ body: document.querySelector("[data-glb-body]").innerText, foot: document.querySelector(".glb-foot").innerText }));
+  ok((nl ? /Vanaf 10 spellen/ : /From 10 games/).test(wb.body) && !/10/.test(wb.foot), `${tag}: Win % shows its minimum once (on your row)`, wb.foot);
   await shot(page, `${tag}-6-board-win-all.png`);
   // w53 not ranked yet: the reason says what it takes, in full; a sticky chip at the top says where you are and jumps to your row
-  const nr = await G(() => { const r = document.querySelector(".glb .plb-row.me"), w = r?.querySelector(".glb-why"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 || w.scrollHeight > w.clientHeight + 1 : true, chip: document.querySelector(".glb-mechip")?.textContent || "", pos: document.querySelector(".glb-mechip") && getComputedStyle(document.querySelector(".glb-mechip")).position, hd: document.querySelector(".glb-hd .glb-c.on")?.textContent }; });
+  const nr = await G(() => { const r = document.querySelector(".glb .plb-row.me"), w = r?.querySelector(".glb-why"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 || w.scrollHeight > w.clientHeight + 1 : true, chip: document.querySelector(".glb-mechip")?.textContent || "", pos: document.querySelector(".glb-mechip") && getComputedStyle(document.querySelector(".glb-hd")).position, hd: document.querySelector(".glb-hd .glb-c.on")?.textContent }; });
   const myN = tag.startsWith("nl") ? 8 : 1;
   ok((nl ? new RegExp(`^Vanaf 10 spellen \\(nog ${10 - myN}\\)$`) : new RegExp(`^From 10 games \\(${10 - myN} to go\\)$`)).test(nr.why) && !nr.cut, `${tag}: not ranked: "from 10 games (N to go)", never cut`, nr);
-  ok((nl ? new RegExp(`^Jij: niet gerangschikt · ${myN} spel(len)?$`) : new RegExp(`^You: not ranked · ${myN} games?$`)).test(nr.chip) && nr.pos === "sticky", `${tag}: the sticky chip with your place`, nr.chip);
+  ok((nl ? /^Jij: –$/ : /^You: –$/).test(nr.chip) && nr.pos === "sticky", `${tag}: "You: –" in the sticky header band`, nr);
+  const al = await G(() => document.querySelector(".glb-mechip").getAttribute("aria-label"));
+  ok((nl ? new RegExp(`^Naar je eigen rij: niet gerangschikt · ${myN} spel(len)?$`) : new RegExp(`^Go to your row: not ranked · ${myN} games?$`)).test(al), `${tag}: the chip's label says it in full`, al);
   ok(nr.hd === (nl ? "Winst %" : "Win %"), `${tag}: the sorted column's header is marked`, nr.hd);
-  await G(() => document.querySelector(".glb-scroll").scrollTo(0, 0)); await page.click(".glb-mechip"); await sleep(900);
+  await G(() => document.querySelector(".glb-scroll").scrollTo(0, 0)); await sleep(300);
+  const jw = await G(() => { const n = [...document.querySelectorAll(".glb .glb-nick")].find((e) => /Joost-Willem/.test(e.textContent)); return n ? { cut: n.scrollWidth > n.clientWidth + 1, lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), t: n.textContent } : null; });
+  ok(jw && !jw.cut && jw.lines <= 2, `${tag}: a long name is never cut (two lines at most)`, jw);
+  ok(await G(() => !document.querySelector(".glb-mechip").classList.contains("off")), `${tag}: the chip shows while your row is out of view`);
+  await shot(page, `${tag}-6a0-chip-top.png`);
+  await page.click(".glb-mechip"); await sleep(900);
   ok(await G(() => { const r = document.querySelector("#glbMe").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), `${tag}: the chip jumps to your row`);
+  ok(await G(() => document.querySelector(".glb-mechip").classList.contains("off")), `${tag}: the chip hides while your row is in view`);
   await shot(page, `${tag}-6a-not-ranked-chip.png`);
   // w53 the board refreshes while open: a new result elsewhere shows when the app comes back to the front (and every minute)
   const before = await G(() => document.querySelector("[data-glb-body]").innerText);
@@ -151,6 +171,7 @@ async function flow(browser, { lang, pal, tag }) {
   const tm = await G(() => [...document.querySelectorAll(".glb ol:not(.plb-mine) .plb-row")].map((r) => ({ n: r.querySelector(".plb-nick").textContent.trim(), t: r.querySelector(".glb-t").textContent.trim(), on: r.querySelector(".glb-t").classList.contains("on") })));
   const mins = (t) => { const m = t.match(/^(?:(\d+) [hu] )?(\d+) m$/); return m ? (+(m[1] || 0)) * 60 + +m[2] : NaN; };
   ok(tm.length > 2 && tm.every((x) => x.on && Number.isFinite(mins(x.t))) && tm.every((x, i) => !i || mins(tm[i - 1].t) >= mins(x.t)) && tm.some((x) => (nl ? / u \d+ m$/ : / h \d+ m$/).test(x.t)), `${tag}: Time sort: rows by time played, "h u m m" / "m m"`, tm.slice(0, 4));
+  ok(tm.filter((x) => / [hu] /.test(x.t)).every((x) => / [hu] \d\d m$/.test(x.t)), `${tag}: minutes as two digits after the hours ("7 u 00 m")`, tm.map((x) => x.t));
   ok(/^(Eva|Anna)/.test(tm[0].n) && mins(tm.find((x) => /^Eva/.test(x.n)).t) === 12 * 35, `${tag}: Time = the sum of the games' play time (Eva: 12 × 35 m = 7 h 0 m)`, tm.find((x) => /^Eva/.test(x.n)));
   ok((await G(() => document.querySelector(".glb .glb-hd").innerText)).match(nl ? /Spellen[\s\S]*Tijd[\s\S]*Winst %/ : /Games[\s\S]*Time[\s\S]*Win %/), `${tag}: columns Games, Time, Win %`);
   await shot(page, `${tag}-6b-board-time.png`);

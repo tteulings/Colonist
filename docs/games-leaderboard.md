@@ -204,3 +204,7 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   itself); its points line is "Points: ★ 3 · good 2 · weaker 1" with the rule behind an (i). Errors use the theme's `--danger` colour and mark
   the field. Kept on purpose (the user's spec): time as "12 h 40 m" (not "16:23") and "self-reported" visible (a plain small label under the
   title, the prompt's line).
+- **Round 3** (client only): the column-header row is a sticky band that also holds "You: #59" (a tap jumps to your row; it hides while your
+  row is in view); sort tabs 40 px; the pickers say what they filter ("All modes", "This week"); names take a second line instead of being
+  cut; the footer drops the minimum when your not-ranked row already says it; hours keep two-digit minutes ("5 h 09 m") so the "h"/"u"
+  lines up; Settings counts "{n} games on the leaderboard"; a successful send refreshes the Play card's week line.
