@@ -160,11 +160,15 @@ export class GamesBoard {
   bodyHtml() {
     const k = this.key(), b = this.cache[k], st = this.state[k];
     if (!b) return st === "err" ? `<div class="plb-err" role="status"><b>${esc(GT("offline"))}</b><small>${esc(GT("offlineSub"))}</small><button type="button" class="btn sm" data-glb="retry">${esc(GT("retry"))}</button></div>` : `<p class="plb-msg">${esc(GT("loading"))}</p>`;
-    const val = (x) => (this.sort === "games" ? String(x.games) : this.sort === "win" ? `${x.win}%` : x.acc == null ? "–" : (isNL() ? x.acc.toFixed(1).replace(".", ",") : x.acc.toFixed(1)));
-    const sub = (x) => (this.sort === "games" ? `${x.wins} ${GT("won")}` : this.sort === "win" ? `${x.games} ${GT(x.games === 1 ? "game" : "games")}` : `${x.accN} ${GT("reviewed")}`);
-    const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true"' : ""}><span class="plb-rank">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick">${esc(x.nick || "")}${x.me ? ` <em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(x.me && x.ok === false ? GT("notYet") + " · " + sub(x) : sub(x))}</small></span><b class="plb-pts glb-val">${esc(val(x))}</b></li>`;
+    // w49 every row shows Games and Win % side by side (the sorted one in bold); accuracy is the subline, or a third column when sorting by it
+    const accTxt = (x) => (x.acc == null ? "–" : (isNL() ? x.acc.toFixed(1).replace(".", ",") : x.acc.toFixed(1)));
+    const accCol = this.sort === "acc";
+    const cell = (k, t) => `<b class="glb-c${this.sort === k ? " on" : ""}">${esc(t)}</b>`;
+    const sub = (x) => (accCol ? `${x.accN} ${GT("reviewed")}` : x.acc == null ? `${x.wins} ${GT("won")}` : `${GT("sAcc")} ${accTxt(x)}`);
+    const row = (x) => `<li class="plb-row glb-row${accCol ? " c3" : ""}${x.me ? " me" : ""}"${x.me ? ' aria-current="true"' : ""}><span class="plb-rank">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick">${esc(x.nick || "")}${x.me ? ` <em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(x.me && x.ok === false ? GT("notYet") + " · " + sub(x) : sub(x))}</small></span>${cell("games", String(x.games))}${cell("win", `${x.win}%`)}${accCol ? cell("acc", accTxt(x)) : ""}</li>`;
+    const headRow = `<div class="plb-row glb-row glb-hd${accCol ? " c3" : ""}" aria-hidden="true"><span></span><span></span><small class="glb-c">${esc(GT("sGames"))}</small><small class="glb-c">${esc(GT("sWin"))}</small>${accCol ? `<small class="glb-c">${esc(GT("sAcc"))}</small>` : ""}</div>`;
     const top = b.top || [];
-    let html = top.length ? `<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(GT("empty"))}</p>`;
+    let html = top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg">${esc(GT("empty"))}</p>`;
     if (b.me && !top.some((x) => x.me) && b.me.nick && (b.me.games > 0)) html += `<ol class="plb-list plb-mine">${row(b.me)}</ol>`;
     if (b.min) html += `<p class="plb-note">${esc(this.sort === "acc" ? GT("minNoteAcc", { n: b.min }) : GT("minNote", { what: GT("sWin"), n: b.min }))}</p>`;
     html += `<p class="plb-note">${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}</p>`;
