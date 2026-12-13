@@ -40,6 +40,7 @@ export const SixUiMixin = {
 
   /** One six-up chip (design option A): avatar with a points badge, full name, cards + development cards. */
   _sixChip(player, { active, ready, vp, cards, dev, leader, building, awards, over, feats }) {
+    if (this.settings?.board === "double") { dev = 0; feats = ""; awards = ""; } // w51 Roar Special at 5-6: points and hand only on the chip (the rest is in its tap sheet)
     const cls = `pchip six pc-${player.id}${active ? " active" : ""}${ready ? " ready" : ""}${leader ? " leader" : ""}${building ? " building" : ""}`;
     return `<div class="${cls}" data-seat="${player.id}" role="button" tabindex="0" aria-label="${player.name}: ${vp} points, ${cards} cards, ${dev} development cards${leader ? ", in the lead" : ""}${building ? ", building" : ""}${profileLabel(this, player)}"${player.fullName && !player.isHuman ? ` title="${player.fullName}"` : ""}>
       <div class="sx-av">${framedAvatar(this, player)}<b class="sx-vp">${vp}</b>${leader ? CROWN : ""}${building ? `<span class="sx-sbp">${icon("build")}</span>` : ""}</div>
@@ -97,7 +98,7 @@ export const SixUiMixin = {
     const s = this.sbp;
     if (!s) return { short: "", long: "" };
     const p = this.players[(s.after + 1) % this.players.length];
-    return this._you(p) ? { short: "your turn next", long: "Your turn is next" } : { short: `${p.name} next`, long: `${p.name} is next` };
+    return this._you(p) ? { short: "your turn next", long: "Your turn is next", then: "Then you" } : { short: `${p.name} next`, long: `${p.name} is next`, then: `Then ${p.name}` };
   },
 
   /** The ticker line while your window is open (plain text for the desktop prompt). */
@@ -111,7 +112,7 @@ export const SixUiMixin = {
     const s = this.sbp;
     const next = this._sbpNext().short;
     const head = s?.human?.built ? "Build more or tap Done" : "Your build window";
-    return `<span class="tk-main"><b>${head}</b> <span class="sbp-sub">· ${next}</span></span><span class="sbp-time" aria-hidden="true"></span>`;
+    return `<span class="tk-main"><b>${head}</b> <span class="sbp-sub"><span aria-hidden="true">· </span>${next}</span></span><span class="sbp-time" aria-hidden="true"></span>`;
   },
 
   /** The countdown (seconds + a thin bar under the ticker); paused while you pick or place something. */
@@ -124,6 +125,7 @@ export const SixUiMixin = {
     if (!on) return;
     const left = Math.max(0, Math.min(1, h.leftMs / SBP_WINDOW_MS));
     t.style.setProperty("--sbp-left", left.toFixed(3));
+    document.querySelector("#sbpSkipBtn")?.style.setProperty("--sbp-left", left.toFixed(3)); // w51 the Skip button drains with the window too
     t.classList.toggle("sbp-held", this._sbpBusy());
     const el = t.querySelector(".sbp-time");
     if (el) el.textContent = `${Math.ceil(h.leftMs / 1000)}s`;
@@ -145,7 +147,7 @@ export const SixUiMixin = {
       btn.hidden = !open;
       if (open) {
         const label = this.sbp.human.built ? "Done" : "Skip";
-        const sub = this._sbpNext().long;
+        const sub = this._sbpNext().then; // w51 "Then you" / "Then Blaauw": short enough for a 360 px button in Dutch too
         if (btn.__k !== label + sub) {
           btn.__k = label + sub;
           btn.querySelector(".sx-l").textContent = label;

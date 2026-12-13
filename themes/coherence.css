@@ -250,6 +250,7 @@
 .chip-hint { position: fixed; left: 12px; right: 12px; z-index: 55; display: flex; align-items: center; gap: 6px; padding: 6px 4px 6px 12px; border-radius: 12px; pointer-events: none;
   background: var(--ink, #1F3440); color: var(--sheet, #fff); font: 700 13px/1.25 var(--font-body); box-shadow: 0 4px 14px rgba(0,0,0,.3); animation: chip-hint-in .3s ease-out both; }
 .chip-hint::before { content: ""; position: absolute; top: -5px; left: 38px; width: 12px; height: 12px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
+.chip-hint.below-tools::before { display: none; } /* w51 moved under the board tools: no arrow to the strip */
 .chip-hint.out { opacity: 0; transition: opacity .25s; }
 .chip-hint-t { flex: 1; min-width: 0; }
 .chip-hint-x { pointer-events: auto; width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }

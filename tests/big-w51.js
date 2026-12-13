@@ -112,9 +112,9 @@ async function browser() {
     await card.tap(); await sleep(200);
     const st = await G(() => JSON.parse(localStorage.getItem("colonist_last_settings") || "null"));
     ok(st?.board === "double" && st.mode === "classic", `${tag} Home: Big board saved, Classic`, st && { board: st.board, mode: st.mode });
-    const q = await G(() => ({ rush: document.querySelector('[data-q="mode:rush"]')?.disabled, players: ["3", "4", "5", "6"].map((n) => document.querySelector(`[data-q="players:${n}"]`)?.disabled), note: document.querySelector(".hm-qnote:not([hidden])")?.textContent || "" }));
-    ok(q.rush === true && q.players.every((d) => !d) && /Klassiek|Classic/.test(q.note), `${tag} Home: Rush off with a note, 3-6 players on`, q);
-    const fonts = await G(() => [...document.querySelectorAll(".hm-map-double b, .hm-map-double small, .hm-qnote:not([hidden])")].map((e) => parseFloat(getComputedStyle(e).fontSize)));
+    const q = await G(() => ({ rush: document.querySelector('[data-q="mode:rush"]')?.disabled, players: ["3", "4", "5", "6"].map((n) => document.querySelector(`[data-q="players:${n}"]`)?.disabled), note: document.querySelector('[data-q="mode:rush"] .hm-rwhy:not([hidden])')?.textContent || "", oneLine: (() => { const b = document.querySelector(".hm-qmap .hm-map-double b"); return b ? Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight || "14")) : 0; })(), sub: document.querySelector(".hm-qmap .hm-map-double small")?.textContent || "" }));
+    ok(q.rush === true && q.players.every((d) => !d) && /Klassiek|Classic/.test(q.note) && q.oneLine === 1 && /38/.test(q.sub), `${tag} Home: Rush off with "Classic only" in the button, 3-6 players on, the name on one line, 38 tiles · 13 pt`, q);
+    const fonts = await G(() => [...document.querySelectorAll(".hm-map-double b, .hm-map-double small, .hm-rwhy:not([hidden])")].map((e) => parseFloat(getComputedStyle(e).fontSize)));
     ok(fonts.length >= 2 && fonts.every((f) => f >= 11.5), `${tag} Home: the new texts are 11.5 px or more`, fonts);
     ok(await G(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag} Home: no sideways scroll`);
     await page.locator('[data-q="players:6"]').tap(); await sleep(150);
@@ -123,7 +123,7 @@ async function browser() {
     await shot(`picker-${w}-${lang}.png`);
     // ── the sheet ──
     await page.locator("[data-home=adjust]").tap(); await sleep(500);
-    const sh = await G(() => ({ help: document.querySelector(".sh-sheet .sh-help")?.textContent || "", rush: document.querySelector('.sh-sheet [data-set="mode:rush"]')?.disabled }));
+    const sh = await G(() => ({ help: document.querySelector(".sh-sheet .sh-chips")?.textContent || "", rush: document.querySelector('.sh-sheet [data-set="mode:rush"]')?.disabled }));
     ok(sh.rush === true && /13/.test(sh.help), `${tag} Sheet: Rush off, the Big board note`, sh);
     await page.locator('.sh-bots [data-bot="2"]').tap(); await sleep(300); // opens its picker: "play without this bot" is not offered at 3 players
     await page.locator('.sh-bots [data-bot="3"]').tap().catch(() => {}); await sleep(200);

@@ -1155,7 +1155,21 @@ class ColonistFullGame extends GameCore {
     this.canvas.style.cursor = this.pendingAction ? "crosshair" : "grab";
     this.hideTradePanel();
     this.sfx.click();
+    if (this.pendingAction === "road") this._roadZoom(player);
     this.render();
+  }
+
+  /** w51 Roar Special on a phone: its 38 hexes are small at Fit, so picking Road zooms 1.4x onto your own network (once per pick, only from
+   *  Fit: a board you zoomed yourself stays as it is). */
+  _roadZoom(player) {
+    if (this.settings?.board !== "double" || !this.isMobileLayout || !this.geometry || this.view.scale > this._fitScale * 1.05) return;
+    const g = this.geometry, ids = [...(player.settlements || []), ...(player.cities || [])];
+    (player.roads || []).forEach((e) => g.edges[e]?.nodes.forEach((n) => ids.push(n)));
+    const pts = ids.map((n) => g.nodes[n]).filter(Boolean); if (!pts.length) return;
+    const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+    const scale = Math.min(this._maxScale(), this._fitScale * 1.4), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    this._userZoomed = true;
+    this._animateView({ scale, offsetX: this.boardWidth / 2 - cx * scale, offsetY: this.boardHeight / 2 - cy * scale }, 260);
   }
 
   handleHumanBuyDevCard() {
@@ -4859,7 +4873,7 @@ class ColonistFullGame extends GameCore {
     });
     const changed = this._patchSeats("sb", this.scoreboard, rows, avRow);
     const goal = this.scoreboard.parentElement?.querySelector("h2 .sub");
-    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : ""}`; // ⚓ 14 at sea
+    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : ""}`; // ⚓ 14 at sea (w51 and Roar Special by name)
     if (this.playerStrip) {
       // 5–6 players: six compact chips in one row (src/six-ui.js)
       changed.push(...this._patchSeats("st", this.playerStrip, chips, avChip));
@@ -4986,9 +5000,12 @@ class ColonistFullGame extends GameCore {
     if (seen || !r.width || !r.height) return;
     try { localStorage.setItem("colonist.chipHint", "1"); } catch (_) { /* private mode */ }
     const tk = document.querySelector(".tkrow, #ticker");
-    const top = Math.max(r.bottom, tk ? tk.getBoundingClientRect().bottom : 0) + 6;
+    let top = Math.max(r.bottom, tk ? tk.getBoundingClientRect().bottom : 0) + 6;
+    // w51 under the board tools and the dice (Fit, zoom + / -, last roll) too, never over them: the hint spans the width
+    let under = false;
+    document.querySelectorAll("#fitBoardBtn, #zoomInBtn, #zoomOutBtn, #lastDiceDisplay").forEach((b) => { const q = b.getBoundingClientRect(); if (q.width && q.height && q.bottom > top - 6 && q.top < top + 60) { top = Math.max(top, q.bottom + 8); under = true; } });
     const el = document.createElement("div");
-    el.id = "chipHint"; el.className = "chip-hint"; el.setAttribute("role", "status");
+    el.id = "chipHint"; el.className = "chip-hint" + (under ? " below-tools" : ""); el.setAttribute("role", "status");
     el.style.top = `${top}px`;
     el.innerHTML = `<span class="chip-hint-t">Tap a player to see what the numbers mean</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
     el.querySelector("button").addEventListener("click", () => this._dismissChipHint());

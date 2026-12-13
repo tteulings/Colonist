@@ -373,6 +373,19 @@ html[data-palette="night"], html[data-palette="dusk"] { --mt-lake: #2A7B86; --mt
 .hm-qmap .hm-map-n small { display: none; }
 .hm-qmap .hm-map-n { min-height: 34px; }
 .hm-qmap .hm-map-n b { font-size: 12px; }
+/* w51 the map row takes the card's full width (its label above it), so three whole names fit at 360 px; a long single word
+   breaks only at a soft hyphen (Zee-vaarders), never mid-syllable; Roar Special shows its subtitle (38 tiles · 13 pt) */
+.hm-qrow.hm-qmap { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.hm-qmap .hm-map-n b { overflow-wrap: normal; hyphens: manual; }
+.hm-qmap .hm-map-double .hm-map-n small { display: block; font-size: 11.5px; white-space: nowrap; }
+.hm-qmap .hm-map-double .hm-map-n b { white-space: nowrap; }
+/* w51 "Classic only" inside the disabled Rush button (Roar Special) */
+.sh-seg button:has(.hm-rwhy:not([hidden])) { flex-direction: column; gap: 1px; }
+.sh-seg button:disabled:has(.hm-rwhy:not([hidden])) { opacity: 1; }
+/* the name fades, the reason stays readable */
+.sh-seg button:disabled:has(.hm-rwhy:not([hidden])) .hm-rl { opacity: .45; }
+.hm-rwhy { font-size: 11.5px; font-weight: 650; line-height: 1.1; color: var(--ink-soft); }
+.hm-rwhy[hidden] { display: none; }
 .sh-sheet .hm-maps { grid-template-columns: 1fr 1fr; }
 .sh-sheet .hm-map { grid-column: span 1; }
 .sh-sheet .hm-map-shape { grid-column: 1 / -1; flex-direction: row; align-items: center; text-align: left; gap: 10px; }
@@ -399,3 +412,20 @@ html[data-palette="night"], html[data-palette="dusk"] { --mt-lake: #2A7B86; --mt
 .avatar.ch-4 { box-shadow: 0 0 0 var(--av-ring, 3px) var(--pc), 0 0 0 calc(var(--av-ring, 3px) + 1.25px) var(--pc-line); }
 .ch-sheet { z-index: 120; }
 .sh-pick .sh-drop { min-height: 52px; }
+
+/* w51 New game sheet: an empty opponent seat shows a "+" (add a player); Roar Special's facts as chips; the maps that need 3-4 players fold away at 5-6 */
+.sh-bot { position: relative; }
+.sh-bot-plus { position: absolute; top: 28px; left: 50%; transform: translate(10px, 0); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--sheet, #fff); font: 800 17px/1 var(--font-body); box-shadow: 0 0 0 2px var(--sheet, #fff); pointer-events: none; }
+.sh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.sh-chips span { padding: 4px 9px; border-radius: 999px; background: var(--chip); border: var(--chip-border); font: 700 12px/1.2 var(--font-body); color: var(--ink-soft); }
+.sh-chips span.on { color: var(--heading); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.hm-more { margin-top: 8px; }
+.hm-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--chip); border: var(--chip-border);
+  cursor: pointer; list-style: none; font: 700 13px/1.2 var(--font-body); color: var(--ink-soft); }
+.hm-more > summary::-webkit-details-marker { display: none; }
+.hm-more > summary small { font: 800 12px/1 var(--font-body); padding: 3px 7px; border-radius: 999px; background: var(--seg-bg); }
+.hm-more[open] > summary { margin-bottom: 8px; }
+.sh-sheet-head h2 .sh-mode { display: block; margin-top: 2px; font: 700 12.5px/1.2 var(--font-body); color: var(--ink-soft); } /* w51 the in-game menu names the mode */
+.hm-more > summary small::after { content: " ▾"; }
+.hm-more[open] > summary small::after { content: " ▴"; }
