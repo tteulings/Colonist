@@ -4,6 +4,8 @@
 // so the live game is never touched. The board is fitted to its content (tiles + harbour pills and boats), taps go through the game's own
 // picking (findNodeAt / findEdgeAt / findHexAt with its finger-sized reach), and the option markers are a thin SVG layer on top (screen px).
 //   new PuzzleBoard(game, bank, p) · mount(wrap) · optionAt(clientX, clientY, cis) -> ci | null · marks(markers, sel) · screenOf(focus) · stop()
+//   w48 ghost({ f, piece, label } | null): a see-through piece (settlement, city, road, robber) with its label pill on an option's spot, on its own layer (svg.pz-gl, under the
+//   markers) so it glides from spot to spot (a CSS transform, 150 ms; none under prefers-reduced-motion) while a finger drags over the options.
 import { SvgBoardRenderer } from "./themes/board-renderer.js";
 import { THEMES } from "./themes/manager.js";
 
@@ -81,8 +83,7 @@ export class PuzzleBoard {
     const scale = Math.min((w - 2 * pad) / (B.maxX - B.minX), (h - 2 * pad) / (B.maxY - B.minY)); // fit to content, like the game's fit zoom: the whole board, harbours and boats included
     g.view = { scale, offsetX: w / 2 - ((B.minX + B.maxX) / 2) * scale, offsetY: h / 2 - ((B.minY + B.maxY) / 2) * scale };
     g._fitScale = g.view.scale;
-    const svg = wrap.querySelector("svg.pz-mk");
-    if (svg) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    wrap.querySelectorAll("svg.pz-mk, svg.pz-gl").forEach((svg) => svg.setAttribute("viewBox", `0 0 ${w} ${h}`));
     this.w = w; this.h = h;
     this.r.requestDraw();
     this.loop();
@@ -180,5 +181,46 @@ export class PuzzleBoard {
     });
     const labs = items.filter((i) => i.lab).reverse().map((i) => pill(...i.lab)).join(""); // You first: its pill gets the best place
     return items.map((i) => i.svg).join("") + labs;
+  }
+  /** w48 the board half of the list <-> board link, the same shape as src/board-link.js createBoardLink (the Start chart, claude/wip-w47-setup), so the two can merge:
+   *  highlight(id, { label, piece, color }) -> drawn?, onBoardTap(cb(id, ev)), tap(id, ev) (the host: a tap hit option id), clear(), has(id), destroy(). focusOf(id): the option's focus. */
+  link(focusOf) {
+    let taps = [];
+    return {
+      highlight: (id, o = {}) => { const f = id == null ? null : focusOf(id); this.ghost(f ? { ...o, f } : null); return !!f; },
+      onBoardTap: (cb) => { taps.push(cb); return () => { taps = taps.filter((x) => x !== cb); }; },
+      tap: (id, ev) => { if (id != null) taps.forEach((cb) => cb(id, ev)); },
+      clear: () => this.ghost(null), has: (id) => id != null && !!focusOf(id), destroy: () => { taps = []; this.ghost(null); },
+    };
+  }
+  /** w48 the preview piece: g = { f (the option's focus), piece: settle | city | road | robber | null, label, color } or null (hidden). One persistent group, moved by a
+   *  CSS transform, so a new spot glides in; it appears in place (no slide in from a corner) when it was hidden. */
+  ghost(g) {
+    const svg = this.wrap?.querySelector("svg.pz-gl"); if (!svg) return;
+    let gh = svg.querySelector("g.pz-gh");
+    if (!gh) { svg.innerHTML = `<g class="pz-gh" data-on="0"><g class="pz-gp"></g><g class="pz-gb"></g></g>`; gh = svg.querySelector("g.pz-gh"); }
+    const s = g && this.screenOf(g.f);
+    if (!s) { gh.dataset.on = "0"; gh.removeAttribute("data-at"); return; }
+    const col = g.color || "var(--p0, #c0392b)", wasOff = gh.dataset.on !== "1";
+    let body = "", rr = 16;
+    if (s.kind === "edge") {
+      const L = `x1="${f1(s.a[0] - s.x)}" y1="${f1(s.a[1] - s.y)}" x2="${f1(s.b[0] - s.x)}" y2="${f1(s.b[1] - s.y)}"`;
+      body = `<line ${L} stroke="#fff" stroke-width="11" stroke-linecap="round"/><line ${L} stroke="${col}" stroke-width="7" stroke-linecap="round"/>`; rr = 16;
+    } else if (s.kind === "hex") {
+      rr = Math.max(18, s.r * 0.7);
+      body = `<circle r="${f1(rr)}" fill="#111" fill-opacity=".22"/><g transform="translate(0,${f1(-rr * 0.1)})"><circle cy="-9" r="5.6" fill="#2b2b2b" stroke="#fff" stroke-width="2"/><path d="M-7.5,9 Q-8.5,-3 0,-5 Q8.5,-3 7.5,9 Z" fill="#2b2b2b" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g>`;
+    } else {
+      body = (g.piece === "city" || s.city ? city(col) : house(col)); rr = 18;
+    }
+    const ring = `<circle class="pz-gr" r="${f1(rr + 3)}" fill="none" stroke="#fff" stroke-width="2.6" stroke-dasharray="4 3"/>`;
+    gh.querySelector(".pz-gp").innerHTML = ring + `<g class="pz-gpc">${body}</g>`;
+    // the label pill: above the spot, below it near the top edge, kept inside the board
+    const lab = String(g.label || ""), w = 7.2 * lab.length + 16, h = 21, up = s.y - rr - 10 - h > 2;
+    const cy = up ? -(rr + 8 + h / 2) : rr + 8 + h / 2, cx = Math.max(w / 2 + 3 - s.x, Math.min(this.w - w / 2 - 3 - s.x, 0));
+    gh.querySelector(".pz-gb").innerHTML = lab ? `<g transform="translate(${f1(cx)},${f1(cy)})"><rect x="${f1(-w / 2)}" y="${-h / 2}" width="${f1(w)}" height="${h}" rx="${h / 2}" fill="var(--pz-pill, #1F2937)" stroke="#fff" stroke-width="1.8"/><text y="4.6" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${esc(lab)}</text></g>` : "";
+    const tr = `translate(${f1(s.x)}px, ${f1(s.y)}px)`;
+    if (wasOff) { gh.style.transition = "none"; gh.style.transform = tr; void gh.getBoundingClientRect(); gh.style.transition = ""; }
+    else gh.style.transform = tr;
+    gh.dataset.on = "1"; gh.dataset.at = `${s.kind[0]}${g.f.edge ?? g.f.hex ?? g.f.city ?? g.f.node}`;
   }
 }
