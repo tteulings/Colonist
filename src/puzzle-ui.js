@@ -12,7 +12,7 @@ import { PuzzleBoard } from "./puzzle-board.js"; // v2.0.19 the real game board 
 import { moveFull, moveTerse, whyLine, parseLabel } from "./post-text.js";
 import { RES_COLOR, RES_ICON_URL } from "./resources.js";
 import { OptionLink } from "./option-link.js"; // w48 the list half of the list <-> board link (the board half: PuzzleBoard.link)
-import { qiIcon } from "./quality-icons.js"; // w48 the review's class icons
+import { qiIcon, diffIcon } from "./quality-icons.js"; // w48 the review's class icons; w50 the difficulty badge
 import { isNL } from "./i18n.js";
 import { oicon } from "./ui-icons.js";
 import { Leaderboard } from "./leaderboard.js"; // v2.0.17 the online leaderboard (off while src/leaderboard-config.js has no address)
@@ -113,9 +113,13 @@ export class PuzzleUi {
     return `${this.L("Best spot", "Beste plek")}: ${d(a)}. ${who}: ${d(b)}${mix ? "." + mix : ""}`;
   }
   /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
+  /** w50 the difficulty badge: the signal-bars icon in the level's colour and the word */
+  diffChip(d) { const n = DIFF[d] ? d : 2; return `<span class="sh-chip pz-diff d${n}" role="img" aria-label="${esc(this.L(`Difficulty: ${DIFF[n][0]}`, `Moeilijkheid: ${DIFF[n][1]}`))}">${diffIcon(n, 18)}<span aria-hidden="true">${this.L(...DIFF[n])}</span></span>`; }
   filterHtml() {
     const f = this.pfilter || "all", W = [["all", "All", "Alles"], ["setup", "Start", "Start"], ["build", "Build", "Bouwen"], ["trade", "Trade", "Ruilen"], ["dev", "Cards", "Kaarten"], ["robber", "Robber", "Rover"]];
-    return `<div class="pz-filter" role="group" aria-label="${this.L("Puzzle type", "Soort puzzel")}">${W.map(([k, en, nl]) => `<button type="button" data-pz-f="${k}" aria-pressed="${f === k}">${this.L(en, nl)}</button>`).join("")}</div>`;
+    const dv = this.pdiff || 0, D3 = [0, 1, 2, 3].map((k) => `<button type="button" data-pz-d="${k}" aria-pressed="${dv === k}">${k ? diffIcon(k, 18) : ""}${k ? this.L(...DIFF[k]) : this.L("Any level", "Elk niveau")}</button>`).join("");
+    const drow = `<div class="pz-filter pz-dfilter" role="group" aria-label="${this.L("Difficulty", "Moeilijkheid")}">${D3}</div>`;
+    return drow + `<div class="pz-filter" role="group" aria-label="${this.L("Puzzle type", "Soort puzzel")}">${W.map(([k, en, nl]) => `<button type="button" data-pz-f="${k}" aria-pressed="${f === k}">${this.L(en, nl)}</button>`).join("")}</div>`;
   }
   /** v2.0.21 the line under the Start trainer link: what it is, or how it went so far (this device) */
   trainerLine() {
@@ -153,6 +157,7 @@ export class PuzzleUi {
       if (practice) {
         const t = P.dayIndex(this.today(), this.bank.list), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null; // v2.0.21 the practice filter (a type)
         let pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f));
+        if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k]) === this.pdiff); if (dp.length) pool = dp; } // w50 the practice level
         const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
         i = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (n > 1 ? (t + 1) % n : 0);
       }
@@ -210,7 +215,7 @@ export class PuzzleUi {
   }
   metaHtml(p) {
     const extra = p.m ? `<span class="sh-chip pz-map">${esc(this.L(...(MAP_W[p.m] || MAP_W.island)))}</span>` : "";
-    return `<div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span>${extra}<span class="sh-chip pz-diff d${P.difficultyOf(p)}">${this.L(...DIFF[P.difficultyOf(p)] || DIFF[2])}</span></div>`;
+    return `<div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span>${extra}${this.diffChip(P.difficultyOf(p))}</div>`;
   }
   /** v2.0.21 who placed before you (the Start trainer: 3 or 4 players, any seat): "3 players · you place 2nd" */
   orderLine(p) {
@@ -361,8 +366,9 @@ export class PuzzleUi {
     return null;
   }
   onClick(e) {
-    const a = e.target.closest("[data-pz-a]"), o = e.target.closest("[data-pz-o]"), fl = e.target.closest("[data-pz-f]"), r = e.target.closest(".pz-top[data-bl-id]");
+    const a = e.target.closest("[data-pz-a]"), o = e.target.closest("[data-pz-o]"), fl = e.target.closest("[data-pz-f]"), dl = e.target.closest("[data-pz-d]"), r = e.target.closest(".pz-top[data-bl-id]");
     if (fl) { this.game.sfx?.click?.(); this.pfilter = fl.dataset.pzF; this.open({ practice: true }); return; }
+    if (dl) { this.game.sfx?.click?.(); this.pdiff = +dl.dataset.pzD || 0; this.open({ practice: true }); return; }
     if (a) {
       const k = a.dataset.pzA, s = this.screen; this.game.sfx?.click?.();
       if (k === "back" || k === "done") this.close();

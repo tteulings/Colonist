@@ -53,6 +53,8 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok(q.rows.join("") === "ABCDE".slice(0, q.n) && q.cells.join() === q.ord.join(), "the rows are lettered A, B, C… in the shown order, the strip has one cell per option in the same order", q.rows);
     ok(q.marks.length === q.n && q.marks.every(([k, n]) => q.lets[q.ord.indexOf(+k.slice(1))] === n), "every spot on the board carries its option's letter", q.marks);
     ok(!q.pct, "before the answer no win chance is shown");
+    const dq = await G(() => { const ui = window.__colonistGame.dailyUi.pz, c = document.querySelector(".pz-meta .pz-diff"), P = window.__colonistGame.dailyUi.pz; return { cls: c?.className, ic: !!c?.querySelector(".qi.pz-dq svg rect"), bars: c ? [...c.querySelectorAll("rect")].filter((r) => !r.getAttribute("opacity")).length : 0, word: c?.textContent, fs: c ? parseFloat(getComputedStyle(c.querySelector("span")).fontSize) : 0, bg: c ? getComputedStyle(c.querySelector(".qi")).backgroundColor : "" }; });
+    ok(dq.ic && /pz-diff d[123]/.test(dq.cls) && dq.bars === +dq.cls.match(/d(\d)/)[1] && /^(Easy|Medium|Hard)$/.test(dq.word) && dq.fs >= 11.5 && !/rgba\(0, 0, 0, 0\)/.test(dq.bg), "w50 the difficulty badge: signal bars (as many filled as the level) in the level's colour, and the word", dq);
     ok(q.names.every((t) => !/\b(on|toward) (Lumber|Brick|Wool|Grain|Ore) \d/.test(t)), "rows name the move, the tiles are chips (no 'Settlement on Wool 8, …' text)", q.names[0]);
     let gh = await ghost(G); ok(gh && gh.on === "0", "no ghost before anything is chosen", gh);
     // drag along the strip: each cell puts the ghost on its option's spot, with its letter
