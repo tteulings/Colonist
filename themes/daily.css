@@ -194,6 +194,8 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-tag { font-style: normal; font: 800 11.5px/1 var(--font-body); padding: 3px 7px; border-radius: 9px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
 .pz-tag.best { background: #F0B45C; color: #3a2a08; } .pz-tag.you { background: var(--p0); color: #fff; }
 .pz-why { margin: 0; font: 500 14px/1.45 var(--font-body); color: var(--ink); } .pz-why b { font-weight: 800; }
+.pz-card p.pz-rule { margin: 0 0 6px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--q-best, #2B8A4C) 12%, transparent); color: var(--ink); font: 700 13px/1.4 var(--font-body); } /* w55 the rule that finds the best: the lesson of this puzzle */
+.pz-card p.pz-rule.t0 { background: color-mix(in srgb, var(--ink) 8%, transparent); font-weight: 600; } /* (engine-only: the rules miss it) */
 .pz-next { display: flex; flex-direction: column; gap: 10px; }
 .pz-bar { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 18px; background: var(--sheet); box-shadow: 0 6px 24px rgba(0,20,40,.35); border: var(--chip-border); }
 .pz-bar-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font: 650 14px/1.25 var(--font-body); color: var(--ink); overflow-wrap: anywhere; }

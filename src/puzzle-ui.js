@@ -110,7 +110,7 @@ export class PuzzleUi {
     const ty = f ? TYPE_W[f][nl ? 1 : 0] : "", adj = d ? LEVEL_ADJ[d][nl ? 1 : 0] : "";
     const what = nl ? `${adj ? adj + " " : ""}${ty ? ty + "-" : ""}puzzel` : `${adj ? adj + " " : ""}${ty ? ty + " " : ""}puzzle`;
     if (none === "type") return this.L(`No ${ty} puzzles yet. Here is another one.`, `Nog geen ${ty}-puzzels. Hier is een andere.`);
-    if (none === "level") { const got = LEVEL_ADJ[P.difficultyOf(p)] || LEVEL_ADJ[2]; return this.L(`No ${what}s. Here is a ${got[0]} one.`, `Geen ${what}s. Dit is een ${got[1]}.`); }
+    if (none === "level") { const got = LEVEL_ADJ[P.difficultyOf(p, this.bank)] || LEVEL_ADJ[2]; return this.L(`No ${what}s. Here is a ${got[0]} one.`, `Geen ${what}s. Dit is een ${got[1]}.`); }
     const tag = [d ? DIFF[d][nl ? 1 : 0].toLowerCase() : "", ty].filter(Boolean).join(" · "); void what; // w53 r5 short, one line at 360: "Nieuw: moeilijk · Ruilen"
     return tag ? this.L(`New: ${tag}`, `Nieuw: ${tag}`) : this.L("New puzzle", "Nieuwe puzzel");
   }
@@ -170,6 +170,8 @@ export class PuzzleUi {
   }
   /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
   /** w50 the difficulty badge: the signal-bars icon in the level's colour and the word */
+  /** w55 the rule that finds the best (the lowest tier of human rules that picks it, src/puzzle.js findOf), or: the rules miss it, the simulation sees more */
+  ruleHtml(p) { const f = P.findOf(p, this.bank); return `<p class="pz-rule t${f.tier}" data-pz-rule="${f.tier}">${esc(this.L(...f.rule))}.</p>`; }
   diffChip(d) { const n = DIFF[d] ? d : 2; return `<span class="sh-chip pz-diff d${n}" role="img" aria-label="${esc(this.L(`Difficulty: ${DIFF[n][0]}`, `Moeilijkheid: ${DIFF[n][1]}`))}">${diffIcon(n, 18)}<span aria-hidden="true">${this.L(...DIFF[n])}</span></span>`; }
   filterHtml() {
     const f = this.pfilter || "all", dv = this.pdiff || 0;
@@ -218,7 +220,7 @@ export class PuzzleUi {
         const t = P.dayIndex(this.today(), this.bank.list), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null; // v2.0.21 the practice filter (a type)
         let pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f)), none = null;
         if (f && !pool.length) { none = "type"; pool = this.bank.list.map((x, k) => k).filter((k) => k !== t); }
-        if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k]) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
+        if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k], this.bank) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
         const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
         i = this.practicePick();
       }
@@ -233,7 +235,7 @@ export class PuzzleUi {
     const n = this.bank.list.length, t = P.dayIndex(this.today(), this.bank.list), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null;
     let pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f)), none = null;
     if (f && !pool.length) { none = "type"; pool = this.bank.list.map((x, k) => k).filter((k) => k !== t); }
-    if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k]) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
+    if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k], this.bank) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
     const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
     const i = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (n > 1 ? (t + 1) % n : 0);
     this.note = this.pchanged || none ? { t: this.filterNote(none, this.bank.list[i]), until: Date.now() + 2600 } : null;
@@ -244,7 +246,7 @@ export class PuzzleUi {
   /** w53 r5 a wider filter ("Any level", "All types") that the puzzle on screen already fits: it stays, and the bar says so for a moment */
   keepFits(sl) {
     const s = this.screen, p = s?.index != null && !s.trainer && s.practice && !s.revealed && this.puzzle(); if (!p || (sl.value !== "0" && sl.value !== "all")) return false;
-    if ((this.pfilter && this.pfilter !== "all" && p.k !== this.pfilter) || (this.pdiff && P.difficultyOf(p) !== this.pdiff)) return false;
+    if ((this.pfilter && this.pfilter !== "all" && p.k !== this.pfilter) || (this.pdiff && P.difficultyOf(p, this.bank) !== this.pdiff)) return false;
     const fb = s.el.querySelector(".pz-fbar"); if (fb) fb.outerHTML = this.filterHtml(); // (the level icon follows the choice)
     this.note = { t: this.L("This puzzle fits", "Huidige puzzel past"), until: Date.now() + 2600 };
     if (this.sel == null) this.barText(p);
@@ -308,7 +310,7 @@ export class PuzzleUi {
     const extra = p.m ? `<span class="sh-chip pz-map">${esc(this.L(`Map: ${MAP_W[p.m]?.[0] || MAP_W.island[0]}`, `Kaart: ${MAP_W[p.m]?.[1] || MAP_W.island[1]}`))}</span>` : "";
     const f = this.screen?.practice && !this.screen.trainer && this.pfilter && this.pfilter !== "all" && TYPE_W[this.pfilter] && p.k !== "setup" && p.k !== "robber" ? `<span class="sh-chip pz-type">${esc(this.L(...TYPE_W[this.pfilter]))}</span>` : ""; // w53 the practice filter's type on the card
     const kind = this.screen?.trainer ? "" : `<span class="sh-chip">${this.kindWord(p)}</span>`; // (the trainer: every puzzle is a start spot, its title says so)
-    return `<div class="pz-meta">${kind}${f}${extra}${this.diffChip(P.difficultyOf(p))}</div>`;
+    return `<div class="pz-meta">${kind}${f}${extra}${this.diffChip(P.difficultyOf(p, this.bank))}</div>`;
   }
   /** v2.0.21 who placed before you (the Start trainer: 3 or 4 players, any seat): "3 players · you place 2nd" */
   orderLine(p) {
@@ -604,7 +606,7 @@ export class PuzzleUi {
         <div class="pz-verdict q-${GRADE_Q[g.cls]}" role="status">${qiIcon(q0, 34, st0)}<span class="pz-vt"><b>${esc(this.L(...GRADE[g.cls]))}</b><small><span class="pz-n">${this.letter(p, ci)}</span> ${esc(sub)}</small></span></div>
         <div class="pz-stick pz-still">${this.boardHtml(true)}${this.stripHtml(p, true)}</div>
         <div class="pz-tops"><div class="pz-th"><span>${this.L("Option", "Optie")}</span><span class="pz-thr"><span>${this.L("Δ best", "Δ beste")}</span><span>${this.L("Win %", "Winkans")}</span></span></div>${rows}${wide}</div>
-        <p class="pz-why"><b>${this.L("Why", "Waarom")}:</b> ${esc(why ? why + "." : fall)}</p></section>
+        ${this.ruleHtml(p)}<p class="pz-why"><b>${this.L("Why", "Waarom")}:</b> ${esc(why ? why + "." : fall)}</p></section>
       <section class="sh-card pz-next">${tail}
         ${btns}</section>`;
     this.mountBoard(p, markers, true);
