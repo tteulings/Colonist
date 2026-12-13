@@ -12,7 +12,7 @@ import { PuzzleBoard } from "./puzzle-board.js"; // v2.0.19 the real game board 
 import { moveFull, moveTerse, whyLine, parseLabel } from "./post-text.js";
 import { RES_COLOR, RES_ICON_URL } from "./resources.js";
 import { OptionLink } from "./option-link.js"; // w48 the list half of the list <-> board link (the board half: PuzzleBoard.link)
-import { qiIcon } from "./quality-icons.js"; // w48 the review's class icons
+import { qiIcon, diffIcon } from "./quality-icons.js"; // w48 the review's class icons; w50 the difficulty badge
 import { isNL } from "./i18n.js";
 import { oicon } from "./ui-icons.js";
 import { Leaderboard } from "./leaderboard.js"; // v2.0.17 the online leaderboard (off while src/leaderboard-config.js has no address)
@@ -113,9 +113,13 @@ export class PuzzleUi {
     return `${this.L("Best spot", "Beste plek")}: ${d(a)}. ${who}: ${d(b)}${mix ? "." + mix : ""}`;
   }
   /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
+  /** w50 the difficulty badge: the signal-bars icon in the level's colour and the word */
+  diffChip(d) { const n = DIFF[d] ? d : 2; return `<span class="sh-chip pz-diff d${n}" role="img" aria-label="${esc(this.L(`Difficulty: ${DIFF[n][0]}`, `Moeilijkheid: ${DIFF[n][1]}`))}">${diffIcon(n, 18)}<span aria-hidden="true">${this.L(...DIFF[n])}</span></span>`; }
   filterHtml() {
     const f = this.pfilter || "all", W = [["all", "All", "Alles"], ["setup", "Start", "Start"], ["build", "Build", "Bouwen"], ["trade", "Trade", "Ruilen"], ["dev", "Cards", "Kaarten"], ["robber", "Robber", "Rover"]];
-    return `<div class="pz-filter" role="group" aria-label="${this.L("Puzzle type", "Soort puzzel")}">${W.map(([k, en, nl]) => `<button type="button" data-pz-f="${k}" aria-pressed="${f === k}">${this.L(en, nl)}</button>`).join("")}</div>`;
+    const dv = this.pdiff || 0, D3 = [0, 1, 2, 3].map((k) => `<button type="button" data-pz-d="${k}" aria-pressed="${dv === k}">${k ? diffIcon(k, 18) : ""}${k ? this.L(...DIFF[k]) : this.L("Any level", "Elk niveau")}</button>`).join("");
+    const drow = `<div class="pz-filter pz-dfilter" role="group" aria-label="${this.L("Difficulty", "Moeilijkheid")}">${D3}</div>`;
+    return drow + `<div class="pz-filter" role="group" aria-label="${this.L("Puzzle type", "Soort puzzel")}">${W.map(([k, en, nl]) => `<button type="button" data-pz-f="${k}" aria-pressed="${f === k}">${this.L(en, nl)}</button>`).join("")}</div>`;
   }
   /** v2.0.21 the line under the Start trainer link: what it is, or how it went so far (this device) */
   trainerLine() {
@@ -151,11 +155,13 @@ export class PuzzleUi {
     let i = index;
     if (i == null) {
       if (practice) {
-        const t = P.indexOf(this.today(), n), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null; // v2.0.21 the practice filter (a type)
-        const pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f));
+        const t = P.dayIndex(this.today(), this.bank.list), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null; // v2.0.21 the practice filter (a type)
+        let pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f));
+        if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k]) === this.pdiff); if (dp.length) pool = dp; } // w50 the practice level
+        const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
         i = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (n > 1 ? (t + 1) % n : 0);
       }
-      else { i = ans?.i ?? P.indexOf(d, n); if (ans?.src && this.bank.list[i]?.src !== ans.src) { const j = this.bank.list.findIndex((x) => x.src === ans.src); if (j >= 0) i = j; } } // (a newer bank: the answered puzzle by its source)
+      else { i = ans?.i ?? P.dayIndex(d, this.bank.list); if (ans?.src && this.bank.list[i]?.src !== ans.src) { const j = this.bank.list.findIndex((x) => x.src === ans.src); if (j >= 0) i = j; } } // (a newer bank: the answered puzzle by its source)
     }
     this.screen.index = i; this.sel = null;
     if (ans && !practice) this.reveal(ans.c, ans); else this.render();
@@ -174,7 +180,8 @@ export class PuzzleUi {
     document.body.appendChild(el);
     try { this.bank = await P.loadSetupBank(); } catch (_) { el.querySelector(".pz-load").textContent = this.L("The puzzle could not be loaded. Check your connection.", "De puzzel kon niet laden. Controleer je verbinding."); return el; }
     if (this.screen?.el !== el) return el;
-    const n = this.bank.list.length, seq = this.bank.list.map((_, k) => k);
+    let seq = this.bank.list.map((_, k) => k); const real = seq.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) seq = real; // w48 the trainer skips obvious spots too
+    const n = seq.length;
     for (let k = n - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [seq[k], seq[j]] = [seq[j], seq[k]]; }
     if (index != null) seq.unshift(index);
     this.session.seq = seq;
@@ -208,7 +215,7 @@ export class PuzzleUi {
   }
   metaHtml(p) {
     const extra = p.m ? `<span class="sh-chip pz-map">${esc(this.L(...(MAP_W[p.m] || MAP_W.island)))}</span>` : "";
-    return `<div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span>${extra}<span class="sh-chip pz-diff d${p.d}">${this.L(...DIFF[p.d] || DIFF[2])}</span></div>`;
+    return `<div class="pz-meta"><span class="sh-chip">${this.kindWord(p)}</span>${extra}${this.diffChip(P.difficultyOf(p))}</div>`;
   }
   /** v2.0.21 who placed before you (the Start trainer: 3 or 4 players, any seat): "3 players · you place 2nd" */
   orderLine(p) {
@@ -319,7 +326,7 @@ export class PuzzleUi {
   }
   handHtml(p) {
     const nl = this.nl(), r = p.r || [0, 0, 0, 0, 0];
-    const res = R5.map((k, j) => `<span class="pz-res${r[j] ? "" : " zero"}"><i style="background:${RES_COLOR[k]}" aria-hidden="true"></i><b>${r[j]}</b> ${RES_W[k][nl ? 1 : 0]}</span>`).join("");
+    const res = R5.map((k, j) => `<span class="pz-res${r[j] ? "" : " zero"}"><i class="pz-ri" style="background:${RES_COLOR[k]}" aria-hidden="true"><img src="${RES_ICON_URL[k]}" alt="" draggable="false"></i><b>${r[j]}</b> ${RES_W[k][nl ? 1 : 0]}</span>`).join("");
     const dv = Object.entries(p.dv || {}).map(([k, n]) => { const nu = k.endsWith("*"), b = nu ? k.slice(0, -1) : k; return `<span class="pz-dev">${n}× ${DEV_W[b] ? DEV_W[b][nl ? 1 : 0] : esc(b)}${nu ? ` <small>(${this.L("new", "nieuw")})</small>` : ""}</span>`; }).join("");
     if (!r.some(Boolean) && !dv && !p.dvp) return ""; // (a start spot: nothing in hand yet)
     const vpc = p.dvp ? `<span class="pz-dev">${p.dvp}× ${this.L("point card", "puntenkaart")}</span>` : "";
@@ -359,8 +366,9 @@ export class PuzzleUi {
     return null;
   }
   onClick(e) {
-    const a = e.target.closest("[data-pz-a]"), o = e.target.closest("[data-pz-o]"), fl = e.target.closest("[data-pz-f]"), r = e.target.closest(".pz-top[data-bl-id]");
+    const a = e.target.closest("[data-pz-a]"), o = e.target.closest("[data-pz-o]"), fl = e.target.closest("[data-pz-f]"), dl = e.target.closest("[data-pz-d]"), r = e.target.closest(".pz-top[data-bl-id]");
     if (fl) { this.game.sfx?.click?.(); this.pfilter = fl.dataset.pzF; this.open({ practice: true }); return; }
+    if (dl) { this.game.sfx?.click?.(); this.pdiff = +dl.dataset.pzD || 0; this.open({ practice: true }); return; }
     if (a) {
       const k = a.dataset.pzA, s = this.screen; this.game.sfx?.click?.();
       if (k === "back" || k === "done") this.close();
@@ -391,7 +399,7 @@ export class PuzzleUi {
     }
     if (s.practice) P.countPractice(); else { first = !P.answerOf(s.day); rec = P.answer(s.day, rec); }
     this.reveal(rec.c, rec);
-    if (first && rec.i === P.indexOf(s.day, this.bank.list.length)) this.lb.afterAnswer({ day: s.day, index: rec.i, choice: rec.c }); // the day's own puzzle, first answer only
+    if (first && rec.i === P.dayIndex(s.day, this.bank.list)) this.lb.afterAnswer({ day: s.day, index: rec.i, choice: rec.c }); // the day's own puzzle, first answer only
     this.game.home?.chrome?.sync?.();
   }
 

@@ -30,7 +30,7 @@ async function seed() {
   store = memStore(); log.length = 0;
   const pl = [["Anna", [0, 0]], ["Bram", [0, 9]], ["Cor", [9, 0]], ["Dewi", [1, 1]], ["Eva", [null, 2]]];
   for (const [k, [nick, ch]] of pl.map((x, i) => [i + 1, x])) {
-    for (const [j, c] of ch.entries()) { if (c == null) continue; const d = TODAY - 1 + j, g = core.GRADES.list[core.indexOf(d, N)].g; await core.postAnswer(store, { ...env, now: NOW - (1 - j) * 864e5 }, { body: { deviceId: uuid(k), day: d, puzzleIndex: core.indexOf(d, N), choice: Math.min(c, g.length - 1), nick } }); }
+    for (const [j, c] of ch.entries()) { if (c == null) continue; const d = TODAY - 1 + j, g = core.GRADES.list[core.dayIndex(d)].g; await core.postAnswer(store, { ...env, now: NOW - (1 - j) * 864e5 }, { body: { deviceId: uuid(k), day: d, puzzleIndex: core.dayIndex(d), choice: Math.min(c, g.length - 1), nick } }); }
   }
   core._hits.clear();
 }

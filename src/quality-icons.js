@@ -11,3 +11,6 @@ export const QGLYPH = {
 };
 /** w42 star: a Good move that was clearly the best (coach-rules starOf) shows the star glyph on Good's badge */
 export const qiIcon = (k, s = 22, star = false) => (QGLYPH[k] ? `<i class="qi q-${k}${star && k === "good" ? " star" : ""}" style="--s:${s}px"><svg viewBox="0 0 24 24" aria-hidden="true">${QGLYPH[star && k === "good" ? "star" : k]}</svg></i>` : "");
+/** w50 the DIFFICULTY badge of a puzzle (1 easy, 2 medium, 3 hard): the same round badge as the classes, in green / amber / red (--q-good, --q-weak, --q-mistake),
+ *  with signal bars inside (one, two or three filled), so the level reads without the colour too. */
+export const diffIcon = (d, s = 18) => { const n = Math.max(1, Math.min(3, d | 0 || 2)); return `<i class="qi pz-dq d${n}" style="--s:${s}px" aria-hidden="true"><svg viewBox="0 0 24 24">${[0, 1, 2].map((k) => `<rect x="${6.2 + k * 4.6}" y="${15.8 - k * 3.6}" width="2.9" height="${2.8 + k * 3.6}" rx="1" fill="currentColor"${k < n ? "" : ' opacity=".38"'}/>`).join("")}</svg></i>`; };
