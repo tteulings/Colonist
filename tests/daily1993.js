@@ -239,7 +239,9 @@ const MOD = (G) => G(async () => { window.__D = await import("/src/daily.js"); r
     await page.locator('.dl-sheet-wrap [data-s="w"]').tap(); await sleep(500);
     ok(await G(() => !localStorage.getItem("colonist.daily.v1.run") && window.__colonistGame.dailyUi.state() === "open"), "discarded: today's game is open again");
     // rules changed
-    await G(() => { const g = window.__colonistGame, D = window.__D; g.startDaily(D.dayIdOf(), {}); g.saveToStorage(); const s = JSON.parse(localStorage.getItem("colonist.daily.v1.run")); s.daily.rules = 0; localStorage.setItem("colonist.daily.v1.run", JSON.stringify(s)); g.goHome(); }); await sleep(400);
+    // a run saved by an older build: Home first (it saves the run on screen and pauses saving), then age the stored copy. Edited the other way round,
+    // Home re-saved the run on screen over the edit whenever the play-time counter (stats.ms) had moved on a millisecond, so the sheet never came.
+    await G(() => { const g = window.__colonistGame, D = window.__D; g.startDaily(D.dayIdOf(), {}); g.goHome(); const s = JSON.parse(localStorage.getItem("colonist.daily.v1.run")); s.daily.rules = 0; localStorage.setItem("colonist.daily.v1.run", JSON.stringify(s)); }); await sleep(400);
     await G(() => { const g = window.__colonistGame; g.home.tab = "daily"; g.home.render(); }); await sleep(250);
     await page.waitForSelector('[data-dl="challenge"]'); await page.locator('[data-dl="challenge"]').tap();
     await page.waitForFunction(() => !!document.querySelector(".dl-sheet-wrap"), null, { timeout: 10000 }).catch(() => {});
