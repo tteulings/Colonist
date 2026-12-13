@@ -146,9 +146,40 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .sh-chip.pz-grade { gap: 6px; font-weight: 800; border-color: transparent; background: var(--qc, var(--chip)); color: var(--q-ink, #fff); } .sh-chip.pz-grade i { font-style: normal; font-weight: 700; opacity: .9; }
 .q-best { --qc: var(--q-best); } .q-good { --qc: var(--q-good); } .q-weak { --qc: var(--q-weak); } .q-mistake { --qc: var(--q-mistake); } .q-blunder { --qc: var(--q-blunder); }
 .sh-dcard.done .dl-cmp-tx { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.pz-hrows { display: flex; flex-direction: column; }
-.pz-hrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); font: 600 14px/1.3 var(--font-body); color: var(--ink); } .pz-hrow:first-child { border-top: 0; }
-.pz-hrow b { font-weight: 700; } .pz-hrow.now b { color: var(--heading); } .pz-miss { color: var(--ink-soft); font-weight: 600; }
+/* w55 MY DAYS, visual (src/puzzle-ui.js histHtml): a summary row and the class mix bar over a 5-week grid; a day in its class colour (--q-*, themes/post.css) with its icon,
+   a missed day dashed, today ringed, the current streak a connected gold run (the sun on its head); every day a 40 px+ tap */
+.pz-hist { padding-left: 11px; padding-right: 11px; } .pz-hist .sh-card-head { margin: 0 3px 8px; } .pz-mon { font: 700 12.5px/1.2 var(--font-body); color: var(--ink-soft); text-transform: capitalize; }
+.pz-hnone { margin: 0 0 8px !important; font-size: 13px !important; }
+.pz-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pz-st { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 7px 2px 6px; border-radius: 12px; background: var(--seg-bg, rgba(0,0,0,.05)); text-align: center; }
+.pz-st b { display: inline-flex; align-items: center; gap: 3px; font: 800 18px/1.1 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pz-st small { font: 650 11.5px/1.15 var(--font-body); color: var(--ink-soft); }
+.pz-st.sun { background: color-mix(in srgb, var(--dl-sun) 16%, transparent); box-shadow: inset 0 0 0 1px var(--dl-line); } .pz-st .dl-sun { width: 17px; height: 17px; }
+.pz-mix { display: flex; gap: 2px; height: 8px; margin: 10px 0 4px; border-radius: 4px; overflow: hidden; } .pz-mix i { display: block; min-width: 5px; background: var(--qc); }
+.pz-wd { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 8px; } .pz-wd small { text-align: center; font: 750 11.5px/1.6 var(--font-body); color: var(--ink-soft); }
+.pz-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; } /* 360: 7 x 40.9 px */
+.pz-dc { position: relative; box-sizing: border-box; min-width: 0; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 11px; display: grid; place-items: center; background: transparent;
+  font: 650 12.5px/1 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; box-shadow: none; transform: none; }
+button.pz-dc { cursor: pointer; overflow: visible; isolation: auto; } button.pz-dc::after { content: none; } /* (the global button clips its ripple: the run and the sun reach out of the cell) */
+.pz-dc.played { background: color-mix(in srgb, var(--qc) 24%, var(--sheet, #fff)); }
+.pz-dc.miss { border: 1.5px dashed color-mix(in srgb, var(--ink-soft) 55%, transparent); }
+.pz-dc.old, .pz-dc.fut { color: var(--ink-faint, var(--ink-soft)); opacity: .55; } .pz-dc.fut { background: var(--seg-bg, rgba(0,0,0,.04)); opacity: .45; }
+.pz-dc.open { color: var(--heading); font-weight: 800; }
+.pz-dc.now { box-shadow: 0 0 0 2px var(--sheet, #fff), 0 0 0 4px var(--accent); }
+.pz-dc.run::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: 3px; height: 4px; border-radius: 2px; background: var(--dl-sun); }
+.pz-dc.run.rr::before { right: -8px; } /* the run goes on across the gap to the next day */
+.pz-dc .dl-sun { position: absolute; bottom: -7px; right: -7px; width: 19px; height: 19px; padding: 1px; border-radius: 50%; background: var(--sheet, #fff); box-shadow: 0 0 0 1px var(--dl-line); z-index: 1; }
+.pz-dc:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { button.pz-dc:hover { filter: brightness(.96); transform: none; } }
+.pz-dsh { display: flex; flex-direction: column; gap: 14px; }
+.pz-dsh-v { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--qc, var(--ink-soft)) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qc, var(--ink-soft)) 45%, transparent); }
+.pz-dsh-v span { display: flex; flex-direction: column; gap: 2px; } .pz-dsh-v b { font: 800 18px/1.2 var(--font-body); color: var(--heading); } .pz-dsh-v small { font: 650 14px/1.3 var(--font-body); color: var(--ink); }
+.pz-dsh-v.miss { --qc: var(--ink-soft); }
+.pz-dsh-l { display: flex; gap: 10px; } .pz-lt { flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: var(--seg-bg, rgba(0,0,0,.05)); }
+.pz-lt { min-width: 0; } .pz-ltx { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .pz-ltx small { font: 650 12.5px/1.2 var(--font-body); color: var(--ink-soft); }
+.pz-ltx b { font: 700 14px/1.25 var(--font-body); color: var(--ink); overflow-wrap: anywhere; } .pz-ltx b:empty { display: none; }
+.pz-let { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 800 18px/1 var(--font-body); color: var(--heading); box-shadow: inset 0 0 0 2px var(--heading); }
+.pz-let.best { background: var(--q-best); color: var(--q-ink, #fff); box-shadow: none; }
 .pz-load { color: #fff; font: 600 15px/1.4 var(--font-body); text-shadow: 0 1px 6px rgba(0,25,50,.45); }
 .pz-card { display: flex; flex-direction: column; gap: 8px; }
 .pz-meta { display: flex; gap: 6px; flex-wrap: wrap; } .pz-meta .sh-chip { min-height: 26px; font-size: 12.5px; padding: 0 10px; }

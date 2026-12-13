@@ -104,8 +104,8 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     const day = Object.keys(a.ans.days)[0];
     ok(Object.keys(a.ans.days).length === 1 && a.ans.days[day].c === sorted.length - 1 && !a.badge, "the answer is saved for the day, the tab dot goes off", a.ans.days[day]);
     await page.click("[data-pz-a=done]"); await sleep(200);
-    const card = await G(() => ({ c: document.querySelector("[data-pz-card]")?.dataset.pzCard, g: document.querySelector("[data-pz-card] .pz-grade")?.textContent, cnt: document.querySelector("[data-pz-count]")?.textContent, hist: document.querySelector(".pz-hrow.now")?.textContent }));
-    ok(card.c === "done" && !!card.g && /^New puzzle in \d/.test(card.cnt) && /−\d+%|Good|Best/.test(card.hist), "the card: today's grade and the countdown; the history row", card);
+    const card = await G(() => ({ c: document.querySelector("[data-pz-card]")?.dataset.pzCard, g: document.querySelector("[data-pz-card] .pz-grade")?.textContent, cnt: document.querySelector("[data-pz-count]")?.textContent, hist: document.querySelector(".pz-dc.now")?.getAttribute("aria-label") }));
+    ok(card.c === "done" && !!card.g && /^New puzzle in \d/.test(card.cnt) && /−\d+%|Good|Best/.test(card.hist || ""), "the card: today's grade and the countdown; the history row", card);
     await openToday(page); const again = await G(() => !!document.querySelector(".pz-verdict") && !document.querySelector("[data-pz-a=check]"));
     ok(again, "today again: the reveal of the first answer, no second try");
     a = await G(() => import("/src/puzzle.js").then((P) => P.streak()));
