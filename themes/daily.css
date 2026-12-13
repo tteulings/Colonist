@@ -292,3 +292,48 @@ button.pz-top { width: 100%; border: 0; text-align: left; cursor: pointer; align
   .pz-gh, .pz-sc, .pz-sb, .pz-cap, button.pz-top, .pz-board .mk .nm circle, .pz-board .mk.cand .nm { transition: none !important; }
   .pz-sc.hl { transform: none; }
 }
+
+/* w48 GAMES LEADERBOARD (src/games-board.js): a full-screen sheet on the Past-games frame (.hs), the link card on Play, the Settings group.
+   Text >= 12 px, tap targets >= 44 px (chips 40 px), phone first (360 wide). */
+.glb { z-index: 66; } /* a modal sheet over the tab bar, with its own Back (the Past-games frame hides Back while the tabs show) */
+body.sh-tabs-on .glb { padding-bottom: 0; }
+body.sh-tabs-on .glb > .hs-bar .hs-x { display: grid; }
+body.sh-tabs-on .glb > .hs-bar { padding-left: 12px; padding-right: 12px; }
+.glb .btn { min-height: 44px; }
+.glb-card { display: flex; flex-direction: column; gap: 10px; }
+.glb-card h2 { margin: 0; font: var(--display-weight, 750) 18px/1.25 var(--font-display, inherit); color: var(--heading); overflow-wrap: anywhere; }
+.glb-vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.glb-seg button { font-size: 13.5px; padding: 0 2px; }
+.glb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.glb-chips button { appearance: none; min-height: 40px; padding: 0 13px; border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); background: transparent; color: var(--ink); font: 700 13px/1 var(--font-body); }
+.glb-chips button.on { background: var(--sh-teal-soft); border-color: var(--sh-teal-ink); color: var(--heading); }
+.glb-body { display: flex; flex-direction: column; gap: 8px; min-height: 48px; }
+.glb-row { grid-template-columns: 30px minmax(0, 1fr) 52px 52px; min-height: 48px; gap: 6px; }
+.glb-row.c3 { grid-template-columns: 30px minmax(0, 1fr) 46px 46px 52px; }
+.glb-c { text-align: right; font: 600 14px/1.2 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.glb-c.on { font-size: 16px; font-weight: 800; color: var(--ink); }
+.glb-hd { min-height: 28px; border-top: 0; }
+.glb-hd .glb-c { font: 650 11.5px/1.2 var(--font-body); color: var(--ink-soft); }
+.glb-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.glb-who small { font: 550 12px/1.25 var(--font-body); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glb-val { font-size: 16px; }
+.glb-self { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--chip, rgba(0,0,0,.05)); font: 600 12.5px/1.4 var(--font-body); color: var(--ink-soft); }
+.glb-p { margin: 0; font: 550 13.5px/1.45 var(--font-body); color: var(--ink); }
+.glb-hint { margin: 0; font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
+.glb-warn { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--sh-accent-soft); font: 650 13px/1.4 var(--font-body); color: var(--heading); }
+.glb-alt { min-height: 44px; white-space: normal; line-height: 1.25; font-size: 13.5px; }
+.glb-rowbtn { width: 100%; min-height: 56px; text-align: left; background: none; border: 0; padding: 6px 0; color: inherit; display: flex; align-items: center; gap: 10px; }
+.glb-rowbtn + .glb-rowbtn { border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
+.glb-rowbtn .sh-set-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.glb-rowbtn b { font: 700 15px/1.25 var(--font-body); color: var(--heading); } .glb-rowbtn small { font: 550 12.5px/1.3 var(--font-body); color: var(--ink-soft); }
+.glb-form .plb-in { width: 100%; box-sizing: border-box; }
+.glb .plb-lab { color: var(--heading); }
+.glb-check { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 10px; border-radius: 12px; background: var(--chip, rgba(0,0,0,.05)); cursor: pointer; }
+.glb-check input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; accent-color: var(--primary, #1d6b66); }
+.glb-check span { display: flex; flex-direction: column; gap: 2px; } .glb-check b { font: 700 14px/1.3 var(--font-body); color: var(--heading); } .glb-check small { font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
+.glb-btns { display: flex; gap: 8px; align-items: center; } .glb-btns .nm-done { flex: 1; margin-top: 0; text-align: center; justify-content: center; } .glb-btns .nm-b { min-height: 48px; padding: 0 18px; }
+.glb .glb-card p.glb-code { margin: 4px 0; padding: 14px 8px; border-radius: 14px; border: 2px dashed var(--sh-teal-ink); background: var(--sh-teal-soft); text-align: center; color: var(--ink);
+  font: 800 clamp(18px, 5.4vw, 26px)/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: .03em; white-space: nowrap; user-select: all; -webkit-user-select: all; }
+.glb-codein { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace !important; letter-spacing: .05em; text-transform: uppercase; }
+.glb-link { margin-top: 0; }
+.glb-set .sh-set-row { gap: 10px; }

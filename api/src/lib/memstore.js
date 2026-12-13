@@ -10,7 +10,8 @@ function memStore() {
     async upsert(t, e) { tab(t).set(key(e.partitionKey, e.rowKey), copy(e)); },
     async del(t, pk, rk) { tab(t).delete(key(pk, rk)); },
     async list(t, q) {
-      return [...tab(t).values()].filter((e) => (q.pk != null ? e.partitionKey === q.pk : q.rk != null ? e.rowKey === q.rk : e.partitionKey >= q.pkFrom && e.partitionKey <= q.pkTo)).map(copy);
+      const w = Object.entries(q.where || {}); // w48 an optional property filter (equality), e.g. { pk: "d", where: { aid } }
+      return [...tab(t).values()].filter((e) => (q.pk != null ? e.partitionKey === q.pk : q.rk != null ? e.rowKey === q.rk : e.partitionKey >= q.pkFrom && e.partitionKey <= q.pkTo) && w.every(([k, v]) => e[k] === v)).map(copy);
     },
   };
 }

@@ -1,19 +1,21 @@
-// Azure Functions (Node 20, programming model v4): /api/answer, /api/board, /api/nick, /api/me. The logic is in src/lib/core.js.
+// Azure Functions (Node 20, programming model v4): /api/answer, /api/board, /api/nick, /api/me, and (w48) /api/games/*. The logic is in src/lib/core.js.
 // App settings: TABLES_CONNECTION (storage connection string), PEPPER (a long random string), ALLOWED_ORIGIN (comma list of origins).
 "use strict";
 const { app } = require("@azure/functions");
-const { handle, ROUTES } = require("../lib/http.js");
+const { handle, ROUTES, maxBody } = require("../lib/http.js");
 const { azureStore } = require("../lib/store.js");
 
 let store = null;
 const getStore = () => store || (store = azureStore(process.env.TABLES_CONNECTION));
 
-for (const [method, route] of ROUTES) {
-  app.http("lb-" + route, {
-    route, methods: [method, "OPTIONS"], authLevel: "anonymous",
+// w48 one function per route with all its methods (games/me has GET and DELETE); a function name may not hold "/".
+const byRoute = new Map(); for (const [method, route] of ROUTES) byRoute.set(route, [...(byRoute.get(route) || []), method]);
+for (const [route, methods] of byRoute) {
+  app.http("lb-" + route.replace(/\//g, "-"), {
+    route, methods: [...methods, "OPTIONS"], authLevel: "anonymous",
     handler: async (req) => {
       let body = null;
-      if (method !== "GET" && req.method !== "OPTIONS") { const t = await req.text(); if (t.length > 4000) return { status: 413 }; try { body = t ? JSON.parse(t) : null; } catch (_) { body = undefined; } }
+      if (req.method !== "GET" && req.method !== "OPTIONS") { const t = await req.text(); if (t.length > maxBody(route)) return { status: 413 }; try { body = t ? JSON.parse(t) : null; } catch (_) { body = undefined; } }
       if (!process.env.TABLES_CONNECTION || !process.env.PEPPER) return { status: 503, jsonBody: { error: "not_configured" } };
       const res = await handle(getStore(), { PEPPER: process.env.PEPPER, ALLOWED_ORIGIN: process.env.ALLOWED_ORIGIN }, {
         method: req.method, route, origin: req.headers.get("origin"), query: Object.fromEntries(req.query.entries()), body,
