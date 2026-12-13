@@ -111,7 +111,8 @@ export class PuzzleUi {
     const what = nl ? `${adj ? adj + " " : ""}${ty ? ty + "-" : ""}puzzel` : `${adj ? adj + " " : ""}${ty ? ty + " " : ""}puzzle`;
     if (none === "type") return this.L(`No ${ty} puzzles yet. Here is another one.`, `Nog geen ${ty}-puzzels. Hier is een andere.`);
     if (none === "level") { const got = LEVEL_ADJ[P.difficultyOf(p)] || LEVEL_ADJ[2]; return this.L(`No ${what}s. Here is a ${got[0]} one.`, `Geen ${what}s. Dit is een ${got[1]}.`); }
-    return this.L(`New ${what}`, `Nieuwe ${what}`);
+    const tag = [d ? DIFF[d][nl ? 1 : 0].toLowerCase() : "", ty].filter(Boolean).join(" · "); void what; // w53 r5 short, one line at 360: "Nieuw: moeilijk · Ruilen"
+    return tag ? this.L(`New: ${tag}`, `Nieuw: ${tag}`) : this.L("New puzzle", "Nieuwe puzzel");
   }
   /** w53 a start spot's facts from the board: dots, resources, 6/8 numbers, harbour, the robber on it */
   spotFacts(p, k) {
@@ -123,10 +124,10 @@ export class PuzzleUi {
   }
   /** w53 why spot a beats spot b, the first real difference: [kind, words] (the robber on b, a resource b lacks, a 6 or 8, a harbour, more dots, else the mix) */
   spotDiff(p, a, b) {
-    const W = (r) => RES_W[r][this.nl() ? 1 : 0], A = this.spotFacts(p, a), B = this.spotFacts(p, b); if (!A || !B) return null;
-    const miss = [...A.res].filter((r) => !B.res.has(r)).slice(0, 2).map(W).join(this.L(" and ", " en "));
+    const W = (r) => (this.nl() ? RES_W[r][1] : RES_W[r][0].toLowerCase()), A = this.spotFacts(p, a), B = this.spotFacts(p, b); if (!A || !B) return null; // (mid-sentence: lower case)
+    const miss = [...A.res].filter((r) => !B.res.has(r)).slice(0, 2).map(W); // (the caller joins them: "gives ore and grain", "but no ore or grain")
     if (B.rob && !A.rob) return { k: "rob", m: `${W(B.rob[0])} ${B.rob[1]}`, A, B };
-    if (miss) return { k: "res", m: miss, A, B };
+    if (miss.length) return { k: "res", m: miss, A, B };
     if (A.hot.length && !B.hot.length) return { k: "hot", m: A.hot[0], A, B };
     if (A.port && !B.port) return { k: "port", m: A.port === "any" ? "3:1" : `2:1 ${W(A.port)}`, A, B };
     if (A.dots > B.dots) return { k: "dots", A, B };
@@ -137,23 +138,23 @@ export class PuzzleUi {
     const other = ci !== 0 ? ci : 1, d = this.spotDiff(p, 0, other); if (!d) return "";
     const A = this.letter(p, 0), B = this.letter(p, other), yours = ci !== 0, nl = this.nl();
     const sp = yours ? this.L(`your spot ${B}`, `jouw plek ${B}`) : this.L(`the next spot ${B}`, `de volgende plek ${B}`), Sp = sp[0].toUpperCase() + sp.slice(1);
-    const dots = this.L(`(${d.A.dots} vs ${d.B.dots} dots)`, `(${d.A.dots} vs ${d.B.dots} stippen)`);
+    const dots = d.A.dots === d.B.dots ? "" : this.L(`(${d.A.dots} vs ${d.B.dots} dots)`, `(${d.A.dots} vs ${d.B.dots} stippen)`); // w53 r5 equal dots say nothing: no "10 vs 10"
     const t = {
       rob: this.L(`The robber sits on ${sp} (${d.m}); ${A} is free`, `Op ${sp} staat de rover (${d.m}); ${A} is vrij`),
-      res: this.L(`${A} gives ${d.m}; ${sp} doesn't`, `${A} geeft ${d.m}; ${sp} niet`),
+      res: this.L(`${A} gives ${d.k === "res" ? d.m.join(" and ") : ""}; ${sp} doesn't`, `${A} geeft ${d.k === "res" ? d.m.join(" en ") : ""}; ${sp} niet`),
       hot: this.L(`${A} touches a ${d.m}; ${sp} no 6 or 8`, `${A} ligt aan een ${d.m}; ${sp} aan geen 6 of 8`),
       port: this.L(`${A} is on a ${d.m} harbour; ${sp} isn't`, `${A} ligt aan een ${d.m}-haven; ${sp} niet`),
       dots: this.L(`${A} has more dots than ${sp}`, `${A} heeft meer stippen dan ${sp}`),
       mix: this.L(`${Sp} has as many dots or more, but ${A} has the better mix and more room to expand`, `${Sp} heeft evenveel of meer stippen, maar ${A} heeft de betere mix en meer ruimte om uit te breiden`),
     }[d.k];
-    void nl; return `${t} ${dots}`;
+    void nl; return dots ? `${t} ${dots}` : t;
   }
   /** w53 a start-spot row whose dots say more than its grade: the short reason ("but no Ore"), against the better spot with fewer dots */
   spotBut(p, k) {
     const fk = this.spotFacts(p, k); if (!fk) return "";
     const j = p.c.map((_, x) => x).filter((x) => x !== k && p.c[x].w > p.c[k].w).find((x) => (this.spotFacts(p, x)?.dots ?? 99) < fk.dots); if (j == null) return "";
     const d = this.spotDiff(p, j, k); if (!d) return "";
-    const w = { rob: this.L("the robber is on it", "de rover staat erop"), res: this.L(`no ${d.m}`, `geen ${d.m}`), hot: this.L("no 6 or 8", "geen 6 of 8"), port: this.L("no harbour", "geen haven"), dots: "", mix: this.L("a weaker mix", "een zwakkere mix") }[d.k];
+    const w = { rob: this.L("the robber is on it", "de rover staat erop"), res: d.k === "res" ? this.L(`no ${d.m.join(" or ")}`, `geen ${d.m.join(" of ")}`) : "", hot: this.L("no 6 or 8", "geen 6 of 8"), port: this.L("no harbour", "geen haven"), dots: "", mix: this.L("a weaker mix", "een zwakkere mix") }[d.k];
     return w ? this.L(`but ${w}`, `maar ${w}`) : "";
   }
   /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
@@ -193,7 +194,7 @@ export class PuzzleUi {
     el.className = "home sh-home dl-screen pz-screen"; el.dataset.dlScreen = "puzzle"; el.setAttribute("role", "region"); el.setAttribute("data-i18n-skip", "");
     el.innerHTML = `<div class="hm-col sh-col dl-col">${this.headHtml(practice, d)}<p class="pz-load">${this.L("Loading the puzzle…", "De puzzel laden…")}</p></div>`;
     el.addEventListener("click", (e) => this.onClick(e));
-    el.addEventListener("change", (e) => { const sl = e.target.closest?.("[data-pz-fs]"); if (!sl) return; this.game.sfx?.click?.(); if (sl.dataset.pzFs === "d") this.pdiff = +sl.value || 0; else this.pfilter = sl.value; this.pchanged = true; this.open({ practice: true, inPlace: true }); });
+    el.addEventListener("change", (e) => { const sl = e.target.closest?.("[data-pz-fs]"); if (!sl) return; this.game.sfx?.click?.(); if (sl.dataset.pzFs === "d") this.pdiff = +sl.value || 0; else this.pfilter = sl.value; if (this.keepFits(sl)) return; this.pchanged = true; this.open({ practice: true, inPlace: true }); });
     el.addEventListener("keydown", (e) => { const m = e.target.closest?.(".pz-board .mk[data-pmk]"); if (m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.onClick({ target: m }); } });
     document.body.appendChild(el);
     this.screen = { el, practice, replay: practice && replay, day: d, index: null };
@@ -228,6 +229,16 @@ export class PuzzleUi {
     if (this.note) setTimeout(() => { const p = this.screen?.index != null && this.puzzle(); if (p && !this.screen.revealed && this.sel == null) this.barText(p); }, 2650);
     this.pchanged = false;
     return i;
+  }
+  /** w53 r5 a wider filter ("Any level", "All types") that the puzzle on screen already fits: it stays, and the bar says so for a moment */
+  keepFits(sl) {
+    const s = this.screen, p = s?.index != null && !s.trainer && s.practice && !s.revealed && this.puzzle(); if (!p || (sl.value !== "0" && sl.value !== "all")) return false;
+    if ((this.pfilter && this.pfilter !== "all" && p.k !== this.pfilter) || (this.pdiff && P.difficultyOf(p) !== this.pdiff)) return false;
+    const fb = s.el.querySelector(".pz-fbar"); if (fb) fb.outerHTML = this.filterHtml(); // (the level icon follows the choice)
+    this.note = { t: this.L("This puzzle fits", "Huidige puzzel past"), until: Date.now() + 2600 };
+    if (this.sel == null) this.barText(p);
+    setTimeout(() => { const q = this.screen?.index != null && this.puzzle(); if (q && !this.screen.revealed && this.sel == null) this.barText(q); }, 2650);
+    return true;
   }
   /** w53 a filter change: the next practice puzzle drawn in the same screen (no new screen, no entry transition) */
   swapPractice() {

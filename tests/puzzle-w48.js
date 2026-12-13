@@ -69,7 +69,8 @@ const CROWD = () => {
   rings.forEach((g) => toks.forEach(([x, y, r]) => { if (Math.hypot(g.x - x, g.y - y) < g.R + r - 0.6) ringBad.push(`${g.k} ring on a token`); }));
   rings.forEach((a, i) => rings.forEach((c, j) => { if (j > i && Math.hypot(a.x - c.x, a.y - c.y) < a.R + c.R - 0.6) ringBad.push("rings overlap"); }));
   const yr = rings.find((g) => g.k === "you"), yp = [...svg.querySelectorAll(".lb rect")].map((e) => e.getBoundingClientRect())[0];
-  if (yr && yp) { const nx = Math.max(yp.left - box.left, Math.min(yr.x, yp.right - box.left)), ny = Math.max(yp.top - box.top, Math.min(yr.y, yp.bottom - box.top)), gap = Math.hypot(yr.x - nx, yr.y - ny) - yr.R; const ln = !!svg.querySelector(".lb line"); if (gap > 34 || (gap > 11 && !ln)) ringBad.push(`You pill ${Math.round(gap)} px from its ring${ln ? "" : ", no line to it"}`); }
+  if (yr && yp) { const nx = Math.max(yp.left - box.left, Math.min(yr.x, yp.right - box.left)), ny = Math.max(yp.top - box.top, Math.min(yr.y, yp.bottom - box.top)), gap = Math.hypot(yr.x - nx, yr.y - ny) - yr.R; const ln = !!svg.querySelector(".lb line"); if (gap > 90 || (gap > 11 && !ln)) ringBad.push(`You pill ${Math.round(gap)} px from its ring${ln ? "" : ", no line to it"}`); }
+  if (svg.querySelector(".mk.you") && !yp) ringBad.push("w53 r5 a You ring without its You pill");
   return { n: badges.length, toks: toks.length, rings: rings.length, bad: [...near, ...onTok, ...onPort, ...ringBad] };
 };
 const crowd = (G) => G(CROWD);
@@ -110,7 +111,8 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok(/^0\.15s(, 0\.15s)*$/.test(gh.tr), "the ghost glides (150 ms)", gh.tr);
     // a tap on the board (option B's letter) chooses B: row, cell and ghost follow
     const ciB = q.ord[1];
-    { const r = await page.locator(`.pz-board .mk[data-pmk="o${ciB}"] .hit`).boundingBox(); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await sleep(250); }
+    { const L = page.locator(`.pz-board .mk[data-pmk="o${ciB}"] .hit`); let r = await L.boundingBox(); for (let k = 0; k < 20; k++) { await sleep(60); const r2 = await L.boundingBox(); if (Math.abs(r2.y - r.y) < 0.5 && Math.abs(r2.x - r.x) < 0.5) break; r = r2; } // (the lift scrolls the picked row clear of the bar: tap once the page is still)
+      await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await sleep(250); }
     st = await G(() => ({ sel: window.__colonistGame.dailyUi.pz.sel, row: document.querySelector(".pz-opt.on")?.dataset.pzO, cell: document.querySelector("[data-pz-strip] .on")?.dataset.blId }));
     gh = await ghost(G);
     ok(st.sel === ciB && +st.row === ciB && +st.cell === ciB && gh.at === (await atOf(G, ciB)) && lab(gh, "B"), "a tap on the board chooses that option: the row, the strip and the ghost follow", [st, gh.lab]);

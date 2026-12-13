@@ -88,7 +88,10 @@ const txt = (G) => G(() => [...document.querySelectorAll(".pz-screen, .sh-home")
     await page.click("[data-pz=practice]"); await page.waitForSelector("[data-pz-fs]"); await baked(page);
     ok(await G(() => { window.__pzEl = document.querySelector(".pz-screen"); return !document.querySelector(".pz-fic .pz-dq") && !!document.querySelector('.pz-fsel select[data-pz-fs="d"]') && document.querySelector('[data-pz-fs="d"]').value === "0"; }), "w53 'Any level': a neutral icon (no level's bars)");
     for (const [f, k] of [["setup", "setup"], ["trade", "trade"], ["robber", "robber"]]) { await page.selectOption('[data-pz-fs="f"]', f); await page.waitForFunction((f) => document.querySelector('[data-pz-fs="f"]')?.value === f && document.querySelector(".pz-task"), f); await baked(page); /* (w53 two compact selects: a choice applies at once) */ const q = await cur(G), t = await G(() => document.querySelector(".pz-toast")?.textContent || ""); const same = await G(() => window.__pzEl === document.querySelector(".pz-screen") && document.querySelectorAll(".pz-screen").length === 1), inBar = await G(() => !!document.querySelector(".pz-bar-t .pz-toast"));
-      ok(q.k === k && !q.trainer && /^(New|No) /.test(t) && inBar && same, `the practice filter ${f}: a ${k} puzzle from the daily bank in the same screen (no new entry), said for a moment in the bar`, [q.k, t, inBar, same]); }
+      ok(q.k === k && !q.trainer && /^(New|No)\b/.test(t) && inBar && same, `the practice filter ${f}: a ${k} puzzle from the daily bank in the same screen (no new entry), said for a moment in the bar`, [q.k, t, inBar, same]); }
+    { await page.selectOption('[data-pz-fs="d"]', "3"); await page.waitForFunction(() => document.querySelector('[data-pz-fs="d"]')?.value === "3" && document.querySelector(".pz-task")); await baked(page); const q1 = await cur(G), t1 = await G(() => document.querySelector(".pz-bar-t .pz-toast")?.textContent || "");
+      await page.selectOption('[data-pz-fs="d"]', "0"); await page.waitForFunction(() => document.querySelector('[data-pz-fs="d"]')?.value === "0"); await new Promise((r) => setTimeout(r, 300)); const q2 = await cur(G), t2 = await G(() => document.querySelector(".pz-bar-t .pz-toast")?.textContent || ""), lines = await G(() => { const e = document.querySelector(".pz-bar-t .pz-toast"); return e ? Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)) : 0; });
+      ok(/^New: (hard · )?Robber|^No /.test(t1) && q1.src === q2.src && t2 === "This puzzle fits" && lines === 1, "w53 r5 the bar note is short ('New: hard · Robber'); 'Any level' keeps the puzzle on screen, which fits ('This puzzle fits')", { t1, t2, same: q1.src === q2.src, lines }); }
     ok(!errs.length, "no page errors", errs); await ctx.close(); }
 
   // ── 3. every board in the set-up bank draws, every marker inside it (412 and 360) ──
@@ -101,6 +104,14 @@ const txt = (G) => G(() => [...document.querySelectorAll(".pz-screen, .sh-home")
       if (!(f.in && f.marks && f.px > 40 && f.n === s.opts && f.h > 150)) bad.push([key, f]);
     }
     ok(!bad.length, `${vw}: all ${Object.keys(sb.byKey).length} boards (every map) draw, every marker inside the board`, bad.slice(0, 4));
+    if (vw === 412) {
+    const w = await G(async () => { const ui = window.__colonistGame.dailyUi.pz, P = await import("/src/puzzle.js"), out = { eq: [], caps: [], and: [], n: 0 }, N = Math.min(40, (await P.loadSetupBank()).list.length), keep = ui.puzzle();
+        for (let i = 0; i < N; i++) { await ui.open({ trainer: true, index: i }); const p = ui.puzzle();
+          for (let k = 0; k < p.c.length; k++) { let y = "", b = ""; try { y = ui.spotWhy(p, k); b = ui.spotBut(p, k); } catch (_) { continue; } out.n++;
+            if (/\((\d+) vs \1 /.test(y)) out.eq.push(y); if (/\b(Lumber|Brick|Wool|Grain|Ore)\b/.test(y + " " + b)) out.caps.push(y + " | " + b); if (/^but no \w+ and /.test(b)) out.and.push(b); } }
+        void keep; return out; });
+      ok(w.n > 20 && !w.eq.length && !w.caps.length && !w.and.length, "w53 r5 Why / but: no '10 vs 10 dots', resource names lower case mid-sentence, 'but no ore or grain'", { n: w.n, eq: w.eq.slice(0, 2), caps: w.caps.slice(0, 2), and: w.and.slice(0, 2) });
+    }
     ok(!errs.length, `${vw}: no page errors`, errs); await ctx.close();
   }
 
