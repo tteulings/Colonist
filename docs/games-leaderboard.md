@@ -223,3 +223,17 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   The tapped tab no longer keeps the global `button:hover` lift (real hover styles only under `@media (hover: hover)`). The Daily puzzle
   board's "Choose a name" / "Join" is the standard bold centred button (`nm-done`), and its wording is "name", not "nickname". The time
   column is 72 px. An open (i) no longer gets a shaded disc (with its -12px margin the disc reached 4 px from the screen edge); the icon turns teal instead.
+
+### w54 (client only)
+
+- **Empty period, no false "not on it yet":** a period with no rows says which period ("Nobody played today yet."; with a mode filter, "… Mode: Rush."). When you are joined but have no games in that period, the board shows your all-time place instead ("Today: no games yet. All time: #1 · 4 games"), plus one tap, "Show all time". The all-time board is fetched once and cached (`probe()`). "You are not on it yet" now shows only when you have no games at all. The "0 players" foot is gone.
+- **Filters:** the period is a segmented row, All time · Month · Week · Today. All time is first and is the default. Only a period you choose is remembered (`colonist.glb.view` with `v: 2`; the "week" saved before w54 was not a choice). The mode picker sits on the same row as a compact icon picker (sliders), teal when filtering; the foot names a chosen mode. Up to the first player at 360, joined: no taller than in w53.
+- **Self-reported** is no longer a visible label; the bar's (i) starts with it.
+- **Automatic backfill:**
+  - There is no checkbox. Joining (board or name prompt) also sends Past games: the newest 100 of the last 400 days, games of 2 minutes or more.
+  - An account that joined before w54 and never backfilled (`games/me` → `backfill: true`) is sent them once, on the next app start (Play card) or board open. The server marks it done (`a.bf`) whatever it took, even with no games. This phone also keeps `bf` in `colonist.glb.v1`, so it never runs twice.
+  - Server rule `not_before_join` (`end > join + 5 min`): games before the join are accepted. Games after the join were sent live, so they come back as duplicates, or are rejected only if they never went live.
+  - The backfill is per account: a second phone linked by code does not add its history.
+  - Afterwards the board's cache is cleared and the board and the Play card refresh.
+  - The (i) says "Your finished games from Past games are included".
+  - No API change.

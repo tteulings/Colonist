@@ -56,7 +56,7 @@ export const GLB_TX = {
   title: ["Games leaderboard", "Ranglijst spellen"],
   tabT: ["Leaderboard", "Ranglijst"], partGames: ["Games", "Spellen"], partDaily: ["Daily puzzle", "Dagpuzzel"], // w53 the Leaderboard tab
   selfShort: ["Self-reported", "Zelf gemeld"],
-  selfMore: ["Players report their own results: after each game against bots the app sends a summary. The server checks that it is plausible, not that it happened.", "Spelers melden hun eigen uitslagen: na elk spel tegen bots stuurt de app een samenvatting. De server controleert of die kan kloppen, niet of het spel echt gespeeld is."],
+  selfMore: ["Self-reported: players report their own results: after each game against bots the app sends a summary. The server checks that it is plausible, not that it happened.", "Zelf gemeld: spelers melden hun eigen uitslagen: na elk spel tegen bots stuurt de app een samenvatting. De server controleert of die kan kloppen, niet of het spel echt gespeeld is."],
   info: ["More info", "Meer info"],
   open: ["Games leaderboard", "Ranglijst spellen"], openSub: ["Games, time, win % and accuracy", "Spellen, tijd, winst % en precisie"],
   linkMe: ["This week: #{r} · {n} {g}", "Deze week: #{r} · {n} {g}"], linkMeN: ["This week: {n} {g}", "Deze week: {n} {g}"], linkNone: ["This week: no games yet", "Deze week: nog geen spellen"],
@@ -70,6 +70,11 @@ export const GLB_TX = {
   offline: ["Not reachable", "Niet bereikbaar"], offlineSub: ["Your games are sent later.", "Je spellen gaan later mee."],
   retry: ["Try again", "Opnieuw"],
   empty: ["Nobody here yet.", "Nog niemand."],
+  // w54 an empty period says which, and where you are instead; the period row (All time first)
+  empty_today: ["Nobody played today yet.", "Vandaag heeft nog niemand gespeeld."], empty_week: ["Nobody played this week yet.", "Deze week heeft nog niemand gespeeld."],
+  empty_month: ["Nobody played this month yet.", "Deze maand heeft nog niemand gespeeld."],
+  meElse: ["{p}: no games yet. {q}: {r} · {n} {g}", "{p}: nog geen spellen. {q}: {r} · {n} {g}"], showP: ["Show {p}", "Toon {p}"], emptyMode: ["{t} Mode: {m}.", "{t} Spelvorm: {m}."],
+  segAll: ["All time", "Altijd"], segMonth: ["Month", "Maand"], segWeek: ["Week", "Week"], segToday: ["Today", "Vandaag"],
   minNote: ["{what}: from {n} games", "{what}: vanaf {n} spellen"],
   minNoteAcc: ["Accuracy: from {n} reviewed games", "Precisie: vanaf {n} beoordeelde spellen"],
   game: ["game", "spel"], games: ["games", "spellen"], won: ["won", "gewonnen"], reviewed: ["reviewed", "beoordeeld"],
@@ -84,9 +89,8 @@ export const GLB_TX = {
   // joining
   joinT: ["Put your games on the leaderboard", "Zet je spellen op de ranglijst"],
   joinP: ["Your name is public.", "Je naam is openbaar."],
-  joinMore: ["After each game against bots the app sends: date, mode, players, bot levels, your points, won or lost, accuracy. No moves, no account, no email.", "Na elk spel tegen bots stuurt de app: datum, spelvorm, spelers, botniveaus, je punten, winst of verlies, precisie. Geen zetten, geen account, geen e‑mail."],
+  joinMore: ["After each game against bots the app sends: date, mode, players, bot levels, your points, won or lost, accuracy. No moves, no account, no email. Your finished games from Past games are included (the newest 100, of the last 400 days).", "Na elk spel tegen bots stuurt de app: datum, spelvorm, spelers, botniveaus, je punten, winst of verlies, precisie. Geen zetten, geen account, geen e‑mail. Je afgeronde spellen uit Eerdere spellen tellen mee (de nieuwste 100, van de laatste 400 dagen)."],
   nickLabel: ["Name", "Naam"], nickHint: ["Also your Daily puzzle name", "Ook je naam bij de Dagpuzzel"],
-  backfill: ["Also add my {n} earlier games", "Ook mijn {n} eerdere spellen toevoegen"],
   join: ["Join", "Doe mee"], joining: ["Joining…", "Aanmelden…"],
   haveCode: ["I have a code", "Ik heb een code"],
   badNick: ["2–16 characters: letters, digits, space, _ or -", "2–16 tekens: letters, cijfers, spatie, _ of -"],
