@@ -92,7 +92,8 @@ export class PuzzleUi {
    *  5-week grid (Monday first, ending this week): each day in its class colour with the review's icon, a missed day dashed, today ringed, the current streak a
    *  connected gold run with the sun on its head. A day is a tap: its sheet (daySheet); today unsolved opens the puzzle. The same data as before (colonist.puzzle.v1). */
   histHtml() {
-    const today = this.today(), all = P.loadAll().days, s = P.streak(today), nl = this.nl(), keys = Object.keys(all).map(Number), n = keys.length;
+    const today = this.today(), all = P.loadAll().days, s = P.streak(today), nl = this.nl(), keys = Object.keys(all).map(Number), n = keys.length, L = this.dlist;
+    const lvOf = (d) => { const p = L && this.dayPuzzle(d, all[d], L); return p ? P.difficultyOf(p) : 0; }; // w55 the level through the puzzle module (no spoiler: never today unsolved or later)
     const lead = (D.dateOfDay(today).wd + 6) % 7, start = today - lead - 28, first = n ? Math.min(...keys) : today;
     const last = all[today] ? today : today - 1, run0 = s.cur > 0 ? last - s.cur + 1 : Infinity, inRun = (d) => d >= run0 && d <= last;
     const mon = (d) => D.monthName(D.dateOfDay(d).m, nl).slice(0, 3);
@@ -101,9 +102,10 @@ export class PuzzleUi {
       const a = all[d], dd = D.dateOfDay(d).d, col = (d - start) % 7, r = inRun(d), now = d === today;
       const cls = `pz-dc${a ? ` played q-${GRADE_Q[a.cls]}` : d > today ? " fut" : now ? " open" : d >= first ? " miss" : " old"}${r ? " run" : ""}${r && inRun(d + 1) && col < 6 ? " rr" : ""}${now ? " now" : ""}`;
       const what = a ? `${this.L(...GRADE_S[a.cls])}${a.loss > 0 ? `, −${a.loss}%` : ""}` : now ? this.L("not solved yet", "nog niet opgelost") : this.L("not solved", "niet opgelost");
-      const [q, star] = a ? QOF[a.cls] || ["weak", false] : [];
-      const face = `${a ? qiIcon(q, 22, star) : `<span>${dd}</span>`}${r && d === last ? SUN : ""}`;
-      cells.push(d > today ? `<span class="${cls}" data-day="${d}" aria-hidden="true">${face}</span>` : `<button type="button" class="${cls}" data-day="${d}" data-pz-day="${d}" aria-label="${esc(`${this.label(d)}: ${what}`)}">${face}</button>`);
+      const [q, star] = a ? QOF[a.cls] || ["weak", false] : [], lv = a || (d < today && d >= first) ? lvOf(d) : 0; // (not before the first day played: no clutter)
+      const face = `${a ? qiIcon(q, 22, star) : `<span>${dd}</span>`}${lv ? `<span class="pz-dlv">${diffIcon(lv, 14)}</span>` : ""}${r && d === last ? SUN : ""}`;
+      const lvW = lv ? `, ${this.L(...DIFF[lv]).toLowerCase()}` : "";
+      cells.push(d > today ? `<span class="${cls}" data-day="${d}" aria-hidden="true">${face}</span>` : `<button type="button" class="${cls}" data-day="${d}" data-pz-day="${d}"${lv ? ` data-diff="${lv}"` : ""} aria-label="${esc(`${this.label(d)}: ${what}${lvW}`)}">${face}</button>`);
     }
     const wd = nl ? ["M", "D", "W", "D", "V", "Z", "Z"] : ["M", "T", "W", "T", "F", "S", "S"];
     let top = `<p class="pz-hnone">${this.L("Solve your first puzzle to fill a day.", "Los je eerste puzzel op voor je eerste dag.")}</p>`;
@@ -114,13 +116,24 @@ export class PuzzleUi {
       const tile = (b, t, c = "") => `<div class="pz-st${c}"><b>${b}</b><small>${t}</small></div>`;
       const mix = Object.entries(cnt).filter(([, v]) => v).map(([k, v]) => `<i class="q-${GRADE_Q[k]}" style="flex-grow:${v}"></i>`).join("");
       const mixL = Object.entries(cnt).filter(([, v]) => v).map(([k, v]) => `${v} ${this.L(...GRADE_S[k])}`).join(", ");
+      let lvs = "";
+      if (L) { const by = [null, [0, 0], [0, 0], [0, 0]]; keys.forEach((k) => { const v = lvOf(k); if (by[v]) { by[v][1]++; if (all[k].cls === "best") by[v][0]++; } });
+        lvs = `<div class="pz-lvs">${[1, 2, 3].filter((v) => by[v][1]).map((v) => `<div class="pz-lv" data-lv="${v}" role="img" aria-label="${esc(`${this.L(...DIFF[v])}: ${by[v][0]}/${by[v][1]} ${this.L("best move", "beste zet")}`)}"><span class="pz-lvt" aria-hidden="true">${diffIcon(v, 16)}<b>${by[v][0]}/${by[v][1]}</b></span><span class="pz-lvb" aria-hidden="true"><i style="width:${Math.round((100 * by[v][0]) / by[v][1])}%"></i></span><small aria-hidden="true">${this.L(...DIFF[v])}</small></div>`).join("")}</div>`; }
       top = `<div class="pz-stats">${tile(`${SUN}${s.cur}`, this.L("Streak", "Reeks"), " sun")}${tile(s.best, this.L("Best streak", "Beste reeks"))}${tile(`${pct}%`, this.L("Best move", "Beste zet"))}${tile(av, this.L("Avg cost", "Gem. verlies"))}</div>
-        <div class="pz-mix" role="img" aria-label="${esc(mixL)}">${mix}</div>`;
+        <div class="pz-mix" role="img" aria-label="${esc(mixL)}">${mix}</div>${lvs}`;
     }
     return `<section class="sh-card pz-hist" aria-labelledby="pzMD"><div class="sh-card-head"><h2 id="pzMD">${this.L("My days", "Mijn dagen")}</h2><span class="pz-mon">${mon(start)}${mon(start) !== mon(start + 34) ? ` – ${mon(start + 34)}` : ""}</span></div>
       ${top}
       <div class="pz-wd" aria-hidden="true">${wd.map((w) => `<small>${w}</small>`).join("")}</div>
       <div class="pz-cal">${cells.join("")}</div></section>`;
+  }
+  /** w55 the puzzle of a day: the answered one (by its source when the bank changed), else the day's own in the walk */
+  dayPuzzle(d, a, list) { let i = a ? a.i : P.dayIndex(d, list); if (a?.src && list[i]?.src !== a.src) { const j = list.findIndex((x) => x.src === a.src); if (j >= 0) i = j; } return list[i] || null; }
+  /** w55 the day taps; the levels need the bank: the first time the card is drawn without them and redrawn once it is in */
+  bindDays(root) {
+    root.querySelectorAll("[data-pz-day]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); this.daySheet(+b.dataset.pzDay); }));
+    if (this.dlist || this.dlistP) return;
+    this.dlistP = P.loadBank().then((b) => { this.dlist = b.list; const h = document.querySelector(".pz-hist"); if (!h) return; const t = document.createElement("div"); t.innerHTML = this.histHtml(); const n = t.firstElementChild; h.replaceWith(n); this.bindDays(n); }).catch(() => {}).finally(() => { this.dlistP = null; });
   }
   /** w55 a day's sheet: the class (icon + word) and its win-chance cost, your letter and the best letter (the reveal's letters), "See the puzzle" (the day's reveal);
    *  a day not solved: its puzzle as practice (counts for nothing) */
@@ -140,11 +153,12 @@ export class PuzzleUi {
       try { bank = bank || (await P.loadBank()); } catch (_) { return this.open({ practice: true }); }
       this.open({ practice: true, replay: true, index: P.dayIndex(d, bank.list), day: d });
     });
-    if (!a) return el;
     try { bank = await P.loadBank(); } catch (_) { return el; }
     if (ui.sheet?.el !== el) return el;
-    let i = a.i; if (a.src && bank.list[i]?.src !== a.src) { const j = bank.list.findIndex((x) => x.src === a.src); if (j >= 0) i = j; }
-    const p = bank.list[i]; if (!p || !p.c[a.c]) return el;
+    const p = this.dayPuzzle(d, a, bank.list); if (!p) return el;
+    el.querySelector(".pz-dsh").insertAdjacentHTML("afterbegin", `<div class="pz-dsh-lv">${this.diffChip(P.difficultyOf(p))}</div>`); // the level badge (Easy / Medium / Hard)
+    if (!a || !p.c[a.c]) return el;
+    const i = bank.list.indexOf(p);
     const you = this.letter(p, a.c, i), best = this.letter(p, 0, i), lt = el.querySelectorAll(".pz-let");
     lt[0].textContent = you; lt[1].textContent = best;
     const head = (ci) => { try { return this.optParts(p, ci).head || ""; } catch (_) { return ""; } }, bs = el.querySelectorAll(".pz-ltx b");
@@ -160,7 +174,7 @@ export class PuzzleUi {
     if (st === "done") { const r = D.loadDays()[this.today()]; if (r) return `${this.L("Today", "Vandaag")}: ${D.resultLine(r, nl)}`; }
     return this.L("A whole game: the same board and rolls for everyone", "Een heel spel: voor iedereen hetzelfde bord en dezelfde worpen");
   }
-  bind(root) { root.querySelectorAll("[data-pz-day]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); this.daySheet(+b.dataset.pzDay); })); // w55 a day in My days
+  bind(root) { this.bindDays(root); // w55 a day in My days
     root.querySelectorAll("[data-pz]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); if (b.dataset.pz === "practice") this.open({ practice: true }); else if (b.dataset.pz === "trainer") this.open({ trainer: true }); else this.open({}); })); this.lb.bind(root); }
   /** w53 the line under the practice filters: "New hard Trade puzzle"; none = "type" | "level": nothing matches, this is the nearest one */
   filterNote(none, p) {

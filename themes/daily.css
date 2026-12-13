@@ -169,6 +169,13 @@ button.pz-dc { cursor: pointer; overflow: visible; isolation: auto; } button.pz-
 .pz-dc.run::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: 3px; height: 4px; border-radius: 2px; background: var(--dl-sun); }
 .pz-dc.run.rr::before { right: -8px; } /* the run goes on across the gap to the next day */
 .pz-dc .dl-sun { position: absolute; bottom: -7px; right: -7px; width: 19px; height: 19px; padding: 1px; border-radius: 50%; background: var(--sheet, #fff); box-shadow: 0 0 0 1px var(--dl-line); z-index: 1; }
+.pz-dlv { position: absolute; top: 2px; left: 2px; line-height: 0; } .pz-dlv .qi.pz-dq { --s: 15px !important; background: var(--sheet, #fff); color: var(--ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent); } /* (neutral in the cell: the colour there is the result) */ /* w55 the day's level (the puzzle badge's bars), a corner of the cell */
+.pz-lvs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 2px; }
+.pz-lv { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 6px 8px; border-radius: 12px; background: var(--seg-bg, rgba(0,0,0,.05)); }
+.pz-lvt { display: flex; align-items: center; gap: 5px; } .pz-lvt b { font: 800 15px/1.1 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; }
+.pz-lvb { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; } .pz-lvb i { display: block; height: 100%; background: var(--q-best); border-radius: 3px; }
+.pz-lv small { font: 650 11.5px/1.15 var(--font-body); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-dsh-lv { display: flex; } .pz-dsh-lv .sh-chip { min-height: 30px; font-size: 13.5px; }
 .pz-dc:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) { button.pz-dc:hover { filter: brightness(.96); transform: none; } }
 .pz-dsh { display: flex; flex-direction: column; gap: 14px; }
@@ -183,7 +190,7 @@ button.pz-dc { cursor: pointer; overflow: visible; isolation: auto; } button.pz-
 .pz-load { color: #fff; font: 600 15px/1.4 var(--font-body); text-shadow: 0 1px 6px rgba(0,25,50,.45); }
 .pz-card { display: flex; flex-direction: column; gap: 8px; }
 .pz-meta { display: flex; gap: 6px; flex-wrap: wrap; } .pz-meta .sh-chip { min-height: 26px; font-size: 12.5px; padding: 0 10px; }
-.pz-meta .sh-chip.pz-diff { gap: 5px; padding: 0 10px 0 4px; font-weight: 750; color: var(--ink); border-color: var(--dq); background: color-mix(in srgb, var(--dq) 14%, var(--chip)); }
+.pz-meta .sh-chip.pz-diff, .pz-dsh-lv .sh-chip.pz-diff { gap: 5px; padding: 0 10px 0 4px; font-weight: 750; color: var(--ink); border-color: var(--dq); background: color-mix(in srgb, var(--dq) 14%, var(--chip)); }
 .pz-diff.d1, .pz-dq.d1 { --dq: var(--q-good, #2B8A4C); } .pz-diff.d2, .pz-dq.d2 { --dq: var(--q-weak, #B98A1E); } .pz-diff.d3, .pz-dq.d3 { --dq: var(--q-mistake, #D2603A); } /* w50 the difficulty badge: green / amber / red, the review's class colours (themes/post.css, light and night) */
 .qi.pz-dq { background: var(--dq); color: var(--q-ink, #fff); }
 .pz-dfilter button { display: inline-flex; align-items: center; gap: 6px; } .pz-dfilter button .qi { margin-left: -6px; }

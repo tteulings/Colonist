@@ -37,6 +37,7 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
   const browser = await chromium.launch();
   for (const v of [{ vw: 360, vh: 780, lang: "nl", pal: "light", tag: "nl-light-360" }, { vw: 412, vh: 923, lang: "en", pal: "night", tag: "en-night-412", today: true }]) {
     const { page, G, errs, ctx, seeded } = await open(browser, v);
+    if (!BEFORE) await page.waitForSelector(".pz-hist .pz-dlv", { timeout: 8000 }).catch(() => {});
     await shot(page, `${v.tag}-card.png`, ".pz-hist");
     if (BEFORE) { await ctx.close(); continue; }
     const g = await G(() => { const h = document.querySelector(".pz-hist"), cells = [...h.querySelectorAll(".pz-dc")];
@@ -61,8 +62,19 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
     const bests = Object.values(seeded.days).filter((a) => a.cls === "best").length, n = Object.keys(seeded.days).length;
     ok(g.stats.length === 4 && g.stats[0].startsWith(String(expRun.length)) && g.stats[2].startsWith(`${Math.round((100 * bests) / n)}%`), `${v.tag}: the summary: streak, best streak, % best, average Δ`, g.stats);
     ok(g.mix.length >= 4 && g.mix.reduce((s, [, f]) => s + f, 0) === n, `${v.tag}: the class mix bar adds up to the days played`, g.mix);
+    // w55 the level: every past day (and today once solved) carries the puzzle badge's bars, the level from the puzzle module; no level on today unsolved or later
+    const lv = await G(async () => { const P = await import("/src/puzzle.js"), L = (await P.loadBank()).list, A = P.loadAll().days, t = P.today(), ui = window.__colonistGame.dailyUi.pz;
+      return [...document.querySelectorAll(".pz-hist .pz-dc")].map((c) => { const d = +c.dataset.day, p = ui.dayPuzzle(d, A[d], L), first = Math.min(...Object.keys(A).map(Number)), want = A[d] || (d < t && d >= first) ? P.difficultyOf(p) : 0, ic = c.querySelector(".pz-dlv .pz-dq");
+        return { d, want, got: ic ? +[...ic.classList].find((x) => /^d\d$/.test(x)).slice(1) : 0, attr: +(c.dataset.diff || 0) }; }); });
+    const bad = lv.filter((x) => x.got !== x.want || x.attr !== x.want);
+    ok(!bad.length && lv.filter((x) => x.got).length >= 20, `${v.tag}: each day's level icon matches difficultyOf (none on upcoming days)`, bad.slice(0, 3));
+    ok(lv.filter((x) => x.d > t).every((x) => !x.got) && (v.today || !lv.find((x) => x.d === t).got), `${v.tag}: no level shown for today unsolved or later (no spoilers)`);
+    const split = await G(async () => { const P = await import("/src/puzzle.js"), L = (await P.loadBank()).list, A = P.loadAll().days, ui = window.__colonistGame.dailyUi.pz, by = {};
+      Object.keys(A).forEach((d) => { const v = P.difficultyOf(ui.dayPuzzle(+d, A[d], L)); by[v] = by[v] || [0, 0]; by[v][1]++; if (A[d].cls === "best") by[v][0]++; });
+      return { want: Object.keys(by).sort().map((v) => `${v}:${by[v][0]}/${by[v][1]}`).join(" "), got: [...document.querySelectorAll(".pz-lv")].map((e) => `${e.dataset.lv}:${e.querySelector("b").textContent}`).join(" ") }; });
+    ok(split.got && split.got === split.want, `${v.tag}: the best-move split per level`, split);
     const words = await G(() => document.querySelector(".pz-hist").innerText.replace(/\s+/g, " "));
-    ok(words.length < 170, `${v.tag}: little text in the card`, words);
+    ok(words.length < 230, `${v.tag}: little text in the card`, words);
     if (v.lang === "nl") ok(!/\b(Streak|Best|Avg|days|Today)\b/.test(words) && /Reeks/.test(words), "NL: no English left", words);
     // sizes and overflow
     const sz = await G(() => { const h = document.querySelector(".pz-hist"), r = h.getBoundingClientRect();
@@ -76,9 +88,10 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
     // tap a played day: the sheet
     const pick = Object.keys(seeded.days).map(Number).filter((d) => d < t && seeded.days[d].cls !== "best" && seeded.days[d].loss > 0).sort((x, y) => y - x)[v.today ? 1 : 0]; // a day that was not the best move
     await page.locator(`.pz-dc[data-day="${pick}"]`).tap(); await page.waitForSelector('[data-dl-sheet="pzday"] .pz-let', { timeout: 8000 }); await sleep(400);
-    const sh = await G((d) => { const s = document.querySelector('[data-dl-sheet="pzday"]'); return { t: s.innerText.replace(/\s+/g, " "), let: [...s.querySelectorAll(".pz-let")].map((e) => e.textContent), q: s.querySelector(".pz-dsh-v")?.className, see: !!s.querySelector("[data-s=see]"), r: s.querySelector(".sh-sheet").getBoundingClientRect().right - innerWidth }; }, pick);
+    const sh = await G((d) => { const s = document.querySelector('[data-dl-sheet="pzday"]'); return { lv: s.querySelector(".pz-dsh-lv .pz-diff")?.className, lvt: s.querySelector(".pz-dsh-lv")?.innerText, t: s.innerText.replace(/\s+/g, " "), let: [...s.querySelectorAll(".pz-let")].map((e) => e.textContent), q: s.querySelector(".pz-dsh-v")?.className, see: !!s.querySelector("[data-s=see]"), r: s.querySelector(".sh-sheet").getBoundingClientRect().right - innerWidth }; }, pick);
     const a = seeded.days[pick];
     ok(sh.q.includes(`q-${QOF[a.cls]}`) && new RegExp(`−${a.loss}%`).test(sh.t) && sh.let.length === 2 && sh.let.every((x) => /^[A-J]$/.test(x)) && sh.let[0] !== sh.let[1], `${v.tag}: a day opens its sheet: the class, −Δ, your letter and the best letter`, sh);
+    ok(sh.lv && sh.lv.includes(`d${lv.find((x) => x.d === pick).want}`) && /Easy|Medium|Hard|Makkelijk|Gemiddeld|Moeilijk/.test(sh.lvt), `${v.tag}: the sheet shows the level badge`, [sh.lv, sh.lvt]);
     await shot(page, `${v.tag}-sheet.png`);
     await page.click("[data-s=see]"); await page.waitForSelector(".pz-verdict", { timeout: 15000 }); await sleep(200);
     const rv = await G(() => ({ i: window.__colonistGame.dailyUi.pz.screen?.index, day: window.__colonistGame.dailyUi.pz.screen?.day, pr: window.__colonistGame.dailyUi.pz.screen?.practice }));
@@ -86,7 +99,9 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
     await page.click("[data-pz-a=back]").catch(() => G(() => window.__colonistGame.dailyUi.back())); await sleep(400);
     // a missed day: practice that day's puzzle
     const m = missed[0].d; await page.locator(`.pz-dc[data-day="${m}"]`).tap(); await page.waitForSelector('[data-dl-sheet="pzday"]'); await sleep(200);
+    await page.waitForSelector('[data-dl-sheet="pzday"] .pz-dsh-lv', { timeout: 8000 }).catch(() => {});
     const ms = await G(() => document.querySelector('[data-dl-sheet="pzday"]').innerText.replace(/\s+/g, " "));
+    ok(/Easy|Medium|Hard|Makkelijk|Gemiddeld|Moeilijk/.test(ms), `${v.tag}: a missed day's sheet shows its level too`, ms);
     ok(/Not solved|Niet opgelost/.test(ms) && /Practi|Oefen/.test(ms), `${v.tag}: a missed day offers its puzzle as practice`, ms);
     await page.click("[data-s=see]"); await page.waitForSelector(".pz-task", { timeout: 15000 }); await sleep(200);
     const pr = await G(async (d) => { const P = await import("/src/puzzle.js"), L = (await P.loadBank()).list, s = window.__colonistGame.dailyUi.pz.screen; return { ok: s.practice && s.index === P.dayIndex(d, L), days: Object.keys(P.loadAll().days).length }; }, m);
