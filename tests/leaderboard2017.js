@@ -3,7 +3,7 @@
 // ?lbapi= (honoured on localhost only). Checks: the feature is fully hidden without an address; the nickname sheet (rude, taken + suggestion, skip);
 // only the FIRST answer of the day's puzzle is sent (never a practice puzzle, never a second try); Today / This week / This month; your own row lit;
 // offline: "not reachable", the puzzle unharmed, the answer queued and sent on Try again; Settings: change nickname, remove me; Dutch has no English
-// left; no sideways overflow at 360x780 and 412x923; no page errors. SHOTS: the card at 412x923 EN night and 360x780 NL light.
+// left; no sideways overflow at 360x780 and 412x923; no page errors. w53: the one-time games-board name prompt is answered first (tests/lbname-w53.js). SHOTS: the card at 412x923 EN night and 360x780 NL light.
 const { chromium } = require("playwright"); const fs = require("fs"), path = require("path"), http = require("http");
 const core = require("../api/src/lib/core.js"), { handle } = require("../api/src/lib/http.js"), { memStore } = require("../api/src/lib/memstore.js");
 const port = +process.argv[2] || 8917, SHOTS = process.env.SHOTS || process.argv[3], APORT = port + 1;
@@ -41,7 +41,7 @@ const BASE = `http://localhost:${port}/index.html`;
 async function open(browser, { vw = 412, vh = 923, lang = "en", pal = "night", lb = true, keep = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: SHOTS ? 2 : 1, hasTouch: true, isMobile: true, serviceWorkers: "block", locale: lang === "nl" ? "nl-NL" : "en-US", colorScheme: pal === "night" ? "dark" : "light", ...(keep ? { storageState: keep } : {}) });
   await ctx.clock.install({ time: new Date(DAY) });
-  await ctx.addInitScript(([l, p, k]) => { try { if (!sessionStorage.__t) { sessionStorage.__t = 1; if (!k) localStorage.clear(); localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_lang", l); localStorage.setItem("colonist.palette", p); localStorage.setItem("colonist.paletteAuto", "off"); localStorage.setItem("colonist_intro_seen", "1"); localStorage.setItem("colonist.intro", "done"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist.explain", "off"); } } catch (_) {} }, [lang, pal === "night" ? "night" : "light", !!keep]);
+  await ctx.addInitScript(([l, p, k]) => { try { if (!sessionStorage.__t) { sessionStorage.__t = 1; if (!k) localStorage.clear(); localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_lang", l); localStorage.setItem("colonist.palette", p); localStorage.setItem("colonist.paletteAuto", "off"); localStorage.setItem("colonist_intro_seen", "1"); localStorage.setItem("colonist.intro", "done"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist.explain", "off"); if (!k) localStorage.setItem("colonist.lbname.v1", "skip"); } } catch (_) {} }, [lang, pal === "night" ? "night" : "light", !!keep]);
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   await page.goto(lb ? `${BASE}?lbapi=http://localhost:${APORT}` : BASE);
   await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(400);
@@ -88,9 +88,13 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     await openToday(page); const idx = await G(() => window.__colonistGame.dailyUi.pz.screen.index);
     await pick(page, 0); await page.waitForSelector(".plb-sheet", { timeout: 3000 }).catch(() => {});
     const sh = await G(() => ({ open: !!document.querySelector(".plb-sheet"), t: document.querySelector(".plb-sheet")?.innerText || "" }));
-    ok(sh.open && /Only your nickname is shown/.test(sh.t) && /Skip/.test(sh.t), "first daily answer: the nickname sheet (only your nickname is shown; Skip)", sh.t.slice(0, 90));
+    ok(sh.open && /Choose a name for the leaderboard/.test(sh.t) && /Only your name is public\. No account, no e\u2011mail\./.test(sh.t) && /Skip/.test(sh.t), "first daily answer: the name sheet (the games prompt's title; only your name is public; Skip)", sh.t.slice(0, 120));
+    // w53 aligned with the games prompt: no keyboard by itself, the Save label centred, the label readable
+    const sf = await G(() => { const s = document.querySelector(".plb-save"), cs = getComputedStyle(s); return { focus: document.activeElement?.className || "", jc: cs.justifyContent, ta: cs.textAlign, ph: document.querySelector(".plb-in").placeholder }; });
+    ok(!/plb-in/.test(sf.focus) && sf.jc === "center" && sf.ph === "Name", "the sheet: no autofocus on the field, Save centred, placeholder Name", sf);
+    await shot(page, "lb-en-night-412-sheet.png");
     await page.fill(".plb-in", "kut"); await page.click(".plb-save"); await sleep(300);
-    ok(/rude words/.test(await G(() => document.querySelector(".plb-sheet-err").textContent)), "a rude nickname is refused");
+    ok(/^2–16 characters/.test(await G(() => document.querySelector(".plb-sheet-err").textContent)) && (await G(() => document.querySelector(".plb-in").classList.contains("bad"))), "a rude nickname is refused (short error, the field marked)");
     await page.fill(".plb-in", "anna"); await page.click(".plb-save"); await page.waitForSelector("[data-lb-s=use]", { timeout: 3000 }).catch(() => {});
     const sug = await G(() => ({ e: document.querySelector(".plb-sheet-err").textContent, v: document.querySelector("[data-lb-s=use]")?.dataset.v }));
     ok(/taken/.test(sug.e) && sug.v === "anna2", "a taken nickname (any case): refused with a suggestion", sug);
@@ -110,6 +114,11 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     b = await board(G);
     ok(b.scope === "week" && b.rows[0].t.startsWith("Anna") && b.rows[0].p.startsWith("6") && b.rows.some((r) => r.me), "This week: points add up over the days (Anna 6), your row still lit", b.rows.map((r) => r.t + " " + r.p));
     await shot(page, "lb-en-night-412-week.png");
+    // w53 the points line is short; what counts is behind the (i)
+    await page.click("[data-lb-card] [data-lb-a=rule]"); await sleep(100);
+    ok(await G(() => /^Points: ★ 3 · good 2 · weaker 1$/.test(document.querySelector(".plb-rule").textContent) && /first answer of the day/.test(document.querySelector("#lbRuleM:not([hidden])")?.textContent || "")), "the points line, the rule behind the (i)");
+    await shot(page, "lb-en-night-412-rule-info.png");
+    await page.click("[data-lb-card] [data-lb-a=rule]");
     await page.click("[data-lb-scope=month]"); await sleep(400); b = await board(G);
     ok(b.scope === "month" && b.rows.length === 6, "This month", b.rows.length);
     o = await overflow(G); ok(o.page <= 0 && !o.wide.length, "412: no overflow on the month board", o);
@@ -119,10 +128,10 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     // Settings: change the nickname
     await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
     const set = await G(() => document.querySelector(".plb-set")?.innerText || "");
-    ok(/Nickname: Tess/.test(set) && /Remove me from the leaderboard/.test(set), "Settings: your nickname and Remove me", set.replace(/\n/g, " | "));
+    ok(/^Daily puzzle leaderboard/i.test(set) && /Name: Tess/.test(set) && /Remove me from this leaderboard/.test(set), "Settings: Daily puzzle leaderboard, your name and Remove me", set.replace(/\n/g, " | "));
     await page.click('[data-lb-set="nick"]'); await page.waitForSelector(".plb-sheet");
     await page.fill(".plb-in", "Tessa"); await page.click(".plb-save"); await sleep(500);
-    ok(/Nickname: Tessa/.test(await G(() => document.querySelector(".plb-set")?.innerText || "")) && (await store.get("Players", "n", "tessa")) && !(await store.get("Players", "n", "tess")), "Settings: the nickname changes (the old one is freed)");
+    ok(/Name: Tessa/.test(await G(() => document.querySelector(".plb-set")?.innerText || "")) && (await store.get("Players", "n", "tessa")) && !(await store.get("Players", "n", "tess")), "Settings: the nickname changes (the old one is freed)");
     keep = await ctx.storageState();
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
@@ -130,11 +139,12 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
   { const { page, G, errs, ctx } = await open(browser, { keep });
     await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
     await page.click('[data-lb-set="remove"]'); await sleep(100);
-    ok(/Tap again/.test(await G(() => document.querySelector(".plb-remove").innerText)), "Remove asks for a second tap");
+    ok(/Tap again/.test(await G(() => document.querySelector(".plb-remove").innerText)) && (await G(() => document.querySelector(".plb-remove").classList.contains("sure"))), "Remove asks for a second tap (armed: filled)");
     await page.click('[data-lb-set="remove"]'); await sleep(600);
     const left = (await store.list("Answers", { pkFrom: "00000", pkTo: "99999" })).length, named = (await store.list("Players", { pk: "p" })).map((p) => p.nick);
     ok(!named.includes("Tessa") && !(await store.get("Players", "n", "tessa")) && left === 9, "removed on the server: nickname and answers gone", { named, left });
     ok(/Not on the leaderboard/.test(await G(() => document.querySelector(".plb-set")?.innerText || "")), "Settings: Not on the leaderboard (Join)");
+    ok(/Removed\. You are no longer on the leaderboard/.test(await G(() => document.querySelector(".sh-toast")?.innerText || "")), "a toast says it is removed");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
   // ── 4. offline: never breaks the puzzle; queued and sent later ──
@@ -161,7 +171,7 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     await openToday(page); await pick(page, 0); await page.waitForSelector(".plb-sheet");
     const EN = /\b(Leaderboard|Today|This week|This month|Points|points|pts|players|Choose|nickname|Nickname|Skip|Save|Only|shown|Try again|not reachable|place|you|You|day|days|Remove|Change)\b/;
     const sheetT = await G(() => document.querySelector(".plb-sheet").innerText);
-    ok(/Je bijnaam/.test(sheetT) && !sheetT.split("\n").some((l) => EN.test(l)), "nl: the nickname sheet is Dutch", sheetT.split("\n").filter((l) => EN.test(l)));
+    ok(/Kies een naam voor de ranglijst/.test(sheetT) && /e\u2011mail/.test(sheetT) && !sheetT.split("\n").some((l) => EN.test(l)), "nl: the nickname sheet is Dutch", sheetT.split("\n").filter((l) => EN.test(l)));
     o = await overflow(G); ok(o.page <= 0 && !o.wide.length, "360: the sheet has no overflow", o);
     await shot(page, "lb-nl-light-360-sheet.png");
     await page.fill(".plb-in", "Femke"); await page.click(".plb-save"); await page.waitForFunction(() => /plaats/.test(document.querySelector("[data-lb-line]")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
@@ -179,7 +189,7 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     await toCard(G); await sleep(150); await shot(page, "lb-nl-light-360-today.png");
     await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
     const set = await G(() => document.querySelector(".plb-set")?.innerText || "");
-    ok(/Ranglijst/i.test(set) && /Bijnaam: Femke/.test(set) && !set.split("\n").some((l) => EN.test(l.replace("Femke", ""))), "nl: the Settings group is Dutch", set.replace(/\n/g, " | "));
+    ok(/Ranglijst/i.test(set) && /Ranglijst Dagpuzzel/i.test(set) && /Naam: Femke/.test(set) && !set.split("\n").some((l) => EN.test(l.replace("Femke", ""))), "nl: the Settings group is Dutch", set.replace(/\n/g, " | "));
     await G(() => document.querySelector(".plb-set").scrollIntoView()); await sleep(100); await shot(page, "lb-nl-light-360-settings.png");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 
