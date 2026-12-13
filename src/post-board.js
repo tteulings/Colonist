@@ -453,7 +453,7 @@ export function bindStartBoard(g, el, m, det = null) {
   L?.onBoardTap((node) => {
     if (node == null) return; const q = cur(), c = q?.querySelector(`.sc-c[data-scnode="${node}"]`);
     if (!c) { set(`n${node}`, false, null); L.highlight(node, { label: f("not free at this pick") }); return; }
-    set(c.dataset.sbk, true, "board"); c.scrollIntoView?.({ block: "nearest", behavior: matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    set(c.dataset.sbk, true, "board"); g._sbSel.go = Date.now(); c.scrollIntoView?.({ block: "nearest", behavior: matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); // (go: a redraw during the scroll scrolls the new column in, below)
   });
   fit(); if (typeof requestAnimationFrame === "function") requestAnimationFrame(fit);
   el.querySelectorAll("[data-sbk]").forEach((b) => {
@@ -463,5 +463,5 @@ export function bindStartBoard(g, el, m, det = null) {
     b.addEventListener("click", (e) => { e.stopPropagation(); set(b.dataset.sbk, false, src); if (outside && b.classList.contains("on")) { const tk = card.querySelector(`g[data-sbk="${b.dataset.sbk}"]`); (tk || card).scrollIntoView?.({ block: "center", behavior: "smooth" }); } });
     if (b.tagName !== "BUTTON") b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set(b.dataset.sbk, false, src); } });
   });
-  const S = g._sbSel; if (S?.pid === pid && S.key && card.querySelector(`[data-sbk="${S.key}"]`)) { const a = S.alt, lab = S.lab; set(S.key, true, g._scTop?.pid === pid ? "keep" : null); if (lab) { g._sbSel.lab = lab; ghost(cur()?.querySelector(`.sc-c[data-sbk="${S.key}"]`), lab); } if (a && L) { g._sbSel.alt = a; L.alt(...a); } } // (a redraw: the list, the ghosts and the best other spot of a chip stay)
+  const S = g._sbSel; if (S?.pid === pid && S.key && card.querySelector(`[data-sbk="${S.key}"]`)) { const a = S.alt, lab = S.lab, go = S.go; set(S.key, true, g._scTop?.pid === pid ? "keep" : null); if (go && Date.now() - go < 2000) { g._sbSel.go = go; cur()?.querySelector(`.sc-c[data-sbk="${S.key}"]`)?.scrollIntoView?.({ block: "nearest" }); } if (lab) { g._sbSel.lab = lab; ghost(cur()?.querySelector(`.sc-c[data-sbk="${S.key}"]`), lab); } if (a && L) { g._sbSel.alt = a; L.alt(...a); } } // (a redraw: the list, the ghosts and the best other spot of a chip stay)
 }
