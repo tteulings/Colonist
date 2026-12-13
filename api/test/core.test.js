@@ -5,7 +5,7 @@ const { execFileSync } = require("node:child_process"), path = require("node:pat
 const core = require("../src/lib/core.js"), { handle } = require("../src/lib/http.js"), { memStore } = require("../src/lib/memstore.js");
 
 const NOW = Date.parse("2026-12-02T10:00:00+01:00"); // Wednesday 2 Dec 2026, Amsterdam
-const TODAY = core.dayIdOf(NOW), N = core.GRADES.n, IDX = core.indexOf(TODAY, N), G = core.GRADES.list[IDX].g;
+const TODAY = core.dayIdOf(NOW), N = core.GRADES.n, IDX = core.dayIndex(TODAY), G = core.GRADES.list[IDX].g;
 const env = (o = {}) => ({ PEPPER: "test-pepper", ALLOWED_ORIGIN: "https://tteulings.github.io,http://localhost:*", now: NOW, ...o });
 const uuid = (k) => `00000000-0000-4000-8000-${String(k).padStart(12, "0")}`;
 const ans = (s, k, o = {}, e = env()) => core.postAnswer(s, e, { body: { deviceId: uuid(k), day: TODAY, puzzleIndex: IDX, choice: 0, ...o } });
@@ -36,9 +36,9 @@ test("the first answer of a day counts; a second one is idempotent", async () =>
 test("only today or yesterday (Amsterdam), and only that day's puzzle", async () => {
   const s = memStore();
   assert.equal((await ans(s, 1, { day: TODAY + 1 })).body.error, "bad_day");
-  assert.equal((await ans(s, 1, { day: TODAY - 2, puzzleIndex: core.indexOf(TODAY - 2, N) })).body.error, "bad_day");
+  assert.equal((await ans(s, 1, { day: TODAY - 2, puzzleIndex: core.dayIndex(TODAY - 2) })).body.error, "bad_day");
   assert.equal((await ans(s, 1, { puzzleIndex: (IDX + 1) % N })).body.error, "bad_puzzle");
-  const y = await ans(s, 1, { day: TODAY - 1, puzzleIndex: core.indexOf(TODAY - 1, N) }); assert.equal(y.status, 200);
+  const y = await ans(s, 1, { day: TODAY - 1, puzzleIndex: core.dayIndex(TODAY - 1) }); assert.equal(y.status, 200);
   // 23:30 in Amsterdam is still the same day, though UTC is already past 22:00
   assert.equal(core.dayIdOf(Date.parse("2026-12-02T23:30:00+01:00")), TODAY);
   assert.equal(core.dayIdOf(Date.parse("2026-12-03T00:10:00+01:00")), TODAY + 1);
@@ -72,8 +72,8 @@ test("nickname rules: length, characters, swear words, unique case-insensitively
 test("boards: today, this week (from Monday), this month; ties share a rank; only named players; own row", async () => {
   const s = memStore(), e = (now) => env({ now });
   const day = (d) => Date.parse(`2026-12-0${d}T12:00:00+01:00`);
-  const play = async (k, d, ci, nick) => { core._hits.clear(); const t = core.dayIdOf(day(d)); return core.postAnswer(s, e(day(d)), { body: { deviceId: uuid(k), day: t, puzzleIndex: core.indexOf(t, N), choice: ci, nick } }); };
-  const best = 0, worst = (d) => core.GRADES.list[core.indexOf(core.dayIdOf(day(d)), N)].g.length - 1;
+  const play = async (k, d, ci, nick) => { core._hits.clear(); const t = core.dayIdOf(day(d)); return core.postAnswer(s, e(day(d)), { body: { deviceId: uuid(k), day: t, puzzleIndex: core.dayIndex(t), choice: ci, nick } }); };
+  const best = 0, worst = (d) => core.GRADES.list[core.dayIndex(core.dayIdOf(day(d)))].g.length - 1;
   await play(1, 1, best, "Anna"); await play(2, 1, best, "Bram"); // Tue 1 Dec
   await play(1, 2, best); await play(2, 2, worst(2)); await play(3, 2, best, "Cor"); await play(4, 2, best); // Wed 2 Dec; device 4 has no nickname
   const today = await core.getBoard(s, e(day(2)), { query: { scope: "today" }, deviceId: uuid(4) });
