@@ -101,8 +101,8 @@ export const NL_BOTSLONG = [
   "Zorg dat je openbare stand laag blijft en spreid je getallen zodat één rover je niet veel kan schaden."
  ],
  [
-  "Bank, harbours and fair deals that bring its plan closer; never with the leader or anyone 2+ points ahead of it.",
-  "Bank, havens en eerlijke ruilen die zijn plan dichterbij brengen; nooit met de koploper of met wie 2+ punten voor staat."
+  "Bank, harbours and fair deals that bring its plan closer: any card for any card, the best of up to 6 offers a turn, and up to 2 more deals with the bots after it builds. It pays 2-for-1 to finish a build right away when the bank or harbour asks 3 or more, but only to a player not ahead of it. Never with the leader or anyone 2+ points ahead of it.",
+  "Bank, havens en eerlijke ruilen die zijn plan dichterbij brengen: elke kaart voor elke kaart, de beste van tot 6 aanbiedingen per beurt, en na het bouwen nog tot 2 ruilen met de bots. Hij betaalt 2-voor-1 om meteen af te bouwen als de bank of haven 3 of meer vraagt, maar alleen aan een speler die niet voor staat. Nooit met de koploper of met wie 2+ punten voor staat."
  ],
  [
   "Hits the leader hard (harder still when the leader is 3 points from winning) and steals the card it most likely needs, judged from public card counts.",
@@ -205,8 +205,8 @@ export const NL_BOTSLONG = [
   "Net als de Expert-bot: blijf onopvallend, ook als je voorstaat, spreid je getallen en win in één beurt."
  ],
  [
-  "Like the Expert bot: fair deals that bring its plan closer, never with someone 2+ points ahead of it.",
-  "Zoals de Expert-bot: eerlijke ruilen die zijn plan dichterbij brengen, nooit met wie 2+ punten voor staat."
+  "Like the Expert bot: fair deals for its whole plan (up to 6 offers), more deals after it builds, a 2-for-1 only to a player not ahead of it; never with someone 2+ points ahead of it.",
+  "Zoals de Expert-bot: eerlijke ruilen voor zijn hele plan (tot 6 aanbiedingen), meer ruilen na het bouwen, een 2-voor-1 alleen aan een speler die niet voor staat; nooit met wie 2+ punten voor staat."
  ],
  [
   "Searched: it tries the tiles and keeps the one that pays off best in its playouts.",

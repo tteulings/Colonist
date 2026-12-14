@@ -127,7 +127,7 @@ export function legacyBot(meta, { strategy = null } = {}) {
         }
         if (acted) continue;
       }
-      if (m.deals < 2 && g._aiStrat(p).trading === "aggressive") { // aggressive traders keep dealing with the bots after building (up to 2 more)
+      if (m.deals < g._aiExtraDeals(p)) { // aggressive traders keep dealing with the bots after building (up to 2 more)
         m.deals++;
         const r = probe(g, () => g.aiTryPlayerTrade(p, { botsOnly: true }), { suspend: true });
         if (r.result?.type === "done" && r.actions.length) { m.queue = r.actions; continue; }

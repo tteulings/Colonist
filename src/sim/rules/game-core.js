@@ -85,11 +85,12 @@ export const AI_STRATEGY_CATEGORIES = {
   },
   trading: {
     label: "Trading",
-    levels: ["none", "conservative", "balanced", "aggressive"],
+    levels: ["none", "conservative", "balanced", "expert", "aggressive"],
     descriptions: {
       none:         "Never trades",
       conservative: "Bank and port trades only, when they bring its next build at least a turn closer",
       balanced:     "Bank/port trades plus fair player deals that bring its plan closer; refuses lopsided offers and never helps a leader",
+      expert:       "Fair deals ranked by the gain to its whole plan (any card for any card, up to 6 offers), up to 2 more deals with the bots after building, a 2-for-1 that finishes a build now when the bank asks 3+ (only to a player not ahead); never helps a leader",
       aggressive:   "Offers deals to everyone each turn, pays 2-for-1 to finish a build now, accepts small but real gains",
     },
   },
@@ -202,6 +203,11 @@ export function normalizeSettings(raw) {
   Object.keys(AI_STRATEGY_CATEGORIES).forEach((k) => {
     if (!AI_STRATEGY_CATEGORIES[k].levels.includes(strat[k])) strat[k] = DEFAULT_AI_STRATEGY[k];
   });
+  // w55: the Expert family's trading became "expert". Settings saved before keep their preset: the old dials ("balanced") of the chosen
+  // preset are read as that preset, so a saved "Expert" table does not turn into a Custom mix.
+  const pre = AI_PRESETS[s.allPreset];
+  if (pre && pre.trading === "expert" && strat.trading === "balanced" && Object.keys(AI_STRATEGY_CATEGORIES).every((k) => k === "trading" || strat[k] === pre[k])
+    && (strat.policy || "score") === (pre.policy || "score")) strat.trading = "expert";
   s.allStrategy = strat;
   const per = Array.isArray(s.perBot) ? s.perBot : [];
   s.perBot = DEFAULT_SETTINGS.perBot.map((d, i) => (AI_PRESETS[per[i]] ? per[i] : d));
@@ -579,7 +585,7 @@ export class GameCore {
     let deals = 0;
     let humanTrade = null;
     const actionFns = this._getActionPriority(player);
-    const aggressive = this._aiStrat(player).trading === "aggressive";
+    const extraDeals = this._aiExtraDeals(player);
     const tick = () => {
       if (stage === 0) {
         stage = 1;
@@ -603,8 +609,8 @@ export class GameCore {
           if (fn()) { actions++; return "more"; }
         }
       }
-      // Aggressive traders keep dealing with the other bots after building (up to 2 more deals)
-      if (aggressive && deals < 2) {
+      // Aggressive and expert traders keep dealing with the other bots after building (up to 2 more deals)
+      if (deals < extraDeals) {
         deals += 1;
         if (this.aiTryPlayerTrade(player, { botsOnly: true })?.type === "done") return "more";
       }
@@ -1059,6 +1065,12 @@ export class GameCore {
       if (this.winPoints - player.victoryPoints <= 2) v += 0.2; // a VP card could win it
     }
     return v;
+  }
+
+  // Deals with the other bots after building: aggressive and (w55) expert traders up to 2 more
+  _aiExtraDeals(player) {
+    const t = this._aiStrat(player).trading;
+    return t === "aggressive" || t === "expert" ? 2 : 0;
   }
 
   _aiPlan(player) {
@@ -2569,6 +2581,32 @@ export class GameCore {
     return { ok, why: ok ? "brings its plan closer" : "gain too small", before, after: afterScore };
   }
 
+  // w55 Expert trading: the deals worth offering, best first. Every 1-for-1 of a card in hand for another, plus a 2-for-1 that finishes
+  // the next step of one of its two best builds right now when the bank or harbour asks 3 or more for that card; each is scored by
+  // what the hand is worth to the plan afterwards (best build value per expected turn, bank and harbour rates included) and kept when
+  // that rises by the deal margin (8%, the Lab's "Deal pickiness"). -> [{ offer, request, gain }]
+  _aiExpertOffers(me, plan) {
+    const hand = me.resources, v0 = this._aiBestScore(plan, hand), thr = 0.08 * (plan.strat.w?.margin ?? 1), out = [];
+    const tops = plan.goals.slice(0, 2).map((g) => this._aiStepCost(g)).filter((c) => !hasResources(hand, c));
+    RESOURCES.forEach((give) => {
+      RESOURCES.forEach((want) => {
+        if (want === give) return;
+        for (const n of [1, 2]) {
+          if (hand[give] < n) break;
+          const after = copyResources(hand);
+          after[give] -= n; after[want] += 1;
+          if (n === 2 && ((plan.rates?.[give] ?? 4) <= 2 || !tops.some((c) => hasResources(after, c)))) break;
+          const v = this._aiBestScore(plan, after);
+          if (!(v > v0 * (1 + thr) + 1e-9)) continue;
+          const offer = makeEmptyResources(), request = makeEmptyResources();
+          offer[give] = n; request[want] = 1;
+          out.push({ offer, request, gain: v / (v0 || 1e-9) - 1 });
+        }
+      });
+    });
+    return out.sort((a, b) => b.gain - a.gain);
+  }
+
   // A public leader close to winning (visible VP only): bots won't trade with them.
   _aiHelpsLeader(partner) {
     const pv = partner.publicVictoryPoints;
@@ -2634,29 +2672,33 @@ export class GameCore {
     const spare = (r) => hand[r] - (cost[r] || 0);
     const surplus = RESOURCES.filter((r) => spare(r) > 0)
       .sort((a, b) => (spare(b) - (second[b] || 0) * 0.5) - (spare(a) - (second[a] || 0) * 0.5));
-    if (!needs.length || !surplus.length) return null;
-    const offers = [];
-    for (const wanted of needs) {
-      for (const giving of surplus) {
-        if (giving === wanted) continue;
-        const offer = makeEmptyResources();
-        const request = makeEmptyResources();
-        offer[giving] = 1;
-        request[wanted] = 1;
-        offers.push({ offer, request });
-        if (strat === "aggressive" && spare(giving) >= 2) {
-          const after = copyResources(hand);
-          after[giving] -= 2;
-          after[wanted] += 1;
-          if (hasResources(after, this._aiStepCost(goal))) {
-            const offer2 = makeEmptyResources();
-            offer2[giving] = 2;
-            offers.push({ offer: offer2, request });
+    // w55 Expert: its own list (_aiExpertOffers), any card for any card, ranked by the gain to the whole plan
+    const gen = strat === "expert" ? this._aiExpertOffers(aiPlayer, plan) : null;
+    if (!gen && (!needs.length || !surplus.length)) return null;
+    const offers = gen || [];
+    if (!gen) {
+      for (const wanted of needs) {
+        for (const giving of surplus) {
+          if (giving === wanted) continue;
+          const offer = makeEmptyResources();
+          const request = makeEmptyResources();
+          offer[giving] = 1;
+          request[wanted] = 1;
+          offers.push({ offer, request });
+          if (strat === "aggressive" && spare(giving) >= 2) {
+            const after = copyResources(hand);
+            after[giving] -= 2;
+            after[wanted] += 1;
+            if (hasResources(after, this._aiStepCost(goal))) {
+              const offer2 = makeEmptyResources();
+              offer2[giving] = 2;
+              offers.push({ offer: offer2, request });
+            }
           }
         }
       }
     }
-    const maxOffers = strat === "aggressive" ? 6 : 2;
+    const maxOffers = strat === "aggressive" || strat === "expert" ? 6 : 2;
     const partners = this.players.filter((p) => p.id !== aiPlayer.id && !this._aiHelpsLeader(p))
       .sort((a, b) => a.publicVictoryPoints - b.publicVictoryPoints);
     for (const { offer, request } of offers.slice(0, maxOffers)) {
@@ -2665,9 +2707,11 @@ export class GameCore {
       const eta = this._aiEta(cost, after, plan.incTurn, plan.rates);
       const entry = log ? { give: offer, get: request, goal: goal.label, eta0: goal.eta, eta, answers: [] } : null;
       if (entry) log.offers.push(entry);
-      if (eta > goal.eta - (strat === "aggressive" ? 0.1 : 0.25)) { if (entry) entry.skip = true; continue; }
+      if (!gen && eta > goal.eta - (strat === "aggressive" ? 0.1 : 0.25)) { if (entry) entry.skip = true; continue; }
       const wanted = RESOURCES.find((r) => request[r] > 0);
+      const gives = sumResources(offer);
       for (const other of partners) {
+        if (gives > 1 && gen && other.publicVictoryPoints > aiPlayer.publicVictoryPoints) continue; // Expert: a 2-for-1 only to a player not ahead of it
         if (!dry && this._isInteractive(other)) {
           // Never put an offer in front of the human that they can't pay: the game checks the real hand
           if (botsOnly || !hasResources(other.resources, request)) continue;

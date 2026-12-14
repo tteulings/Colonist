@@ -12,7 +12,7 @@ Elk niveau is gebouwd uit de knoppen van een bestaand botniveau (`src/sim/bots/r
 |---|---|---|---|---|---|---|
 | Basis | Basis (`beginner`) | simple | simple | conservative | reactive | none |
 | Gevorderd | Gevorderd (`intermediate`) | medium | medium | balanced | reactive | basic |
-| Expert | Expert (`expert`, de referentiespeler van de review) | complex | complex | balanced | strategic | advanced |
+| Expert | Expert (`expert`, de referentiespeler van de review) | complex | complex | expert | strategic | advanced |
 
 Een puzzel is zo moeilijk als het laagste niveau waarvan de regels de beste zet van de engine al vinden:
 
@@ -101,7 +101,7 @@ Deze voorstellen zijn voor later. In deze branch is aan geen enkele bot iets ver
    - Wat blijft verschillen: Basis steelt willekeurig en Simple van de leider. Verder blijven de eigen keuzes van elke bot zoals ze waren: Basis speelt met zijn knoppen (weg naar de dichtstbijzijnde plek, ruilen conservative), Simple met zijn checklist.
 2. **De contest-term: bekend verschil tussen niveau en bot.** Besluit van de gebruiker (w55): contest ("een tegenstander bouwt hierheen") is een Expert-regel. De niveaus volgen dat: Gevorderd rekent zonder contest, Expert met. De bots met placement medium (Gevorderd, Trader, Shark) wegen contest nog wel; die bots zijn bewust niet veranderd. In de huidige banken verandert dit geen puzzel: geen enkele startplek-optie in de dagbank (47) of de Starttrainer (197) heeft een tegenstanderweg die op de plek eindigt.
 3. **Bouwkeuze heeft geen score per optie.** Basis, Gevorderd en Expert zijn hier tekstregels die de knop beschrijven, niet de score van de bot zelf. Voorstel: `_aiPlan` per optie beschikbaar maken voor een stand uit de bank. Daarvoor moeten de handen van de tegenstanders meegaan; de bank bewaart nu alleen hun aantal kaarten.
-4. **Ruilen: Gevorderd en Expert staan allebei op balanced.** Tussen Gevorderd en Expert zit voor ruil dus geen verschil in de bots. De Expert-ruilregel ("een ruil die een race wint") komt uit expansion complex.
+4. **Ruilen: Expert heeft een eigen niveau (w55, trading expert).** Gevorderd ruilt balanced. Expert biedt elke kaart voor elke kaart aan en kiest de ruil die zijn hele plan het meest helpt (tot 6 aanbiedingen), ruilt na het bouwen nog tot 2 keer met de bots, en betaalt 2-voor-1 om meteen af te bouwen als de bank 3 of meer vraagt, alleen aan een speler die niet voor staat. Gemeten tegen dezelfde Expert met balanced, gepaard (zelfde borden en dobbelstenen, elke stoel), op 2000 nieuwe borden (24.000 partijen): +4,1 procentpunt winst [±0,8]; veld A (Expert, Gevorderd, Trader) +3,6 [±1,3], veld B (Shark, Builder, Gevorderd) +4,6 [±1,2], veld C (3 Expert) +4,2 [±1,4]. De regels "geef een rivaal nooit de kaart die hij mist" en "vraag meer van wie voor staat" zijn ook gemeten en weggelaten: ze kostten winst.
 5. **Ontwikkelkaarten: Basis en Gevorderd staan allebei op reactive.** Het verschil tussen Basis en Gevorderd komt hier uit expansion (simple of medium), niet uit de devCards-knop.
 6. **Lessen.** Elke categorie in `CATS` heeft één regeltekst. De niveaus hangen nu als data aan de categorie (`tiers`). Voorstel: de lessen tonen per categorie de drie niveaus, en een fout krijgt het niveau van de regel die hem had voorkomen.
 7. **Coachregels** (`src/review/coach-rules.js`) zijn per fase ingedeeld, niet per niveau. Ze staan hier los van.
@@ -115,11 +115,11 @@ Per knop: welk niveau die knop volgt. Waar één bot knoppen van verschillende n
 |---|---|---|---|---|---|---|
 | Basis (`beginner`) | simple: Basis | simple: Basis | conservative: Basis | reactive: Basis/Gevorderd | none: Basis | Basis |
 | Simple (`simple`, regelbot) | eigen checklist: Basis | eigen checklist: Basis | alleen om af te maken: Basis | eigen checklist | leider: Basis | Basis (eigen regels, `src/sim/bots/ai-rules.js`) |
-| Gevorderd (`intermediate`) | medium: Gevorderd (+ contest, Expert) | medium: Gevorderd | balanced: Gevorderd/Expert | reactive: Basis/Gevorderd | basic: Gevorderd | Gevorderd; weegt contest al mee |
+| Gevorderd (`intermediate`) | medium: Gevorderd (+ contest, Expert) | medium: Gevorderd | balanced: Gevorderd | reactive: Basis/Gevorderd | basic: Gevorderd | Gevorderd; weegt contest al mee |
 | Trader (`trader`) | medium: Gevorderd (+ contest, Expert) | medium: Gevorderd | aggressive: buiten de ladder (ruilt meer dan Expert) | reactive: Basis/Gevorderd | basic: Gevorderd | Gevorderd met een eigen ruilstijl |
-| Builder (`builder`) | complex: Expert | complex: Expert | balanced: Gevorderd/Expert | reactive: Basis/Gevorderd | basic: Gevorderd | Mix: Expert bouwen en plekken, Gevorderd rover en kaarten |
-| Shark (`shark`) | medium: Gevorderd (+ contest, Expert) | medium: Gevorderd | balanced: Gevorderd/Expert | strategic: Expert | advanced: Expert | Mix: Gevorderd plekken en bouw, Expert rover en kaarten |
-| Expert (`expert`) | complex: Expert | complex: Expert | balanced: Expert | strategic: Expert | advanced: Expert | Expert (de referentie) |
+| Builder (`builder`) | complex: Expert | complex: Expert | balanced: Gevorderd | reactive: Basis/Gevorderd | basic: Gevorderd | Mix: Expert bouwen en plekken, Gevorderd rover en kaarten |
+| Shark (`shark`) | medium: Gevorderd (+ contest, Expert) | medium: Gevorderd | balanced: Gevorderd | strategic: Expert | advanced: Expert | Mix: Gevorderd plekken en bouw, Expert rover en kaarten |
+| Expert (`expert`) | complex: Expert | complex: Expert | expert: Expert | strategic: Expert | advanced: Expert | Expert (de referentie) |
 | Master, Super Expert, Super Expert+, Grandmaster | Expert-knoppen + zoeken | idem | idem | idem | idem | Voorbij de niveaus: de Expert-regels zijn alleen hun startpunt. Ze zoeken vooruit met simulaties (Master; Super met 10x meer denken; Super+ met een geleerd waardemodel; Grandmaster op alle kernen). Dat is de kant van de engine: wat in de puzzels "alleen de simulatie" heet. |
 
 Korte versie voor de gebruiker:

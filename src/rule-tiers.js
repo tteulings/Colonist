@@ -1,7 +1,7 @@
 // w55 RULE TIERS: one shared ladder of human rules for the base mechanics, Basis -> Gevorderd -> Expert, built from the bot levels (src/sim/bots/registry.js):
 //   Basis      = what the Basic bot ("beginner", NL Basis) weighs: placement simple, expansion simple, trading conservative, dev cards reactive, awareness none
 //   Gevorderd  = what the Advanced bot ("intermediate", NL Gevorderd) weighs: placement medium, expansion medium, trading balanced, dev cards reactive, awareness basic
-//   Expert     = what the Expert bot ("expert", the review's reference player) weighs: placement complex, expansion complex, dev cards strategic, awareness advanced
+//   Expert     = what the Expert bot ("expert", the review's reference player) weighs: placement complex, expansion complex, trading expert (w55), dev cards strategic, awareness advanced
 // Basis is also the Simple rules bot ("simple"): both basic bots share one rule set (src/sim/bots/basis.js BASIS: a spot tie to more kinds of resource,
 // a city before a settlement, the robber on the leader's tile with the most dots). The scores are the bots' own (game-core getNodeProductionScore and its terms, _aiRobberCandidates); where a bot level has no option-level score the
 // puzzles can read (the build plan needs the whole hand and the plan's turns), the tier is a label rule that says what that level considers (MOVES below,
