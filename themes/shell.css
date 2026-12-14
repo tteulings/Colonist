@@ -119,11 +119,15 @@ body.sh-tabs-on .hs > .hs-bar > .sh-gear[data-at="bar"] { align-self: flex-start
 .rv-bar .gm-ask .gm-ask-ic { width: 22px; height: 22px; }
 /* the review bar's small line: the full one, or on a narrow phone the short one */
 .rv-bar .rv-ss { display: none; }
-@media (max-width: 400px) { .rv-bar .rv-sl { display: none; } .rv-bar .rv-ss { display: inline; } }
-/* contrast of the header discs (the gear; beside it the Leaderboard's (i), the review's Ask and (i)): on a light theme a softer fill that does not
-   outshine the title; on a dark theme a 1 px lighter edge so the disc shows */
-:root:not([data-palette="night"]):not([data-palette="dusk"]) :is(.sh-gear:not([data-at="game"]), .hs-bar > .glb-i-bar:has(~ .sh-gear), .rv-bar:has(> .sh-gear:not([hidden])) > :is(.gm-ask, .rv-i)) { background: color-mix(in srgb, var(--btn) 72%, transparent); background-image: none; }
+@media (max-width: 430px) { .rv-bar .rv-sl { display: none; } .rv-bar small:has(> .rv-ss) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rv-bar .rv-ss { display: inline; } }
+/* contrast of the header discs (the gear; beside it the Leaderboard's (i), the review's Back, Ask and (i)): on a light theme frosted white on the
+   sea-blue header (not a pale fill that reads as disabled); on a dark theme a 1 px lighter edge so the disc shows */
+:root:not([data-palette="night"]):not([data-palette="dusk"]) :is(.sh-gear:not([data-at="game"]), .hs-bar > .glb-i-bar:has(~ .sh-gear), .rv-bar:has(> .sh-gear:not([hidden])) > .rv-btn:not(.gm-ask)) { background: rgba(255,255,255,.18); background-image: none; border: 1px solid rgba(255,255,255,.35); box-shadow: none; color: #fff; }
 :root:is([data-palette="night"], [data-palette="dusk"]) :is(.sh-gear, .hs-bar > .glb-i-bar:has(~ .sh-gear), .rv-bar:has(> .sh-gear:not([hidden])) > :is(.gm-ask, .rv-i)) { border: 1px solid rgba(255,255,255,.22); }
+/* Ask stands out from (i) and the gear: the accent (teal) disc */
+:root .rv-bar > .gm-ask.gm-ask { background: var(--primary); background-image: var(--primary-image, none); border: var(--primary-border, 0); color: var(--primary-ink, #fff); }
+/* a dark theme: the leaderboard's "Try again" in the dark button look (not beige) */
+:root:is([data-palette="night"], [data-palette="dusk"]) .plb-err .btn { background: rgba(255,255,255,.08); background-image: none; border: 1px solid rgba(255,255,255,.22); box-shadow: none; color: var(--ink); }
 /* the Review and Bots tab roots: no back arrow (the tabs are the way out), the gear at the end of the bar, and above the tab bar */
 body.sh-tabs-on .hs { padding-bottom: calc(var(--sh-bar-h) + env(safe-area-inset-bottom)); }
 body.sh-tabs-on .hs > .hs-bar .hs-x, body.sh-tabs-on .hs [data-hclose], body.sh-tabs-on .hs [data-bclose] { display: none; }

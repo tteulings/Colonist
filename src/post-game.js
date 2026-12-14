@@ -81,7 +81,7 @@ function bindGame(g, el) {
 export function askBtn(g) {
   if (!homeAvail(g) || !tryv(() => g._aiAvail?.(), false)) return "";
   // w63 a disc with the "ask the AI" mark (a speech bubble with a sparkle) at every width; the label stays in aria-label and title
-  return `<button type="button" class="rv-btn gm-ask" data-gmask aria-label="${esc(W().askL)}" title="${esc(W().askL)}" data-i18n-skip><svg class="gm-ask-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H10.5L6 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V5.5A1.5 1.5 0 0 1 5 4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 6.6l1.05 2.6 2.6 1.05-2.6 1.05L12 13.9l-1.05-2.6-2.6-1.05 2.6-1.05z" fill="currentColor"/></svg><span class="sr-only">${esc(W().ask)}</span></button>`;
+  return `<button type="button" class="rv-btn gm-ask" data-gmask aria-label="${esc(W().askL)}" title="${esc(W().askL)}" data-i18n-skip><svg class="gm-ask-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H10.5L6 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V5.5A1.5 1.5 0 0 1 5 4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 5.2l1.6 3.6 3.6 1.6-3.6 1.6L12 15.6l-1.6-3.6-3.6-1.6 3.6-1.6z" fill="currentColor"/></svg><span class="sr-only">${esc(W().ask)}</span></button>`;
 }
 /** w63 the short date of the game ("24 nov" / "Nov 24") for the review bar on a narrow phone */
 export function gameDay(g) {
