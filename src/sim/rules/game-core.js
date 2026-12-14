@@ -21,7 +21,7 @@ import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
 import { BASIS } from "../bots/basis.js"; // w55 the basic rules both basic bots share
 import { mapLayout, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
-import { VARIANTS, layoutOf, variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
+import { VARIANTS, layoutOf, variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf, rushOf, minPlayersOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
 import { Seafarers } from "./seafarers/rules.js"; // the Seafarers rule module (game.sea)
 import { installSeaAI } from "../bots/seafarers-ai.js"; // its bots, installed where a Seafarers game is dealt
 import { CLASSIC_RULES, rulesFor } from "./modules.js"; // the variants' rule modules behind fixed hooks (V2)
@@ -189,8 +189,9 @@ export function normalizeSettings(raw) {
   if (!["random", "balanced", "deck"].includes(s.dice)) s.dice = "random";
   if (!["random", "balanced", "beginner"].includes(s.map)) s.map = "random";
   s.board = isVariant(s.board) ? s.board : DEFAULT_VARIANT; // the registry's board ids (src/sim/rules/variants.js); anything else: the classic island
-  // the seats the variant supports (Seafarers and the map boards: 2-4, the classic island 2-6), never more than there are seats
-  s.numBots = clamp(Math.round(Number(s.numBots)) || 3, 1, Math.min(maxBotsOf(s.board), PLAYER_CONFIG.length - 1));
+  // the seats the variant supports (Seafarers and the map boards: 2-4, the classic island 2-6, the Big board 3-6), never more than there are seats
+  s.numBots = clamp(Math.round(Number(s.numBots)) || 3, minPlayersOf(s.board) - 1, Math.min(maxBotsOf(s.board), PLAYER_CONFIG.length - 1));
+  if (!rushOf(s.board)) s.mode = "classic"; // w51 the Big board is Classic only
   // v0.93: 5 / 8 / 15 s (older 10 → 8, 20 / 30 → 15); the old 15 s default moves to the new 8 s default once
   const ri = Number(s.rushInterval);
   if (!(Number(s.rushPace) >= 93) && ri === 15) s.rushInterval = DEFAULT_SETTINGS.rushInterval;
@@ -2111,7 +2112,7 @@ export class GameCore {
   piecesLeft(player, type) {
     if (type === "ship") return this.rules.shipsLeft(this, player);
     const used = type === "road" ? player.roads.size : type === "settlement" ? player.settlements.size : player.cities.size;
-    return PIECE_LIMITS[type] - used;
+    return (this.variant?.limits ?? PIECE_LIMITS)[type] - used; // w51 the Big board: 7 / 5 / 20
   }
 
   /** v0.93: the discard limit in play (Rush: at least 9). */
@@ -3237,8 +3238,8 @@ export class GameCore {
     this.robberHexId = B.robber;
     this.rules.dealt(this, B, randsea); // Seafarers: the pirate's sea hex
     this.ports = B.ports;
-    this.devDeck = this.bigBoard ? createBigDevDeck() : createDevelopmentDeck();
-    this.bankSize = this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE;
+    this.devDeck = V.devDeck ? shuffle(deckList(V.devDeck)) : this.bigBoard ? createBigDevDeck() : createDevelopmentDeck(); // w51 the Big board: its own 50
+    this.bankSize = V.bank ?? (this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE);
     this.bank = makeFullBank(this.bankSize);
     this.diceDeck = [];
     this.lastDiceTotal = null;
@@ -3649,7 +3650,7 @@ export class GameCore {
     this.mapSeed = this.mapShape ? data.shapeSeed ?? null : null;
     if ((this.settings.board === "shape" || this.settings.board === "randsea") && !this.mapShape) { this.clearStorage(); return false; }
     this.bigBoard = data.hexes?.length === 30 && !layoutOf(this.settings, this.mapShape).hexes; // no variant layout: the classic (or 5-6) island
-    this.bankSize = this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE;
+    this.bankSize = variantOf(this.settings).bank ?? (this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE); // w51 the Big board: 38
     this.sbp = null;
     this.sbpRecent = null;
     this.geometry = this._newGeometry();

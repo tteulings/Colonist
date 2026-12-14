@@ -49,7 +49,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2062"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2063"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -457,7 +457,7 @@ class ColonistFullGame extends GameCore {
   _savedSummary() {
     if (!this._homeSave || this.winner || !this.players?.length) return null;
     return {
-      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : ""), // ⚓
+      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : ""), // ⚓ (w51 the Big board)
       turn: this.turn || 1,
       players: this.players.map((p) => ({ name: p.name, seat: p.id, vp: p.isHuman && !this.hotseat ? p.victoryPoints : (p.publicVictoryPoints ?? p.victoryPoints) })),
     };
@@ -1157,6 +1157,85 @@ class ColonistFullGame extends GameCore {
     this.hideTradePanel();
     this.sfx.click();
     this.render();
+    // w51: after the card has settled to its new height (a resize in between would refit or restore the old zoom)
+    if (this.pendingAction === "road") setTimeout(() => { if (this.pendingAction === "road") this._roadZoom(player); }, 80);
+  }
+
+  /** w51 Roar Special on a phone: its 38 hexes are small at Fit, so picking Road zooms onto your own network until a hex side is ~38 css px
+   *  (the build card refits the board smaller first, so a factor of Fit alone could do nothing), centred in the free area above the card.
+   *  A board already zoomed that far stays as it is. */
+  _roadZoom(player) {
+    if (this.settings?.board !== "double" || !this.isMobileLayout || !this.geometry) return;
+    const g = this.geometry, hs = g.hexSize, SIDE = 38;
+    if (this.view.scale * hs >= SIDE - 2) return;
+    const ids = [...(player.settlements || []), ...(player.cities || [])];
+    (player.roads || []).forEach((e) => g.edges[e]?.nodes.forEach((n) => ids.push(n)));
+    const pts = ids.map((n) => g.nodes[n]).filter(Boolean); if (!pts.length) return;
+    const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+    const scale = Math.min(this._maxScale(), Math.max(SIDE / hs, this._fitScale * 1.4)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const vp = this._freeVp(); // phones: the board area above the open card and below the floating tools
+    this._userZoomed = true; this._trayKeep = scale; // closing the card refits, as with the zoom the card kept
+    this._animateView({ scale, offsetX: vp.l + vp.W / 2 - cx * scale, offsetY: vp.t + vp.H / 2 - cy * scale }, 260);
+  }
+
+  /** w51 Roar Special on a phone: the human's set-up settlement opens ~1.2x onto the ten richest corners (the ones lit at full strength), from Fit
+   *  only; the end of the set-up refits a view still as this left it. */
+  processSetupQueue() {
+    super.processSetupQueue();
+    if (this.setupPhase && this.setupAction === "settlement" && this.currentPlayer?.isHuman) this._setupNudge();
+    else if (!this.setupPhase && this._nudgeView && this.geometry && Math.abs(this.view.scale - this._nudgeView) < 1e-6) { this._nudgeView = null; this._userZoomed = false; this._animateView(this._fitTarget(), 300); }
+  }
+  _setupNudge() {
+    if (this.settings?.board !== "double" || !this.isMobileLayout || !this.geometry || this.labMode) return;
+    const back = this._nudgeView && Math.abs(this.view.scale - this._nudgeView) < 1e-6;
+    if (!back && this.view.scale > this._fitScale * 1.02) return; // the player zoomed: leave it
+    const g = this.geometry, hs = g.hexSize, s = this._legalPlacementSpots(), nodes = s?.nodes || [];
+    if (nodes.length < 20) return;
+    const pip = (n) => (n ? 6 - Math.abs(7 - n) : 0);
+    const sc = nodes.map((id) => g.nodes[id].adjacentHexes.reduce((a, h) => a + pip(g.hexes[h]?.number), 0)), cut = [...sc].sort((a, b) => b - a)[Math.min(9, sc.length - 1)];
+    const lit = nodes.filter((_, i) => sc[i] >= cut).map((id) => g.nodes[id]);
+    // w51 r4: frame the lit corners, their number tokens and the harbours next to them (not a fixed zoom round the middle)
+    const box = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity }, add = (x, y, m) => { box.l = Math.min(box.l, x - m); box.r = Math.max(box.r, x + m); box.t = Math.min(box.t, y - m); box.b = Math.max(box.b, y + m); };
+    lit.forEach((n) => { add(n.x, n.y, hs * 0.35); n.adjacentHexes.forEach((h) => { const c = g.hexes[h]?.center; if (c && g.hexes[h].resource !== "sea") add(c.x, c.y, hs * 0.5); }); });
+    const u = hs / 100;
+    harbourBadges(this, harbourScale(this)).forEach((q) => { const x = g.centerX + q.x * u, y = g.centerY + q.y * u; if (lit.some((n) => Math.hypot(n.x - x, n.y - y) < hs * 1.6)) { add(x - q.w / 2 * u, y, q.h / 2 * u); add(x + q.w / 2 * u, y, q.h / 2 * u); } });
+    const F = this._freeVp(), M = 8;
+    const top = Math.min(this._maxScale(), this._fitScale * 1.25, (F.W - 2 * M) / (box.r - box.l), (F.H - 2 * M) / (box.b - box.t));
+    const cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2;
+    const pills = harbourBadges(this, harbourScale(this)).map((q) => { const x = g.centerX + q.x * u, y = g.centerY + q.y * u; return { x0: x - q.w / 2 * u, x1: x + q.w / 2 * u, y0: y - q.h / 2 * u, y1: y + q.h / 2 * u, near: lit.some((n) => Math.hypot(n.x - x, n.y - y) < hs * 2.2) }; });
+    const land = g.hexes.filter((h) => h.resource !== "sea").map((h) => h.center);
+    const inF = (x, y) => x >= F.l && x <= F.l + F.W && y >= F.t && y <= F.t + F.H;
+    const BW = this.boardWidth, BH = this.boardHeight, cv = this.canvas.getBoundingClientRect(), kk = cv.width ? BW / cv.width : 1;
+    const tools = ["fitBoardBtn", "zoomInBtn", "zoomOutBtn", "lastDiceDisplay"].map((id) => document.getElementById(id)?.getBoundingClientRect()).filter((q) => q?.width && q.height).map((q) => ({ l: (q.left - cv.left) * kk - 3, r: (q.right - cv.left) * kk + 3, t: (q.top - cv.top) * kk - 3, b: (q.bottom - cv.top) * kk + 3 }));
+    tools.push({ l: 0, r: BW, t: F.t + F.H, b: BH }); // the hand
+    const hits = (a, b, c, d) => tools.some((T) => b > T.l && a < T.r && d > T.t && c < T.b);
+    // the zoom: the largest (from 1.25x down) at which some placement keeps the frame whole, puts no harbour pill under the tools or the hand,
+    // and keeps the pills next to a lit corner whole; within that, most land on screen. None: stay at Fit.
+    let best = null;
+    for (let scale = top; scale >= this._fitScale * 1.06 && !best; scale -= this._fitScale * 0.03) {
+      const sx = Math.max(0, F.W - 2 * M - (box.r - box.l) * scale) / 2, sy = Math.max(0, F.H - 2 * M - (box.b - box.t) * scale) / 2;
+      for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+        const ox = F.l + F.W / 2 - cx * scale + (sx * i) / 4, oy = F.t + F.H / 2 - cy * scale + (sy * j) / 4, X = (x) => ox + x * scale, Y = (y) => oy + y * scale;
+        const cut = pills.some((q) => { const a = X(q.x0), b = X(q.x1), c = Y(q.y0), d = Y(q.y1); return hits(a, b, c, d) || (q.near && !(inF(a, c) && inF(b, d))); });
+        if (cut) continue;
+        const sc2 = land.filter((c) => inF(X(c.x), Y(c.y))).length - (Math.abs(i) + Math.abs(j)) * 0.01;
+        if (!best || sc2 > best.sc) best = { sc: sc2, ox, oy, scale };
+      }
+    }
+    if (!best) { if (back) { this._nudgeView = null; this._userZoomed = false; this._animateView(this._fitTarget(), 300); } return; } // no clean frame: stay at Fit
+    const scale = best.scale;
+    const t = this._clampView({ scale, offsetX: best.ox, offsetY: best.oy });
+    this._userZoomed = true; this._nudgeView = t.scale;
+    window.setTimeout(() => { if (this.setupPhase && this.setupAction === "settlement") this._animateView(t, 420); }, 350);
+  }
+
+  /** w51 r4 phones: the board's free area (the fit frame: strip, ticker, hand, an open card) below the floating tools (Fit, zoom, last roll). */
+  _freeVp() {
+    const { vp } = this._viewFrame(), cv = this.canvas?.getBoundingClientRect?.(), k = cv?.width ? this.boardWidth / cv.width : 1;
+    let top = vp.t;
+    ["fitBoardBtn", "zoomInBtn", "zoomOutBtn", "lastDiceDisplay"].forEach((id) => { const q = document.getElementById(id)?.getBoundingClientRect(); if (cv && q?.width && q.height && q.bottom > cv.top) top = Math.max(top, (q.bottom - cv.top) * k + 4); });
+    const d = Math.min(top - vp.t, vp.H * 0.4);
+    return { l: vp.l, t: vp.t + d, W: vp.W, H: vp.H - d };
   }
 
   handleHumanBuyDevCard() {
@@ -1832,7 +1911,7 @@ class ColonistFullGame extends GameCore {
 
   // ── View: limits, clamping, motion ──────────────────────────────────────
   _minScale() { return this._fitScale; }
-  _maxScale() { return this._fitScale * (this.sea ? 3.4 : this.bigBoard ? 3 : 2.5); } // ⚓ the Seafarers map is bigger: zoom in further
+  _maxScale() { return this._fitScale * (this.sea ? 3.4 : this.bigBoard || this.settings?.board === "double" ? 3 : 2.5); } // ⚓ the Seafarers map is bigger: zoom in further
 
   /** Island bounds (world) and the visible board area (screen), shared by fit and clamping. */
   _viewFrame() {
@@ -2587,6 +2666,14 @@ class ColonistFullGame extends GameCore {
     this._renderTradePicks(this.tradeOfferGrid, "give", player);
     this._renderTradePicks(this.tradeRequestGrid, "get", player);
     this._renderTradePlayers(player);
+    // w51: your own harbours in the "You give" header (the cards carry each rate; this says why)
+    const na = document.querySelector(".tlbl.give .tlbl-na");
+    if (na) {
+      const own = new Set(); [...player.settlements, ...player.cities].forEach((id) => (this.geometry?.nodes[id]?.ports || []).forEach((t) => own.add(t)));
+      const rates = [...(own.has("any") ? ['<span class="hb">3:1</span>'] : []), ...RESOURCES.filter((r) => own.has(r)).map((r) => `<span class="hb">2:1${icon(r)}</span>`)];
+      na.innerHTML = rates.length ? `<span>Your harbours</span> ${rates.join(" ")}` : "<span>tap a card to give it</span>";
+      na.classList.toggle("ports", rates.length > 0);
+    }
   }
 
   /**
@@ -2775,7 +2862,9 @@ class ColonistFullGame extends GameCore {
       this.tradeExecuteBtn.classList.toggle("ready", ok);
       const giveRes = makeEmptyResources();
       if (plan.give) giveRes[plan.give] = plan.n;
-      const top = ok ? this._tradeDealHtml(giveRes, this.tradeRequest) : "Bank";
+      // w51: one kind picked to give, nothing to get yet: the rate already shows ("4 [Wool] → 1 ?")
+      const one = RESOURCES.filter((r) => this.tradeOffer[r] > 0), r1 = one.length === 1 && !requestTotal ? one[0] : null;
+      const top = ok ? this._tradeDealHtml(giveRes, this.tradeRequest) : r1 ? `<span class="rd">${this.getPlayerTradeRate(player, r1)}${icon(r1)}</span><span class="ar">→</span><span class="rd">1 ?</span>` : "Bank";
       const sub = ok ? where : this._shortWhy(plan.why);
       this.tradeExecuteBtn.classList.toggle("idle", !ok);
       this.tradeExecuteBtn.innerHTML = `${icon("bank")}<span class="rt"><b>${top}</b><small>${sub}</small></span>`;
@@ -4587,8 +4676,8 @@ class ColonistFullGame extends GameCore {
       }).join("");
     }
     this.resourceCardStrip.style.setProperty("--hn", String(n));
-    this.resourceCardStrip.toggleAttribute("data-crowd", n >= 8);
-    this.resourceCardStrip.toggleAttribute("data-deep", RESOURCES.some((r) => human.resources[r] >= 7)); // v1.87: big stacks: the bank pills step aside
+    this.resourceCardStrip.toggleAttribute("data-crowd", n >= 7); // w51: 7 kinds (5 resources + 2 dev) at 360 px already cut names
+    this.resourceCardStrip.toggleAttribute("data-deep", this.settings?.board !== "double" && RESOURCES.some((r) => human.resources[r] >= 7)); // v1.87: big stacks: the bank pills step aside (w51 r4: not in Roar Special, where 7+ of a kind is common and the bank counts matter)
     this.resourceCardStrip.innerHTML = html;
     this.resourceCardStrip.querySelectorAll(".card[data-card]").forEach((el) => {
       el.addEventListener("click", (e) => {
@@ -4852,15 +4941,16 @@ class ColonistFullGame extends GameCore {
           : awardStat("road", player.longestRoadLength, lr, `Longest road ${player.longestRoadLength}${lr ? " · Longest road (+2 points)" : " (5+ to win Longest road)"}`, "road", cicon),
       ];
       const pickStat = (k) => chipStats.find((x) => x.includes(`data-stat="${k}"`)) || "";
+      const lean = this.settings?.board === "double" && this.players.length >= 5 && this.isMobileLayout; // w51 Roar Special at 5-6 on a phone: points and hand only (a tap shows the rest)
       chips.push(`<div class="pchip pc-${idx}${active ? " active" : ""}${isReady ? " ready" : ""}${lead ? " leader" : ""}${building ? " building" : ""}" data-seat="${idx}"${this._tradeVerdict?.(idx) ? ` data-trade="${this._tradeVerdict(idx)}"` : ""} role="button" tabindex="0" aria-label="${player.name}: ${vp} points${goal ? ` of ${this.winPoints}` : ""}, ${totalCards} cards, ${totalDev} development cards${lead ? ", in the lead" : ""}${building ? ", building" : ""}${profileLabel(this, player)}${this._lbAria?.(idx) || ""}"${player.fullName && !player.isHuman ? ` title="${player.fullName}"` : ""}>
         <div class="row">${(avChip[idx] = framedAvatar(this, player), AV)}<div class="vpn${goal ? " goal" : ""}${lead ? " lead" : ""}"${lead ? ' title="In the lead"' : ""}><b>${vp}${goal}</b>${tileIc ? `<i class="vpi" title="${building ? "Building between turns" : "In the lead"}">${tileIc}</i>` : ""}</div>${this._lbPctHtml?.(idx) || ""}</div>
         <div class="pn">${player.short || player.name}</div>
-        <div class="mini main">${pickStat("cards")}${pickStat("dev")}</div>
-        <div class="mini feats">${pickStat("knights")}${pickStat("road")}</div>${isleChip}</div>`);
+        <div class="mini main">${pickStat("cards")}${lean ? "" : pickStat("dev")}</div>
+        ${lean ? "" : `<div class="mini feats">${pickStat("knights")}${pickStat("road")}</div>`}${isleChip}</div>`);
     });
     const changed = this._patchSeats("sb", this.scoreboard, rows, avRow);
     const goal = this.scoreboard.parentElement?.querySelector("h2 .sub");
-    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : ""}`; // ⚓ 14 at sea
+    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : ""}`; // ⚓ 14 at sea (w51 and Roar Special by name)
     if (this.playerStrip) {
       // 5–6 players: six compact chips in one row (src/six-ui.js)
       changed.push(...this._patchSeats("st", this.playerStrip, chips, avChip));
@@ -4982,19 +5072,21 @@ class ColonistFullGame extends GameCore {
   _showChipHint() {
     const strip = this.playerStrip;
     if (!strip || this.onboardingHold || this.hotseat || document.getElementById("chipHint")) return;
+    // w51: not over the board while the set-up placements need all of it: once the set-up is over
+    if (this.setupPhase) { window.clearTimeout(this._chipHintTimer); this._chipHintTimer = window.setTimeout(() => this._showChipHint(), 1500); return; }
     let seen = false; try { seen = localStorage.getItem("colonist.chipHint") === "1"; } catch (_) { /* private mode */ }
     const r = strip.getBoundingClientRect();
     if (seen || !r.width || !r.height) return;
     try { localStorage.setItem("colonist.chipHint", "1"); } catch (_) { /* private mode */ }
-    const tk = document.querySelector(".tkrow, #ticker");
-    const top = Math.max(r.bottom, tk ? tk.getBoundingClientRect().bottom : 0) + 6;
+    // w51 r4: a small callout hanging from the player strip (over the ticker for a few seconds), never over the board; gone after ~6 s or the first tap
     const el = document.createElement("div");
-    el.id = "chipHint"; el.className = "chip-hint"; el.setAttribute("role", "status");
-    el.style.top = `${top}px`;
+    el.id = "chipHint"; el.className = "chip-hint callout"; el.setAttribute("role", "status");
+    el.style.top = `${Math.round(r.bottom + 4)}px`;
     el.innerHTML = `<span class="chip-hint-t">Tap a player to see what the numbers mean</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
     el.querySelector("button").addEventListener("click", () => this._dismissChipHint());
     document.body.appendChild(el);
-    this._chipHintGone = window.setTimeout(() => this._dismissChipHint(), 11000);
+    this._chipHintGone = window.setTimeout(() => this._dismissChipHint(), 6000);
+    window.setTimeout(() => document.addEventListener("pointerdown", () => this._dismissChipHint(), { once: true, capture: true }), 300);
   }
   _dismissChipHint() {
     window.clearTimeout(this._chipHintGone);
@@ -6793,7 +6885,7 @@ class ColonistFullGame extends GameCore {
       return `<button type="button" class="bc-row${pa === t ? " sel" : ""}${w ? " off" : ""}" data-bc="${t}" aria-pressed="${pa === t}" aria-disabled="${!!w}" aria-label="${label}${w ? `: ${w.text}` : ""}">`
         + `<span class="bc-top">${uicon(t)}<span class="bc-name">${label}</span></span><span class="bc-cost">${free ? "" : this._miniCost(COSTS[t], human.resources)}</span>${foot}</button>`;
     };
-    const html = row("road", "Road") + (this.sea ? row("ship", "Ship") : "") + row("settlement", "Settle") + row("city", "City");
+    const html = row("road", "Road") + (this.sea ? row("ship", "Ship") : "") + row("settlement", "Village") + row("city", "City");
     if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
     el.hidden = false;
     // v0.86 landscape phones: the card takes the hand's place in the side column (CSS: column + width, here: its top)
@@ -7269,6 +7361,8 @@ class ColonistFullGame extends GameCore {
     if (!wrap || !zi || !zo || !fit || !this.isMobileLayout || !this.geometry || this.labMode) { wrap?.style.removeProperty("--zx"); return; }
     const cv = this.canvas?.getBoundingClientRect?.(), wr = wrap.getBoundingClientRect(), fr = fit.getBoundingClientRect();
     if (!cv?.width || !wr.width) return;
+    // w51: while a picker or the build card is up (the board refits smaller under it) the buttons keep the slot they had
+    if (this._trayUp > 0 && zi.style.left) return;
     const Z = 38, G = 8, v = this.view, g = this.geometry, u = g.hexSize / 100, M = 6;
     const S = (wx, wy) => ({ x: v.offsetX + wx * v.scale, y: v.offsetY + wy * v.scale });
     const pills = harbourBadges(this, harbourScale(this)).map((q) => { const a = S(g.centerX + (q.x - q.w / 2) * u, g.centerY + (q.y - q.h / 2) * u), b = S(g.centerX + (q.x + q.w / 2) * u, g.centerY + (q.y + q.h / 2) * u); return { l: a.x, r: b.x, t: a.y, b: b.y }; });

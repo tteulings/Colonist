@@ -250,6 +250,10 @@
 .chip-hint { position: fixed; left: 12px; right: 12px; z-index: 55; display: flex; align-items: center; gap: 6px; padding: 6px 4px 6px 12px; border-radius: 12px; pointer-events: none;
   background: var(--ink, #1F3440); color: var(--sheet, #fff); font: 700 13px/1.25 var(--font-body); box-shadow: 0 4px 14px rgba(0,0,0,.3); animation: chip-hint-in .3s ease-out both; }
 .chip-hint::before { content: ""; position: absolute; top: -5px; left: 38px; width: 12px; height: 12px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
+[data-palette="night"] .chip-hint, [data-palette="dusk"] .chip-hint { background: #0E1B22; color: #F3F1EA; box-shadow: 0 4px 16px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.12); } /* w51 a dark surface in the dark palettes (--ink turns light there) */
+.chip-hint.callout { right: auto; max-width: min(300px, calc(100vw - 24px)); padding: 3px 2px 3px 10px; font-size: 12.5px; border-radius: 10px; } /* w51 r4 a small callout off the strip (over the ticker), never over the board */
+.chip-hint.callout .chip-hint-x { width: 30px; height: 30px; }
+.chip-hint.callout::before { top: -4px; left: 30px; width: 10px; height: 10px; }
 .chip-hint.out { opacity: 0; transition: opacity .25s; }
 .chip-hint-t { flex: 1; min-width: 0; }
 .chip-hint-x { pointer-events: auto; width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
@@ -446,3 +450,8 @@ html:not([data-input="kbd"]) :is(button, a, summary, [role="button"], [tabindex]
 .hs-chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
 /* v1.91 home: Dutch row labels ("Tegenstanders") get a wider label column */
 html[lang="nl"] .hm-row > span { hyphens: manual; overflow-wrap: normal; } /* "Tegen­standers" breaks at its soft hyphen instead of running into the segment */
+
+/* w51 the "You give" header names your own harbours */
+.tlbl .tlbl-na.ports { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tlbl .tlbl-na .hb { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 999px; background: var(--chip, rgba(0,0,0,.06)); font-weight: 800; letter-spacing: 0; color: var(--heading, inherit); }
+.tlbl .tlbl-na .hb .ic { width: 13px; height: 13px; }

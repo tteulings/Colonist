@@ -437,3 +437,5 @@ html[data-motion="reduced"] .ls-sheet.in { animation: none; }
 /* v1.91 the replay caption never cuts a word in half ("Beginopstellin", "plaatste een do…"): it wraps to two lines instead */
 .gs-rp-cap b { font-size: 16px; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; }
 .gs-rp-cap span, .gs-rp-cap span i, .gs-rp-cap span em { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* w51 the mode under the place line (Roar Special · 13 pt) */
+.gs-rhead .gs-modeln { margin: 3px 0 0; font: 700 12.5px/1.2 var(--font-body); color: var(--ink-soft); letter-spacing: .01em; }

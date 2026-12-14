@@ -36,7 +36,7 @@ async function run(browser, vw, vh, lang, theme, withResume) {
   await tapq("players:4"); const back = await saved(); ok(back.rushInterval === 8, `[${tag}] back to 4 players: 8 s again`, back.rushInterval);
   await tapq("mode:classic");
   await tapq("players:6");
-  ok(await G(() => document.querySelector('[data-q="board:seafarers"]').disabled && /Needs 3–4 players|Voor 3–4 spelers/.test(document.querySelector('[data-q="board:seafarers"]').textContent)), `[${tag}] Seafarers disabled at 6 players, with the reason on the card`);
+  ok(await G(() => document.querySelector('[data-q="board:seafarers"]').disabled && /Up to 4 players|Max. 4 spelers/.test(document.querySelector('[data-q="board:seafarers"]').textContent)), `[${tag}] Seafarers disabled at 6 players, with the reason on the card`);
   await tapq("players:4"); await tapq("board:seafarers");
   const sea = await saved(); ok(sea.board === "seafarers" && sea.numBots === 3, `[${tag}] Seafarers with 4 players`, sea.numBots);
   ok(await G(() => ["players:5", "players:6"].every((k) => document.querySelector(`[data-q="${k}"]`).disabled)) && await pressed("players:4") && await pressed("board:seafarers"), `[${tag}] 5 and 6 disabled while Seafarers is on`);
@@ -69,10 +69,11 @@ async function run(browser, vw, vh, lang, theme, withResume) {
   ok(sh.rush === "true" && sh.bots === 4 && sh.island === "true", `[${tag}] the sheet shows Rush, 4 bots (5 players), Island`, sh);
   await shot(page, `sheet-${vw}-${lang}-${theme}.png`);
   const sm = await G(() => { const c = [...document.querySelectorAll(".sh-sheet .hm-map")]; return { n: c.length, on: c.filter((x) => x.getAttribute("aria-checked") === "true").map((x) => x.dataset.board), th: c.every((x) => x.querySelector("svg")) }; });
-  ok(sm.n === 6 && sm.on.join() === "island" && sm.th, `[${tag}] the sheet's Map section uses the same thumbnail cards`, sm);
+  ok(sm.n === 7 && sm.on.join() === "island" && sm.th, `[${tag}] the sheet's Map section uses the same thumbnail cards`, sm);
   ok(await G(() => document.querySelector(".sh-sheet [data-board=seafarers]").disabled), `[${tag}] the sheet disables Seafarers at 5 players too`);
   await page.locator(".sh-bot[data-bot='4']").tap(); await sleep(200); // v1.99.3: a bot at the table opens its character picker; "Play without this bot" is the old tap-to-remove
   await page.locator(".sh-pick [data-action=dropbot]").tap(); await sleep(200);
+  await G(() => { const f = document.querySelector(".sh-sheet details.hm-more"); if (f) f.open = true; }); await sleep(150); // w51 r5 the sheet folds the 2-4 player maps under "More maps"
   await page.locator(".sh-sheet [data-board=seafarers]").tap(); await sleep(250);
   ok((await saved()).board === "seafarers" && await G(() => document.querySelector(".sh-sheet [data-board=seafarers]").getAttribute("aria-checked") === "true"), `[${tag}] a map card in the sheet saves and shows pressed`);
   await page.locator(".sh-sheet [data-board=island]").tap(); await sleep(250); await page.keyboard.press("Escape"); await sleep(500);
