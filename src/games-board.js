@@ -291,6 +291,9 @@ export class GamesBoard {
     try { this._io?.disconnect(); } catch (_) {}
     const sc = this.el?.querySelector(".glb-scroll"), row = sc?.querySelector("#glbMe"), chip = sc?.querySelector(".glb-mechip");
     if (!row || !chip || typeof IntersectionObserver === "undefined") return;
+    // w58 decide at once, before the next frame: a repaint (the minute refresh, back to the front) drew the chip shown and the observer only
+    // hid it a frame later, so with your row in view (you at #1) the chip blinked on every refresh
+    try { const a = sc.getBoundingClientRect(), r = row.getBoundingClientRect(), vis = Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top)); chip.classList.toggle("off", r.height > 0 && vis / r.height >= 0.6); } catch (_) {}
     this._io = new IntersectionObserver((es) => { for (const e of es) chip.classList.toggle("off", e.isIntersecting); }, { root: sc, threshold: 0.6 });
     this._io.observe(row);
   }
