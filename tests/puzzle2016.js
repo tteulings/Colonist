@@ -141,6 +141,28 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     if ((vw === 360 && lang === "nl") || (vw === 412 && lang === "en")) { await shot(page, `${lang}-${pal}-${vw}-reveal-wrong.png`); await G(() => { document.querySelector(".pz-screen").scrollTop = 99999; }); await sleep(100); await shot(page, `${lang}-${pal}-${vw}-reveal-wrong-2.png`); }
     ok(errs.length === 0, `${vw} ${lang}: no page errors`, errs); await ctx.close();
   }
+  // ── 6. w55 r3 every bank puzzle's reveal words (the rule box and the Why), EN and NL, for every answer: nothing broken, empty or repeated; no formula
+  // numbers (critic 1); no Why that only repeats the table (critic 3); never the bare "only the simulation" (critic 4-5); a number and its unit never split ──
+  for (const lang of ["en", "nl"]) {
+    const { page, G, errs, ctx } = await open(browser, { lang }); await toTab(page);
+    const r = await G(async () => { const ui = window.__colonistGame.dailyUi.pz, out = { n: 0, bad: [], ex: {} }; await ui.open({ practice: true, index: 0 });
+      for (let i = 0; i < ui.bank.list.length; i++) { await ui.open({ practice: true, index: i }); const p = ui.bank.list[i];
+        for (let ci = 0; ci < p.c.length; ci++) { const e = ui.revealText(p, ci), t = `${e.lead ? e.lead + ": " : ""}${e.text}. ${e.whyText}`; out.n++;
+          const why = [/undefined|NaN|null|Infinity|\(\)|\.\.|  |—/, /\d \+ \d|= \d|\d\/4|− \d/, /\d (dots?|stippen|stip|points?|punten|punt|cards|kaarten)\b/, /From here the best|Vanaf hier wint/, /^(Only the simulation|Alleen de simulatie)/].findIndex((re) => re.test(/^\^/.test(re.source) ? e.text : t));
+          if (why >= 0 || e.text.length < 12) out.bad.push([i, ci, why, t]); }
+        if ([1, 2, 9, 23, 63, 77, 125].includes(i)) out.ex[i] = { rule: ui.revealText(p, p.c.length - 1).text, why: ui.revealText(p, p.c.length - 1).whyText, L: p.c.map((_, k) => ui.letter(p, k)), but: p.c.map((_, k) => ui.spotBut(p, k)) }; }
+      return out; });
+    ok(r.n > 500 && !r.bad.length, `${lang}: w55 r3 all ${r.n} reveal texts (every bank puzzle, every answer): nothing broken, no formula numbers, no repeated win chances, no bare 'only the simulation', units unsplit`, r.bad.slice(0, 4));
+    const x = r.ex, nl = lang === "nl";
+    ok(/^(The rule of thumb|De vuistregel)/.test(x[1].rule) && (nl ? /leunt op een 3 en een 12/ : /leans on a 3 and a 12/).test(x[1].rule), `${lang} p1: a tie on dots says what each road reaches (critic 5)`, x[1].rule);
+    ok(!x[2].but.some((b) => /^(and|en) /.test(b)), `${lang} p2: no dangling 'and' under the dots`, x[2].but);
+    ok((nl ? /een ruil levert de ontbrekende baksteen.*stad B/ : /a trade brings the missing brick.*city B/).test(x[9].rule) && x[9].L[1] === "B", `${lang} p9: the missing resource in words, and the city the player likely picked`, x[9].rule);
+    ok((nl ? /C \(\+1\u00a0punt en 11\u00a0stippen\) weegt zwaarder dan/ : /C \(\+1\u00a0point and 11\u00a0dots\) beats/).test(x[23].rule) && /(maar kost een ruil|but costs a trade)/.test(x[23].rule), `${lang} p23: the Advanced rule in words (critic 1)`, x[23].rule);
+    ok((nl ? /kiest C of D .*; de simulatie kiest A: A raakt/ : /picks C or D .*; the simulation picks A: A hits/).test(x[63].rule), `${lang} p63: robber engine-only says the rule of thumb's pick and whom A hits (critic 4)`, x[63].rule);
+    ok(!x[77].why && x[77].rule.indexOf(`${x[77].L[1]} (`) < x[77].rule.indexOf(`${x[77].L[2]} (`) && !/\d\/4/.test(x[77].rule), `${lang} p77: no hand-safety Why (the roads leave 7 too), the simulation's runner-up named first (critic 2, 6)`, x[77]);
+    ok(!x[125].why, `${lang} p125: no Why that repeats the table (critic 3)`, x[125]);
+    ok(errs.length === 0, `${lang}: no page errors`, errs); await ctx.close();
+  }
   await browser.close();
   console.log(fails ? `${fails} FAILED` : "ALL OK"); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

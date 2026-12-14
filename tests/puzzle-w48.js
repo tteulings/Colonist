@@ -233,7 +233,7 @@ const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok(rx.bs.includes(rx.qb) && !/192, 57, 43/.test(rx.ys + rx.tg) && rx.ys !== "none", "w53 one colour rule: the best row's border is its chip's green; your row an outline and a neutral 'Jij' (not red)", { bs: rx.bs, qb: rx.qb, ys: rx.ys, tg: rx.tg });
     ok(rx.dv.length && rx.dv.every((c) => c >= 4.5), "w53 the Δ colour: contrast >= 4.5:1 on its row", rx.dv);
     ok(rx.cells.every((c) => c.q) && rx.cells.find((c) => c.you)?.bc !== rx.cells.find((c) => !c.you)?.bc, "w53 the strip coloured by class, your answer outlined", rx.cells);
-    ok(/\+1 punt en dubbele opbrengst op 9, 8 en 11/.test(rv.why) && !/Vanaf hier wint/.test(rv.why), "w53 Waarom: one concrete reason (what the best move gains), not the generic sentence", rv.why);
+    ok(/\+1[\s\u00a0]punt en dubbele opbrengst op 9, 8 en 11/.test(rv.why) && !/Vanaf hier wint/.test(rv.why), "w53 Waarom: one concrete reason (what the best move gains), not the generic sentence", rv.why);
     // the caption of an option without a spot: at the board's top edge, readable in light mode
     await page.locator(`.pz-top[data-bl-id="${dev}"]`).scrollIntoViewIfNeeded(); await page.click(`.pz-top[data-bl-id="${dev}"]`); await sleep(300);
     const cc = await contrast(G, ".pz-board .pz-cap"), cpos = await G(() => { const b = document.querySelector(".pz-board").getBoundingClientRect(), c = document.querySelector(".pz-board .pz-cap").getBoundingClientRect(); return { top: Math.round(c.top - b.top), bottom: Math.round(b.bottom - c.bottom) }; });
