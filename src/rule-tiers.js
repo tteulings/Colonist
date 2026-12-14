@@ -1,7 +1,7 @@
 // w55 RULE TIERS: one shared ladder of human rules for the base mechanics, Basis -> Gevorderd -> Expert, built from the bot levels (src/sim/bots/registry.js):
-//   Basis      = what the Easy bot ("beginner") weighs: placement simple, expansion simple, trading conservative, dev cards reactive, awareness none
-//   Gevorderd  = what the Medium bot ("intermediate") weighs: placement medium, expansion medium, trading balanced, dev cards reactive, awareness basic
-//   Expert     = what the Hard bot ("expert", the review's reference player) weighs: placement complex, expansion complex, dev cards strategic, awareness advanced
+//   Basis      = what the Basic bot ("beginner", NL Basis) weighs: placement simple, expansion simple, trading conservative, dev cards reactive, awareness none
+//   Gevorderd  = what the Advanced bot ("intermediate", NL Gevorderd) weighs: placement medium, expansion medium, trading balanced, dev cards reactive, awareness basic
+//   Expert     = what the Expert bot ("expert", the review's reference player) weighs: placement complex, expansion complex, trading expert (w55), dev cards strategic, awareness advanced
 // The scores are the bots' own (game-core getNodeProductionScore and its terms, _aiRobberCandidates); where a bot level has no option-level score the
 // puzzles can read (the build plan needs the whole hand and the plan's turns), the tier is a label rule that says what that level considers (MOVES below,
 // listed as a difference in docs/design/rule-tiers.md). Nothing here changes a bot. Read by the puzzle difficulty and its reveal (src/puzzle.js findOf,
@@ -85,7 +85,7 @@ export function spotTier(g, me, nodes) {
   const at = (tier) => nodes.map((n) => { const parts = { terms: {} }; const P = { ...me, strategy: dialsOf(tier) }; return { v: C.getNodeProductionScore.call(g, n, P, null, parts), t: parts.terms }; });
   const s1 = at(1);
   if (topOf(s1.map((x) => [x.v])) === 0) return { tier: 1, rule: RULES.setup.basis.dots, dots: s1.map((x) => Math.round(x.v * 6)) };
-  // (w55 user decision: the contest term, a rival's road ending at the spot, is an Expert rule; the Medium bot still weighs it, so the Gevorderd score is
+  // (w55 user decision: the contest term, a rival's road ending at the spot, is an Expert rule; the Advanced bot still weighs it, so the Gevorderd score is
   // the medium placement score without it: a known tier/bot difference, docs/design/rule-tiers.md)
   const s2 = at(2).map((x) => ({ v: x.v - (x.t.contest || 0), t: x.t })), R2 = RULES.setup.gevorderd;
   if (topOf(s2.map((x) => [x.v])) === 0) return { tier: 2, rule: carrier(s2.map((x) => [x.v]), s2.map((x) => x.t), [["scarcity", R2.scarcity], ["variety", R2.variety], ["port", R2.port]]) || R2.variety };
@@ -107,7 +107,7 @@ export function robberTier(g, me, hexes) {
 
 // ── MOVES (build, trade, dev, end): read off an option's words. The bots plan a build over turns (_aiPlan: value per expected turn), which a single
 // position's option list does not carry, so each tier is the rule its level follows, said as a score on the option:
-//   Basis (expansion simple): the fixed order of the Easy bot, settlement, city, road, dev card (more dots first within one); a trade counts as the build it
+//   Basis (expansion simple): the fixed order of the Basic bot, settlement, city, road, dev card (more dots first within one); a trade counts as the build it
 //     finishes, after that build without a trade (trading conservative); End turn last
 //   Gevorderd (expansion medium): points and production now: a city or settlement 10 + its dots, a dev card 4, a road 1 + a quarter of the dots it heads to,
 //     a bank trade alone 0.5, End turn 0, a trade first 0.5 less

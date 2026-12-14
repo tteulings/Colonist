@@ -24,7 +24,7 @@ export const today = () => dayIdOf();
 /** the gap (win-% points) from the best option to the next: the size of the lesson */
 export const gapOf = (p) => (p?.c?.length > 1 ? p.c[0].w - p.c[1].w : 0);
 // ── w55 FINDABILITY: the engine knows the best option, but a lesson needs a rule a player can use. The shared rule tiers (src/rule-tiers.js: Basis, Gevorderd,
-// Expert, built from the Easy, Medium and Hard bots' own levels) say which is the lowest tier whose rules already pick the engine's best; the puzzle is that hard.
+// Expert, built from the Basic, Advanced and Expert bots' own levels) say which is the lowest tier whose rules already pick the engine's best; the puzzle is that hard.
 // None of them ("engine-only", tier 0): Hard, and the reveal says the rules miss it. findOf(p, bank) -> { tier: 0-3, rule: [en, nl] }. ──
 const findMemo = new WeakMap();
 export { ENGINE_ONLY };
