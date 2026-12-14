@@ -16,6 +16,7 @@
 import { masterRequest, masterAvailable, reviewRequest, reviewLaneCount } from "./master.js";
 import { REVIEW_ENGINE, REVIEW, FMT, needsFull, rescoreReview, liftReview, analysisOpts, engineId, REVIEW_MODELS } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
+import { itemOpts, needsOpening, openingRun, ALL_TIMEOUT } from "./review/setup-spots.js"; // w48 Start spots in review: All / Fast
 import { packRecs, unpackRecs } from "./review/pack.js";
 import { etaTimer, etaRecordFrac, kindOf } from "./review/eta.js"; // w47 this device's review rate (every time estimate)
 
@@ -263,7 +264,8 @@ export const ReviewMixin = {
           await gate();
           if (run.stop || !live() || next >= items.length) return;
           const [rec, i] = items[next++];
-          const t0 = now(), m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts }, 40000, w);
+          const o = mid ? opts : itemOpts(opts, rec, this.players, eng); // w48 an own set-up pick under "All": every free spot
+          const t0 = now(), m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts: o }, o.setupAll ? ALL_TIMEOUT : 40000, w);
           if (!live()) return;
           if (m?.result) T?.req(now() - t0);
           const k = rv.results.findIndex((x) => x.i === i);
@@ -300,6 +302,9 @@ export const ReviewMixin = {
           const quick = todo.filter(([, i]) => !has(i)).sort((a, b) => (b[0].k === "setup") - (a[0].k === "setup") || a[1] - b[1]); // set-up picks first
           if (quick.length) await round("m100", quick);
           if (quick.length === todo.length && !run.stop && live()) etaRecordFrac(this.players[pid]?.isHuman ? "mine" : "bots", todo.filter(([, i]) => { const x = rv.results.find((y) => y.i === i); return x && this._rvNeedsFull(x) && !(this._rvBotSeat(pid) && this._rvQuickDone(x)); }).length, todo.length); // w47 the share for the deep round
+          // w48 the opening (Start spots: All): every spot on the empty board, from the first picker's view, beside the deep round (one request on the first lane)
+          const opEng = final !== REVIEW_ENGINE ? final : REVIEW_ENGINE;
+          const opening = this.players[pid]?.isHuman && needsOpening(R, rv, opEng) ? reviewLaneCount().then((ln) => openingRun(R, opEng, ln, reviewRequest, 0)).then((o) => { if (o && live()) { rv.open = o; this._rvSave(); this._rvTick(); } }).catch(() => null) : null;
           // the deep round; a bot's (stage "top"): only its biggest moments of the quick round, unless you opened its review meanwhile (run.full)
           for (let pass = 0; pass < 2 && !run.stop && live(); pass += 1) {
             if (run.stage === "quick" && !run.full) break; // ("deep": everything, like yours)
@@ -311,6 +316,7 @@ export const ReviewMixin = {
             if (top && !run.stop && live()) { rv.top = true; rv.topN = (rv.topN || 0) + deep.length; }
             if (!run.full || this._rvReviewComplete(pid)) break;
           }
+          if (opening) await opening;
         }
       } catch (e) { if (!e?.quickDone) console.warn("review run", e); }
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);

@@ -76,7 +76,9 @@ export function applyBest(g, base, ev) {
   try {
     if (rec.k === "robber") { g.pendingAction = null; g.robberContext = null; } // as evaluateRecord
     const played = playedMove(g, p, rec);
-    const C = played ? candidatesFor(g, p, kind, played, REVIEW_BUDGET) : null;
+    // w47 a set-up spot: every legal spot is listed (old shortlist order first), so a best spot of any review's list (the old heuristic shortlist or
+    // the model-first race) is found by its label
+    const C = played ? candidatesFor(g, p, kind, played, kind === "setup" ? { ...REVIEW_BUDGET, setupSelect: "heuristic", topSetup: 999 } : REVIEW_BUDGET) : null;
     const want = g._rushPos ? String(ev.label).replace(/^Wait/, "End turn") : ev.label; // (the stored label says Wait in a Rush game, the engine End turn)
     const x = C ? C.named.find((y, k) => k > 0 && y.label === want) : null;
     if (!x) return C ? "label" : "n/a";

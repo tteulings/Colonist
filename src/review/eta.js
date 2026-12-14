@@ -96,7 +96,13 @@ export function etaLanes(guess = null, s = etaLoad()) { const l = s.lanes || gue
 /** Wall seconds of a review (model "quick" | "standard" | "deep"): `mine` the person's decisions, `bots` the bots' decisions (a number,
  *  their sum), `luck` the luck events; `deepMine` / `deepBots` the deep round's decisions when known (else the device's share). Each part
  *  apart: { mine, luck, bots, total }. */
-export function etaWork({ model = "standard", mine = 0, bots = 0, luck = 0, deepMine = null, deepBots = null, lanes = null } = {}) {
+/** w48 Start spots in review "All": an own set-up pick raced over every free spot costs SETUP_UNITS.all of the model's deep unit, a model-first one
+ *  SETUP_UNITS.fast (w47 timing on the user's 4-player game, Review again in the browser on 3 lanes: a set-up decision took 2.5 / 17.3 lane-s with
+ *  Deep, 0.8 / 5.7 with Standard; over the deep unit: ~1.6x and ~11x). The opening (the empty board, once a review, when the person is not the
+ *  first picker) is one more all-spots race over every spot of the empty board: open, ~1.4x an own pick (w48 node timing, 8 games, Deep: the opening
+ *  23.8 s median against 16.9 s for an own pick, 54 spots against ~41). */
+export const SETUP_UNITS = { all: 11, fast: 1.6, open: 15 };
+export function etaWork({ model = "standard", mine = 0, bots = 0, luck = 0, deepMine = null, deepBots = null, lanes = null, setup = null } = {}) {
   const s = etaLoad(), L = etaLanes(lanes, s), u = (k) => etaUnit(k, s), eng = REVIEW_MODELS[model]?.eng || "full";
   const part = (n, nd, bot) => {
     if (!n) return 0;
@@ -105,7 +111,9 @@ export function etaWork({ model = "standard", mine = 0, bots = 0, luck = 0, deep
     const d = nd ?? Math.round(n * etaFrac(bot ? "bots" : "mine", s));
     return (n * u(`${p}q`) + d * u(`${p}${eng === "deep" ? "deep" : "full"}`)) / L;
   };
-  const m = part(mine, deepMine, false), b = part(bots, deepBots, true), l = (luck * u("luck")) / L;
+  // w48 setup = { own, opening } under "All": the extra lane time of the all-spots races (not for Quick: its two futures a spot cost next to nothing)
+  const sx = setup && model !== "quick" ? (((setup.own || 0) * (SETUP_UNITS.all - SETUP_UNITS.fast) + (setup.opening || 0) * SETUP_UNITS.open) * u(eng === "deep" ? "deep" : "full")) / L : 0;
+  const m = part(mine, deepMine, false) + sx, b = part(bots, deepBots, true), l = (luck * u("luck")) / L;
   return { mine: m, luck: l, bots: b, total: m + l + b };
 }
 /** Seconds one item of a kind takes on this device's lanes (wall: unit / lanes): the help text's "about 0.3 s a move". */
