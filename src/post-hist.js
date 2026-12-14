@@ -14,6 +14,7 @@ import { oicon } from "./ui-icons.js";
 import { listBots } from "./bots/registry.js";
 import { HIST_IC, kb } from "./history.js";
 import { scatterSvg, YOU_MIN } from "./bots-page.js";
+import { dateLocale } from "./i18n.js"; // w51 the Past games dates in the app's language (was the browser's: "Dec 13" in Dutch)
 
 const KEYS = listBots({ order: "page" }).map((e) => e.id);
 const accWord = "Accuracy";
@@ -81,7 +82,7 @@ function gameRow(g, m) {
       <button type="button" role="menuitem" data-pxhm="star" aria-pressed="${!!m.star}" class="${m.star ? "on" : ""}">${HIST_IC.STAR(m.star)}<span>${m.star ? "Unstar" : "Keep with a star"}</span></button>
       <button type="button" role="menuitem" data-pxhm="export">${HIST_IC.DOWN}<span>Export file</span><small>${kb(m.kb || 0)}</small></button>
       <button type="button" role="menuitem" data-pxhm="delete" class="del${sure ? " sure" : ""}">${HIST_IC.TRASH}<span>${sure ? "Delete for good?" : "Delete"}</span></button></div>` : "";
-  return `<li class="px-hg${open ? " open" : ""}"><div class="hs-row ${m.result}"><button type="button" class="px-hh" data-pxhg="${m.id}" aria-expanded="${open}"><span class="mn"><b>${t}</b><small>${new Date(m.end).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · ${kind}</small></span>${m.star ? `<span class="px-hstar" title="Starred">${HIST_IC.STAR(true)}</span>` : ""}${m.acc != null ? `<span class="px-chip"><small>${accWord}</small><b>${X.n(`h.acc.${m.id}`)}</b></span>` : ""}<svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  return `<li class="px-hg${open ? " open" : ""}"><div class="hs-row ${m.result}"><button type="button" class="px-hh" data-pxhg="${m.id}" aria-expanded="${open}"><span class="mn"><b>${t}</b><small>${new Date(m.end).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" })} · ${kind}</small></span>${m.star ? `<span class="px-hstar" title="Starred">${HIST_IC.STAR(true)}</span>` : ""}${m.acc != null ? `<span class="px-chip"><small>${accWord}</small><b>${X.n(`h.acc.${m.id}`)}</b></span>` : ""}<svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     ${open ? `<div class="px-hb"><div class="px-hps">${pts}</div><div class="px-hbtn"><button type="button" class="px-btn pri" data-pxhopen="${m.id}">Open</button><button type="button" class="px-btn px-hmore${more ? " on" : ""}" data-pxhmore="${m.id}" aria-haspopup="menu" aria-expanded="${more}" aria-controls="pxhm-${m.id}" aria-label="More for this game"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.9" fill="currentColor"/><circle cx="10" cy="10" r="1.9" fill="currentColor"/><circle cx="16" cy="10" r="1.9" fill="currentColor"/></svg></button></div>${menu}</div>` : ""}</div></li>`;
 }
 
@@ -150,7 +151,7 @@ function botsDraw(g, keep) {
   const S = g._bpg, seg = S.seg || "strength", tab = S.tab || "classic", measured = MEASURED_TABS.has(tab), top = el.querySelector(".hs-scroll")?.scrollTop || 0;
   const W = Math.max(280, Math.min(460, el.clientWidth - 24) - 30);
   const metas = (g.hist?.metas || []).filter((m) => m.me != null && m.result);
-  const mine = metas.filter((m) => m.n === 4 && m.mode !== "rush" && !isSeaBoard(m.board) && !isMapBoard(m.board));
+  const mine = metas.filter((m) => m.n === 4 && m.mode !== "rush" && !isSeaBoard(m.board) && !isMapBoard(m.board) && m.board !== "double");
   const rows = KEYS.map((key) => ({ key, p: P[key], win: tab === "classic" ? BOT_STATS[key]?.win : winOf(key, tab), acc: accOf(key, P[key].label) })).filter((r) => r.win?.v != null);
   const sorted = [...rows].sort((a, b) => b.win.v - a.win.v);
   const fair = FAIR[tab] ?? 25;

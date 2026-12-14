@@ -54,10 +54,10 @@ function neighbourSets(geometry) {
 }
 
 /** Terrain: no tile with two neighbours of its own kind (no clusters of three). */
-function placeTerrain(geometry, nb, rand) {
+function placeTerrain(geometry, nb, rand, POOL = BIG_RESOURCE_POOL) {
   let best = null;
   for (let attempt = 0; attempt < 2000; attempt += 1) {
-    const pool = shuffled(BIG_RESOURCE_POOL, rand);
+    const pool = shuffled(POOL, rand);
     let bad = 0;
     for (let i = 0; i < pool.length && bad === 0; i += 1) {
       if (pool[i] === "desert") continue;
@@ -75,10 +75,10 @@ function placeTerrain(geometry, nb, rand) {
  * Number tokens by randomised backtracking. Always: 6 and 8 never touch. Strict (balanced map):
  * no equal numbers side by side and no 2 next to a 12.
  */
-function placeNumbers(geometry, nb, strict, rand) {
+function placeNumbers(geometry, nb, strict, rand, NUMBERS = BIG_NUMBERS) {
   const cells = geometry.hexes.filter((h) => h.resource !== "desert").map((h) => h.id);
   const counts = {};
-  BIG_NUMBERS.forEach((n) => { counts[n] = (counts[n] || 0) + 1; });
+  NUMBERS.forEach((n) => { counts[n] = (counts[n] || 0) + 1; });
   // most constrained first: the red numbers, then by neighbour count
   const assign = new Map();
   const ok = (id, n) => {
@@ -107,12 +107,14 @@ function placeNumbers(geometry, nb, strict, rand) {
     }
     return false;
   };
-  if (!solve(0)) {
+  const solved = solve(0);
+  if (!solved) {
     // practically never: fall back to a plain shuffle (6/8 rule only best-effort)
     assign.clear();
-    shuffled(BIG_NUMBERS, rand).forEach((n, i) => assign.set(cells[i], n));
+    shuffled(NUMBERS, rand).forEach((n, i) => assign.set(cells[i], n));
   }
   cells.forEach((id) => { geometry.hexes[id].number = assign.get(id); });
+  return solved;
 }
 
 /**
@@ -121,18 +123,26 @@ function placeNumbers(geometry, nb, strict, rand) {
  * resource's average pips close to the board average. Returns the robber's starting (desert) hex id.
  */
 export function assignBigTiles(geometry, mapMode = "random", rand = Math.random) {
+  return assignPoolTiles(geometry, mapMode, rand, BIG_RESOURCE_POOL, BIG_NUMBERS);
+}
+/** The generator behind assignBigTiles for any terrain pool and token list (the Big board, ./double-board.js, deals 38 tiles with it). */
+// retries: deal again (terrain and numbers) when the number search gave up and fell back to a plain shuffle; the 5-6 island keeps 0 (its draws
+// stay exactly as they were), the Big board's 38 hexes ask for a few.
+export function assignPoolTiles(geometry, mapMode, rand, POOL, NUMBERS, retries = 0) {
   const nb = neighbourSets(geometry);
   if (mapMode === "random") {
-    placeTerrain(geometry, nb, rand);
-    placeNumbers(geometry, nb, false, rand);
+    for (let t = 0; t <= retries; t += 1) {
+      placeTerrain(geometry, nb, rand, POOL);
+      if (placeNumbers(geometry, nb, false, rand, NUMBERS)) break;
+    }
   } else {
-    const total = BIG_NUMBERS.reduce((a, n) => a + pips(n), 0);
-    const avg = total / BIG_NUMBERS.length;
+    const total = NUMBERS.reduce((a, n) => a + pips(n), 0);
+    const avg = total / NUMBERS.length;
     let best = null;
     let bestScore = Infinity;
     for (let attempt = 0; attempt < 120; attempt += 1) {
-      placeTerrain(geometry, nb, rand);
-      placeNumbers(geometry, nb, true, rand);
+      placeTerrain(geometry, nb, rand, POOL);
+      if (!placeNumbers(geometry, nb, true, rand, NUMBERS) && retries) continue;
       const p = {};
       const c = {};
       geometry.hexes.forEach((h) => {
@@ -146,7 +156,7 @@ export function assignBigTiles(geometry, mapMode = "random", rand = Math.random)
       if (score < bestScore) { bestScore = score; best = geometry.hexes.map((h) => ({ resource: h.resource, number: h.number })); }
       if (maxDev <= 0.5) break;
     }
-    geometry.hexes.forEach((h, i) => { h.resource = best[i].resource; h.number = best[i].number; });
+    if (best) geometry.hexes.forEach((h, i) => { h.resource = best[i].resource; h.number = best[i].number; });
   }
   const deserts = geometry.hexes.filter((h) => h.resource === "desert");
   return deserts[Math.floor(rand() * deserts.length)].id;
@@ -154,6 +164,10 @@ export function assignBigTiles(geometry, mapMode = "random", rand = Math.random)
 
 /** 11 harbours, evenly spaced around the coast: five 3:1, two wool 2:1, one 2:1 of every other kind. */
 export function assignBigPorts(geometry, rand = Math.random) {
+  return assignSpreadPorts(geometry, rand, BIG_PORTS);
+}
+/** assignBigPorts for any harbour list: evenly spaced round the coast by angle (the Big board passes its 18). */
+export function assignSpreadPorts(geometry, rand, PORTS) {
   const coastal = geometry.edges.filter((e) => e.hexIds.length === 1);
   const cx = geometry.centerX;
   const cy = geometry.centerY;
@@ -163,10 +177,10 @@ export function assignBigPorts(geometry, rand = Math.random) {
     e._angle = Math.atan2((a.y + b.y) / 2 - cy, (a.x + b.x) / 2 - cx);
   });
   coastal.sort((a, b) => a._angle - b._angle);
-  const n = BIG_PORTS.length;
+  const n = PORTS.length;
   const step = coastal.length / n;
   const offset = Math.floor(rand() * Math.floor(step));
-  const types = shuffled(BIG_PORTS, rand);
+  const types = shuffled(PORTS, rand);
   const ports = [];
   for (let i = 0; i < n; i += 1) {
     const edge = coastal[Math.floor(offset + i * step) % coastal.length];

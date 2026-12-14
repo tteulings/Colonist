@@ -853,3 +853,10 @@
 @keyframes sc-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }
 .px-map .sbk.on .rg { animation: sc-pulse 1.2s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) { .px-map .sbk.on .rg { animation: none; } }
+
+/* w51 the clean headline's moves total sits in a chip ("You won, no big mistake · moves [−25%]") */
+.px-n.px-hchip { display: inline-block; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--ink, #1F3440) 10%, transparent); font-weight: 800; line-height: 1.35; white-space: nowrap; }
+
+/* w51 r5 the tie on the end screen: "You finished 3rd, tied" (one gap, no orphan) and in the rank tile beside the place, not on a line of its own */
+.gs-over .lead .gs-tie { margin-left: 0; }
+.gs-ov b .gs-tie { display: inline; margin-left: 4px; font-size: 12px; vertical-align: 1px; }

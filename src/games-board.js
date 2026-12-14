@@ -51,16 +51,20 @@ const puzzleNick = () => { try { return JSON.parse(ls()?.getItem(LB.KEY || "colo
 export function summaryOf(m) {
   if (!m || m.hot || m.me == null || (m.result !== "won" && m.result !== "lost") || !Array.isArray(m.seats) || !m.id) return null;
   const you = m.seats.find((s) => s.you); if (!you) return null;
-  const mode = /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic";
+  const mode = m.board === "double" ? "big" : /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic"; // w51 the Big board: its own mode
+  if (mode === "big" && !bigOn()) return null; // not sent until the server knows the mode (src/leaderboard-config.js GAMES_BIG)
   const g = { id: String(m.id), end: m.end, mode, n: m.seats.length, bots: m.seats.filter((s) => !s.you).map((s) => (s.custom ? "custom" : s.prof || "custom")), pts: m.pts, vp: you.vp | 0, won: m.result === "won", ms: Math.round(m.ms || 0), turns: m.turns | 0 };
   if (m.acc != null && !m.prov && Number.isFinite(+m.acc)) g.acc = Math.round(m.acc * 10) / 10; // only a final review's accuracy
   return g;
 }
 
-const SORTS = ["games", "time", "win", "acc"], MODES = ["all", "classic", "rush", "seafarers"], SCOPES = ["today", "week", "month", "all"];
+const SORTS = ["games", "time", "win", "acc"], SCOPES = ["today", "week", "month", "all"];
+const bigOn = () => CFG.GAMES_BIG === true;
+const MODES_ALL = ["all", "classic", "rush", "seafarers", "big"], MODES = { includes: (k) => modesOn().includes(k) };
+const modesOn = () => MODES_ALL.filter((k) => k !== "big" || bigOn()); // w51 "big" (Roar Special) only once the server takes it
 const PERIODS = ["all", "month", "week", "today"], SEG_P = { all: "segAll", month: "segMonth", week: "segWeek", today: "segToday" }; // w54 All time first
-const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
-const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
+const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
+const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
 /** w53 time played: "12 h 40 m" / "12 u 40 m" (minutes as two digits: "5 u 09 m"); under an hour "35 m"; unknown (a row from before the server summed it) "–". */
 export function fmtTime(ms) {
   if (ms == null || !Number.isFinite(+ms)) return "–";
@@ -266,7 +270,7 @@ export class GamesBoard {
   /** w54 Mode: a compact picker beside the period row; its face says "All" (R6), or, filtering, a teal sliders icon with the mode as a chip below. */
   modePick() {
     const on = this.mode !== "all";
-    return `<label class="glb-sel glb-mode${on ? " on" : ""}"><span class="glb-mode-f" aria-hidden="true">${on ? oicon("sliders") : esc(GT("mAll"))}</span><span class="glb-vh">${esc(GT("modeL"))}</span><select data-glb-sel="mode" aria-label="${esc(GT("modeL"))}">${MODES.map((k) => `<option value="${k}"${k === this.mode ? " selected" : ""}>${esc(GT(PICK_T.mode[k]))}</option>`).join("")}</select>${DOWN}</label>`;
+    return `<label class="glb-sel glb-mode${on ? " on" : ""}"><span class="glb-mode-f" aria-hidden="true">${on ? oicon("sliders") : esc(GT("mAll"))}</span><span class="glb-vh">${esc(GT("modeL"))}</span><select data-glb-sel="mode" aria-label="${esc(GT("modeL"))}">${modesOn().map((k) => `<option value="${k}"${k === this.mode ? " selected" : ""}>${esc(GT(PICK_T.mode[k]))}</option>`).join("")}</select>${DOWN}</label>`;
   }
   boardHtml() {
     const d = load(), j = this.joined();
