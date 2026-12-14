@@ -16,7 +16,7 @@ import { SRC_PARTS, FAMILY } from "./post-model.js";
 import { luckRows, tableStore, startIsReason } from "./post-facts.js";
 import { tableOf } from "./post-model.js";
 import { inScope } from "./review/coach-rules.js";
-import { movesBoard, bindMovesBoard, startBoard, startBoardPlain, bindStartBoard, RANK, rankLabel } from "./post-board.js";
+import { movesBoard, bindMovesBoard, startBoard, startBoardPlain, bindStartBoard, RANK } from "./post-board.js";
 
 const accWord = "Accuracy";
 const SRC_NL = { road: "Langste weg", army: "Grootste riddermacht" }; // the glossary names of the two bonus score sources
@@ -83,11 +83,11 @@ function compareHtml(g, m, p, sl, top0, onTop) {
   const X = m.F, nn = p.n, nl = isNL(); if (!top0 || onTop || p.node == null || top0.node == null) return "";
   const num = (key) => { const k = sl.findIndex((c, j) => mapKey(c, j) === key); return k < 0 ? null : k + 1; };
   const inset = (role, node, label, key, ref, dref, spotLabel, col) => {
-    const mp = boardMap(g, { i: p.i, markers: [{ key, role, f: { node }, label: null, rank: num(key) ? rankLabel(nn, num(key) - 1) : null }], you: m.pid, id: `z${nn}${key}`, zoom: true, live: false, label });
-    return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span>${num(key) ? `<span class="px-rk" data-i18n-skip> · ${rankLabel(nn, num(key) - 1)}</span>` : ""}</b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
+    const mp = boardMap(g, { i: p.i, markers: [{ key, role, f: { node }, label: null, rank: null }], you: m.pid, id: `z${nn}${key}`, zoom: true, live: false, label }); // (w49 no rank labels: the Start tab's only letters are the empty board's A..O)
+    return `<div style="--c:${col}"><div class="bd-zoom">${mp}</div><b><span>${label}</span></b><span class="big">${X.n(ref)}</span>${dref ? ` <small>${X.ph("{n} pips", { n: [dref] })}</small>` : ""}<small class="px-spl" data-i18n-skip>${esc(spotText(spotLabel) || "")}</small></div>`;
   };
   const rb = X.slRef(nn, 0, p);
-  const body = `<div class="bd-cmp">${inset("you", p.node, pickWord(m), "you", `pick${nn}.win`, p.spot ? `pick${nn}.dots` : null, p.label, "var(--p" + m.pid + ")")}${inset("best", top0.node, "Best spot", "best", rb.win, top0.spot ? rb.dots : null, top0.label, "#F0B45C")}</div>`;
+  const body = `<div class="bd-cmp">${inset("you", p.node, pickWord(m), "you", `pick${nn}.win`, p.spot ? `pick${nn}.dots` : null, p.label, "var(--p" + m.pid + ")")}${inset("best", top0.node, "Best free spot", "best", rb.win, top0.spot ? rb.dots : null, top0.label, "#F0B45C")}</div>`;
   return fold(`cmp${nn}`, `<span>${m.you ? "Compare your spot and the best spot" : f("Compare {x}’s spot and the best spot", { x: esc(m.me.name) })}</span>`, body, { cls: "px-cmp" });
 }
 /** one start pick's details (w45: folded under the pick's row on the Start board, opened by its "Top 5" button): the sentence, the top 5 spots (a tap lights the spot on the
@@ -97,12 +97,12 @@ function pickDetail(g, m, p) {
   const shown = sl.map((c, k) => [c, k]).filter(([c, k]) => k < 5 || c.played);
   // v2.0.41 the rows carry the Start board's rank labels ("1a" = the best spot for pick 1; your own pick in the seat colour) and its keys: a tap lights the spot on the board
   const rows = shown.map(([c, k]) => { const rf = X.slRef(nn, k, p), tag = c.played ? `<em class="px-you">${m.you ? "You" : "Pick"}</em>` : k === 0 ? `<em class="px-bst">Best</em>` : ""; const dv = c.played ? `<span class="px-sdv me">${m.you ? "you" : "pick"}</span>` : X.has(rf.dv) ? X.n(rf.dv, { cls: "px-sdv" }) : `<span class="px-sdv z">–</span>`; // w43 the difference with your pick on top, its win chance under it
-    return `<button type="button" class="px-sl${c.played ? " me" : ""}${k === 0 && !c.played ? " bst" : ""}${c.node != null ? " sel" : ""}" data-sbk="${c.played ? `p${nn}` : `b${nn}${RANK[k] || ""}`}" aria-pressed="false"><i class="px-rn ${c.played ? "me" : "gd"}"${c.played ? ` style="--c:var(--p${m.pid})"` : ""} aria-hidden="true">${rankLabel(nn, k)}</i><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b class="px-slv">${dv}${X.n(rf.win, { cls: "px-slw" })}</b></button>`; }).join("");
+    return `<button type="button" class="px-sl${c.played ? " me" : ""}${k === 0 && !c.played ? " bst" : ""}${c.node != null ? " sel" : ""}" data-sbk="${c.played ? `p${nn}` : `b${nn}${RANK[k] || ""}`}"${c.node != null ? ` data-node="${c.node}" data-sblab="${esc(c.played ? (m.you ? f("your pick {n}", { n: nn }) : f("pick {n}", { n: nn })) : f("free spot {n} on that turn", { n: k + 1 }))}"${X.has(rf.win) ? ` data-sbv="${Math.round(X.v(rf.win))}%"` : ""}` : ""} aria-pressed="false"><i class="px-rn ${c.played ? "me" : "gd"}"${c.played ? ` style="--c:var(--p${m.pid})"` : ""} aria-hidden="true">${k + 1}</i><span class="tg">${tag}</span><span class="mx">${spotView(m, `sl${nn}.${k}`, c.node, c.spot, c.label)}</span><span class="dt">${c.spot ? X.n(rf.dots) : ""}</span><b class="px-slv">${dv}${X.n(rf.win, { cls: "px-slw" })}</b></button>`; }).join("");
   const P = { n: nn, x: esc(m.me.name), y: `<span class="mx">${spotView(m, `pick${nn}`, p.node, p.spot, p.label)}</span>`, a: X.n(`pick${nn}.win`) };
   if (top0 && !onTop) { P.b = `<span class="mx">${spotView(m, `sl${nn}.0`, top0.node, top0.spot, top0.label)}</span>`; P.c = X.n(X.slRef(nn, 0, p).win); }
   const key = !top0 ? "s2.alone" : onTop ? "s2.top" : "s2.you", sent = atr(lg, m.you ? key : { "s2.you": "s2.3", "s2.top": "s2.top.3", "s2.alone": "s2.alone.3" }[key], P);
   const k2 = `su.p.${m.su?.picks?.find((q) => q.i === p.i)?.j}`, mg = X.has(`${k2}.margin`) ? `<p class="px-fn">${X.ph("Margin of this check: {s}", { s: [`${k2}.margin`] })}</p>` : "";
-  return `<p class="px-vs" data-i18n-skip>${sent}</p>${mg}${rows ? `<div class="px-sls"><b class="px-slt">Top 5 spots for this pick</b><p class="px-fn">tap a row: it lights up on the board</p><div class="px-slh"><span></span><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Difference</b></div>${rows}</div>` : ""}${compareHtml(g, m, p, sl, top0, onTop)}${startAdvice(m, p)}`;
+  return `<p class="px-vs" data-i18n-skip>${sent}</p>${mg}${rows ? `<div class="px-sls"><b class="px-slt">${m.you ? "Top 5 free spots on your turn" : "Top 5 free spots on that turn"}</b><p class="px-fn">tap a row: it lights up on the board</p><div class="px-slh"><span></span><span class="tg"></span><span class="mx"></span><span class="dt">Dots</span><b>Difference</b></div>${rows}</div>` : ""}${compareHtml(g, m, p, sl, top0, onTop)}${startAdvice(m, p)}`;
 }
 /** w45 a verdict chip of the Start tab: the Move quality icon and colour of its grade (null: grey, no class), a label and one number (a fact) */
 const NEUTRAL = `<i class="qi q-none" style="--s:20px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 12h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></i>`;
@@ -119,18 +119,22 @@ const fin = (v) => typeof v === "number" && Number.isFinite(v);
  *    su.after against the fair share, graded like the seat. Every number is a fact; the sum behind it is in "How does this add up" (setupSumCard). */
 export function startVerdictCard(g, m) {
   const X = m.F, you = m.you, S = m.start; if (!X.has("su.anchor") || !X.has("su.fair")) return "";
-  const G = startGrades(m), plan = S?.plan ? `<span class="px-plan">${esc(PLAN_NAME[S.plan] || "")}</span>` : "";
-  const chips = [svChip("seat", G.seat, "Seat &amp; board", X.n("su.anchor"))];
-  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), X.n(`pick${p.n}.cost`, { bare: true }), star)); });
+  const G = startGrades(m);
+  // w49 R3 each chip names its moment: the start position on your turn (its best free spot), the picks in points of win chance (pp), after set-up
+  const chips = [svChip("seat", G.seat, "Start position", `<small class="svd-fr">${you ? "on your turn" : "on their turn"}</small>${X.n("su.anchor")}`)];
+  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), `${X.n(`pick${p.n}.cost`, { bare: true })}<small class="svd-pp">&nbsp;pp</small>`, star)); });
   if (X.has("su.after")) chips.push(svChip("after", G.after, "After set-up", X.n("su.after")));
   // the sentence (<= 14 words): the seat in one word, then the picks: good, or what they cost (su.mine = startCost, the picks added up)
   const seatW = G.seat === "great" || G.seat === "good" ? "strong" : G.seat ? "weak" : "fair", allPicks = G.picks.length && G.picks.every((x) => x.q);
   const good = allPicks && G.picks.every((x) => x.q === "great" || x.q === "good") || (X.v("su.mine") ?? 0) > -2;
-  const T = { strong: [`Strong seat and good picks.`, you ? `Strong seat, but your picks cost {n} points.` : `Strong seat, but the picks cost {n} points.`],
-    fair: [`Ordinary seat and good picks.`, you ? `Ordinary seat; your picks cost {n} points.` : `Ordinary seat; the picks cost {n} points.`],
-    weak: [`Weak seat, but good picks.`, you ? `Weak seat, and your picks cost {n} points.` : `Weak seat, and the picks cost {n} points.`] }[seatW];
+  const T = { strong: [`Strong seat and good picks.`, you ? `Strong seat, but your picks cost {n} points of win chance.` : `Strong seat, but the picks cost {n} points of win chance.`],
+    fair: [`Ordinary seat and good picks.`, you ? `Ordinary seat; your picks cost {n} points of win chance.` : `Ordinary seat; the picks cost {n} points of win chance.`],
+    weak: [`Weak seat, but good picks.`, you ? `Weak seat, and your picks cost {n} points of win chance.` : `Weak seat, and the picks cost {n} points of win chance.`] }[seatW];
   const sent = !allPicks ? "" : good ? T[0] : X.ph(T[1], { n: ["su.mine", { abs: true, bare: true }] });
-  return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b>${plan}</div><div class="svd-cs">${chips.join("")}</div>${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""}<p class="px-fn svd-f">${X.ph("Seat and after set-up against a fair share of {b}", { b: ["su.fair"] })}</p></section>`;
+  // w49 R4 the card is the sentence and the chips; the plan and what each chip measures sit behind the (i)
+  const defs = [S?.plan ? `<p class="px-fn svd-f">${f("Plan: {x}", { x: esc(PLAN_NAME[S.plan] || "") })}</p>` : "", `<p class="px-fn svd-f">${you ? "Start position: your win chance on your turn, just before your first pick." : "Start position: the win chance on their turn, just before the first pick."}</p>`, `<p class="px-fn svd-f">${you ? "Picks: points of win chance (pp) lost on your turn, against the best free spot." : "Picks: points of win chance (pp) lost on their turn, against the best free spot."}</p>`, `<p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. Both compared with an equal chance of {b}.", { b: ["su.fair"] })}</p>`].join("");
+  const inf = `<details class="su-inf svd-inf" data-inf="svd"${g._infOpen?.svd ? " open" : ""}><summary aria-label="${f("About the numbers")}">i</summary><div class="svd-fs">${defs}</div></details>`;
+  return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b></div><div class="svd-cs">${chips.join("")}</div><div class="svd-sw">${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""} ${inf}</div></section>`;
 }
 /** w45 "How does this add up" (folded, under the board): ONE sum that adds up exactly, in whole percent, every number a fact of the set-up line (src/post-facts.js setupFacts):
  *    before your first pick (su.anchor) + your picks (startCost = su.mine: the pick costs added up) + the re-check at your last pick (su.j2, with an (i)) + the others' picks and

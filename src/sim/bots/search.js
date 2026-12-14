@@ -22,7 +22,16 @@ import { GBM_MODEL } from "../odds/leaf-gbm-model.js";
 import { FIT2_ADJ } from "../odds/leaf-fit.js";
 
 export const MASTER_OPTS = { n: 100, timeMs: 0, depth: 8, setupDepth: 12, z: 1.0, minAdv: 0.002, jitter: 0.15, T: 1.2, topSetup: 6, topRobber: 4, maxCands: 7,
-  select: "model", selDelta: 0.03, selMin: 4, selMax: 12 };
+  select: "model", selDelta: 0.03, selMin: 4, selMax: 12, setupSelect: "model" };
+// w47 the review's set-up spots model-first too (o.setupSelect "model"; anything else: the old shortlist, the played spot + the top topSetup - 1 by
+// the handcrafted spot score getNodeProductionScore): every legal spot gets a prior, the mover's gbm leaf right after the spot and its set-up road
+// (the rest of the set-up queue by the seats' own policy, as the race plays it), and the race takes the played spot plus the spots within selDelta
+// of the best prior (selMin..selMax moves). Only agent.candidatesFor (the review) reads it; the bots' own set-up search (agent.prepare) is unchanged.
+// Seafarers keeps the old shortlist (the gbm is not trained there). Measured (scratchpad w47m, 328 set-up decisions of 41 four-player Classic
+// games, reference: every legal spot raced with 300 futures, 24 turns, gbm leaf; bootstrap by game): the race holds the reference's best spot
+// 78.0 % -> 86.6 % (+8.5 [4.0, 14.0]), the played pick's loss MAE 2.00 -> 1.61 points (-0.39 [-0.73, -0.07]), class changes 25.3 % -> 19.5 %
+// (-5.8 [-10.1, -1.5]), the review's best spot short of the reference best 1.34 -> 0.79 points; 4.1 spots raced instead of 6, about 20 % less
+// time a decision. The prior on every spot costs ~30 ms; its rank correlation with the reference win chance 0.89 (the spot score: 0.80).
 // sv-search "model-first" main turns (o.select "model"; "order": the old cut, the first maxCands moves in list order): the candidate list is
 // every legal main-turn move (the Expert's plan moves, every affordable build, a development card, each bank trade, the rule module's own
 // moves: searchMoves), outcome-deduplicated; each gets a prior, the gbm leaf of the mover right after the move (no rollout), and the race
@@ -522,11 +531,50 @@ export function makeMaster(opts = {}) {
    *  spot / tile left out), main phase the labelled candidates of labelMain minus those with the played move's outcome (and the played
    *  dev card). apply(gg, c) plays named[k].c on a game gg standing on the same position (seat p.id): true | "ended" | false, as the
    *  search's apply. null: a main-phase played move that is illegal here. g is left as it was (Math.random too). */
+  /** w47 the prior of every legal set-up spot of seat p: the settlement placed with its set-up road as a "spot" candidate plays it (the rest of
+   *  the queue by the seats' own set-up policy, as the race does), then the mover's gbm leaf (no rollout). [{ node, prior }], g left as it was. */
+  const setupPriors = (g, p, playedNode) => {
+    const nodes = g._aiSetupCandidates(p).map((c) => c.id);
+    if (playedNode != null && !nodes.includes(playedNode)) nodes.unshift(playedNode);
+    const root = snapshot(g), orig = Math.random, out = [];
+    try {
+      for (const node of nodes) {
+        Math.random = mulberry32(12345);
+        restore(g, root);
+        const okd = withoutAgents(g, () => playSpot(g, g.players[p.id], node));
+        out.push({ node, prior: okd ? gbmProbs(g)[p.id] : 0 });
+      }
+    } finally { restore(g, root); Math.random = orig; }
+    return out;
+  };
+  /** w47 the race's spots from the priors, as preselect does for a main turn: the spots within selDelta of the best prior (the played spot's
+   *  counts for the best too), best first, at least selMin and at most selMax moves with the played spot. */
+  const preselectIds = (spots, playedNode) => {
+    const rest = spots.filter((x) => x.node !== playedNode).sort((a, b) => b.prior - a.prior || a.node - b.node);
+    if (!rest.length) return [];
+    const best = Math.max(...spots.map((x) => x.prior));
+    let k = rest.filter((x) => x.prior >= best - o.selDelta).length;
+    k = Math.min(Math.max(k, o.selMin - 1), o.selMax - 1, rest.length);
+    return rest.slice(0, k).map((x) => x.node);
+  };
+  /** A set-up spot for seat q (the next settlement of the set-up queue, then its road by the seat's own policy and the queue on). */
+  const playSpot = (gg, q, node) => {
+    const save = Object.prototype.hasOwnProperty.call(gg, "getBestInitialSettlementNode") ? gg.getBestInitialSettlementNode : null;
+    const base = gg._masterBaseInit || ((x) => gg.constructor.prototype.getBestInitialSettlementNode.call(gg, x));
+    let used = false;
+    gg.getBestInitialSettlementNode = (x) => { if (!used && x.id === q.id) { used = true; return node; } return base(x); };
+    try { gg.setupAction = null; gg.processSetupQueue(); } finally { if (save) gg.getBestInitialSettlementNode = save; else delete gg.getBestInitialSettlementNode; }
+    return true;
+  };
   agent.candidatesFor = (g, p, kind, played) => {
-    let named;
+    let named, spots = null;
     const playedC = { kind: "played" };
     if (kind === "setup") {
-      const ids = g._aiSetupCandidates(p).sort((a, b) => b.score - a.score).map((c) => c.id).filter((id) => id !== played.node).slice(0, o.topSetup - 1);
+      let ids;
+      if (o.setupSelect === "model" && !g.sea) { // w47 model-first set-up (the review; Seafarers keeps the heuristic shortlist): a prior on every legal spot
+        spots = setupPriors(g, p, played.node);
+        ids = preselectIds(spots, played.node);
+      } else ids = g._aiSetupCandidates(p).sort((a, b) => b.score - a.score).map((c) => c.id).filter((id) => id !== played.node).slice(0, o.topSetup - 1);
       named = [{ c: playedC, label: played.label, focus: { node: played.node } }, ...ids.map((id) => ({ c: { kind: "spot", node: id }, label: `Settlement on ${g._spotLabel(id)}`, focus: { node: id } }))];
     } else if (kind === "robber") {
       const ids = g._aiRobberCandidates(p).sort((a, b) => b.score - a.score).map((c) => c.id).filter((id) => id !== played.hex).slice(0, o.topRobber - 1);
@@ -555,21 +603,14 @@ export function makeMaster(opts = {}) {
     const apply = (gg, c) => {
       const q = gg.players[p.id];
       if (c.kind === "played") return played.apply(gg, q);
-      if (c.kind === "spot") {
-        const save = Object.prototype.hasOwnProperty.call(gg, "getBestInitialSettlementNode") ? gg.getBestInitialSettlementNode : null;
-        const base = gg._masterBaseInit || ((x) => gg.constructor.prototype.getBestInitialSettlementNode.call(gg, x));
-        let used = false;
-        gg.getBestInitialSettlementNode = (x) => { if (!used && x.id === q.id) { used = true; return c.node; } return base(x); };
-        try { gg.setupAction = null; gg.processSetupQueue(); } finally { if (save) gg.getBestInitialSettlementNode = save; else delete gg.getBestInitialSettlementNode; }
-        return true;
-      }
+      if (c.kind === "spot") return playSpot(gg, q, c.node);
       if (c.kind === "hex") { gg.moveRobberAndSteal(q, c.hex); return true; }
       if (c.kind === "end") { gg.endTurn(); return "ended"; }
       const r = applyMain(gg, q, c);
       if (r === "noop") { gg.endTurn(); return "ended"; }
       return r;
     };
-    return { named, apply };
+    return { named, apply, spots };
   };
   // v2.0.41 listAs: the strategy the seat lists its candidates with AND plays the candidate move with (a main-phase candidate is a goal of that
   // strategy's plan, "policy" its step); after the move the seat plays on with its own strategy (the review's table model, core/load.js TABLE).
@@ -577,7 +618,16 @@ export function makeMaster(opts = {}) {
     const keepS = p.strategy;
     let C;
     if (listAs) p.strategy = { ...listAs };
-    try { C = agent.candidatesFor(g, p, kind, played); } finally { p.strategy = keepS; }
+    try {
+      C = agent.candidatesFor(g, p, kind, played);
+      // w47 a refinement / explain run of a set-up spot (o.only) from a review made with another shortlist (the old heuristic one): every legal spot
+      // is listed, so its best spot is found by its label
+      if (C && kind === "setup" && o.only != null && !C.named.some((x, k) => k > 0 && x.label === o.only)) {
+        const keep = { sel: o.setupSelect, top: o.topSetup };
+        o.setupSelect = "heuristic"; o.topSetup = 999;
+        try { C = agent.candidatesFor(g, p, kind, played); } finally { o.setupSelect = keep.sel; o.topSetup = keep.top; }
+      }
+    } finally { p.strategy = keepS; }
     if (C && listAs) { const ap = C.apply; C.apply = (gg, c) => { const q = gg.players[p.id], k = q.strategy; q.strategy = { ...listAs }; try { return ap(gg, c); } finally { q.strategy = k; } }; }
     if (!C) return null;
     let named = C.named;
@@ -590,6 +640,7 @@ export function makeMaster(opts = {}) {
     const rec = search(g, p.id, named.map((x) => x.c), C.apply, kind === "setup" ? o.setupDepth : o.depth);
     rec.kind = kind;
     rec.cands = named;
+    if (C.spots) rec.spots = C.spots; // w47 the prior of every legal set-up spot (model-first set-up)
     return rec;
   };
 

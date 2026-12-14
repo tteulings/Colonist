@@ -159,6 +159,18 @@ export function planFromSpot(spots) {
   return (d.ore + d.wheat) / t >= 0.55 ? "city" : (d.wood + d.brick) / t >= 0.55 ? "expansion" : "mixed";
 }
 const pctOf = (v) => (v == null ? null : rnd(v * 100));
+/** w47 the free spots the review did not race (a model-first set-up check stores the prior of every legal spot: result.spots = [[node, prior]]): the
+ *  model's estimate of each, its prior moved to the level of the raced spots (+ the mean of raced win - prior over the raced spots that have a prior;
+ *  measured on 61 set-up decisions against every spot raced with 300 futures: estimate MAE 3.9 points, the raw prior 4.7). [{ node, win }] best first;
+ *  [] for a review without priors (the old shortlist, Seafarers). */
+export function estSpots(spots, raced) {
+  if (!Array.isArray(spots) || !spots.length) return [];
+  const pr = new Map(spots.map(([n, v]) => [n, v])), have = new Set(raced.map((q) => q.node));
+  const pairs = raced.filter((q) => q.node != null && q.win != null && pr.has(q.node)).map((q) => q.win - pr.get(q.node) * 100);
+  if (!pairs.length) return [];
+  const off = sum(pairs) / pairs.length;
+  return spots.filter(([n]) => !have.has(n)).map(([node, v]) => ({ node, win: Math.max(0, Math.min(100, rnd(v * 100 + off))), est: true })).sort((a, b) => b.win - a.win || a.node - b.node);
+}
 /** (The played spot and the best spot carry the review's refined win chances B and A, so the gap shown between them is exactly the decision's gap `gp`: one number everywhere.)
  *  Your two start picks against the shortlist the review checked (at most 6 spots; cands[0] = the pick you made; only options with n >= 2 futures count, like derive()).
  *  Returns { picks: [{ n (1|2), node, i, win (B), best (A), gp, cls, followed, top, spot, bestSpot, adds, advice, shortlist }], plan } or null without set-up decisions.
@@ -167,14 +179,16 @@ export function startReview(ds, board, min = 5) {
   const su = ds.filter((d) => d.k === "setup").sort((a, b) => a.i - b.i).slice(0, 2); if (!su.length) return null;
   const have = new Set(), picks = su.map((d, j) => {
     const x = d.x, cs = (x.cands || []).map((c, k) => ({ c, k })).filter(({ c, k }) => k === 0 || c.n >= 2);
-    const shortlist = cs.map(({ c, k }) => ({ label: c.label, node: c.focus?.node ?? null, win: k === 0 ? d.B : !!x.best && c.label === x.best.label ? d.A : pctOf(c.win), played: k === 0, best: !!x.best && c.label === x.best.label, spot: c.focus?.node != null ? spotOf(board, c.focus.node) : null }))
-      .sort((a, b) => (b.win ?? -1) - (a.win ?? -1) || (b.played ? 1 : 0) - (a.played ? 1 : 0)).slice(0, 6);
+    const raced = cs.map(({ c, k }) => ({ label: c.label, node: k === 0 ? (x.focus?.node ?? c.focus?.node ?? null) : (c.focus?.node ?? null), win: k === 0 ? d.B : !!x.best && c.label === x.best.label ? d.A : pctOf(c.win), played: k === 0, best: !!x.best && c.label === x.best.label, spot: c.focus?.node != null ? spotOf(board, c.focus.node) : null }))
+      .sort((a, b) => (b.win ?? -1) - (a.win ?? -1) || (b.played ? 1 : 0) - (a.played ? 1 : 0));
+    const shortlist = raced.slice(0, 6);
+    const est = estSpots(x.spots, raced);
     const node = x.focus?.node ?? null, spot = node != null ? spotOf(board, node) : null, bn = x.best?.focus?.node ?? null, bestSpot = bn != null ? spotOf(board, bn) : null;
     const mine = new Set(have); spot?.kinds.forEach((r) => mine.add(r));
     const adds = bestSpot ? bestSpot.kinds.filter((r) => !mine.has(r)) : [];
     spot?.kinds.forEach((r) => have.add(r));
     const advice = d.gp >= min && adds.length && bestSpot ? { gap: d.gp, adds, node: bn } : null;
-    return { n: j + 1, node, i: d.i, win: d.B, best: d.A, gp: d.gp, cls: d.cls, followed: d.cls === "best" || d.cls === "good" || d.cls === "great", top: shortlist[0]?.played === true, spot, bestSpot, adds, advice, shortlist };
+    return { n: j + 1, node, i: d.i, win: d.B, best: d.A, gp: d.gp, cls: d.cls, followed: d.cls === "best" || d.cls === "good" || d.cls === "great", top: shortlist[0]?.played === true, spot, bestSpot, adds, advice, shortlist, raced, est };
   });
   return { picks, plan: planFromSpot(picks[0].shortlist.slice(0, 3).map((s) => s.spot)) };
 }

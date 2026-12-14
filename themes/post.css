@@ -827,32 +827,81 @@
 .svd-q { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the grade's name for screen readers (the icon carries it on screen) */
 /* w45 the spots chart under the Start board: checked spots per pick ranked by win chance (bars from zero), linked to the board tokens both ways; the best free spot per draft pick */
 .sc { margin: 8px 0 4px; border-top: 1px solid var(--sep, rgba(0,0,0,.1)); padding-top: 8px; }
-.sc-h { display: flex; align-items: center; gap: 6px; font: 700 13.5px/1.3 var(--font-body); color: var(--ink); } .sc-h .su-inf { margin-left: auto; }
-.sc-list { position: relative; max-height: 272px; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; padding-right: 2px; scroll-padding: 24px 0; border-radius: 10px; }
-.sc-g { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 2px; background: var(--sheet, var(--card, #fff)); font: 600 12.5px/1.3 var(--font-body); color: var(--ink-soft); }
-.sc-g b { color: var(--ink); font-weight: 800; }
-.sc-b { display: grid; grid-template-columns: 30px minmax(0, 1fr) 44px 26px; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 0 4px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 600 13px/1 var(--font-body); text-align: left; cursor: pointer; }
-.sc-b .sc-l { justify-self: start; min-width: 26px; height: 22px; border-radius: 11px; display: inline-grid; place-items: center; padding: 0 4px; box-sizing: border-box; font: 800 12px/1 var(--font-body); font-style: normal; }
-.sc-b .sc-l.gd { background: #F0B45C; color: #3a2a08; } .sc-b .sc-l.me { background: var(--c, #888); color: #fff; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
-.sc-tr { position: relative; height: 12px; border-left: 1.5px solid var(--ink-soft); } /* the zero baseline */
-.sc-f { position: absolute; left: 0; top: 1px; bottom: 1px; border-radius: 0 4px 4px 0; background: #E0A040; }
-.sc-b.own .sc-f { background: var(--c-own, var(--heading, #1F2937)); }
-.sc-b .sc-v { justify-self: end; font-weight: 800; font-variant-numeric: tabular-nums; }
-.sc-tk { justify-self: center; width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 800 12px/1 var(--font-body); font-style: normal; background: var(--c, #888); color: #fff; }
-.sc-tk.me { box-shadow: 0 0 0 2px var(--sheet, #fff), 0 0 0 3.5px var(--ink); } .sc-tk.free { background: none; }
-.sc-b.on { background: var(--chip, rgba(0,0,0,.06)); box-shadow: inset 0 0 0 2px var(--ink); }
-.sc-b:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: -2px; }
-.sc-bf { margin-top: 8px; font: 600 12.5px/1.3 var(--font-body); color: var(--ink-soft); }
-.sc-bfl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 3px; margin-top: 4px; }
+/* w47/w48 the spots chart (mock48): a column chart per view of the set-up (x = spots best on the left, y = win chance), the turn order above it */
+.sc-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 700 13.5px/1.3 var(--font-body); color: var(--ink); } .sc-h .su-inf { margin-left: auto; }
+.sc-ti { font: 800 15px/1.25 var(--font-body); color: var(--ink); min-width: 0; flex: 1 1 auto; } .sc-vt[hidden] { display: none; }
+.sc-h .su-inf[open] { display: block; flex: 1 1 100%; margin-left: 0; text-align: right; } .sc-h .su-inf[open] > p { text-align: left; font-weight: 500; } /* (the open (i): its own row under the title, never past the card) */ .sc-h .su-inf:not([open]) > p { display: none; } /* (a closed (i) in the flex header keeps no layout box) */ .sc-h .su-inf:not([open]) > ul { display: none; }
+.sc-tip .sc-tk { width: 18px; height: 18px; font-size: 11.5px; vertical-align: middle; } /* (the tip repeats a column at full size) */
+/* w48 the turn order: a grid, the first round left to right, the way back under it right to left (each seat keeps its column); a 40 px tap box per chip, a 24 px dot */
+.sc-ord { position: relative; z-index: 1; display: grid; grid-template-columns: auto auto repeat(var(--n, 4), 40px); grid-auto-rows: 40px; align-items: center; justify-content: start; column-gap: 0; margin: 4px 0 2px; }
+.sc-ol { font: 600 11.5px/1 var(--font-body); color: var(--ink-soft); margin-right: 6px; white-space: nowrap; grid-column: 1; grid-row: 1; align-self: center; } .sc-ord.nolab .sc-ol { display: none; }
+.sc-oc { position: relative; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+.sc-oc i { width: 24px; height: 24px; border-radius: 50%; background: var(--c); display: grid; place-items: center; font: 800 11.5px/1 var(--font-body); font-style: normal; }
+.sc-oc.me i { box-shadow: 0 0 0 2px var(--sheet, #fff), 0 0 0 4px var(--ink); }
+.sc-cur { display: none; } .sc-oc[aria-selected="true"] .sc-cur, .sc-st[aria-selected="true"] .sc-cur { display: block; position: absolute; left: 50%; bottom: 0; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: var(--ink); }
+.sc-oc.on i { outline: 2px dashed var(--ink); outline-offset: 3px; }
+.sc-oc:focus-visible i, .sc-st:focus-visible .sc-stp { outline: 2px solid var(--ink); outline-offset: 3px; }
+.sc-st { position: relative; height: 40px; padding: 0 6px 0 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+.sc-stp { display: inline-block; padding: 5px 9px; border: 1.5px solid var(--ink-soft); border-radius: 13px; font: 700 11.5px/1 var(--font-body); color: var(--ink); }
+.sc-st[aria-selected="true"] .sc-stp { background: var(--ink); color: var(--sheet, #fff); border-color: var(--ink); }
+.sc-og { margin: 4px 0 0; font: 600 12px/1.35 var(--font-body); color: var(--ink); white-space: nowrap; overflow: hidden; }
+.sc-sub { margin: 2px 0 0; font: 500 12.5px/1.35 var(--font-body); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* (w48 R1 one line) */
+.sc-nt { margin: 4px 0 0; font: 600 12px/1.35 var(--font-body); color: var(--ink); }
+.sc-plot { position: relative; display: flex; padding: 0 0 0 34px; margin-top: 4px; }
+.sc-ax { position: absolute; left: 0; width: 32px; top: 46px; height: 120px; font: 600 11.5px/1 var(--font-body); color: var(--ink-soft); }
+.sc-ax span { position: absolute; right: 3px; transform: translateY(50%); }
+.sc-cols { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 1px; height: 182px; touch-action: pan-y; background: linear-gradient(to top, var(--ink-soft) 0 1px, transparent 1px) 0 calc(100% - 16px) / 100% 1px no-repeat; }
+.sc-c { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 4px; user-select: none; -webkit-user-select: none; }
+.sc-bar { position: relative; height: 120px; }
+.sc-f { position: absolute; left: 1px; right: 1px; bottom: 0; height: var(--h, 0); border-radius: 3px 3px 0 0; background: #E0A040; }
+.sc-c.own .sc-f { background: var(--c-own, #C0392B); }
+.sc-c.est .sc-f { background: repeating-linear-gradient(135deg, #E9C27A 0 3px, #F6E6C4 3px 6px); } /* (w48 R1 an estimate striped, in either palette) */ .sc-c.est.own .sc-f { background: repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 3px, transparent 3px 6px), var(--c-own, #C0392B); } /* (w48 R2 the chosen estimate: its seat colour behind the stripes) */
+.sc-top { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--h, 0); display: flex; flex-direction: column; align-items: center; gap: 3px; padding-bottom: 2px; pointer-events: none; }
+.sc-vw { display: inline-flex; align-items: baseline; font: 800 11.5px/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -.2px; white-space: nowrap; } /* (w48 R1 a column's own number at 11.5 px; a column under 15 px drops it: the tip and the board's label say it) */ .sc-cols.narrow .sc-vw { display: none; }
+.sc-c.est .sc-vw { color: var(--ink-soft); }
+.sc-tk { width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; font: 800 11.5px/1 var(--font-body); font-style: normal; background: var(--c, #888); color: #fff; letter-spacing: -.4px; }
+.sc-tk.me { box-shadow: 0 0 0 1.5px var(--sheet, #fff), 0 0 0 3px var(--ink); } .sc-top .sc-tk.me { margin: 3px 0; } /* (w48 R2 the ring is a shadow: 3 px of room so 3 px stay between the ring and the number) */ .sc-tk.free { display: none; }
+.sc-l { display: block; height: 15px; margin-top: 1px; font: 700 10px/15px var(--font-body); font-style: normal; text-align: center; color: var(--ink-soft); white-space: nowrap; overflow: visible; }
+.sc-l.me { color: var(--c-own, var(--ink)); font-weight: 800; }
+.sc-c.on, .sc-c.scrub { background: color-mix(in srgb, var(--ink) 8%, transparent); } .sc-c.on .sc-f, .sc-c.scrub .sc-f { box-shadow: 0 0 0 2px var(--ink); } .sc-c.on .sc-l, .sc-c.scrub .sc-l { color: var(--ink); font-weight: 800; }
+.sc-c:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: -1px; }
+.sc-gap { flex: 0 0 12px; align-self: flex-end; margin-bottom: 18px; font: 700 11.5px/1 var(--font-body); color: var(--ink-soft); text-align: center; letter-spacing: -2px; overflow: hidden; }
+.sc .sc-hid { display: none; } .sc.all .sc-hid { display: flex; } .sc.all .sc-gap { display: none; }
+.sc-cols.thin .sc-vw, .sc-cols.thin .sc-l, .sc-cols.thin .sc-tk { display: none; } .sc-cols.thin { gap: 1px; } .sc-cols.thin .sc-f { left: 0; right: 0; border-radius: 1px 1px 0 0; }
+.sc-cols.thin .sc-c { padding-bottom: 16px; } .sc-cols.thin .sc-c.on .sc-f, .sc-cols.thin .sc-c.scrub .sc-f { box-shadow: 0 0 0 1.5px var(--ink); }
+.sc-ft { display: flex; align-items: center; gap: 8px; min-height: 22px; font: 600 12px/1.3 var(--font-body); color: var(--ink-soft); }
+.sc-tip { min-width: 0; } .sc-tip b { color: var(--ink); font-weight: 800; } .sc-tip .sc-l { display: inline; font-size: 12px; color: var(--ink); } .sc-tip .sc-l.me { color: var(--ink); }
+.sc-leg { margin: 2px 0 0; font: 500 12.5px/1.4 var(--font-body); color: var(--ink-soft); } .sc-cn1, .sc.all .sc-cn0, .sc.all .sc-lgap { display: none; } .sc-leg > span + span::before { content: " · "; } .sc.all .sc-cn1 { display: inline; } /* (w48 R3 Show all: the count line says every spot; no ⋯ in the legend) */
+.sc-all { display: block; border: 0; background: none; padding: 0; min-height: 40px; font: 700 13px/1 var(--font-body); color: var(--link, #0E7C66); cursor: pointer; text-align: left; }
+.sc-all .sc-al1, .sc.all .sc-all .sc-al0 { display: none; } .sc.all .sc-all .sc-al1 { display: inline; }
+.sc-iul { margin: 0; padding: 0 0 0 16px; text-align: left; font: 500 12.5px/1.4 var(--font-body); color: var(--ink); } .sc-iul li { margin: 2px 0; } /* (w48 R1 the (i): three points) */
+.sc-bfp { margin-top: 6px; } .sc-bf { font: 600 12px/1.3 var(--font-body); color: var(--ink-soft); }
+.sc-bfl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 3px; }
 .sc-bfc { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
-.sc-bfc .px-rn { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--c, #888); color: #fff; font: 800 12px/1 var(--font-body); font-style: normal; }
+.sc-bfc .px-rn { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--c, #888); color: #fff; font: 800 11.5px/1 var(--font-body); font-style: normal; }
 .sc-bfc.me .px-rn { box-shadow: 0 0 0 1.5px var(--sheet, #fff), 0 0 0 3px var(--ink); }
 .sc-ar { color: var(--ink-soft); font-size: 12px; }
 [data-palette="night"] .sc-f { background: #F0B45C; }
-[data-palette="night"] .sc-b .sc-l.gd { background: #F0B45C; color: #3a2a08; }
+[data-palette="night"] .sc-c.est .sc-f { background: repeating-linear-gradient(135deg, rgba(240,180,92,.75) 0 3px, rgba(240,180,92,.22) 3px 6px); } [data-palette="night"] .sc-c.est.own .sc-f { background: repeating-linear-gradient(135deg, rgba(255,255,255,.45) 0 3px, transparent 3px 6px), var(--c-own, #C0392B); }
+[data-palette="night"] .sc-all { color: #A9E3D6; }
 @keyframes sc-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }
 .px-map .sbk.on .rg { animation: sc-pulse 1.2s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) { .px-map .sbk.on .rg { animation: none; } }
+/* w48 R4 the Start chart's summary: the best spot, then one row per seat (its colour, name, its spots: rank on the chart · win chance); every spot a 40 px tap */
+.sc-sum { margin: 8px 0 0; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.sc-sb { margin: 0 0 2px; display: flex; align-items: center; gap: 8px; font: 700 13px/1.3 var(--font-body); color: var(--ink); }
+.sc-sr { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.sc-sd { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--c, #888); }
+.sc-sn { flex: 0 0 86px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px/1.2 var(--font-body); color: var(--ink); }
+.sc-sr.me .sc-sn { font-weight: 800; }
+.sc-ss { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.sc-sp { min-height: 40px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); border-radius: 20px; background: none; color: var(--ink); font: 700 13px/1 var(--font-body); font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sc-sp.me { border: 1.5px solid var(--ink); }
+.sc-rk { font-style: normal; color: var(--ink-soft); } .sc-rk::after { content: " ·"; }
+.sc-sx { color: var(--ink-soft); font: 600 13px/1 var(--font-body); }
+.sc-back { display: block; min-height: 40px; padding: 0; border: 0; background: none; color: var(--link, #0E7C66); font: 700 13px/1 var(--font-body); cursor: pointer; text-align: left; }
+[data-palette="night"] .sc-back { color: #A9E3D6; }
+.px-map .sbo { pointer-events: none; }
 
 /* w51 the clean headline's moves total sits in a chip ("You won, no big mistake · moves [−25%]") */
 .px-n.px-hchip { display: inline-block; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--ink, #1F3440) 10%, transparent); font-weight: 800; line-height: 1.35; white-space: nowrap; }
@@ -865,3 +914,67 @@
 @keyframes px-swin-r { from { opacity: .2; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
 .rv-scroll.px-swin-l { animation: px-swin-l .18s ease-out; } .rv-scroll.px-swin-r { animation: px-swin-r .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .rv-scroll.px-swin-l, .rv-scroll.px-swin-r { animation: none; } }
+/* w49 the Start tab on ONE frame: the empty board's top 15, letters A..O on the board, the columns and the chips; the pick rows are the turn-time view, named so */
+.sc-cd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 3px; box-sizing: border-box; border-radius: 11px; background: #F0B45C; color: #3a2a08; font: 800 12.5px/1 var(--font-body); font-style: normal; }
+.sc-l.sc-cd { display: grid; width: 15px; min-width: 0; height: 15px; margin: 2px auto 0; padding: 0; border-radius: 8px; font: 800 10.5px/1 var(--font-body); }
+.sc-c.on .sc-l.sc-cd, .sc-c.scrub .sc-l.sc-cd { box-shadow: 0 0 0 1.5px var(--ink); }
+.sc-tip .sc-cd { min-width: 20px; height: 20px; font-size: 12px; vertical-align: middle; }
+.sc-sp { min-height: 44px; gap: 5px; } .sc-sp .sc-dv::before { content: "· "; color: var(--ink-soft); } /* (the dot by CSS: no element of punctuation only) */
+.sc-sp.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) inset; }
+.sc-sp.sc-out { font: 600 12.5px/1.2 var(--font-body); color: var(--ink-soft); border-style: dashed; }
+.sc-sr { align-items: center; } .sc-ss { gap: 6px; }
+.sc-sb { margin: 2px 0 2px; font: 800 14px/1.3 var(--font-body); }
+.sc .sc-nt { font-weight: 500; color: var(--ink-soft); }
+.sb-th { margin: 10px 0 2px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.sb-th > b { font: 800 15px/1.25 var(--font-body); color: var(--ink); } .sb-th .px-fn { margin: 2px 0 0; }
+.sb-r .sb-tw { font-weight: 600; color: var(--ink); } .sb-r .sb-tw .px-ph { font-weight: 600; }
+.sb-rl .sb-r, .sb-rl .sb-bst, .sb-tog { min-height: 44px; }
+.sb-pk .px-sl .px-rn.gd, [data-palette="night"] .sb-pk .px-sl .px-rn.gd { background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
+.px-map .sbk.code.est > circle:not(.hit):not(.rg) { fill-opacity: .7; }
+.px-map .sbl { pointer-events: none; }
+[data-palette="night"] .sc-cd { background: #F0B45C; color: #3a2a08; }
+.sc-sn { flex: 0 0 70px; } .sc-sr { gap: 6px; }
+.sc-sp { padding: 0 8px; font-size: 12.5px; } .sc-sp.sc-out { font-size: 12px; padding: 0 8px; }
+.sb-rl { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 6px; }
+.sb-rl > .sb-r { grid-column: 1; grid-row: 1; min-width: 0; flex-wrap: wrap; } .sb-rl > .sb-tog { grid-column: 2; grid-row: 1; margin-left: 0; }
+.sb-rl > .sb-bst, .sb-rl > .px-ok { grid-column: 1 / -1; grid-row: 2; justify-self: start; margin-left: 28px; }
+/* w49 R2 (critic 6 / 6.5): coins in the turn rows, the outside chips with their number, a bigger chart letter, no empty band over the chart, the (i) inline with 44 px */
+.sb-r .sb-pn::after { content: ":"; } .sb-r .sc-cd, .sb-bst .sc-cd { margin: 0 1px; }
+.sb-r .sb-w { font-weight: 800; }
+.sc-cd.out { background: none; border: 1.5px dashed color-mix(in srgb, var(--ink) 45%, transparent); }
+.sb-bst .sb-bw { font-weight: 800; color: var(--ink); } .sb-bst .sb-dv::before { content: "("; font-weight: 600; } .sb-bst .sb-dv::after { content: ")"; font-weight: 600; } .sb-bst .sb-dv:empty { display: none; }
+.px-ok .sb-gc::before { content: "· "; }
+.sb-why { margin: 2px 0 0 28px; }
+.sb-cap { min-height: 0; margin: 4px 0 0; font-weight: 700; color: var(--ink); } .sb-cap:empty { display: none; }
+.sc-sp.sc-out { border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); border-style: solid; color: var(--ink); }
+.sc-sp.sc-out.on { background: color-mix(in srgb, var(--ink) 14%, transparent); border-color: var(--ink); }
+.sc-l.sc-cd { width: 18px; height: 18px; border-radius: 9px; font: 800 13px/1 var(--font-body); margin-top: 2px; }
+.sc[data-sc] .sc-cols { height: 174px; } .sc[data-sc] .sc-ax { top: 36px; }
+.sc[data-sc] .sc-leg { margin: 6px 0 0; }
+.sc .sc-nt .su-inf, .sb-key .su-inf { display: inline; }
+.px-sb .su-inf > summary { width: 44px; height: 44px; margin: -14px -12px -14px -8px; }
+.sb-tog .sb-tl { display: inline; }
+.sb-key { margin: 4px 0 2px; } .sb-key > .px-fn { display: inline; margin: 0; }
+/* w49 R3 (critic 6.5 / 7): every number names its moment, pp for points of win chance, both frames under each pick, seat rows top-aligned */
+.svd-fr { font: 600 11.5px/1.2 var(--font-body); color: var(--ink-soft); margin-right: -2px; }
+.svd-pp, .sb-pp { margin-left: .2em; font-size: 12px; font-weight: 650; }
+.sb-rl > .sb-bst { grid-row: 2; } .sb-rl > .px-ok { grid-row: auto; }
+.sb-ws { margin: 2px 0 0 28px; } .sb-ws .sb-why { margin: 0; } .sb-ws .sb-why + .sb-why { margin-top: 1px; }
+.sc-sr { align-items: flex-start; } .sc-sr .sc-sd { margin-top: 16px; } .sc-sr .sc-sn { padding-top: 14px; line-height: 16px; }
+/* w49 R4 (critic 6.5 / 7): the verdict card is the sentence and the chips (the rest behind the (i)); "After set-up" outlined; "15+" badges; one grey empty-board line */
+.svd-sw { margin-top: 6px; } .svd-sw .svd-s { display: inline; margin: 0; } .svd-sw .su-inf { display: inline; }
+.svd .su-inf > summary { display: inline-grid; place-items: center; vertical-align: middle; width: 44px; height: 44px; margin: -14px -12px -14px -6px; }
+.svd .svd-fs { display: block; margin-top: 4px; } .svd .svd-fs .svd-f { margin: 2px 0 0; }
+.svd-c[data-svk="after"] { background: none; border: 1.5px solid color-mix(in srgb, var(--qc, var(--ink)) 75%, transparent); }
+.svd-pp, .sb-pp { margin-left: 0; }
+.sb-r .sc-cd + .sb-w::before, .sb-bst .sc-cd + .sb-bw::before { content: "· "; font-weight: 600; color: var(--ink-soft); }
+.sc-cd.out { padding: 0; letter-spacing: -.6px; font: 800 11.5px/1 var(--font-body); color: var(--ink); background: #fff; border: 1.5px dashed #3a2a08; }
+[data-palette="night"] .sc-cd.out { background: #fff; color: #3a2a08; }
+.sb-eb { margin: 2px 0 0 28px; }
+.px-map .sbo .rg { stroke: transparent; stroke-width: 3; }
+.px-map .sbo.on .rg { stroke: var(--sc, #888); animation: sc-pulse 1.2s ease-in-out 3; } .px-map .sbo.on { filter: drop-shadow(0 0 3px rgba(0,0,0,.5)); }
+@media (prefers-reduced-motion: reduce) { .px-map .sbo.on .rg { animation: none; } }
+.sc-sp.sc-out { gap: 4px; }
+.sc-sp.on, .sc-sp.sc-out.on { border-color: var(--c, var(--ink)); box-shadow: 0 0 0 2px var(--c, var(--ink)) inset; background: color-mix(in srgb, var(--c, var(--ink)) 16%, transparent); }
+.svd .su-inf > summary { border-radius: 50%; background: radial-gradient(circle, transparent 7.5px, var(--ink-soft) 7.5px 9px, transparent 9.5px); color: var(--ink-soft); font: italic 800 12px/1 Georgia, serif; cursor: pointer; list-style: none; } .svd .su-inf > summary::-webkit-details-marker { display: none; }
+.svd .su-inf[open] > .svd-fs { margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); }

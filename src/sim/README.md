@@ -90,8 +90,11 @@ information model with W), and a future that starts in an unfinished set-up fini
 `null`: the moves the review races at one decision, without racing them (`agent.evaluate` is now `candidatesFor` + the race; the same as
 `makeMaster(opts).candidatesFor(g, p, kind, played)`). `kind` "setup" | "robber" | "main"; `played` = the review's played move
 (`src/review/evaluate.js` playedMove: `{ apply(gg, seat) -> true | "ended" | false, label, focus?, node? (setup), hex? (robber), dev? }`).
-`named[0]` is always the played move (`c = { kind: "played" }`); then set-up `{ kind: "spot", node }` (the top `topSetup - 1` spots
-other than the played one), robber `{ kind: "hex", hex }` (top `topRobber - 1` land tiles plus up to 2 pirate sea hexes in Seafarers),
+`named[0]` is always the played move (`c = { kind: "played" }`); then set-up `{ kind: "spot", node }` (w47, `setupSelect: "model"`, the
+default: model-first like a main turn, every legal spot gets a prior, the mover's gbm leaf right after the spot and its set-up road, and the
+spots within `selDelta` of the best prior are raced, `selMin`..`selMax` moves with the played one; the priors come back as `spots: [{ node,
+prior }]` and the review stores them as `result.spots = [[node, prior]]`; Seafarers and any other `setupSelect`: the top `topSetup - 1` spots
+by the handcrafted spot score, other than the played one), robber `{ kind: "hex", hex }` (top `topRobber - 1` land tiles plus up to 2 pirate sea hexes in Seafarers),
 main phase the Master's labelled candidates (`policy`, `end`, `dev` (t), `build` / `tradebuild` (goal key g, incl. Seafarers
 settlements by ship: g.via "ship"), `shipmove` (from, to), and with `select: "model"` (the default since sv-search) `move` (a: action
 data)) minus those with the played move's outcome; `select: "order"` keeps the old cut, at most `maxCands` in list order. `apply(gg, c)`
