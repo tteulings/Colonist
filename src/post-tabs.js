@@ -119,10 +119,10 @@ const fin = (v) => typeof v === "number" && Number.isFinite(v);
  *    su.after against the fair share, graded like the seat. Every number is a fact; the sum behind it is in "How does this add up" (setupSumCard). */
 export function startVerdictCard(g, m) {
   const X = m.F, you = m.you, S = m.start; if (!X.has("su.anchor") || !X.has("su.fair")) return "";
-  const G = startGrades(m), plan = S?.plan ? `<span class="px-plan">${esc(PLAN_NAME[S.plan] || "")}</span>` : "";
+  const G = startGrades(m);
   // w49 R3 each chip names its moment: the start position on your turn (its best free spot), the picks in points of win chance (pp), after set-up
   const chips = [svChip("seat", G.seat, "Start position", `<small class="svd-fr">${you ? "on your turn" : "on their turn"}</small>${X.n("su.anchor")}`)];
-  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), `${X.n(`pick${p.n}.cost`, { bare: true })}<small class="svd-pp">pp</small>`, star)); });
+  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), `${X.n(`pick${p.n}.cost`, { bare: true })}<small class="svd-pp">&nbsp;pp</small>`, star)); });
   if (X.has("su.after")) chips.push(svChip("after", G.after, "After set-up", X.n("su.after")));
   // the sentence (<= 14 words): the seat in one word, then the picks: good, or what they cost (su.mine = startCost, the picks added up)
   const seatW = G.seat === "great" || G.seat === "good" ? "strong" : G.seat ? "weak" : "fair", allPicks = G.picks.length && G.picks.every((x) => x.q);
@@ -131,7 +131,10 @@ export function startVerdictCard(g, m) {
     fair: [`Ordinary seat and good picks.`, you ? `Ordinary seat; your picks cost {n} points of win chance.` : `Ordinary seat; the picks cost {n} points of win chance.`],
     weak: [`Weak seat, but good picks.`, you ? `Weak seat, and your picks cost {n} points of win chance.` : `Weak seat, and the picks cost {n} points of win chance.`] }[seatW];
   const sent = !allPicks ? "" : good ? T[0] : X.ph(T[1], { n: ["su.mine", { abs: true, bare: true }] });
-  return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b>${plan}</div><div class="svd-cs">${chips.join("")}</div>${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""}<p class="px-fn svd-f">${you ? "Start position: your win chance on your turn, just before your first pick." : "Start position: the win chance on their turn, just before the first pick."}</p><p class="px-fn svd-f">${you ? "Picks: points of win chance (pp) lost on your turn, against the best free spot." : "Picks: points of win chance (pp) lost on their turn, against the best free spot."}</p><p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. Both compared with an equal chance of {b}.", { b: ["su.fair"] })}</p></section>`; // (w49 every number of the card names its moment)
+  // w49 R4 the card is the sentence and the chips; the plan and what each chip measures sit behind the (i)
+  const defs = [S?.plan ? `<p class="px-fn svd-f">${f("Plan: {x}", { x: esc(PLAN_NAME[S.plan] || "") })}</p>` : "", `<p class="px-fn svd-f">${you ? "Start position: your win chance on your turn, just before your first pick." : "Start position: the win chance on their turn, just before the first pick."}</p>`, `<p class="px-fn svd-f">${you ? "Picks: points of win chance (pp) lost on your turn, against the best free spot." : "Picks: points of win chance (pp) lost on their turn, against the best free spot."}</p>`, `<p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. Both compared with an equal chance of {b}.", { b: ["su.fair"] })}</p>`].join("");
+  const inf = `<details class="su-inf svd-inf" data-inf="svd"${g._infOpen?.svd ? " open" : ""}><summary aria-label="${f("About the numbers")}">i</summary><div class="svd-fs">${defs}</div></details>`;
+  return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b></div><div class="svd-cs">${chips.join("")}</div><div class="svd-sw">${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""} ${inf}</div></section>`;
 }
 /** w45 "How does this add up" (folded, under the board): ONE sum that adds up exactly, in whole percent, every number a fact of the set-up line (src/post-facts.js setupFacts):
  *    before your first pick (su.anchor) + your picks (startCost = su.mine: the pick costs added up) + the re-check at your last pick (su.j2, with an (i)) + the others' picks and

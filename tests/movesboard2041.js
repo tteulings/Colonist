@@ -212,13 +212,13 @@ const SCAN = (sel) => {
         const R = "abcdef";
         E.picks.forEach((p) => {
           const card = S.cards.find((c) => c.n === p.n), good = p.rk === 0 || S.rowsGood[p.n], b = S.best.find((x) => x.k === `b${p.n}a`);
-          ok(good ? !b : !!b && b.node === p.sl[0]?.node, `${tag} pick ${p.n}: w49 the row's "best free spot" is the pick's own best spot (none on a good pick)`, [b, p.sl[0]?.node, good]);
+          ok(p.rk === 0 ? !b : !!b && b.node === p.sl[0]?.node, `${tag} pick ${p.n}: w49 R3 the row's "best free spot" is the pick's own best spot (none when the pick is the best)`, [b, p.sl[0]?.node, good]);
           if (card) {
             ok(card.maps === 0, `${tag} pick ${p.n}: the pick card has no map of its own (the board at the top shows it)`, card.maps);
             ok(card.keys.every((r, k) => r.rn === String(k + 1) || (r.you && +r.rn > k)), `${tag} pick ${p.n}: w49 the pick card's rows are ranked 1, 2, 3 on that turn (no letters: those are the empty board's)`, card.keys.map((r) => r.rn));
             ok(card.keys.every((r) => r.k === (r.you ? `p${p.n}` : `b${p.n}${R[+r.rn - 1]}`) && r.node === p.nodes[+r.rn - 1]), `${tag} pick ${p.n}: the rows carry their keys and spots`, card.keys);
             if (card.cmp.length) ok(card.cmp.every((x) => !x.rank), `${tag} pick ${p.n}: w49 the Compare maps carry no rank labels`, card.cmp);
-            if (b) ok(b.t === card.rows[0], `${tag} pick ${p.n}: w45 the row's best-spot chip = the best spot's difference in the pick's Top 5`, [b.t, card.rows[0]]);
+            if (b) ok(b.t.replace(/[\s\u00a0]*pp$/, "") === card.rows[0], `${tag} pick ${p.n}: w45 the row's best-spot chip = the best spot's difference in the pick's Top 5`, [b.t, card.rows[0]]);
           }
         });
         // a pick card's row lights its spot on the board (a ghost on that spot)

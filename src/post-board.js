@@ -55,16 +55,39 @@ export function movesMarks(m) {
 }
 /** collision avoidance: the badges (b: { ax, ay, x, y }) are pushed apart until their centres are at least D apart and clear of the fixed discs (the number tokens, the better spots:
  *  { x, y, r }), each staying as near its own spot as it can (a weak pull back, at most `max` away). Deterministic (the same board gives the same layout). */
-export function spread(bs, fixed, D, max) {
+export function spread(bs, fixed, D, max, its = 120) {
   const pull = (w) => bs.forEach((a) => { a.x += (a.ax - a.x) * w; a.y += (a.ay - a.y) * w; const dx = a.x - a.ax, dy = a.y - a.ay, d = Math.hypot(dx, dy); if (d > max) { a.x = a.ax + (dx / d) * max; a.y = a.ay + (dy / d) * max; } });
   const pairs = () => { let n = 0; for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
-    const a = bs[i], b = bs[j]; let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-    if (d >= D - 0.01) continue;
+    const a = bs[i], b = bs[j], DD = Math.max(D, (a.rr || 0) + (b.rr || 0)); let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d >= DD - 0.01) continue;
     if (d < 0.01) { const t = (j * 2.399) % (2 * Math.PI); dx = Math.cos(t); dy = Math.sin(t); d = 1; } // (two badges on one spot: a fixed angle per index)
-    const p = (D - d) / 2 + 0.05; a.x -= (dx / d) * p; a.y -= (dy / d) * p; b.x += (dx / d) * p; b.y += (dy / d) * p; n++;
+    const p = (DD - d) / 2 + 0.05; a.x -= (dx / d) * p; a.y -= (dy / d) * p; b.x += (dx / d) * p; b.y += (dy / d) * p; n++;
   } return n; };
-  const clear = () => { let n = 0; bs.forEach((a) => fixed.forEach((o) => { const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy) || 0.01; if (d < o.r) { a.x = o.x + (dx / d) * o.r; a.y = o.y + (dy / d) * o.r; n++; } })); return n; };
-  for (let it = 0; it < 120; it++) { if (it < 80) pull(0.04); const n = clear() + pairs(); if (!n) break; } // (the badges' own distance last: two badges never overlap, a token or a pill may be grazed in a crowd)
+  // (w49 R4 the fixed marks: a disc { x, y, r }, a box { box: [x0, y0, x1, y1] } (a harbour badge) or a stroke { seg: [ax, ay, bx, by], r } (a road); a badge with rr keeps rr clear)
+  const near = (a, o) => { if (o.box) { const [x0, y0, x1, y1] = o.box; return [Math.max(x0, Math.min(x1, a.x)), Math.max(y0, Math.min(y1, a.y)), 0, o]; }
+    if (o.seg) { const [ax, ay, bx, by] = o.seg, vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((a.x - ax) * vx + (a.y - ay) * vy) / (vx * vx + vy * vy || 1))); return [ax + vx * t, ay + vy * t, o.r, o]; }
+    return [o.x, o.y, o.r, o]; };
+  const clear = () => { let n = 0; bs.forEach((a) => fixed.forEach((o) => { if (o.skip && o.skip(a)) return; const [cx, cy, r] = near(a, o), R = r + (a.rr || 0); let dx = a.x - cx, dy = a.y - cy, d = Math.hypot(dx, dy);
+    if (d >= R) return; if (d < 0.01) { if (o.box) { const [x0, y0, x1, y1] = o.box, m = [[a.x - x0, -1, 0], [x1 - a.x, 1, 0], [a.y - y0, 0, -1], [y1 - a.y, 0, 1]].sort((p, q) => p[0] - q[0])[0]; dx = m[1]; dy = m[2]; } else if (o.seg) { const [ax, ay, bx, by] = o.seg, l = Math.hypot(bx - ax, by - ay) || 1; dx = -(by - ay) / l; dy = (bx - ax) / l; } else { dx = 0; dy = -1; } d = 1; }
+    a.x = cx + (dx / d) * R; a.y = cy + (dy / d) * R; n++; })); return n; };
+  for (let it = 0; it < its; it++) { if (it < its * 2 / 3) pull(0.04); const n = clear() + pairs(); if (!n) break; } // (the badges' own distance last: two badges never overlap, a token or a pill may be grazed in a crowd)
+  return bs;
+}
+/** w49 R4 the Start board's badges, placed one by one (in the order given): each takes the nearest free place around its own spot, from its spot outwards (rings of
+ *  angles), where it keeps clear of the fixed marks (spread's discs, boxes and strokes, each with the badge's rr) and of the badges already placed (D apart, or their rr's).
+ *  Deterministic; a badge with no free place within `max` stays where it was least in the way. */
+export function placeBadges(bs, fixed, D, max) {
+  const near = (x, y, o) => { if (o.box) { const [x0, y0, x1, y1] = o.box; return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)); }
+    if (o.seg) { const [ax, ay, bx, by] = o.seg, vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(x - ax - vx * t, y - ay - vy * t) - o.r; }
+    return Math.hypot(x - o.x, y - o.y) - o.r; };
+  const done = [];
+  bs.forEach((b) => {
+    const cost = (x, y) => { let c = 0; fixed.forEach((o) => { if (o.skip && o.skip(b)) return; const d = near(x, y, o) - (b.rr || 0); if (d < 0) c += -d; }); done.forEach((q) => { const d = Math.hypot(x - q.x, y - q.y) - Math.max(D, (b.rr || 0) + (q.rr || 0)); if (d < 0) c += -d * 2; }); return c; };
+    let best = null;
+    for (let i = 0; i <= 16 && !(best && best.c === 0); i++) { const r = (max * i) / 16, n = i ? Math.max(8, Math.round(6 * i)) : 1;
+      for (let j = 0; j < n; j++) { const t = -Math.PI / 2 + (2 * Math.PI * j) / n, x = b.ax + r * Math.cos(t), y = b.ay + r * Math.sin(t), c = cost(x, y); if (!best || c < best.c - 1e-6) best = { x, y, c }; if (c === 0) break; } }
+    b.x = best.x; b.y = best.y; done.push(b);
+  });
   return bs;
 }
 function movesOverlay(ctx, marks, ghosts, sel, g) {
@@ -189,24 +212,30 @@ export const rankLabel = (n, k) => `${n}${RANK[k] || ""}`;
 /** w49 the board's letters: the top 15 spots of the EMPTY board (emptyTop), A..O, gold; a spot somebody took has a ring in that seat's colour. Letters that would overlap are
  *  pushed apart (spread: no two letters closer than D, clear of the number tokens where the room allows), with a thin line back to their spot when moved */
 function codeOverlay(ctx, E) {
-  const k = ctx.k || 1, z = ctx.z || 1, h = 20 / k, D = 23 / k, fs = 12.5 / k, out = [], lines = [];
+  const k = ctx.k || 1, z = ctx.z || 1, h = 20 / k, D = 23 / k, fs = 12.5 / k, gap = 2 / k, out = [], lines = [];
   const top = E ? E.top : [];
-  const bs = top.map((c) => { const [x, y] = ctx.nodeP(c.node); return { c, ax: x, ay: y, x, y }; });
-  const tokR = 11.5 * z;
-  const fixed = (ctx.geo?.hexes || []).filter((hx) => hx.number).map((hx) => { const p = ctx.hexP(hx.id); return p ? { x: p[0], y: p[1] + (z - 1) * 4, r: tokR + h * 0.45 } : null; }).filter(Boolean);
-  (ctx.pills || []).forEach((p) => fixed.push({ x: p.x, y: p.y, r: p.r * 1.18 + h * 0.5 + 1 / k })); // (w49 R3 the harbour badges too: no letter on a 3:1 or 2:1 pill)
-  spread(bs, fixed, D, 2.4 * D);
-  // w49 R3 a house outside the top 15 gets a dashed ring (the same mark as the dashed coin of the pick rows): "outside top 15" points at something
-  const outs = (E?.order || []).filter((d) => !E.at.get(d.node)?.code).map((d) => { const [x, y] = ctx.nodeP(d.node); return `<g class="sbo" data-sbout="${d.node}" aria-hidden="true" transform="translate(${f1(x)},${f1(y)})"><circle r="${f1(h / 2 + 3 / k)}" fill="none" stroke="#fff" stroke-width="${f1(3.4 / k)}"/><circle r="${f1(h / 2 + 3 / k)}" fill="none" stroke="#3a2a08" stroke-width="${f1(1.6 / k)}" stroke-dasharray="${f1(3 / k)} ${f1(2.4 / k)}"/></g>`; }).join("");
-  bs.forEach(({ c, ax, ay, x, y }) => {
-    ctx.grow(x, y, h / 2 + 4 / k);
+  // w49 R4 the badges: the 15 letters, and on every house outside the top 15 a dashed "15+" badge (the same mark as in the pick rows and the chips), in its seat's ring
+  const bs = top.map((c) => { const [x, y] = ctx.nodeP(c.node); return { c, ax: x, ay: y, x, y, rr: h / 2 + 1 / k }; });
+  (E?.order || []).filter((d) => !E.at.get(d.node)?.code).forEach((d) => { const [x, y] = ctx.nodeP(d.node); bs.push({ o: d, ax: x, ay: y, x, y, rr: 11.5 / k + 1 / k }); });
+  const tokR = 11.5 * z, own = (b) => (b.c ? (b.c.took ? b.c.node : null) : b.o.node);
+  // the fixed marks, each kept 2 px clear: the number tokens, the harbour badges (their box), the roads (a road from the badge's own house does not count)
+  const fixed = (ctx.geo?.hexes || []).filter((hx) => hx.number).map((hx) => { const p = ctx.hexP(hx.id); return p ? { x: p[0], y: p[1] + (z - 1) * 4, r: tokR + gap } : null; }).filter(Boolean);
+  (ctx.pills || []).forEach((p) => { const hw = p.hw ?? p.r, hh = p.hh ?? p.r * 0.6; fixed.push({ box: [p.x - hw - gap, p.y - hh - gap, p.x + hw + gap, p.y + hh + gap] }); });
+  (ctx.roads || []).forEach((r) => { const [[ax, ay], [bx, by]] = r.ends, ns = ctx.geo?.edges?.[r.id]?.nodes || []; fixed.push({ seg: [ax, ay, bx, by], r: 4.2 + gap, skip: (b) => ns.includes(own(b)) }); });
+  placeBadges([...bs.filter((b) => b.o || b.c.took), ...bs.filter((b) => !b.o && !b.c.took)], fixed, D, 4 * D); // (the badges on a house first: they stay on it where they can)
+  bs.forEach((b) => {
+    const { c, o, ax, ay, x, y } = b;
+    ctx.grow(x, y, (o ? 15 / k : h / 2) + 4 / k);
+    if (Math.hypot(x - ax, y - ay) > h * 0.45) lines.push(`<g class="sbl" aria-hidden="true"><line x1="${f1(ax)}" y1="${f1(ay)}" x2="${f1(x)}" y2="${f1(y)}" stroke="#3a2a08" stroke-opacity=".7" stroke-width="${f1(1.6 / k)}" stroke-linecap="round"/><circle cx="${f1(ax)}" cy="${f1(ay)}" r="${f1(2.6 / k)}" fill="${o ? "#fff" : GOLD}" stroke="#3a2a08" stroke-width="${f1(1 / k)}"/></g>`);
+    if (o) { const r = 11.5 / k; // (the "15+" badge: a round white coin with a dashed edge, the size of a letter, its seat's colour around it; tapped: a pulsing ring in that colour)
+      out.push(`<g class="sbo" data-sbout="${o.node}" data-seat="${o.pid}" aria-hidden="true" transform="translate(${f1(x)},${f1(y)})" style="--sc:var(--p${o.pid}, #888)"><circle class="rg" r="${f1(r + 5 / k)}" fill="none"/><circle r="${f1(r + 1.7 / k)}" fill="var(--p${o.pid}, #888)"/><circle class="out" r="${f1(r)}" fill="#fff" stroke="#3a2a08" stroke-width="${f1(1.3 / k)}" stroke-dasharray="${f1(2.6 / k)} ${f1(2 / k)}"/><text y="${f1(11.5 / k * 0.36)}" text-anchor="middle" font-size="${f1(11.5 / k)}" font-weight="800" letter-spacing="${f1(-0.7 / k)}" fill="#3a2a08" font-family="Inter,sans-serif">15+</text></g>`);
+      return; }
     const ring = c.took ? `<circle r="${f1(h / 2 + 1.2 / k)}" fill="none" stroke="var(--p${c.took.pid}, #888)" stroke-width="${f1(3.4 / k)}"/>` : "";
-    if (Math.hypot(x - ax, y - ay) > h * 0.45) lines.push(`<g class="sbl" aria-hidden="true"><line x1="${f1(ax)}" y1="${f1(ay)}" x2="${f1(x)}" y2="${f1(y)}" stroke="#3a2a08" stroke-opacity=".7" stroke-width="${f1(1.6 / k)}" stroke-linecap="round"/><circle cx="${f1(ax)}" cy="${f1(ay)}" r="${f1(2.6 / k)}" fill="${GOLD}" stroke="#3a2a08" stroke-width="${f1(1 / k)}"/></g>`);
     out.push(`<g class="sbk code${c.est ? " est" : ""}${c.took ? " tk" : ""}" data-sbk="${c.key}" data-node="${c.node}" data-code="${c.code}" transform="translate(${f1(x)},${f1(y)})" tabindex="0" role="button" aria-label="${esc(f("Spot {x}", { x: c.code }))}"><circle class="hit" r="${f1(13 / k)}" fill="transparent"/><circle class="rg" r="${f1(h / 2 + 5 / k)}" fill="none"/>${ring}<circle r="${f1(h / 2 + 0.9 / k)}" fill="#3a2a08"/><circle r="${f1(h / 2 - 0.3 / k)}" fill="${GOLD}" stroke="#fff" stroke-width="${f1(1.3 / k)}"/><text y="${f1(fs * 0.36)}" text-anchor="middle" font-size="${f1(fs)}" font-weight="800" fill="#3a2a08" font-family="Inter,sans-serif">${c.code}</text></g>`);
   });
   // w48 every land node's position, for the chart <-> board link (src/board-link.js posMap): any spot can be lit, not only the ones with a letter
   const pos = landNodes(ctx.geo).map((n) => { const [px, py] = ctx.nodeP(n.id); return `${n.id}:${f1(px)},${f1(py)}`; }).join(";");
-  return `<g data-blpos="${pos}"></g>` + outs + lines.join("") + out.join("");
+  return `<g data-blpos="${pos}"></g>` + lines.join("") + out.join("");
 }
 // ───────────────────────── w45 the spots chart: every checked spot of the player's picks, ranked by win chance, linked to the board ─────────────────────────
 /** the set-up picks of ALL seats in draft (snake) order: [{ g (1..2n, the pick number of the draft), pid, node, i (0-based draft index), ri (the record index) }] */
@@ -271,17 +300,17 @@ function topChart(g, m, E, pid) {
   const dot = (t) => (t ? `<i class="px-rn sc-tk${t.pid === pid ? " me" : ""}" style="--c:var(--p${t.pid}, #888)" aria-label="${esc(f("{x}, pick {n}", { x: seatNm(t.pid), n: kOf.get(t.g) }))}">${kOf.get(t.g)}</i>` : `<i class="sc-tk free" aria-hidden="true"></i>`);
   const cols = E.top.map((c) => `<button type="button" class="sc-c${c.took ? " own" : ""}${c.est ? " est" : ""}"${c.took ? ` style="--c-own:var(--p${c.took.pid}, #888)"` : ""} data-sbk="${c.key}" data-scv="${c.v}" data-scnode="${c.node}" data-sctook="${c.took ? `${c.took.pid}:${c.took.g}` : ""}" data-sccode="${c.code}" aria-pressed="false" aria-label="${esc(f("Spot {x}", { x: c.code }))}"><span class="sc-bar" style="--h:${(100 * c.v / top).toFixed(1)}%"><i class="sc-f"></i><span class="sc-top">${dot(c.took)}<span class="sc-vw">${X.n(c.ref, { cls: "sc-v", bare: true })}</span></span></span><i class="px-rn sc-l sc-cd${c.took?.pid === pid ? " me" : ""}">${c.code}</i></button>`).join("");
   const who = seatNm(E.first);
-  const note = (info) => `<div class="sc-nt">${E.first === pid && m.you !== false ? f("Before anyone placed: the win chance of a first settlement on each spot, played out for you (you picked first).") : f("Before anyone placed: the win chance of a first settlement on each spot, played out for {x} (who picked first).", { x: who })}${E.est ? ` ${f("Striped: the model’s estimate.")}` : ""} ${info}</div>`;
+  const note = (info) => `<div class="sc-nt">${f("Win chance of a first settlement per spot.")} ${info}</div>`; // (w49 R4 one line; who it was played out for and the stripes: behind the (i))
   const leg = [f("gold: nobody took it"), f("colour: who took it (1 = their first pick, 2 = their second)"), E.est ? f("striped = estimate") : ""].filter(Boolean).map((t) => `<span>${t}</span>`).join("");
   // where everyone started: the same frame (code · win chance), or "outside top 15"
   const seats = []; E.order.forEach((d) => { if (!seats.includes(d.pid)) seats.push(d.pid); });
   const chip = (d) => { const c = E.at.get(d.node), me = d.pid === pid ? " me" : "", lab = esc(f("pick {n}", { n: kOf.get(d.g) }));
-    return c?.code ? `<button type="button" class="sc-sp${me}" data-scto="${c.key}" data-sccode="${c.code}"><i class="sc-cd" aria-hidden="true">${c.code}</i>${X.n(c.ref, { cls: "sc-dv" })}</button>`
-      : `<button type="button" class="sc-sp sc-out${me}" data-scnode="${d.node}" data-sclab="${lab}" data-scout="1" aria-pressed="false">${f("outside top {n}", { n: TOPN })}${c ? X.n(c.ref, { cls: "sc-dv" }) : ""}</button>`; };
+    return c?.code ? `<button type="button" class="sc-sp${me}" style="--c:var(--p${d.pid}, #888)" data-scto="${c.key}" data-sccode="${c.code}"><i class="sc-cd" aria-hidden="true">${c.code}</i>${X.n(c.ref, { cls: "sc-dv" })}</button>`
+      : `<button type="button" class="sc-sp sc-out${me}" style="--c:var(--p${d.pid}, #888)" data-scnode="${d.node}" data-sclab="${lab}" data-scout="1" aria-pressed="false" aria-label="${esc(c ? f("outside top {n}, win chance {n2}%", { n: TOPN, n2: Math.round(X.v(c.ref)) }) : f("outside top {n}", { n: TOPN }))}"><i class="sc-cd out" aria-hidden="true">15+</i>${c ? X.n(c.ref, { cls: "sc-dv" }) : ""}</button>`; }; // (w49 R4 "15+ · 26%": the same dashed badge as on the board; the full words in its label)
   const rows = seats.map((s) => `<div class="sc-sr${s === pid ? " me" : ""}"><i class="sc-sd" style="--c:var(--p${s}, #888)" aria-hidden="true"></i><span class="sc-sn"${s === pid && m.you !== false ? "" : " data-nm"}>${seatNm(s)}</span><span class="sc-ss">${E.order.filter((d) => d.pid === s).map(chip).join("")}</span></div>`).join("");
   const sum = `<div class="sc-sum" data-scsum><p class="sc-sb">${f("Where everyone started, on the empty board")}</p>${rows}</div>`;
   const open = g._infOpen?.sc ? " open" : "";
-  const info = `<details class="su-inf sc-inf" data-inf="sc"${open}><summary aria-label="${f("About the numbers")}">i</summary><ul class="sc-iul"><li>${f("One frame for the whole card: the empty board before anyone placed. The letters A to O are the same on the board, on the columns and in the chips.")}</li><li>${f("Gold: played out many times. Striped: the model’s quick estimate, a few points either way.")}</li><li>${f("Slide along the columns to see each spot on the board; tap the board or a chip to find a spot.")}</li></ul></details>`;
+  const info = `<details class="su-inf sc-inf" data-inf="sc"${open}><summary aria-label="${f("About the numbers")}">i</summary><ul class="sc-iul"><li>${E.first === pid && m.you !== false ? f("Before anyone placed: the win chance of a first settlement on each spot, played out for you (you picked first).") : f("Before anyone placed: the win chance of a first settlement on each spot, played out for {x} (who picked first).", { x: who })}${E.est ? ` ${f("Striped: the model’s estimate.")}` : ""}</li><li>${f("One frame for the whole card: the empty board before anyone placed. The letters A to O are the same on the board, on the columns and in the chips.")}</li><li>${f("Gold: played out many times. Striped: the model’s quick estimate, a few points either way.")}</li><li>${f("Slide along the columns to see each spot on the board; tap the board or a chip to find a spot.")}</li></ul></details>`;
   return `<div class="sc" data-sc data-scn="${n}" data-scall="${E.all.map((c) => `${c.node}:${Math.round(c.v)}`).join(";")}"><div class="sc-h"><b class="sc-ti">${f("Top {n} spots of the empty board", { n })}</b></div>${note(info)}<div class="sc-pg" data-scg="s"><p class="sc-leg">${leg}</p><div class="sc-plot"><div class="sc-ax px-scale" aria-hidden="true">${ticks.map((t) => `<span style="bottom:${(100 * t / top).toFixed(1)}%">${t ? `${t}%` : "0"}</span>`).join("")}</div><div class="sc-cols" data-sclist style="--top:${top}">${cols}</div></div><div class="sc-ft"><span class="sc-tip" data-sctip aria-live="polite"></span></div>${sum}</div></div>`;
 }
 /** the set-up position: the event index of the first event after the set-up (every seat's settlements and roads, in the seat colours) */
@@ -302,7 +331,7 @@ export function startBoard(g, m, pid, det = null) {
   const turnW = (x) => (you ? f("on your turn: {x}", { x }) : f("on {y}’s turn: {x}", { y: name, x }));
   const pct = (ref) => (X?.has(ref) ? `${Math.round(X.v(ref))}%` : "");
   const openN = g._pxPick ?? null;
-  const coin = (node) => { if (!E) return ""; const c = E.at.get(node); return c?.code ? `<i class="sc-cd" role="img" aria-label="${esc(f("Spot {x}", { x: c.code }))}">${c.code}</i>` : `<i class="sc-cd out" role="img" aria-label="${esc(f("outside top {n}", { n: TOPN }))}"></i>`; };
+  const coin = (node) => { if (!E) return ""; const c = E.at.get(node); return c?.code ? `<i class="sc-cd" role="img" aria-label="${esc(f("Spot {x}", { x: c.code }))}">${c.code}</i>` : `<i class="sc-cd out" role="img" aria-label="${esc(f("outside top {n}", { n: TOPN }))}">15+</i>`; };
   const rows = P.map((p) => {
     const nn = p.sp?.n ?? p.n, d = p.sp && m ? m.ds.find((x) => x.i === p.i) : null, q = d ? pickGradeOf(d) : null, st = q === "good" && d && starOf(d);
     const mineT = `<i class="sb-t me" style="--c:var(--p${pid})">${p.n}</i>`, icon = q ? qiIcon(q, 20, st) : mineT, lab = `<b>${f("Pick {n}", { n: p.n })}</b>`;
@@ -311,16 +340,21 @@ export function startBoard(g, m, pid, det = null) {
     const top0 = p.sp.shortlist?.[0], good = p.sp.followed || p.rk === 0, bestRef = top0 && !top0.played ? X.slRef(nn, 0, p.sp) : null; // (a pick within 2 points of the best: "Good pick", as on the Moves board)
     // w49 R2 the turn-time row carries the same letter coins as the board and the chart ("Pick 1: O 38%", "Best free: C 45% (+7 pp)"); a spot outside the top 15: a dashed coin
     const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" data-node="${p.node}" data-sblab="${pickLab}" data-sbv="${esc(turnW(pct(`pick${nn}.win`)))}" aria-pressed="false" data-sbq="${q || "none"}">${icon}<b class="sb-pn">${f("Pick {n}", { n: p.n })}</b>${coin(p.node)}${X.n(`pick${nn}.win`, { cls: "sb-w" })}</button>`;
-    const cost = `pick${nn}.cost`, gc = X.has(cost) && Math.round(X.v(cost)) !== 0 ? ` <span class="sb-gc">${X.n(cost, { bare: true })}<span class="sb-pp">pp</span></span>` : "";
+    const cost = `pick${nn}.cost`, gc = X.has(cost) && Math.round(X.v(cost)) !== 0 ? ` <span class="sb-gc">${X.n(cost, { bare: true })}<span class="sb-pp">&nbsp;pp</span></span>` : "";
     const ok = p.rk === 0 ? `<span class="px-ok">${f("best free spot")}</span>` : good ? `<span class="px-ok">${f("Good pick")}${gc}</span>` : "";
-    const best = bestRef && p.rk !== 0 ? `<button type="button" class="sb-c sb-bst" data-sbk="b${p.n}${RANK[0]}" data-node="${top0.node}" data-sblab="${esc(f("best free spot"))}" data-sbv="${esc(turnW(pct(bestRef.win)))}" aria-pressed="false"><span>${f("Best free:")}</span>${coin(top0.node)}${X.n(bestRef.win, { cls: "sb-bw" })}<b class="sb-dv">${X.has(bestRef.dv) ? `${X.n(bestRef.dv, { bare: true })}<span class="sb-pp">pp</span>` : ""}</b></button>` : "";
-    // w49 R3 every spot of the row in both frames, one line each: "O: 33% on the empty board, 38% on your turn"; the same for the best free spot; "Others had already built." when they differ
+    const best = bestRef && p.rk !== 0 ? `<button type="button" class="sb-c sb-bst" data-sbk="b${p.n}${RANK[0]}" data-node="${top0.node}" data-sblab="${esc(f("best free spot"))}" data-sbv="${esc(turnW(pct(bestRef.win)))}" aria-pressed="false"><span>${f("Best free:")}</span>${coin(top0.node)}${X.n(bestRef.win, { cls: "sb-bw" })}<b class="sb-dv">${X.has(bestRef.dv) ? `${X.n(bestRef.dv, { bare: true })}<span class="sb-pp">&nbsp;pp</span>` : ""}</b></button>` : "";
+    // w49 R4 the empty-board numbers in ONE small grey line under the row: "Empty board: O 33%, G 37%. Higher on your turn: others’ houses changed the board."
     const dg = E?.order.find((d) => d.node === p.node && d.pid === pid);
-    const both = (node, ref) => { const e = E?.at.get(node); if (!e?.ref || !X.has(e.ref) || !X.has(ref)) return null; const same = Math.round(X.v(e.ref)) === Math.round(X.v(ref)), x = e.code || f("outside top {n}", { n: TOPN });
-      const tpl = same ? (you ? "{x}: {a} on the empty board and on your turn" : "{x}: {a} on the empty board and on {y}’s turn") : (you ? "{x}: {a} on the empty board, {b} on your turn" : "{x}: {a} on the empty board, {b} on {y}’s turn");
-      return { same, h: `<p class="px-fn sb-why">${X.ph(tpl, same ? { x, a: [e.ref], y: name } : { x, a: [e.ref], b: [ref], y: name })}</p>` }; };
-    const L = [both(p.node, `pick${nn}.win`), best ? both(top0.node, bestRef.win) : null].filter(Boolean);
-    const why = L.length ? `<div class="sb-ws">${L.map((l) => l.h).join("")}${dg && dg.g > 1 && L.some((l) => !l.same) ? `<p class="px-fn sb-why">${f("Others had already built.")}</p>` : ""}</div>` : "";
+    const eb = (node) => { const e = E?.at.get(node); return e?.ref && X.has(e.ref) ? { x: e.code || "15+", ref: e.ref } : null; };
+    const e1 = eb(p.node), e2 = best ? eb(top0.node) : null;
+    let why = "";
+    if (e1) {
+      const tpl = e2 ? "Empty board: {x} {a}, {y} {b}." : "Empty board: {x} {a}.", vars = e2 ? { x: e1.x, a: [e1.ref], y: e2.x, b: [e2.ref] } : { x: e1.x, a: [e1.ref] };
+      const ds = [[e1.ref, `pick${nn}.win`], ...(e2 ? [[e2.ref, bestRef.win]] : [])].map(([u, t]) => Math.round(X.v(t)) - Math.round(X.v(u)));
+      const turn = you ? "your turn" : "their turn";
+      const tail = ds.every((d) => d === 0) ? (dg && dg.g > 1 ? `The same on ${turn}.` : `The same on ${turn}: nobody had built yet.`) : ds.every((d) => d >= 0) ? `Higher on ${turn}: others’ houses changed the board.` : ds.every((d) => d <= 0) ? `Lower on ${turn}: others’ houses changed the board.` : `Different on ${turn}: others’ houses changed the board.`;
+      why = `<p class="px-fn sb-eb">${X.ph(tpl, vars)} <span>${tail}</span></p>`;
+    }
     const body = det ? det(p.sp) : "", on = openN === nn && !!body;
     const tog = body ? `<button type="button" class="sb-tog" data-pxpick="${nn}" aria-expanded="${on}" aria-controls="sbd${nn}" aria-label="${f("Top 5 spots for pick {n}", { n: nn })}"><span class="sb-tl">Top 5</span><svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : "";
     return `<div class="sb-pk${on ? " open" : ""}" data-sbp="${p.n}"><div class="sb-rl">${head}${tog}${best}${ok}</div>${why}${body ? `<div class="px-pickc" id="sbd${nn}" data-pick="${nn}"${on ? "" : " hidden"}>${body}</div>` : ""}</div>`;
@@ -357,7 +391,9 @@ export function bindStartBoard(g, el, m, det = null) {
   const allV = new Map((sc?.dataset.scall || "").split(";").filter(Boolean).map((t) => t.split(":"))), capEl = card.querySelector("[data-sbcap]");
   const cap = (txt) => { if (capEl) capEl.textContent = txt || ""; };
   const outTxt = (node, who) => `${who ? `${who}: ` : ""}${tr(f("outside top {n}", { n: TOPN }))}${allV.has(String(node)) ? ` · ${allV.get(String(node))}%` : ""}`;
-  const outLite = (node, who) => { L?.highlight(node, {}); cap(outTxt(node, who)); };
+  // w49 R4 a house outside the top 15: its own "15+" badge pulses in the seat's colour (no grey ghost over the house); an empty spot: the ghost
+  const sboOff = () => card.querySelectorAll("g.sbo.on").forEach((e) => e.classList.remove("on"));
+  const outLite = (node, who) => { sboOff(); const h = card.querySelector(`g.sbo[data-sbout="${node}"]`); if (h) { L?.clear(); h.classList.add("on"); } else L?.highlight(node, {}); cap(outTxt(node, who)); };
   const colTxt = (c) => ({ label: f("Spot {x}", { x: c.dataset.sccode }), value: `${c.querySelector(".sc-v")?.textContent || ""}%` });
   const tipCol = (c) => { const t = sc?.querySelector("[data-sctip]"); if (!t) return; const tk = c.querySelector(".sc-tk:not(.free)");
     t.innerHTML = `<span>${f("Spot")}</span> <i class="sc-cd">${esc(c.dataset.sccode)}</i> · <b>${c.querySelector(".sc-vw").innerHTML}%</b>${c.classList.contains("est") ? ` · <span>${f("estimate")}</span>` : ""}${tk ? ` · ${tk.outerHTML} ${f("took this spot")}` : ` · <span>${f("nobody took it")}</span>`}`; };
@@ -366,7 +402,7 @@ export function bindStartBoard(g, el, m, det = null) {
   const set = (key, keep = false, from = null) => {
     const S = (g._sbSel ||= {}), off = !keep && S.pid === pid && S.key === key; g._sbSel = off ? {} : { pid, key };
     el.querySelectorAll("[data-sbk].on").forEach((e) => { e.classList.remove("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "false"); });
-    cap("");
+    cap(""); sboOff();
     if (off) { tip(null); L?.clear(); return; }
     el.querySelectorAll(`[data-sbk="${key}"]`).forEach((e) => { e.classList.add("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "true"); });
     const col = colOf(key); tip(key);
@@ -379,7 +415,7 @@ export function bindStartBoard(g, el, m, det = null) {
   sc?.querySelectorAll("[data-scout]").forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation(); const key = `n${b.dataset.scnode}`, S = g._sbSel, off = S?.pid === pid && S.key === key;
     el.querySelectorAll("[data-sbk].on, [data-scout].on").forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); }); tip(null);
-    if (off) { g._sbSel = {}; L?.clear(); cap(""); return; }
+    if (off) { g._sbSel = {}; L?.clear(); cap(""); sboOff(); return; }
     const who = `${b.closest(".sc-sr")?.querySelector(".sc-sn")?.textContent || ""}, ${tr(b.dataset.sclab || "")}`;
     g._sbSel = { pid, key, out: b.dataset.scnode, who }; b.classList.add("on"); b.setAttribute("aria-pressed", "true"); outLite(b.dataset.scnode, who);
   }));
