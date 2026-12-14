@@ -909,11 +909,6 @@
 /* w51 r5 the tie on the end screen: "You finished 3rd, tied" (one gap, no orphan) and in the rank tile beside the place, not on a line of its own */
 .gs-over .lead .gs-tie { margin-left: 0; }
 .gs-ov b .gs-tie { display: inline; margin-left: 4px; font-size: 12px; vertical-align: 1px; }
-/* w59 a swipe between the review tabs: the new tab slides in from the side the finger came from (src/post-install.js bindTabSwipe) */
-@keyframes px-swin-l { from { opacity: .2; transform: translateX(28px); } to { opacity: 1; transform: none; } }
-@keyframes px-swin-r { from { opacity: .2; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
-.rv-scroll.px-swin-l { animation: px-swin-l .18s ease-out; } .rv-scroll.px-swin-r { animation: px-swin-r .18s ease-out; }
-@media (prefers-reduced-motion: reduce) { .rv-scroll.px-swin-l, .rv-scroll.px-swin-r { animation: none; } }
 /* w49 the Start tab on ONE frame: the empty board's top 15, letters A..O on the board, the columns and the chips; the pick rows are the turn-time view, named so */
 .sc-cd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 3px; box-sizing: border-box; border-radius: 11px; background: #F0B45C; color: #3a2a08; font: 800 12.5px/1 var(--font-body); font-style: normal; }
 .sc-l.sc-cd { display: grid; width: 15px; min-width: 0; height: 15px; margin: 2px auto 0; padding: 0; border-radius: 8px; font: 800 10.5px/1 var(--font-body); }
@@ -978,3 +973,8 @@
 .sc-sp.on, .sc-sp.sc-out.on { border-color: var(--c, var(--ink)); box-shadow: 0 0 0 2px var(--c, var(--ink)) inset; background: color-mix(in srgb, var(--c, var(--ink)) 16%, transparent); }
 .svd .su-inf > summary { border-radius: 50%; background: radial-gradient(circle, transparent 7.5px, var(--ink-soft) 7.5px 9px, transparent 9.5px); color: var(--ink-soft); font: italic 800 12px/1 Georgia, serif; cursor: pointer; list-style: none; } .svd .su-inf > summary::-webkit-details-marker { display: none; }
 .svd .su-inf[open] > .svd-fs { margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--px-soft); }
+/* w59/w61 swiping between the review tabs (src/post-install.js bindTabSwipe): the tabbed scroll area keeps only vertical panning for the browser, so a
+   sideways drag is never taken as a scroll (and never cancelled) and the content follows the finger. Sideways scrollers inside keep their own pan (a
+   scroll container resets it); a map that fits its width (fit / zoom, not a scroller in practice) pans vertically only, so a swipe on it can turn the tab. */
+.rv > .rv-tabs, .rv > .rv-tabs ~ .rv-scroll { touch-action: pan-y; }
+.rv > .rv-tabs ~ .rv-scroll .px-map.fit .px-mapw, .rv > .rv-tabs ~ .rv-scroll .px-map.zoom .px-mapw { touch-action: pan-y; }
