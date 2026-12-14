@@ -131,7 +131,7 @@ const LAYOUT = () => {
   // custom bot: create in the builder, save
   await page.evaluate(() => { window.__lab.go("build"); document.getElementById("cbNew")?.click(); }); await page.waitForTimeout(300);
   await page.fill("#cbName", "Robo");
-  await page.evaluate(() => { const set = (k, v) => { const i = document.getElementById(`cbk-${k}`); i.value = String(v); i.dispatchEvent(new Event("input", { bubbles: true })); }; set("devCards", 0); set("trading", 3); });
+  await page.evaluate(() => { const set = (k, v) => { const i = document.getElementById(`cbk-${k}`); i.value = String(v); i.dispatchEvent(new Event("input", { bubbles: true })); }; set("devCards", 0); set("trading", 4); });
   const words = await page.evaluate(() => ({ dev: document.getElementById("cbs-devCards").textContent, card: document.getElementById("cbs-card").textContent, off: document.querySelector('[data-knob="card"]').classList.contains("off") }));
   ok(/Never buys/.test(words.dev) && /no effect/.test(words.card) && words.off, "builder: plain words follow the knob (and say when a knob does nothing)", words);
   if (SHOTS) { await shot(page, "412-en-night-builder.png", "#labCBCard"); }
