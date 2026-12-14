@@ -92,7 +92,7 @@ const SEATS = async () => {
           ok(U.first, `${k}: w45 the verdict strip is the first card of the Start tab`);
           ok(!U.old.seg && !U.old.split && !U.old.l2, `${k}: w45 no Start card with Pick tabs, no seat-or-choice split card`, U.old);
           // the chips: seat, each pick, after; the classes are the Move quality classes (icon + colour of the table)
-          ok(U.chips.map((c) => c.k).join() === ["seat", ...U.pk.map((p) => `pick${p.n}`), "after"].join(), `${k}: w45 chips: seat & board, each pick, after set-up`, U.chips.map((c) => c.k));
+          ok(U.chips.map((c) => c.k).join() === ["seat", ...U.pk.map((p) => `pick${p.n}`), "rest", "after"].join(), `${k}: w45 chips: seat & board, each pick, w49 R5 the rest of the set-up, after set-up`, U.chips.map((c) => c.k));
           const sg = (d) => { const r = Math.round(d); return r >= 10 ? "great" : r >= 3 ? "good" : r <= -10 ? "mistake" : r <= -3 ? "weak" : "none"; };
           const cs = Object.fromEntries(U.chips.map((c) => [c.k, c]));
           ok(cs.seat?.q === sg(U.seat) && cs.seat?.fact === `su.anchor:${U.me}` && U.seat === U.anchor - U.fair, `${k}: w45 the seat chip is the anchor, graded by its distance to the fair share (${U.anchor} - ${U.fair} = ${U.seat}: ${sg(U.seat)})`, [cs.seat, U.seat]);

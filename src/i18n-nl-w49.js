@@ -41,10 +41,20 @@ export const NL_W49 = [
   // w49 R4
   ["outside top {n}, win chance {n2}%", "buiten top {n}, winkans {n2}%"], ["Win chance of a first settlement per spot.", "Winkans van een eerste dorp per plek."],
   ["Empty board: {x} {a}, {y} {b}.", "Leeg bord: {x} {a}, {y} {b}."], ["Empty board: {x} {a}.", "Leeg bord: {x} {a}."],
-  ["Higher on your turn: others’ houses changed the board.", "Hoger op jouw beurt: de huizen van anderen veranderden het bord."], ["Higher on their turn: others’ houses changed the board.", "Hoger op hun beurt: de huizen van anderen veranderden het bord."],
-  ["Lower on your turn: others’ houses changed the board.", "Lager op jouw beurt: de huizen van anderen veranderden het bord."], ["Lower on their turn: others’ houses changed the board.", "Lager op hun beurt: de huizen van anderen veranderden het bord."],
-  ["Different on your turn: others’ houses changed the board.", "Anders op jouw beurt: de huizen van anderen veranderden het bord."], ["Different on their turn: others’ houses changed the board.", "Anders op hun beurt: de huizen van anderen veranderden het bord."],
   ["The same on your turn.", "Hetzelfde op jouw beurt."], ["The same on their turn.", "Hetzelfde op hun beurt."],
   ["The same on your turn: nobody had built yet.", "Hetzelfde op jouw beurt: nog niemand had gebouwd."], ["The same on their turn: nobody had built yet.", "Hetzelfde op hun beurt: nog niemand had gebouwd."],
   ["Outside top {n}", "Buiten top {n}"],
+  // w49 R5
+  ["Rest of set-up", "Rest van de opstelling"],
+  ["Rest of set-up: the others’ picks, the re-check at your pick 2 and the small drift between the estimates.", "Rest van de opstelling: de keuzes van de anderen, de hercontrole bij je keuze 2 en het kleine verschil tussen de schattingen."],
+  ["Rest of set-up: the other players’ picks, the re-check at pick 2 and the small drift between the estimates.", "Rest van de opstelling: de keuzes van de andere spelers, de hercontrole bij keuze 2 en het kleine verschil tussen de schattingen."],
+  ["After set-up: once everyone has placed. Start position and After set-up compared with an equal chance of {b}.", "Na opstelling: als iedereen geplaatst heeft. Startpositie en Na opstelling vergeleken met een gelijke kans van {b}."],
+  ["Close to best", "Dicht bij de beste"], ["Weaker pick", "Zwakkere keuze"],
+  ["Higher on your turn than on the empty board: others’ settlements changed the board.", "Hoger op jouw beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
+  ["Higher on their turn than on the empty board: others’ settlements changed the board.", "Hoger op hun beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
+  ["Lower on your turn than on the empty board: others’ settlements changed the board.", "Lager op jouw beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
+  ["Lower on their turn than on the empty board: others’ settlements changed the board.", "Lager op hun beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
+  ["Different on your turn than on the empty board: others’ settlements changed the board.", "Anders op jouw beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
+  ["Different on their turn than on the empty board: others’ settlements changed the board.", "Anders op hun beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
+  ["Gold: free · colour: taken (1st or 2nd pick)", "Goud: vrij · kleur: genomen (1e of 2e keuze)"],
 ];

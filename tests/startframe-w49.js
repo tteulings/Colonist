@@ -52,7 +52,12 @@ const STATE = () => {
   const svd = [...document.querySelectorAll("[data-svd] .svd-c")].map((c) => ({ k: c.dataset.svk, text: c.textContent.replace(/\s+/g, " ").trim() }));
   const align = [...sc.querySelectorAll(".sc-sr")].map((r) => { const rg = document.createRange(); rg.selectNodeContents(r.querySelector(".sc-sn")); const n = rg.getBoundingClientRect(), c = r.querySelector(".sc-sp")?.getBoundingClientRect(); return c ? Math.abs((n.top + n.height / 2) - (c.top + c.height / 2)) : 0; });
   const inf = [...card.querySelectorAll(".su-inf > summary"), ...document.querySelectorAll("[data-svd] .su-inf > summary")].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
-  return { hits, ws, sbo, onPill, svd, align, inf, draft, seats, cols, toks, rows, picks, head, ranked: (sc.dataset.scall || "").split(";").filter(Boolean).map((t) => +t.split(":")[0]), text: card.innerText, sw: document.documentElement.scrollWidth, iw: innerWidth, title: sc.querySelector(".sc-ti")?.textContent };
+  // R5: the chips add up, a verdict pill on every pick (the loss, never a "+"), the reason once, the legend on one line
+  const num = (e) => { const t = (e?.querySelector(".px-n, [data-fact]")?.textContent || "").replace(/[−–]/g, "-").replace(/[^\d+-]/g, ""); return t === "" ? null : +t; };
+  const chain = [...document.querySelectorAll("[data-svd] .svd-c")].map((c) => [c.dataset.svk, num(c)]);
+  const vpl = [...card.querySelectorAll(".sb-pk")].map((k) => ({ vp: k.querySelector(".sb-vp")?.textContent.replace(/\s+/g, " ").trim() || null, best: k.querySelector(".sb-bst")?.textContent.replace(/\s+/g, " ").trim() || "" }));
+  const reasons = card.querySelectorAll(".sb-ebr").length, legEl = sc.querySelector(".sc-leg"), legLines = legEl ? Math.round(legEl.getBoundingClientRect().height / parseFloat(getComputedStyle(legEl).lineHeight || "18")) : 0;
+  return { chain, vpl, reasons, legLines, hits, ws, sbo, onPill, svd, align, inf, draft, seats, cols, toks, rows, picks, head, ranked: (sc.dataset.scall || "").split(";").filter(Boolean).map((t) => +t.split(":")[0]), text: card.innerText, sw: document.documentElement.scrollWidth, iw: innerWidth, title: sc.querySelector(".sc-ti")?.textContent };
 };
 (async () => {
   const b = await chromium.launch();
@@ -110,11 +115,17 @@ const STATE = () => {
     ok(S.svd.find((c) => c.k === "seat")?.text.includes(fr) && S.svd.filter((c) => /^pick/.test(c.k)).every((c) => /pp$/.test(c.text)), `${tag}: R3 the summary chips name their moment ("${fr}") and the picks are in pp`, S.svd);
     ok(S.align.every((d) => d <= 4), `${tag}: R3 a seat's name sits level with its first chip`, S.align);
     ok(S.inf.length >= 3 && S.inf.every(([w, h]) => w >= 43.5 && h >= 43.5), `${tag}: R3 the (i) buttons are 44 px`, S.inf);
+    // R5
+    const cv = Object.fromEntries(S.chain), parts = S.chain.filter(([k]) => k !== "after").map(([, v]) => v);
+    ok(cv.after != null && cv.rest != null && parts.reduce((a, b) => a + b, 0) === cv.after, `${tag}: R5 the chips add up (start + picks + rest of set-up = after set-up)`, S.chain);
+    ok(S.vpl.every((p) => p.vp && !/\+/.test(p.vp) && !/pp/.test(p.best)), `${tag}: R5 every pick has a verdict pill with its loss (no "+"), the best free spot shows its win chance only`, S.vpl);
+    ok(S.reasons === 1, `${tag}: R5 the reason line once`, S.reasons);
+    ok(S.legLines === 1, `${tag}: R5 the chart legend on one line`, S.legLines);
     // 6
     ok(chips.every((c) => c.h >= 43.5) && S.picks.every((p) => p.h >= 43.5), `${tag}: chips and pick rows are 44 px taps`, { chips: chips.map((c) => c.h), picks: S.picks.map((p) => p.h) });
     ok(S.sw <= S.iw, `${tag}: no sideways scroll`, { sw: S.sw, iw: S.iw });
     ok(!/—/.test(S.text), `${tag}: no em-dash`);
-    if (lang === "nl") ok(!/outside top|on your turn|Where everyone|empty board|Letters A to O|best free spot|nobody took|points of win|Others had|Start position|Empty board|Higher on|houses changed/i.test(S.text + S.svd.map((c) => c.text).join(" ")), `${tag}: no English left`, S.text.match(/outside top|on your turn|Where everyone|empty board|Letters A to O|best free spot|nobody took/gi));
+    if (lang === "nl") ok(!/outside top|on your turn|Where everyone|empty board|Letters A to O|best free spot|nobody took|points of win|Others had|Start position|Empty board|Higher on|settlements changed|Rest of set-up|Close to best/i.test(S.text + S.svd.map((c) => c.text).join(" ")), `${tag}: no English left`, S.text.match(/outside top|on your turn|Where everyone|empty board|Letters A to O|best free spot|nobody took/gi));
     ok(!errs.length, `${tag}: no page errors`, errs);
     await ctx.close();
   }

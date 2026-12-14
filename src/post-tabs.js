@@ -123,7 +123,14 @@ export function startVerdictCard(g, m) {
   // w49 R3 each chip names its moment: the start position on your turn (its best free spot), the picks in points of win chance (pp), after set-up
   const chips = [svChip("seat", G.seat, "Start position", `<small class="svd-fr">${you ? "on your turn" : "on their turn"}</small>${X.n("su.anchor")}`)];
   G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), `${X.n(`pick${p.n}.cost`, { bare: true })}<small class="svd-pp">&nbsp;pp</small>`, star)); });
-  if (X.has("su.after")) chips.push(svChip("after", G.after, "After set-up", X.n("su.after")));
+  // w49 R5 the chips add up: start position + the picks + the rest of the set-up (the others' picks, the re-check at your pick 2, the drift between estimates) = after set-up.
+  // The rest is what the shown (whole) numbers leave, so the chain sums exactly; it differs from su.rest by at most the rounding of the picks.
+  if (X.has("su.after")) {
+    const shown = (ref) => Math.round(X.v(ref)), costs = G.picks.filter(({ p }) => X.has(`pick${p.n}.cost`)).map(({ p }) => shown(`pick${p.n}.cost`));
+    X.put("su.chain", m.pid, "wcDelta", shown("su.after") - shown("su.anchor") - costs.reduce((a, b) => a + b, 0), "fact.setupRest", "review.setup");
+    chips.push(svChip("rest", null, "Rest of set-up", `${X.n(`su.chain:${m.pid}`, { bare: true })}<small class="svd-pp">&nbsp;pp</small>`));
+    chips.push(svChip("after", G.after, "After set-up", X.n("su.after")));
+  }
   // the sentence (<= 14 words): the seat in one word, then the picks: good, or what they cost (su.mine = startCost, the picks added up)
   const seatW = G.seat === "great" || G.seat === "good" ? "strong" : G.seat ? "weak" : "fair", allPicks = G.picks.length && G.picks.every((x) => x.q);
   const good = allPicks && G.picks.every((x) => x.q === "great" || x.q === "good") || (X.v("su.mine") ?? 0) > -2;
@@ -132,7 +139,7 @@ export function startVerdictCard(g, m) {
     weak: [`Weak seat, but good picks.`, you ? `Weak seat, and your picks cost {n} points of win chance.` : `Weak seat, and the picks cost {n} points of win chance.`] }[seatW];
   const sent = !allPicks ? "" : good ? T[0] : X.ph(T[1], { n: ["su.mine", { abs: true, bare: true }] });
   // w49 R4 the card is the sentence and the chips; the plan and what each chip measures sit behind the (i)
-  const defs = [S?.plan ? `<p class="px-fn svd-f">${f("Plan: {x}", { x: esc(PLAN_NAME[S.plan] || "") })}</p>` : "", `<p class="px-fn svd-f">${you ? "Start position: your win chance on your turn, just before your first pick." : "Start position: the win chance on their turn, just before the first pick."}</p>`, `<p class="px-fn svd-f">${you ? "Picks: points of win chance (pp) lost on your turn, against the best free spot." : "Picks: points of win chance (pp) lost on their turn, against the best free spot."}</p>`, `<p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. Both compared with an equal chance of {b}.", { b: ["su.fair"] })}</p>`].join("");
+  const defs = [S?.plan ? `<p class="px-fn svd-f">${f("Plan: {x}", { x: esc(PLAN_NAME[S.plan] || "") })}</p>` : "", `<p class="px-fn svd-f">${you ? "Start position: your win chance on your turn, just before your first pick." : "Start position: the win chance on their turn, just before the first pick."}</p>`, `<p class="px-fn svd-f">${you ? "Picks: points of win chance (pp) lost on your turn, against the best free spot." : "Picks: points of win chance (pp) lost on their turn, against the best free spot."}</p>`, `<p class="px-fn svd-f">${you ? "Rest of set-up: the others’ picks, the re-check at your pick 2 and the small drift between the estimates." : "Rest of set-up: the other players’ picks, the re-check at pick 2 and the small drift between the estimates."}</p>`, `<p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. Start position and After set-up compared with an equal chance of {b}.", { b: ["su.fair"] })}</p>`].join("");
   const inf = `<details class="su-inf svd-inf" data-inf="svd"${g._infOpen?.svd ? " open" : ""}><summary aria-label="${f("About the numbers")}">i</summary><div class="svd-fs">${defs}</div></details>`;
   return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b></div><div class="svd-cs">${chips.join("")}</div><div class="svd-sw">${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""} ${inf}</div></section>`;
 }

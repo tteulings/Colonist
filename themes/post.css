@@ -978,3 +978,13 @@
    scroll container resets it); a map that fits its width (fit / zoom, not a scroller in practice) pans vertically only, so a swipe on it can turn the tab. */
 .rv > .rv-tabs, .rv > .rv-tabs ~ .rv-scroll { touch-action: pan-y; }
 .rv > .rv-tabs ~ .rv-scroll .px-map.fit .px-mapw, .rv > .rv-tabs ~ .rv-scroll .px-map.zoom .px-mapw { touch-action: pan-y; }
+/* w49 R5 (critic 7 / 7.5): the chips add up (= After set-up), one sign (the loss in a verdict pill on every pick), dark contrast >= 4.5:1, 15+ in its seat's ring */
+.svd-c[data-svk="after"] .svd-l::before { content: "= "; font-weight: 800; }
+.sb-rl > .sb-vp { grid-column: 1 / -1; grid-row: auto; justify-self: start; margin-left: 28px; }
+.px-no .sb-gc::before { content: "· "; }
+.sb-ebr { margin: 6px 0 0; }
+[data-palette="night"] .px-sb .px-ok { color: #CFF2C0; background: #24452A; }
+[data-palette="night"] .px-sb .px-no { color: #FFD6CC; background: #5A2A20; }
+[data-palette="night"] .svd-c .px-n, [data-palette="night"] .svd-c .svd-pp { color: color-mix(in srgb, var(--qc, #fff) 30%, #fff); }
+.sc-sp .sc-cd.out { box-shadow: 0 0 0 2px var(--c, transparent); }
+.sb-r .sc-cd.out { box-shadow: 0 0 0 2px var(--c, transparent); }
