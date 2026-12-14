@@ -161,18 +161,19 @@ html { --pz-run: #2D6BC4; } html[data-palette="night"], html[data-palette="dusk"
 .pz-mixn { display: flex; gap: 2px; margin-top: 2px; } .pz-mixn span { min-width: 14px; text-align: center; font: 800 12px/1.2 var(--font-body); color: var(--ink); font-variant-numeric: tabular-nums; } /* r2 the counts in ink under their segments (>= 4.5:1 in both themes) */
 .pz-lvcap { margin: 8px 3px 4px !important; font: 700 12px/1.2 var(--font-body) !important; color: var(--ink-soft) !important; }
 .pz-wd { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 8px; } .pz-wd small { text-align: center; font: 750 11.5px/1.6 var(--font-body); color: var(--ink-soft); }
-.pz-cal { display: grid; grid-template-columns: repeat(7, 1fr); column-gap: 2px; row-gap: 16px; } /* r2 360: 7 x 42.6 px; the row gap holds the streak line */ /* 360: 7 x 40.9 px */
+.pz-cal { display: grid; grid-template-columns: repeat(7, 1fr); column-gap: 2px; row-gap: 16px; } /* r2 360: 7 x 42.3 px; the row gap holds the streak line */
+.pz-cal:has(.pz-dc.run) { padding-bottom: 14px; } /* r3 the streak line and its sun stay inside the card when they end on the last row */
 .pz-dc { position: relative; box-sizing: border-box; min-width: 0; height: 46px; margin: 0; padding: 7px 0 0; border: 0; border-radius: 11px; display: grid; place-items: center; background: transparent;
   font: 650 12.5px/1 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; box-shadow: none; transform: none; }
 button.pz-dc { cursor: pointer; overflow: visible; isolation: auto; } button.pz-dc::after { content: none; } /* (the global button clips its ripple: the line reaches out of the cell) */
 .pz-dc .pz-dn { position: absolute; top: 3px; left: 5px; font: 700 11.5px/1 var(--font-body); color: var(--ink-soft); } .pz-dc.played .pz-dn { color: var(--ink); }
-.pz-lvm { position: absolute; top: 3px; right: 4px; line-height: 0; color: var(--ink); } .pz-lvm svg { display: block; fill: currentColor; }
+.pz-lvm { display: inline-block; flex: none; line-height: 0; color: var(--ink); } .pz-dc .pz-lvm { position: absolute; top: 3px; right: 4px; } .pz-lvm svg { display: block; fill: currentColor; }
 .pz-lvm.d1 rect:nth-child(n+2), .pz-lvm.d2 rect:nth-child(3) { opacity: .22; } /* r2 the level by its filled bars, in ink: no result hue */
 .pz-dc.played { background: color-mix(in srgb, var(--qc) 24%, var(--sheet, #fff)); }
 .pz-dnil { display: block; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--ink-soft) 65%, transparent); }
 .pz-dnil.big { width: 34px; height: 34px; flex: none; border-width: 2.5px; }
 .pz-dc.miss { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.pz-dc.fut, .pz-dc.old { opacity: .45; } .pz-dc.old { background: color-mix(in srgb, var(--ink) 4%, transparent); } .pz-dc.fut .pz-dn { color: var(--ink-soft); }
+.pz-dc.fut { opacity: .45; } .pz-dc.old { background: color-mix(in srgb, var(--ink) 2.5%, transparent); } /* r3 before the first play: a faint cell, the date still readable */ .pz-dc.fut .pz-dn { color: var(--ink-soft); }
 .pz-dc.open .pz-dn { color: var(--heading); font-weight: 800; } .pz-dc.open .pz-dnil { border-style: solid; border-color: var(--heading); }
 .pz-dc.now { box-shadow: 0 0 0 2px var(--sheet, #fff), 0 0 0 4px var(--heading); } /* today: ink in both themes (no result colour, not the streak's blue) */
 .pz-dc.run::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: -11px; height: 4px; border-radius: 2px; background: var(--pz-run); } /* r2 the streak line runs in the gap under its days */
@@ -563,3 +564,4 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 .glb-empty { margin: 4px 0 2px; }
 .glb-filt > .glb-seg button { font-size: 12.5px; } /* R6 "Vandaag" with some air at 360 */
 .glb-hd-me { padding-right: 6px; } /* R6 "Klassiek: nog 2" keeps clear of the Played header */
+.pz-lvchip { gap: 6px; padding: 0 10px 0 8px; min-height: 30px; font: 750 13.5px/1 var(--font-body); color: var(--ink); } /* w55 r3 the sheet's level badge: the grid's ink bars, no level colour */
