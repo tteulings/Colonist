@@ -45,6 +45,7 @@ const PIECE = { settle: `<path d="M-6,5 V-1 L0,-6 L6,-1 V5 Z"/>`, city: `<path d
   end: `<path d="M-5.8,-7.4 H5.8 M-5.8,7.4 H5.8" fill="none" stroke-width="2" stroke-linecap="round"/><path d="M-4.4,-6.4 Q-4.4,-1.6 0,0 Q-4.4,1.6 -4.4,6.4 H4.4 Q4.4,1.6 0,0 Q4.4,-1.6 4.4,-6.4 Z" fill="none" stroke-width="1.7" stroke-linejoin="round"/><path d="M-3,5.6 Q0,1.8 3,5.6 Z"/>`, trade: `<path d="M-6,-3 H5 M2,-6 L5,-3 L2,0 M6,3 H-5 M-2,0 L-5,3 L-2,6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` };
 const ANYLV = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" opacity=".55"><rect x="2" y="9" width="3" height="5" rx="1"/><rect x="6.5" y="6" width="3" height="8" rx="1"/><rect x="11" y="3" width="3" height="11" rx="1"/></svg>`; // w53 "Any level": grey bars, no level's colour
 const HAND = `<svg class="pz-hand-ic" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h6M2 3.5l1.8-1.6M2 3.5l1.8 1.6M14 3.5h6M20 3.5l-1.8-1.6M20 3.5l-1.8 1.6"/><path d="M9.6 10.2V6.6a1.3 1.3 0 0 1 2.6 0v4M12.2 9.4a1.3 1.3 0 0 1 2.6 0v1.4M9.6 10.2l-1-1a1.3 1.3 0 0 0-1.9 1.8l2.6 3.6a3.6 3.6 0 0 0 2.9 1.4h1.2a2.8 2.8 0 0 0 2.8-2.8v-2.2a1.3 1.3 0 0 0-2.6 0"/></svg>`; // w53 the swipe hint: a finger and two arrows
+const LVM = `<svg viewBox="0 0 12 10" width="12" height="10"><rect x="0" y="6" width="3" height="4" rx="1"/><rect x="4.5" y="3" width="3" height="7" rx="1"/><rect x="9" y="0" width="3" height="10" rx="1"/></svg>`; // w55 r1 the level mark in a day cell (bars as on the badge, in the level's colour)
 const FLAG = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>`;
 
 export class PuzzleUi {
@@ -94,35 +95,36 @@ export class PuzzleUi {
   histHtml() {
     const today = this.today(), all = P.loadAll().days, s = P.streak(today), nl = this.nl(), keys = Object.keys(all).map(Number), n = keys.length, L = this.dlist;
     const lvOf = (d) => { const p = L && this.dayPuzzle(d, all[d], L); return p ? P.difficultyOf(p) : 0; }; // w55 the level through the puzzle module (no spoiler: never today unsolved or later)
-    const lead = (D.dateOfDay(today).wd + 6) % 7, start = today - lead - 28, first = n ? Math.min(...keys) : today;
+    const first = n ? Math.min(...keys) : today, wk0 = (d) => d - ((D.dateOfDay(d).wd + 6) % 7), lead = today - wk0(today);
+    const start = Math.max(today - lead - 28, Math.min(wk0(first), today - lead - 21)), nd = today - lead + 7 - start; // r1 5 weeks; before the first play only the weeks that matter (4 at least)
     const last = all[today] ? today : today - 1, run0 = s.cur > 0 ? last - s.cur + 1 : Infinity, inRun = (d) => d >= run0 && d <= last;
     const mon = (d) => D.monthName(D.dateOfDay(d).m, nl).slice(0, 3);
     const cells = [];
-    for (let d = start; d < start + 35; d++) {
+    for (let d = start; d < start + nd; d++) {
       const a = all[d], dd = D.dateOfDay(d).d, col = (d - start) % 7, r = inRun(d), now = d === today;
-      const cls = `pz-dc${a ? ` played q-${GRADE_Q[a.cls]}` : d > today ? " fut" : now ? " open" : d >= first ? " miss" : " old"}${r ? " run" : ""}${r && inRun(d + 1) && col < 6 ? " rr" : ""}${now ? " now" : ""}`;
+      const cls = `pz-dc${a ? ` played q-${GRADE_Q[a.cls]}` : d > today ? " fut" : now ? " open" : " miss"}${r ? " run" : ""}${r && inRun(d + 1) && col < 6 ? " rr" : ""}${r && d === last ? " rend" : ""}${now ? " now" : ""}`; // r1 a day before the first play is missed too (it can be practised)
       const what = a ? `${this.L(...GRADE_S[a.cls])}${a.loss > 0 ? `, −${a.loss}%` : ""}` : now ? this.L("not solved yet", "nog niet opgelost") : this.L("not solved", "niet opgelost");
-      const [q, star] = a ? QOF[a.cls] || ["weak", false] : [], lv = a || (d < today && d >= first) ? lvOf(d) : 0; // (not before the first day played: no clutter)
-      const face = `${a ? qiIcon(q, 22, star) : `<span>${dd}</span>`}${lv ? `<span class="pz-dlv">${diffIcon(lv, 14)}</span>` : ""}${r && d === last ? SUN : ""}`;
+      const [q, star] = a ? QOF[a.cls] || ["weak", false] : [], lv = a || d < today ? lvOf(d) : 0; // (never today unsolved or later: no spoilers)
+      const face = `<span class="pz-dn">${dd}</span>${lv ? `<i class="pz-lvm d${lv}" aria-hidden="true">${LVM}</i>` : ""}${a ? qiIcon(q, 22, star) : d > today ? "" : `<i class="pz-dnil" aria-hidden="true"></i>`}${r && d === last ? SUN : ""}`; // r1 the date on every day; the level a small mark in its colour
       const lvW = lv ? `, ${this.L(...DIFF[lv]).toLowerCase()}` : "";
       cells.push(d > today ? `<span class="${cls}" data-day="${d}" aria-hidden="true">${face}</span>` : `<button type="button" class="${cls}" data-day="${d}" data-pz-day="${d}"${lv ? ` data-diff="${lv}"` : ""} aria-label="${esc(`${this.label(d)}: ${what}${lvW}`)}">${face}</button>`);
     }
     const wd = nl ? ["M", "D", "W", "D", "V", "Z", "Z"] : ["M", "T", "W", "T", "F", "S", "S"];
-    let top = `<p class="pz-hnone">${this.L("Solve your first puzzle to fill a day.", "Los je eerste puzzel op voor je eerste dag.")}</p>`;
+    let top = `<p class="pz-hnone">${this.L("Solve today's puzzle for your first day. Earlier days: tap to practise, free.", "Los de puzzel van vandaag op voor je eerste dag. Eerdere dagen: tik om gratis te oefenen.")}</p>`;
     if (n) {
       const cnt = { best: 0, good: 0, could: 0, mistake: 0, blunder: 0 }; keys.forEach((k) => { if (cnt[all[k].cls] != null) cnt[all[k].cls]++; });
       const pct = Math.round((100 * cnt.best) / n), avg = keys.reduce((t, k) => t + (+all[k].loss || 0), 0) / n;
       const av = avg > 0 ? `−${(Math.round(avg * 10) / 10).toLocaleString(nl ? "nl-NL" : "en-GB")}%` : "0%";
       const tile = (b, t, c = "") => `<div class="pz-st${c}"><b>${b}</b><small>${t}</small></div>`;
-      const mix = Object.entries(cnt).filter(([, v]) => v).map(([k, v]) => `<i class="q-${GRADE_Q[k]}" style="flex-grow:${v}"></i>`).join("");
+      const mix = Object.entries(cnt).filter(([, v]) => v).map(([k, v]) => `<i class="q-${GRADE_Q[k]}" style="flex-grow:${v}">${v}</i>`).join(""); // r1 the count on its segment
       const mixL = Object.entries(cnt).filter(([, v]) => v).map(([k, v]) => `${v} ${this.L(...GRADE_S[k])}`).join(", ");
       let lvs = "";
       if (L) { const by = [null, [0, 0], [0, 0], [0, 0]]; keys.forEach((k) => { const v = lvOf(k); if (by[v]) { by[v][1]++; if (all[k].cls === "best") by[v][0]++; } });
-        lvs = `<div class="pz-lvs">${[1, 2, 3].filter((v) => by[v][1]).map((v) => `<div class="pz-lv" data-lv="${v}" role="img" aria-label="${esc(`${this.L(...DIFF[v])}: ${by[v][0]}/${by[v][1]} ${this.L("best move", "beste zet")}`)}"><span class="pz-lvt" aria-hidden="true">${diffIcon(v, 16)}<b>${by[v][0]}/${by[v][1]}</b></span><span class="pz-lvb" aria-hidden="true"><i style="width:${Math.round((100 * by[v][0]) / by[v][1])}%"></i></span><small aria-hidden="true">${this.L(...DIFF[v])}</small></div>`).join("")}</div>`; }
+        lvs = `<p class="pz-lvcap">${this.L("Best move by level", "Beste zet per niveau")}</p><div class="pz-lvs">${[1, 2, 3].filter((v) => by[v][1]).map((v) => `<div class="pz-lv" data-lv="${v}" role="img" aria-label="${esc(`${this.L(...DIFF[v])}: ${by[v][0]}/${by[v][1]} ${this.L("best move", "beste zet")}`)}"><span class="pz-lvt" aria-hidden="true">${diffIcon(v, 16)}<b>${by[v][0]}/${by[v][1]}</b></span><span class="pz-lvb" aria-hidden="true"><i style="width:${Math.round((100 * by[v][0]) / by[v][1])}%"></i></span><small aria-hidden="true">${this.L(...DIFF[v])}</small></div>`).join("")}</div>`; }
       top = `<div class="pz-stats">${tile(`${SUN}${s.cur}`, this.L("Streak", "Reeks"), " sun")}${tile(s.best, this.L("Best streak", "Beste reeks"))}${tile(`${pct}%`, this.L("Best move", "Beste zet"))}${tile(av, this.L("Avg cost", "Gem. verlies"))}</div>
         <div class="pz-mix" role="img" aria-label="${esc(mixL)}">${mix}</div>${lvs}`;
     }
-    return `<section class="sh-card pz-hist" aria-labelledby="pzMD"><div class="sh-card-head"><h2 id="pzMD">${this.L("My days", "Mijn dagen")}</h2><span class="pz-mon">${mon(start)}${mon(start) !== mon(start + 34) ? ` – ${mon(start + 34)}` : ""}</span></div>
+    return `<section class="sh-card pz-hist" aria-labelledby="pzMD"><div class="sh-card-head"><h2 id="pzMD">${this.L("My days", "Mijn dagen")}</h2><span class="pz-mon">${mon(start)}${mon(start) !== mon(start + nd - 1) ? ` – ${mon(start + nd - 1)}` : ""}</span></div>
       ${top}
       <div class="pz-wd" aria-hidden="true">${wd.map((w) => `<small>${w}</small>`).join("")}</div>
       <div class="pz-cal">${cells.join("")}</div></section>`;
@@ -142,7 +144,7 @@ export class PuzzleUi {
     if (!a && d === this.today()) return this.open({});
     const body = a ? (() => { const [q, star] = QOF[a.cls] || ["weak", false]; return `<div class="pz-dsh"><div class="pz-dsh-v q-${GRADE_Q[a.cls]}">${qiIcon(q, 34, star)}<span><b>${esc(this.L(...GRADE[a.cls]))}</b><small>${a.loss > 0 ? `−${a.loss}% ${this.L("win chance", "winkans")}` : this.L("No win chance lost", "Geen winkans verloren")}</small></span></div>
         <div class="pz-dsh-l"><span class="pz-lt"><span class="pz-let you">·</span><span class="pz-ltx"><small>${this.L("You", "Jij")}</small><b></b></span></span><span class="pz-lt"><span class="pz-let best">·</span><span class="pz-ltx"><small>${this.L("Best", "Beste")}</small><b></b></span></span></div></div>`; })()
-      : `<div class="pz-dsh"><div class="pz-dsh-v miss"><span><b>${this.L("Not solved", "Niet opgelost")}</b><small>${this.L("Practise it now. It doesn't count.", "Oefen hem nu. Telt niet mee.")}</small></span></div></div>`;
+      : `<div class="pz-dsh"><div class="pz-dsh-v miss"><i class="pz-dnil big" aria-hidden="true"></i><span><b>${this.L("Not solved", "Niet opgelost")}</b><small>${this.L("Doesn't count for your streak.", "Telt niet mee voor je reeks.")}</small></span></div></div>`;
     const foot = `<button type="button" class="btn primary block" data-s="see">${a ? this.L("See the puzzle", "Bekijk de puzzel") : this.L("Practise this puzzle", "Oefen deze puzzel")}</button>`;
     const el = ui.openSheet({ id: "pzday", title: esc(this.label(d)), body, foot });
     el.setAttribute("data-i18n-skip", "");
