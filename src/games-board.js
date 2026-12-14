@@ -336,7 +336,7 @@ export class GamesBoard {
       return GT(accCol ? "fromRev" : "fromN", { n: min, k: Math.max(1, min - have) });
     };
     const notRanked = (x) => x.me && x.ok === false;
-    const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="plb-rank">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${cell("games", String(x.games))}${cell("time", fmtTime(x.time))}${accCol ? cell("acc", accTxt(x)) : cell("win", `${x.win}%`)}${notRanked(x) ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
+    const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="plb-rank glb-rk${x.rank >= 1 && x.rank <= 3 ? " glb-r" + x.rank : ""}">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${cell("games", String(x.games))}${cell("time", fmtTime(x.time))}${accCol ? cell("acc", accTxt(x)) : cell("win", `${x.win}%`)}${notRanked(x) ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
     const hd = (k, key, t = "") => `<small class="glb-c${t}${this.sort === k ? " on" : ""}" aria-hidden="true">${esc(GT(key))}</small>`;
     const top = b.top || [], me = b.me, inTop = top.some((x) => x.me);
     // w53 your place sits in the column-header band, which sticks to the top while the list scrolls; a tap jumps to your row.
