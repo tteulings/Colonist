@@ -92,7 +92,7 @@ const SEATS = async () => {
           ok(U.first, `${k}: w45 the verdict strip is the first card of the Start tab`);
           ok(!U.old.seg && !U.old.split && !U.old.l2, `${k}: w45 no Start card with Pick tabs, no seat-or-choice split card`, U.old);
           // the chips: seat, each pick, after; the classes are the Move quality classes (icon + colour of the table)
-          ok(U.chips.map((c) => c.k).join() === ["seat", ...U.pk.map((p) => `pick${p.n}`), "after"].join(), `${k}: w45 chips: seat & board, each pick, after set-up`, U.chips.map((c) => c.k));
+          ok(U.chips.map((c) => c.k).join() === ["seat", ...U.pk.map((p) => `pick${p.n}`), "rest", "after"].join(), `${k}: w45 chips: seat & board, each pick, w49 R5 the rest of the set-up, after set-up`, U.chips.map((c) => c.k));
           const sg = (d) => { const r = Math.round(d); return r >= 10 ? "great" : r >= 3 ? "good" : r <= -10 ? "mistake" : r <= -3 ? "weak" : "none"; };
           const cs = Object.fromEntries(U.chips.map((c) => [c.k, c]));
           ok(cs.seat?.q === sg(U.seat) && cs.seat?.fact === `su.anchor:${U.me}` && U.seat === U.anchor - U.fair, `${k}: w45 the seat chip is the anchor, graded by its distance to the fair share (${U.anchor} - ${U.fair} = ${U.seat}: ${sg(U.seat)})`, [cs.seat, U.seat]);
@@ -107,8 +107,8 @@ const SEATS = async () => {
           ok(U.rows.every((r) => r.tog && r.det === true), `${k}: w45 each pick's details are folded under its row`, U.rows);
           ok(U.sumClosed && U.suVis === 0, `${k}: w45 the sum is folded behind "How does this add up"`, [U.sumClosed, U.suVis]);
           ok([...U.vfacts, ...U.bfacts].length > 6 && [...U.vfacts, ...U.bfacts].every(good), `${k}: w45 every number of the verdict strip and the board rows is a fact equal to the store`, [...U.vfacts, ...U.bfacts].filter((x) => !good(x)));
-          ok(!U.sent || U.sent.split(/\s+/).length <= 14, `${k}: w45 the verdict sentence has at most 14 words`, U.sent);
-          ok(!U.sent || /good picks|goede keuzes/.test(U.sent) || U.sentFacts.join() === `su.mine:${U.me}`, `${k}: w45 the sentence's cost is the picks added up (su.mine)`, [U.sent, U.sentFacts]);
+          ok(!U.sent || U.sent.split(/\s+/).length <= 17, `${k}: w45 the verdict sentence is short (w49 R6: at most 17 words, it now covers the whole chain: the picks and the rest of the set-up)`, U.sent);
+          ok(!U.sent || /good picks|goede keuzes/.test(U.sent) || U.sentFacts.join(" ").split(" ")[0] === `su.mine:${U.me}` && U.sentFacts.join(" ").split(" ").every((x) => x === `su.mine:${U.me}` || x === `su.chain:${U.me}`), `${k}: w45 the sentence's cost is the picks added up (su.mine), w49 R6 then the rest of the set-up (su.chain)`, [U.sent, U.sentFacts]);
           ok(!U.over, `${k}: no sideways scroll (folded)`);
           if (lang === "nl") ok(!/\b(Seat|board|After|Pick|picks|cost|points|Strong|Weak|Ordinary)\b/.test(U.txt), `${k}: w45 NL verdict strip has no English`, U.txt);
           // a pick row's Top 5 opens its details in place, only one at a time
