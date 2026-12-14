@@ -13,6 +13,48 @@ import { isNL } from "./i18n.js";
 const TABS = [["game", "Game"], ["start", "Start"], ["moves", "Moves"], ["strategy", "Strategy"], ["luck", "Luck"]];
 /** an old tab name (a saved state, an old link) and where it goes now */
 export const TAB_ALIAS = { overview: "game", home: "game", win: "game", pastgames: "game" };
+// w59 a quick horizontal swipe on the tabbed review moves to the next (left) or previous (right) tab, through the same click as the tab bar; no wrap.
+// Ignored when it starts on something with its own horizontal gesture: a sideways scroller, a drag chart or board (touch-action none / pan-y only),
+// a form control, the step view's card, a sheet or popup. Passive listeners: vertical scroll is never blocked.
+const SW_SKIP = "input, textarea, select, [contenteditable], .rs-stage, .rs-card, .px-mapw, .px-map, [data-rvwc], [data-noswipe]";
+function swipeBlocked(t, root) {
+  if (!(t instanceof Element) || t.closest(SW_SKIP)) return true;
+  for (let n = t; n && n !== root; n = n.parentElement) {
+    const cs = getComputedStyle(n), ta = cs.touchAction;
+    if (ta === "none" || (ta.includes("pan-y") && !ta.includes("pan-x"))) return true;
+    if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(cs.overflowX)) return true;
+  }
+  return false;
+}
+function bindTabSwipe(g, el) {
+  if (el._pxSwipe) return; el._pxSwipe = true;
+  let s = null;
+  const live = () => g._rvEl === el && g._rvStep == null && !g._rvMid && !g._pxBoardEl?.isConnected && el.querySelector(":scope > .rv-tabs");
+  el.addEventListener("touchstart", (e) => {
+    s = null;
+    if (e.touches.length !== 1 || !live()) return;
+    const t = e.target, p = e.touches[0];
+    if (!(t instanceof Element) || !t.closest(".rv-scroll, .rv-tabs") || t.closest(".rv-pop, .px-sheet") || swipeBlocked(t, el)) return;
+    if (p.clientX < 16 || p.clientX > innerWidth - 16) return; // the screen edge is the system's back gesture
+    s = { x: p.clientX, y: p.clientY, t: e.timeStamp, n: t };
+    t.addEventListener("touchmove", move, { passive: true }); t.addEventListener("touchend", end, { passive: true }); t.addEventListener("touchcancel", cancel, { passive: true });
+  }, { passive: true });
+  // move / end / cancel are heard on the touched node itself: they are always sent to it, and a live redraw (a luck or W run's tick) can take it
+  // out of the frame mid-swipe, after which they no longer bubble up to el
+  const off = (n) => { n.removeEventListener("touchmove", move); n.removeEventListener("touchend", end); n.removeEventListener("touchcancel", cancel); };
+  const move = (e) => { if (s && e.touches.length > 1) s = null; };
+  const cancel = (e) => { off(e.currentTarget); s = null; };
+  const end = (e) => {
+    off(e.currentTarget); if (e.touches.length) { s = null; return; }
+    const a = s; s = null; if (!a || a.n !== e.currentTarget || !live()) return;
+    const p = e.changedTouches[0], dx = p.clientX - a.x, dy = p.clientY - a.y;
+    if (Math.abs(dx) <= 60 || Math.abs(dx) <= 1.5 * Math.abs(dy) || e.timeStamp - a.t >= 600) return; // (event times: a busy main thread does not stretch the swipe)
+    const bs = [...el.querySelectorAll(":scope > .rv-tabs [data-rvt]")], k = bs.findIndex((b) => b.classList.contains("on")), nx = bs[k + (dx < 0 ? 1 : -1)];
+    if (k < 0 || !nx) return; // no wrap at the ends
+    g._rvSwipeIn = matchMedia("(prefers-reduced-motion: reduce)").matches ? null : dx < 0 ? -1 : 1;
+    try { nx.click(); } finally { g._rvSwipeIn = null; }
+  };
+}
 export function installPost(Cls) {
   const P = Cls.prototype;
   P._rvScoreHtml = function () { return scoreHtml(this); };
@@ -58,6 +100,11 @@ export function installPost(Cls) {
     el.querySelectorAll("[data-gmask]").forEach((b) => b.addEventListener("click", () => openChat(this)));
     part.bind?.(el);
     this._rvChipSync?.();
+    bindTabSwipe(this, el);
+    const sw = this._rvSwipeIn; this._rvSwipeIn = null;
+    if (sw) { const sc = el.querySelector(".rv-scroll"); sc?.classList.add(sw < 0 ? "px-swin-l" : "px-swin-r"); sc?.addEventListener("animationend", () => sc.classList.remove("px-swin-l", "px-swin-r"), { once: true }); }
+    const tb = el.querySelector(".rv-tabs"), on = tb?.querySelector("button.on");
+    if (on && tb.scrollWidth > tb.clientWidth) { const l = on.offsetLeft - tb.offsetLeft; if (l < tb.scrollLeft || l + on.offsetWidth > tb.scrollLeft + tb.clientWidth) tb.scrollLeft = l - (tb.clientWidth - on.offsetWidth) / 2; } // the chosen tab stays in sight when the bar ever scrolls
   };
   installPostHist(Cls);
   installGame(Cls);

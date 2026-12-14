@@ -860,3 +860,8 @@
 /* w51 r5 the tie on the end screen: "You finished 3rd, tied" (one gap, no orphan) and in the rank tile beside the place, not on a line of its own */
 .gs-over .lead .gs-tie { margin-left: 0; }
 .gs-ov b .gs-tie { display: inline; margin-left: 4px; font-size: 12px; vertical-align: 1px; }
+/* w59 a swipe between the review tabs: the new tab slides in from the side the finger came from (src/post-install.js bindTabSwipe) */
+@keyframes px-swin-l { from { opacity: .2; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes px-swin-r { from { opacity: .2; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.rv-scroll.px-swin-l { animation: px-swin-l .18s ease-out; } .rv-scroll.px-swin-r { animation: px-swin-r .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .rv-scroll.px-swin-l, .rv-scroll.px-swin-r { animation: none; } }

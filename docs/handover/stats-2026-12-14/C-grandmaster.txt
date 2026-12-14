@@ -1,0 +1,7 @@
+
+200 games, mode classic, 4 seats, chance level 25.0%
+bot           seats   wins   win rate (95% CI)        avg pts  rating (95%)    win % by seat
+grandmaster     200    150    75.0% [68.6%, 80.5%]     9.30   1189 ±28     70 / 80 / 74 / 76
+intermediate    600     50     8.3% [6.4%, 10.8%]     6.38    811 ±28     8 / 10 / 8 / 7
+win rate per seat (play order): s1 23.5%  s2 27.5%  s3 24.5%  s4 24.5%
+avg turns 15.8  |  0.02 games/s per core  |  0.08 games/s wall (this run)
