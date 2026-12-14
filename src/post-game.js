@@ -80,7 +80,8 @@ function bindGame(g, el) {
 /** the "Ask" button of the review's top bar (every tab): the AI tab, scrolled to its chat (the question box) */
 export function askBtn(g) {
   if (!homeAvail(g) || !tryv(() => g._aiAvail?.(), false)) return "";
-  return `<button type="button" class="rv-btn gm-ask" data-gmask aria-label="${esc(W().askL)}" data-i18n-skip><span>${esc(W().ask)}</span></button>`;
+  // w63 on a narrow phone the bar shows only the bubble (the label stays in aria-label and title): room for the Settings gear
+  return `<button type="button" class="rv-btn gm-ask" data-gmask aria-label="${esc(W().askL)}" title="${esc(W().askL)}" data-i18n-skip><svg class="gm-ask-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>${esc(W().ask)}</span></button>`;
 }
 export function openChat(g) {
   g._rvStep = null; g._rvTab = "ai"; g._rvDrawReview();

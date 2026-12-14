@@ -100,7 +100,7 @@ export class Chrome {
   /** w63 where the gear goes: the header row of the screen on top, at its right end, level with the title.
    *  A screen may offer a place of its own: an element with class "sh-gear-slot" (the gear is appended to it); otherwise
    *  a full-screen sheet (.hs: Review, Bots, Leaderboard, Lessons, ...) its .hs-bar; Home (Play, Daily puzzle) its title header;
-   *  the post-game review its .rv-bar; a running game the ticker row at the top. null: nowhere (parked, hidden). */
+   *  the post-game review its .rv-bar; a running game the top right of the board (its own place, level with the zoom buttons, the dice below it). null: nowhere (parked, hidden). */
   host() {
     const g = this.game;
     const vis = (e) => !!e && e.isConnected && !e.hidden && getComputedStyle(e).display !== "none";
@@ -114,7 +114,7 @@ export class Chrome {
     if (g.home?.open && g.home.el) return at(g.home.el, ".sh-brand, .sh-title", "home");
     const rv = g._rvEl; if (vis(rv)) return at(rv, ":scope > .rv-bar", "bar");
     const ov = g._stOverlay; if (vis(ov)) return at(ov, ":scope > .rv-bar, :scope > .gs-top", "bar"); // the results of a finished game
-    if (g.home && !g.home.open) { const k = document.querySelector("#mtop .tkrow"); return k ? [k, "game"] : null; }
+    if (g.home && !g.home.open) { const k = document.querySelector("#boardWrap .lefttop"); return k ? [k, "game"] : null; } // a game: top right of the board, above the dice
     return null;
   }
   /** Put the gear in its place (idempotent: nothing moves when it is there already) and watch the screens that can redraw around it. */
@@ -123,14 +123,15 @@ export class Chrome {
     const [h, kind] = this.host() || [];
     if (!h) { gear.hidden = true; if (gear.parentElement !== document.body) document.body.append(gear); }
     else {
-      if (gear.parentElement !== h || h.lastElementChild !== gear) h.append(gear);
+      if (kind === "game") { if (h.firstElementChild !== gear) h.prepend(gear); }
+      else if (gear.parentElement !== h || h.lastElementChild !== gear) h.append(gear);
       if (gear.dataset.at !== kind) gear.dataset.at = kind;
       // a bar that is full already (a narrow phone with the review's Ask and (i), a step of the review with its Whose-moves button):
-      // the title keeps its room and its lines, so no gear there (the bar would grow and push the screen down, or a label would be cut)
+      // the title keeps its room, so no gear there (the bar would grow by more than a line of its subtitle, or a label would be cut)
       if (kind === "bar") {
         const cut = () => [...h.querySelectorAll("*")].filter((e) => e !== gear && !e.closest("svg") && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).length; // a label cut short ("Review not started" …)
         gear.hidden = true; const h0 = h.getBoundingClientRect().height, c0 = cut();
-        gear.hidden = false; if (h.getBoundingClientRect().height > h0 + 0.5 || cut() > c0) gear.hidden = true;
+        gear.hidden = false; if (h.getBoundingClientRect().height > h0 + 20 || cut() > c0) gear.hidden = true; // one more line of the small subtitle is fine
       }
       else gear.hidden = false;
     }
