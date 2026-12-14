@@ -1,0 +1,7 @@
+
+200 games, mode seafarers, 4 seats, chance level 25.0%
+bot           seats   wins   win rate (95% CI)        avg pts  rating (95%)    win % by seat
+expert          200     66    33.0% [26.9%, 39.8%]    10.89   1033 ±27     46 / 30 / 26 / 30
+intermediate    600    134    22.3% [19.2%, 25.8%]    10.34    967 ±25     22 / 27 / 21 / 19
+win rate per seat (play order): s1 28.0%  s2 28.0%  s3 22.0%  s4 22.0%
+avg turns 21.5  |  7.41 games/s per core  |  25.86 games/s wall (this run)
