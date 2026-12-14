@@ -465,7 +465,18 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 .glb-sel option { color: #1d2b30; background: #fff; }
 @media (hover: hover) { .glb-sel select:hover { border-color: var(--sh-teal-ink); } .glb-mechip:hover { filter: brightness(1.04); } .glb-i:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
 .glb-body { display: flex; flex-direction: column; gap: 8px; min-height: 48px; }
-.glb-row { grid-template-columns: 24px minmax(0, 1fr) 40px 72px 54px; min-height: 48px; gap: 4px 4px; } /* w53 Games, Time, Win % (or Accuracy) */
+.glb-row { grid-template-columns: 30px minmax(0, 1fr) 40px 72px 54px; min-height: 48px; gap: 4px 4px; align-content: center; } /* w53 Games, Time, Win % (or Accuracy) */
+/* w58 the rank: a column of its own, on the name's first line (a baseline shared with the name); 1-3 a gold, silver, bronze disc behind
+   the number (decoration only: the number stays text), the rest a muted number of the same width */
+html { --glb-r1: #F2C94C; --glb-r1-ring: #C29318; --glb-r1-ink: #3A2A00; --glb-r2: #DCE0E6; --glb-r2-ring: #A2ABB7; --glb-r2-ink: #252B32; --glb-r3: #E8AE80; --glb-r3-ring: #B5703F; --glb-r3-ink: #3A1F0B; }
+html[data-palette="night"], html[data-palette="dusk"] { --glb-r1: #E3B544; --glb-r1-ring: #F6D77F; --glb-r1-ink: #241A00; --glb-r2: #BCC4CF; --glb-r2-ring: #E2E7EE; --glb-r2-ink: #1A1F25; --glb-r3: #CF8C5A; --glb-r3-ring: #ECB48A; --glb-r3-ink: #22120A; }
+.plb-row.glb-row .glb-rk { align-self: baseline; justify-self: start; box-sizing: border-box; min-width: 26px; text-align: center; font: 700 14px/1.2 var(--font-body); font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.glb-row .glb-who { align-self: baseline; }
+.plb-row.glb-row.me .glb-rk { color: var(--heading); }
+.glb-row .glb-rk.glb-r1, .glb-row .glb-rk.glb-r2, .glb-row .glb-rk.glb-r3 { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; background: var(--glb-rb); color: var(--glb-ri); box-shadow: inset 0 0 0 1.5px var(--glb-rr); }
+.glb-rk.glb-r1 { --glb-rb: var(--glb-r1); --glb-rr: var(--glb-r1-ring); --glb-ri: var(--glb-r1-ink); }
+.glb-rk.glb-r2 { --glb-rb: var(--glb-r2); --glb-rr: var(--glb-r2-ring); --glb-ri: var(--glb-r2-ink); }
+.glb-rk.glb-r3 { --glb-rb: var(--glb-r3); --glb-rr: var(--glb-r3-ring); --glb-ri: var(--glb-r3-ink); }
 .glb-c.glb-t { white-space: nowrap; letter-spacing: -.01em; }
 .glb-c.glb-t.on { font-size: 14px; font-weight: 700; color: var(--heading); } /* w53 sorted by Time: colour, not size (a wide bold time crowded the Games number at 360) */
 .glb-hd .glb-c { white-space: nowrap; }
