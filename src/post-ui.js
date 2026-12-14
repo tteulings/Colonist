@@ -315,7 +315,7 @@ function costCard(g, m) {
   const startTile = tile("start", "s", "startN", "Start pick", "Start picks", "startCost", "start spots checked");
   const seg = (ref, c) => `<i class="${c}" style="flex:${Math.max(0.0001, Math.abs(X.v(ref) ?? 0))} 1 0"></i>`;
   const bar = thin ? "" : `<div class="mk-bar" aria-hidden="true">${seg("errCost", "e")}${seg("startCost", "s")}${seg("otherCost", "o")}</div>`;
-  const t3 = thin ? `<div class="px-t3s one">${startTile}</div>` : `<div class="px-t3s">${tile("errors", "e", "errors", "Real error", "Real errors", "errCost", "clear gaps only")}${startTile}${tile("other", "o", "otherN", "Other move", "Other moves", "otherCost", "close calls and small ones")}</div>`;
+  const t3 = thin ? `<div class="px-t3s one">${startTile}</div>` : `<div class="px-t3s">${tile("errors", "e", "errors", "Real error", "Real errors", "errCost", "clear gaps only")}${startTile}${tile("other", "o", "otherN", "Other move", "Other moves", "otherCost", "small or close calls")}</div>`;
   const errChips = m.errs.slice(0, 4).map((d) => `<button type="button" class="px-cc" data-rvj="${d.i}" data-rvq="imp">${f("Turn {n}", { n: d.t })} ${X.d(`mv.${d.i}.cost`)}</button>`).join("");
   const startChips = picks.map((p) => `<button type="button" class="px-cc" data-pxtab="start">${f("Pick {n}", { n: p.n })} ${X.d(`pick${p.n}.cost`)}</button>`).join("");
   const bodies = `<div class="px-pb" data-pxpb="errors" hidden><p class="px-l">${X.v("errors") ? X.ph("{n} clear mistakes or missed chances, the same ones as in the list below.", { n: ["errors"] }) : "No clear mistake in this game."}</p><div class="px-ccs">${errChips}</div></div>

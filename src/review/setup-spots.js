@@ -32,13 +32,14 @@ export function needsOpening(R, rv, eng, pref = setupSpotsPref()) {
   return R.recs[i0].pid !== rv.pid && !(rv.open && rv.open.eng === eng && rv.open.i === i0);
 }
 /** Run the opening race (one request; `req` is master.js reviewRequest) and return what the chart keeps:
- *  { i, pid (the first picker), eng, spots: [[node, win], ...] (win: a fraction for the first picker, every free spot), node (the spot played), ms } */
+ *  { i, pid (the first picker), eng, spots: [[node, win(, 1 = one future only: a quick read)], ...] (win: a fraction for the first picker, every free spot), node (the spot played), ms } */
 export async function openingRun(R, eng, lanes, req, lane = 0) {
   const i0 = openingIndex(R.recs); if (i0 < 0) return null;
   const rec = R.recs[i0];
   const m = await req({ type: "evaluate", base: R.base, rec, opts: { ...analysisOpts(eng, lanes), setupAll: true } }, ALL_TIMEOUT, lane).catch(() => null);
   const x = m?.result; if (!x?.cands?.length) return null;
   const nodeOf = (c, k) => c.focus?.node ?? (k === 0 ? x.focus?.node ?? null : null); // (the played spot is candidate 0, its node on the result)
-  const spots = x.cands.map((c, k) => [nodeOf(c, k), c.win, k === 0 || c.n >= 2]).filter(([n, w, ok]) => n != null && ok && Number.isFinite(w)).map(([n, w]) => [n, w]);
+  // (w49 R3 a spot the race dropped after one future keeps its quick read, flagged: [node, win, 1]; the Start chart shows it as an estimate, so every pick has a number)
+  const spots = x.cands.map((c, k) => [nodeOf(c, k), c.win, k === 0 || c.n >= 2]).filter(([n, w]) => n != null && Number.isFinite(w)).map(([n, w, ok]) => (ok ? [n, w] : [n, w, 1]));
   return { i: i0, pid: rec.pid, eng, spots, node: x.focus?.node ?? null, ms: x.ms ?? null };
 }

@@ -120,17 +120,18 @@ const fin = (v) => typeof v === "number" && Number.isFinite(v);
 export function startVerdictCard(g, m) {
   const X = m.F, you = m.you, S = m.start; if (!X.has("su.anchor") || !X.has("su.fair")) return "";
   const G = startGrades(m), plan = S?.plan ? `<span class="px-plan">${esc(PLAN_NAME[S.plan] || "")}</span>` : "";
-  const chips = [svChip("seat", G.seat, "Seat &amp; board", X.n("su.anchor"))];
-  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), X.n(`pick${p.n}.cost`, { bare: true }), star)); });
+  // w49 R3 each chip names its moment: the start position on your turn (its best free spot), the picks in points of win chance (pp), after set-up
+  const chips = [svChip("seat", G.seat, "Start position", `<small class="svd-fr">${you ? "on your turn" : "on their turn"}</small>${X.n("su.anchor")}`)];
+  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), `${X.n(`pick${p.n}.cost`, { bare: true })}<small class="svd-pp">pp</small>`, star)); });
   if (X.has("su.after")) chips.push(svChip("after", G.after, "After set-up", X.n("su.after")));
   // the sentence (<= 14 words): the seat in one word, then the picks: good, or what they cost (su.mine = startCost, the picks added up)
   const seatW = G.seat === "great" || G.seat === "good" ? "strong" : G.seat ? "weak" : "fair", allPicks = G.picks.length && G.picks.every((x) => x.q);
   const good = allPicks && G.picks.every((x) => x.q === "great" || x.q === "good") || (X.v("su.mine") ?? 0) > -2;
-  const T = { strong: [`Strong seat and good picks.`, you ? `Strong seat, but your picks cost {n} points.` : `Strong seat, but the picks cost {n} points.`],
-    fair: [`Ordinary seat and good picks.`, you ? `Ordinary seat; your picks cost {n} points.` : `Ordinary seat; the picks cost {n} points.`],
-    weak: [`Weak seat, but good picks.`, you ? `Weak seat, and your picks cost {n} points.` : `Weak seat, and the picks cost {n} points.`] }[seatW];
+  const T = { strong: [`Strong seat and good picks.`, you ? `Strong seat, but your picks cost {n} points of win chance.` : `Strong seat, but the picks cost {n} points of win chance.`],
+    fair: [`Ordinary seat and good picks.`, you ? `Ordinary seat; your picks cost {n} points of win chance.` : `Ordinary seat; the picks cost {n} points of win chance.`],
+    weak: [`Weak seat, but good picks.`, you ? `Weak seat, and your picks cost {n} points of win chance.` : `Weak seat, and the picks cost {n} points of win chance.`] }[seatW];
   const sent = !allPicks ? "" : good ? T[0] : X.ph(T[1], { n: ["su.mine", { abs: true, bare: true }] });
-  return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b>${plan}</div><div class="svd-cs">${chips.join("")}</div>${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""}<p class="px-fn svd-f">${you ? "Seat &amp; board: your win chance on your turn, just before your first pick." : "Seat &amp; board: the win chance on their turn, just before the first pick."}</p><p class="px-fn svd-f">${you ? "Picks: win chance lost on your turn, against the best free spot." : "Picks: win chance lost on their turn, against the best free spot."}</p><p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. Both compared with an equal chance of {b}.", { b: ["su.fair"] })}</p></section>`; // (w49 every number of the card names its moment)
+  return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b>${plan}</div><div class="svd-cs">${chips.join("")}</div>${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""}<p class="px-fn svd-f">${you ? "Start position: your win chance on your turn, just before your first pick." : "Start position: the win chance on their turn, just before the first pick."}</p><p class="px-fn svd-f">${you ? "Picks: points of win chance (pp) lost on your turn, against the best free spot." : "Picks: points of win chance (pp) lost on their turn, against the best free spot."}</p><p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. Both compared with an equal chance of {b}.", { b: ["su.fair"] })}</p></section>`; // (w49 every number of the card names its moment)
 }
 /** w45 "How does this add up" (folded, under the board): ONE sum that adds up exactly, in whole percent, every number a fact of the set-up line (src/post-facts.js setupFacts):
  *    before your first pick (su.anchor) + your picks (startCost = su.mine: the pick costs added up) + the re-check at your last pick (su.j2, with an (i)) + the others' picks and

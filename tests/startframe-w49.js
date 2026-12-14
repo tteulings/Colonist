@@ -9,6 +9,8 @@
 //   4. no two letters on the board overlap (their drawn discs), after the automatic push-apart
 //   5. the pick rows say "on your turn" (NL "op jouw beurt"); a tap on a column lights its letter on the board; a tap on an "outside top 15" chip lights its spot
 //   6. 44 px tap targets for chips and pick rows, no sideways scroll, no em-dash, no English left in NL
+//   R3: every chip carries a %; under each pick its spot and the best free spot in both frames ("on the empty board", "on your turn"); a dashed mark on every house outside
+//       the top 15; no letter on a harbour badge; the summary chips name their moment and the picks are in pp; seat names level with their first chip; the (i) 44 px
 const path = require("path"), fs = require("fs");
 const { chromium } = (() => { try { return require("playwright"); } catch (_) { return require("/opt/node22/lib/node_modules/playwright"); } })();
 const port = +process.argv[2] || 8795, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,7 +25,15 @@ const STATE = () => {
   const seats = []; draft.forEach((d) => { if (!seats.includes(d.pid)) seats.push(d.pid); });
   const picks = [...card.querySelectorAll(".sb-pk .sb-r")].map((b) => ({ text: b.textContent.replace(/\s+/g, " ").trim(), h: b.getBoundingClientRect().height, coin: b.querySelector(".sc-cd")?.textContent ?? null, out: !!b.querySelector(".sc-cd.out"), node: +b.dataset.node }));
   const head = card.querySelector(".sb-th b")?.textContent || "";
-  return { draft, seats, cols, toks, rows, picks, head, ranked: (sc.dataset.scall || "").split(";").filter(Boolean).map((t) => +t.split(":")[0]), text: card.innerText, sw: document.documentElement.scrollWidth, iw: innerWidth, title: sc.querySelector(".sc-ti")?.textContent };
+  // w49 R3: both frames under each pick, the outside houses marked, letters clear of the harbour badges, the summary chips name their moment, seat rows top-aligned, (i) 44 px
+  const ws = [...card.querySelectorAll(".sb-pk")].map((k) => ({ lines: [...k.querySelectorAll(".sb-ws .sb-why")].map((e) => e.textContent.replace(/\s+/g, " ").trim()), best: !!k.querySelector(".sb-bst"), coin: k.querySelector(".sb-r .sc-cd")?.textContent || "" }));
+  const sbo = [...card.querySelectorAll("svg g.sbo")].map((e) => +e.dataset.sbout);
+  const pills = [...card.querySelectorAll("svg g.hb > rect")].map((e) => e.getBoundingClientRect());
+  const onPill = toks.filter((t) => pills.some((r) => t.r.x + t.r.rad > r.left + 1 && t.r.x - t.r.rad < r.right - 1 && t.r.y + t.r.rad > r.top + 1 && t.r.y - t.r.rad < r.bottom - 1)).map((t) => t.code);
+  const svd = [...document.querySelectorAll("[data-svd] .svd-c")].map((c) => ({ k: c.dataset.svk, text: c.textContent.replace(/\s+/g, " ").trim() }));
+  const align = [...sc.querySelectorAll(".sc-sr")].map((r) => { const rg = document.createRange(); rg.selectNodeContents(r.querySelector(".sc-sn")); const n = rg.getBoundingClientRect(), c = r.querySelector(".sc-sp")?.getBoundingClientRect(); return c ? Math.abs((n.top + n.height / 2) - (c.top + c.height / 2)) : 0; });
+  const inf = [...card.querySelectorAll(".su-inf > summary")].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
+  return { ws, sbo, onPill, svd, align, inf, draft, seats, cols, toks, rows, picks, head, ranked: (sc.dataset.scall || "").split(";").filter(Boolean).map((t) => +t.split(":")[0]), text: card.innerText, sw: document.documentElement.scrollWidth, iw: innerWidth, title: sc.querySelector(".sc-ti")?.textContent };
 };
 (async () => {
   const b = await chromium.launch();
@@ -54,8 +64,8 @@ const STATE = () => {
     const byNode = new Map(S.cols.map((c) => [c.node, c])), chips = S.rows.flatMap((r, i) => r.chips.map((c) => ({ ...c, seat: S.seats[i] })));
     ok(chips.length === S.draft.length && S.draft.every((d) => S.rows[S.seats.indexOf(d.pid)].chips.length === S.draft.filter((x) => x.pid === d.pid).length), `${tag}: every draft pick once, in its seat's row`, { chips: chips.length, draft: S.draft.length });
     const outWord = lang === "nl" ? "buiten top 15" : "outside top 15";
-    const chipOk = S.draft.every((d) => { const row = S.rows[S.seats.indexOf(d.pid)].chips, c = byNode.get(d.node); return c ? row.some((x) => x.code === c.code && x.text.startsWith(c.code) && x.text.endsWith(`${c.shown}%`)) : row.some((x) => x.out && x.node === d.node && (S.ranked.includes(d.node) ? x.text.startsWith(outWord) && /\d+%$/.test(x.text) : x.text === outWord)); }); // (a spot the opening race did not keep has no number)
-    ok(chipOk, `${tag}: a pick in the top 15 shows its code and number, any other "${outWord}" with its number`, chips.map((c) => c.text));
+    const chipOk = S.draft.every((d) => { const row = S.rows[S.seats.indexOf(d.pid)].chips, c = byNode.get(d.node); return c ? row.some((x) => x.code === c.code && x.text.startsWith(c.code) && x.text.endsWith(`${c.shown}%`)) : row.some((x) => x.out && x.node === d.node && (S.ranked.includes(d.node) ? x.text.startsWith(outWord) && /\d+%$/.test(x.text) : false)); }); // (w49 R3 every spot of the empty board has a number: the race's quick read for a spot it dropped)
+    ok(chipOk, `${tag}: a pick in the top 15 shows its code and number, any other "${outWord}" with its number (every chip a %)`, chips.map((c) => c.text));
     if (fx === "r2") ok(chips.some((c) => c.out), `${tag}: at least one "${outWord}" chip`);
     // 4
     let over = []; for (let i = 0; i < S.toks.length; i++) for (let k = i + 1; k < S.toks.length; k++) { const a = S.toks[i].r, c = S.toks[k].r; if (Math.hypot(a.x - c.x, a.y - c.y) < a.rad + c.rad - 0.5) over.push(`${S.toks[i].code}/${S.toks[k].code}`); }
@@ -68,11 +78,21 @@ const STATE = () => {
     ok(lit.col && lit.tok && lit.ghost === lit.node, `${tag}: a tap on a column lights its letter and its spot on the board`, lit);
     if (chips.some((c) => c.out)) { const o = await page.evaluate((R) => { const c = [...document.querySelectorAll("[data-sc] [data-scout]")].find((x) => R.includes(+x.dataset.scnode)) || document.querySelector("[data-sc] [data-scout]"); c.click(); const p = document.querySelector(".bl-g.on"); return { on: c.classList.contains("on"), id: p?.getAttribute("data-blid"), node: c.dataset.scnode, label: p?.querySelector(".bl-t")?.textContent, cap: document.querySelector("[data-sbcap]")?.textContent || "" }; }, S.ranked);
       ok(o.on && o.id === o.node && !o.label && o.cap.includes(outWord) && /\d+%$/.test(o.cap), `${tag}: an "${outWord}" chip lights its spot on the board (no pill over the letters), its words under the board`, o); }
+    // w49 R3
+    const eb = lang === "nl" ? "op het lege bord" : "on the empty board";
+    ok(S.ws.length === 2 && S.ws.every((w) => w.lines.length >= (w.best ? 2 : 1) && w.lines.slice(0, w.best ? 2 : 1).every((l) => l.includes(eb) && l.includes(turn) && /\d+%/.test(l)) && w.lines[0].startsWith(w.coin || outWord)), `${tag}: R3 under each pick: its spot and the best free spot, each "on the empty board" and "${turn}"`, S.ws);
+    const outD = S.draft.filter((d) => !byNode.get(d.node)).map((d) => d.node).sort((a, c) => a - c);
+    ok(JSON.stringify([...S.sbo].sort((a, c) => a - c)) === JSON.stringify(outD), `${tag}: R3 every house outside the top 15 has its dashed mark on the board`, { sbo: S.sbo, outD });
+    ok(!S.onPill.length, `${tag}: R3 no letter on a harbour badge`, S.onPill);
+    const fr = lang === "nl" ? "op jouw beurt" : "on your turn";
+    ok(S.svd.find((c) => c.k === "seat")?.text.includes(fr) && S.svd.filter((c) => /^pick/.test(c.k)).every((c) => /pp$/.test(c.text)), `${tag}: R3 the summary chips name their moment ("${fr}") and the picks are in pp`, S.svd);
+    ok(S.align.every((d) => d <= 4), `${tag}: R3 a seat's name sits level with its first chip`, S.align);
+    ok(S.inf.length >= 2 && S.inf.every(([w, h]) => w >= 43.5 && h >= 43.5), `${tag}: R3 the (i) buttons are 44 px`, S.inf);
     // 6
     ok(chips.every((c) => c.h >= 43.5) && S.picks.every((p) => p.h >= 43.5), `${tag}: chips and pick rows are 44 px taps`, { chips: chips.map((c) => c.h), picks: S.picks.map((p) => p.h) });
     ok(S.sw <= S.iw, `${tag}: no sideways scroll`, { sw: S.sw, iw: S.iw });
     ok(!/—/.test(S.text), `${tag}: no em-dash`);
-    if (lang === "nl") ok(!/outside top|on your turn|Where everyone|empty board|Letters A to O|best free spot|nobody took/i.test(S.text), `${tag}: no English left`, S.text.match(/outside top|on your turn|Where everyone|empty board|Letters A to O|best free spot|nobody took/gi));
+    if (lang === "nl") ok(!/outside top|on your turn|Where everyone|empty board|Letters A to O|best free spot|nobody took|points of win|Others had|Start position/i.test(S.text + S.svd.map((c) => c.text).join(" ")), `${tag}: no English left`, S.text.match(/outside top|on your turn|Where everyone|empty board|Letters A to O|best free spot|nobody took/gi));
     ok(!errs.length, `${tag}: no page errors`, errs);
     await ctx.close();
   }

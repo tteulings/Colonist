@@ -950,3 +950,9 @@
 .px-sb .su-inf > summary { width: 44px; height: 44px; margin: -14px -12px -14px -8px; }
 .sb-tog .sb-tl { display: inline; }
 .sb-key { margin: 4px 0 2px; } .sb-key > .px-fn { display: inline; margin: 0; }
+/* w49 R3 (critic 6.5 / 7): every number names its moment, pp for points of win chance, both frames under each pick, seat rows top-aligned */
+.svd-fr { font: 600 11.5px/1.2 var(--font-body); color: var(--ink-soft); margin-right: -2px; }
+.svd-pp, .sb-pp { margin-left: .2em; font-size: 12px; font-weight: 650; }
+.sb-rl > .sb-bst { grid-row: 2; } .sb-rl > .px-ok { grid-row: auto; }
+.sb-ws { margin: 2px 0 0 28px; } .sb-ws .sb-why { margin: 0; } .sb-ws .sb-why + .sb-why { margin-top: 1px; }
+.sc-sr { align-items: flex-start; } .sc-sr .sc-sd { margin-top: 16px; } .sc-sr .sc-sn { padding-top: 14px; line-height: 16px; }
