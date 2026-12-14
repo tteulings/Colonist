@@ -2,6 +2,7 @@
 // blunder / missed is filed under a category by its move kind, summed per category, and compared over time. The UI is src/lessons.js.
 import { decide, rescoreReview } from "./sim/index.js";
 import { tradeShow } from "./sim/index.js";
+import { RULES as TIER_RULES } from "./rule-tiers.js";
 
 export const CATS = [
   { id: "setup", name: "Set-up placement", kinds: ["setup"], recap: ["placement"],
@@ -17,6 +18,7 @@ export const CATS = [
   { id: "timing", name: "Timing", kinds: ["end"], recap: ["timing"],
     rule: "Before you end your turn, check what you could still build. Cards in hand are at risk when a 7 is rolled. Only save cards for a clear plan." },
 ];
+CATS.forEach((c) => { if (TIER_RULES[c.id]) c.tiers = TIER_RULES[c.id]; }); // w55 the shared rule tiers (src/rule-tiers.js: Basis, Gevorderd, Expert) of this mechanic, the same ones the puzzles teach
 export const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
 export const catOfKind = (k) => CATS.find((c) => c.kinds.includes(k))?.id || null;
 export const catOfRecap = (k) => CATS.find((c) => c.recap.includes(k))?.id || null;

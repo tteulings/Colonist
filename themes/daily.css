@@ -146,13 +146,61 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .sh-chip.pz-grade { gap: 6px; font-weight: 800; border-color: transparent; background: var(--qc, var(--chip)); color: var(--q-ink, #fff); } .sh-chip.pz-grade i { font-style: normal; font-weight: 700; opacity: .9; }
 .q-best { --qc: var(--q-best); } .q-good { --qc: var(--q-good); } .q-weak { --qc: var(--q-weak); } .q-mistake { --qc: var(--q-mistake); } .q-blunder { --qc: var(--q-blunder); }
 .sh-dcard.done .dl-cmp-tx { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.pz-hrows { display: flex; flex-direction: column; }
-.pz-hrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); font: 600 14px/1.3 var(--font-body); color: var(--ink); } .pz-hrow:first-child { border-top: 0; }
-.pz-hrow b { font-weight: 700; } .pz-hrow.now b { color: var(--heading); } .pz-miss { color: var(--ink-soft); font-weight: 600; }
+/* w55 MY DAYS, visual (src/puzzle-ui.js histHtml): a summary row, the class mix bar (counts on it) and the best move per level over a 4-5 week grid; a day in its
+   class colour (--q-*, themes/post.css) with its icon, its date and its level mark; a missed day a dashed empty circle; today ringed in ink; the current streak a blue
+   line along the bottom of its days (a colour no result has) with the sun at its end; every day a 40 px+ tap */
+html { --pz-run: #2D6BC4; } html[data-palette="night"], html[data-palette="dusk"] { --pz-run: #74B4FF; }
+.pz-hist { padding-left: 11px; padding-right: 11px; } .pz-hist .sh-card-head { margin: 0 3px 8px; } .pz-mon { font: 700 12.5px/1.2 var(--font-body); color: var(--ink-soft); }
+.pz-hnone { margin: 0 3px 8px !important; font-size: 13px !important; }
+.pz-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pz-st { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 7px 2px 6px; border-radius: 12px; background: var(--seg-bg, rgba(0,0,0,.05)); text-align: center; }
+.pz-st b { display: inline-flex; align-items: center; gap: 3px; font: 800 18px/1.1 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pz-st small { font: 650 11.5px/1.15 var(--font-body); color: var(--ink-soft); }
+.pz-st.sun { background: color-mix(in srgb, var(--dl-sun) 16%, transparent); box-shadow: inset 0 0 0 1px var(--dl-line); } .pz-st .dl-sun { width: 17px; height: 17px; }
+.pz-mix { display: flex; gap: 2px; height: 17px; margin: 8px 0 2px; border-radius: 5px; overflow: hidden; }
+.pz-mix i { display: grid; place-items: center; min-width: 14px; background: var(--qc); color: var(--q-ink, #fff); font: 800 11.5px/1 var(--font-body); font-style: normal; font-variant-numeric: tabular-nums; }
+.pz-lvcap { margin: 8px 3px 4px !important; font: 700 12px/1.2 var(--font-body) !important; color: var(--ink-soft) !important; }
+.pz-wd { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 8px; } .pz-wd small { text-align: center; font: 750 11.5px/1.6 var(--font-body); color: var(--ink-soft); }
+.pz-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; } /* 360: 7 x 40.9 px */
+.pz-dc { position: relative; box-sizing: border-box; min-width: 0; height: 46px; margin: 0; padding: 7px 0 0; border: 0; border-radius: 11px; display: grid; place-items: center; background: transparent;
+  font: 650 12.5px/1 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; box-shadow: none; transform: none; }
+button.pz-dc { cursor: pointer; overflow: visible; isolation: auto; } button.pz-dc::after { content: none; } /* (the global button clips its ripple: the line reaches out of the cell) */
+.pz-dc .pz-dn { position: absolute; top: 3px; left: 5px; font: 700 11.5px/1 var(--font-body); color: var(--ink-soft); } .pz-dc.played .pz-dn { color: var(--ink); }
+.pz-lvm { position: absolute; top: 4px; right: 5px; line-height: 0; color: var(--dq); } .pz-lvm svg { display: block; fill: currentColor; }
+.pz-lvm.d1 { --dq: var(--q-good, #2B8A4C); } .pz-lvm.d2 { --dq: var(--q-weak, #B98A1E); } .pz-lvm.d3 { --dq: var(--q-mistake, #D2603A); }
+.pz-lvm.d1 rect:nth-child(n+2), .pz-lvm.d2 rect:nth-child(3) { opacity: .28; }
+.pz-dc.played { background: color-mix(in srgb, var(--qc) 24%, var(--sheet, #fff)); }
+.pz-dnil { display: block; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--ink-soft) 65%, transparent); }
+.pz-dnil.big { width: 34px; height: 34px; flex: none; border-width: 2.5px; }
+.pz-dc.miss { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.pz-dc.fut { opacity: .45; } .pz-dc.fut .pz-dn { color: var(--ink-soft); }
+.pz-dc.open .pz-dn { color: var(--heading); font-weight: 800; } .pz-dc.open .pz-dnil { border-style: solid; border-color: var(--heading); }
+.pz-dc.now { box-shadow: 0 0 0 2px var(--sheet, #fff), 0 0 0 4px var(--heading); } /* today: ink in both themes (no result colour, not the streak's blue) */
+.pz-dc.run::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: 2px; height: 4px; border-radius: 2px; background: var(--pz-run); box-shadow: 0 0 0 1px var(--sheet, #fff); }
+.pz-dc.run.rr::before { right: -8px; } /* the line goes on across the gap to the next day */
+.pz-dc.rend::before { right: 19px; } /* its end: the sun */
+.pz-dc .dl-sun { position: absolute; bottom: 1px; right: 2px; width: 15px; height: 15px; padding: 1px; border-radius: 50%; background: var(--sheet, #fff); box-shadow: 0 0 0 1.5px var(--pz-run); z-index: 1; }
+.pz-lvs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 2px; }
+.pz-lv { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 6px 8px; border-radius: 12px; background: var(--seg-bg, rgba(0,0,0,.05)); }
+.pz-lvt { display: flex; align-items: center; gap: 5px; } .pz-lvt b { font: 800 15px/1.1 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; }
+.pz-lvb { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; } .pz-lvb i { display: block; height: 100%; background: var(--q-best); border-radius: 3px; }
+.pz-lv small { font: 650 11.5px/1.15 var(--font-body); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-dsh-lv { display: flex; } .pz-dsh-lv .sh-chip { min-height: 30px; font-size: 13.5px; }
+.pz-dc:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { button.pz-dc:hover { filter: brightness(.96); transform: none; } }
+.pz-dsh { display: flex; flex-direction: column; gap: 14px; }
+.pz-dsh-v { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--qc, var(--ink-soft)) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qc, var(--ink-soft)) 45%, transparent); }
+.pz-dsh-v span { display: flex; flex-direction: column; gap: 2px; } .pz-dsh-v b { font: 800 18px/1.2 var(--font-body); color: var(--heading); } .pz-dsh-v small { font: 650 14px/1.3 var(--font-body); color: var(--ink); }
+.pz-dsh-v.miss { --qc: var(--ink-soft); }
+.pz-dsh-l { display: flex; gap: 10px; } .pz-lt { flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: var(--seg-bg, rgba(0,0,0,.05)); }
+.pz-lt { min-width: 0; } .pz-ltx { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .pz-ltx small { font: 650 12.5px/1.2 var(--font-body); color: var(--ink-soft); }
+.pz-ltx b { font: 700 14px/1.25 var(--font-body); color: var(--ink); overflow-wrap: anywhere; } .pz-ltx b:empty { display: none; }
+.pz-let { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 800 18px/1 var(--font-body); color: var(--heading); box-shadow: inset 0 0 0 2px var(--heading); }
+.pz-let.best { background: var(--q-best); color: var(--q-ink, #fff); box-shadow: none; }
 .pz-load { color: #fff; font: 600 15px/1.4 var(--font-body); text-shadow: 0 1px 6px rgba(0,25,50,.45); }
 .pz-card { display: flex; flex-direction: column; gap: 8px; }
 .pz-meta { display: flex; gap: 6px; flex-wrap: wrap; } .pz-meta .sh-chip { min-height: 26px; font-size: 12.5px; padding: 0 10px; }
-.pz-meta .sh-chip.pz-diff { gap: 5px; padding: 0 10px 0 4px; font-weight: 750; color: var(--ink); border-color: var(--dq); background: color-mix(in srgb, var(--dq) 14%, var(--chip)); }
+.pz-meta .sh-chip.pz-diff, .pz-dsh-lv .sh-chip.pz-diff { gap: 5px; padding: 0 10px 0 4px; font-weight: 750; color: var(--ink); border-color: var(--dq); background: color-mix(in srgb, var(--dq) 14%, var(--chip)); }
 .pz-diff.d1, .pz-dq.d1 { --dq: var(--q-good, #2B8A4C); } .pz-diff.d2, .pz-dq.d2 { --dq: var(--q-weak, #B98A1E); } .pz-diff.d3, .pz-dq.d3 { --dq: var(--q-mistake, #D2603A); } /* w50 the difficulty badge: green / amber / red, the review's class colours (themes/post.css, light and night) */
 .qi.pz-dq { background: var(--dq); color: var(--q-ink, #fff); }
 .pz-dfilter button { display: inline-flex; align-items: center; gap: 6px; } .pz-dfilter button .qi { margin-left: -6px; }
@@ -194,6 +242,10 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
 .pz-tag { font-style: normal; font: 800 11.5px/1 var(--font-body); padding: 3px 7px; border-radius: 9px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
 .pz-tag.best { background: #F0B45C; color: #3a2a08; } .pz-tag.you { background: var(--p0); color: #fff; }
 .pz-why { margin: 0; font: 500 14px/1.45 var(--font-body); color: var(--ink); } .pz-why b { font-weight: 800; }
+.pz-card .pz-rule { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 6px; padding: 7px 10px; border-radius: 10px; border-left: 4px solid var(--dq); background: color-mix(in srgb, var(--dq) 12%, transparent); color: var(--ink); } /* w55 critic 4: the rule that finds the best, in its tier's difficulty colour and icon */
+.pz-rule.d1 { --dq: var(--q-good, #2B8A4C); } .pz-rule.d2 { --dq: var(--q-weak, #B98A1E); } .pz-rule.d3 { --dq: var(--q-mistake, #D2603A); }
+.pz-rule .qi { margin-top: 1px; } .pz-card .pz-rule p { margin: 0; min-width: 0; overflow-wrap: anywhere; font: 600 13px/1.4 var(--font-body); } .pz-rule p b { font-weight: 800; }
+.pz-rule .pz-scale { display: block; margin: 4px 0 0 !important; } /* (critic 3: the start-spot scale note inside the box) */
 .pz-next { display: flex; flex-direction: column; gap: 10px; }
 .pz-bar { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 18px; background: var(--sheet); box-shadow: 0 6px 24px rgba(0,20,40,.35); border: var(--chip-border); }
 .pz-bar-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font: 650 14px/1.25 var(--font-body); color: var(--ink); overflow-wrap: anywhere; }
