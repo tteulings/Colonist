@@ -241,7 +241,7 @@ const SCAN = (sel) => {
         const sc2 = await G(SCAN, "[data-sbcard]");
         ok(!sc2.iss.length, `${tag} start: no overflow`, sc2.iss.slice(0, 3)); ok(!sc2.small.length, `${tag} start: text >= 11.5 px`, sc2.small.slice(0, 4)); ok(!sc2.taps.length, `${tag} start: taps >= 40 px`, sc2.taps.slice(0, 3));
         ok(!/[\u2013\u2014]/.test(sc2.own), `${tag} start: no en or em dash`);
-        if (lang === "nl") { const ms = await G(async () => { const I = await import("/src/i18n.js"); const a = [...I.misses]; I.misses.clear(); return a; }); const bad = ms.filter((x) => x.length >= 3 && sc2.text.includes(x) && /[a-z]{3}/i.test(x)); ok(!bad.length, `${tag} start: no English left in Dutch`, bad.slice(0, 4)); }
+        if (lang === "nl") { const ms = await G(async () => { const I = await import("/src/i18n.js"); const a = [...I.misses]; I.misses.clear(); return { a, nm: window.__colonistGame.players.map((p) => p.name) }; }); const bad = ms.a.filter((x) => x.length >= 3 && sc2.text.includes(x) && /[a-z]{3}/i.test(x) && !ms.nm.includes(x)); /* w48 R4 the start summary names every seat: a player's name is no English */ ok(!bad.length, `${tag} start: no English left in Dutch`, bad.slice(0, 4)); }
         await shot("start");
       }
       ok(!errors.length, `${tag}: no console errors`, errors.slice(0, 3));

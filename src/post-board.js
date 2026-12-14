@@ -329,7 +329,7 @@ export function spotChart(g, m, P, pid) {
       if (!x && ov) { const i = ov.bars.findIndex((b) => String(b.node) === String(d.node)); if (i >= 0) x = { b: ov.bars[i], i }; } // (not on this chart: its rank and win chance at that pick)
       if (!x) return `<button type="button" class="sc-sp sc-nr" data-scto="d${d.g}" data-scnode="${d.node}" data-sclab="${esc(f("pick {n}", { n: kOf.get(d.g) }))}">${f("pick {n}", { n: kOf.get(d.g) })}</button>`; // (no number for it: its place on the board)
       return `<button type="button" class="sc-sp${d.pid === pid ? " me" : ""}"${ov && ov.id !== q.id ? ` data-scp="${ov.id}" data-sclab="${esc(f("pick {n}", { n: ov.n }))}"` : ` data-scto="${x.b.key}"`} aria-label="${esc(f("Spot {x}", { x: x.i + 1 }))}"><i class="px-rn sc-rk">${x.i + 1}</i> ${X.n(x.b.ref)}</button>`; };
-    const rows = seats.map((s) => `<div class="sc-sr${s === pid ? " me" : ""}"><i class="sc-sd" style="--c:var(--p${s}, #888)" aria-hidden="true"></i><span class="sc-sn" data-nm>${seatNm(s)}</span><span class="sc-ss">${M.order.filter((d) => d.pid === s).map(spot).join("")}</span></div>`).join("");
+    const rows = seats.map((s) => `<div class="sc-sr${s === pid ? " me" : ""}"><i class="sc-sd" style="--c:var(--p${s}, #888)" aria-hidden="true"></i><span class="sc-sn"${s === pid && m.you !== false ? "" : " data-nm"}>${seatNm(s)}</span><span class="sc-ss">${M.order.filter((d) => d.pid === s).map(spot).join("")}</span></div>`).join("");
     return `<div class="sc-sum" data-scsum><p class="sc-sb">${f("Best spot")} <button type="button" class="sc-sp" data-scto="${b0.key}"><i class="px-rn sc-rk">1</i> ${X.n(b0.ref)}</button></p>${rows}</div>`;
   };
   const views = VW.map((q) => {
