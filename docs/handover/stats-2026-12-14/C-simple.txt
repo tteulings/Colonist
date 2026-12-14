@@ -1,0 +1,7 @@
+
+2000 games, mode classic, 4 seats, chance level 25.0%
+bot           seats   wins   win rate (95% CI)        avg pts  rating (95%)    win % by seat
+intermediate   6000   1935    32.3% [31.1%, 33.4%]     7.91   1199 ±19     29 / 32 / 32 / 36
+simple         2000     65     3.3% [2.6%, 4.1%]     5.07    801 ±19     3 / 4 / 3 / 3
+win rate per seat (play order): s1 22.8%  s2 24.9%  s3 24.6%  s4 27.7%
+avg turns 17.2  |  46.99 games/s per core  |  151.03 games/s wall (this run)

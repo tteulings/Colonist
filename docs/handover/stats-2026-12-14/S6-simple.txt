@@ -1,0 +1,7 @@
+
+204 games, mode 56, 6 seats, chance level 16.7%
+bot           seats   wins   win rate (95% CI)        avg pts  rating (95%)    win % by seat
+intermediate   1020    203    19.9% [17.6%, 22.5%]     7.15   1295 ±90     24 / 22 / 17 / 18 / 18 / 21
+simple          204      1     0.5% [0.1%, 2.7%]     3.95    705 ±90     0 / 0 / 0 / 0 / 0 / 3
+win rate per seat (play order): s1 19.6%  s2 18.1%  s3 14.2%  s4 15.2%  s5 14.7%  s6 18.1%
+avg turns 10.6  |  14.81 games/s per core  |  45.73 games/s wall (this run)
