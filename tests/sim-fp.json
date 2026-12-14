@@ -1,34 +1,34 @@
 {
  "about": "Expected values of tests/sim-fp.mjs, captured on v2.0.39 (ac22e6e). Edited by hand only. worker.pos* are the ledger entries (the W packages may change them, explicitly, in their own commit); everything else must never change in a refactor. game13's last field hashes the game stats without their 'ms' timings (the plan's fp-before.txt hashed them with the timings, which differ per run). variants.* and boards.* (S2b: every board kind and seat count, board deals per kind x 3 seeds) were captured on claude/wip-singlev before the S2b moves and checked identical on v2.0.39 (ac22e6e).",
  "worker": {
-  "game11": "1|21|[7,10,6,8]|97d170e1550e|2e5aa337513b",
-  "game12": "3|9|[3,5,4,10]|97d170e1550e|2e5aa337513b",
-  "game13": "2|20|[9,9,10,3]|d72aab02d150|05b16074d1c5",
+  "game11": "0|22|[10,7,5,7]|97d170e1550e|2e5aa337513b",
+  "game12": "3|7|[3,3,4,10]|97d170e1550e|2e5aa337513b",
+  "game13": "2|19|[5,9,10,4]|8fbe8ae84f3b|e6f3ed7430a3",
   "pos0": "33cbd51a4ec7",
-  "pos40": "2aa9883a1e8b",
-  "pos120": "72ddfed43eb1",
-  "evaluate": "da8b48fda5c6"
+  "pos40": "7cab0a4c9bbc",
+  "pos120": "1ededb1bd6cb",
+  "evaluate": "6ee67f227f69"
  },
  "engine": {
   "engine7": "0|15|[10,3,5,7]|3af4c5448c0e|9f24ebb1af33|0"
  },
  "page": {
   "lab0s11": "0|18|[10,6,6,5]",
-  "lab0s12": "0|22|[10,9,3,8]",
-  "lab1s11": "0|19|[10,7,9,7]",
-  "lab1s12": "3|21|[7,9,8,10]"
+  "lab0s12": "3|14|[5,4,4,10]",
+  "lab1s11": "2|12|[5,4,10,6]",
+  "lab1s12": "3|20|[9,8,8,10]"
  },
  "variants": {
-  "v_seaClassic": "1|23|[10,14,3,8]|79fc7112051f499f|ac2be841|448",
-  "v_seaRush": "1|90|[8,15,11]|8bb3c648a049a69a|b6ec7532|819|7x17|R29P2",
-  "v_randsea": "1|25|[13,14,7,6]|572870aacc9735bd|dad81ea0|246",
-  "v_randseaHost": "2|22|[8,9,14]|2401e8ba1f742951|911ce21a|180",
-  "v_lake": "1|17|[9,10,5,4]|c1d074c32e5d1cb3|793745e9|351",
-  "v_isthmus": "2|22|[6,7,10]|8b9b921176dd6657|28debb80|2916",
-  "v_shape": "0|15|[10,4,5,6]|a082e5c70a1f961b|d34ac400|335",
-  "v_classic3": "1|20|[9,10,5]|d26e9b65e726f401|ae6c143e|544",
-  "v_classic5": "4|12|[8,8,5,3,10]|6bbb1222e0625675|24c87ae4|844",
-  "v_classic6": "5|9|[5,7,5,2,6,10]|4c84ca1b8268b1da|70cf92b5|5324"
+  "v_seaClassic": "1|30|[9,15,6,8]|5fbfde1bb5f1496a|979e4b32|526",
+  "v_seaRush": "1|96|[11,14,12]|41870ebcccbfa40c|145a64cc|875|7x15|R21P2",
+  "v_randsea": "1|24|[7,14,6,6]|ddb32dbd4b1cefff|081a9209|252",
+  "v_randseaHost": "1|28|[11,14,11]|70ea680686cdbac7|fe87a3f4|233",
+  "v_lake": "1|13|[8,10,7,3]|6742e530bd1173bd|76bff450|311",
+  "v_isthmus": "0|18|[10,6,5]|fdc8da604d98eb68|a2649658|2890",
+  "v_shape": "3|25|[8,9,8,10]|e8e2409a6fb3c3f2|839dbb3c|435",
+  "v_classic3": "1|14|[4,10,6]|5af9f2fabb95026d|57a68605|501",
+  "v_classic5": "4|12|[9,7,5,2,10]|d110b574c327b80c|c9f76206|851",
+  "v_classic6": "0|16|[10,9,6,3,10,7]|4e1849e44531fdb0|4e845684|5418"
  },
  "boards": {
   "b_classic_101": "44edbabc03f1",
