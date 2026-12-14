@@ -1,0 +1,122 @@
+09:34:02 start C-expert
+09:34:20 end C-expert 0
+09:34:20 start C-builder
+09:34:35 end C-builder 0
+09:34:35 start C-trader
+09:34:50 end C-trader 0
+09:34:50 start C-shark
+09:35:05 end C-shark 0
+09:35:05 start C-intermediate
+09:35:18 end C-intermediate 0
+09:35:18 start C-beginner
+09:35:32 end C-beginner 0
+09:35:32 start C-simple
+09:35:45 end C-simple 0
+09:35:45 start R-expert
+09:35:50 end R-expert 0
+09:35:50 start F-expert
+09:35:55 end F-expert 0
+09:35:55 start S6-expert
+09:36:01 end S6-expert 0
+09:36:01 start SEA-expert
+09:36:08 end SEA-expert 0
+09:36:08 start R-builder
+09:36:13 end R-builder 0
+09:36:13 start F-builder
+09:36:19 end F-builder 0
+09:36:19 start S6-builder
+09:36:24 end S6-builder 0
+09:36:24 start SEA-builder
+09:36:31 end SEA-builder 0
+09:36:31 start R-trader
+09:36:36 end R-trader 0
+09:36:36 start F-trader
+09:36:40 end F-trader 0
+09:36:40 start S6-trader
+09:36:44 end S6-trader 0
+09:36:44 start SEA-trader
+09:36:51 end SEA-trader 0
+09:36:51 start R-shark
+09:36:56 end R-shark 0
+09:36:56 start F-shark
+09:37:00 end F-shark 0
+09:37:00 start S6-shark
+09:37:02 end S6-shark 0
+09:37:02 start SEA-shark
+09:37:06 end SEA-shark 0
+09:37:06 start R-intermediate
+09:37:09 end R-intermediate 0
+09:37:09 start F-intermediate
+09:37:13 end F-intermediate 0
+09:37:13 start S6-intermediate
+09:37:18 end S6-intermediate 0
+09:37:18 start SEA-intermediate
+09:37:23 end SEA-intermediate 0
+09:37:23 start R-beginner
+09:37:25 end R-beginner 0
+09:37:25 start F-beginner
+09:37:27 end F-beginner 0
+09:37:27 start S6-beginner
+09:37:29 end S6-beginner 0
+09:37:29 start SEA-beginner
+09:37:34 end SEA-beginner 0
+09:37:34 start R-simple
+09:37:37 end R-simple 0
+09:37:37 start F-simple
+09:37:40 end F-simple 0
+09:37:40 start S6-simple
+09:37:45 end S6-simple 0
+09:37:45 start SEA-simple
+09:37:51 end SEA-simple 0
+09:37:51 start C-master
+09:50:29 end C-master 0
+09:50:29 start C-super
+10:26:18 end C-super 0
+10:26:18 start C-superplus
+10:28:00 start C-superplus
+11:02:31 end C-superplus 0
+11:02:31 start C-grandmaster
+11:44:15 end C-grandmaster 0
+11:44:15 start E-master
+11:55:08 end E-master 0
+11:55:08 start E-super
+12:33:23 end E-super 0
+12:33:23 start E-superplus
+13:13:28 end E-superplus 0
+13:13:28 start E-grandmaster
+14:25:42 end E-grandmaster 0
+14:25:42 start H-ss1
+14:59:50 end H-ss1 0
+14:59:50 start H-ss2
+15:29:48 end H-ss2 0
+15:29:48 start H-gs1
+15:52:44 end H-gs1 0
+15:52:44 start H-gs2
+16:19:28 end H-gs2 0
+16:19:28 start R-master
+16:19:36 end R-master 0
+16:19:36 start R-super
+16:19:45 end R-super 0
+16:19:45 start R-superplus
+16:19:54 end R-superplus 0
+16:19:54 start F-master
+16:20:59 start RT-master
+16:22:44 end RT-master 0
+16:22:44 start RT-super
+16:24:32 end RT-super 0
+16:24:32 start RT-superplus
+16:26:00 end F-master 0
+16:26:00 start S6-master
+16:26:19 end RT-superplus 0
+16:30:00 end S6-master 0
+16:30:00 start SEA-master
+16:42:06 end SEA-master 0
+16:42:06 start F-super
+16:55:48 end F-super 0
+16:55:48 start S6-super
+17:08:24 end S6-super 0
+17:08:24 start F-superplus
+17:53:55 end F-superplus 0
+17:53:55 start S6-superplus
+18:38:35 end S6-superplus 0
+18:38:35 start SEA-superplus
