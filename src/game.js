@@ -123,7 +123,7 @@ const AI_PRESET_INFO = rulePresetInfo();
 const DIAL_WORDS = {
   placement: { label: "Where it settles", w: { simple: "Best numbers", medium: "Balanced", complex: "Plans ahead" } },
   expansion: { label: "How it builds", w: { simple: "Any build", medium: "Next best", complex: "Races roads" } },
-  trading:   { label: "Trading", w: { none: "Never", conservative: "Bank", balanced: "Fair deals", expert: "Expert", aggressive: "Lots" } },
+  trading:   { label: "Trading", w: { none: "Never", conservative: "Bank", balanced: "Fair deals", aggressive: "Lots" } },
   devCards:  { label: "Dev cards", w: { none: "Never", reactive: "When handy", strategic: "Plans them" } },
   awareness: { label: "Reads the table", w: { none: "Ignores", basic: "Robs richest", advanced: "Hunts leader" } },
 };
@@ -144,7 +144,6 @@ const AI_LEVEL_PLAIN = {
     none:         "never trades.",
     conservative: "trades only with the bank or its ports, when that gets its next build a turn sooner.",
     balanced:     "also makes fair deals with players that help its plan; never helps the leader.",
-    expert:       "makes fair deals, pays 2-for-1 to win a race, and never hands a rival the card it misses.",
     aggressive:   "offers deals every turn and pays 2-for-1 to finish a build, but never takes a bad deal.",
   },
   devCards: {
@@ -158,7 +157,7 @@ const AI_LEVEL_PLAIN = {
     advanced: "targets the leader, counts cards in the open and shifts gear near the end.",
   },
 };
-const AI_LEVEL_LABEL = { conservative: "Careful", aggressive: "Eager", simple: "Basic" }; // v0.87: "Basic", so the level never reads like the Simple bot
+const AI_LEVEL_LABEL = { conservative: "Careful", aggressive: "Eager", simple: "Low", medium: "Medium", complex: "High", basic: "Medium", advanced: "High" }; // w55: Low / Medium / High, so a dial level never reads like a bot (Simple, Basic, Advanced, Expert)
 const AI_DIMENSION_HINT = {
   placement: "where it settles", expansion: "how it grows", trading: "how deal-happy",
   devCards: "knights, monopoly…", awareness: "watches others",

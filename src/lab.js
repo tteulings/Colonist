@@ -874,7 +874,7 @@ function renderRunCard() {
 // bot stands), "how it would play here" on a real position (its pick next to the base bot's, again when a knob moves), Save makes a
 // new version, Test plays a short tournament against a bot you choose. Bots are saved on this phone (src/lab-custom.js). ──
 const KGROUPS = [["Building", "Bouwen", ["expansion", "patience", "prod", "road", "port"]], ["Trading", "Handel", ["trading", "margin", "devCards", "card"]], ["Opponents", "Tegenstanders", ["awareness", "leader"]]];
-const KENDS = { expansion: [["simple", "complex"], ["simpel", "complex"]], trading: [["never", "eager"], ["nooit", "gretig"]], margin: [["easy", "picky"], ["makkelijk", "kieskeurig"]],
+const KENDS = { expansion: [["low", "high"], ["laag", "hoog"]], trading: [["never", "eager"], ["nooit", "gretig"]], margin: [["easy", "picky"], ["makkelijk", "kieskeurig"]],
   devCards: [["never", "plans them"], ["nooit", "plant ze"]], card: [["low", "high"], ["laag", "hoog"]], awareness: [["plays alone", "reads all"], ["speelt alleen", "leest alles"]],
   leader: [["ignores", "hunts"], ["negeert", "jaagt"]], patience: [["builds now", "saves up"], ["bouwt nu", "spaart"]], road: [["close", "far"], ["dichtbij", "ver"]],
   prod: [["points", "income"], ["punten", "inkomen"]], port: [["ignores", "loves"], ["negeert", "dol op"]] };
@@ -892,7 +892,7 @@ function cbStartEdit(id) {
   if (route0.page === "build" && (route0.arg || "") !== (cb.draft.v ? cb.draft.id : "")) history.replaceState(history.state, "", `#build${cb.draft.v ? `/${cb.draft.id}` : ""}`);
   renderCB();
 }
-const LEVEL_NL = { simple: "Basis", medium: "Gemiddeld", complex: "Complex", none: "Nooit", conservative: "Voorzichtig", balanced: "Eerlijk", expert: "Expert", aggressive: "Gretig", reactive: "Als handig", strategic: "Strategisch", basic: "Basis", advanced: "Gevorderd" };
+const LEVEL_NL = { simple: "Laag", medium: "Midden", complex: "Hoog", none: "Nooit", conservative: "Voorzichtig", balanced: "Eerlijk", aggressive: "Gretig", reactive: "Als handig", strategic: "Strategisch", basic: "Midden", advanced: "Hoog" };
 const NAME_NL = { Basic: "Basis", Advanced: "Gevorderd", Expert: "Expert", Builder: "Bouwer", Trader: "Handelaar", Shark: "Haai", Master: "Meester", "Super Expert": "Superexpert", "Super Expert+": "Superexpert+", Grandmaster: "Grootmeester", Simple: "Simpel", Random: "Willekeurig", "Custom mix": "Eigen mix", "Deleted bot": "Verwijderde bot" };
 /** A preset's name in the app language (inside the custom bot editor, which the page localizer leaves alone). */
 const pName = (k) => { const l = presetLabel(k); return isNl() ? NAME_NL[l] || l : l; };

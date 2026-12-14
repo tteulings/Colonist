@@ -101,8 +101,8 @@ export const NL_BOTSLONG = [
   "Zorg dat je openbare stand laag blijft en spreid je getallen zodat één rover je niet veel kan schaden."
  ],
  [
-  "Bank, harbours and fair deals that bring its plan closer (up to 3 offers a turn); pays 2-for-1 for the card that wins a race or the game when the bank asks more. Never with the leader or anyone 2+ points ahead, and it never hands a player level with or ahead of it the card that completes their build or feeds their race.",
-  "Bank, havens en eerlijke ruilen die zijn plan dichterbij brengen (tot 3 aanbiedingen per beurt); betaalt 2-voor-1 voor de kaart die een race of het spel wint als de bank meer vraagt. Nooit met de koploper of met wie 2+ punten voor staat, en hij geeft een speler die gelijk of voor staat nooit de kaart die diens bouw afmaakt of diens race voedt."
+  "Bank, harbours and fair deals that bring its plan closer; never with the leader or anyone 2+ points ahead of it.",
+  "Bank, havens en eerlijke ruilen die zijn plan dichterbij brengen; nooit met de koploper of met wie 2+ punten voor staat."
  ],
  [
   "Hits the leader hard (harder still when the leader is 3 points from winning) and steals the card it most likely needs, judged from public card counts.",
@@ -205,8 +205,8 @@ export const NL_BOTSLONG = [
   "Net als de Expert-bot: blijf onopvallend, ook als je voorstaat, spreid je getallen en win in één beurt."
  ],
  [
-  "Like the Expert bot: fair deals that bring its plan closer, a 2-for-1 that wins a race, never with someone 2+ points ahead of it and never the card a rival misses.",
-  "Zoals de Expert-bot: eerlijke ruilen die zijn plan dichterbij brengen, een 2-voor-1 die een race wint, nooit met wie 2+ punten voor staat en nooit de kaart die een rivaal mist."
+  "Like the Expert bot: fair deals that bring its plan closer, never with someone 2+ points ahead of it.",
+  "Zoals de Expert-bot: eerlijke ruilen die zijn plan dichterbij brengen, nooit met wie 2+ punten voor staat."
  ],
  [
   "Searched: it tries the tiles and keeps the one that pays off best in its playouts.",
