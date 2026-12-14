@@ -9,6 +9,11 @@
 // w53 TIME: rows written before v53 have no `t`: read as unknown (null, never 0; not on the Time board) until they are rebuilt. Every accepted game
 // (and GET games/me of a joined phone whose all-time row lacks `t`) rebuilds all the rows a board can show today (4 current periods × 4 modes),
 // so an identity heals the first time it plays or opens the board after the deploy. No one-off migration is needed.
+// w62 POINTS (pointsOf, docs/games-leaderboard.md §12): every game earns points from its result and the strength of the bots at the table; the
+// GStats rows hold their sum `p`. Rows from before w62 have no `p`: a board read rebuilds those identities in full from their Games rows (healPts,
+// at most HEAL_MAX per read; GET games/me and every accepted game do the same for their own identity; api/scripts/rebuild-points.js does them all).
+// Rolling scopes "7d" / "30d" sum the day rows (D<day>); movement since yesterday is computed from the same rows (no snapshot table). The WEEKLY
+// CHAMPION (GChamp w/<monday>) is the top of the points board of a finished Mon-Sun week, kept once that week can no longer change (3 days after).
 "use strict";
 const crypto = require("node:crypto");
 const core = require("./core.js");
@@ -16,9 +21,23 @@ const { hashOf, cleanNick, dayIdOf, range, claim, nickKey, limited, out, bad, de
 
 const MODES = ["classic", "rush", "seafarers", "big"]; // w51 "big": Roar Special, board "double" (two base sets, 13 points); needs a deploy before the app sends it (src/leaderboard-config.js GAMES_BIG)
 const LEVELS = ["beginner", "simple", "intermediate", "expert", "trader", "builder", "shark", "master", "super", "grandmaster", "superplus", "custom"];
-const SCOPES = ["today", "week", "month", "all"];
-const SORTS = ["games", "win", "acc", "time"];
-const MIN = { today: 3, week: 5, month: 10, all: 10 }; // games needed in the period for Win % (and reviewed games for accuracy)
+const SCOPES = ["today", "week", "month", "all", "7d", "30d"]; // w62 + rolling 7 / 30 days (the old four stay for clients up to 2.0.68)
+const SORTS = ["games", "win", "acc", "time", "points"];
+const MIN = { today: 3, week: 5, month: 10, all: 10, "7d": 5, "30d": 10 }; // games needed in the period for Win % (and reviewed games for accuracy)
+const ROLL = { "7d": 7, "30d": 30 };
+// w62 POINTS per game. Strength of a bot seat (from the measured ratings in src/bot-stats.js RATING, in plain steps):
+const LV_W = { simple: 2, beginner: 2, intermediate: 4, trader: 4, shark: 4, builder: 4, custom: 4, expert: 6, master: 8, super: 10, superplus: 12, grandmaster: 14 };
+/** Points of one game: a win 10 + the strength of every bot at the table; a loss 2 + 2 per player you finished ahead of (when the place is
+ *  known); + 1 per full 20% accuracy (0-5) once the review is final. 3 Hard bots: win 28, 2nd of 4 = 6. Rebuildable from any stored row. */
+function pointsOf(g) {
+  const bots = String(g.bots || "").split(",").filter(Boolean);
+  let p;
+  if (g.won) p = 10 + bots.reduce((s, b) => s + (LV_W[b] ?? 4), 0);
+  else { p = 2; const n = g.n | 0, pl = g.place | 0; if (pl >= 2 && pl <= n) p += 2 * (n - pl); }
+  if (g.acc != null && Number.isFinite(+g.acc)) p += Math.min(5, Math.max(0, Math.floor(+g.acc / 20)));
+  return p;
+}
+const HEAL_MAX = 25, FIRST_MON = 306, FINAL_AFTER = 3; // FIRST_MON: Monday 2 Nov 2026, the first week with a champion; a week is final 3 days after its Sunday (live reports take up to 3 days)
 const DAY_CAP = 40, HOUR_CAP = 60, BACKFILL_MAX = 100, ACC_WINDOW = 3 * 864e5, LIVE_AGE = 3 * 864e5, BACKFILL_AGE = 400 * 864e5, SKEW = 5 * 60e3;
 const TOP = 50;
 const GID = /^[0-9a-z]{6,24}$/;
@@ -74,6 +93,8 @@ function checkGame(g, now, { backfill = false, before = Infinity } = {}) {
   if (typeof g.won !== "boolean") return { why: "bad_result" };
   if (g.won && vp < pts) return { why: "won_below_target" };
   if (!g.won && vp > pts + 1) return { why: "lost_above_target" };
+  let place = null; // w62 optional (clients from 2.0.69): your place at the end, 1 = the winner
+  if (g.place != null) { if (!Number.isInteger(g.place) || g.place < 1 || g.place > n || (g.won ? g.place !== 1 : g.place < 2)) return { why: "bad_place" }; place = g.place; }
   let acc = null;
   if (g.acc != null) { if (typeof g.acc !== "number" || !Number.isFinite(g.acc) || g.acc < 0 || g.acc > 100) return { why: "bad_accuracy" }; acc = Math.round(g.acc * 10) / 10; }
   const ms = g.ms, turns = g.turns;
@@ -86,6 +107,7 @@ function checkGame(g, now, { backfill = false, before = Infinity } = {}) {
   if (backfill && end > before + SKEW) return { why: "not_before_join" };
   const row = { rowKey: id, day: dayIdOf(end), end: Math.round(end), mode: g.mode, n, bots: bots.join(","), pts, vp, won: g.won, ms: Math.round(ms), turns, src: backfill ? "backfill" : "live", rep: now, rday: dayIdOf(now) };
   if (acc != null) row.acc = acc;
+  if (place != null) row.place = place;
   return { row };
 }
 
@@ -94,12 +116,30 @@ async function refresh(store, aid, games, keys) {
   const want = new Set(keys), agg = new Map();
   for (const g of games) for (const k of keysOf(g)) {
     if (!want.has(k)) continue;
-    const a = agg.get(k) || { g: 0, w: 0, an: 0, as: 0, t: 0 }; a.g += 1; if (g.won) a.w += 1; if (g.acc != null) { a.an += 1; a.as += g.acc; } a.t += Math.max(0, +g.ms || 0); agg.set(k, a);
+    const a = agg.get(k) || { g: 0, w: 0, an: 0, as: 0, t: 0, p: 0 }; a.g += 1; if (g.won) a.w += 1; if (g.acc != null) { a.an += 1; a.as += g.acc; } a.t += Math.max(0, +g.ms || 0); a.p += pointsOf(g); agg.set(k, a);
   }
   for (const k of want) {
     const a = agg.get(k);
-    if (a) await store.upsert("GStats", { partitionKey: k, rowKey: aid, g: a.g, w: a.w, an: a.an, as: Math.round(a.as * 10) / 10, t: Math.round(a.t) }); else await store.del("GStats", k, aid);
+    if (a) await store.upsert("GStats", { partitionKey: k, rowKey: aid, g: a.g, w: a.w, an: a.an, as: Math.round(a.as * 10) / 10, t: Math.round(a.t), p: a.p }); else await store.del("GStats", k, aid);
   }
+}
+/** w62 every GStats row of one identity, rebuilt from its games (all periods it ever played in + today's): the points rebuild of old rows. */
+async function rebuild(store, aid, now, games = null) {
+  games = games || (await store.list("Games", { pk: aid }));
+  await refresh(store, aid, games, withNow(games.flatMap(keysOf), now));
+  return games.length;
+}
+/** w62 board rows without points (written before w62): rebuild those identities (at most HEAL_MAX per call). True when any was rebuilt. */
+async function healPts(store, rows, now) {
+  const aids = [...new Set(rows.filter((r) => r.p == null && (r.g | 0) > 0).map((r) => r.rowKey))].slice(0, HEAL_MAX);
+  for (const aid of aids) await rebuild(store, aid, now);
+  return aids.length > 0;
+}
+/** w62 the one-off rebuild of every identity (api/scripts/rebuild-points.js; also safe to run again). */
+async function rebuildAll(store, now = Date.now()) {
+  let ids = 0, games = 0;
+  for (const a of await store.list("GIds", { pk: "a" })) { games += await rebuild(store, a.rowKey, now); ids += 1; }
+  return { ids, games };
 }
 
 // ── the handlers ──
@@ -109,7 +149,7 @@ async function getMe(store, env, req) {
   if (!w.aid) return out(200, { joined: false, nick: await nickOf(store, w.h) });
   const a = await store.get("GIds", "a", w.aid);
   const games = await store.list("Games", { pk: w.aid }), devs = await store.list("GIds", { pk: "d", where: { aid: w.aid } });
-  if (games.length) { const r = await store.get("GStats", "A|all", w.aid); if (!r || r.t == null) await refresh(store, w.aid, games, nowKeys(now)); } // w53 heal rows from before the time sum
+  if (games.length) { const r = await store.get("GStats", "A|all", w.aid); if (!r || r.t == null || r.p == null) await rebuild(store, w.aid, now, games); } // w53 heal rows from before the time sum; w62 and the points (all rows)
   return out(200, { joined: true, nick: await nickOf(store, w.aid), games: games.length, wins: games.filter((g) => g.won).length, devices: devs.length, codeTs: a?.rcTs || null, backfill: !a?.bf });
 }
 
@@ -149,15 +189,17 @@ async function postResult(store, env, req) {
     if (prev.acc == null && c.row.acc != null && now - prev.rep <= ACC_WINDOW) {
       const upd = { ...prev, partitionKey: w.aid, acc: c.row.acc }; await store.upsert("Games", upd);
       await refresh(store, w.aid, games.map((g) => (g.rowKey === upd.rowKey ? upd : g)), withNow(keysOf(upd), now));
-      return out(200, { ok: true, dup: true, accSet: true });
+      return out(200, { ok: true, dup: true, accSet: true, gp: pointsOf(upd), gpAdd: pointsOf(upd) - pointsOf(prev) });
     }
     return out(200, { ok: true, dup: true, accSet: false });
   }
   if (games.filter((g) => g.src === "live" && g.rday === c.row.rday).length >= DAY_CAP) return out(429, { error: "day_cap", cap: DAY_CAP });
   const row = { partitionKey: w.aid, ...c.row };
   try { await store.create("Games", row); } catch (e) { if (e.code === "exists") return out(200, { ok: true, dup: true, accSet: false }); throw e; }
-  await refresh(store, w.aid, [...games, row], withNow(keysOf(row), now));
-  return out(200, { ok: true, dup: false, accSet: false });
+  const all = [...games, row];
+  const old = (await store.get("GStats", "A|all", w.aid));
+  if (old && old.p == null) await rebuild(store, w.aid, now, all); else await refresh(store, w.aid, all, withNow(keysOf(row), now)); // w62 an identity from before the points: all its rows at once
+  return out(200, { ok: true, dup: false, accSet: false, gp: pointsOf(row) }); // w62 gp: this game's points (the app's "+24 points" moment)
 }
 
 async function postBackfill(store, env, req) {
@@ -178,7 +220,7 @@ async function postBackfill(store, env, req) {
     have.add(row.rowKey); games.push(row); keysOf(row).forEach((k) => keys.add(k)); added += 1;
   }
   await store.upsert("GIds", { ...a, partitionKey: "a", rowKey: w.aid, bf: 1 });
-  if (keys.size) await refresh(store, w.aid, games, withNow([...keys], now));
+  if (keys.size) { const old = await store.get("GStats", "A|all", w.aid); if (old && old.p == null) await rebuild(store, w.aid, now, games); else await refresh(store, w.aid, games, withNow([...keys], now)); }
   return out(200, { added, dup, rejected });
 }
 
@@ -235,30 +277,78 @@ async function deleteGamesMe(store, env, req) {
     if (p?.nick) { const o = await store.get("Players", "n", nickKey(p.nick)); if (o?.dev === aid) await store.del("Players", "n", nickKey(p.nick)); }
     if (p) await store.del("Players", "p", aid);
   }
+  for (const c of await store.list("GChamp", { pk: "w", where: { aid } })) await store.upsert("GChamp", { ...c, aid: "", p: 0 }); // w62 a removed champion's weeks keep no trace of them
   await store.del("GIds", "a", aid);
   return out(200, { removed: games.length });
 }
 
+const pad5 = (d) => String(d).padStart(5, "0");
+/** w62 the weekly champions: GChamp w/<monday> = { aid, p, fin }. Weeks since FIRST_MON that ended are worked out once (at most 6 per call); the
+ *  last one again on every read until it is final (FINAL_AFTER days after its Sunday). Ties: more points, more wins, more games, then the name. */
+async function champions(store, now, nicks) {
+  const today = dayIdOf(now), mon = range("week", today)[0], have = new Map((await store.list("GChamp", { pk: "w" })).map((r) => [+r.rowKey, r]));
+  let n = 0;
+  for (let w = mon - 7; w >= FIRST_MON && n < 6; w -= 7) {
+    if (have.get(w)?.fin) continue;
+    n += 1;
+    let rows = await store.list("GStats", { pk: "W" + w + "|all" });
+    if (await healPts(store, rows, now)) rows = await store.list("GStats", { pk: "W" + w + "|all" });
+    const best = rows.filter((r) => r.p > 0 && nicks.get(r.rowKey)).sort((x, y) => y.p - x.p || (y.w | 0) - (x.w | 0) || (y.g | 0) - (x.g | 0) || nicks.get(x.rowKey).localeCompare(nicks.get(y.rowKey)))[0];
+    const row = { partitionKey: "w", rowKey: pad5(w), aid: best ? best.rowKey : "", p: best ? best.p : 0, fin: today >= w + 7 + FINAL_AFTER ? 1 : 0 };
+    await store.upsert("GChamp", row); have.set(w, row);
+  }
+  return have;
+}
+
 async function getGamesBoard(store, env, req) {
   const now = env.now ?? Date.now(), q = req.query || {};
-  const scope = SCOPES.includes(q.scope) ? q.scope : "week", mode = ["all", ...MODES].includes(q.mode) ? q.mode : "all", sort = SORTS.includes(q.sort) ? q.sort : "games";
+  const scope = SCOPES.includes(q.scope) ? q.scope : "week", mode = ["all", ...MODES].includes(q.mode) ? q.mode : "all", sort = SORTS.includes(q.sort) ? q.sort : "points"; // w62 the default sort is points
   let aid = null, h = null;
   if (req.deviceId) { const w = await who(store, env, req); if (w.err) return w.err; aid = w.aid; h = w.h; }
   if (limited("r:" + (h || req.ip || "?"), 240, 600e3, now)) return out(429, { error: "slow_down" });
-  const today = dayIdOf(now), min = MIN[scope];
-  const rows = await store.list("GStats", { pk: periodKey(scope, today) + "|" + mode });
+  const today = dayIdOf(now), min = MIN[scope], roll = ROLL[scope];
+  // rolling: the day rows of the last N days (today included); + the day before them, for the movement since yesterday
+  const dayKeys = roll ? Array.from({ length: roll + 1 }, (_, i) => "D" + (today - i) + "|" + mode) : null;
+  const moving = sort === "points" && (roll || scope === "all");
+  const load = async () => {
+    if (roll) { const parts = await Promise.all(dayKeys.map((k) => store.list("GStats", { pk: k }))); return parts; }
+    const main = await store.list("GStats", { pk: periodKey(scope, today) + "|" + mode });
+    return moving ? [main, await store.list("GStats", { pk: "D" + today + "|" + mode })] : [main];
+  };
+  let parts = await load();
+  if (await healPts(store, parts.flat(), now)) parts = await load(); // w62 rows from before the points: rebuilt once
+  const sum = (lists) => { const m = new Map(); for (const rows of lists) for (const r of rows) { const a = m.get(r.rowKey) || { rowKey: r.rowKey, g: 0, w: 0, an: 0, as: 0, t: 0, p: 0 }; a.g += r.g | 0; a.w += r.w | 0; a.an += r.an | 0; a.as += +r.as || 0; a.t = a.t == null || r.t == null ? null : a.t + +r.t; a.p = a.p == null || r.p == null ? null : a.p + +r.p; m.set(r.rowKey, a); } return [...m.values()]; };
+  const rows = roll ? sum(parts.slice(0, roll)) : parts[0];
   const nicks = new Map((await store.list("Players", { pk: "p" })).map((p) => [p.rowKey, p.nick]));
-  const all = rows.map((r) => ({ aid: r.rowKey, nick: nicks.get(r.rowKey) || null, games: r.g | 0, wins: r.w | 0, win: r.g ? Math.round((100 * r.w) / r.g) : 0, accN: r.an | 0, acc: r.an ? Math.round((10 * r.as) / r.an) / 10 : null, time: r.t == null ? null : +r.t }));
-  const ok = (x) => (sort === "games" ? x.games > 0 : sort === "time" ? x.games > 0 && x.time != null : sort === "win" ? x.games >= min : x.accN >= min); // w53 an unknown time (an old row) is not on the Time board
-  const val = (x) => (sort === "games" ? x.games : sort === "time" ? x.time : sort === "win" ? x.win : x.acc);
-  const tie = (x) => (sort === "acc" ? x.accN : x.games);
-  const named = all.filter((x) => x.nick && ok(x)).sort((x, y) => val(y) - val(x) || tie(y) - tie(x) || x.nick.localeCompare(y.nick));
-  named.forEach((x) => { x.rank = 1 + named.filter((y) => val(y) > val(x)).length; });
-  const row = (x) => ({ rank: x.rank ?? null, nick: x.nick, games: x.games, wins: x.wins, win: x.win, acc: x.acc, accN: x.accN, time: x.time, ...(x.aid === aid ? { me: true } : {}) });
-  const from = scope === "all" ? null : range(scope, today)[0];
-  const body = { scope, mode, sort, min: sort === "games" || sort === "time" ? 0 : min, from, to: today, count: named.length, selfReported: true, top: named.slice(0, TOP).map(row) };
-  if (aid) { const m = all.find((x) => x.aid === aid); body.me = m ? { ...row(m), ok: ok(m) } : { rank: null, nick: await nickOf(store, aid), games: 0, wins: 0, win: 0, acc: null, accN: 0, time: 0, me: true, ok: false }; }
+  const conv = (r) => ({ aid: r.rowKey, nick: nicks.get(r.rowKey) || null, games: r.g | 0, wins: r.w | 0, win: r.g ? Math.round((100 * r.w) / r.g) : 0, accN: r.an | 0, acc: r.an ? Math.round((10 * r.as) / r.an) / 10 : null, time: r.t == null ? null : +r.t, pts: r.p == null ? null : +r.p });
+  const ok = (x) => (sort === "games" ? x.games > 0 : sort === "time" ? x.games > 0 && x.time != null : sort === "points" ? x.games > 0 && x.pts != null : sort === "win" ? x.games >= min : x.accN >= min); // w53 an unknown time (an old row) is not on the Time board
+  const val = (x) => (sort === "games" ? x.games : sort === "time" ? x.time : sort === "points" ? x.pts : sort === "win" ? x.win : x.acc);
+  const tie = (x) => (sort === "acc" ? x.accN : sort === "points" ? x.wins * 1e4 + x.games : x.games);
+  const rank = (list) => { const named = list.filter((x) => x.nick && ok(x)).sort((x, y) => val(y) - val(x) || tie(y) - tie(x) || x.nick.localeCompare(y.nick)); named.forEach((x) => { x.rank = 1 + named.filter((y) => val(y) > val(x)).length; }); return named; };
+  const all = rows.map(conv), named = rank(all);
+  // w62 movement since yesterday (points boards): yesterday's board from the same rows (rolling: the window one day earlier; all time: minus today)
+  let before = null;
+  if (moving) {
+    let yRows;
+    if (roll) yRows = sum(parts.slice(1, roll + 1));
+    else { const td = new Map(parts[1].map((r) => [r.rowKey, r])); yRows = parts[0].map((r) => { const d = td.get(r.rowKey); return d ? { ...r, g: (r.g | 0) - (d.g | 0), w: (r.w | 0) - (d.w | 0), an: (r.an | 0) - (d.an | 0), as: (+r.as || 0) - (+d.as || 0), t: r.t == null || d.t == null ? null : r.t - d.t, p: r.p == null || d.p == null ? null : r.p - d.p } : r; }).filter((r) => r.g > 0); }
+    before = new Map(rank(yRows.map(conv)).map((x) => [x.aid, x.rank]));
+  }
+  // w62 weekly champions: trophies per identity (points, all modes)
+  const ch = await champions(store, now, nicks), cups = new Map();
+  for (const r of ch.values()) if (r.aid) cups.set(r.aid, (cups.get(r.aid) || 0) + 1);
+  const row = (x) => ({ rank: x.rank ?? null, nick: x.nick, games: x.games, wins: x.wins, win: x.win, acc: x.acc, accN: x.accN, time: x.time, pts: x.pts, ...(cups.get(x.aid) ? { cups: cups.get(x.aid) } : {}), ...(before && x.rank ? (before.has(x.aid) ? { mv: before.get(x.aid) - x.rank } : { nw: true }) : {}), ...(x.aid === aid ? { me: true } : {}) });
+  const from = scope === "all" ? null : roll ? today - roll + 1 : range(scope, today)[0];
+  const body = { scope, mode, sort, min: sort === "games" || sort === "time" || sort === "points" ? 0 : min, from, to: today, count: named.length, selfReported: true, top: named.slice(0, TOP).map(row) };
+  const lw = ch.get(range("week", today)[0] - 7); // last week's champion
+  if (lw?.aid && nicks.get(lw.aid)) body.champ = { nick: nicks.get(lw.aid), pts: lw.p, week: lw.rowKey ? +lw.rowKey : null, fin: !!lw.fin, ...(lw.aid === aid ? { me: true } : {}) };
+  if (aid) {
+    const m = all.find((x) => x.aid === aid);
+    body.me = m ? { ...row(m), ok: ok(m) } : { rank: null, nick: await nickOf(store, aid), games: 0, wins: 0, win: 0, acc: null, accN: 0, time: 0, pts: 0, ...(cups.get(aid) ? { cups: cups.get(aid) } : {}), me: true, ok: false };
+    // w62 the one just above you (the progress hint "6 points to pass Rosa"), when you are ranked and not first
+    if (m && ok(m) && m.rank > 1) { const up = named.filter((y) => val(y) > val(m)).pop(); if (up) body.me.next = { nick: up.nick, gap: val(up) - val(m), rank: up.rank }; }
+  }
   return out(200, body);
 }
 
-module.exports = { getMe, postJoin, postResult, postBackfill, postClaim, postCode, postGamesNick, deleteGamesMe, getGamesBoard, checkGame, newCode, normCode, periodsOf, MIN, DAY_CAP, _fails: fails };
+module.exports = { pointsOf, rebuild, rebuildAll, LV_W, getMe, postJoin, postResult, postBackfill, postClaim, postCode, postGamesNick, deleteGamesMe, getGamesBoard, checkGame, newCode, normCode, periodsOf, MIN, DAY_CAP, _fails: fails };

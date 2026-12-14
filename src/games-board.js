@@ -24,6 +24,7 @@ import { GLB_TX } from "./leaderboard-text.js";
 import { isNL } from "./i18n.js";
 import { oicon } from "./ui-icons.js";
 import * as LB from "./leaderboard.js";
+import { profileMini } from "./bot-profiles.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 export const GT = (k, vars) => { const v = GLB_TX[k] ? GLB_TX[k][isNL() ? 1 : 0] : k; return vars ? v.replace(/\{(\w+)\}/g, (_, x) => vars[x] ?? "") : v; };
@@ -58,6 +59,7 @@ export function summaryOf(m) {
   if (mode === "big" && !bigOn()) return null; // not sent until the server knows the mode (src/leaderboard-config.js GAMES_BIG)
   const g = { id: String(m.id), end: m.end, mode, n: m.seats.length, bots: m.seats.filter((s) => !s.you).map((s) => (s.custom ? "custom" : s.prof || "custom")), pts: m.pts, vp: you.vp | 0, won: m.result === "won", ms: Math.round(m.ms || 0), turns: m.turns | 0 };
   if (m.acc != null && !m.prov && Number.isFinite(+m.acc)) g.acc = Math.round(m.acc * 10) / 10; // only a final review's accuracy
+  { const wi = m.seats[m.winner], ahead = m.seats.filter((s, i) => !s.you && ((s.vp | 0) > g.vp || s === wi)).length; g.place = g.won ? 1 : Math.min(g.n, Math.max(2, 1 + ahead)); } // w62 your place (the points' place bonus); a server from before w62 ignores it
   return g;
 }
 
@@ -65,11 +67,46 @@ const LIVE_AGE = 3 * 864e5, CATCHUP_MS = 2500; // w57 the server takes a live ga
 const WHY = ["too_fast", "too_old", "day_cap", "bad_duration", "bad_turns", "bad_end", "bad_points", "bad_players", "bad_mode"];
 /** w57 a refusal's reason as a short phrase ("played too fast"); anything else: "not accepted". */
 const whyText = (w) => GT(WHY.includes(w) ? "why_" + w : "why_other");
-const SORTS = ["games", "time", "win", "acc"], SCOPES = ["today", "week", "month", "all"];
+// w62 the pages you swipe through (default: 7 days); a page = a server board (scope + sort) or "you" (from this phone's Past games)
+export const PAGES = [{ k: "week", scope: "7d", sort: "points", t: "pgWeek", ic: "clock" }, { k: "all", scope: "all", sort: "points", t: "pgAll", ic: "trophy" }, { k: "acc", scope: "all", sort: "acc", t: "pgAcc", ic: "target" }, { k: "played", scope: "7d", sort: "games", t: "pgPlayed", ic: "dice" }, { k: "you", t: "pgYou", ic: "bars" }];
+const SW_SLOP = 10, SW_DIST = 0.25, SW_FLING = 0.4, SW_RUBBER = 0.3, SW_MS = 200, SW_EASE = "cubic-bezier(.2,.8,.3,1)"; // = src/post-install.js
+const MOMENT_MS = 2 * 864e5;
+const reduced = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) { return false; } };
+const UP = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5 10 8.5H2Z" fill="currentColor"/></svg>`, DN = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 9.5 2 3.5h8Z" fill="currentColor"/></svg>`;
+const CUP = `<svg class="glb-cupi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0Z" fill="#F2C94C" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 5H4.5a2.5 2.5 0 0 0 3 3.6M17 5h2.5a2.5 2.5 0 0 1-3 3.6" fill="none" stroke="#9A6B00" stroke-width="1.6" stroke-linecap="round"/><path d="M12 13v4M8.5 20.5h7l-1-3.5h-5Z" fill="#E3B544" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+const CROWN = `<svg viewBox="0 0 32 20" aria-hidden="true"><path d="M3 17 1.5 4.5l8 6L16 1l6.5 9.5 8-6L29 17Z" fill="#F2C94C" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/><circle cx="16" cy="12" r="2" fill="#C0392B"/></svg>`;
+const FLAME = `<svg class="glb-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 0-9Z" fill="#E8743B" stroke="#9A3A0B" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+const DOTS = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18.5" cy="12" r="2" fill="currentColor"/></svg>`;
+// an initial disc per name: one of 8 colours (picked from the name, the same on every phone), white text
+const AV_C = ["#2E7D6B", "#B5562B", "#5A62B8", "#9B4F96", "#3E7CB1", "#7A8B2F", "#B8455B", "#6D5A45"];
+const avC = (n) => { let h = 0; for (const ch of String(n || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0; return AV_C[h % AV_C.length]; };
+function avatar(nick, me = false, big = false) { const c = [...String(nick || "?").trim()][0] || "?"; return `<span class="glb-av${big ? " glb-av-l" : ""}${me ? " me" : ""}" style="--av:${avC(nick)}" aria-hidden="true">${esc(c.toLocaleUpperCase())}</span>`; }
+const when = (t) => { try { return new Date(t).toLocaleDateString(isNL() ? "nl-NL" : "en-GB", { day: "numeric", month: "short" }); } catch (_) { return ""; } };
+// bot levels from weak to strong (the measured ratings, src/bot-stats.js RATING); "custom" has no place on it
+const LV_ORDER = ["simple", "beginner", "intermediate", "shark", "trader", "builder", "expert", "master", "super", "superplus", "grandmaster"];
+/** w62 your numbers from Past games (finished games against bots with you at the table, not pass & play), or null when there are none. */
+export function youStats(metas, now) {
+  const gs = (metas || []).filter((m) => m && !m.hot && m.me != null && (m.result === "won" || m.result === "lost") && Array.isArray(m.seats) && m.end).sort((a, b) => a.end - b.end);
+  if (!gs.length) return null;
+  const won = (m) => m.result === "won", bots = (m) => m.seats.filter((x) => !x.you && !x.custom && LV_ORDER.includes(x.prof));
+  const top = (m) => bots(m).map((x) => x.prof).sort((a, b) => LV_ORDER.indexOf(b) - LV_ORDER.indexOf(a))[0] || null;
+  let cur = 0, best = 0, run = 0; for (const m of gs) { run = won(m) ? run + 1 : 0; best = Math.max(best, run); } cur = run;
+  const wins = gs.filter(won), S = { n: gs.length, wins: wins.length, winP: Math.round((100 * wins.length) / gs.length), cur, best };
+  S.wk = gs.filter((m) => m.end > now - 7 * 864e5).length; S.pw = gs.filter((m) => m.end <= now - 7 * 864e5 && m.end > now - 14 * 864e5).length;
+  S.ms = gs.reduce((a, m) => a + (+m.ms || 0), 0);
+  const tough = wins.map((m) => ({ m, k: top(m) })).filter((x) => x.k).sort((a, b) => LV_ORDER.indexOf(b.k) - LV_ORDER.indexOf(a.k) || b.m.end - a.m.end)[0];
+  if (tough) S.tough = { id: tough.m.id, k: tough.k, end: tough.m.end };
+  const fast = wins.filter((m) => +m.ms >= 120e3).sort((a, b) => a.ms - b.ms)[0]; if (fast && wins.length >= 2) S.fast = { id: fast.id, ms: fast.ms, turns: fast.turns };
+  const acc = gs.filter((m) => m.acc != null && !m.prov && Number.isFinite(+m.acc)).sort((a, b) => b.acc - a.acc || b.end - a.end)[0]; if (acc) S.acc = { id: acc.id, acc: +acc.acc, end: acc.end };
+  const lv = new Map(); for (const m of gs) { const k = top(m); if (!k) continue; const o = lv.get(k) || { k, n: 0, w: 0 }; o.n += 1; if (won(m)) o.w += 1; lv.set(k, o); }
+  S.levels = gs.length >= 3 ? [...lv.values()].sort((a, b) => LV_ORDER.indexOf(a.k) - LV_ORDER.indexOf(b.k)).slice(-6) : [];
+  const riv = new Map(); for (const m of gs) { if (won(m)) continue; const w = m.seats[m.winner]; if (w && !w.you && !w.custom && LV_ORDER.includes(w.prof)) riv.set(w.prof, (riv.get(w.prof) || 0) + 1); }
+  const r = [...riv.entries()].sort((a, b) => b[1] - a[1] || LV_ORDER.indexOf(b[0]) - LV_ORDER.indexOf(a[0]))[0]; if (r && r[1] >= 2) S.rival = { k: r[0], n: r[1] };
+  return S;
+}
 const bigOn = () => CFG.GAMES_BIG === true;
 const MODES_ALL = ["all", "classic", "rush", "seafarers", "big"], MODES = { includes: (k) => modesOn().includes(k) };
 const modesOn = () => MODES_ALL.filter((k) => k !== "big" || bigOn()); // w51 "big" (Roar Special) only once the server takes it
-const PERIODS = ["all", "month", "week", "today"], SEG_P = { all: "segAll", month: "segMonth", week: "segWeek", today: "segToday" }; // w54 All time first
 const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
 const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
 /** w53 time played: "12 h 40 m" / "12 u 40 m" (minutes as two digits: "5 u 09 m"); under an hour "35 m"; unknown (a row from before the server summed it) "–". */
@@ -83,7 +120,7 @@ export class GamesBoard {
   constructor() {
     this.cache = {}; this.state = {}; this.el = null; this.view = "board"; this.busy = null; this.game = null; this.me = null;
     const v = (() => { try { return JSON.parse(ls()?.getItem("colonist.glb.view") || "null") || {}; } catch (_) { return {}; } })();
-    this.sort = SORTS.includes(v.sort) ? v.sort : "games"; this.mode = MODES.includes(v.mode) ? v.mode : "all"; this.scopeSet = v.v === 2 && SCOPES.includes(v.scope); this.scope = this.scopeSet ? v.scope : "all"; this.alt = {}; // w54 All time unless you chose a period (v2: before w54 the period was saved without a choice)
+    this.mode = MODES.includes(v.mode) ? v.mode : "all"; this.page = "week"; this.alt = {}; // w62 always opens on 7 days (points); only the mode is remembered
     // w57 one listener per page, whoever makes the board first (the app start, see boot()): a game that ends after a reload straight back
     // into it (no Home in between) is still sent
     if (typeof document !== "undefined" && !document.__glbListen) {
@@ -150,10 +187,12 @@ export class GamesBoard {
         if (r.status === 400 || r.status === 429) d.refused = (d.refused || []).filter((x) => x.id !== g.id).concat([{ id: g.id, why: String(r.body?.error || r.body?.why || "").slice(0, 32), at: Date.now() }]).slice(-5); // w57 why it does not count (Settings says so)
         d.sent[g.id] = r.status === 200 ? (g.acc != null ? 2 : 1) : 2;
         if (r.status === 200 && !r.body.dup) { d.games = (d.games | 0) + 1; sentOne = true; }
+        const gp = r.status !== 200 ? 0 : !r.body.dup ? r.body.gp | 0 : r.body.accSet ? r.body.gpAdd | 0 : 0; // w62 the points this report earned (a server from before w62 says nothing)
+        if (gp > 0 && g.end > Date.now() - 864e5) { d.moment = { gp: (d.moment?.gp | 0) + gp, snap: d.moment ? d.moment.snap : d.snap || null, at: Date.now() }; if (r.body.accSet) sentOne = true; }
         save(d);
       }
       if (sentOne) { this.cache = {}; this.alt = {}; this.refreshLink(true); } // the Play card's "This week: #5 · 6 games" (w57 the boards only refetched when a game went in: a catch-up with nothing to send leaves the open board alone)
-    })().finally(() => { this.busy = null; if (this.el && this.view === "board") { this.paint(); if (this.part !== "daily" && !this.cache[this.key()]) this.load(); } });
+    })().finally(() => { this.busy = null; if (this.el && this.view === "board") { this.paint(); if (this.part !== "daily" && (this.page === "you" || !this.cache[this.key()])) this.load(); } });
     return this.busy;
   }
 
@@ -165,9 +204,10 @@ export class GamesBoard {
   /** w53 the card's subline: joined, your week ("This week: #5 · 6 games", from the last week board fetched); else what the boards show. */
   linkSub() {
     if (!this.joined()) return GT("openSub");
+    const mo = load().moment; if (mo?.gp > 0 && Date.now() - (mo.at || 0) < MOMENT_MS) return GT("linkMo", { p: mo.gp, u: GT(mo.gp === 1 ? "pt1" : "ptN") }); // w62 a game just went in: the board has a moment for you
     const me = this.linkMe; if (!me) return GT("setOn", { nick: load().nick || "" });
-    const n = me.games | 0, g = GT(n === 1 ? "game" : "games");
-    return !n ? GT("linkNone") : me.rank ? GT("linkMe", { r: me.rank, n, g }) : GT("linkMeN", { n, g });
+    const n = me.games | 0, p = me.pts | 0, u = GT(p === 1 ? "pt1" : "ptN");
+    return !n ? GT("linkNone7") : me.rank && me.ok !== false ? GT("linkPts", { r: me.rank, p, u }) : GT("linkPtsN", { p, u }); // w62 "7 days: #5 · 84 points"
   }
   bindLink(root, game) {
     if (!this.on()) return;
@@ -182,7 +222,7 @@ export class GamesBoard {
     if (this.joined() && !load().bf && !this._bfCheck) { this._bfCheck = true; this.sync(); } // w54 app start: a backfill owed from before w54 (once)
     if (!this.joined() || (!force && Date.now() - (this.linkAt || 0) < 120e3)) return;
     this.linkAt = Date.now();
-    req("GET", "games/board?scope=week&mode=all&sort=games").then((r) => { if (r.status === 200 && r.body.me) { this.linkMe = r.body.me; paint(); } });
+    req("GET", "games/board?scope=7d&mode=all&sort=points").then((r) => { if (r.status === 200 && r.body.me) { this.linkMe = r.body.me; if (!load().moment) this.seen(r.body); paint(); } });
   }
 
   // ── the sheet ──
@@ -196,6 +236,7 @@ export class GamesBoard {
   open(game = this.game, { tab = false } = {}) {
     if (typeof document === "undefined" || !this.on()) return;
     this.game = game || null; this.close(true); this.view = "board"; this.tabMode = !!tab;
+    this.page = "week"; this.menuOpen = false; this.momentShow = null; this._histReady = false; // w62 every open starts on 7 days
     if (!tab || !this.dailyLb() || this.part !== "daily") this.part = "games"; // the tab remembers the Daily puzzle part; the first open (and the sheet) shows Games
     const el = document.createElement("div");
     el.className = `hs glb${tab ? " glb-tab" : ""}${this.part === "daily" ? " glb-part-daily" : ""}`; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "glbH"); el.setAttribute("data-i18n-skip", "");
@@ -208,7 +249,7 @@ export class GamesBoard {
     document.body.appendChild(el);
     this.paint();
     setTimeout(() => { try { el.querySelector(".hs-x").focus({ preventScroll: true }); } catch (_) {} }, 30);
-    el.addEventListener("change", (e) => { const x = e.target.closest("[data-glb-sel]"); if (!x) return; this[x.dataset.glbSel] = x.value; if (x.dataset.glbSel === "scope") this.scopeSet = true; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); });
+    this.bindSwipe(el); // w62 swipe between the pages
     this.sync().then(() => { this.catchUp(); this.load(); }); // w57 catchUp sends the queue too
     // w53 the board stays fresh while open: again when the app comes back to the front, and every minute while it is in view (well inside the rate limit)
     const fresh = () => { if (this.el && this.view === "board" && this.part !== "daily" && document.visibilityState !== "hidden") this.load(); };
@@ -235,36 +276,51 @@ export class GamesBoard {
     if (this.el) this.paint();
     if (r.body.joined && r.body.backfill === true && !d.bf) await this.backfill(); // w54 joined before the backfill was automatic: once
   }
+  // ── w62 the board: pages you swipe through (7 days · All time · Accuracy · Most played · You), a podium, movement, trophies ──
+  pg() { return PAGES.find((p) => p.k === this.page) || PAGES[0]; }
+  get scope() { return this.pg().scope || "7d"; }
+  get sort() { return this.pg().sort || "points"; }
   key() { return `${this.scope}|${this.mode}|${this.sort}`; }
-  /** w54 a board kept for a look elsewhere (cache, or one fetch at a time per key): null when it failed. */
+  /** a board kept for a look elsewhere (cache, or one fetch at a time per key): null when it failed. */
   fetchB(scope, mode, sort) {
     const k = `${scope}|${mode}|${sort}`;
     if (this.cache[k]) return Promise.resolve(this.cache[k]);
     this.inflight = this.inflight || {};
     return (this.inflight[k] = this.inflight[k] || req("GET", `games/board?scope=${scope}&mode=${mode}&sort=${sort}`).then((r) => {
       delete this.inflight[k];
-      if (r.status === 200 && Array.isArray(r.body.top)) { this.cache[k] = r.body; this.state[k] = "ok"; return r.body; }
+      if (r.status === 200 && Array.isArray(r.body.top)) { this.cache[k] = r.body; this.state[k] = "ok"; this.seen(r.body); return r.body; }
+      if (!this.cache[k]) this.state[k] = "err";
       return null;
     }));
   }
-  /** w54 an empty period, or you not in it: the all-time board (fetched once, cached) says whether there is anything, and your all-time place. */
-  async probe() {
-    const k = this.key(), b = this.cache[k]; if (!b) return;
-    const needBoard = !(b.top || []).length, needMe = this.joined() && !(b.me && b.me.games > 0);
-    const x = (!needBoard && !needMe) || this.scope === "all" ? null : await this.fetchB("all", this.mode, this.sort), alt = {};
-    if ((!needBoard && !needMe) || this.scope === "all") {} // nothing to look up: this is all time
-    else if (!x) alt.fail = true;
-    else { if (needBoard && (x.top || []).length) alt.board = "all"; if (needMe && x.me && x.me.games > 0) alt.me = { s: "all", me: x.me }; }
-    this.alt[k] = alt;
-    if (this.el && this.view === "board" && k === this.key()) this.paintBody();
-  }
   async load({ quiet = false } = {}) {
+    if (this.page === "you") { this.ensureHist(); return; }
     const k = this.key();
     const r = await req("GET", `games/board?scope=${this.scope}&mode=${this.mode}&sort=${this.sort}`);
-    if (r.status === 200 && Array.isArray(r.body.top)) { this.cache[k] = r.body; this.state[k] = "ok"; if (this.scope === "week" && this.mode === "all" && r.body.me) this.linkMe = r.body.me; } else if (!this.cache[k]) this.state[k] = "err"; // a failed refresh keeps the last board
-    if (!quiet && this.el && this.view === "board" && k === this.key()) { this.paintBody(); this.probe(); }
+    if (r.status === 200 && Array.isArray(r.body.top)) { this.cache[k] = r.body; this.state[k] = "ok"; this.seen(r.body); if (this.scope === "7d" && this.sort === "points" && this.mode === "all" && r.body.me) this.linkMe = r.body.me; } else if (!this.cache[k]) this.state[k] = "err"; // a failed refresh keeps the last board
+    if (!quiet && this.el && this.view === "board" && k === this.key()) this.paintBody();
+    this.preload();
   }
-  remember() { try { ls()?.setItem("colonist.glb.view", JSON.stringify({ sort: this.sort, mode: this.mode, ...(this.scopeSet ? { scope: this.scope, v: 2 } : {}) })); } catch (_) {} }
+  /** the pages beside this one, fetched quietly, so a swipe lands on a full board */
+  preload() {
+    const i = PAGES.findIndex((p) => p.k === this.page);
+    for (const p of [PAGES[i - 1], PAGES[i + 1]]) if (p?.scope && !this.cache[`${p.scope}|${this.mode}|${p.sort}`]) this.fetchB(p.scope, this.mode, p.sort);
+  }
+  remember() { try { ls()?.setItem("colonist.glb.view", JSON.stringify({ mode: this.mode, v: 3 })); } catch (_) {} }
+  /** w62 a 7-day points board with you on it: the "+24 points" moment once a game went in (who you passed since the last look), else the
+   *  snapshot the next moment compares with. */
+  seen(b) {
+    if (!b || b.scope !== "7d" || b.sort !== "points" || b.mode !== "all" || !b.me) return;
+    const d = load(), me = b.me, ranked = me.ok !== false && me.rank;
+    if (d.moment && !(Date.now() - (d.moment.at || 0) < MOMENT_MS)) delete d.moment; // a moment nobody came to see is let go after 2 days
+    const snap = ranked ? { r: me.rank, p: me.pts | 0, above: (b.top || []).filter((x) => x.rank < me.rank && !x.me).map((x) => x.nick) } : { r: null, p: me.pts | 0, above: [] };
+    if (d.moment && this.el && this.view === "board" && this.part !== "daily" && this.page === "week") {
+      const before = d.moment.snap, now = new Map((b.top || []).map((x) => [x.nick, x.rank]));
+      const passed = ranked && before ? before.above.filter((n) => !now.has(n) || now.get(n) > me.rank) : [];
+      this.momentShow = { gp: d.moment.gp | 0, passed, rank: ranked ? me.rank : null, t: Date.now() };
+      delete d.moment; d.snap = snap; save(d);
+    } else if (!d.moment) { d.snap = snap; save(d); }
+  }
 
   paint() {
     if (!this.el) return;
@@ -275,96 +331,205 @@ export class GamesBoard {
     if (pt) pt.innerHTML = parts; this.el.classList.toggle("glb-has-parts", !!parts);
     sc.innerHTML = (this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : daily ? daily.cardHtml() : this.boardHtml());
     if (daily) daily.bind(sc);
-    this.watchMe();
+    this.afterBody();
     if (this.view === "join" || this.view === "enter") setTimeout(() => { try { sc.querySelector("input[type=text]")?.focus({ preventScroll: true }); } catch (_) {} }, 30);
   }
   /** w53 the Daily puzzle board (src/leaderboard.js), when this app has one: the tab shows it too. */
   dailyLb() { const lb = this.game?.dailyUi?.pz?.lb; return lb?.on?.() ? lb : null; }
-  /** In the tab: "Games  Daily puzzle" as the title row, header-style (underlined, not a segmented control: the Played/Time sort below is one). */
+  /** In the tab: "Games  Daily puzzle" as the title row, header-style. */
   partHtml() {
     if (!this.tabMode || !this.dailyLb() || this.view !== "board") return "";
     return `<div class="glb-parts" role="radiogroup" aria-label="${esc(GT("tabT"))}">${["games", "daily"].map((k) => `<button type="button" role="radio" data-glb-part="${k}" aria-checked="${this.part === k}" class="${this.part === k ? "on" : ""}">${esc(GT(k === "games" ? "partGames" : "partDaily"))}</button>`).join("")}</div>`;
   }
-  paintBody() { const b = this.el?.querySelector("[data-glb-body]"); if (b) b.innerHTML = this.bodyHtml(); this.watchMe(); }
-  /** w53 the "You: #59" chip hides while your own row is in view. */
-  watchMe() {
-    try { this._io?.disconnect(); } catch (_) {}
-    const sc = this.el?.querySelector(".glb-scroll"), row = sc?.querySelector("#glbMe"), chip = sc?.querySelector(".glb-mechip");
-    if (!row || !chip || typeof IntersectionObserver === "undefined") return;
-    // w58 decide at once, before the next frame: a repaint (the minute refresh, back to the front) drew the chip shown and the observer only
-    // hid it a frame later, so with your row in view (you at #1) the chip blinked on every refresh
-    try { const a = sc.getBoundingClientRect(), r = row.getBoundingClientRect(), vis = Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top)); chip.classList.toggle("off", r.height > 0 && vis / r.height >= 0.6); } catch (_) {}
-    this._io = new IntersectionObserver((es) => { for (const e of es) chip.classList.toggle("off", e.isIntersecting); }, { root: sc, threshold: 0.6 });
-    this._io.observe(row);
+  paintBody() { const b = this.el?.querySelector("[data-glb-body]"); if (b) b.innerHTML = this.bodyHtml(); this.afterBody(); }
+  /** after a body is drawn: the moment's count-up, once */
+  afterBody() {
+    const n = this.el?.querySelector(".glb-mo-n:not(.done)"); if (!n) return;
+    n.classList.add("done");
+    const to = +n.dataset.to || 0; if (reduced() || to <= 1) return;
+    const t0 = performance.now(), D = 700;
+    const step = (t) => { const k = Math.min(1, (t - t0) / D); n.textContent = "+" + Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1 && n.isConnected) requestAnimationFrame(step); };
+    n.textContent = "+0"; requestAnimationFrame(step);
   }
 
   /** w53 an (i) tap: the details stay out of sight until asked for. `id` names the detail; it stays open across repaints. */
   infoBtn(id, cls = "", label = "") { const on = !!this.more?.[id]; return `<button type="button" class="glb-i${cls}" data-glb-i="${id}" aria-expanded="${on}" aria-controls="glbM-${id}"${label ? "" : ` aria-label="${esc(GT("info"))}"`}>${label ? `<span class="glb-tag">${esc(label)}</span>` : ""}${INFO}</button>`; }
-  infoHtml(id, key) { return `<p class="glb-more" id="glbM-${id}"${this.more?.[id] ? "" : " hidden"}>${esc(GT(key))}</p>`; }
+  infoHtml(id, key) { return `<p class="glb-more" id="glbM-${id}"${this.more?.[id] ? "" : " hidden"}>${[].concat(key).map((k) => esc(GT(k))).join("<br><br>")}</p>`; }
   toggleInfo(b, root) { this.more = this.more || {}; const id = b.dataset.glbI, on = !this.more[id]; this.more[id] = on; b.setAttribute("aria-expanded", String(on)); const p = root.querySelector(`#glbM-${id}`); if (p) p.hidden = !on; }
-  seg(name, keys, cur, label, txt) {
-    return `<div class="sh-seg glb-seg" role="radiogroup" aria-label="${esc(label)}">${keys.map((k) => `<button type="button" role="radio" data-glb-${name}="${k}" aria-checked="${k === cur}" class="${k === cur ? "on" : ""}">${esc(GT(txt(k)))}</button>`).join("")}</div>`;
-  }
-  /** w53 a compact picker (a native select dressed as a chip): Mode and Period sit in one row. */
-  pick(name, keys, label, txt) {
-    return `<label class="glb-sel${this[name] !== keys[0] && name === "mode" ? " on" : ""}"><span class="glb-vh">${esc(label)}</span><select data-glb-sel="${name}">${keys.map((k) => `<option value="${k}"${k === this[name] ? " selected" : ""}>${esc(GT(txt(k)))}</option>`).join("")}</select>${DOWN}</label>`;
-  }
-  /** w54 Mode: a compact picker beside the period row; its face says "All" (R6), or, filtering, a teal sliders icon with the mode as a chip below. */
-  modePick() {
+  /** the page indicator: the current page a pill with its name, the others an icon each (a tap goes there); the ⋯ menu at the end */
+  pagerHtml() {
     const on = this.mode !== "all";
-    return `<label class="glb-sel glb-mode${on ? " on" : ""}"><span class="glb-mode-f" aria-hidden="true">${on ? oicon("sliders") : esc(GT("mAll"))}</span><span class="glb-vh">${esc(GT("modeL"))}</span><select data-glb-sel="mode" aria-label="${esc(GT("modeL"))}">${modesOn().map((k) => `<option value="${k}"${k === this.mode ? " selected" : ""}>${esc(GT(PICK_T.mode[k]))}</option>`).join("")}</select>${DOWN}</label>`;
+    const dots = PAGES.map((p) => { const cur = p.k === this.page; return `<button type="button" role="tab" class="glb-dot${cur ? " on" : ""}" data-glb-page="${p.k}" aria-selected="${cur}" aria-label="${esc(GT(p.t))}">${oicon(p.ic)}${cur ? `<span class="glb-dot-l">${esc(GT(p.t))}</span>` : ""}</button>`; }).join("");
+    return `<div class="glb-pager"><div class="glb-dots" role="tablist" aria-label="${esc(GT("pages"))}">${dots}</div><button type="button" class="glb-menu-b${on ? " on" : ""}" data-glb="menu" aria-expanded="${!!this.menuOpen}" aria-controls="glbMenu" aria-label="${esc(GT("menu"))}">${on ? oicon("sliders") : DOTS}</button></div>`;
+  }
+  /** the ⋯ menu: the mode filter, and your entry (name, recovery code): out of the way, one tap away */
+  menuHtml() {
+    if (!this.menuOpen) return "";
+    const d = load(), j = this.joined();
+    return `<div class="glb-menu" id="glbMenu"><p class="glb-menu-h">${esc(GT("menuMode"))}</p><div class="glb-mlist" role="radiogroup" aria-label="${esc(GT("menuMode"))}">${modesOn().map((k) => `<button type="button" role="radio" aria-checked="${k === this.mode}" class="glb-mopt${k === this.mode ? " on" : ""}" data-glb-mode="${k}">${esc(GT(PICK_T.mode[k]))}</button>`).join("")}</div>
+      ${j ? `<button type="button" class="sh-set-row sh-set-link glb-rowbtn" data-glb="code"><span class="sh-set-t"><b>${esc(GT("setOn", { nick: d.nick || "" }))}</b><small>${esc(GT((d.games | 0) === 1 ? "setSub1" : "setSub", { n: d.games | 0 }))} · ${esc(GT("showCode"))}</small></span>${CHEV}</button>` : ""}</div>`;
   }
   boardHtml() {
     const d = load(), j = this.joined();
-    const head = `<section class="sh-card glb-card glb-board" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>
-      ${this.seg("sort", SORTS, this.sort, GT("sort"), (k) => SORT_T[k])}
-      <div class="glb-filt">${this.seg("scope", PERIODS, this.scope, GT("scope"), (k) => SEG_P[k])}${this.modePick()}</div>
-      ${this.mode !== "all" ? `<div class="glb-mchips"><button type="button" class="glb-mchip" data-glb="modeall" aria-label="${esc(GT("modeClear", { m: GT(PICK_T.mode[this.mode]) }))}">${esc(GT(PICK_T.mode[this.mode]))}${XS}</button></div>` : ""}
-      <div class="glb-body" data-glb-body aria-live="polite">${this.bodyHtml()}</div></section>`;
-    return this.infoHtml("self", "selfMore") + (j ? head + this.mineHtml(d) : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
+    const chip = this.mode !== "all" ? `<div class="glb-mchips"><button type="button" class="glb-mchip" data-glb="modeall" aria-label="${esc(GT("modeClear", { m: GT(PICK_T.mode[this.mode]) }))}">${esc(GT(PICK_T.mode[this.mode]))}${XS}</button></div>` : "";
+    const head = `<section class="glb-board2" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>${this.pagerHtml()}${this.menuHtml()}${chip}
+      <div class="glb-pages" data-glb-pages><div class="glb-page glb-pg-${this.page}" data-glb-body aria-live="polite">${this.bodyHtml()}</div></div></section>`;
+    return this.infoHtml("self", ["selfMore", "ptsMore"]) + (j ? head : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
   }
   bodyHtml() {
+    if (this.page === "you") return this.youHtml();
     const k = this.key(), b = this.cache[k], st = this.state[k];
     if (!b) return st === "err" ? `<div class="plb-err" role="status"><b>${esc(GT("offline"))}</b><small>${esc(GT("offlineSub"))}</small><button type="button" class="btn sm" data-glb="retry">${esc(GT("retry"))}</button></div>` : `<p class="plb-msg">${esc(GT("loading"))}</p>`;
-    // w49 every row shows Games and Win % side by side (the sorted one in bold); w53 + Time played. Three number columns: Games, Time and
-    // Win % (Accuracy in place of Win % when sorting by it); what is left goes to the subline.
-    const accTxt = (x) => (x.acc == null ? "–" : (isNL() ? x.acc.toFixed(1).replace(".", ",") : x.acc.toFixed(1)));
-    const accCol = this.sort === "acc", j = this.joined();
-    const cell = (k, t) => `<b class="glb-c${k === "time" ? " glb-t" : ""}${this.sort === k ? " on" : ""}">${esc(t)}</b>`;
-    const sub = (x) => (accCol ? GT("winSub", { n: x.win }) : x.acc == null ? `${x.wins} ${GT("won")}` : `${GT("sAcc")} ${accTxt(x)}`);
-    // w53 not ranked yet: say what it takes ("From 10 games (4 to go)"), on as many lines as it needs
-    const why = (x) => {
-      if (this.sort === "time") return GT("timeUnknown");
-      const min = b.min | 0, have = accCol ? x.accN | 0 : x.games | 0;
-      return GT(accCol ? "fromRev" : "fromN", { n: min, k: Math.max(1, min - have) });
-    };
-    const notRanked = (x) => x.me && x.ok === false;
-    const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="plb-rank glb-rk${x.rank >= 1 && x.rank <= 3 ? " glb-r" + x.rank : ""}">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${cell("games", String(x.games))}${cell("time", fmtTime(x.time))}${accCol ? cell("acc", accTxt(x)) : cell("win", `${x.win}%`)}${notRanked(x) ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
-    const hd = (k, key, t = "") => `<small class="glb-c${t}${this.sort === k ? " on" : ""}" aria-hidden="true">${esc(GT(key))}</small>`;
-    const top = b.top || [], me = b.me, inTop = top.some((x) => x.me);
-    // w53 your place sits in the column-header band, which sticks to the top while the list scrolls; a tap jumps to your row.
-    // It hides while your own row is in view (an IntersectionObserver, see watchMe).
-    const left = me && me.ok === false && this.sort !== "time" ? Math.max(1, (b.min | 0) - (accCol ? me.accN | 0 : me.games | 0)) : 0; // not ranked yet: "You: 3 to go"
-    const r0 = me && me.ok !== false && me.rank ? "#" + me.rank : "–";
-    const chip = j && me && me.games > 0
-      ? `<button type="button" class="glb-mechip" data-glb="me" aria-label="${esc(GT("meJump", { r: me.ok !== false && me.rank ? "#" + me.rank : GT("notRanked"), n: me.games, g: GT(me.games === 1 ? "game" : "games") }))}">${esc(this.mode !== "all" ? (left ? GT("meChipKM", { k: left, m: GT(PICK_T.mode[this.mode]) }) : GT("meChipM", { r: r0, m: GT(PICK_T.mode[this.mode]) })) : left ? GT("meChipK", { k: left }) : GT("meChip", { r: r0 }))}</button>` : "";
-    const headRow = `<div class="plb-row glb-row glb-hd"><span class="glb-hd-me">${chip}</span>${hd("games", "sGames")}${hd("time", "sTime", " glb-t")}${accCol ? hd("acc", "sAcc") : hd("win", "sWin")}</div>`;
-    // w54 an empty period says which ("Nobody played today yet"), and offers the nearest period with rows; joined but not in this period:
-    // where you are instead ("Today: no games yet. This month: #1 · 2 games"), never "not on it yet" (that is only for no games at all)
-    const alt = this.alt[k], P = (s) => GT(PICK_T.scope[s]), lc = (t) => t.charAt(0).toLocaleLowerCase() + t.slice(1);
-    let to = !top.length && alt?.board ? alt.board : null;
-    let html = (top.length ? `${headRow}<ol class="plb-list">${top.map(row).join("")}</ol>` : `<p class="plb-msg glb-empty">${esc(this.mode === "all" ? GT(this.scope === "all" ? "empty" : "empty_" + this.scope) : GT("emptyMode", { t: GT(this.scope === "all" ? "empty" : "empty_" + this.scope), m: GT(PICK_T.mode[this.mode]) }))}</p>`);
-    if (me && !inTop && me.nick && me.games > 0) html += `<ol class="plb-list plb-mine">${row(me)}</ol>`;
-    else if (j && !inTop && (!me || !(me.games > 0))) {
-      const m = alt?.me?.me;
-      if (m) { html += `<p class="glb-zero glb-else">${esc(GT("meElse", { q: lc(P(alt.me.s)), r: m.ok !== false && m.rank ? "#" + m.rank : GT("notRanked"), n: m.games, g: GT(m.games === 1 ? "game" : "games") }))}</p>`; to = to || alt.me.s; }
-      else if (alt && !alt.fail && this.mode === "all") html += `<p class="glb-zero">${esc(GT("zeroMe"))}</p>`; // no games at all: not on it yet (a mode filter: the empty line says enough)
+    const sort = this.sort, j = this.joined(), top = b.top || [], me = b.me, inTop = top.some((x) => x.me);
+    const accTxt = (v) => (v == null ? "–" : isNL() ? v.toFixed(1).replace(".", ",") : v.toFixed(1));
+    const unit = (n) => GT(n === 1 ? "pt1" : "ptN");
+    const valOf = (x) => (sort === "points" ? `${x.pts ?? "–"}` : sort === "acc" ? `${accTxt(x.acc)}%` : `${x.games}`);
+    const valU = (x) => (sort === "points" ? GT("ptShort") : sort === "games" ? "" : "");
+    const gN = (n) => (n === 1 ? GT("games1") : GT("gamesN", { n }));
+    const sub = (x) => (sort === "points" ? GT("subPts", { g: gN(x.games), w: x.win }) : sort === "acc" ? GT("revN", { n: x.accN | 0 }) : fmtTime(x.time));
+    const mv = (x) => (x.nw ? `<span class="glb-mv nw" title="${esc(GT("mvNewL"))}">${esc(GT("mvNew"))}</span>` : x.mv > 0 ? `<span class="glb-mv up" aria-label="${esc(GT("mvUp", { n: x.mv }))}">${UP}${x.mv}</span>` : x.mv < 0 ? `<span class="glb-mv dn" aria-label="${esc(GT("mvDown", { n: -x.mv }))}">${DN}${-x.mv}</span>` : `<span class="glb-mv" aria-hidden="true"></span>`);
+    const cup = (x) => (x.cups ? `<span class="glb-cup" role="img" aria-label="${esc(GT("cups", { n: x.cups }))}">${CUP}${x.cups > 1 ? `<i>×${x.cups}</i>` : ""}</span>` : "");
+    const why = (x) => GT(sort === "acc" ? "fromRev" : "fromN", { n: b.min | 0, k: Math.max(1, (b.min | 0) - (sort === "acc" ? x.accN | 0 : x.games | 0)) });
+    const row = (x) => `<li class="glb-li${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="glb-rk2">${x.rank ?? "–"}</span>${avatar(x.nick, x.me)}<span class="glb-who"><span class="glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${cup(x)}${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${mv(x)}<b class="glb-v">${esc(valOf(x))}${valU(x) ? `<small>${esc(valU(x))}</small>` : ""}</b>${x.me && x.ok === false ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
+    let html = "";
+    // the moment: "+24 points · you passed Rosa!" (once, right after a game went in)
+    const mo = this.momentShow;
+    if (mo && this.page === "week" && this.mode === "all") {
+      const t = mo.passed.length ? GT(mo.passed.length > 1 ? "moPassedN" : "moPassed", { n: mo.passed[mo.passed.length - 1], k: mo.passed.length - 1 }) : mo.rank ? GT("moRank", { r: mo.rank }) : GT("moPlain");
+      html += `<div class="glb-moment${mo.passed.length ? " big" : ""}" role="status"><span class="glb-conf" aria-hidden="true">${"<i></i>".repeat(14)}</span><b class="glb-mo-n" data-to="${mo.gp}">+${mo.gp}</b><span class="glb-mo-t">${esc(mo.gp === 1 ? t.replace(GT("ptN"), GT("pt1")) : t)}</span></div>`;
     }
-    if (to) html += `<button type="button" class="nm-b glb-show" data-glb-scope="${to}">${esc(GT("showP", { p: lc(P(to)) }))}</button>`;
-    const mineShown = me && !inTop && me.nick && me.games > 0 && me.ok === false; // your row already says what it takes
-    const min = b.min && this.sort !== "games" && this.sort !== "time" && !mineShown ? (accCol ? GT("minNoteAcc", { n: b.min }) : GT("minNote", { what: GT("sWin"), n: b.min })) : "";
-    if (b.count | 0) html += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}${this.mode !== "all" ? ` · ${esc(GT(PICK_T.mode[this.mode]))}` : ""}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
+    let card = "";
+    if (b.champ && sort === "points" && this.mode === "all") card += `<p class="glb-champ">${CUP}<span>${b.champ.me ? `<b>${esc(GT("champMe"))}</b>` : esc(GT("champ", { n: "\u0000" })).replace("\u0000", `<b>${esc(b.champ.nick)}</b>`)} <small>${b.champ.pts} ${esc(unit(b.champ.pts))}</small></span></p>`;
+    if (!top.length) {
+      card += `<p class="plb-msg glb-empty">${esc(this.mode === "all" ? GT(b.scope === "all" ? "empty" : "empty_" + b.scope) : GT("emptyMode", { t: GT(b.scope === "all" ? "empty" : "empty_" + b.scope), m: GT(PICK_T.mode[this.mode]) }))}</p>`;
+      if (b.scope !== "all") card += `<button type="button" class="nm-b glb-show" data-glb-page="all">${esc(GT("showAll"))}</button>`;
+    } else {
+      // the podium: 2 · 1 · 3, a crown on #1, gold / silver / bronze steps; an empty step says it is free
+      const pod = [1, 0, 2].map((i) => { const x = top[i]; const r = x ? x.rank : i + 1;
+        return x ? `<li class="glb-pd glb-pd${i + 1}${x.me ? " me" : ""}"${x.me && !inTop ? "" : ""}>${i === 0 ? `<span class="glb-crown" aria-hidden="true">${CROWN}</span>` : ""}${avatar(x.nick, x.me, true)}<b class="glb-pd-n">${esc(x.nick)}${cup(x)}</b><span class="glb-pd-v">${esc(valOf(x))}${valU(x) ? ` <small>${esc(valU(x))}</small>` : ""}</span>${mv(x)}<span class="glb-pd-b glb-r${Math.min(3, r)}" aria-label="#${r}">${r}</span></li>`
+          : `<li class="glb-pd glb-pd${i + 1} free"><span class="glb-av glb-av-l ghost" aria-hidden="true">?</span><b class="glb-pd-n">${esc(GT("free"))}</b><span class="glb-pd-v">&nbsp;</span><span class="glb-mv"></span><span class="glb-pd-b">${i + 1}</span></li>`; }).join("");
+      card += `<ol class="glb-pod" aria-label="${esc(GT("podium"))}">${pod}</ol>`;
+      card += this.hintHtml(b);
+    }
+    html += `<section class="sh-card glb-podcard">${card}</section>`;
+    let list = top.length > 3 ? `<ol class="glb-l" start="4">${top.slice(3).map(row).join("")}</ol>` : "";
+    if (me && !inTop && me.nick && me.games > 0) list += `<ol class="glb-l glb-mine">${row(me)}</ol>`;
+    else if (j && !inTop && !(me && me.games > 0)) list += `<p class="glb-zero">${esc(GT("playToJoin"))}</p>`;
+    const min = b.min && sort === "acc" && !(me && !inTop && me.games > 0 && me.ok === false) ? GT("minNoteAcc", { n: b.min }) : "";
+    if (b.count | 0) list += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}${this.mode !== "all" ? ` · ${esc(GT(PICK_T.mode[this.mode]))}` : ""}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
+    if (list) html += `<section class="sh-card glb-lcard">${list}</section>`;
     return html;
+  }
+  /** your progress line: "6 points to pass Rosa · 18 to #1" with a bar; #1: "You lead by 12" */
+  hintHtml(b) {
+    const me = b.me, top = b.top || [];
+    if (!me || me.ok === false || !me.rank || this.sort === "acc") return "";
+    const v = (x) => (this.sort === "points" ? x.pts | 0 : x.games | 0), u = (n) => (this.sort === "points" ? `${n} ${GT(n === 1 ? "pt1" : "ptN")}` : n === 1 ? GT("games1") : GT("gamesN", { n }));
+    let t, frac;
+    if (me.rank === 1) { const two = top.find((x) => !x.me && x.rank > 1); t = two ? GT("lead", { g: u(v(me) - v(two)) }) : GT("leadAlone"); frac = 1; }
+    else if (me.next) {
+      const g = me.next.gap + 1, first = top[0], toTop = first ? v(first) - v(me) + 1 : null;
+      t = me.next.rank === 1 ? GT("toNextTop", { g: u(g), n: me.next.nick }) : GT("toNext", { g: u(g), n: me.next.nick }) + (toTop ? ` · ${GT("toTop", { g: toTop })}` : "");
+      frac = Math.max(0.04, Math.min(1, v(me) / Math.max(1, v(me) + g)));
+    } else return "";
+    return `<div class="glb-hint2"><span class="glb-hint-r">#${me.rank}</span><span class="glb-hint-t">${esc(t)}</span><span class="glb-bar" aria-hidden="true"><i style="width:${Math.round(frac * 100)}%"></i></span></div>`;
+  }
+
+  // ── w62 the "You" page: fun numbers from this phone's own Past games (never sent; nothing from the server) ──
+  ensureHist() {
+    const H = this.game?.hist; if (!H || this._histReady || this._histWait) return;
+    this._histWait = true;
+    Promise.resolve().then(() => H.open()).catch(() => {}).then(() => { this._histWait = false; this._histReady = true; if (this.el && this.page === "you") this.paintBody(); });
+  }
+  youHtml() {
+    const H = this.game?.hist; if (!H) return `<p class="plb-msg">${esc(GT("youNone"))}</p>`;
+    if (!this._histReady) { this.ensureHist(); return `<p class="plb-msg">${esc(GT("loading"))}</p>`; }
+    const S = youStats(H.metas || [], Date.now());
+    if (!S) return `<p class="glb-zero">${esc(GT("youNone"))}</p>`;
+    const tap = (id, inner, cls = "") => (id ? `<button type="button" class="glb-tile tap${cls}" data-glb-game="${esc(id)}" aria-label="${esc(GT("stOpen"))}">${inner}${CHEV}</button>` : `<div class="glb-tile${cls}">${inner}</div>`);
+    const lv = (k) => GT("lv_" + k), tiles = [];
+    const T = (h, v, s = "") => `<span class="glb-tl-h">${esc(h)}</span><b class="glb-tl-v">${v}</b>${s ? `<small class="glb-tl-s">${s}</small>` : ""}`;
+    if (S.n >= 3) tiles.push(tap(null, T(GT("stStreak"), S.cur ? `${FLAME}${esc(GT("stStreakV", { n: S.cur }))}` : esc(GT("stNoStreak")), esc(GT("stBest", { n: S.best }))), S.cur >= 3 ? " hot" : ""));
+    tiles.push(tap(null, `<span class="glb-ring" style="--p:${S.winP}" aria-hidden="true"><i>${S.winP}%</i></span>` + T(GT("stWin"), `${S.winP}%`, esc(GT("stWinV", { w: S.wins, n: S.n }))), " ring"));
+    const dW = S.wk - S.pw;
+    tiles.push(tap(null, T(GT("stWeek"), esc(S.wk === 1 ? GT("games1") : GT("gamesN", { n: S.wk })), `${dW > 0 ? `<span class="up">${UP}</span>` : dW < 0 ? `<span class="dn">${DN}</span>` : ""}${esc(dW > 0 ? GT("stWeekUp", { d: dW }) : dW < 0 ? GT("stWeekDown", { d: -dW }) : GT("stWeekSame"))}`)));
+    tiles.push(tap(null, T(GT("stTime"), esc(fmtTime(S.ms)), esc(S.n === 1 ? GT("games1") : GT("gamesN", { n: S.n })))));
+    if (S.tough) tiles.push(tap(S.tough.id, T(GT("stTough"), esc(lv(S.tough.k)), `<span class="glb-lvi">${profileMini(S.tough.k, 15)}</span>${esc(when(S.tough.end))}`)));
+    if (S.fast) tiles.push(tap(S.fast.id, T(GT("stFast"), esc(fmtTime(S.fast.ms)), esc(GT("turnsN", { n: S.fast.turns | 0 })))));
+    if (S.acc) tiles.push(tap(S.acc.id, T(GT("stAcc"), `${esc(isNL() ? S.acc.acc.toFixed(1).replace(".", ",") : S.acc.acc.toFixed(1))}%`, esc(when(S.acc.end)))));
+    if (S.rival) tiles.push(tap(null, T(GT("stRival"), esc(lv(S.rival.k)), `<span class="glb-lvi">${profileMini(S.rival.k, 15)}</span>${esc(GT("stRivalV", { n: S.rival.n }))}`), " rival"));
+    let strip = "";
+    if (S.levels.length) {
+      strip = `<div class="glb-tile glb-lvls"><span class="glb-tl-h">${esc(GT("stLevels"))}</span><div class="glb-strip">${S.levels.map((l) => `<span class="glb-sb" role="img" aria-label="${esc(lv(l.k))}: ${l.w}/${l.n}"><span class="glb-sb-c"><i style="height:${Math.max(4, Math.round((100 * l.w) / l.n))}%"></i></span><b>${Math.round((100 * l.w) / l.n)}%</b><small>${esc(lv(l.k))}</small><small class="glb-sb-n">${l.w}/${l.n}</small></span>`).join("")}</div><small class="glb-tl-s">${esc(GT("stLevelsSub"))}</small></div>`;
+    }
+    return `<div class="glb-you"><h3 class="glb-vh">${esc(GT("youT"))}</h3><div class="glb-tiles">${tiles.join("")}</div>${strip}<p class="plb-note glb-foot"><span>${esc(GT("youSrc"))}</span></p></div>`;
+  }
+  /** a tile's game opens in Review (or on its end screen when it cannot be reviewed) */
+  openGame(id) {
+    const g = this.game; if (!g || !id) return;
+    this.close(true);
+    try { g.home?.chrome?.go?.("play"); } catch (_) {}
+    try { (g._histOpenGame ? g._histOpenGame(id) : g.histView?.(id, "review")); } catch (_) {}
+  }
+  setPage(k, from = null) {
+    if (!PAGES.some((p) => p.k === k) || k === this.page) return;
+    this.page = k; this.menuOpen = false; this.paint();
+    const pe = this.el?.querySelector(".glb-page");
+    if (pe && from != null && !reduced()) pe.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], { duration: 200, easing: SW_EASE });
+    try { this.el?.querySelector(".glb-scroll")?.scrollTo(0, 0); } catch (_) {}
+    if (k === "you") this.ensureHist(); else if (!this.cache[this.key()]) this.load(); else this.preload();
+  }
+  /** w62 swipe between the pages: the page follows the finger after a 10 px axis lock (vertical stays the browser's scroll), goes on past a
+   *  quarter of the width or a flick, rubber band at the ends (the pattern of src/post-install.js bindTabSwipe). Passive listeners. */
+  bindSwipe(el) {
+    let s = null;
+    const live = () => this.el === el && this.view === "board" && this.part !== "daily" && !!el.querySelector(".glb-page");
+    const pageEl = () => el.querySelector(".glb-page");
+    const idx = () => PAGES.findIndex((p) => p.k === this.page);
+    const off = (n) => { n.removeEventListener("touchmove", move); n.removeEventListener("touchend", end); n.removeEventListener("touchcancel", cancel); };
+    const draw = () => { if (!s) return; s.raf = 0; const p = pageEl(); if (p) p.style.transform = s.off ? `translateX(${s.off}px)` : ""; };
+    const clear = (a) => { if (a.raf) cancelAnimationFrame(a.raf); const p = pageEl(); if (p) p.style.transform = ""; };
+    const spring = (a) => { const o = a.off; clear(a); const p = pageEl(); if (p && o && !a.still) p.animate([{ transform: `translateX(${o}px)` }, { transform: "none" }], { duration: Math.min(SW_MS, 80 + Math.abs(o)), easing: SW_EASE }); };
+    el.addEventListener("touchstart", (e) => {
+      if (s) { const a = s; s = null; off(a.n); spring(a); }
+      if (e.touches.length !== 1 || !live()) return;
+      const t = e.target, p = e.touches[0];
+      if (!(t instanceof Element) || !t.closest(".glb-scroll") || t.closest("input, textarea, select, .glb-menu, [data-noswipe]")) return;
+      if (p.clientX < 16 || p.clientX > innerWidth - 16) return; // the screen edge is the system's back gesture
+      s = { x: p.clientX, y: p.clientY, n: t, lock: null, off: 0, ox: 0, raf: 0, still: reduced(), pts: [{ x: p.clientX, t: e.timeStamp }] };
+      t.addEventListener("touchmove", move, { passive: true }); t.addEventListener("touchend", end, { passive: true }); t.addEventListener("touchcancel", cancel, { passive: true });
+    }, { passive: true });
+    const move = (e) => {
+      if (!s || s.n !== e.currentTarget) return;
+      if (e.touches.length > 1) { const a = s; s = null; off(a.n); spring(a); return; }
+      const p = e.touches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
+      if (!s.lock) {
+        if (Math.hypot(dx, dy) < SW_SLOP) return;
+        if (Math.abs(dx) <= 1.2 * Math.abs(dy)) { const a = s; s = null; off(a.n); return; } // vertical: the browser's scroll
+        s.lock = "h"; s.ox = Math.sign(dx) * Math.min(SW_SLOP, Math.abs(dx));
+      }
+      s.pts.push({ x: p.clientX, t: e.timeStamp }); if (s.pts.length > 12) s.pts.shift();
+      const k = idx(), nx = PAGES[k + (dx < 0 ? 1 : -1)], d = dx - s.ox;
+      s.off = Math.round((nx ? d : d * SW_RUBBER) * 10) / 10;
+      if (!s.raf && !s.still) s.raf = requestAnimationFrame(draw);
+    };
+    const cancel = (e) => { off(e.currentTarget); if (s && s.n === e.currentTarget) { const a = s; s = null; clear(a); } };
+    const end = (e) => {
+      off(e.currentTarget); if (!s || s.n !== e.currentTarget) return;
+      const a = s; s = null;
+      if (e.touches.length || a.lock !== "h" || !live()) { clear(a); return; }
+      const p = e.changedTouches[0], dx = p.clientX - a.x, T = e.timeStamp; a.pts.push({ x: p.clientX, t: T });
+      let q = a.pts.find((o) => T - o.t <= 100 && T - o.t > 0); // the speed over the last ~100 ms; moves the browser merged into one: up to 200 ms back
+      if (!q || Math.abs(p.clientX - q.x) < 2) q = [...a.pts].reverse().find((o) => T - o.t > 100 && T - o.t <= 200) || q;
+      const v = q && T > q.t ? (p.clientX - q.x) / (T - q.t) : 0;
+      const W = pageEl()?.clientWidth || innerWidth;
+      this._sw = { dx, v: Math.round(v * 100) / 100, n: a.pts.length }; // (read by tests/games-board-w62.js)
+      const dir = Math.abs(v) > SW_FLING ? (Math.sign(v) === Math.sign(dx) ? Math.sign(dx) : 0) : Math.abs(dx) > SW_DIST * W ? Math.sign(dx) : 0;
+      const nx = dir ? PAGES[idx() + (dir < 0 ? 1 : -1)] : null;
+      if (!nx) { spring(a); return; }
+      const o = a.off; clear(a);
+      this.setPage(nx.k, a.still ? null : Math.round(o + (dir < 0 ? W : -W)));
+    };
   }
   ctaHtml(d) {
     // w53 R4: one row: Join, "I have a code" as a text link, and the (i) (name public + what is sent)
@@ -410,7 +575,7 @@ export class GamesBoard {
   }
   codeHtml() {
     const d = load(), fresh = !!this.freshCode;
-    const code = d.code ? `<p class="glb-code" aria-label="${esc(GT("codeT"))}">${esc(d.code)}</p><div class="glb-btns"><button type="button" class="nm-b" data-glb="copy">${esc(GT("copy"))}</button><button type="button" class="nm-done glb-go" data-glb="${fresh ? "saved" : "board"}">${esc(fresh ? GT("saved") : GT("back"))}</button></div>` : `<p class="glb-warn">${esc(GT("noCode"))}</p>`;
+    const code = d.code ? `<p class="glb-code" aria-label="${esc(GT("codeT"))}">${esc(d.code)}</p><div class="glb-btns"><button type="button" class="nm-b" data-glb="copy">${esc(GT("copy"))}</button><button type="button" class="nm-done glb-go" data-glb="${fresh ? "saved" : "board"}">${esc(fresh ? GT("saved") : GT("back"))}</button></div>` : `<p class="glb-warn">${esc(GT("noCode"))}</p><div class="glb-btns"><button type="button" class="nm-b" data-glb="board">${esc(GT("back"))}</button></div>`; // w62 reached from the ⋯ menu: always a way back
     return `<section class="sh-card glb-card" aria-labelledby="glbCH"><h2 id="glbCH">${esc(GT("codeT"))}</h2><div class="glb-line"><p class="glb-p">${esc(GT("codeP"))}</p>${this.infoBtn("code")}</div>${this.infoHtml("code", "codeMore")}${code}
       <p class="plb-sheet-err" id="glbErr" role="status"></p></section>
       ${fresh ? "" : `<section class="sh-card glb-card"><button type="button" class="sh-set-row sh-set-link glb-rowbtn" data-glb="rotate"><span class="sh-set-t"><b>${esc(GT("newCode"))}</b><small>${esc(GT("newCodeSub"))}</small></span></button>
@@ -433,20 +598,22 @@ export class GamesBoard {
   }
   async onClick(e) {
     const t = e.target;
-    const s = t.closest("[data-glb-sort]"), a = t.closest("[data-glb]"), inf = t.closest("[data-glb-i]");
+    const a = t.closest("[data-glb]"), inf = t.closest("[data-glb-i]");
     if (inf) { this.toggleInfo(inf, this.el); return; }
     const pt = t.closest("[data-glb-part]");
     if (pt) { if (pt.dataset.glbPart !== this.part) { this.part = pt.dataset.glbPart; this.paint(); if (this.part === "games" && !this.cache[this.key()]) this.load(); } return; }
-    const sp = t.closest("[data-glb-scope]");
-    if (sp) { this.scope = sp.dataset.glbScope; this.scopeSet = true; this.remember(); this.paint(); this.load(); return; } // w54 "Show this month"
-    if (s) { this.sort = s.dataset.glbSort; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); return; } // Mode and Period: the pickers' "change"
+    const pg = t.closest("[data-glb-page]"), md = t.closest("[data-glb-mode]"), gm = t.closest("[data-glb-game]");
+    if (pg) { this.setPage(pg.dataset.glbPage); return; } // w62 a page dot, or "Show all time"
+    if (md) { this.mode = md.dataset.glbMode; this.menuOpen = false; this.remember(); this.paint(); if (this.page !== "you" && !this.cache[this.key()]) this.load(); try { this.el?.querySelector("[data-glb=menu]")?.focus({ preventScroll: true }); } catch (_) {} return; }
+    if (gm) { this.openGame(gm.dataset.glbGame); return; } // w62 a tile of the You page: that game in Review
     if (!a) return;
     const k = a.dataset.glb;
     if (k === "close") this.close();
     else if (k === "me") { const r = this.el.querySelector("#glbMe"); if (r) { r.scrollIntoView({ block: "center", behavior: matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); r.classList.remove("flash"); void r.offsetWidth; r.classList.add("flash"); } }
     else if (k === "retry") { this.state[this.key()] = null; this.paintBody(); this.flush().then(() => this.load()); }
-    else if (k === "join" || k === "enter" || k === "board" || k === "code") { this.freshCode = false; this.go(k); }
-    else if (k === "modeall") { this.mode = "all"; this.remember(); this.paint(); this.load(); try { this.el?.querySelector("[data-glb-sel=mode]")?.focus({ preventScroll: true }); } catch (_) {} } // R6 the mode chip's ✕
+    else if (k === "join" || k === "enter" || k === "board" || k === "code") { this.freshCode = false; this.menuOpen = false; this.go(k); }
+    else if (k === "modeall") { this.mode = "all"; this.remember(); this.paint(); if (this.page !== "you") this.load(); try { this.el?.querySelector("[data-glb=menu]")?.focus({ preventScroll: true }); } catch (_) {} } // R6 the mode chip's ✕
+    else if (k === "menu") { this.menuOpen = !this.menuOpen; this.paint(); try { this.el?.querySelector(this.menuOpen ? ".glb-mopt.on" : "[data-glb=menu]")?.focus({ preventScroll: true }); } catch (_) {} } // w62 the ⋯ menu: mode + your entry
     else if (k === "saved") { this.freshCode = false; this.go("board"); this.load(); }
     else if (k === "copy") { const d = load(); try { await navigator.clipboard.writeText(d.code); a.textContent = GT("copied"); } catch (_) { const p = this.el.querySelector(".glb-code"); try { const r = document.createRange(); r.selectNodeContents(p); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (__) {} } }
     else if (k === "rotate" || k === "signout") {
