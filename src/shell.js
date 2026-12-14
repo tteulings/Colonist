@@ -135,9 +135,25 @@ export function reviewEntryHtml(game) {
 export const MAPS = [["island", "Island", "One big island"], ["double", "Roar Special", "38 tiles · 13 pt"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
 // w51 Dutch names that are one long word: a soft hyphen is the only place they may break on a small card (Zee-vaarders, not Zeevaarder-s)
 const NL_BREAK = { seafarers: "Zee\u00advaarders", randsea: "Willekeurige zee\u00advaarders" };
+// w51 maps: one card for Home and the sheet: the board's true shape, the name, and one fact line drawn as icons (tiles · points to win · players),
+// read out in words; a card the player count rules out says why instead. Roar Special carries a small "New" tag.
+const MAP_IC = {
+  hex: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2l4.2 2.4v4.8L6 10.8 1.8 8.4V3.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+  pts: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l1.55 3.15 3.45.5-2.5 2.45.6 3.45L6 8.9l-3.1 1.65.6-3.45L1 4.65l3.45-.5z" fill="currentColor"/></svg>',
+  ppl: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="3.5" r="2.3" fill="currentColor"/><path d="M1.6 11.2c.4-2.7 2.2-4.2 4.4-4.2s4 1.5 4.4 4.2z" fill="currentColor"/></svg>',
+};
+const mapFacts = (id, players) => {
+  const V = VARIANTS[id] || {}, [a, b] = V.players || [2, 6], pts = V.winPoints?.def ?? 10;
+  const tiles = id === "double" ? 38 : id === "island" ? (players >= 5 ? 30 : 19) : isSeaBoard(id) ? null : 19;
+  const it = (ic, t) => `<span class="ft">${MAP_IC[ic]}${t}</span>`;
+  return `<span class="fts" aria-hidden="true">${tiles ? it("hex", tiles) : ""}${it("pts", pts)}${it("ppl", `${a}–${b}`)}</span><span class="sr-only">${tiles ? `${tiles} tiles · ` : ""}${pts} points · ${a}–${b} players</span>`;
+};
+/** w51 the one line under a map's name: its facts, or why this player count rules it out. */
+const mapLine = (id, players) => seatsFit(id, players) ? mapFacts(id, players) : fewMap(id) ? "Needs 3–4 players" : "Needs 3–6 players";
+const OK_HTML = () => `<span class="hm-map-ok" aria-hidden="true">${oicon("check")}</span>`;
 export const mapCardsHtml = (board, players, attrs, group = false) => {
-  const card = ([id, name, sub]) => { const on = board === id, off = !seatsFit(id, players);
-    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}<span class="hm-map-why">${fewMap(id) ? "Needs 3–4 players" : "Needs 3–6 players"}</span></span><span class="hm-map-n"><b${NL_BREAK[id] ? ` data-nl="${NL_BREAK[id]}"` : ""}>${name}</b><small>${sub}</small></span></button>`; };
+  const card = ([id, name]) => { const on = board === id, off = !seatsFit(id, players);
+    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}${id === "double" ? '<i class="hm-map-new" data-nl="Nieuw">New</i>' : ""}${on ? OK_HTML() : ""}</span><span class="hm-map-n"><b${NL_BREAK[id] ? ` data-nl="${NL_BREAK[id]}"` : ""}>${name}</b><small class="hm-map-f${off ? " why" : ""}">${mapLine(id, players)}</small></span></button>`; };
   // w51 the New game sheet (group): at 5-6 players the maps that need 3-4 fold away under one heading instead of five greyed cards
   const off = group ? MAPS.filter(([id]) => !seatsFit(id, players) && id !== board) : [];
   if (off.length > 1) return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.filter((m) => !off.includes(m)).map(card).join("")}</div>
@@ -365,6 +381,11 @@ export class Home {
       const [k, v] = b.dataset.q.split(":"), on = want[k] === v;
       b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on));
       b.disabled = (k === "mode" && v === "rush" && (hot || co)) || (k === "board" && !seatsFit(v, last.numBots + 1)) || (k === "players" && sea && Number(v) > SEA_MAX_BOTS + 1);
+      if (k === "board" && b.classList.contains("hm-map")) { // w51 the map card: its line (facts or why) and the check follow the picks too
+        const sm = b.querySelector(".hm-map-f"), line = mapLine(v, last.numBots + 1);
+        if (sm && sm.dataset.line !== line) { sm.dataset.line = line; sm.classList.toggle("why", b.disabled); sm.innerHTML = line; }
+        const ok = b.querySelector(".hm-map-ok"); if (on && !ok) b.querySelector(".hm-map-th")?.insertAdjacentHTML("beforeend", OK_HTML()); else if (!on && ok) ok.remove();
+      }
     });
     const nt = root.querySelector(".hm-qnote"), note = hot ? "Classic only with a friend" : ""; // w51 the note follows the picks too
     if (nt) { nt.hidden = !note; nt.textContent = note; }

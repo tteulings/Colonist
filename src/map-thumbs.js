@@ -28,7 +28,12 @@ const v = (n, fb) => `var(--mt-${n},${fb})`;
 const TERRAIN = { f: ["#5E9A55", "#457A42"], p: ["#B8D57A", "#97B95C"], w: ["#EDC25E", "#D3A341"], b: ["#E07E5A", "#C0623F"], o: ["#93A2B4", "#728399"], d: ["#F0DAA8", "#DCBF85"] };
 
 /** The thumbnail of a map ("island" | "seafarers" | "lake" | "isthmus" | "shape") as an SVG string (decorative: the card carries the name). */
+const THUMBS = new Map(); // w51 maps: each SVG string is built once (the cards re-render on every pick)
 export function mapThumb(kind) {
+  if (!THUMBS.has(kind)) THUMBS.set(kind, buildThumb(kind));
+  return THUMBS.get(kind);
+}
+function buildThumb(kind) {
   const rows = MAPS[kind] || MAPS.island, R = 10, W = Math.sqrt(3) * R, cells = [];
   rows.forEach(([off, s], ri) => [...s].forEach((ch, ci) => cells.push({ ri, ci, ch, x: off * W / 2 + ci * W + W / 2, y: ri * 1.5 * R + R })));
   const xs = cells.map((c) => c.x), ys = cells.map((c) => c.y), pad = kind === "seafarers" || kind === "randsea" ? 4 : kind === "isthmus" || kind === "shape" || kind === "double" ? 3 : 6;
