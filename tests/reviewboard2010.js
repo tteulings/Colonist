@@ -76,34 +76,34 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
 
       // ── Start tab ──
       await tab("start"); await page.waitForSelector("[data-sbcard] [data-pxpick]", { timeout: 20000 }); // w45 each pick's details fold under its row on the board (its "Top 5" button)
-      // v2.0.41 the pick cards have no map of their own: the Start board at the top of the tab (src/post-board.js) shows every pick, its road and the best spots, labelled by rank
-      //   ("1a" = the best spot for pick 1); the pick cards' rows carry the same labels and light their spot on that board
+      // v2.0.41 the pick cards have no map of their own: the Start board at the top of the tab (src/post-board.js) shows every pick and its road; w49 its letters are the
+      //   empty board's top 15 (tests/startframe-w49.js), the pick cards' rows are ranked 1..5 on that turn and light their spot on that board
       for (const p of E.picks) {
         const q = `${tag} pick ${p.n}`, sel = `.px-pickc[data-pick="${p.n}"]`, RK = "abcdef";
         await G(({ n }) => { const d = document.querySelector(`.px-pickc[data-pick="${n}"]`); if (d?.hidden) document.querySelector(`[data-pxpick="${n}"]`)?.click(); }, { n: p.n }); await sleep(400);
         const D = await G(({ sel, n }) => {
           const c = document.querySelector(sel), sb = document.querySelector("[data-sbcard]"), mp = sb?.querySelector(".px-map"); if (!c || !mp) return null;
-          const tok = [...mp.querySelectorAll("g[data-sbk]")].map((e) => ({ key: e.dataset.sbk, at: `n${e.dataset.node}`, label: e.querySelector("text")?.textContent || null, xtra: e.classList.contains("xtra") }));
+          const tok = [...sb.querySelectorAll(".sb-pk [data-sbk][data-node]"), ...c.querySelectorAll(".px-sl[data-sbk][data-node]")].map((e) => ({ key: e.dataset.sbk, at: `n${e.dataset.node}`, label: e.textContent.replace(/\s+/g, " ").trim() })); // (w49 the board's letters are the empty board's; a pick and its free spots are rows with their spot)
           const pid = +sb.dataset.sbcard, roads = [...mp.querySelectorAll(`svg > [data-piece="road"][data-seat="${pid}"], svg > [data-piece="ship"][data-seat="${pid}"]`)].map((e) => +e.dataset.edge);
           const txt = [...mp.querySelectorAll("svg text")].map((t) => { const sv = t.ownerSVGElement, k = sv.getBoundingClientRect().width / sv.viewBox.baseVal.width; return parseFloat(getComputedStyle(t).fontSize) * k; });
-          const rows = [...c.querySelectorAll(".px-sl")].map((r) => ({ key: r.dataset.sbk, rn: r.querySelector(".px-rn").innerText.trim(), you: !!r.querySelector(".px-you") }));
-          return { you: tok.filter((t) => t.key === `p${n}`), best: tok.filter((t) => t.key.startsWith(`b${n}`)), hexes: mp.querySelectorAll("svg [data-hex]").length, ports: mp.querySelectorAll("svg .hb").length, minTxt: Math.min(...txt), rows, roads, ownMaps: c.querySelectorAll(".px-map:not(.zoom)").length, sw: document.documentElement.scrollWidth, vw: innerWidth };
+          const rows = [...c.querySelectorAll(".px-sl")].map((r) => ({ key: r.dataset.sbk, at: `n${r.dataset.node}`, rn: r.querySelector(".px-rn").innerText.trim(), you: !!r.querySelector(".px-you") }));
+          return { you: [...sb.querySelectorAll(`.sb-pk .sb-r[data-sbk="p${n}"]`)].map((e) => ({ at: `n${e.dataset.node}`, label: e.textContent.replace(/\s+/g, " ").trim() })), best: tok.filter((t) => t.key.startsWith(`b${n}`)), hexes: mp.querySelectorAll("svg [data-hex]").length, ports: mp.querySelectorAll("svg .hb").length, minTxt: Math.min(...txt), rows, roads, ownMaps: c.querySelectorAll(".px-map:not(.zoom)").length, sw: document.documentElement.scrollWidth, vw: innerWidth };
         }, { sel, n: p.n });
         ok(!!D, `${q}: the Start tab has the whole-board Start board`); if (!D) continue;
         ok(D.ownMaps === 0, `${q}: the pick card has no map of its own`, D.ownMaps);
         ok(D.hexes === E.land, `${q}: every land hex of this board is drawn (${E.board}${E.players > 4 ? ", 5-6 players" : ""}${E.sea ? ", Seafarers" : ""})`, [D.hexes, E.land]);
         ok(D.ports === E.nports, `${q}: every harbour is drawn`, [D.ports, E.nports]);
         ok(p.recNode === p.node, `${q}: the pick is the recorded one`, [p.recNode, p.node]);
-        ok(D.you.length === 1 && D.you[0].at === `n${p.recNode}`, `${q}: the pick's token sits on the recorded vertex`, [D.you, p.recNode]);
+        ok(D.you.length === 1 && D.you[0].at === `n${p.recNode}`, `${q}: w49 the pick's row carries the recorded vertex`, [D.you, p.recNode]);
         const rk = p.sl.findIndex((c) => c.played);
-        ok(D.you[0]?.label === (rk >= 0 ? `${p.n}${RK[rk]}` : String(p.n)), `${q}: the pick's token carries its rank`, [D.you[0]?.label, rk]);
+        ok(/on your turn|op jouw beurt|turn:|beurt van/.test(D.you[0]?.label || ""), `${q}: w49 the pick's row says it is the turn-time view`, [D.you[0]?.label, rk]);
         if (p.road != null) ok(D.roads.includes(p.road), `${q}: the road that followed the pick is drawn`, [D.roads, p.road]); else ok(true, `${q}: (no road recorded)`);
         const wantBest = p.top && !p.top.played;
-        ok(!wantBest || D.best.some((t) => t.key === `b${p.n}a` && t.at === `n${p.top.node}`), `${q}: the gold ${p.n}a is on the best vertex of the review${wantBest ? "" : " (none: the pick is the best)"}`, [D.best.filter((t) => t.key === `b${p.n}a`), p.top]);
-        ok(D.best.every((t) => t.label === `${p.n}${t.key.slice(1 + String(p.n).length)}` && t.at === `n${p.sl[RK.indexOf(t.key.slice(1 + String(p.n).length))]?.node}`), `${q}: every gold spot is labelled by its rank and sits on its vertex`, D.best);
+        ok(!wantBest || D.best.some((t) => t.key === `b${p.n}a` && t.at === `n${p.top.node}`), `${q}: the best free spot is the best vertex of the review${wantBest ? "" : " (none: the pick is the best)"}`, [D.best.filter((t) => t.key === `b${p.n}a`), p.top]);
+        ok(D.best.every((t) => t.at === `n${p.sl[RK.indexOf(t.key.slice(1 + String(p.n).length))]?.node}`), `${q}: every free spot of the pick carries its vertex`, D.best);
         const shownIdx = p.sl.map((c, k) => k).filter((k) => k < 5 || p.sl[k].played);
-        ok(D.rows.length === shownIdx.length && D.rows.every((r, k) => r.rn === `${p.n}${RK[shownIdx[k]]}`), `${q}: the list is the top 5 spots (plus your pick when it is lower), labelled like the board`, D.rows.map((r) => r.rn));
-        ok(D.rows.every((r) => r.key === (r.you ? `p${p.n}` : `b${r.rn}`)), `${q}: every row carries its board key`, D.rows);
+        ok(D.rows.length === shownIdx.length && D.rows.every((r, k) => r.rn === String(shownIdx[k] + 1) && r.at === `n${p.sl[shownIdx[k]]?.node}`), `${q}: the list is the top 5 spots (plus your pick when it is lower), ranked 1..5 on that turn (w49: no letters), each on its vertex`, D.rows.map((r) => r.rn));
+        ok(D.rows.every((r) => r.key === (r.you ? `p${p.n}` : `b${p.n}${RK[+r.rn - 1]}`)), `${q}: every row carries its key`, D.rows);
         ok(D.minTxt >= 10.9, `${q}: map text >= 11px`, D.minTxt);
         ok(D.sw <= D.vw + 1, `${q}: no horizontal overflow`, [D.sw, D.vw]);
         // row <-> board token
@@ -112,14 +112,14 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
         const hl = await G(({ sel }) => {
           const c = document.querySelector(sel), out = [];
           for (const r of [...c.querySelectorAll(".px-sl[data-sbk]")].slice(0, 4)) {
-            const key = r.dataset.sbk, m = document.querySelector(`[data-sbcard] g[data-sbk="${key}"]`); if (!m) { out.push([key, "missing"]); continue; }
-            r.click(); const a = m.classList.contains("on") && r.classList.contains("on") && r.getAttribute("aria-pressed") === "true" && getComputedStyle(m).display !== "none"; r.click(); const off = !m.classList.contains("on") && !r.classList.contains("on");
-            let b2 = true; if (!m.classList.contains("xtra")) { m.dispatchEvent(new MouseEvent("click", { bubbles: true })); b2 = r.classList.contains("on") && m.classList.contains("on"); m.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+            const key = r.dataset.sbk, gh = () => document.querySelector("[data-sbcard] svg .bl-g.on:not(.alt)")?.getAttribute("data-blid"); // (w49 a row lights its spot as a ghost on the board)
+            r.click(); const a = r.classList.contains("on") && r.getAttribute("aria-pressed") === "true" && gh() === r.dataset.node; r.click(); const off = !r.classList.contains("on") && !gh();
+            const b2 = true;
             out.push([key, a, off, b2, !document.querySelector("[data-sbk].on")]);
           } return out;
         }, { sel });
         if (p.top && !p.top.played) { const cmp = await G(({ sel }) => { const c = document.querySelector(sel), f = c.querySelector(".px-cmp"); const before = f.classList.contains("open"); f.querySelector(".px-fh").click(); const ins = [...f.querySelectorAll(".px-map.zoom")].map((m) => [...m.querySelectorAll("[data-pmk]")].map((x) => x.dataset.role + ":" + x.dataset.at)); return { before, after: f.classList.contains("open"), ins }; }, { sel }); ok(cmp.before === false && cmp.after && cmp.ins.length === 2 && cmp.ins[0][0] === `you:n${p.recNode}` && cmp.ins[1][0] === `best:n${p.top.node}`, `${q}: Compare is collapsed, opens to two zoom insets (your spot, the best spot)`, cmp); }
-        ok(hl.length > 0 && hl.every((x) => x[1] === true && x[2] === true && x[3] === true && x[4] === true), `${q}: tapping a row lights its spot on the board and a board token its row (on / off)`, hl);
+        ok(hl.length > 0 && hl.every((x) => x[1] === true && x[2] === true && x[3] === true && x[4] === true), `${q}: tapping a row lights its spot on the board (on / off)`, hl);
       }
       if (SHOTS && w === 360 && lang === "nl" && th === "light" && short === "classic") { fs.mkdirSync(SHOTS, { recursive: true }); }
 

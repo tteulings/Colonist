@@ -38,8 +38,8 @@ function placePill(t, g, p, w, h, s, k, alt, avoid) {
   const m = t.sv.getScreenCTM?.(); if (!m) return null;
   const sc = Math.hypot(m.a, m.b) || 1, o = { x: m.a * p[0] + m.c * p[1] + m.e, y: m.b * p[0] + m.d * p[1] + m.f }; // (the ghost's spot on screen, svg units -> px; not the ghost's own matrix: it may be mid-transition)
   const box = t.sv.getBoundingClientRect(), obs = [];
-  t.sv.querySelectorAll(avoid).forEach((e) => { if (e.closest(".bl-g")) return; const r = e.getBoundingClientRect(); if (r.width && r.height) obs.push(r); });
-  t.sv.querySelectorAll(".bl-g.on .bl-p").forEach((e) => { if (e.closest(".bl-g") === g) return; const r = e.getBoundingClientRect(); if (r.width) obs.push(r); });
+  t.sv.querySelectorAll(avoid).forEach((e) => { if (e.closest(".bl-g")) return; const r = e.getBoundingClientRect(); if (r.width && r.height) obs.push({ r, w: e.matches("circle.px-nt, g.hb > rect") ? 3 : 1 }); }); // (w49 a number or a port counts 3x: the board's 15 letters must not push a pill onto a number)
+  t.sv.querySelectorAll(".bl-g.on .bl-p").forEach((e) => { if (e.closest(".bl-g") === g) return; const r = e.getBoundingClientRect(); if (r.width) obs.push({ r, w: 1 }); });
   const up = -s * 1.05 - 6 * k - h, dn = s * 0.55 + 5 * k, side = s + 4 * k;
   // the preferred places first (above / below, beside), then a grid around the ghost: the nearest place that covers no number wins
   const cand = [[-w / 2, up], [-w / 2, dn], [side, -h / 2], [-w - side, -h / 2]];
@@ -48,7 +48,7 @@ function placePill(t, g, p, w, h, s, k, alt, avoid) {
   let best = null, bs = Infinity;
   cand.forEach(([x, y], i) => {
     const L = o.x + x * sc, T = o.y + y * sc, R = L + w * sc, B = T + h * sc; let a = 0;
-    obs.forEach((r) => { const ix = Math.min(R, r.right) - Math.max(L, r.left), iy = Math.min(B, r.bottom) - Math.max(T, r.top); if (ix > 0 && iy > 0) a += ix * iy; });
+    obs.forEach(({ r, w }) => { const ix = Math.min(R, r.right) - Math.max(L, r.left), iy = Math.min(B, r.bottom) - Math.max(T, r.top); if (ix > 0 && iy > 0) a += ix * iy * w; });
     const out = Math.max(0, box.left - L) + Math.max(0, R - box.right) + Math.max(0, box.top - T) + Math.max(0, B - box.bottom); a += out * h * sc * 4;
     const d = Math.hypot((L + R) / 2 - o.x, (T + B) / 2 - o.y); // (px from the ghost: a far label reads as another spot's)
     const v = a + d * 2.5 + (i < 4 ? -20 : 0); if (v < bs) { bs = v; best = [x, y]; }
@@ -64,7 +64,7 @@ export function createBoardLink(svg, { pos = null, avoid = AVOID } = {}) {
   const main = target(svg); let mini = null, wrap = null, last = { h: null, a: null }, taps = [];
   const scale = (sv) => { const vb = sv.viewBox?.baseVal, w = sv.getBoundingClientRect().width; return vb && vb.width && w ? w / vb.width : 1; }; // screen px per svg unit
   const mk = (t, alt) => {
-    const g = doc.createElementNS(NS, "g"); g.setAttribute("class", `bl-g${alt ? " alt" : ""}`); g.setAttribute("aria-hidden", "true");
+    const g = doc.createElementNS(NS, "g"); g.setAttribute("class", `bl-g${alt ? " alt" : ""}`); g.setAttribute("aria-hidden", "true"); g.setAttribute("data-i18n-skip", ""); // (w49 the caller gives its label in the app language)
     g.innerHTML = `<path class="bl-hl"/><path class="bl-h"/><line class="bl-ln"/><rect class="bl-p"/><text class="bl-t" text-anchor="middle"></text>`; t.sv.appendChild(g); return g;
   };
   const draw = (t, alt, id, o = {}) => {

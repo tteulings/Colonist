@@ -10,11 +10,11 @@
 //     - taps: a mark lights up and shows its row under the board; "Find it in the list" lights the list row; a pick chip lights its mark; the selection survives a redraw;
 //       a move opened from the list is selected when the tab comes back; View board stays open over a redraw
 //     - while the review is still computing (results cut to the first few): the card draws what is ready, no errors
-//   Start tab ("Start on the board"): every set-up pick of the player on its recorded vertex (with its road or ship), the best spots of each pick = the Start tab's own shortlist (top 3, same win
-//     chance text as the pick card's rows, the gold "Best" marker of the pick card's map on the same vertex), a pick that was the best spot is marked as best; drawn before the model exists too.
+//   Start tab ("Start on the board", w49 one frame; its letters and chart: tests/startframe-w49.js): every set-up pick has its row ("on your turn") on its recorded vertex (with its
+//     road or ship); a row's "best free spot" = the pick's own best spot; the pick cards' rows ranked 1..5 on that turn, each lighting its spot on the board; drawn before the model
+//     exists too.
 //   Polish: no two verdict badges closer than 24 px (collision avoidance), no badge on a better spot; the start tag only when the box's own numbers agree (a hard start below the
-//     fair share, a strong one above it); every spot labelled by rank ("1a" = best), the pick's own token too, no rank missing; the pick cards have no map of their own and their rows
-//     carry the board's labels and light their spot on the board (ranks 4 and 5 too).
+//     fair share, a strong one above it); the pick cards have no map of their own.
 //   Spel (v2.0.43, was the Overview): the Move quality table's Start row (first footer row): every seat's start picks cost (startCost), coloured by START_TONE; a tap opens the
 //     Start tab on your own page; the table fits with no sideways scroll (5+ players compact). SHOTS also: overview-{classic,six}-{s24,pixel9}-nl-{light,dark}.png.
 //   No console errors.
@@ -68,7 +68,7 @@ const SCAN = (sel) => {
         const loc = (x) => !!x && (x.node != null || x.city != null || x.edge != null), at = (x) => (x.edge != null ? `e${x.edge}` : `n${x.city ?? x.node}`);
         const marks = m.ds.filter((d) => d.k !== "robber" && C.qualityOf(d) && loc(d.x?.focus)).map((d) => ({ i: d.i, q: C.qualityOf(d), at: at(d.x.focus) }));
         const ghosts = m.ds.filter((d) => d.k !== "robber" && ["weak", "mistake", "blunder"].includes(C.qualityOf(d)) && !d.same && loc(d.x?.best?.focus) && (!loc(d.x?.focus) || at(d.x.best.focus) !== at(d.x.focus))).map((d) => ({ i: d.i, at: at(d.x.best.focus) }));
-        const picks = (m.start?.picks || []).map((p) => ({ n: p.n, i: p.i, node: p.node, good: !!(p.followed || p.shortlist?.[0]?.played), sl: (p.shortlist || []).slice(0, 3).map((c) => ({ node: c.node, played: !!c.played })), rk: (p.shortlist || []).findIndex((c) => c.played), more: (p.shortlist || []).slice(3, 5).map((c, j) => ({ k: j + 3, node: c.node, played: !!c.played })) }));
+        const picks = (m.start?.picks || []).map((p) => ({ n: p.n, i: p.i, node: p.node, good: !!(p.followed || p.shortlist?.[0]?.played), sl: (p.shortlist || []).slice(0, 3).map((c) => ({ node: c.node, played: !!c.played })), nodes: (p.shortlist || []).map((c) => c.node), rk: (p.shortlist || []).findIndex((c) => c.played), more: (p.shortlist || []).slice(3, 5).map((c, j) => ({ k: j + 3, node: c.node, played: !!c.played })) }));
         const recs = g._rv.recs.map((r, i) => ({ i, k: r.k, pid: r.pid, n: r.a?.n, e: r.e })).filter((r) => r.k === "setup" && r.pid === g._rvPid);
         const land = g.geometry.hexes.filter((h) => h.resource !== "sea" && !h.lake).length;
         return { pid: g._rvPid, marks, ghosts, picks, recs, land, sea: !!g.sea, n: g.players.length, std: !!I.boardFor(g) };
@@ -138,7 +138,7 @@ const SCAN = (sel) => {
         await tab("moves");
         await shot("moves");
         await tab("start");
-        const ST = await G(() => ({ facts: Object.fromEntries([...document.querySelectorAll("[data-su] [data-fact]")].flatMap((e) => e.dataset.fact.split(" ").map((k) => [k, true]))), seg: [...document.querySelectorAll("[data-sbcard] .sb-pk")].map((r) => ({ n: +r.dataset.sbp, good: !!r.querySelector(".px-ok"), cost: r.querySelector(".sb-cost")?.textContent.trim() || null })) })); // w45 the Start board's pick rows (the Pick switch is gone)
+        const ST = await G(() => ({ facts: Object.fromEntries([...document.querySelectorAll("[data-su] [data-fact]")].flatMap((e) => e.dataset.fact.split(" ").map((k) => [k, true]))), seg: [...document.querySelectorAll("[data-sbcard] .sb-pk")].map((r) => ({ n: +r.dataset.sbp, good: !!r.querySelector(".px-ok"), cost: (document.querySelector(`[data-svk="pick${r.dataset.sbp}"] [data-fact]`)?.textContent || "").replace(/[▲▼%]/g, "").trim() || null })) })); // w45 the Start board's pick rows (the Pick switch is gone); w49 the cost: the pick's chip on the Start verdict (the rows are "on your turn")
         ok(M.chips.every((c) => { const s = ST.seg.find((x) => x.n === c.n); return s && (s.good ? c.cost == null : (c.cost || "").replace(/[▲▼%]/g, "") === s.cost); }), `${tag}: every pick chip = the Start tab's pick row (Good pick or the same cost)`, [M.chips, ST.seg]);
         ok(M.ph.flatMap((p) => p.keys).filter((k) => /^su\.(after|prior):/.test(k)).every((k) => ST.facts[k]), `${tag}: the start row's set-up numbers are the Start tab's own facts`, Object.keys(ST.facts).slice(0, 8));
         await tab("moves");
@@ -194,47 +194,38 @@ const SCAN = (sel) => {
       await tab("start");
       const S = await G(() => {
         const c = document.querySelector("[data-sbcard]"); if (!c) return null;
-        const tok = [...c.querySelectorAll("g[data-sbk]")].map((e) => ({ k: e.dataset.sbk, node: +e.dataset.node, best: e.classList.contains("isbest"), xtra: e.classList.contains("xtra"), label: e.querySelector("text")?.textContent }));
-        // w43 card rows: the other spots show the difference with the pick (same as the board chip); the pick itself its win chance
-        const chips = Object.fromEntries([...c.querySelectorAll("button.sb-c[data-sbk]")].map((b) => [b.dataset.sbk + (b.classList.contains("me") ? "me" : ""), b.querySelector("b")?.textContent.trim()]));
-        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => (r.querySelector(":scope > b .px-sdv:not(.me)") || r.querySelector(":scope > b .px-slw") || r.querySelector(":scope > b"))?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })), cmp: [...pc.querySelectorAll(".px-cmp .px-map.zoom [data-pmk]")].map((e) => ({ role: e.dataset.role, rank: e.dataset.rank || null, text: e.querySelector(".nm.rk text")?.textContent || null, dot: !!e.querySelector(".nm circle") })) }));
+        // w49 the board's letters are the empty board's top 15 (tests/startframe-w49.js); the picks are their rows ("on your turn"), each with its spot (data-node)
+        const rowsP = [...c.querySelectorAll(".sb-pk .sb-r[data-sbk]")].map((b) => ({ k: b.dataset.sbk, node: +b.dataset.node }));
+        const best = [...c.querySelectorAll("button.sb-c[data-sbk]")].map((b) => ({ k: b.dataset.sbk, node: +b.dataset.node, t: b.querySelector("b")?.textContent.trim() }));
+        const cards = [...document.querySelectorAll("[data-pick]")].map((pc) => ({ n: +pc.dataset.pick, maps: pc.querySelectorAll(".px-map:not(.zoom)").length, rows: [...pc.querySelectorAll(".px-sl")].slice(0, 3).map((r) => (r.querySelector(":scope > b .px-sdv:not(.me)") || r.querySelector(":scope > b .px-slw") || r.querySelector(":scope > b"))?.textContent.trim()), keys: [...pc.querySelectorAll(".px-sl")].map((r) => ({ k: r.dataset.sbk, node: r.dataset.node != null ? +r.dataset.node : null, rn: r.querySelector(".px-rn")?.textContent.trim(), you: !!r.querySelector(".px-you") })), cmp: [...pc.querySelectorAll(".px-cmp .px-map.zoom [data-pmk]")].map((e) => ({ role: e.dataset.role, rank: e.dataset.rank || null })) }));
         const sv = c.querySelector("svg.px-mapsvg"), pid = +c.dataset.sbcard, roads = sv ? sv.querySelectorAll(`[data-piece="road"][data-seat="${pid}"], [data-piece="ship"][data-seat="${pid}"]`).length : 0;
         const sec = [...document.querySelectorAll(".rv-scroll > section")], i0 = sec[0]?.hasAttribute("data-svd") ? 1 : 0; /* w45: the start verdict strip sits on top */
         const rowsGood = Object.fromEntries([...c.querySelectorAll(".sb-pk")].map((r) => [r.dataset.sbp, !!r.querySelector(".px-ok")]));
-        return { first: sec[i0]?.hasAttribute("data-sbcard"), tok, chips, cards, roads, rowsGood, hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0 };
+        return { first: sec[i0]?.hasAttribute("data-sbcard"), rowsP, best, cards, roads, rowsGood, hexes: sv ? sv.querySelectorAll("g[data-hex]").length : 0 };
       });
       ok(!!S, `${tag}: the Start tab has the board card`);
       if (S) {
         ok(S.first, `${tag}: the start board is the first card of the Start tab (after the w45 verdict strip)`);
         ok(S.hexes === E.land, `${tag}: start board: every land hex`, [S.hexes, E.land]);
-        ok(E.recs.every((r, k) => S.tok.some((t) => t.k === `p${k + 1}` && t.node === r.n)), `${tag}: every set-up pick on its recorded vertex`, [E.recs.map((r) => r.n), S.tok.filter((t) => t.k[0] === "p")]);
+        ok(E.recs.every((r, k) => S.rowsP.some((t) => t.k === `p${k + 1}` && t.node === r.n)), `${tag}: every set-up pick has its row, on its recorded vertex`, [E.recs.map((r) => r.n), S.rowsP]);
         ok(S.roads >= E.recs.length, `${tag}: the picks' roads / ships are drawn`, [S.roads, E.recs.length]);
         const R = "abcdef";
         E.picks.forEach((p) => {
-          const want = p.sl.map((c, k) => (c.played ? null : `b${p.n}${R[k]}@${c.node}`)).filter(Boolean).sort().join(","), got = S.tok.filter((t) => !t.xtra && t.k.startsWith(`b${p.n}`)).map((t) => `${t.k}@${t.node}`).sort().join(",");
-          ok(want === got, `${tag} pick ${p.n}: the best spots on the board = the review's top 3 for the pick`, [want, got]);
-          const pt = S.tok.find((t) => t.k === `p${p.n}`); ok(!!pt && pt.best === !!p.sl[0]?.played, `${tag} pick ${p.n}: a pick that was the best spot is marked as best`, pt);
-          ok(!!pt && pt.label === (p.rk >= 0 ? `${p.n}${R[p.rk]}` : String(p.n)), `${tag} pick ${p.n}: the pick's own token carries its rank (${p.rk >= 0 ? p.n + R[p.rk] : "not listed"})`, [pt?.label, p.rk]);
-          const top = S.tok.filter((t) => !t.xtra && (t.k === `p${p.n}` || t.k.startsWith(`b${p.n}`))).map((t) => t.label).sort().join(",");
-          const wantTop = p.sl.filter((c) => c.played || c.node != null).map((c) => `${p.n}${R[p.sl.indexOf(c)]}`).concat(p.rk >= 3 ? [`${p.n}${R[p.rk]}`] : p.rk < 0 ? [String(p.n)] : []).sort().join(",");
-          ok(top === wantTop, `${tag} pick ${p.n}: no rank is missing (the top 3 and the pick, every label once)`, [top, wantTop]);
-          ok(S.tok.filter((t) => t.k.startsWith(`b${p.n}`)).every((t) => t.label === `${p.n}${t.k.slice(1 + String(p.n).length)}`), `${tag} pick ${p.n}: every gold label is its key's rank`);
-          const card = S.cards.find((c) => c.n === p.n);
+          const card = S.cards.find((c) => c.n === p.n), good = p.rk === 0 || S.rowsGood[p.n], b = S.best.find((x) => x.k === `b${p.n}a`);
+          ok(good ? !b : !!b && b.node === p.sl[0]?.node, `${tag} pick ${p.n}: w49 the row's "best free spot" is the pick's own best spot (none on a good pick)`, [b, p.sl[0]?.node, good]);
           if (card) {
             ok(card.maps === 0, `${tag} pick ${p.n}: the pick card has no map of its own (the board at the top shows it)`, card.maps);
-            ok(card.keys.every((r, k) => r.rn === `${p.n}${R[k]}` || (r.you && r.rn === `${p.n}${R[p.rk]}`)), `${tag} pick ${p.n}: the pick card's rows use the board's rank labels`, card.keys.map((r) => r.rn));
-            ok(card.keys.every((r) => r.k === (r.you ? `p${p.n}` : `b${r.rn}`)), `${tag} pick ${p.n}: the rows carry the board's keys`, card.keys);
-            if (card.cmp.length) ok(card.cmp.every((x) => x.rank && x.text === x.rank && !x.dot && x.rank === (x.role === "best" ? `${p.n}a` : `${p.n}${R[p.rk]}`)), `${tag} pick ${p.n}: the Compare maps use the rank labels`, card.cmp);
-            if (!p.sl[0]?.played) ok(S.tok.some((t) => t.k === `b${p.n}a` && t.node === p.sl[0]?.node), `${tag} pick ${p.n}: ${p.n}a = the pick card's own best spot`, p.sl[0]);
-            { const t = S.chips[`b${p.n}a`], good = p.rk === 0 || S.rowsGood[p.n]; ok(good ? t == null : t != null && t === card.rows[0], `${tag} pick ${p.n}: w45 the row's "best ${p.n}a" chip = the best spot's difference in the pick's Top 5 (none on a good pick)`, [t, card.rows[0], good]); }
+            ok(card.keys.every((r, k) => r.rn === String(k + 1) || (r.you && +r.rn > k)), `${tag} pick ${p.n}: w49 the pick card's rows are ranked 1, 2, 3 on that turn (no letters: those are the empty board's)`, card.keys.map((r) => r.rn));
+            ok(card.keys.every((r) => r.k === (r.you ? `p${p.n}` : `b${p.n}${R[+r.rn - 1]}`) && r.node === p.nodes[+r.rn - 1]), `${tag} pick ${p.n}: the rows carry their keys and spots`, card.keys);
+            if (card.cmp.length) ok(card.cmp.every((x) => !x.rank), `${tag} pick ${p.n}: w49 the Compare maps carry no rank labels`, card.cmp);
+            if (b) ok(b.t === card.rows[0], `${tag} pick ${p.n}: w45 the row's best-spot chip = the best spot's difference in the pick's Top 5`, [b.t, card.rows[0]]);
           }
         });
-        // a pick card's row lights its spot on the board (ranks 4 and 5 appear only then)
-        const rl = await G(async () => { const out = []; for (const pc of document.querySelectorAll("[data-pick]")) { if (pc.hidden) document.querySelector(`[data-pxpick="${pc.dataset.pick}"]`)?.click(); await new Promise((r) => setTimeout(r, 400)); const card = document.querySelector(`[data-pick="${pc.dataset.pick}"]`); for (const r of card.querySelectorAll(".px-sl[data-sbk]")) { const k = r.dataset.sbk; r.click(); const t = document.querySelector(`[data-sbcard] g[data-sbk="${k}"]`); out.push([k, r.classList.contains("on"), !t || (t.classList.contains("on") && getComputedStyle(t).display !== "none")]); r.click(); } } return out; });
-        ok(rl.length > 0 && rl.every((x) => x[1] && x[2]), `${tag}: a tap on a pick card's row lights its spot on the board (ranks 4 and 5 too)`, rl.filter((x) => !(x[1] && x[2])).slice(0, 3));
-        ok(rl.every((x) => x[2] !== false) && rl.filter((x) => /^b\d[de]$/.test(x[0])).every((x) => x[2]), `${tag}: ranks 4 and 5 are on the board when lit`);
+        // a pick card's row lights its spot on the board (a ghost on that spot)
+        const rl = await G(async () => { const out = []; for (const pc of document.querySelectorAll("[data-pick]")) { if (pc.hidden) document.querySelector(`[data-pxpick="${pc.dataset.pick}"]`)?.click(); await new Promise((r) => setTimeout(r, 400)); const card = document.querySelector(`[data-pick="${pc.dataset.pick}"]`); for (const r of card.querySelectorAll(".px-sl[data-sbk][data-node]")) { r.click(); const gh = document.querySelector("[data-sbcard] svg .bl-g.on:not(.alt)"); out.push([r.dataset.sbk, r.classList.contains("on"), gh?.getAttribute("data-blid") === r.dataset.node]); r.click(); } } return out; });
+        ok(rl.length > 0 && rl.every((x) => x[1] && x[2]), `${tag}: a tap on a pick card's row lights its spot on the board`, rl.filter((x) => !(x[1] && x[2])).slice(0, 3));
         await tab("start");
-        const tp2 = await G(() => { const b = document.querySelector("[data-sbcard] button.sb-c[data-sbk^='b']"); if (!b) return { skip: true }; b.click(); const k = b.dataset.sbk; return { on: b.classList.contains("on") && document.querySelector(`[data-sbcard] g[data-sbk="${k}"]`)?.classList.contains("on") }; });
+        const tp2 = await G(() => { const b = document.querySelector("[data-sbcard] button.sb-c[data-sbk^='b']"); if (!b) return { skip: true }; b.click(); return { on: b.classList.contains("on") && document.querySelector("[data-sbcard] svg .bl-g.on:not(.alt)")?.getAttribute("data-blid") === b.dataset.node }; });
         ok(tp2.skip || tp2.on, `${tag}: a tap on a best-spot chip lights it on the board`, tp2);
         const pre = await G(async () => { const B = await import("/src/post-board.js"), g = window.__colonistGame, h = B.startBoard(g, null, g._rvPid); return { tok: new Set(h.match(/data-sbk="p\d"/g) || []).size, wait: /still being checked/.test(h) }; });
         ok(pre.tok === E.recs.length && pre.wait, `${tag}: before any check the picks are drawn and the best spots are announced`, pre);
