@@ -45,8 +45,13 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
     const g = await G(() => { const h = document.querySelector(".pz-hist"), cells = [...h.querySelectorAll(".pz-dc")];
       const dn = (c) => c.querySelector(".pz-dnil"), cr = h.getBoundingClientRect();
       return { n: cells.length, wd: h.querySelectorAll(".pz-wd small").length, mon: h.querySelector(".pz-mon")?.textContent, left: cells[0].getBoundingClientRect().left - cr.left, ink: getComputedStyle(h.querySelector("h2")).color,
-        runc: getComputedStyle(document.documentElement).getPropertyValue("--pz-run").trim(), mixt: [...h.querySelectorAll(".pz-mix i")].map((i) => i.textContent), cap: h.querySelector(".pz-lvcap")?.textContent,
-        cells: cells.map((c) => ({ dn: c.querySelector(".pz-dn")?.textContent, nil: dn(c) ? getComputedStyle(dn(c)).borderTopStyle : "", sunIn: (() => { const s = c.querySelector(".dl-sun"); if (!s) return null; const a = s.getBoundingClientRect(), b = c.getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.bottom <= b.bottom + 0.5; })(), d: +c.dataset.day, cls: [...c.classList].join(" "), btn: c.tagName === "BUTTON", al: c.getAttribute("aria-label") || "", bg: getComputedStyle(c).backgroundColor, bs: getComputedStyle(c).borderTopStyle, sh: getComputedStyle(c).boxShadow, sun: !!c.querySelector(".dl-sun") })),
+        runc: getComputedStyle(document.documentElement).getPropertyValue("--pz-run").trim(), mixt: [...h.querySelectorAll(".pz-mixn span")].map((i) => i.textContent),
+        mixc: (() => { const lum = (c) => { const m = c.match(/[\d.]+/g).slice(0, 3).map((x) => { x = +x / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+          const sp = h.querySelector(".pz-mixn span"); if (!sp) return 0; const a = lum(getComputedStyle(sp).color), b = lum(getComputedStyle(h).backgroundColor); return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 10) / 10; })(),
+        cw: Math.round(cells[0].getBoundingClientRect().width * 10) / 10, cardB: h.getBoundingClientRect().bottom, lvTiles: [...h.querySelectorAll(".pz-lv .pz-lvm")].map((m) => getComputedStyle(m).color), inkc: getComputedStyle(h).color,
+        lvm: (() => { const m = h.querySelector(".pz-lvm"); if (!m) return null; const r = m.querySelector("svg").getBoundingClientRect(); return { w: r.width, h: r.height, c: getComputedStyle(m).color, bar: m.querySelector("rect").getAttribute("width") }; })(),
+        today: (() => { const c = h.querySelector(".pz-dc.now").getBoundingClientRect(); return { l: c.left, r: c.right, t: c.top, b: c.bottom }; })(), cap: h.querySelector(".pz-lvcap")?.textContent,
+        cells: cells.map((c) => ({ dn: c.querySelector(".pz-dn")?.textContent, nil: dn(c) ? getComputedStyle(dn(c)).borderTopStyle : "", sunR: (() => { const s = c.querySelector(".dl-sun"); return s ? (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(s.getBoundingClientRect()) : null; })(), cb: c.getBoundingClientRect().bottom, sunIn: (() => { const s = c.querySelector(".dl-sun"); if (!s) return null; const a = s.getBoundingClientRect(), b = c.getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.bottom <= b.bottom + 0.5; })(), d: +c.dataset.day, cls: [...c.classList].join(" "), btn: c.tagName === "BUTTON", al: c.getAttribute("aria-label") || "", bg: getComputedStyle(c).backgroundColor, bs: getComputedStyle(c).borderTopStyle, sh: getComputedStyle(c).boxShadow, sun: !!c.querySelector(".dl-sun") })),
         stats: [...h.querySelectorAll(".pz-st")].map((s) => s.innerText.replace(/\s+/g, " ")), mix: [...h.querySelectorAll(".pz-mix i")].map((i) => [i.className, +i.style.flexGrow]),
         qcol: Object.fromEntries(["best", "good", "weak", "mistake", "blunder"].map((q) => [q, getComputedStyle(document.documentElement).getPropertyValue(`--q-${q}`).trim()])) }; });
     const t = seeded.t, byDay = Object.fromEntries(g.cells.map((c) => [c.d, c]));
@@ -62,11 +67,18 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
     ok(tint, `${v.tag}: played days are filled (the class colour, tinted)`);
     const icons = await G(() => [...document.querySelectorAll(".pz-hist .pz-dc.played")].every((c) => c.querySelector(".qi")));
     ok(icons, `${v.tag}: each played day carries the class icon (colour is not the only signal)`);
-    const missed = g.cells.filter((c) => c.d < t && !seeded.days[c.d]);
+    const missed = g.cells.filter((c) => c.d < t && c.d >= first && !seeded.days[c.d]), old = g.cells.filter((c) => c.d < first);
+    ok(old.length >= 1 && old.every((c) => c.cls.includes("old") && !c.nil && c.btn && !c.cls.includes("miss") && /before your first day|voor je eerste dag/.test(c.al)), `${v.tag}: days before the first play: plain faint cells, no dashes, still a tap`, old.length);
+    ok(g.cw >= 42, `${v.tag}: the cells are 42 px+ wide`, g.cw);
+    ok(g.lvm && Math.round(g.lvm.w) === 14 && Math.round(g.lvm.h) === 12 && g.lvm.bar === "3.5" && g.lvm.c === g.inkc, `${v.tag}: the level mark: 14x12, bars 3.5, in ink (no result hue)`, [g.lvm, g.inkc]);
+    ok(g.mixc >= 4.5, `${v.tag}: the mix bar counts read at 4.5:1 or more`, g.mixc);
     ok(missed.length >= 5 && missed.every((c) => c.cls.includes("miss") && c.nil === "dashed" && /not solved|niet opgelost/.test(c.al)), `${v.tag}: missed days a dashed empty circle (and say so)`, missed.length);
     ok(byDay[t].cls.includes("now") && byDay[t].sh.includes(g.ink), `${v.tag}: today ringed in ink (no result or streak colour)`, [byDay[t].sh, g.ink]);
     ok(g.runc && !Object.values(g.qcol).map((x) => x.toLowerCase()).includes(g.runc.toLowerCase()), `${v.tag}: the streak line has its own colour`, [g.runc, g.qcol]);
-    ok(g.cells.filter((c) => c.sun).every((c) => c.sunIn), `${v.tag}: the sun sits inside its day, off today's ring`);
+    const sc = g.cells.find((c) => c.sun), T = g.today, ov = sc && sc.d !== t && !(sc.sunR.right < T.l - 4 || sc.sunR.left > T.r + 4 || sc.sunR.bottom < T.t - 4 || sc.sunR.top > T.b + 4);
+    ok(sc && sc.sunR.bottom <= g.cardB - 3, `${v.tag}: the sun stays inside the card`, sc && [sc.sunR.bottom, g.cardB]);
+    ok(g.lvTiles.length && g.lvTiles.every((c) => c === g.inkc), `${v.tag}: the level tiles use the same ink bars (no level colours)`, g.lvTiles);
+    ok(sc && sc.sunR.top >= sc.cb - 3 && !ov, `${v.tag}: the sun at the end of the streak line, in the gap under its day (off today's ring)`, sc && [sc.sunR, sc.cb]);
     ok(g.mixt.length === g.mix.length && g.mixt.every((x, k) => +x === g.mix[k][1]), `${v.tag}: the counts on the mix bar`, g.mixt);
     ok(/Best move by level|Beste zet per niveau/.test(g.cap || ""), `${v.tag}: one caption over the level tiles`, g.cap);
     const run = g.cells.filter((c) => c.cls.includes(" run")).map((c) => c.d), head = g.cells.filter((c) => c.sun).map((c) => c.d);
@@ -77,7 +89,7 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
     ok(g.mix.length >= 4 && g.mix.reduce((s, [, f]) => s + f, 0) === n, `${v.tag}: the class mix bar adds up to the days played`, g.mix);
     // w55 the level: every past day (and today once solved) carries the puzzle badge's bars, the level from the puzzle module; no level on today unsolved or later
     const lv = await G(async () => { const P = await import("/src/puzzle.js"), L = (await P.loadBank()).list, A = P.loadAll().days, t = P.today(), ui = window.__colonistGame.dailyUi.pz;
-      return [...document.querySelectorAll(".pz-hist .pz-dc")].map((c) => { const d = +c.dataset.day, p = ui.dayPuzzle(d, A[d], L), first = Math.min(...Object.keys(A).map(Number)), want = A[d] || d < t ? P.difficultyOf(p) : 0, ic = c.querySelector(".pz-lvm");
+      return [...document.querySelectorAll(".pz-hist .pz-dc")].map((c) => { const d = +c.dataset.day, p = ui.dayPuzzle(d, A[d], L), first = Math.min(...Object.keys(A).map(Number)), want = A[d] || (d < t && d >= first) ? P.difficultyOf(p) : 0, ic = c.querySelector(".pz-lvm");
         return { d, want, got: ic ? +[...ic.classList].find((x) => /^d\d$/.test(x)).slice(1) : 0, attr: +(c.dataset.diff || 0) }; }); });
     const bad = lv.filter((x) => x.got !== x.want || x.attr !== x.want);
     ok(!bad.length && lv.filter((x) => x.got).length >= 20, `${v.tag}: each day's level icon matches difficultyOf (none on upcoming days)`, bad.slice(0, 3));
@@ -101,9 +113,10 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
     // tap a played day: the sheet
     const pick = Object.keys(seeded.days).map(Number).filter((d) => d < t && seeded.days[d].cls !== "best" && seeded.days[d].loss > 0).sort((x, y) => y - x)[v.today ? 1 : 0]; // a day that was not the best move
     await page.locator(`.pz-dc[data-day="${pick}"]`).tap(); await page.waitForSelector('[data-dl-sheet="pzday"] .pz-let', { timeout: 8000 }); await sleep(400);
-    const sh = await G((d) => { const s = document.querySelector('[data-dl-sheet="pzday"]'); return { lv: s.querySelector(".pz-dsh-lv .pz-diff")?.className, lvt: s.querySelector(".pz-dsh-lv")?.innerText, t: s.innerText.replace(/\s+/g, " "), let: [...s.querySelectorAll(".pz-let")].map((e) => e.textContent), q: s.querySelector(".pz-dsh-v")?.className, see: !!s.querySelector("[data-s=see]"), r: s.querySelector(".sh-sheet").getBoundingClientRect().right - innerWidth }; }, pick);
+    const sh = await G((d) => { const s = document.querySelector('[data-dl-sheet="pzday"]'); return { lv: s.querySelector(".pz-dsh-lv .pz-lvchip")?.className, lvc: (() => { const m = s.querySelector(".pz-dsh-lv .pz-lvm"); return m ? [getComputedStyle(m).color, getComputedStyle(s.querySelector(".sh-sheet")).color] : null; })(), lvt: s.querySelector(".pz-dsh-lv")?.innerText, t: s.innerText.replace(/\s+/g, " "), let: [...s.querySelectorAll(".pz-let")].map((e) => e.textContent), q: s.querySelector(".pz-dsh-v")?.className, see: !!s.querySelector("[data-s=see]"), r: s.querySelector(".sh-sheet").getBoundingClientRect().right - innerWidth }; }, pick);
     const a = seeded.days[pick];
     ok(sh.q.includes(`q-${QOF[a.cls]}`) && new RegExp(`−${a.loss}%`).test(sh.t) && sh.let.length === 2 && sh.let.every((x) => /^[A-J]$/.test(x)) && sh.let[0] !== sh.let[1], `${v.tag}: a day opens its sheet: the class, −Δ, your letter and the best letter`, sh);
+    ok(sh.lvc && sh.lvc[0] === sh.lvc[1], `${v.tag}: the sheet's level mark is the grid's ink bars`, sh.lvc);
     ok(sh.lv && sh.lv.includes(`d${lv.find((x) => x.d === pick).want}`) && /Easy|Medium|Hard|Makkelijk|Gemiddeld|Moeilijk/.test(sh.lvt), `${v.tag}: the sheet shows the level badge`, [sh.lv, sh.lvt]);
     await shot(page, `${v.tag}-sheet.png`);
     await page.click("[data-s=see]"); await page.waitForSelector(".pz-verdict", { timeout: 15000 }); await sleep(200);
@@ -134,9 +147,13 @@ const QOF = { best: "best", good: "good", could: "weak", mistake: "mistake", blu
   // an empty history: the grid still shows, no stats, one short line
   { const { page, G, errs, ctx } = await open(browser, { vw: 360, vh: 780, lang: "en", pal: "light" });
     await G(async () => { const P = await import("/src/puzzle.js"); localStorage.setItem(P.KEY, JSON.stringify({ days: {}, practice: 0 })); window.__colonistGame.home.render(); }); await sleep(300);
-    if (!BEFORE) { const e = await G(() => { const h = document.querySelector(".pz-hist"), past = [...h.querySelectorAll(".pz-dc.miss")]; return { n: h.querySelectorAll(".pz-dc").length, st: h.querySelectorAll(".pz-st").length, t: h.innerText.replace(/\s+/g, " "), miss: past.length, ok: past.every((c) => c.querySelector(".pz-dnil") && /not solved/.test(c.getAttribute("aria-label"))) }; });
-      ok(e.n === 28 && e.st === 0 && /first/i.test(e.t) && /practise/i.test(e.t), "no days yet: 4 weeks and one line (earlier days can be practised)", e);
-      ok(e.miss === 27 && e.ok, "no days yet: the past days look missed and say so", e); }
+    if (!BEFORE) { const e = await G(() => { const h = document.querySelector(".pz-hist"), past = [...h.querySelectorAll(".pz-dc.old")]; const lum = (c) => { const m = c.match(/[\d.]+/g).slice(0, 3).map((x) => { x = +x / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+      const dn = past[0].querySelector(".pz-dn"), a = lum(getComputedStyle(dn).color), b = lum(getComputedStyle(h).backgroundColor), op = +getComputedStyle(past[0]).opacity, hn = h.querySelector(".pz-hnone");
+      return { dc: op === 1 ? Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 10) / 10 : 0, one: hn.getBoundingClientRect().height < 1.6 * parseFloat(getComputedStyle(hn).lineHeight || 18) || hn.getClientRects().length === 1 && hn.getBoundingClientRect().height < 26, n: h.querySelectorAll(".pz-dc").length, st: h.querySelectorAll(".pz-st").length, t: h.innerText.replace(/\s+/g, " "), old: past.length, ok: !h.querySelector(".pz-dc.miss, .pz-dc .pz-lvm") && past.every((c) => c.tagName === "BUTTON" && !c.querySelector(".pz-dnil") && /before your first day/.test(c.getAttribute("aria-label"))) }; });
+      ok(e.one, "no days yet: the line fits on one line at 360", e.one);
+      ok(e.dc >= 4.5, "no days yet: the dates before the first play read at 4.5:1 or more", e.dc);
+      ok(e.n === 28 && e.st === 0 && /to start/i.test(e.t) && /practise/i.test(e.t) && !/free/i.test(e.t), "no days yet: 4 weeks and one line (earlier days can be practised)", e);
+      ok(e.old === 27 && e.ok, "no days yet: the past days are plain faint cells (no dashes) and say so", e); }
     await shot(page, "en-light-360-empty.png", ".pz-hist");
     ok(errs.length === 0, "no page errors (empty)", errs); await ctx.close(); }
   await browser.close();
