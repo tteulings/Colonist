@@ -112,15 +112,18 @@ body.sh-tabs-on .hs > .hs-bar > .sh-gear[data-at="bar"] { align-self: flex-start
 /* the Leaderboard's (i) beside the gear: the same filled disc (as the review bar's (i)) */
 .hs-bar > .glb-i-bar:has(~ .sh-gear) { background: var(--btn); background-image: var(--btn-image); border: var(--btn-border); box-shadow: var(--btn-shadow); color: var(--btn-ink, var(--heading)); border-radius: 999px; align-self: flex-start; margin-top: 0; margin-bottom: -2px; } /* takes the room it took before: the board below stays put */
 .hs-bar > .glb-i-bar[aria-expanded="true"]:has(~ .sh-gear) { background: var(--chip, var(--btn)); }
-/* in a game: top right of the board, level with the zoom buttons; the dice tray below it */
-.lefttop > .sh-gear[data-at="game"] { margin: 0; }
-/* a narrow phone: the review's Ask shows its bubble only (label in aria-label and title), so the gear fits */
-.gm-ask .gm-ask-ic { display: none; width: 20px; height: 20px; }
-@media (max-width: 400px) {
-  .rv-bar .gm-ask { width: 44px; min-width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
-  .rv-bar .gm-ask .gm-ask-ic { display: block; }
-  .rv-bar .gm-ask span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-}
+/* in a game: top right of the board, level with the zoom buttons and in their look (rounded square); the dice tray below it */
+.lefttop > .sh-gear[data-at="game"] { margin: 0; background: var(--float); background-image: none; border: var(--float-border); box-shadow: var(--float-shadow); color: var(--ink); border-radius: var(--fab-radius, 12px); }
+/* the review's Ask: a disc with the "ask the AI" mark at every width (label in aria-label and title) */
+.rv-bar .gm-ask { width: 44px; min-width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+.rv-bar .gm-ask .gm-ask-ic { width: 22px; height: 22px; }
+/* the review bar's small line: the full one, or on a narrow phone the short one */
+.rv-bar .rv-ss { display: none; }
+@media (max-width: 400px) { .rv-bar .rv-sl { display: none; } .rv-bar .rv-ss { display: inline; } }
+/* contrast of the header discs (the gear; beside it the Leaderboard's (i), the review's Ask and (i)): on a light theme a softer fill that does not
+   outshine the title; on a dark theme a 1 px lighter edge so the disc shows */
+:root:not([data-palette="night"]):not([data-palette="dusk"]) :is(.sh-gear:not([data-at="game"]), .hs-bar > .glb-i-bar:has(~ .sh-gear), .rv-bar:has(> .sh-gear:not([hidden])) > :is(.gm-ask, .rv-i)) { background: color-mix(in srgb, var(--btn) 72%, transparent); background-image: none; }
+:root:is([data-palette="night"], [data-palette="dusk"]) :is(.sh-gear, .hs-bar > .glb-i-bar:has(~ .sh-gear), .rv-bar:has(> .sh-gear:not([hidden])) > :is(.gm-ask, .rv-i)) { border: 1px solid rgba(255,255,255,.22); }
 /* the Review and Bots tab roots: no back arrow (the tabs are the way out), the gear at the end of the bar, and above the tab bar */
 body.sh-tabs-on .hs { padding-bottom: calc(var(--sh-bar-h) + env(safe-area-inset-bottom)); }
 body.sh-tabs-on .hs > .hs-bar .hs-x, body.sh-tabs-on .hs [data-hclose], body.sh-tabs-on .hs [data-bclose] { display: none; }

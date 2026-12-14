@@ -1,8 +1,8 @@
 // w63 THE GEAR in the header row of every screen: node tests/gear-w63.js PORT   (server: node tests/serve.mjs . PORT)
 // 360x780 nl light and 412x923 en dark, touch. On each tab root (Play, Daily puzzle, Review, Bots, Leaderboard) the gear sits inside the screen's own
 // header row (not floating), at the top right, level with the title and at one height on every root, 44 x 44, labelled (NL "Instellingen"); a tap opens Settings and Back returns to that tab.
-// In a running game the gear is at the top right of the board, level with the zoom buttons (the ticker keeps its width); it opens Settings; Back returns to the game.
-// In a past game's review the gear is in the review's bar (at 360 px Ask shows its bubble only; the bar grows by one subtitle line at most), opens Settings over the review and
+// In a running game the gear is at the top right of the board, level with the zoom buttons and in their shape (the ticker keeps its width); it opens Settings; Back returns to the game.
+// In a past game's review the gear is in the review's bar (Ask is a disc; on a narrow phone the small line is short, "24 nov · 33/48 beoordeeld": the bar does not grow), opens Settings over the review and
 // Back returns to the review; the results screen of that game has it in its top bar. Lessons (a sheet with an .hs-bar) has it too.
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
 const port = +process.argv[2] || 8803, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,8 +65,8 @@ const GEAR = () => {
       let g = await G(GEAR);
       ok(g.shown && g.onTop && g.row.includes("lefttop") && g.w >= 44 && g.h >= 44 && g.label === label, `[${tag}] game: gear at the top right of the board, 44 px, labelled`, g);
       const gm = await G(() => { const r = document.querySelector(".sh-gear").getBoundingClientRect(), z = document.querySelector(".board-tools").getBoundingClientRect(), st = document.querySelector("#playerStrip").getBoundingClientRect(), tk = document.querySelector("#mtop .tkrow");
-        return { right: Math.round(innerWidth - r.right), dTop: Math.round(r.top - z.top), belowStrip: r.top >= st.bottom, clearOfTools: r.left > z.right + 8, inTicker: !!tk.querySelector(".sh-gear"), disc: getComputedStyle(document.querySelector(".sh-gear")).borderRadius }; });
-      ok(gm.right <= 16 && Math.abs(gm.dTop) <= 4 && gm.belowStrip && gm.clearOfTools && !gm.inTicker && parseFloat(gm.disc) >= 22, `[${tag}] game: level with the zoom buttons, right edge, a disc, the ticker keeps its full width`, gm);
+        return { right: Math.round(innerWidth - r.right), dTop: Math.round(r.top - z.top), belowStrip: r.top >= st.bottom, clearOfTools: r.left > z.right + 8, inTicker: !!tk.querySelector(".sh-gear"), rad: getComputedStyle(document.querySelector(".sh-gear")).borderRadius, zrad: getComputedStyle(document.querySelector("#zoomInBtn")).borderRadius }; });
+      ok(gm.right <= 16 && Math.abs(gm.dTop) <= 4 && gm.belowStrip && gm.clearOfTools && !gm.inTicker && gm.rad === gm.zrad, `[${tag}] game: level with the zoom buttons, right edge, their shape, the ticker keeps its full width`, gm);
       await settingsRoundTrip("game", ".lefttop .sh-gear", () => !document.querySelector(".sh-settings") && !window.__colonistGame.home.open && !!document.querySelector(".lefttop .sh-gear:not([hidden])"));
       await G(() => window.__colonistGame.menu.show()); await sleep(450);
       await page.locator(".sh-pause [data-menu=settings]").tap(); await sleep(500);
@@ -81,10 +81,15 @@ const GEAR = () => {
       await G(() => window.__colonistGame.histOpen()); await sleep(500);
       await G((id) => { const g = window.__colonistGame; g._pxHopen = id; g._pxHmenu = null; return g._histDraw(); }, meta.id); await sleep(300);
       await G((id) => document.querySelector(`[data-pxhopen="${id}"]`).click(), meta.id); await page.waitForSelector(".rv .rv-tabs", { timeout: 45000 }); await sleep(900);
-      const rb = await G(() => { const g = document.querySelector(".sh-gear"), bar = g.closest(".rv-bar"); if (!bar) return null; const sh = !g.hidden; g.hidden = true; const z = bar.getBoundingClientRect().height; g.hidden = !sh; return { sh, a: bar.getBoundingClientRect().height, z }; });
+      // the bar with the gear (and on a narrow phone the short small line) against the bar as it was: no gear, the full small line
+      const rb = await G(() => { const g = document.querySelector(".sh-gear"), bar = g.closest(".rv-bar"); if (!bar) return null; const sh = !g.hidden, sl = bar.querySelector(".rv-sl"), ss = bar.querySelector(".rv-ss");
+        const a = bar.getBoundingClientRect().height; g.hidden = true; if (sl) sl.style.display = "inline"; if (ss) ss.style.display = "none"; const z = bar.getBoundingClientRect().height; g.hidden = !sh; if (sl) sl.style.display = ""; if (ss) ss.style.display = ""; return { sh, a, z }; });
       ok(!!rb, `[${tag}] review: the gear belongs to the review's bar`, rb);
-      ok(rb && rb.a - rb.z <= 20, `[${tag}] review: the bar grows by one subtitle line at most for the gear`, rb);
-      if (vw === 360) ok(await G(() => { const a = document.querySelector(".rv-bar .gm-ask"); if (!a) return "no ask"; const r = a.getBoundingClientRect(); return r.width >= 44 && r.width <= 46 && !!a.getAttribute("title") && !!a.getAttribute("aria-label"); }) !== false, `[${tag}] review: Ask is a 44 px bubble with its label in title and aria-label`);
+      ok(rb && rb.a <= rb.z + 0.5, `[${tag}] review: the bar is no taller than before the gear`, rb);
+      ok(await G(() => { const a = document.querySelector(".rv-bar .gm-ask"); if (!a) return "no ask"; const r = a.getBoundingClientRect(); return r.width >= 44 && r.width <= 46 && !!a.getAttribute("title") && !!a.getAttribute("aria-label"); }) !== false, `[${tag}] review: Ask is a 44 px disc with its label in title and aria-label`);
+      const sub = await G(() => { const s = [...document.querySelectorAll(".rv > .rv-bar small > span")].find((e) => getComputedStyle(e).display !== "none"); const lh = parseFloat(getComputedStyle(s.parentElement).lineHeight) || 16; return { cls: s.className, txt: s.textContent, lines: Math.round(s.parentElement.getBoundingClientRect().height / lh) }; });
+      ok(sub.lines <= 2, `[${tag}] review: the small line takes 2 lines at most beside the gear`, sub);
+      ok(vw <= 400 ? sub.cls === "rv-ss" && /^\S+ \S+ · \d+\/\d+\u00a0(beoordeeld|scored)/.test(sub.txt) : sub.cls === "rv-sl" && /\d+\u00a0(van\u00a0de|of)\u00a0\d+/.test(sub.txt), `[${tag}] review: ${vw <= 400 ? "the short form (24 nov · 33/48 scored)" : "the full form, the numbers kept together"}`, sub);
       {
         ok(rb?.sh, `[${tag}] review: room in the bar, the gear shows`, rb);
         g = await G(GEAR); ok(g.onTop && g.w >= 44 && g.h >= 44 && g.right <= 16, `[${tag}] review: gear at the top right, 44 px`, g);

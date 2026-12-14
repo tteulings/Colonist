@@ -6,7 +6,7 @@ import { modelOf } from "./post-model.js";
 import { scoreHtml, infoSheet, numbersSheet } from "./post-ui.js";
 import { movesTab, startTab, strategyTab, luckTab, playerTab } from "./post-tabs.js";
 import { installPostHist } from "./post-hist.js";
-import { gameTab, gameWhen, askBtn, openChat, installGame, GW } from "./post-game.js";
+import { gameTab, gameWhen, gameDay, askBtn, openChat, installGame, GW } from "./post-game.js";
 import { isNL } from "./i18n.js";
 
 // v2.0.43 the Spel tab (src/post-game.js) is the first tab and opens by default: it replaces Past game, the Overview and the Key points page (the AI tab, back as the last tab, holds the model's page and the chat)
@@ -130,7 +130,12 @@ export function installPost(Cls) {
     // the bar (v2.0.43): "Game" / "Game · Start" ..., when the game was played, how many decisions are scored; an "Ask" button for the chat on Spel
     const mm = tab === "player" ? null : (() => { try { return modelOf(this, pid); } catch (_) { return null; } })();
     const model = ({ quick: "Quick model, rough", deep: "Deep model" })[modelOfId(rv.engId)];
-    const when = gameWhen(this), sub = `${when ? `<span class="gm-when" data-i18n-skip>${esc(when)}</span> · ` : ""}${mm ? mm.F.ph("{n} of {n2} decisions scored", { n: ["scored"], n2: ["decisions"] }) : `${ds.length} decisions`}${prov ? " · provisional" : model ? ` · ${model}` : ""}`;
+    // w63 two forms: the full line (wide; "33 of 48" never breaks) and on a narrow phone a short one, "24 nov · 33/48 beoordeeld" (2 lines at most beside the gear)
+    const when = gameWhen(this), day = gameDay(this), nb = "\u00a0", F = mm?.F;
+    const full = F ? `<span data-i18n-skip>${F.n("scored")}${nb}${nl ? `van${nb}de` : "of"}${nb}${F.n("decisions")} ${nl ? "beslissingen beoordeeld" : "decisions scored"}</span>` : `${ds.length} decisions`;
+    const short = F ? `<span data-i18n-skip>${F.n("scored")}/${F.n("decisions")}${nb}${nl ? "beoordeeld" : "scored"}</span>` : `${ds.length} decisions`;
+    const sub = `<span class="rv-sl">${when ? `<span class="gm-when" data-i18n-skip>${esc(when)}</span> · ` : ""}${full}${prov ? " · provisional" : model ? ` · ${model}` : ""}</span>`
+      + `<span class="rv-ss">${day ? `<span data-i18n-skip>${esc(day)}</span> · ` : ""}${short}${prov ? " · provisional" : ""}</span>`;
     const bar = tab === "player" ? part.bar : this._rvBar(sub, label || "Game").replace(/<h3 class="ht">[\s\S]*?<\/h3>/, `<h3 class="ht" data-i18n-skip>${esc(G.tab)}${label ? ` · ${esc(nl ? { Start: "Start", Moves: "Zetten", Strategy: "Strategie", Luck: "Geluk", AI: "AI" }[label] : label)}` : ""}</h3>`).replace('<button type="button" class="rv-btn rv-i" data-rvinfo', `${askBtn(this)}<button type="button" class="rv-btn rv-i" data-rvinfo`);
     el.innerHTML = `${bar}${tab === "player" ? "" : this._rvTabsBar(tab)}
       <div class="rv-scroll">${part.html}</div>${part.foot || ""}`;
