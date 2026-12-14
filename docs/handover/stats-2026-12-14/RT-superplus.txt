@@ -1,0 +1,7 @@
+
+200 games, mode rushturns, 4 seats, chance level 25.0%
+bot           seats   wins   win rate (95% CI)        avg pts  rating (95%)    win % by seat
+superplus       200    123    61.5% [54.6%, 68.0%]     8.82   1135 ±24     58 / 64 / 66 / 58
+intermediate    600     77    12.8% [10.4%, 15.7%]     6.82    865 ±25     13 / 12 / 13 / 13
+win rate per seat (play order): s1 24.5%  s2 25.0%  s3 26.0%  s4 24.5%
+avg turns 16.6  |  0.47 games/s per core  |  1.86 games/s wall (this run)
