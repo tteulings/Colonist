@@ -45,7 +45,6 @@ const LEVEL_ADJ = [null, ["easy", "makkelijke"], ["medium", "gemiddelde"], ["har
 const LET = "ABCDEFGHIJ"; // w48 the option letters
 const RKEY = { Lumber: "wood", Brick: "brick", Wool: "sheep", Grain: "wheat", Ore: "ore" };
 const CARD_W = { Knight: ["Knight", "ridder"], "Road Building": ["Road Building", "wegenbouw"], "Year of Plenty": ["Year of Plenty", "uitvinding"], Monopoly: ["Monopoly", "monopolie"] };
-const DIR_W = { "top right": ["top right", "rechtsboven"], "top left": ["top left", "linksboven"], "bottom right": ["bottom right", "rechtsonder"], "bottom left": ["bottom left", "linksonder"], right: ["right", "rechts"], left: ["left", "links"], top: ["top", "boven"], bottom: ["bottom", "onder"], centre: ["centre", "midden"] };
 const QOF = { best: ["good", true], good: ["good", false], could: ["weak", false], mistake: ["mistake", false], blunder: ["blunder", false] }; // the puzzle's grade -> the review's class icon (Good ★ = best)
 const AGAIN = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4.5 4.5v4h4"/></svg>`;
 const PIECE = { settle: `<path d="M-6,5 V-1 L0,-6 L6,-1 V5 Z"/>`, city: `<path d="M-7.5,5.5 V-1.5 H-2 V-5.5 L2,-8.5 L6,-5.5 V-1.5 H7.5 V5.5 Z"/>`, road: `<path d="M-7,5 L7,-5" stroke-width="4" stroke-linecap="round"/>`,
@@ -263,6 +262,9 @@ export class PuzzleUi {
     const lead = [null, ["Basic rule", "Basisregel"], ["Advanced rule", "Gevorderde regel"], ["Expert rule", "Expertregel"]][t];
     const word = (k) => { const h = this.optParts(p, k).head; return `${h[0].toLowerCase()}${h.slice(1)} ${this.letter(p, k)}`; };
     const dotsW = this.L("dots", "stippen"), or = this.L(" or ", " of ");
+    // w55 r4 critic 2: no rule and no board fact: the gap the simulation sees, against the rule of thumb's pick (the player's own when it is theirs)
+    const gapTo = (k) => { const g = this.fmt(p).raw(Math.max(0, p.c[0].w - p.c[k].w)), K = `${ci === k ? this.L("your ", "jouw ") : ""}${this.letter(p, k)}`;
+      return this.L(`the simulation picks ${A}, with ${g} percentage points more win chance than ${K}`, `de simulatie kiest ${A}, met ${g} procentpunt meer winkans dan ${K}`); };
     let text = "", why = true;
     if (t === 0) {
       const near = f.near || {}, k = near.k ?? null, rule = `${this.L("The rule of thumb", "De vuistregel")} (${this.L(...(NEAR[p.k] || NEAR.build))})`;
@@ -270,16 +272,20 @@ export class PuzzleUi {
       const tied = near.tied || [], others = tied.filter((x) => x !== 0);
       if (k != null && k !== 0) { // the rule of thumb picks another option: the deciding factor, or what tells the two apart
         const fac = this.factorOf(p, f, ci, k);
-        if (fac) { text = this.L(`${rule} picks ${this.letter(p, k)}; ${fac[0]}`, `${rule} kiest ${this.letter(p, k)}; ${fac[1]}`); why = p.k === "setup" ? ci !== k : p.k !== "robber" && !/^(Dev card|Development card)$/.test(tailOf(p.c[0].l)); }
-        else { const x = this.apart(p, f, [k]); text = x ? this.L(`${rule} picks ${this.letter(p, k)}; ${sim}: ${x[0]}`, `${rule} kiest ${this.letter(p, k)}; ${sim}: ${x[1]}`) : this.L(`${rule} picks ${this.letter(p, k)}; only the simulation picks ${A}, no fixed rule`, `${rule} kiest ${this.letter(p, k)}; alleen de simulatie kiest ${A}, geen vaste regel`); why = p.k !== "robber"; }
+        if (fac) { text = this.L(`${rule} picks ${this.letter(p, k)}; ${fac[0]}`, `${rule} kiest ${this.letter(p, k)}; ${fac[1]}`); why = p.k === "setup" ? ci !== k : !/^(Dev card|Development card)$/.test(tailOf(p.c[0].l)); }
+        else { const x = this.apart(p, f, [k]); text = x ? this.L(`${rule} picks ${this.letter(p, k)}; ${sim}: ${x[0]}`, `${rule} kiest ${this.letter(p, k)}; ${sim}: ${x[1]}`) : this.L(`${rule} picks ${this.letter(p, k)}; `, `${rule} kiest ${this.letter(p, k)}; `) + gapTo(k); why = p.k !== "robber"; }
+        // w55 r4 critic 3: the rule of thumb's road is even the weakest option here: say so, and what is wrong with it
+        const worst = p.c.every((c, j) => j === k || c.w > p.c[k].w), rw = worst && this.optParts(p, k).piece === "road" ? this.roadWords(p, k, true) : "";
+        if (rw) text += this.L(`. ${this.letter(p, k)} is even the weakest option here (${rw})`, `. ${this.letter(p, k)} is hier zelfs de zwakste optie (${rw})`);
       } else if (others.length) { // a tie at the top of the rule of thumb (critic 5: one concrete fact per option, or what tells them apart)
         const ks = tied.includes(0) ? [0, ...others] : others, Ls = ks.map((j) => this.letter(p, j)), list = (w) => `${Ls.slice(0, -1).join(", ")}${w}${Ls[Ls.length - 1]}`;
         const d = p.k === "setup" ? f.dots?.[ks[0]] : p.k === "robber" ? (near.rdots ? near.rdots[ks[0]] : f.hexes ? f.hexes[ks[0]].reduce((a, x) => a + x.dots, 0) : null) : labDots(p.c[ks[0]].l), eq = d ? ` (${d} ${dotsW})` : "";
-        const x = this.apart(p, f, others), how = x ? this.L(`: ${x[0]}`, `: ${x[1]}`) : this.L(", no fixed rule", ", geen vaste regel");
+        const x = this.apart(p, f, others), how = x ? this.L(`: ${x[0]}`, `: ${x[1]}`) : "";
         text = tied.includes(0)
-          ? this.L(`${rule} sees ${list(" and ")} as equal${eq}; only the simulation picks ${A}${how}`, `${rule} ziet ${list(" en ")} gelijk${eq}; alleen de simulatie kiest ${A}${how}`)
+          ? (x ? this.L(`${rule} sees ${list(" and ")} as equal${eq}; only the simulation picks ${A}${how}`, `${rule} ziet ${list(" en ")} gelijk${eq}; alleen de simulatie kiest ${A}${how}`)
+            : this.L(`${rule} sees ${list(" and ")} as equal${eq}; `, `${rule} ziet ${list(" en ")} gelijk${eq}; `) + gapTo(others[0]))
           : x ? this.L(`${rule} picks ${list(" or ")}${eq}; ${sim}${how}`, `${rule} kiest ${list(" of ")}${eq}; ${sim}${how}`)
-          : this.L(`${rule} picks ${list(" or ")}${eq}; only the simulation picks ${A}, no fixed rule`, `${rule} kiest ${list(" of ")}${eq}; alleen de simulatie kiest ${A}, geen vaste regel`);
+          : this.L(`${rule} picks ${list(" or ")}${eq}; `, `${rule} kiest ${list(" of ")}${eq}; `) + gapTo(others[0]);
         why = p.k === "setup" || (!x && p.k !== "robber");
       }
       else { text = this.L(...ENGINE_ONLY); why = p.k !== "robber"; }
@@ -291,7 +297,7 @@ export class PuzzleUi {
     if (p.k === "setup" && t === 1 && f.dots) { const o = ci !== 0 ? ci : 1; rb += `: ${A} ${f.dots[0]}, ${ci !== 0 ? this.L("your", "jouw") : this.L("the next", "de volgende")} ${this.letter(p, o)} ${f.dots[o]}`; why = false; }
     else if (p.k === "robber" && f.hexes) {
       const sum = (k) => (f.rdots ? f.rdots[k] : f.hexes[k].reduce((a, x) => a + x.dots, 0)), o = ci !== 0 ? ci : 1; // (the Basis robber rule: the leader's dots on the tile)
-      if (t === 1) { rb += `: ${A} ${sum(0)} ${dotsW}, ${this.letter(p, o)} ${sum(o)}`; why = false; }
+      if (t === 1) rb += `: ${A} ${sum(0)} ${dotsW}, ${this.letter(p, o)} ${sum(o)}`; // (w55 r4 critic 4: the Why says whom each hits, with points and cards)
     } else if (p.k !== "setup" && p.k !== "robber") {
       const sc = (k, tier) => moveScore(String(p.c[k].l || ""), tier);
       const alts = p.c.map((_, k) => k).filter((k) => k !== 0).sort((a, b) => (sc(b, t)[0] - sc(a, t)[0]) || ((sc(b, t)[1] || 0) - (sc(a, t)[1] || 0)));
@@ -335,9 +341,7 @@ export class PuzzleUi {
   apart(p, f, ks) {
     const names = [this.L("you", "jij"), ...(this.bank.names || ["Blaauw", "Geelen", "Groen"])], vp = p.vp || [];
     if (p.k === "robber" && f.hexes) {
-      const opp = vp.map((v, q) => [v, q]).filter(([, q]) => q > 0), same = opp.every(([v]) => v === opp[0][0]);
-      const who = (j, nl) => { const qs = f.hexes[j].map((x) => x.q).filter((q) => q > 0); if (!qs.length) return nl ? "niemand" : "no one";
-        const n = qs.map((q) => `${names[q]}${same ? "" : ` (${vp[q]}\u00a0${nl ? "pnt" : "pts"})`}`); return n.length > 1 ? `${n.slice(0, -1).join(", ")} ${nl ? "en" : "and"} ${n[n.length - 1]}` : n[0]; };
+      const seen = [new Set(), new Set()], who = (j, nl) => this.victims(p, f, j, nl, seen[nl ? 1 : 0]); void names; // (w55 r4 critic 4: every victim with points and cards, also when the points are level)
       const A = this.letter(p, 0), rest = (nl) => ks.map((j) => `${this.letter(p, j)} ${who(j, nl)}`).join(", ");
       return [`${A} hits ${who(0, false)}, ${rest(false)}`, `${A} raakt ${who(0, true)}, ${rest(true)}`];
     }
@@ -355,6 +359,78 @@ export class PuzzleUi {
     const hot = (F) => F.nums.filter((n) => n === 6 || n === 8);
     if (hot(facts[0]).length && facts.slice(1).every((F) => !hot(F).length)) return [`${A} touches ${hot(facts[0])[0] === 8 ? "an 8" : "a 6"}; ${ks.map((j) => this.letter(p, j)).join(" and ")} no 6 or 8`, `${A} ligt aan een ${hot(facts[0])[0]}; ${ks.map((j) => this.letter(p, j)).join(" en ")} aan geen 6 of 8`];
     return "";
+  }
+  /** w55 r4 a road toward a spot, from the board: the spot it heads to (the option's node, else the nearest one with the label's tiles), how many roads are
+   *  left after this one, whether the spot is still free, a rival road next to it, the resources you don't make yet -> { d, free, rivals, fresh, res, nums, dots } | null */
+  roadFacts(p, k) {
+    const o = this.optParts(p, k); if (o.piece !== "road" || !o.tiles.length) return null;
+    let g; try { g = this.board(p).g; } catch (_) { return null; }
+    const G = g.geometry, f = p.c[k].f || {}, e = G.edges[f.edge]; if (!e) return null;
+    const tiles = (n) => G.nodes[n].adjacentHexes.map((h) => G.hexes[h]).filter((h) => h && h.number && RES_W[h.resource]);
+    const want = o.tiles.map(([r, n]) => `${r}${n}`).sort().join(), key = (n) => tiles(n).map((h) => `${h.resource}${h.number}`).sort().join();
+    const dist = new Map(e.nodes.map((n) => [n, 0])); let front = [...e.nodes];
+    for (let d = 1; d <= 5 && front.length; d++) { const nx = []; front.forEach((a) => G.nodes[a].neighbors.forEach((b) => { if (!dist.has(b)) { dist.set(b, d); nx.push(b); } })); front = nx; }
+    const n = f.node != null && G.nodes[f.node] ? f.node : [...dist.keys()].filter((x) => key(x) === want).sort((a, b) => dist.get(a) - dist.get(b))[0];
+    if (n == null) return null;
+    const N = G.nodes[n], near = [n, ...N.neighbors], mine = this.myRes(p);
+    const rivals = [...new Set(near.flatMap((x) => G.nodes[x].edgeIds).map((id) => G.edges[id]?.owner).filter((q) => q != null && q > 0))];
+    const free = !N.structure && N.neighbors.every((x) => !G.nodes[x].structure), hs = tiles(n);
+    return { d: dist.get(n) ?? 0, free, rivals, fresh: [...new Set(hs.map((h) => h.resource))].filter((r) => !mine.has(r)), res: [...new Set(hs.map((h) => h.resource))], nums: hs.map((h) => h.number), dots: hs.reduce((a, h) => a + 6 - Math.abs(7 - h.number), 0) };
+  }
+  /** w55 r4 critic 3: what sets a road apart, in words: the spot it reaches, how far, free or not, a new resource, a rival next to it. short: the bracket for
+   *  "the weakest option (…)"; otherwise one or two sentences ("" without board facts) */
+  roadWords(p, k, short = false) {
+    const F = this.roadFacts(p, k); if (!F) return "";
+    const names = this.bank.names || ["Blaauw", "Geelen", "Groen"], and = this.L(" and ", " en "), W = (r) => RES_W[r][this.nl() ? 1 : 0].toLowerCase();
+    const list = F.nums.length > 1 ? `${F.nums.slice(0, -1).join(", ")}${and}${F.nums[F.nums.length - 1]}` : String(F.nums[0]);
+    const reach = !F.free ? this.L("no settlement is allowed there (too close to another)", "daar mag geen dorp (te dicht bij een ander)")
+      : F.d === 0 ? this.L("ready for a settlement next", "daarna kun je er meteen een dorp bouwen")
+      : this.L(`still ${F.d}\u00a0${F.d === 1 ? "road" : "roads"} away`, `nog ${F.d}\u00a0${F.d === 1 ? "weg" : "wegen"} verder`);
+    if (short) return [reach, F.res.length === 1 ? this.L(`only ${W(F.res[0])}`, `alleen ${W(F.res[0])}`) : ""].filter(Boolean).join(", ");
+    const head = this.L(`The road heads to the spot on ${list} (${F.dots}\u00a0dots)`, `De weg gaat naar de plek op ${list} (${F.dots}\u00a0stippen)`);
+    const more = [F.fresh.length ? this.L(`it brings ${F.fresh.map(W).join(and)}, which you don't make yet`, `hij brengt ${F.fresh.map(W).join(and)}, dat je nog niet maakt`) : "",
+      F.rivals.length ? this.L(`${names[F.rivals[0] - 1]} is right next to it`, `${names[F.rivals[0] - 1]} zit er vlak naast`) : this.L("no one else is next to it", "geen andere speler zit ernaast")].filter(Boolean).join("; ");
+    return `${head}${F.free ? ", " : this.L(", but ", ", maar ")}${reach}. ${more[0].toUpperCase()}${more.slice(1)}`;
+  }
+  /** w55 r4 critic 4: who a robber tile hits, with each player's points and cards in hand: "Blaauw (2 pts, 3 cards) and Geelen (2 pts, 5 cards)" */
+  victims(p, f, j, nl = this.nl(), seen = null) { // (seen: a player already described in this sentence gets only the name)
+    const names = this.bank.names || ["Blaauw", "Geelen", "Groen"], vp = p.vp || [], cards = p.cards || [];
+    const qs = [...new Set(f.hexes[j].map((x) => x.q).filter((q) => q > 0))]; if (!qs.length) return nl ? "niemand" : "no one";
+    const n = qs.map((q) => { const v = vp[q] ?? 0, c = cards[q] ?? 0; if (seen?.has(q)) return names[q - 1]; seen?.add(q); return `${names[q - 1]} (${v}\u00a0${nl ? "pnt" : v === 1 ? "pt" : "pts"}, ${c}\u00a0${nl ? (c === 1 ? "kaart" : "kaarten") : c === 1 ? "card" : "cards"})`; });
+    return n.length > 1 ? `${n.slice(0, -1).join(", ")} ${nl ? "en" : "and"} ${n[n.length - 1]}` : n[0];
+  }
+  /** w55 r4 critic 1: one concrete fact about the player's own pick (what it builds or collects, the hand it leaves, whom it hits), "" when there is nothing sure */
+  pickFact(p, k) {
+    const l = String(p.c[k].l || ""), tail = tailOf(l), tr = tail !== l, o = this.optParts(p, k), n = p.cards?.[0] ?? 0;
+    const nums = o.tiles.map(([, x]) => x), list = nums.length > 1 ? `${nums.slice(0, -1).join(", ")} ${this.L("and", "en")} ${nums[nums.length - 1]}` : String(nums[0] ?? "");
+    const hand = (c) => (tr || n <= 7 || c <= 0 ? "" : n - c <= 7 ? this.L(`; your hand goes from ${n} to ${n - c}\u00a0cards, safe when a 7 is rolled`, `; je hand gaat van ${n} naar ${n - c}\u00a0kaarten, veilig bij een 7`)
+      : this.L(`; your hand stays above 7 (${n - c}\u00a0cards)`, `; je hand blijft boven de 7 (${n - c}\u00a0kaarten)`));
+    const after = tr ? this.L(", after a trade", ", na een ruil") : "";
+    if (p.k === "setup") return this.spotWhy(p, k);
+    if (p.k === "robber") { const f = P.findOf(p, this.bank); return f.hexes ? this.L(`It hits ${this.victims(p, f, k, false)}`, `Hij raakt ${this.victims(p, f, k, true)}`) : ""; }
+    if (/^Play Monopoly/.test(tail)) { const t = (p.cards || []).slice(1).reduce((a, x) => a + (x || 0), 0), avg = Math.round(t / 5);
+      return this.L(`Monopoly takes one resource from the others; they hold ${t}\u00a0cards together, ${avg ? `about ${avg}` : "less than 1"} per resource`, `Monopolie pakt één grondstof van de anderen; zij hebben samen ${t}\u00a0kaarten, ${avg ? `gemiddeld zo'n ${avg}` : "minder dan 1"} per grondstof`); }
+    if (/^Play Knight/.test(tail)) return this.L("The Knight moves the robber and steals 1\u00a0card, and counts toward Largest army", "De ridder verzet de rover, steelt 1\u00a0kaart en telt mee voor de grootste riddermacht");
+    if (/^Play Road Building/.test(tail)) return this.L("Road Building gives two free roads, no point yet", "Wegenbouw geeft twee gratis wegen, nog geen punt");
+    if (/^Play Year of Plenty/.test(tail)) return this.L("Year of Plenty gives two resources of your choice", "Uitvinding geeft twee grondstoffen naar keuze");
+    if (/^End turn/.test(tail)) return n > 7 ? this.L(`You build nothing and keep ${n}\u00a0cards; a 7 costs you ${Math.floor(n / 2)} of them`, `Je bouwt niets en houdt ${n}\u00a0kaarten; bij een 7 lever je er ${Math.floor(n / 2)} in`)
+      : this.L(`You build nothing and keep your ${n}\u00a0${n === 1 ? "card" : "cards"}`, `Je bouwt niets en houdt je ${n}\u00a0${n === 1 ? "kaart" : "kaarten"}`);
+    if (/^City on/.test(tail) && nums.length) return this.L(`A city gives +1\u00a0point and double income on ${list}${after}${hand(5)}`, `Een stad geeft +1\u00a0punt en dubbele opbrengst op ${list}${after}${hand(5)}`);
+    if (/^Settlement on/.test(tail) && nums.length) return this.L(`A settlement gives +1\u00a0point and new income on ${list}${after}${hand(cardCost(l))}`, `Een dorp geeft +1\u00a0punt en nieuwe opbrengst op ${list}${after}${hand(cardCost(l))}`);
+    if (/^Road toward/.test(tail)) { const w = this.roadWords(p, k); if (w) return w; }
+    if (/Longest road/i.test(tail)) return this.L(`A road toward Longest road, no point yet${after}`, `Een weg richting de langste route, nog geen punt${after}`);
+    if (/^Road/.test(tail)) return this.L(`A road, no point yet${after}`, `Een weg, nog geen punt${after}`);
+    if (/^(Dev card|Development card)/.test(tail)) return this.L(`A dev card, a shot at a point${after}${hand(3)}`, `Een ontwikkelkaart, kans op een punt${after}${hand(3)}`);
+    if (/^Bank trade/.test(tail)) return this.L("Only a trade; you build nothing this turn", "Alleen een ruil; je bouwt niets deze beurt");
+    return "";
+  }
+  /** w55 r4 critic 1: the line about the player's pick, when it is 8% or more behind and the rule box and the Why don't already say something about it */
+  pickLine(p, ci, e) {
+    if (!ci || p.c[0].w - p.c[ci].w < 8) return "";
+    const Lp = this.letter(p, ci), re = new RegExp(`(^|[^A-Za-z])${Lp}([^A-Za-z]|$)`), gap = /\b(win chance than|winkans dan) (your |jouw )?[A-E]\b|\bA (?=(trade|city|settlement|road|dev|point|Knight)\b)/g; // (and the English article "A trade …")
+    const body = (e.tier === 0 ? e.text.slice(e.text.indexOf(";") + 1) : e.text).replace(gap, ""); // (tier 0: the part before ";" only says what the rule of thumb picks; the gap says nothing about it)
+    if (re.test(body) || re.test((e.whyText || "").replace(gap, ""))) return "";
+    return this.pickFact(p, ci);
   }
   /** the tiles a move builds on or heads to (from its words): { res: Set, nums } | null */
   reachOf(p, k) { const o = this.optParts(p, k); if (!o.tiles.length || !/^(settle|city|road)$/.test(o.piece || "")) return null; return { res: new Set(o.tiles.map(([r]) => r)), nums: o.tiles.map(([, n]) => n) }; }
@@ -384,7 +460,12 @@ export class PuzzleUi {
       return { why: this.L(`${k[0]} more for Largest army (${who[0]})`, `nog ${k[1]} tot de grootste riddermacht (${who[1]})`), that: [`you are ${k[0]} from Largest army (${who[0]})`, `je ${k[1]} van de grootste riddermacht af bent (${who[1]})`] }; };
     if (la != null && la !== 0 && kp[la] != null && Math.max(3, kp[la] + 1) - me <= 2) return army(Math.max(3, kp[la] + 1) - me, [`${names[la]} has ${kp[la]}, you ${me}`, `${names[la]} heeft ${kp[la]}, jij ${me}`]);
     if (la == null && me >= 1) return army(3 - me, [`you have ${me}`, `jij hebt ${me}`]);
-    if (vp >= 8) return { why: this.L(`you are on ${vp} points: a point card can be the win`, `je staat op ${vp} punten: een puntkaart kan de winst zijn`), that: [`you are on ${vp} points, where a point card can win`, `je op ${vp} punten staat, waar een puntkaart de winst kan zijn`] };
+    if (la === 0) { const q = kp.findIndex((x, j) => j > 0 && x > 0 && x >= me - 1); if (q > 0) { const eq = kp[q] === me; // w55 r4 critic 2: your Largest army under threat
+      return { why: this.L(`you hold Largest army with ${me} Knights; ${names[q]} has ${eq ? `${kp[q]} too` : kp[q]}`, `je hebt de grootste riddermacht met ${me} ridders; ${names[q]} heeft er ${eq ? `ook ${kp[q]}` : kp[q]}`),
+        that: [`you hold Largest army with ${me} Knights and ${names[q]} has ${eq ? `${kp[q]} too` : kp[q]}`, `je de grootste riddermacht hebt met ${me} ridders en ${names[q]} er ${eq ? `ook ${kp[q]}` : kp[q]} heeft`] }; } }
+    if (vp >= 8) return { why: this.L(`you are on ${vp} points; a point card can be the win`, `je staat op ${vp} punten; een puntkaart kan de winst zijn`), that: [`you are on ${vp} points, where a point card can win`, `je op ${vp} punten staat, waar een puntkaart de winst kan zijn`] };
+    if (r[2] >= 4 && p.c.some((o) => /^City on/.test(tailOf(o.l)))) // w55 r4 critic 2: a pile of wool that a city can't use
+      return { why: this.L(`you hold ${r[2]} wool; a dev card uses it, a city doesn't`, `je hebt ${r[2]} wol; een ontwikkelkaart gebruikt die, een stad niet`), that: [`you hold ${r[2]} wool, which a dev card uses and a city doesn't`, `je ${r[2]} wol hebt, die een ontwikkelkaart gebruikt en een stad niet`] };
     if (short) return null;
     // (w55 r3 critic 2: a safe hand only when it is what sets the card apart: it gets to 7 or fewer and every other option leaves more than 7)
     if (n >= 8 && n - 3 <= 7 && p.c.slice(1).every((o) => n - cardCost(o.l) > 7)) return { why: this.L(`your hand goes from ${n} to ${n - 3}\u00a0cards, safe when a 7 is rolled; the other options leave more than 7`, `je hand gaat van ${n} naar ${n - 3}\u00a0kaarten, veilig bij een 7; de andere opties laten er meer dan 7`) };
@@ -401,12 +482,18 @@ export class PuzzleUi {
     const nl = this.nl(), stored = (p.why && !/\bfewer\b/.test(p.why.h || "") && (whyLine(p.why.h, nl ? "nl" : "en") || "")) || "";
     if (p.k === "setup") return this.spotWhy(p, ci) || stored;
     const l0 = String(p.c[0].l || ""), tail = l0.includes(", then ") ? l0.slice(l0.indexOf(", then ") + 7) : l0;
-    if (/^(Dev card|Development card)$/.test(tail)) { const d = this.devFact(p); const o = this.optParts(p, 0); return d ? `${o.sub ? `${o.head} (${o.sub})` : o.head}: ${d.why}` : ""; } // (critic 2: this position's reason, never the boilerplate)
+    if (/^(Dev card|Development card)$/.test(tail)) { const d = this.devFact(p); return d ? `${d.why[0].toUpperCase()}${d.why.slice(1)}` : ""; } // (critic 2: this position's reason, never the boilerplate; w55 r4 critic 5: no "Dev card: …: …" chain)
+    if (p.k === "robber") { const f = P.findOf(p, this.bank), x = f.hexes ? this.apart(p, f, [ci !== 0 ? ci : 1]) : ""; return x ? x[nl ? 1 : 0] : ""; } // (w55 r4 critic 4: whom each tile hits)
     return (stored || this.gainLine(p)).replace(/ · /g, ", ") // (w55 r3 critic 7: "a trade brings the missing brick", not "trade completes it (brick)")
       .replace(/^(ruil maakt het af|trade completes it) \(([^)]+)\)/i, (m, x, r) => { const rs = r.toLowerCase().split(", "), j = rs.length > 1 ? `${rs.slice(0, -1).join(", ")} ${this.L("and", "en")} ${rs[rs.length - 1]}` : rs[0]; return this.L(`A trade brings the missing ${j}`, `Een ruil levert ${rs.length === 1 && /^(hout|graan|erts)$/.test(j) ? "het" : "de"} ontbrekende ${j}`); }); // (het hout, het graan, het erts; de baksteen, de wol)
   }
   /** w55 r3 the reveal's words: the rule box and the Why ("" = no Why: only a concrete reason is shown, never the win chances again) */
-  revealText(p, ci) { const e = this.explain(p, ci); return { ...e, text: nbsp(e.text), whyText: e.why ? nbsp(this.whyText(p, ci)) : "" }; }
+  revealText(p, ci) {
+    const e = this.explain(p, ci), cap = (m, c) => `. ${c.toUpperCase()}`; // w55 r4 critic 5: no colon chains; the rule's own colon (after its lead) is the only one
+    const text = nbsp(e.text).replace(/: (\S)/g, cap);
+    let why = e.why ? nbsp(this.whyText(p, ci)) : ""; if ((why.match(/: /g) || []).length > 1 || (/: /.test(why) && /; /.test(why))) why = why.replace(/: (\S)/, cap);
+    const r = { ...e, text, whyText: why }; r.pick = nbsp(this.pickLine(p, ci, r)); return r;
+  }
   ruleHtml(p, ci = 0, scale = "", e = this.explain(p, ci)) {
     const d = e.tier || 3;
     return `<div class="pz-rule t${e.tier} d${d}" data-pz-rule="${e.tier}">${diffIcon(d, 16)}<p>${e.lead ? `<b>${esc(e.lead)}:</b> ` : ""}${esc(e.text)}.${scale ? `<small class="pz-scale">${esc(scale)}</small>` : ""}</p></div>`;
@@ -572,8 +659,8 @@ export class PuzzleUi {
     switch (P.k) {
       case "settle": head = this.L("Settlement", "Dorp") + (P.more ? ` + ${P.more} ${this.L(P.more === 1 ? "road" : "roads", P.more === 1 ? "weg" : "wegen")}` : ""); piece = "settle"; tiles = tl(P.spot); break;
       case "city": head = this.L("City", "Stad"); piece = "city"; tiles = tl(P.spot); break;
-      case "road": head = P.lr ? this.L("Road for Longest road", "Weg voor de langste route") : P.coast ? this.L("Road toward the coast", "Weg naar de kust") : P.spot ? this.L("Road toward", "Weg richting") : this.L("Road", "Weg"); piece = "road"; tiles = tl(P.spot); break;
-      case "robber": head = this.L("Robber", "Rover") + (P.dir && DIR_W[P.dir] ? ` (${w(DIR_W[P.dir])})` : ""); piece = "robber"; tiles = tl(P.spot); break;
+      case "road": head = P.lr ? this.L("Road for Longest road", "Weg voor de langste route") : P.coast ? this.L("Road toward the coast", "Weg naar de kust") : P.spot ? this.L("Road to a\u00a0spot", "Weg naar\u00a0plek") : this.L("Road", "Weg"); piece = "road"; tiles = tl(P.spot); break;
+      case "robber": head = this.L("Robber", "Rover"); piece = "robber"; tiles = tl(P.spot); break; // (w55 r4 critic 7: no direction on one option and not the others; the board's letters say where)
       case "end": head = this.L("End turn", "Beurt klaar"); piece = "end"; break; // w53 one name everywhere (rows, bar, board chip, reveal)
       case "dev": head = this.L("Dev card", "Ontwikkelkaart"); piece = "card"; break;
       case "play": head = this.L(`Play ${w(CARD_W[P.card])}`, `Speel ${w(CARD_W[P.card])}`); piece = "card"; break;
@@ -802,7 +889,7 @@ export class PuzzleUi {
     switch (o.piece) {
       case "city": return nums.length ? `${pre}: ${this.L(`+1 point and double income on ${list}`, `+1 punt en dubbele opbrengst op ${list}`)}` : "";
       case "settle": return nums.length && p.k !== "setup" ? `${pre}: ${this.L(`+1 point and new income on ${list}`, `+1 punt en nieuwe opbrengst op ${list}`)}` : "";
-      case "road": return nums.length ? `${pre} ${list}: ${this.L("room for your next settlement", "ruimte voor je volgende dorp")}` : "";
+      case "road": return this.roadWords(p, 0); // (w55 r4 critic 3: what sets this road apart, never "room for your next settlement")
       case "robber": return nums.length ? `${pre}: ${this.L(`blocks the ${list} for the others`, `blokkeert de ${list} voor de anderen`)}` : "";
       case "end": return `${pre}: ${this.L("keep your cards for a better move next turn", "je houdt je kaarten voor een betere zet in je volgende beurt")}`;
       case "card": return ""; // (w55 critic 2: a dev card's reason is this position's own, whyText / devFact; no boilerplate)
@@ -843,7 +930,7 @@ export class PuzzleUi {
         <div class="pz-verdict q-${GRADE_Q[g.cls]}" role="status">${qiIcon(q0, 34, st0)}<span class="pz-vt"><b>${esc(this.L(...GRADE[g.cls]))}</b><small><span class="pz-n">${this.letter(p, ci)}</span> ${esc(sub)}</small></span></div>
         <div class="pz-stick pz-still">${this.boardHtml(true)}${this.stripHtml(p, true)}</div>
         <div class="pz-tops"><div class="pz-th"><span>${this.L("Option", "Optie")}</span><span class="pz-thr"><span>${this.L("Δ best", "Δ beste")}</span><span>${this.L("Win %", "Winkans")}</span></span></div>${rows}</div>
-        ${this.ruleHtml(p, ci, wide, ex)}${why ? `<p class="pz-why"><b>${this.L("Why", "Waarom")}:</b> ${esc(why)}.</p>` : ""}</section>
+        ${this.ruleHtml(p, ci, wide, ex)}${why ? `<p class="pz-why"><b>${this.L("Why", "Waarom")}:</b> ${esc(why)}.</p>` : ""}${ex.pick ? `<p class="pz-why pz-pick"><b>${this.L(`Your pick, ${this.letter(p, ci)}`, `Jouw keuze, ${this.letter(p, ci)}`)}:</b> ${esc(ex.pick)}.</p>` : ""}</section>
       <section class="sh-card pz-next">${tail}
         ${btns}</section>`;
     this.mountBoard(p, markers, true);
