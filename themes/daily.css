@@ -235,11 +235,11 @@ button.pz-dc { cursor: pointer; overflow: visible; isolation: auto; } button.pz-
 .pz-verdict { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 14px; background: var(--qc); color: var(--q-ink, #fff); }
 .pz-verdict b { font: 800 22px/1.1 var(--font-display); } .pz-verdict small { font: 650 13.5px/1.3 var(--font-body); }
 .pz-tops { display: flex; flex-direction: column; gap: 4px; }
-.pz-th { display: flex; justify-content: space-between; font: 800 11.5px/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); padding: 4px 2px; }
+.pz-th { display: flex; justify-content: space-between; font: 800 12px/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); padding: 4px 2px; }
 .pz-top { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 12px; background: var(--chip); font: 600 14px/1.3 var(--font-body); color: var(--ink); }
 .pz-top.best { box-shadow: inset 0 0 0 2px #F0B45C; } .pz-top.you:not(.best) { box-shadow: inset 0 0 0 2px var(--p0); }
 .pz-w { font: 800 16px/1 var(--font-body); color: var(--heading); flex: none; }
-.pz-tag { font-style: normal; font: 800 11.5px/1 var(--font-body); padding: 3px 7px; border-radius: 9px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
+.pz-tag { font-style: normal; font: 800 12px/1 var(--font-body); padding: 3px 7px; border-radius: 9px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
 .pz-tag.best { background: #F0B45C; color: #3a2a08; } .pz-tag.you { background: var(--p0); color: #fff; }
 .pz-why { margin: 0; font: 500 14px/1.45 var(--font-body); color: var(--ink); } .pz-why b { font-weight: 800; }
 .pz-card .pz-rule { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 6px; padding: 7px 10px; border-radius: 10px; border-left: 4px solid var(--dq); background: color-mix(in srgb, var(--dq) 12%, transparent); color: var(--ink); } /* w55 critic 4: the rule that finds the best, in its tier's difficulty colour and icon */
@@ -398,7 +398,7 @@ button.pz-top { width: 100%; border: 0; text-align: left; cursor: pointer; align
 .pz-pip { font: 700 12.5px/1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
 .pz-opts { gap: 6px; } .pz-opts .pz-opt { align-items: center; min-height: 48px; padding: 6px 12px; } .pz-opt .pz-n { margin-top: 0; }
 .pz-top .pz-ol { display: flex; } .pz-tb { gap: 0; }
-.pz-top .pz-dv { width: 48px; } .pz-top .pz-w { width: 56px; } .pz-thr span { width: 48px; letter-spacing: 0; } .pz-thr span:last-child { width: 56px; } .pz-top { gap: 8px; } .pz-thr { gap: 8px; }
+.pz-top .pz-dv { width: 48px; } .pz-top .pz-w { width: 58px; } .pz-thr span { width: 48px; letter-spacing: 0; } .pz-thr span:last-child { width: 58px; } .pz-top { gap: 8px; } .pz-thr { gap: 8px; }
 .pz-ol .pz-qc { align-self: center; } .pz-ol .pz-tag { margin-left: 0; }
 .pz-q.pz-pv .pz-opt.on, .pz-q.pz-pv .pz-sc.on { background: var(--chip); border-style: dashed; } /* a finger on another option: the old pick keeps a dashed outline (not greyed: still yours) */
 .pz-q.pz-pv .pz-board .mk.on .nm { opacity: 1; } .pz-q.pz-pv .pz-board .mk.on .nm circle { fill: #fff; stroke: #1F2937; stroke-dasharray: 3 2; } .pz-q.pz-pv .pz-board .mk.on .nm text { fill: #1F2937; }
@@ -407,7 +407,7 @@ button.pz-top { width: 100%; border: 0; text-align: left; cursor: pointer; align
 .pz-sc.pz-r .pz-sb { background: color-mix(in srgb, var(--qc, var(--ink-soft)) 45%, transparent); }
 .pz-sc.pz-r.you { border-color: var(--heading); } /* your answer: an outline, whatever its class */
 .pz-dv { color: #A8442A; } [data-palette="night"] .pz-dv { color: var(--q-mistake); } .pz-dv.z { color: var(--ink-soft); } /* 5.9:1 on white */
-.pz-verdict small .pz-n { display: inline-grid; width: 20px; height: 20px; vertical-align: -4px; background: var(--p0); color: #fff; font-size: 11.5px; }
+.pz-verdict small .pz-n { display: inline-grid; width: 20px; height: 20px; vertical-align: -4px; background: var(--p0); color: #fff; font-size: 12px; }
 .pz-fbar { gap: 8px; }
 .pz-fsel { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
 .pz-fic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 18px; height: 18px; pointer-events: none; color: var(--ink); z-index: 1; } .pz-fic svg { width: 18px; height: 18px; display: block; }
