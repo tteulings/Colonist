@@ -1,0 +1,7 @@
+
+200 games, mode rush, 4 seats, chance level 25.0%
+bot           seats   wins   win rate (95% CI)        avg pts  rating (95%)    win % by seat
+intermediate    600    190    31.7% [28.1%, 35.5%]     7.96   1159 ±63     27 / 27 / 35 / 37
+simple          200     10     5.0% [2.7%, 9.0%]     5.54    841 ±63     10 / 2 / 8 / 0
+win rate per seat (play order): s1 23.0%  s2 21.0%  s3 28.0%  s4 28.0%
+avg turns 59.1  |  22.33 games/s per core  |  68.26 games/s wall (this run)

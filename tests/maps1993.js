@@ -94,9 +94,9 @@ async function browser() {
   const G = (f, a) => page.evaluate(f, a);
   const shot = async (f) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); } };
   // ── Home and the sheet ──
-  ok(await G(() => document.querySelectorAll(".hm-quick .hm-map").length) === 6, "Home: six map cards");
+  ok(await G(() => document.querySelectorAll(".hm-quick .hm-map").length) === 7, "Home: seven map cards (w51 + Roar Special)");
   const names = await G(() => [...document.querySelectorAll(".hm-quick .hm-map b")].map((e) => e.textContent));
-  ok(same(names, ["Island", "Seafarers", "Lake", "Isthmus", "Random shape", "Random Seafarers"]), "Home: map names (EN)", names);
+  ok(same(names, ["Island", "Roar Special", "Seafarers", "Lake", "Isthmus", "Random shape", "Random Seafarers"]), "Home: map names (EN)", names);
   ok(await G(() => [...document.querySelectorAll(".hm-quick .hm-map")].every((c) => c.querySelector("svg path, svg polygon"))), "Home: every card has a thumbnail");
   for (const m of ["lake", "isthmus", "shape", "seafarers", "island"]) {
     await page.locator(`[data-q="board:${m}"]`).tap(); await sleep(150);
@@ -104,7 +104,7 @@ async function browser() {
   }
   await page.locator(`[data-q="players:6"]`).tap(); await sleep(150);
   const dis = await G(() => [...document.querySelectorAll(".hm-quick .hm-map")].map((c) => [c.dataset.k, c.disabled]));
-  ok(dis.every(([k, d]) => d === (k !== "board:island")), "Home: at 6 players every map but Island is disabled", dis);
+  ok(dis.every(([k, d]) => d === !["board:island", "board:double"].includes(k)), "Home: at 6 players every map but Island and Roar Special is disabled", dis);
   await page.locator(`[data-q="players:3"]`).tap(); await page.locator(`[data-q="board:isthmus"]`).tap(); await sleep(150);
   ok(await G(() => ["players:5", "players:6"].every((k) => document.querySelector(`[data-q="${k}"]`).disabled)), "Home: on a map the 5 and 6 player buttons are disabled");
   await page.locator(`[data-q="players:4"]`).tap(); await sleep(150);
@@ -112,9 +112,10 @@ async function browser() {
   await page.locator(`[data-q="players:4"]`).tap(); await page.locator(`[data-q="board:island"]`).tap(); await sleep(150);
   await shot("home-en-night.png");
   await page.locator("[data-home=adjust]").tap(); await sleep(500);
-  ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 6 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 6, "Sheet: six cards with a subtitle");
+  ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 7 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 7, "Sheet: seven cards with a subtitle (w51)");
+  await G(() => { const f = document.querySelector(".sh-sheet details.hm-more"); if (f) f.open = true; }); await sleep(150); // w51 r5 the sheet folds the 2-4 player maps under "More maps"
   await page.locator('[data-set="board:lake"]').tap(); await sleep(200);
-  ok(await G(() => /Lake is a 3–4 player map/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the 3-4 player note for a map");
+  ok(await G(() => /Lake is for up to 4 players/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the up-to-4-players note for a map");
   ok(await G(() => JSON.parse(localStorage.getItem("colonist_last_settings")).board) === "lake", "Sheet: Lake saved");
   ok(await G(() => document.querySelectorAll('.sh-bots [data-bot="4"][disabled], .sh-bots [data-bot="5"][disabled]').length) === 2, "Sheet: the 5th and 6th seat are off on a map");
   await page.locator('[data-action=cancel]').tap(); await sleep(400);

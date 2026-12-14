@@ -8,6 +8,9 @@
 //   - backfill: w54 automatic (no box): joining also sends the summaries of the finished games already in Past games (the newest 100 of the last
 //     400 days, 2+ min), once per account; someone who joined before w54 and never backfilled (games/me says backfill: true) is sent them once
 //     on the next app start or board open. The (i) says so.
+//   - w57 the board is made at the app start (src/game.js boot), so its listener is up also after a reload straight back into a game; a
+//     catch-up (start, board open, back online) sends the finished games of the last 3 days that never reached the server. A refusal (400,
+//     429 day_cap) is kept with its reason (the last 5) and Settings says it in a line; a 403 says "Signed out on this phone".
 //   - boards: Played / Time / Win % / Accuracy × All / Classic / Rush / Seafarers × All time / Month / Week / Today (w54: a period row, All time
 //     first and the default; only a chosen period is remembered). Self-reported: said behind the (i) of the title row. An empty period says
 //     which ("Nobody played today yet") and, when you are joined, your all-time place ("Today: no games yet. All time: #1 · 4 games"), with
@@ -51,16 +54,24 @@ const puzzleNick = () => { try { return JSON.parse(ls()?.getItem(LB.KEY || "colo
 export function summaryOf(m) {
   if (!m || m.hot || m.me == null || (m.result !== "won" && m.result !== "lost") || !Array.isArray(m.seats) || !m.id) return null;
   const you = m.seats.find((s) => s.you); if (!you) return null;
-  const mode = /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic";
+  const mode = m.board === "double" ? "big" : /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic"; // w51 the Big board: its own mode
+  if (mode === "big" && !bigOn()) return null; // not sent until the server knows the mode (src/leaderboard-config.js GAMES_BIG)
   const g = { id: String(m.id), end: m.end, mode, n: m.seats.length, bots: m.seats.filter((s) => !s.you).map((s) => (s.custom ? "custom" : s.prof || "custom")), pts: m.pts, vp: you.vp | 0, won: m.result === "won", ms: Math.round(m.ms || 0), turns: m.turns | 0 };
   if (m.acc != null && !m.prov && Number.isFinite(+m.acc)) g.acc = Math.round(m.acc * 10) / 10; // only a final review's accuracy
   return g;
 }
 
-const SORTS = ["games", "time", "win", "acc"], MODES = ["all", "classic", "rush", "seafarers"], SCOPES = ["today", "week", "month", "all"];
+const LIVE_AGE = 3 * 864e5, CATCHUP_MS = 2500; // w57 the server takes a live game up to 3 days old (api/src/lib/games.js LIVE_AGE); catch-up a moment after the start
+const WHY = ["too_fast", "too_old", "day_cap", "bad_duration", "bad_turns", "bad_end", "bad_points", "bad_players", "bad_mode"];
+/** w57 a refusal's reason as a short phrase ("played too fast"); anything else: "not accepted". */
+const whyText = (w) => GT(WHY.includes(w) ? "why_" + w : "why_other");
+const SORTS = ["games", "time", "win", "acc"], SCOPES = ["today", "week", "month", "all"];
+const bigOn = () => CFG.GAMES_BIG === true;
+const MODES_ALL = ["all", "classic", "rush", "seafarers", "big"], MODES = { includes: (k) => modesOn().includes(k) };
+const modesOn = () => MODES_ALL.filter((k) => k !== "big" || bigOn()); // w51 "big" (Roar Special) only once the server takes it
 const PERIODS = ["all", "month", "week", "today"], SEG_P = { all: "segAll", month: "segMonth", week: "segWeek", today: "segToday" }; // w54 All time first
-const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
-const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
+const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
+const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
 /** w53 time played: "12 h 40 m" / "12 u 40 m" (minutes as two digits: "5 u 09 m"); under an hour "35 m"; unknown (a row from before the server summed it) "–". */
 export function fmtTime(ms) {
   if (ms == null || !Number.isFinite(+ms)) return "–";
@@ -73,9 +84,22 @@ export class GamesBoard {
     this.cache = {}; this.state = {}; this.el = null; this.view = "board"; this.busy = null; this.game = null; this.me = null;
     const v = (() => { try { return JSON.parse(ls()?.getItem("colonist.glb.view") || "null") || {}; } catch (_) { return {}; } })();
     this.sort = SORTS.includes(v.sort) ? v.sort : "games"; this.mode = MODES.includes(v.mode) ? v.mode : "all"; this.scopeSet = v.v === 2 && SCOPES.includes(v.scope); this.scope = this.scopeSet ? v.scope : "all"; this.alt = {}; // w54 All time unless you chose a period (v2: before w54 the period was saved without a choice)
-    if (typeof document !== "undefined") {
-      try { document.addEventListener("colonist:gameSaved", (e) => this.afterGame(e.detail)); addEventListener("online", () => this.flush()); } catch (_) {}
+    // w57 one listener per page, whoever makes the board first (the app start, see boot()): a game that ends after a reload straight back
+    // into it (no Home in between) is still sent
+    if (typeof document !== "undefined" && !document.__glbListen) {
+      try { document.__glbListen = true; document.addEventListener("colonist:gameSaved", (e) => gamesBoard().afterGame(e.detail)); addEventListener("online", () => gamesBoard().catchUp()); } catch (_) {}
     }
+  }
+  /** w57 the app start (src/game.js), Home or not: the listener above is up from now on, and once Past games are read, the games of the last
+   *  3 days that never reached the server are sent (catchUp). A backfill owed from before w54 goes first (once, as refreshLink does it). */
+  boot(game) {
+    if (game && !this.game) this.game = game;
+    if (this._booted || typeof document === "undefined") return; this._booted = true;
+    const H = this.game?.hist; if (!this.on() || !H) return;
+    Promise.resolve().then(() => H.open()).catch(() => {}).then(() => setTimeout(async () => {
+      try { if (this.joined() && !load().bf && !this._bfCheck) { this._bfCheck = true; await this.sync(); } } catch (_) {}
+      this.catchUp();
+    }, CATCHUP_MS));
   }
   on() { return CFG.GAMES_ON !== false && !!CFG.lbApi(); }
   data() { return load(); }
@@ -92,6 +116,25 @@ export class GamesBoard {
     d.queue = d.queue.filter((x) => x.id !== g.id).concat([g]).slice(-60); save(d);
     this.flush();
   }
+  /** w57 catch up: the finished games in Past games of the last 3 days (the server takes a live game up to LIVE_AGE old) that never reached
+   *  the server (a game-over event that nobody heard, say), queued and sent. Only once the backfill is done (it covers everything before). */
+  catchUp() {
+    if (!this.on() || !this.joined()) return Promise.resolve();
+    const H = this.game?.hist;
+    if (!load().bf || !H || this._cuBusy) return this.flush();
+    this._cuBusy = true;
+    return Promise.resolve().then(() => H.open()).catch(() => {}).then(() => {
+      const d = load(), now = Date.now(), from = now - LIVE_AGE + 3600e3, add = [];
+      for (const m of H.metas || []) {
+        const g = summaryOf(m); if (!g || g.ms < 120e3 || !(g.end > from) || g.end > now + 300e3) continue;
+        const was = d.sent[g.id] || 0;
+        if (was === 2 || (was === 1 && g.acc == null)) continue; // the rule of afterGame
+        if (d.queue.some((x) => x.id === g.id && (x.acc ?? null) === (g.acc ?? null))) continue;
+        add.push(g);
+      }
+      if (add.length) { const ids = new Set(add.map((g) => g.id)); d.queue = d.queue.filter((x) => !ids.has(x.id)).concat(add.sort((a, b) => a.end - b.end)).slice(-60); save(d); }
+    }).finally(() => { this._cuBusy = false; }).then(() => this.flush());
+  }
   /** Send the queue. Keeps a game on a network error / 5xx / 429 slow_down; drops it on a refusal. */
   flush() {
     if (!this.on() || !this.joined()) return Promise.resolve();
@@ -103,14 +146,14 @@ export class GamesBoard {
         const r = await req("POST", "games/result", { game: g });
         if (r.status === 0 || r.status >= 500 || r.status === 404 || (r.status === 429 && r.body.error !== "day_cap")) break; // 404: the server has no games routes (yet / rolled back): keep
         const d = load(); d.queue = d.queue.filter((x) => x.id !== g.id);
-        if (r.status === 403) { d.joined = false; d.queue = []; save(d); break; } // signed out from another phone
+        if (r.status === 403) { d.joined = false; d.signedOut = true; d.queue = []; save(d); break; } // signed out from another phone
+        if (r.status === 400 || r.status === 429) d.refused = (d.refused || []).filter((x) => x.id !== g.id).concat([{ id: g.id, why: String(r.body?.error || r.body?.why || "").slice(0, 32), at: Date.now() }]).slice(-5); // w57 why it does not count (Settings says so)
         d.sent[g.id] = r.status === 200 ? (g.acc != null ? 2 : 1) : 2;
         if (r.status === 200 && !r.body.dup) { d.games = (d.games | 0) + 1; sentOne = true; }
         save(d);
       }
-      this.cache = {};
-      if (sentOne) this.refreshLink(true); // the Play card's "This week: #5 · 6 games"
-    })().finally(() => { this.busy = null; if (this.el && this.view === "board") this.paint(); });
+      if (sentOne) { this.cache = {}; this.alt = {}; this.refreshLink(true); } // the Play card's "This week: #5 · 6 games" (w57 the boards only refetched when a game went in: a catch-up with nothing to send leaves the open board alone)
+    })().finally(() => { this.busy = null; if (this.el && this.view === "board") { this.paint(); if (this.part !== "daily" && !this.cache[this.key()]) this.load(); } });
     return this.busy;
   }
 
@@ -166,7 +209,7 @@ export class GamesBoard {
     this.paint();
     setTimeout(() => { try { el.querySelector(".hs-x").focus({ preventScroll: true }); } catch (_) {} }, 30);
     el.addEventListener("change", (e) => { const x = e.target.closest("[data-glb-sel]"); if (!x) return; this[x.dataset.glbSel] = x.value; if (x.dataset.glbSel === "scope") this.scopeSet = true; this.remember(); this.paint(); if (!this.cache[this.key()]) this.load(); });
-    this.sync().then(() => { this.flush(); this.load(); });
+    this.sync().then(() => { this.catchUp(); this.load(); }); // w57 catchUp sends the queue too
     // w53 the board stays fresh while open: again when the app comes back to the front, and every minute while it is in view (well inside the rate limit)
     const fresh = () => { if (this.el && this.view === "board" && this.part !== "daily" && document.visibilityState !== "hidden") this.load(); };
     this._vis = () => { if (document.visibilityState === "visible") fresh(); };
@@ -185,8 +228,8 @@ export class GamesBoard {
     const r = await req("GET", "games/me");
     if (r.status !== 200) return;
     this.me = r.body; const d = load();
-    if (r.body.joined) { Object.assign(d, { joined: true, dev: device(), nick: r.body.nick, games: r.body.games }); if (r.body.backfill === false) d.bf = true; }
-    else if (d.joined) { d.joined = false; d.relink = true; }
+    if (r.body.joined) { Object.assign(d, { joined: true, dev: device(), nick: r.body.nick, games: r.body.games, signedOut: false }); if (r.body.backfill === false) d.bf = true; }
+    else if (d.joined) { d.joined = false; d.relink = true; d.signedOut = true; }
     if (!r.body.joined && r.body.nick && !d.nick) d.nick = r.body.nick;
     save(d);
     if (this.el) this.paint();
@@ -248,6 +291,9 @@ export class GamesBoard {
     try { this._io?.disconnect(); } catch (_) {}
     const sc = this.el?.querySelector(".glb-scroll"), row = sc?.querySelector("#glbMe"), chip = sc?.querySelector(".glb-mechip");
     if (!row || !chip || typeof IntersectionObserver === "undefined") return;
+    // w58 decide at once, before the next frame: a repaint (the minute refresh, back to the front) drew the chip shown and the observer only
+    // hid it a frame later, so with your row in view (you at #1) the chip blinked on every refresh
+    try { const a = sc.getBoundingClientRect(), r = row.getBoundingClientRect(), vis = Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top)); chip.classList.toggle("off", r.height > 0 && vis / r.height >= 0.6); } catch (_) {}
     this._io = new IntersectionObserver((es) => { for (const e of es) chip.classList.toggle("off", e.isIntersecting); }, { root: sc, threshold: 0.6 });
     this._io.observe(row);
   }
@@ -266,7 +312,7 @@ export class GamesBoard {
   /** w54 Mode: a compact picker beside the period row; its face says "All" (R6), or, filtering, a teal sliders icon with the mode as a chip below. */
   modePick() {
     const on = this.mode !== "all";
-    return `<label class="glb-sel glb-mode${on ? " on" : ""}"><span class="glb-mode-f" aria-hidden="true">${on ? oicon("sliders") : esc(GT("mAll"))}</span><span class="glb-vh">${esc(GT("modeL"))}</span><select data-glb-sel="mode" aria-label="${esc(GT("modeL"))}">${MODES.map((k) => `<option value="${k}"${k === this.mode ? " selected" : ""}>${esc(GT(PICK_T.mode[k]))}</option>`).join("")}</select>${DOWN}</label>`;
+    return `<label class="glb-sel glb-mode${on ? " on" : ""}"><span class="glb-mode-f" aria-hidden="true">${on ? oicon("sliders") : esc(GT("mAll"))}</span><span class="glb-vh">${esc(GT("modeL"))}</span><select data-glb-sel="mode" aria-label="${esc(GT("modeL"))}">${modesOn().map((k) => `<option value="${k}"${k === this.mode ? " selected" : ""}>${esc(GT(PICK_T.mode[k]))}</option>`).join("")}</select>${DOWN}</label>`;
   }
   boardHtml() {
     const d = load(), j = this.joined();
@@ -293,7 +339,7 @@ export class GamesBoard {
       return GT(accCol ? "fromRev" : "fromN", { n: min, k: Math.max(1, min - have) });
     };
     const notRanked = (x) => x.me && x.ok === false;
-    const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="plb-rank">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${cell("games", String(x.games))}${cell("time", fmtTime(x.time))}${accCol ? cell("acc", accTxt(x)) : cell("win", `${x.win}%`)}${notRanked(x) ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
+    const row = (x) => `<li class="plb-row glb-row${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="plb-rank glb-rk${x.rank >= 1 && x.rank <= 3 ? " glb-r" + x.rank : ""}">${x.rank ?? "–"}</span><span class="glb-who"><span class="plb-nick glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${cell("games", String(x.games))}${cell("time", fmtTime(x.time))}${accCol ? cell("acc", accTxt(x)) : cell("win", `${x.win}%`)}${notRanked(x) ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
     const hd = (k, key, t = "") => `<small class="glb-c${t}${this.sort === k ? " on" : ""}" aria-hidden="true">${esc(GT(key))}</small>`;
     const top = b.top || [], me = b.me, inTop = top.some((x) => x.me);
     // w53 your place sits in the column-header band, which sticks to the top while the list scrolls; a tap jumps to your row.
@@ -420,7 +466,7 @@ export class GamesBoard {
     if (r.status === 409 && r.body.error === "taken") return { err: `${esc(GT("taken"))}${r.body.suggest ? ` <button type="button" class="nm-b" data-glb="use" data-v="${esc(r.body.suggest)}">${esc(GT("takeIt", { s: r.body.suggest }))}</button>` : ""}` };
     if (r.status === 400) return { err: esc(GT("badNick")) };
     if (r.status !== 200 && !(r.status === 409 && r.body.error === "joined")) return { err: esc(GT("failed")) };
-    const d = load(); Object.assign(d, { joined: true, dev: device(), nick: r.body.nick || nick, relink: false, games: 0, bf: false }); if (r.body.code) d.code = r.body.code; save(d);
+    const d = load(); Object.assign(d, { joined: true, dev: device(), nick: r.body.nick || nick, relink: false, games: 0, bf: false, signedOut: false, refused: [] }); if (r.body.code) d.code = r.body.code; save(d);
     try { const p = JSON.parse(ls()?.getItem(LB.KEY || "colonist.lb.v1") || "null"); if (p && !p.optOut) { p.nick = r.body.nick || nick; p.nickPending = false; p.asked = true; ls()?.setItem(LB.KEY || "colonist.lb.v1", JSON.stringify(p)); } } catch (_) {} // one name on both boards
     await this.backfill(); // w54 your Past games come along (no box): the (i) says so
     setAsk("joined"); this.cache = {};
@@ -444,7 +490,7 @@ export class GamesBoard {
     if (r.status === 429) { this.err(esc(GT("slow"))); return; }
     if (r.status === 409 && r.body.error === "linked") { this.err(`${esc(GT("replaceQ", { n: r.body.games | 0 }))} <button type="button" class="nm-b" data-glb="replace">${esc(GT("replaceGo"))}</button>`); return; }
     if (r.status !== 200) { this.err(esc(GT("failed"))); return; }
-    const d = load(); Object.assign(d, { joined: true, dev: device(), nick: r.body.nick, code: raw.toUpperCase().replace(/[\s-]/g, "").match(/.{4}/g).join("-"), relink: false, games: r.body.games | 0 }); save(d);
+    const d = load(); Object.assign(d, { joined: true, dev: device(), nick: r.body.nick, code: raw.toUpperCase().replace(/[\s-]/g, "").match(/.{4}/g).join("-"), relink: false, games: r.body.games | 0, signedOut: false }); save(d);
     this.cache = {}; this.linkAt = 0; this.go("board"); this.load(); this.flush();
     say(GT("linked", { nick: r.body.nick || "" }));
     this.sync(); // the server's count of this name's games (the Settings line and the board)
@@ -535,8 +581,11 @@ export class GamesBoard {
   settingsHtml() {
     if (!this.on()) return "";
     const d = load(), j = this.joined();
+    // w57 a game the server would not take says why (the last of them; of the last 30 days); signed out from another phone: said here
+    const ref = j ? (d.refused || []).filter((x) => x && Date.now() - (x.at || 0) < 30 * 864e5) : [];
+    const note = ref.length ? `<small class="glb-note" data-glb-refused>${esc(GT(ref.length === 1 ? "refused1" : "refusedN", { n: ref.length, why: whyText(ref[ref.length - 1].why) }))}</small>` : "";
     return `<section class="sh-group glb-set" aria-labelledby="shGlbH" data-i18n-skip><h2 class="sh-group-h" id="shGlbH">${esc(GT("setT"))}</h2><div class="sh-group-card">
-      <div class="sh-set-row"><div class="sh-set-t"><b>${esc(j ? GT("setOn", { nick: d.nick || "" }) : GT("setOff"))}</b><small>${esc(j ? GT((d.games | 0) === 1 ? "setSub1" : "setSub", { n: d.games | 0 }) : GT("openSub"))}</small></div><button type="button" class="btn sm" data-glb-set="open">${esc(GT("setOpen"))}</button></div>
+      <div class="sh-set-row"><div class="sh-set-t"><b>${esc(j ? GT("setOn", { nick: d.nick || "" }) : GT("setOff"))}</b><small${!j && d.signedOut ? " class=\"glb-note\" data-glb-signedout" : ""}>${esc(j ? GT((d.games | 0) === 1 ? "setSub1" : "setSub", { n: d.games | 0 }) : d.signedOut ? GT("signedOutHere") : GT("openSub"))}</small>${note}</div><button type="button" class="btn sm" data-glb-set="open">${esc(GT("setOpen"))}</button></div>
       ${j ? `<button type="button" class="sh-set-row sh-set-link plb-remove" data-glb-set="remove"><span class="sh-set-t"><b>${esc(GT("remove"))}</b><small data-glb-rmsg>${esc(GT(this.nameShared() ? "removeSubP" : "removeSub"))}</small></span></button>` : ""}</div></section>`;
   }
   /** The name is also this phone's Daily puzzle name: removing the games entry keeps it there (api deleteGamesMe). */

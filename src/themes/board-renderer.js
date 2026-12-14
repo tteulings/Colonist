@@ -854,6 +854,7 @@ export class SvgBoardRenderer {
     // v2.0.38 your turn's build spots (not set-up's many corners) read clearly on every theme and palette: a soft light halo, a dark
     // outline under the white ring (light tiles: wheat, pasture, desert) and your colour's dot in a white rim (it sat on your own road unseen)
     const strong = !g.setupPhase;
+    let quiet = 1; // w51 a set-up spot outside the ten best: drawn at a third of the strength
     const ring = (x, y, r, dot) => {
       if (strong) {
         const R = dot ? 9 * px * (k > 1 ? 1.12 : 1) : r, w = (dot ? 1 : 1.25) * px;
@@ -867,9 +868,9 @@ export class SvgBoardRenderer {
         ctx.restore();
         return;
       }
-      ctx.save(); ctx.translate(x, y); ctx.globalAlpha = fade;
+      ctx.save(); ctx.translate(x, y); ctx.globalAlpha = fade * quiet;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.lineWidth = 2.2 * k * px; ctx.strokeStyle = k > 1 ? "rgba(255,255,255,.95)" : "rgba(255,255,255,.85)"; ctx.stroke();
-      if (dot) { ctx.globalAlpha = fade * busy[0]; ctx.beginPath(); ctx.arc(0, 0, 3 * busy[1] * (k > 1 ? 1.2 : 1) * px, 0, Math.PI * 2); ctx.fillStyle = c.base; ctx.fill(); ctx.lineWidth = 0.8 * px; ctx.strokeStyle = c.line || c.dark || "rgba(0,0,0,.4)"; ctx.stroke(); }
+      if (dot) { ctx.globalAlpha = fade * busy[0] * quiet; ctx.beginPath(); ctx.arc(0, 0, 3 * busy[1] * (k > 1 ? 1.2 : 1) * px, 0, Math.PI * 2); ctx.fillStyle = c.base; ctx.fill(); ctx.lineWidth = 0.8 * px; ctx.strokeStyle = c.line || c.dark || "rgba(0,0,0,.4)"; ctx.stroke(); }
       ctx.restore();
     };
     edges.forEach((id) => {
@@ -882,11 +883,19 @@ export class SvgBoardRenderer {
       ctx.restore();
     });
     if (ships.length) drawShipSpots(this, ctx, ships, cb, { a: 0.4 * fade, e: 0.5 }, c); // ⚓ ghost hulls on the legal edges (v0.98)
+    // w51 Roar Special's set-up offers ~90 corners: the ten richest (most pips, ties at the tenth included) at full strength, the rest faded
+    const top = g.setupPhase && g.settings?.board === "double" && nodes.length > 20 ? (() => {
+      const pips = (id) => g.geometry.nodes[id].adjacentHexes.reduce((a, h) => a + (g.geometry.hexes[h]?.number ? pipCount(g.geometry.hexes[h].number) : 0), 0);
+      const sc = nodes.map(pips), cut = [...sc].sort((a, b) => b - a)[Math.min(9, sc.length - 1)];
+      return new Set(nodes.filter((_, i) => sc[i] >= cut));
+    })() : null;
     nodes.forEach((id) => {
       if (cb && cb.id === id && !["road", "ship"].includes(cb.type)) return;
       const p = this.nodeArt(id);
-      ring(p.x, p.y, 7 * px, true);
+      quiet = top && !top.has(id) ? 0.34 : 1;
+      ring(p.x, p.y, 7 * px * (quiet < 1 ? 0.8 : 1), true);
     });
+    quiet = 1;
     cities.forEach((id) => {
       if (cb && cb.id === id && cb.type !== "road") return;
       const p = this.nodeArt(id);
