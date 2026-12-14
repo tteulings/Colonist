@@ -87,6 +87,8 @@ De bots kiezen een bouw met een plan over meerdere beurten (`_aiPlan`: waarde pe
 
 De onthulling noemt de regel van de mechaniek waar de beste zet onder valt: build, trade of dev.
 
+De scores hierboven zijn alleen de rekenregel. De onthulling zegt ze in woorden, nooit als formule (w55 r3): "C (+1 punt en 11 stippen) weegt zwaarder dan B (nu niets) of D (een ontwikkelkaart, kans op een punt, maar kost een ruil)". De andere opties staan in de volgorde van de simulatie, dus de nummer twee van de simulatie eerst. Vindt geen regel de beste, dan zegt de onthulling wat de vuistregel kiest en wat de opties uit elkaar houdt: wie een roverplek raakt, of waar een weg heen gaat (een grondstof die je nog niet maakt, zwakke getallen 2, 3, 11, 12, een 6 of 8). Een Waarom staat er alleen als er een concrete reden is; de winkansen uit de tabel worden niet herhaald.
+
 ## Waar bots en niveaus nu verschillen
 
 Deze voorstellen zijn voor later. In deze branch is aan geen enkele bot iets veranderd.

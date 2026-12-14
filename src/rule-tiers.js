@@ -105,7 +105,7 @@ export function robberTier(g, me, hexes) {
     const sc = hexes.map((h) => { const hx = G.hexes[h], pips = hx.number && hx.resource !== "desert" ? PIPS[hx.number] || 0 : 0; let own = false, ld = 0, any = 0;
       hx.nodes.forEach((id) => { const n = G.nodes[id]; if (n.owner == null || n.structure == null) return; const k = n.structure === "city" ? 2 : 1; if (n.owner === me.id) own = true; else { any += pips * k; if (lead && n.owner === lead.id) ld += pips * k; } });
       return own ? [-1, 0] : [ld, any]; });
-    near = nearOf(sc);
+    near = { ...nearOf(sc), rdots: sc.map((x) => Math.max(0, x[0])) }; // (the leader's dots per tile, for the reveal)
     if (topOf(sc) === 0) return { tier: 1, rule: RULES.robber.basis.block, rdots: sc.map((x) => Math.max(0, x[0])) };
   }
   for (let tier = BASIS.robber === "leader" ? 2 : 1; tier <= 3; tier++) {
