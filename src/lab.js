@@ -899,7 +899,7 @@ const pName = (k) => { const l = presetLabel(k); return isNl() ? NAME_NL[l] || l
 function knobLevelWord(x, s) {
   if (x.kind === "dial") return isNl() ? LEVEL_NL[s[x.k]] || s[x.k] : levelLabel(s[x.k]);
   const m = s.w?.[x.k] ?? 1;
-  return m === 1 ? tx("as base", "als basis") : `×${numNl(m)}`;
+  return m === 1 ? tx("as base", "als de startbot") : `×${numNl(m)}`;
 }
 const signed = (d) => (d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "");
 function knobParts(x, d) {
@@ -938,16 +938,16 @@ const vsText = (k, n = 3) => tx(`${n}× ${nmOf(k)}`, `${n}× ${nmOf(k)}`);
 function oppOf(run, id) { const o = run.spec.filter((k) => !(isCb(k) && cbId(k) === id)); const u = [...new Set(o)]; return u.length === 1 ? vsText(u[0], o.length) : u.map((k) => nmOf(k)).join(", "); }
 function cbEditorHtml(d) {
   const live = usedInRun(d.id) && d.v > 0, s = strategyOf(d, H.AI_PRESETS), res = d.v ? cbResult(d.id) : null;
-  const sub = [tx(`based on ${pName(d.base)}`, `op basis van ${pName(d.base)}`), res ? `${pct(res.p)} ${tx("vs", "tegen")} ${oppOf(res.run, d.id)}` : ""].filter(Boolean).join(" · ");
+  const sub = [tx(`based on ${pName(d.base)}`, `vanaf ${pName(d.base)}`), res ? `${pct(res.p)} ${tx("vs", "tegen")} ${oppOf(res.run, d.id)}` : ""].filter(Boolean).join(" · ");
   const g = KGROUPS[cb.tab] || KGROUPS[0], others = KGROUPS.filter((x) => x !== g).reduce((a, x) => a + x[2].length, 0);
   const nextG = Math.min(sim.n, sim.game + 1);
   return `<div class="lb-cbed" data-i18n-skip>
     ${CB.length ? `<div class="lb-cbtabs" role="list">${CB.map((b) => `<button type="button" class="lb-bchip${cb.edit === b.id ? " on" : ""}" data-cbedit="${b.id}">${cbAvatar(b, 22)}<span data-nm>${esc(b.name)}</span></button>`).join("")}<button type="button" class="lb-bchip ghost${d.v ? "" : " on"}" id="cbNew">+ ${tx("New bot", "Nieuwe bot")}</button></div>` : ""}
     ${cb.vers ? versHtml(d) : ""}
     <div class="lx-charcard" style="--cc:${d.color}">${cbAvatar(d, 72)}<div class="cc"><h2 data-nm>${esc(d.name)}</h2><small>${esc(sub)}</small><span class="lx-chips">${traits(s).map((t) => `<span class="lx-pill">${esc(t)}</span>`).join("")}</span></div></div>
-    <details class="lb-look"${d.v ? "" : " open"}><summary>${tx("Name, look and starting bot", "Naam, uiterlijk en basisbot")}</summary>
+    <details class="lb-look"${d.v ? "" : " open"}><summary>${tx("Name, look and starting bot", "Naam, uiterlijk en startbot")}</summary>
       <label class="lb-cbname"><span>${tx("Name", "Naam")}</span><input id="cbName" type="text" maxlength="24" value="${esc(d.name)}" autocomplete="off" /></label>
-      <div class="lb-row"><span>${tx("Start from", "Basis")}</span><div class="lb-seg lb-wrap" id="cbBase" role="radiogroup" aria-label="${tx("Start from", "Basis")}"></div></div>
+      <div class="lb-row"><span>${tx("Start from", "Start vanaf")}</span><div class="lb-seg lb-wrap" id="cbBase" role="radiogroup" aria-label="${tx("Start from", "Start vanaf")}"></div></div>
       <div class="lb-row"><span>${tx("Look", "Uiterlijk")}</span><div class="lb-looks"><div class="lb-icons" role="radiogroup" aria-label="${tx("Avatar", "Avatar")}">${CB_ICONS.map((ic) => `<button type="button" role="radio" aria-checked="${ic === d.icon}" class="lb-icon${ic === d.icon ? " on" : ""}" data-icon="${ic}" aria-label="${esc(P[ic]?.label || ic)}">${profileMini(ic, 20)}</button>`).join("")}</div>
         <div class="lb-cols" role="radiogroup" aria-label="${tx("Colour", "Kleur")}">${CB_COLORS.map((c) => `<button type="button" role="radio" aria-checked="${c === d.color}" class="lb-colr${c === d.color ? " on" : ""}" data-col="${c}" style="--c:${c}" aria-label="${c}"></button>`).join("")}</div></div></div>
       ${d.v > 0 ? `<button type="button" class="lb-link lb-danger" id="cbDel"${usedInRun(d.id) ? " disabled" : ""}>${tx("Delete this bot", "Deze bot verwijderen")}</button>` : ""}
