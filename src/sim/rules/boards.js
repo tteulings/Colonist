@@ -3,7 +3,8 @@
 //   makeBoard({ kind, seed | rng, players, map, mapSeed, width, height }) -> { kind, board, players, big, mapSeed, shape, layout, geometry,
 //                                                                               hexes, ports, robber, pirate, rng }
 //
-// kind: "classic" (the 19-hex island; 5-6 players: the 30-hex island of the extension), "map:lake", "map:isthmus", "random-shape",
+// kind: "classic" (the 19-hex island; 5-6 players: the 30-hex island of the extension), "classic-double" (the Big board, 38 hexes, 3-6
+// players: ./double-board.js), "map:lake", "map:isthmus", "random-shape",
 // "sea:newShores" (the fixed Seafarers scenario "Heading for New Shores") or "sea-random" (Random Seafarers). The settings ids of the game
 // ("island", "lake", "isthmus", "shape", "seafarers", "randsea") are accepted too (boardKindFor maps them). map: "random" | "balanced" |
 // "beginner" (the tile mode of settings.map). players: 2-6 on the classic island, 2-4 on every other board (what normalizeSettings allows;
@@ -24,15 +25,16 @@ import { mulberry32 } from "../core/state.js";
 import { mapLayout, newShapeSeed, randomShapeHexes, assignMapTiles, assignMapPorts } from "./maps.js";
 import { bigAxialHexes, BIG_CENTER_SHIFT, assignBigTiles, assignBigPorts, isBigTable } from "./six-board.js";
 import { layoutHexes, mainCenter, ISLAND_TILES, PIRATE_START } from "./seafarers/scenario.js";
+import { doubleAxialHexes, assignDoubleTiles, assignDoublePorts } from "./double-board.js";
 import { randSeaMap, randSeaLayout } from "./seafarers/randsea.js";
 
 /** The board kinds makeBoard deals, by the game's settings.board id. */
-export const BOARD_KINDS = { island: "classic", lake: "map:lake", isthmus: "map:isthmus", shape: "random-shape", seafarers: "sea:newShores", randsea: "sea-random" };
+export const BOARD_KINDS = { island: "classic", lake: "map:lake", isthmus: "map:isthmus", shape: "random-shape", seafarers: "sea:newShores", randsea: "sea-random", double: "classic-double" };
 const BOARD_OF = Object.fromEntries(Object.entries(BOARD_KINDS).map(([b, k]) => [k, b]));
 /** settings.board (or a kind) -> the makeBoard kind; null when unknown. */
 export const boardKindFor = (b) => BOARD_KINDS[b] ?? (BOARD_OF[b] ? b : null);
 /** The seat range a board kind is dealt for (the game's normalizeSettings: Seafarers and the map boards seat 2-4). */
-export const boardPlayers = (kind) => (boardKindFor(kind) === "classic" ? [2, 6] : [2, 4]);
+export const boardPlayers = (kind) => (boardKindFor(kind) === "classic" ? [2, 6] : boardKindFor(kind) === "classic-double" ? [3, 6] : [2, 4]);
 
 // ── the classic island: a copy of src/game.js (createBoardGeometry, assignTiles, assignPorts), the random source passed in ──
 const SQRT3 = Math.sqrt(3);
@@ -79,6 +81,13 @@ export function createBoardGeometry(canvasWidth, canvasHeight, layout = null, bi
   const createNode = (point) => {
     const key = pointKey(point);
     if (nodeByKey.has(key)) return nodeByKey.get(key);
+    // v2.0.51 two hexes' copies of one corner can sit either side of a 0.1 px rounding boundary (seen on the 38-hex Big board at a
+    // 360 px fit: two corners and a missing shared edge); a miss first looks for a corner within 0.05 px in the 8 neighbouring keys
+    const kx = Math.round(point.x * 10), ky = Math.round(point.y * 10);
+    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) {
+      const near = nodeByKey.get(`${(kx + dx) / 10},${(ky + dy) / 10}`);
+      if (near !== undefined && Math.hypot(nodes[near].x - point.x, nodes[near].y - point.y) < 0.05) return near;
+    }
     const id = nodes.length;
     nodes.push({ id, x: point.x, y: point.y, owner: null, structure: null, adjacentHexes: [], edgeIds: [], neighbors: [], ports: [] });
     nodeByKey.set(key, id);
@@ -383,13 +392,15 @@ export function makeBoard({ kind = "classic", seed, rng, players = 4, map = "ran
   else if (k === "random-shape") { mapSeed = mapSeed ?? newShapeSeed(rand); shape = randomShapeHexes(mapSeed); }
   else mapSeed = null;
   const seaLayout = k === "sea:newShores" ? layoutHexes() : k === "sea-random" ? randSeaLayout(shape) : null;
-  const mapHexes = sea ? null : mapLayout(board, shape);
+  const dbl = k === "classic-double"; // the Big board (./double-board.js): 38 hexes, centred and scaled like a map board's shape
+  const mapHexes = sea ? null : dbl ? doubleAxialHexes() : mapLayout(board, shape);
   const layout = seaLayout || mapHexes;
   const geometry = createBoardGeometry(width, height, layout, big, !!mapHexes);
   let robber, pirate = null;
-  if (k === "sea-random") ({ robber, pirate } = seaAssignRand(geometry, shape));
+  if (dbl) robber = assignDoubleTiles(geometry, map, rand);
+  else if (k === "sea-random") ({ robber, pirate } = seaAssignRand(geometry, shape));
   else if (sea) ({ robber, pirate } = seaAssignBoard(geometry, map, { mk: createBoardGeometry, assign: (g, m) => assignTiles(g, m, rand), rand }));
   else robber = mapHexes ? assignMapTiles(geometry, map, rand) : big ? assignBigTiles(geometry, map, rand) : assignTiles(geometry, map, rand);
-  const ports = k === "sea-random" ? seaPortsRand(geometry, mapSeed) : sea ? seaPorts(geometry, rand) : mapHexes ? assignMapPorts(geometry, rand) : big ? assignBigPorts(geometry, rand) : assignPorts(geometry, rand);
+  const ports = dbl ? assignDoublePorts(geometry, rand) : k === "sea-random" ? seaPortsRand(geometry, mapSeed) : sea ? seaPorts(geometry, rand) : mapHexes ? assignMapPorts(geometry, rand) : big ? assignBigPorts(geometry, rand) : assignPorts(geometry, rand);
   return { kind: k, board, players, big, map, mapSeed, shape, layout, geometry, hexes: geometry.hexes, ports, robber, pirate, rng: rand };
 }

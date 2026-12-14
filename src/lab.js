@@ -19,7 +19,7 @@ import { loadRuns, saveRuns, addRun, sameLineup, fromOld, lineupSig } from "./la
 import { mapThumb } from "./map-thumbs.js?v=2062";
 import { myGames, gamePositions, samplePositions, modeOf, stateOf } from "./lab-pos.js?v=2062"; // v2.0.22 positions for Ask a bot and the builder
 import { KNOBS, CB_BASES, CB_ICONS, CB_COLORS, strategyOf, knobPos, knobSay, loadBots, saveBots, newId, isCb, cbId, cbVer, sameStrat } from "./lab-custom.js?v=2062";
-import { lang, startLocalizer } from "./i18n.js"; // v2.0.18 the lab in Dutch too (the app's localizer + tx() for the Tournament's own lines)
+import { lang, startLocalizer, dateLocale } from "./i18n.js"; // v2.0.18 the lab in Dutch too (the app's localizer + tx() for the Tournament's own lines)
 import { byStrength } from "./bot-stats.js?v=2062";
 import { botIds, byLevel, isSearchBot } from "./bots/registry.js"; // step 4: the one list of bots
 /** Step 4: games of the sim frame played by the bot host (the package's labSession, src/sim/bots/play.js) instead of the old loop. Opt-in: localStorage colonist.labHost = "1". Same games, same records (tests/lab197.js). */
@@ -1396,7 +1396,7 @@ const preloadSim = () => { const f = $("#labSim"); if (!f.src) f.src = "./index.
 // ── v2.0.22 (Lab A) positions on the board for Ask a bot and the builder's preview ──
 const pos = { list: null, games: null, cur: null, by: "free", freeSnap: null, shown: null };
 const whenGame = (t) => { const d = new Date(t), now = new Date(); const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
-  return days === 0 ? tx("Your game today", "Je potje van vandaag") : days === 1 ? tx("Your game yesterday", "Je potje van gisteren") : tx(`Your game of ${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, `Je potje van ${d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" })}`); };
+  return days === 0 ? tx("Your game today", "Je potje van vandaag") : days === 1 ? tx("Your game yesterday", "Je potje van gisteren") : tx(`Your game of ${d.toLocaleDateString(dateLocale(), { day: "numeric", month: "short" })}`, `Je potje van ${d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" })}`); };
 const posTitle = (p, meta) => (p.sample ? tx(`Sample game · turn ${p.turn}`, `Voorbeeldpotje · beurt ${p.turn}`) : `${whenGame(meta?.end || Date.now())} · ${tx("turn", "beurt")} ${p.turn}`);
 /** The first position to show: your latest game's (most at stake), else a sample. */
 async function firstPos() {

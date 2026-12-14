@@ -131,9 +131,9 @@ async function browser() {
   const G = (f, a) => page.evaluate(f, a);
   const shot = async (f) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); } };
   // ── Home and the sheet ──
-  ok(await G(() => document.querySelectorAll(".hm-quick .hm-map").length) === 6, "Home: six map cards");
+  ok(await G(() => document.querySelectorAll(".hm-quick .hm-map").length) === 7, "Home: seven map cards (w51 + Roar Special)");
   const names = await G(() => [...document.querySelectorAll(".hm-quick .hm-map b")].map((e) => e.textContent));
-  ok(same(names, ["Island", "Seafarers", "Lake", "Isthmus", "Random shape", "Random Seafarers"]), "Home: map names (EN)", names);
+  ok(same(names, ["Island", "Roar Special", "Seafarers", "Lake", "Isthmus", "Random shape", "Random Seafarers"]), "Home: map names (EN)", names);
   ok(await G(() => { const c = document.querySelector('.hm-quick [data-q="board:randsea"]'); return !!c && c.querySelectorAll("svg polygon").length > 20 && /\?/.test(c.querySelector("svg").textContent); }), "Home: the Random Seafarers card shows islands and a ?");
   await page.locator('[data-q="board:randsea"]').tap(); await sleep(150);
   ok(await G(() => JSON.parse(localStorage.getItem("colonist_last_settings")).board) === "randsea", "Home: Random Seafarers saved");
@@ -143,17 +143,17 @@ async function browser() {
   await page.locator(`[data-q="players:4"]`).tap(); await page.locator('[data-q="board:randsea"]').tap(); await sleep(150);
   await shot("home-en-night.png");
   await page.locator("[data-home=adjust]").tap(); await sleep(500);
-  ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 6 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 6, "Sheet: six cards with a subtitle");
+  ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 7 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 7, "Sheet: seven cards with a subtitle (w51)");
   await shot("sheet-en-night.png");
-  ok(await G(() => /Random Seafarers is a 3–4 player map|Seafarers is a 3–4 player scenario/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the 3-4 player note");
+  ok(await G(() => /(Random Seafarers|Seafarers) is for up to 4 players/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the 3-4 player note");
   ok(await G(() => /14 points/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: 14 points in the scenario");
   ok(await G(() => document.querySelectorAll('.sh-bots [data-bot="4"][disabled], .sh-bots [data-bot="5"][disabled]').length) === 2, "Sheet: the 5th and 6th seat are off");
   await page.locator('[data-action=cancel]').tap(); await sleep(400);
   // ── NL ──
   await G(() => { localStorage.setItem("colonist_lang", "nl"); sessionStorage.setItem("keep", "1"); });
   await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(600);
-  const nl = await G(() => [...document.querySelectorAll(".hm-quick .hm-map b")].map((e) => e.textContent));
-  ok(nl[5] === "Willekeurige zeevaarders", "Home (NL): the card name", nl);
+  const nl = await G(() => [...document.querySelectorAll(".hm-quick .hm-map b")].map((e) => e.textContent.replace(/\u00ad/g, ""))); // w51 the NL name carries a soft hyphen (zee-vaarders) to break in the card
+  ok(nl[6] === "Willekeurige zeevaarders", "Home (NL): the card name", nl);
   await shot("home-nl-night.png");
   await G(() => { localStorage.setItem("colonist_lang", "en"); sessionStorage.setItem("keep", "1"); });
   await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(600);
