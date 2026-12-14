@@ -329,7 +329,7 @@ export function spotChart(g, m, P, pid) {
       if (!x && ov) { const i = ov.bars.findIndex((b) => String(b.node) === String(d.node)); if (i >= 0) x = { b: ov.bars[i], i }; } // (not on this chart: its rank and win chance at that pick)
       if (!x) return `<button type="button" class="sc-sp sc-nr" data-scto="d${d.g}" data-scnode="${d.node}" data-sclab="${esc(f("pick {n}", { n: kOf.get(d.g) }))}">${f("pick {n}", { n: kOf.get(d.g) })}</button>`; // (no number for it: its place on the board)
       return `<button type="button" class="sc-sp${d.pid === pid ? " me" : ""}"${ov && ov.id !== q.id ? ` data-scp="${ov.id}" data-sclab="${esc(f("pick {n}", { n: ov.n }))}"` : ` data-scto="${x.b.key}"`} aria-label="${esc(f("Spot {x}", { x: x.i + 1 }))}"><i class="px-rn sc-rk">${x.i + 1}</i> ${X.n(x.b.ref)}</button>`; };
-    const rows = seats.map((s) => `<div class="sc-sr${s === pid ? " me" : ""}"><i class="sc-sd" style="--c:var(--p${s}, #888)" aria-hidden="true"></i><span class="sc-sn">${seatNm(s)}</span><span class="sc-ss">${M.order.filter((d) => d.pid === s).map(spot).join("")}</span></div>`).join("");
+    const rows = seats.map((s) => `<div class="sc-sr${s === pid ? " me" : ""}"><i class="sc-sd" style="--c:var(--p${s}, #888)" aria-hidden="true"></i><span class="sc-sn" data-nm>${seatNm(s)}</span><span class="sc-ss">${M.order.filter((d) => d.pid === s).map(spot).join("")}</span></div>`).join("");
     return `<div class="sc-sum" data-scsum><p class="sc-sb">${f("Best spot")} <button type="button" class="sc-sp" data-scto="${b0.key}"><i class="px-rn sc-rk">1</i> ${X.n(b0.ref)}</button></p>${rows}</div>`;
   };
   const views = VW.map((q) => {
@@ -390,7 +390,7 @@ export function startBoard(g, m, pid, det = null) {
     return `<div class="sb-pk${on ? " open" : ""}" data-sbp="${p.n}"><div class="sb-rl">${head}${best}${tog}</div>${body ? `<div class="px-pickc" id="sbd${nn}" data-pick="${nn}"${on ? "" : " hidden"}>${body}</div>` : ""}</div>`;
   }).join("");
   const keyInfo = `<details class="su-inf sb-inf" data-inf="sb"${g._infOpen?.sb ? " open" : ""}><summary aria-label="${f("About the numbers")}">i</summary><p>Tile numbers are dice numbers. Dots = how often that number rolls (more dots, more income). Win chance also counts the resource mix and room to expand, not only dots. ${you ? "Other spots: points vs your pick." : "Other spots: points vs the pick."}</p></details>`;
-  const key = `<p class="px-fn sb-key">${(you ? f("Each player’s colour: their picks (which one in the circle). Gold: the best spots for your picks ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" }) : f("Each player’s colour: their picks (which one in the circle). Gold: the best spots for {x}’s picks ({a} = the best for pick 1, then {b}).", { x: name, a: "1a", b: "1b, 1c" }))} ${keyInfo}</p>`;
+  const key = `<p class="px-fn sb-key">${f("Colours: everyone’s picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })} ${keyInfo}</p>`;
   const none = P.length ? "" : `<p class="px-fn sb-none">No set-up picks were recorded for this player.</p>`;
   return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${live}${P.length ? key : none}${m ? spotChart(g, m, P, pid) : ""}<div class="sb-rows">${rows}</div></section>`;
 }
