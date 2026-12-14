@@ -469,7 +469,7 @@ html[data-palette="night"], html[data-palette="dusk"] { --mt-lake: #2A7B86; --mt
 .hm-mrow[data-more-l][data-more-r] .hm-maps { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
 .hm-qmap .hm-map { flex: 0 0 calc((100% - 12px) / 2.5); padding: 4px 3px 4px; gap: 2px; }
 .hm-qmap .hm-map-f, .hm-qmap .hm-map-f .fts { gap: 6px; }
-.hm-qmap .hm-map-nm { gap: 1px 4px; }
+.hm-qmap .hm-map-nm { gap: 1px 4px; min-height: 28px; align-content: center; } /* two lines for every card, so the row keeps its height when cards leave it (5-6 players) */
 .hm-qmap .hm-map-new { line-height: 1.3; }
 .hm-qmap .hm-map:disabled { display: none; } /* at 5-6 players: gone from the row, the "+5" tile says where they are */
 .hm-qmap .hm-map-th { height: 46px; } /* kept low: Home must not scroll on a tall phone with the Resume row */

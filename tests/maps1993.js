@@ -113,6 +113,7 @@ async function browser() {
   await shot("home-en-night.png");
   await page.locator("[data-home=adjust]").tap(); await sleep(500);
   ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 7 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 7, "Sheet: seven cards with a subtitle (w51)");
+  await G(() => { const f = document.querySelector(".sh-sheet details.hm-more"); if (f) f.open = true; }); await sleep(150); // w51 r5 the sheet folds the 2-4 player maps under "More maps"
   await page.locator('[data-set="board:lake"]').tap(); await sleep(200);
   ok(await G(() => /Lake is for up to 4 players/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the up-to-4-players note for a map");
   ok(await G(() => JSON.parse(localStorage.getItem("colonist_last_settings")).board) === "lake", "Sheet: Lake saved");
