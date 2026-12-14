@@ -1,4 +1,11 @@
 // w49 Dutch for the Start tab on ONE frame (src/post-board.js emptyTop / topChart / startBoard): the empty board's top 15 (A to O) and the turn-time pick rows. [English, Dutch] pairs.
+// w49 R6 the start sentence, every combination (src/post-tabs.js startSentence): built from the same parts in both languages
+const SEN = [];
+{ const S = { strong: [["Strong seat and good picks", "Sterke zitplaats en goede keuzes"], ["Strong seat, but ", "Sterke zitplaats, maar "]], fair: [["Ordinary seat and good picks", "Gewone zitplaats en goede keuzes"], ["Ordinary seat; ", "Gewone zitplaats; "]], weak: [["Weak seat, but good picks", "Zwakke zitplaats, maar goede keuzes"], ["Weak seat, and ", "Zwakke zitplaats, en "]] };
+  const RG = [["", ""], ["; the rest of the set-up cost {r} pp", "; de rest van de opstelling kostte {r} pp"], ["; the rest of the set-up gave {r} pp back", "; de rest van de opstelling gaf {r} pp terug"]];
+  const RC = [["", ""], [", the rest of the set-up another {r}", ", de rest van de opstelling nog eens {r}"], [", the rest of the set-up gave {r} back", ", de rest van de opstelling gaf {r} terug"]];
+  const W = [["your picks", "je keuzes"], ["the picks", "de keuzes"]];
+  Object.values(S).forEach(([g, c]) => { RG.forEach(([e, n]) => SEN.push([`${g[0]}${e}.`, `${g[1]}${n}.`])); W.forEach(([we, wn]) => RC.forEach(([e, n]) => SEN.push([`${c[0]}${we} cost {n} pp${e}.`, `${c[1]}${wn} kostten {n} pp${n}.`]))); }); }
 export const NL_W49 = [
   ["The board after the set-up with the 15 best spots of the empty board, A to O", "Het bord na de opstelling met de 15 beste plekken van het lege bord, A tot O"],
   ["The top 15 of the empty board: not checked for this game.", "De top 15 van het lege bord: niet gemeten voor dit spel."],
@@ -46,9 +53,9 @@ export const NL_W49 = [
   ["Outside top {n}", "Buiten top {n}"],
   // w49 R5
   ["Rest of set-up", "Rest van de opstelling"],
-  ["Rest of set-up: the others’ picks, the re-check at your pick 2 and the small drift between the estimates.", "Rest van de opstelling: de keuzes van de anderen, de hercontrole bij je keuze 2 en het kleine verschil tussen de schattingen."],
-  ["Rest of set-up: the other players’ picks, the re-check at pick 2 and the small drift between the estimates.", "Rest van de opstelling: de keuzes van de andere spelers, de hercontrole bij keuze 2 en het kleine verschil tussen de schattingen."],
-  ["After set-up: once everyone has placed. Start position and After set-up compared with an equal chance of {b}.", "Na opstelling: als iedereen geplaatst heeft. Startpositie en Na opstelling vergeleken met een gelijke kans van {b}."],
+  ["Rest of set-up: the others’ picks, a re-check of your pick 2, estimate drift.", "Rest van de opstelling: de keuzes van anderen, een hercontrole van je keuze 2, schattingsverschil."],
+  ["Rest of set-up: the other picks, a re-check of pick 2, estimate drift.", "Rest van de opstelling: de andere keuzes, een hercontrole van keuze 2, schattingsverschil."],
+  ["After set-up: once everyone has placed. An equal chance is {b}.", "Na opstelling: als iedereen geplaatst heeft. Een gelijke kans is {b}."],
   ["Close to best", "Dicht bij de beste"], ["Weaker pick", "Zwakkere keuze"],
   ["Higher on your turn than on the empty board: others’ settlements changed the board.", "Hoger op jouw beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
   ["Higher on their turn than on the empty board: others’ settlements changed the board.", "Hoger op hun beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
@@ -57,4 +64,12 @@ export const NL_W49 = [
   ["Different on your turn than on the empty board: others’ settlements changed the board.", "Anders op jouw beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
   ["Different on their turn than on the empty board: others’ settlements changed the board.", "Anders op hun beurt dan op het lege bord: de dorpen van anderen veranderden het bord."],
   ["Gold: free · colour: taken (1st or 2nd pick)", "Goud: vrij · kleur: genomen (1e of 2e keuze)"],
+  // w49 R6
+  ["Best 5 spots", "Beste 5 plekken"], ["Best 5 spots for pick {n}", "Beste 5 plekken voor keuze {n}"], ["How is this worked out", "Hoe is dit berekend"],
+  ["Best 5 free spots on your turn", "Beste 5 vrije plekken op jouw beurt"], ["Best 5 free spots on that turn", "Beste 5 vrije plekken op die beurt"],
+  ["Already taken or next to a settlement: {x}.", "Al bezet of naast een dorp: {x}."],
+  ["Still free, but worth less on your turn:", "Nog vrij, maar minder waard op jouw beurt:"], ["Still free, but worth less on their turn:", "Nog vrij, maar minder waard op hun beurt:"],
+  ["The rest of the set-up cost {r} pp.", "De rest van de opstelling kostte {r} pp."], ["The rest of the set-up cost another {r} pp.", "De rest van de opstelling kostte nog eens {r} pp."],
+  ["The rest of the set-up gave {r} pp back.", "De rest van de opstelling gaf {r} pp terug."],
+  ...SEN,
 ];

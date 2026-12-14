@@ -107,8 +107,8 @@ const SEATS = async () => {
           ok(U.rows.every((r) => r.tog && r.det === true), `${k}: w45 each pick's details are folded under its row`, U.rows);
           ok(U.sumClosed && U.suVis === 0, `${k}: w45 the sum is folded behind "How does this add up"`, [U.sumClosed, U.suVis]);
           ok([...U.vfacts, ...U.bfacts].length > 6 && [...U.vfacts, ...U.bfacts].every(good), `${k}: w45 every number of the verdict strip and the board rows is a fact equal to the store`, [...U.vfacts, ...U.bfacts].filter((x) => !good(x)));
-          ok(!U.sent || U.sent.split(/\s+/).length <= 14, `${k}: w45 the verdict sentence has at most 14 words`, U.sent);
-          ok(!U.sent || /good picks|goede keuzes/.test(U.sent) || U.sentFacts.join() === `su.mine:${U.me}`, `${k}: w45 the sentence's cost is the picks added up (su.mine)`, [U.sent, U.sentFacts]);
+          ok(!U.sent || U.sent.split(/\s+/).length <= 17, `${k}: w45 the verdict sentence is short (w49 R6: at most 17 words, it now covers the whole chain: the picks and the rest of the set-up)`, U.sent);
+          ok(!U.sent || /good picks|goede keuzes/.test(U.sent) || U.sentFacts.join(" ").split(" ")[0] === `su.mine:${U.me}` && U.sentFacts.join(" ").split(" ").every((x) => x === `su.mine:${U.me}` || x === `su.chain:${U.me}`), `${k}: w45 the sentence's cost is the picks added up (su.mine), w49 R6 then the rest of the set-up (su.chain)`, [U.sent, U.sentFacts]);
           ok(!U.over, `${k}: no sideways scroll (folded)`);
           if (lang === "nl") ok(!/\b(Seat|board|After|Pick|picks|cost|points|Strong|Weak|Ordinary)\b/.test(U.txt), `${k}: w45 NL verdict strip has no English`, U.txt);
           // a pick row's Top 5 opens its details in place, only one at a time

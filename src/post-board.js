@@ -339,13 +339,25 @@ export function startBoard(g, m, pid, det = null) {
     const pickLab = esc(you ? f("your pick {n}", { n: p.n }) : f("pick {n}", { n: p.n }));
     if (!(p.sp && X)) return `<div class="sb-pk" data-sbp="${p.n}"><div class="sb-rl"><button type="button" class="sb-r" data-sbk="p${p.n}" data-node="${p.node}" data-sblab="${pickLab}" aria-pressed="false">${mineT}${lab}</button></div><p class="px-fn sb-wait">${m && done ? "Best free spot: not checked for this pick" : "Best free spot: still being checked"}</p></div>`;
     const top0 = p.sp.shortlist?.[0], good = p.sp.followed || p.rk === 0, bestRef = top0 && !top0.played ? X.slRef(nn, 0, p.sp) : null; // (a pick within 2 points of the best: "Good pick", as on the Moves board)
-    // w49 R2 the turn-time row carries the same letter coins as the board and the chart ("Pick 1: O 38%", "Best free: C 45% (+7 pp)"); a spot outside the top 15: a dashed coin
-    const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" data-node="${p.node}" data-sblab="${pickLab}" data-sbv="${esc(turnW(pct(`pick${nn}.win`)))}" aria-pressed="false" data-sbq="${q || "none"}">${icon}<b class="sb-pn">${f("Pick {n}", { n: p.n })}</b>${coin(p.node).replace('class="sc-cd out"', `class="sc-cd out" style="--c:var(--p${pid}, #888)"`)}${X.n(`pick${nn}.win`, { cls: "sb-w" })}</button>`;
-    // w49 R5 ONE sign: the row's loss "−7 pp" in a verdict pill on every pick ("Mistake · −7 pp", "Close to best · −1 pp", "Best free spot"); the best free spot shows its win chance only
-    const cost = `pick${nn}.cost`, cv = X.has(cost) ? Math.round(X.v(cost)) : null, num = X.has(cost) ? `${X.n(cost, { bare: true })}<span class="sb-pp">&nbsp;pp</span>` : "";
+    // w49 R5 ONE sign: the row's loss "−7 pp" in a verdict pill on every pick ("Mistake · −7 pp", "Close to best · −1 pp", "Best free spot"); R6 the pill on the pick line itself,
+    // with the grade's icon (no second icon); every number of the row tagged "on your turn" (never a bare 38% next to the chart's 38s); "Best free" a plain line
+    const NB = "\u202f"; // (a thin no-break space: "−7 pp")
+    const cost = `pick${nn}.cost`, cv = X.has(cost) ? Math.round(X.v(cost)) : null, num = X.has(cost) ? `${X.n(cost, { bare: true })}<span class="sb-pp">${NB}pp</span>` : "";
     const word = p.rk === 0 ? f("Best free spot") : good ? (cv ? f("Close to best") : f("Good pick")) : (q ? `<span data-i18n-skip>${esc(qLabel(st ? "star" : q))}</span>` : f("Weaker pick"));
-    const ok = `<span class="${good ? "px-ok" : "px-no"} sb-vp" data-sbvq="${good ? "ok" : q || "no"}">${word}${p.rk !== 0 && cv ? ` <span class="sb-gc">${num}</span>` : ""}</span>`;
-    const best = bestRef && p.rk !== 0 ? `<button type="button" class="sb-c sb-bst" data-sbk="b${p.n}${RANK[0]}" data-node="${top0.node}" data-sblab="${esc(f("best free spot"))}" data-sbv="${esc(turnW(pct(bestRef.win)))}" aria-pressed="false"><span>${f("Best free:")}</span>${coin(top0.node)}${X.n(bestRef.win, { cls: "sb-bw" })}</button>` : "";
+    const ok = `<span class="${good ? "px-ok" : "px-no"} sb-vp" data-sbvq="${good ? "ok" : q || "no"}">${q ? qiIcon(q, 16, st) : ""}${word}${p.rk !== 0 && cv ? ` <span class="sb-gc">${num}</span>` : ""}</span>`;
+    const ot = `<small class="sb-ot">${you ? f("on your turn") : f("on their turn")}</small>`;
+    const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" data-node="${p.node}" data-sblab="${pickLab}" data-sbv="${esc(turnW(pct(`pick${nn}.win`)))}" aria-pressed="false" data-sbq="${q || "none"}">${q ? "" : mineT}<b class="sb-pn">${f("Pick {n}", { n: p.n })}</b>${coin(p.node).replace('class="sc-cd out"', `class="sc-cd out" style="--c:var(--p${pid}, #888)"`)}<span class="sb-wt">${ot}${X.n(`pick${nn}.win`, { cls: "sb-w" })}</span>${ok}</button>`;
+    const best = bestRef && p.rk !== 0 ? `<button type="button" class="sb-c sb-bst" data-sbk="b${p.n}${RANK[0]}" data-node="${top0.node}" data-sblab="${esc(f("best free spot"))}" data-sbv="${esc(turnW(pct(bestRef.win)))}" aria-pressed="false"><span>${f("Best free:")}</span>${coin(top0.node)}<span class="sb-wt">${ot}${X.n(bestRef.win, { cls: "sb-bw" })}</span></button>` : "";
+    // w49 R6 why the best free spot was not A: the top-15 letters above it that were taken (or next to a settlement) by this pick, and those still free but worth less on the turn
+    let freeL = "";
+    const dgi = E?.order.find((d) => d.node === p.node && d.pid === pid), fs = dgi ? freeSet(g, E.order, dgi.i) : null;
+    if (E && fs) {
+      const ref = E.at.get(p.rk === 0 ? p.node : top0?.node), lim = ref?.code ? ref.rank : TOPN + 1, above = E.top.filter((c) => c.rank < lim && c.node !== p.node);
+      const gone = above.filter((c) => !fs.has(c.node)).map((c) => c.code), still = above.filter((c) => fs.has(c.node));
+      const sl = p.sp.shortlist || [], stillT = still.map((c) => { const k = sl.findIndex((x) => x.node === c.node), r = k >= 0 ? X.slRef(nn, k, p.sp).win : null; return `<span class="sb-fc" data-i18n-skip>${c.code}</span>${r && X.has(r) ? ` ${X.n(r)}` : ""}`; });
+      const parts = [gone.length ? `<span>${f("Already taken or next to a settlement: {x}.", { x: gone.join(", ") })}</span>` : "", still.length ? `<span>${you ? f("Still free, but worth less on your turn:") : f("Still free, but worth less on their turn:")}</span> ${stillT.join(", ")}.` : ""].filter(Boolean);
+      if (parts.length) freeL = `<p class="px-fn sb-fr" data-sbfree="${gone.join("")}">${parts.join(" ")}</p>`;
+    }
     // w49 R4 the empty-board numbers in ONE small grey line under the row ("Empty board: O 33%, G 37%."); R5 the reason once, under the last pick (startBoard: why)
     const eb = (node) => { const e = E?.at.get(node); return e?.ref && X.has(e.ref) ? { x: e.code || "15+", ref: e.ref } : null; };
     const e1 = eb(p.node), e2 = best ? eb(top0.node) : null;
@@ -356,8 +368,8 @@ export function startBoard(g, m, pid, det = null) {
       why = `<p class="px-fn sb-eb">${X.ph(tpl, vars)}</p>`;
     }
     const body = det ? det(p.sp) : "", on = openN === nn && !!body;
-    const tog = body ? `<button type="button" class="sb-tog" data-pxpick="${nn}" aria-expanded="${on}" aria-controls="sbd${nn}" aria-label="${f("Top 5 spots for pick {n}", { n: nn })}"><span class="sb-tl">Top 5</span><svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : "";
-    return `<div class="sb-pk${on ? " open" : ""}" data-sbp="${p.n}"><div class="sb-rl">${head}${tog}${best}${ok}</div>${why}${body ? `<div class="px-pickc" id="sbd${nn}" data-pick="${nn}"${on ? "" : " hidden"}>${body}</div>` : ""}</div>`;
+    const tog = body ? `<button type="button" class="sb-tog" data-pxpick="${nn}" aria-expanded="${on}" aria-controls="sbd${nn}" aria-label="${f("Best 5 spots for pick {n}", { n: nn })}"><span class="sb-tl">${f("Best 5 spots")}</span><svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : "";
+    return `<div class="sb-pk${on ? " open" : ""}" data-sbp="${p.n}"><div class="sb-rl">${head}${best}</div>${freeL}${why}${tog ? `<div class="sb-tg">${tog}</div>` : ""}${body ? `<div class="px-pickc" id="sbd${nn}" data-pick="${nn}"${on ? "" : " hidden"}>${body}</div>` : ""}</div>`;
   }).join("");
   const turnS = you ? "your turn" : "their turn", fp = E && E.order[0]?.pid === pid;
   const reason = !DS.length ? "" : `<p class="px-fn sb-eb sb-ebr">${DS.every((d) => d === 0) ? (fp && P.length === 1 ? `The same on ${turnS}: nobody had built yet.` : `The same on ${turnS}.`) : DS.every((d) => d >= 0) ? `Higher on ${turnS} than on the empty board: others’ settlements changed the board.` : DS.every((d) => d <= 0) ? `Lower on ${turnS} than on the empty board: others’ settlements changed the board.` : `Different on ${turnS} than on the empty board: others’ settlements changed the board.`}</p>`;
