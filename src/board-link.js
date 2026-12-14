@@ -12,7 +12,7 @@
 // board is scaled). The helper adds its own few CSS rules once (class names bl-*), so a page needs no stylesheet for it.
 const NS = "http://www.w3.org/2000/svg";
 const CSS = `.bl-g{pointer-events:none;opacity:0;transition:transform .15s ease,opacity .15s ease}.bl-g.on{opacity:1}
-.bl-g .bl-h{fill:var(--bl-c,#E0A040);fill-opacity:.55;stroke:#fff;stroke-width:var(--bl-sw,2)}.bl-g.alt .bl-h{fill:none;stroke:var(--bl-c,#E0A040);stroke-dasharray:4 3}
+.bl-g .bl-hl{fill:none;stroke:#fff;stroke-opacity:.9;stroke-width:var(--bl-hw,6)}.bl-g .bl-h{fill:var(--bl-c,#E0A040);fill-opacity:.55;stroke:#fff;stroke-width:var(--bl-sw,2)}.bl-g.alt .bl-h{fill:var(--bl-c,#E0A040);fill-opacity:.25;stroke:var(--bl-c,#E0A040);stroke-dasharray:4 3}
 .bl-g .bl-p{fill:#1F2937;fill-opacity:.92}.bl-g .bl-ln{stroke:#1F2937;stroke-opacity:.8;fill:none}.bl-g .bl-t{fill:#fff;font-weight:800;font-family:Inter,system-ui,sans-serif}
 @media (prefers-reduced-motion: reduce){.bl-g{transition:none}}`;
 function ensureStyle(doc) {
@@ -31,7 +31,7 @@ export function visRect(el) {
   for (let a = el.parentElement; a && a !== el.ownerDocument.body; a = a.parentElement) { const o = w.getComputedStyle(a).overflowY; if (o === "auto" || o === "scroll" || o === "hidden") { const r = a.getBoundingClientRect(); top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); } }
   return { top, bottom };
 }
-export const AVOID = "circle.px-nt, g.sbk:not(.xtra) > text, g.sbk.xtra.on > text";
+export const AVOID = "circle.px-nt, g.hb > rect, g.sbk:not(.xtra) > text, g.sbk.xtra.on > text"; // (number tokens, port labels, the pick tokens on show)
 /** w48 R1 where a label pill goes: of a few places around its ghost (above, below, beside), the one that covers the least of the marks to avoid (number tokens, labels,
  *  the other pill) and stays inside the board; ties keep the preferred order (the main label above, the alternative's below) */
 function placePill(t, g, p, w, h, s, k, alt, avoid) {
@@ -65,13 +65,14 @@ export function createBoardLink(svg, { pos = null, avoid = AVOID } = {}) {
   const scale = (sv) => { const vb = sv.viewBox?.baseVal, w = sv.getBoundingClientRect().width; return vb && vb.width && w ? w / vb.width : 1; }; // screen px per svg unit
   const mk = (t, alt) => {
     const g = doc.createElementNS(NS, "g"); g.setAttribute("class", `bl-g${alt ? " alt" : ""}`); g.setAttribute("aria-hidden", "true");
-    g.innerHTML = `<path class="bl-h"/><line class="bl-ln"/><rect class="bl-p"/><text class="bl-t" text-anchor="middle"></text>`; t.sv.appendChild(g); return g;
+    g.innerHTML = `<path class="bl-hl"/><path class="bl-h"/><line class="bl-ln"/><rect class="bl-p"/><text class="bl-t" text-anchor="middle"></text>`; t.sv.appendChild(g); return g;
   };
   const draw = (t, alt, id, o = {}) => {
     const g = alt ? (t.A ||= mk(t, true)) : (t.G ||= mk(t, false));
     const p = at(id); if (!p) { g.classList.remove("on"); g.removeAttribute("data-blid"); return false; }
     const k = 1 / scale(t.sv), s = 11 * k, fs = 12 * k, label = [o.label, o.value].filter((x) => x != null && x !== "").join(" · ");
-    g.querySelector(".bl-h").setAttribute("d", `M${-s} ${s * 0.55}V${-s * 0.2}L0 ${-s * 1.05}L${s} ${-s * 0.2}V${s * 0.55}Z`);
+    const hd = `M${-s} ${s * 0.55}V${-s * 0.2}L0 ${-s * 1.05}L${s} ${-s * 0.2}V${s * 0.55}Z`; g.querySelector(".bl-h").setAttribute("d", hd); g.querySelector(".bl-hl").setAttribute("d", hd); // (a white halo under it: the spot shows even under stacked pick tokens; the ghost is drawn above every mark)
+    g.style.setProperty("--bl-hw", String(6 * k));
     if (o.color) g.style.setProperty("--bl-c", o.color); else g.style.removeProperty("--bl-c");
     g.style.setProperty("--bl-sw", String(2 * k));
     const tx = g.querySelector(".bl-t"), r = g.querySelector(".bl-p");
@@ -108,7 +109,7 @@ export function createBoardLink(svg, { pos = null, avoid = AVOID } = {}) {
     has: (id) => !!at(id),
     /** peek(true, avoid): while the board is out of view, a small copy of it floats at the top or bottom of the screen (away from the rect `avoid`, e.g. the chart under the
      *  finger) and shows the same ghosts; peek(false) removes it */
-    peek(on, avoid = null) {
+    peek(on, avoid = null, o = {}) {
       if (!on) { wrap?.remove(); wrap = null; mini = null; return false; }
       if (wrap) return true;
       const r = svg.getBoundingClientRect(), vis = visRect(svg); if (!r.width || (r.top >= vis.top - 1 && r.bottom <= vis.bottom + 1)) return false;
@@ -117,6 +118,11 @@ export function createBoardLink(svg, { pos = null, avoid = AVOID } = {}) {
       wrap.style.cssText = `position:fixed;z-index:60;right:16px;${low ? `bottom:${Math.max(16, vh - vis.bottom + 8)}px` : `top:${Math.max(16, vis.top + 8)}px`};width:min(220px,58vw);padding:4px;border-radius:12px;background:var(--sheet,#fff);box-shadow:0 4px 18px rgba(0,0,0,.25);pointer-events:none`;
       const c = svg.cloneNode(true); c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); c.querySelectorAll(".bl-g, .xtra:not(.on)").forEach((x) => x.remove()); // (marks the board's own stylesheet hides, e.g. tokens shown only while lit, would show outside it)
       c.style.cssText = "display:block;width:100%;height:auto"; wrap.appendChild(c); doc.body.appendChild(wrap); mini = target(c);
+      if (o.beside && avoid) { // (w48 R1 beside a chart: on the side away from the tapped column, its foot at the chart's foot, so the title and the chips above stay clear)
+        const vw = doc.defaultView?.innerWidth || 0, left = avoid.left + avoid.width / 2 > vw / 2, vb = svg.viewBox?.baseVal, mw = wrap.getBoundingClientRect().width, mh = vb && vb.width ? (mw - 8) * vb.height / vb.width + 8 : wrap.getBoundingClientRect().height; // (the height from the board's own shape: the copy may not be laid out yet)
+        const V = o.vis || vis, top = Math.max(V.top + 8, Math.min(V.bottom - mh - 8, o.beside.bottom - mh)); // (o.vis: the chart's own visible band; the board's is off screen)
+        wrap.style.top = `${top}px`; wrap.style.bottom = "auto"; wrap.style.right = left ? "auto" : "16px"; wrap.style.left = left ? "16px" : "auto";
+      }
       if (last.h) draw(mini, false, ...last.h); if (last.a) draw(mini, true, ...last.a);
       return true;
     },

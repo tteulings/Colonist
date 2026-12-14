@@ -98,9 +98,9 @@ const view = () => { const v = document.querySelector("[data-sc] [data-scg]:not(
     ok(st.view === "s" && gs.some((x) => !x.alt && x.id === st.node && /Start/.test(x.text)), `${tag}: the Start chip shows the opening and the first spot chosen`, { st, gs });
 
     // w48 R1 5. the label pills keep off the board's numbers: no pill covers more than a sliver of a number token
-    const cover = await page.evaluate(() => { const sv = document.querySelector("[data-sbcard] svg.px-mapsvg"), nts = [...sv.querySelectorAll("circle.px-nt")].map((c) => c.getBoundingClientRect());
+    const cover = await page.evaluate(() => { const sv = document.querySelector("[data-sbcard] svg.px-mapsvg"), nts = [...sv.querySelectorAll("circle.px-nt, g.hb > rect")].map((c) => c.getBoundingClientRect());
       return [...sv.querySelectorAll(".bl-g.on .bl-p")].filter((p) => p.style.display !== "none").map((p) => { const r = p.getBoundingClientRect(); let worst = 0; nts.forEach((n) => { const ix = Math.min(r.right, n.right) - Math.max(r.left, n.left), iy = Math.min(r.bottom, n.bottom) - Math.max(r.top, n.top); if (ix > 0 && iy > 0) worst = Math.max(worst, (ix * iy) / (n.width * n.height)); }); return Math.round(worst * 100); }); });
-    ok(cover.length > 0 && cover.every((x) => x <= 15), `${tag}: the ghost labels do not cover the board's number tokens (at most 15 % of one)`, cover);
+    ok(cover.length > 0 && cover.every((x) => x <= 15), `${tag}: the ghost labels do not cover the board's number tokens or port labels (at most 15 % of one)`, cover);
     // w48 R1 6. an open (i) stays open while the review redraws the tab (about once a second during a check)
     await page.evaluate(() => { document.querySelector("[data-sbcard] details[data-inf=sc] summary").click(); document.querySelector("[data-sbcard] details[data-inf=sb] summary").click(); }); await sleep(200);
     await page.evaluate(() => { const g = window.__colonistGame; g._rvDrawReview(); }); await sleep(400);
@@ -111,9 +111,10 @@ const view = () => { const v = document.querySelector("[data-sc] [data-scg]:not(
     await page.evaluate(() => { window.__colonistGame._sbSel = {}; const l = document.querySelector("[data-sc] [data-scg]:not([hidden]) [data-sclist]"), s = document.querySelector(".rv-scroll"), r = l.getBoundingClientRect(); s.scrollTop += r.bottom - (innerHeight - 30); }); await sleep(500);
     const ct = await page.evaluate(() => { const sv = document.querySelector("[data-sbcard] svg.px-mapsvg").getBoundingClientRect(), vr = document.querySelector(".rv-scroll").getBoundingClientRect(), c = [...document.querySelectorAll("[data-sc] [data-scg]:not([hidden]) .sc-c")].find((x) => x.offsetWidth > 0), r = c.getBoundingClientRect(); return { out: sv.top < vr.top || sv.bottom > vr.bottom, x: r.left + r.width / 2, y: r.top + r.height * 0.6, top: document.querySelector(".rv-scroll").scrollTop }; });
     await page.touchscreen.tap(ct.x, ct.y); await sleep(500);
-    const c1 = await page.evaluate(() => ({ mini: !!document.querySelector(".bl-mini"), top: document.querySelector(".rv-scroll").scrollTop, tip: document.querySelector("[data-sc] [data-scg]:not([hidden]) [data-sctip]")?.textContent.replace(/\s+/g, " ").trim() }));
+    const c1 = await page.evaluate(() => ({ mini: !!document.querySelector(".bl-mini"), clear: (() => { const m = document.querySelector(".bl-mini")?.getBoundingClientRect(); if (!m) return true; return [...document.querySelectorAll("[data-sc] .sc-h, [data-sc] .sc-ord")].every((e) => { const r = e.getBoundingClientRect(); return r.bottom <= m.top || r.top >= m.bottom || r.right <= m.left || r.left >= m.right || r.bottom < 0; }); })(), top: document.querySelector(".rv-scroll").scrollTop, tip: document.querySelector("[data-sc] [data-scg]:not([hidden]) [data-sctip]")?.textContent.replace(/\s+/g, " ").trim() }));
     await sleep(2300); const c2 = await page.evaluate(() => !!document.querySelector(".bl-mini"));
     ok(!ct.out || (c1.mini && !c2), `${tag}: a column tapped with the board out of view: the board's small copy floats ~2 s`, { ct, c1, c2 });
+    ok(c1.clear, `${tag}: the floating board keeps off the chart's title and the Order chips (w48 R2)`, c1);
     ok(Math.abs(c1.top - ct.top) <= 2, `${tag}: a column tap leaves the page where it is`, { before: ct.top, after: c1.top });
     ok(/^(Spot|Plek) \S+ · \d+%/.test(c1.tip || ""), `${tag}: the tip is a sentence ("Spot 4 · 26% · rank 4")`, c1.tip);
 

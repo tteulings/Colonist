@@ -17,7 +17,7 @@ import { QUALITY, qualityOf, starOf, pickGradeOf } from "./review/coach-rules.js
 import { startHard, startGood, VD_WORDS } from "./review/verdict.js";
 import { isNL } from "./i18n.js";
 import { estSpots } from "./review/analysis-facts.js";
-import { createBoardLink } from "./board-link.js"; // w48 the chart <-> board link (scrub, board tap, chip tap)
+import { createBoardLink, visRect } from "./board-link.js"; // w48 the chart <-> board link (scrub, board tap, chip tap)
 
 const f1 = (v) => (+v).toFixed(1);
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
@@ -318,16 +318,16 @@ export function spotChart(g, m, P, pid) {
       const lab = b.label || String(i + 1), mine = b.own && q.seat === pid;
       return `${gap}<button type="button" class="sc-c${b.own ? " own" : ""}${b.est ? " est" : ""}${k ? "" : " sc-hid"}"${b.own ? ` style="--c-own:var(--p${q.seat}, #888)"` : ""} data-sbk="${b.key}" data-scv="${b.v}" data-scnode="${b.node ?? ""}" data-sctook="${b.took ? `${b.took.pid}:${b.took.g}` : ""}" data-scrank="${i + 1}" aria-pressed="false" aria-label="${esc(b.label ? f("Spot {x}", { x: b.label }) : b.est ? f("Rank {n}, estimate", { n: i + 1 }) : f("Rank {n}", { n: i + 1 }))}"><span class="sc-bar" style="--h:${(100 * b.v / top).toFixed(1)}%"><i class="sc-f"></i><span class="sc-top">${dot(b.took)}<span class="sc-vw">${X.n(b.ref, { cls: "sc-v", bare: true })}</span></span></span><i class="px-rn sc-l${mine ? " me" : ""}">${lab}</i></button>`;
     }).join("");
-    const cnt = q.shown < q.bars.length ? X.ph("top {t} + every spot chosen ({a} of {b})", { t: [q.topRef], a: [q.shownRef], b: [q.allRef] }) : q.kind === "bot" && q.src === "open" ? X.ph("{b} free spots from the start ranking (estimate)", { b: [q.allRef] }) : X.ph("every spot ({b})", { b: [q.allRef] });
+    const cnt = q.shown < q.bars.length ? `<span class="sc-cn0">${X.ph("top {t} + every spot chosen ({a} of {b})", { t: [q.topRef], a: [q.shownRef], b: [q.allRef] })}</span><span class="sc-cn1">${X.ph("every spot ({b})", { b: [q.allRef] })}</span>` : q.kind === "bot" && q.src === "open" ? X.ph("{b} free spots from the start ranking (estimate)", { b: [q.allRef] }) : q.kind === "bot" && !q.est ? (g.players[q.seat]?.isHuman ? X.ph("{b} spots played out", { b: [q.allRef] }) : X.ph("{b} spots played out by the bot", { b: [q.allRef] })) : X.ph("every spot ({b})", { b: [q.allRef] });
     const tog = q.shown < q.bars.length ? `<button type="button" class="sc-all" data-scall aria-expanded="${all}"><span class="sc-al0">${X.ph("Show all {a} ›", { a: [q.allRef] })}</span><span class="sc-al1">Show fewer ‹</span></button>` : "";
     const me = m.you !== false, nm = esc(g.players[pid]?.name || ""); // (w48 R1 somebody else's page: their name, never "your")
     const gone = q.gone ? (q.gone.top ? (me ? X.ph("Before your pick {n}, {a} of your top {b} were gone", { n: q.n, a: [q.gone.ref], b: [q.gone.top] }) : X.ph("Before {x}’s pick {n}, {a} of their top {b} were gone", { x: nm, n: q.n, a: [q.gone.ref], b: [q.gone.top] }))
       : q.gone.first ? (me ? f("You picked first in the draft") : f("{x} picked first in the draft", { x: nm })) : me ? X.ph("Before your pick {n}, {a} spots were gone", { n: q.n, a: [q.gone.ref] }) : X.ph("Before {x}’s pick {n}, {a} spots were gone", { x: nm, n: q.n, a: [q.gone.ref] })) : "";
     const who = esc(q.who || "");
     const note = q.kind === "start" ? `<p class="sc-nt">${f("The empty board before anyone places, every spot played out for {x} (who picks first).", { x: who })}</p>`
-      : q.kind === "bot" ? `<p class="sc-nt">${q.src === "open" ? f("An estimate: {x}’s free spots by the start ranking (the empty board), not played out for this pick.", { x: who }) : f("{x}’s own quick check: the best few spots played out, the rest the model’s estimate.", { x: who })}</p>`
+      : q.kind === "bot" ? `<p class="sc-nt">${q.src === "open" ? f("Not played out for this pick.") : q.est ? f("{x}’s own quick check: the best few spots played out, the rest the model’s estimate.", { x: who }) : f("{x}’s own quick check at this pick.", { x: who })}</p>` // (w48 R2 the count line says what the columns are; the note never repeats it)
       : gone ? `<p class="sc-og" data-scog>${gone}</p>` : "";
-    const leg = [q.bars.some((b) => !b.est) ? "gold = exact" : "", q.est ? "striped = estimate" : "", "● chosen at pick n", q.shown < q.bars.length ? "⋯ = spots skipped" : "", "below: label or rank"].filter(Boolean).map((t) => `<span>${t}</span>`).join(" · ");
+    const leg = [q.bars.some((b) => !b.est) ? "gold = exact" : "", q.est ? "striped = estimate" : "", "● chosen at pick n", q.shown < q.bars.length ? "⋯ = spots skipped" : "", "below: label or rank"].filter(Boolean).map((t) => `<span${t.startsWith("⋯") ? ` class="sc-lgap"` : ""}>${t}</span>`).join(`<span class="sc-ls"> · </span>`);
     return `<div class="sc-pg" data-scg="${q.id}" data-sckind="${q.kind}"${q.src ? ` data-scsrc="${q.src}"` : ""}${q.id === sel ? "" : " hidden"}><p class="sc-sub">${cnt}</p>${note}<div class="sc-plot"><div class="sc-ax px-scale" aria-hidden="true">${ticks.map((t) => `<span style="bottom:${(100 * t / top).toFixed(1)}%">${t ? `${t}%` : "0"}</span>`).join("")}</div><div class="sc-cols" data-sclist style="--top:${top}">${cols}</div></div><div class="sc-ft"><span class="sc-tip" data-sctip aria-live="polite"></span></div><p class="sc-leg">${leg}</p>${tog}</div>`;
   }).join("");
   // the turn order (w48): a grid, the first round left to right, the second (back) under it right to left, so every seat keeps its column; "Start" first. One seat-coloured
@@ -405,7 +405,7 @@ export function bindStartBoard(g, el, m, det = null) {
   const showAll = (on) => { if (!sc) return; (g._scAll ||= {})[pid] = on; sc.classList.toggle("all", on); sc.querySelectorAll("[data-scall]").forEach((x) => x.setAttribute("aria-expanded", String(on))); fit(); };
   const fit = () => {
     sc?.querySelectorAll("[data-scog]").forEach((p) => { p.hidden = false; if (p.offsetWidth && p.scrollWidth > p.clientWidth + 1) p.hidden = true; }); // (the turn-order line only when it fits on one line)
-    sc?.querySelectorAll("[data-sclist]").forEach((l) => { const c = [...l.querySelectorAll(".sc-c")].find((x) => x.offsetWidth > 0); if (c) { l.classList.toggle("thin", c.offsetWidth < 12); l.classList.toggle("narrow", c.offsetWidth < 16); } }); // (a column under 12 px: its number on scrub or tap only)
+    sc?.querySelectorAll("[data-sclist]").forEach((l) => { const c = [...l.querySelectorAll(".sc-c")].find((x) => x.offsetWidth > 0); if (c) { l.classList.toggle("thin", c.offsetWidth < 12); l.classList.toggle("narrow", c.offsetWidth < 15); } }); // (a column under 12 px: its number on scrub or tap only)
     const o = sc?.querySelector(".sc-ord"); if (o) { o.classList.remove("nolab"); if (o.scrollWidth > o.clientWidth + 1) o.classList.add("nolab"); } // (the strip too wide: no "Order" label, the (i) says it)
   };
   const colTxt = (c) => ({ label: c.querySelector(".sc-l")?.textContent || "", value: `${c.querySelector(".sc-v")?.textContent || ""}%` });
@@ -428,7 +428,7 @@ export function bindStartBoard(g, el, m, det = null) {
     if (node != null && node !== "") sc?.querySelectorAll(`.sc-oc[data-scnode="${node}"]`).forEach((c) => { c.classList.add("on"); c.setAttribute("aria-pressed", "true"); });
     el.querySelectorAll(`[data-sbk="${key}"]`).forEach((e) => { e.classList.add("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "true"); });
     tip(key); if (from !== "chip") { L?.alt(null); if (col) ghost(col); else if (node != null && node !== "") L?.highlight(node, {}); }
-    if (from === "bar" && L && col) { clearTimeout(card._peekT); if (L.peek(true, col.getBoundingClientRect())) card._peekT = setTimeout(() => { if (!g._scScrub) L.peek(false); }, 2000); } // (w48 R1 the board off screen: its small copy floats ~2 s, as while scrubbing; the page stays where it is)
+    if (from === "bar" && L && col) { clearTimeout(card._peekT); if (L.peek(true, col.getBoundingClientRect(), { beside: col.closest("[data-sclist]")?.getBoundingClientRect(), vis: visRect(col) })) card._peekT = setTimeout(() => { if (!g._scScrub) L.peek(false); }, 2000); } // (w48 R1 the board off screen: its small copy floats ~2 s, as while scrubbing; the page stays where it is)
   };
   sc?.querySelectorAll("[data-scp]").forEach((b) => { if (!b.classList.contains("sc-oc")) b.addEventListener("click", (e) => { e.stopPropagation(); showPick(b.dataset.scp); fit(); const q = cur(), own = q?.querySelector(".sc-c.own"); if (own) chipShow(q, own, "Start"); }); });
   // w48 a chip of the turn order: that pick's view on the chart, and on the board the spot chosen there and the best other spot (dashed), each with its win chance
