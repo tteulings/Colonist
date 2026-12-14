@@ -145,7 +145,7 @@ async function browser() {
   await page.locator("[data-home=adjust]").tap(); await sleep(500);
   ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 7 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 7, "Sheet: seven cards with a subtitle (w51)");
   await shot("sheet-en-night.png");
-  ok(await G(() => /Random Seafarers is a 3–4 player map|Seafarers is a 3–4 player scenario/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the 3-4 player note");
+  ok(await G(() => /(Random Seafarers|Seafarers) is for up to 4 players/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the 3-4 player note");
   ok(await G(() => /14 points/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: 14 points in the scenario");
   ok(await G(() => document.querySelectorAll('.sh-bots [data-bot="4"][disabled], .sh-bots [data-bot="5"][disabled]').length) === 2, "Sheet: the 5th and 6th seat are off");
   await page.locator('[data-action=cancel]').tap(); await sleep(400);

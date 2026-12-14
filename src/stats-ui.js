@@ -179,8 +179,8 @@ export const StatsUiMixin = {
     const rank = human ? PL[human.id].place : 0, rankTied = human && PL[human.id].tie > 1;
     const turns = this.isRush() ? `${this.rush?.rollNo ?? st?.N ?? 0}` : `${this.turn}`;
     const rhead = `<div class="gs-rhead">${this._stPortrait(winner.id, "gs-win-por av-win", 52)}<div><h3>${this._stWinsText(winner)}</h3>
-            <p class="lead">${winner.isHuman || !human ? `${winner.victoryPoints} points${this.isRush() ? "" : ` on turn ${this.turn}`}` : `You finished ${ord(rank)}`}${rankTied && !winner.isHuman ? ` <small class="gs-tie">tied</small>` : ""}</p>${this.settings?.board === "double" ? `<p class="gs-modeln">Roar Special · ${this.winPoints} pt</p>` : ""}</div></div>`; // w51 the mode under the place line
-    const ov = `<div class="gs-ov"><span><b>${turns}</b>${this.isRush() ? "rolls" : "turns"}</span><span><b>${fmtDur(st?.ms || 0)}</b>played</span>${human ? `<span><b>${rank ? ord(rank) : "—"}</b>${rankTied ? `<small class="gs-tie">tied</small>` : ""}your rank</span>` : `<span><b>${this.players.length}</b>players</span>`}</div>`;
+            <p class="lead">${winner.isHuman || !human ? `${winner.victoryPoints} points${this.isRush() ? "" : ` on turn ${this.turn}`}` : `You finished ${ord(rank)}`}${rankTied && !winner.isHuman ? `<small class="gs-tie">, tied</small>` : ""}</p>${this.settings?.board === "double" ? `<p class="gs-modeln">Roar Special · ${this.winPoints} pt</p>` : ""}</div></div>`; // w51 the mode under the place line
+    const ov = `<div class="gs-ov"><span><b>${turns}</b>${this.isRush() ? "rolls" : "turns"}</span><span><b>${fmtDur(st?.ms || 0)}</b>played</span>${human ? `<span><b>${rank ? ord(rank) : "—"}${rankTied ? `<small class="gs-tie">tied</small>` : ""}</b>your rank</span>` : `<span><b>${this.players.length}</b>players</span>`}</div>`;
     return { winner, human, ranked, PL, rank, rankTied, turns, rhead, ov };
   },
   _stShowOverlay(st, reduced, skipIntro = false) {

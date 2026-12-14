@@ -436,36 +436,54 @@ html[data-palette="night"], html[data-palette="dusk"] { --mt-lake: #2A7B86; --mt
 @media (max-width: 340px) { .hm-qmap .hm-map-double .hm-map-n small { font-size: 10px; letter-spacing: -.01em; } } /* w51 r3: "38 tegels · 13 pt" fits the third-width card at 320 px */
 
 /* ── w51 maps: one map card for Home and the New game sheet ──
-   true-shape thumbnail, the name, one fact line of icons (tiles · points · players), a check on the chosen one, "New" on Roar Special,
-   and on a card the player count rules out the reason in place of the facts. */
+   the board's true shape in a fixed box, the name (a check before it when chosen, "New" after it on Roar Special: neither covers the thumbnail),
+   one fact line of icons (tiles · points · players) keyed once beside the "Map" heading, and on a card the player count rules out the reason in place of the facts. */
 .hm-map { position: relative; gap: 4px; padding: 5px 5px 7px; border-radius: 14px; min-height: 44px; transition: box-shadow .15s, background-color .15s; }
 .hm-map.on { background: var(--sh-accent-soft); box-shadow: inset 0 0 0 2.5px var(--accent), 0 2px 8px rgba(0,0,0,.10); }
-.hm-map-th { position: static; } /* the tags sit on the card corners, not clipped inside the thumbnail */
+.hm-map-th { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; align-self: stretch; padding: 3px; box-sizing: border-box; }
+.hm-map-th svg { width: 100%; height: 100%; } /* the SVG keeps its shape (meet): every box is the same size, whatever the board */
 .hm-map-why { display: none !important; }
-.hm-map-n { gap: 2px; min-height: 0; }
-.hm-map-n b { font: 800 13px/1.15 var(--font-body); }
-.hm-map-n small.hm-map-f { display: flex !important; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 7px; font: 700 11.5px/1.2 var(--font-body); color: var(--ink-soft); white-space: nowrap; letter-spacing: 0; }
-.hm-map-f .fts { display: inline-flex; gap: 7px; }
+.hm-map-n { gap: 2px; min-height: 0; min-width: 0; max-width: 100%; align-self: stretch; align-items: center; }
+.hm-map-nm { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 5px; max-width: 100%; }
+.hm-map-n b { font: 800 13px/1.15 var(--font-body); overflow-wrap: normal; hyphens: manual; }
+.hm-map-n small.hm-map-f { display: flex !important; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 8px; font: 750 12px/1.2 var(--font-body); color: var(--ink); white-space: nowrap; letter-spacing: 0; }
+.hm-map-f .fts { display: inline-flex; gap: 8px; }
 .hm-map-f .ft { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
-.hm-map-f .ft svg { width: 11px; height: 11px; flex: none; opacity: .8; }
-.hm-map-f.why { white-space: normal; font-weight: 700; color: var(--ink-soft); text-wrap: balance; }
+.hm-map-f .ft svg, .hm-mleg svg { width: 12px; height: 12px; flex: none; color: var(--ink-soft); }
+.hm-map-f.why { white-space: normal; font-size: 11.5px; font-weight: 700; color: var(--ink-soft); text-wrap: balance; }
 .hm-map:disabled { opacity: 1; }
 .hm-map:disabled .hm-map-th svg { opacity: .45; filter: grayscale(.8); }
-.hm-map:disabled .hm-map-n b { opacity: .55; }
-.hm-map-new { position: absolute; z-index: 1; left: 6px; top: 6px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: #fff; font: 800 11.5px/1.35 var(--font-body); font-style: normal; letter-spacing: .01em; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-.hm-map-ok { position: absolute; z-index: 1; right: 6px; top: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-.hm-map-ok .ic { width: 14px; height: 14px; stroke-width: 3; }
+.hm-map:disabled .hm-map-n b, .hm-map:disabled .hm-map-f { opacity: .6; }
+.hm-map-new { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font: 800 11.5px/1.45 var(--font-body); font-style: normal; letter-spacing: .01em; white-space: nowrap; }
+.hm-map-ok { flex: none; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.hm-map-ok .ic { width: 12px; height: 12px; stroke-width: 3; }
 .hm-map-double:not(:disabled) .hm-map-th { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
-/* Home: the same card in a swipe row, a little over 2.5 per view so the next one shows; the sheet: two columns */
-.hm-qmap .hm-map { flex: 0 0 calc((100% - 12px) / 2.6); padding: 4px 4px 4px; gap: 2px; }
-.hm-qmap .hm-map-th { height: 48px; } /* kept low: Home must not scroll on a tall phone with the Resume row */
-.hm-qmap .hm-map-n { min-height: 0; gap: 1px; }
-.hm-qmap .hm-map-n b { font-size: 12.5px; line-height: 1.08; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.hm-qmap .hm-map-seafarers .hm-map-n b, .hm-qmap .hm-map-randsea .hm-map-n b, .hm-qmap .hm-map-shape .hm-map-n b { white-space: normal; }
-.hm-qmap .hm-map-n { min-width: 0; max-width: 100%; align-self: stretch; }
-.sh-sheet .hm-map-th { height: 76px; }
+/* the key to the icons, once: beside "Map" on Home, beside the heading in the sheet */
+.hm-mleg { display: inline-flex; align-items: center; gap: 10px; font: 700 11.5px/1.2 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
+.hm-mleg > span { display: inline-flex; align-items: center; gap: 3px; }
+.hm-qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+/* Home: a swipe row, two and a half cards per view (a cut card always shows half), with a fade at an edge where more cards wait */
+.hm-mrow { position: relative; min-width: 0; }
+.hm-mrow[data-more-r] .hm-maps { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.hm-mrow[data-more-l] .hm-maps { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }
+.hm-mrow[data-more-l][data-more-r] .hm-maps { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
+.hm-qmap .hm-map { flex: 0 0 calc((100% - 12px) / 2.5); padding: 4px 3px 4px; gap: 2px; }
+.hm-qmap .hm-map-f, .hm-qmap .hm-map-f .fts { gap: 6px; }
+.hm-qmap .hm-map-nm { gap: 1px 4px; }
+.hm-qmap .hm-map-new { line-height: 1.3; }
+.hm-qmap .hm-map:disabled { display: none; } /* at 5-6 players: gone from the row, the "+5" tile says where they are */
+.hm-qmap .hm-map-th { height: 46px; } /* kept low: Home must not scroll on a tall phone with the Resume row */
+.hm-qmap .hm-map-n { gap: 1px; min-height: 0; }
+.hm-qmap .hm-map-n b { font-size: 12.5px; line-height: 1.1; text-align: center; }
+.hm-map-more { flex: 1 0 56px; scroll-snap-align: end; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; padding: 6px 4px; border-radius: 14px;
+  border: 1.5px dashed var(--line, rgba(0,0,0,.2)); background: transparent; color: var(--ink-soft); text-align: center; cursor: pointer; }
+.hm-map-more b { font: 800 16px/1 var(--font-body); color: var(--ink); }
+.hm-map-more small { font: 700 11.5px/1.2 var(--font-body); }
+.hm-map-more[hidden] { display: none; }
+/* the sheet: two columns, a fixed thumbnail box so every row is even */
+.sh-sheet .hm-map-th { height: 100px; max-width: 140px; margin: 0 auto; }
 .sh-sheet .hm-map-n b { font-size: 14.5px; }
 .sh-sheet .hm-map-shape { flex-direction: column; text-align: center; align-items: stretch; grid-column: span 1; }
 .sh-sheet .hm-map-shape .hm-map-th { flex: none; }
 .sh-sheet .hm-map-shape .hm-map-n { align-items: center; }
-@media (max-width: 340px) { .hm-qmap .hm-map { flex-basis: calc((100% - 6px) / 2.2); } .hm-qmap .hm-map-double .hm-map-n small { font-size: 11.5px; letter-spacing: 0; } }
+@media (max-width: 340px) { .hm-qmap .hm-map { flex-basis: calc((100% - 6px) / 2.2); } .hm-qmap .hm-map-double .hm-map-n small { font-size: 12px; letter-spacing: 0; } .hm-mleg { gap: 6px; } }

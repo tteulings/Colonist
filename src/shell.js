@@ -133,33 +133,42 @@ export function reviewEntryHtml(game) {
 /** Map picker: small cards, thumbnail on top and the name below (Home and the New game sheet; the sheet adds the one-line subtitle). Every map but the classic Island is for 2-4 players:
  *  with 5-6 they are disabled and the reason sits on the thumbnail. `attrs(id)` gives the data attributes of a card (Home: data-q, sheet: data-set). */
 export const MAPS = [["island", "Island", "One big island"], ["double", "Roar Special", "38 tiles · 13 pt"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
-// w51 Dutch names that are one long word: a soft hyphen is the only place they may break on a small card (Zee-vaarders, not Zeevaarder-s)
-const NL_BREAK = { seafarers: "Zee\u00advaarders", randsea: "Willekeurige zee\u00advaarders" };
-// w51 maps: one card for Home and the sheet: the board's true shape, the name, and one fact line drawn as icons (tiles · points to win · players),
-// read out in words; a card the player count rules out says why instead. Roar Special carries a small "New" tag.
+// w51 maps: one card for Home and the sheet: the board's true shape in a fixed box, the name, and one fact line drawn as icons (tiles · points to win · players)
+// with a legend beside the "Map" heading and read out in words; a card the player count rules out says why instead ("Up to 4 players"), in the same words as its facts.
+// Roar Special carries a small "New" tag beside its name; the chosen map a check before its name (neither covers the thumbnail).
 const MAP_IC = {
   hex: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2l4.2 2.4v4.8L6 10.8 1.8 8.4V3.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
   pts: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l1.55 3.15 3.45.5-2.5 2.45.6 3.45L6 8.9l-3.1 1.65.6-3.45L1 4.65l3.45-.5z" fill="currentColor"/></svg>',
   ppl: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="3.5" r="2.3" fill="currentColor"/><path d="M1.6 11.2c.4-2.7 2.2-4.2 4.4-4.2s4 1.5 4.4 4.2z" fill="currentColor"/></svg>',
 };
+/** w51 r5 the key to the fact icons, once, beside the "Map" heading (Home and the sheet). */
+export const mapLegend = () => `<span class="hm-mleg" aria-hidden="true"><span>${MAP_IC.hex}tiles</span><span>${MAP_IC.pts}points</span><span>${MAP_IC.ppl}players</span></span>`;
 const mapFacts = (id, players) => {
   const V = VARIANTS[id] || {}, [a, b] = V.players || [2, 6], pts = V.winPoints?.def ?? 10;
   const tiles = id === "double" ? 38 : id === "island" ? (players >= 5 ? 30 : 19) : isSeaBoard(id) ? null : 19;
   const it = (ic, t) => `<span class="ft">${MAP_IC[ic]}${t}</span>`;
   return `<span class="fts" aria-hidden="true">${tiles ? it("hex", tiles) : ""}${it("pts", pts)}${it("ppl", `${a}–${b}`)}</span><span class="sr-only">${tiles ? `${tiles} tiles · ` : ""}${pts} points · ${a}–${b} players</span>`;
 };
-/** w51 the one line under a map's name: its facts, or why this player count rules it out. */
-const mapLine = (id, players) => seatsFit(id, players) ? mapFacts(id, players) : fewMap(id) ? "Needs 3–4 players" : "Needs 3–6 players";
+/** w51 why a map is out at this player count, in the words of its facts ("2–4" players: "Up to 4 players"). */
+const mapWhy = (id) => fewMap(id) ? `Up to ${SEA_MAX_BOTS + 1} players` : `From ${minBotsFor(id) + 1} players`;
+/** w51 the one line under a map's name: its facts, or why this player count rules it out (in the sheet's fold the heading says it, so the card keeps its facts). */
+const mapLine = (id, players, inFold = false) => seatsFit(id, players) || inFold ? mapFacts(id, players) : mapWhy(id);
 const OK_HTML = () => `<span class="hm-map-ok" aria-hidden="true">${oicon("check")}</span>`;
+const NEW_HTML = '<i class="hm-map-new" data-nl="Nieuw">New</i>';
 export const mapCardsHtml = (board, players, attrs, group = false) => {
-  const card = ([id, name]) => { const on = board === id, off = !seatsFit(id, players);
-    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}${id === "double" ? '<i class="hm-map-new" data-nl="Nieuw">New</i>' : ""}${on ? OK_HTML() : ""}</span><span class="hm-map-n"><b${NL_BREAK[id] ? ` data-nl="${NL_BREAK[id]}"` : ""}>${name}</b><small class="hm-map-f${off ? " why" : ""}">${mapLine(id, players)}</small></span></button>`; };
-  // w51 the New game sheet (group): at 5-6 players the maps that need 3-4 fold away under one heading instead of five greyed cards
-  const off = group ? MAPS.filter(([id]) => !seatsFit(id, players) && id !== board) : [];
-  if (off.length > 1) return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.filter((m) => !off.includes(m)).map(card).join("")}</div>
-    <details class="hm-more"><summary><span>Maps for 3–4 players</span><small>${off.length}</small></summary><div class="hm-maps">${off.map(card).join("")}</div></details>`;
-  return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.map(card).join("")}</div>`;
+  const card = ([id, name], inFold = false) => { const on = board === id, off = !seatsFit(id, players);
+    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}</span><span class="hm-map-n"><span class="hm-map-nm">${on ? OK_HTML() : ""}<b>${name}</b>${id === "double" ? NEW_HTML : ""}</span><small class="hm-map-f${off && !inFold ? " why" : ""}">${mapLine(id, players, inFold)}</small></span></button>`; };
+  if (!group) return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.map((m) => card(m)).join("")}</div>`;
+  // w51 the New game sheet: the Island and Roar Special always in view; the other maps fold away under one heading ("More maps", or at 5-6 players "Up to 4 players"),
+  // open when the chosen map is one of them
+  const top = MAPS.filter(([id]) => id === "island" || id === "double"), rest = MAPS.filter((m) => !top.includes(m)), allOff = rest.every(([id]) => !seatsFit(id, players));
+  const open = rest.some(([id]) => id === board);
+  return `<div class="hm-maps" role="radiogroup" aria-label="Map">${top.map((m) => card(m)).join("")}</div>
+    <details class="hm-more"${open ? " open" : ""}><summary><span>${allOff ? `Maps for up to ${SEA_MAX_BOTS + 1} players` : "More maps"}</span><small>${rest.length}</small></summary><div class="hm-maps" role="radiogroup" aria-label="Map">${rest.map((m) => card(m, allOff)).join("")}</div></details>`;
 };
+/** w51 Home at 5-6 players: the maps that need 2-4 leave the row and one tile says so; a tap on it sets 4 players and brings them back. */
+const MAPS_FEW_N = () => MAPS.filter(([id]) => fewMap(id)).length;
+const mapMoreHtml = (players) => `<button type="button" class="hm-map-more" data-home="maps4"${MAPS.some(([id]) => !seatsFit(id, players)) ? "" : " hidden"} aria-label="More maps for up to ${SEA_MAX_BOTS + 1} players: play with ${SEA_MAX_BOTS + 1}"><b>+${MAPS_FEW_N()}</b><small>Up to ${SEA_MAX_BOTS + 1} players</small></button>`;
 /** A 2-4 player map (Seafarers, Lake, Isthmus, Random shape); the Island and the Big board seat up to 6. */
 const fewMap = (board) => (VARIANTS[board]?.players?.[1] ?? 6) <= SEA_MAX_BOTS + 1;
 /** w51 the fewest bots a map is played with (the Big board: 3 players, so 2 bots). */
@@ -277,7 +286,7 @@ export class Home {
     const note = hot ? "Classic only with a friend" : ""; // w51 Roar Special says it on the Rush button itself
     const rushL = `<span class="hm-rl">Rush</span><small class="hm-rwhy"${co && !hot ? "" : " hidden"}>Classic only</small>`;
     return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}
-      <div class="hm-qrow hm-qmap"><span class="hm-ql" aria-hidden="true">Map</span>${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`)}</div>
+      <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>
       ${seg("players", "Players", [3, 4, 5, 6].map((n) => [n, `<span class="hm-pp" aria-hidden="true">${PERSON_IC.repeat(n)}</span><b class="hm-pn" aria-hidden="true">${n}</b>`]), last.numBots + 1, sea ? [5, 6] : [], (v) => `${v} players`)}
       <p class="hm-qnote"${note ? "" : " hidden"}>${note}</p></div>`;
   }
@@ -294,6 +303,7 @@ export class Home {
       if (window.__colonistReload) window.__colonistReload(b); else window.location.reload(); });
     on("[data-home='review']", () => { const m = reviewInProgress(this.game); if (m) this.game.histView?.(m.id, "review", m.me); });
     on("[data-q]", (e) => this.quickPick(e.currentTarget.dataset.q));
+    on("[data-home='maps4']", () => this.quickPick(`players:${SEA_MAX_BOTS + 1}`));
     on("[data-home='games']", () => this.chrome?.go("review"));
     on("[data-home='reload']", () => location.reload());
     on("[data-home='adjust']", () => this.opts.onAdjust());
@@ -306,10 +316,18 @@ export class Home {
   /** Home's map row scrolls sideways (five cards): the chosen card is always in view. */
   revealMap() {
     const row = this.el?.querySelector(".hm-qmap .hm-maps"), c = row?.querySelector(".hm-map.on");
-    if (!row || !c) return;
+    if (!row || !c) { this.mapFade(row); return; }
     const l = c.offsetLeft - row.offsetLeft - 2, r = l + c.offsetWidth;
     if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 2);
     else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 6;
+    this.mapFade(row);
+  }
+  /** w51 r5 the map row fades at an edge where more cards wait (the cue that it scrolls); the listener is set once per rendered row. */
+  mapFade(row) {
+    const wrap = row?.parentElement; if (!wrap) return;
+    const set = () => { const max = row.scrollWidth - row.clientWidth; wrap.toggleAttribute("data-more-r", row.scrollLeft < max - 4); wrap.toggleAttribute("data-more-l", row.scrollLeft > 4); };
+    if (!row.__fade) { row.__fade = true; row.addEventListener("scroll", set, { passive: true }); }
+    set();
   }
 
   /** The history is loaded: only the stats card changes (its box is the same size, so nothing moves). A review in progress adds a row, which needs one full render. */
@@ -384,9 +402,10 @@ export class Home {
       if (k === "board" && b.classList.contains("hm-map")) { // w51 the map card: its line (facts or why) and the check follow the picks too
         const sm = b.querySelector(".hm-map-f"), line = mapLine(v, last.numBots + 1);
         if (sm && sm.dataset.line !== line) { sm.dataset.line = line; sm.classList.toggle("why", b.disabled); sm.innerHTML = line; }
-        const ok = b.querySelector(".hm-map-ok"); if (on && !ok) b.querySelector(".hm-map-th")?.insertAdjacentHTML("beforeend", OK_HTML()); else if (!on && ok) ok.remove();
+        const ok = b.querySelector(".hm-map-ok"); if (on && !ok) b.querySelector(".hm-map-nm")?.insertAdjacentHTML("afterbegin", OK_HTML()); else if (!on && ok) ok.remove();
       }
     });
+    const mm = root.querySelector(".hm-map-more"); if (mm) mm.hidden = !MAPS.some(([id]) => !seatsFit(id, last.numBots + 1));
     const nt = root.querySelector(".hm-qnote"), note = hot ? "Classic only with a friend" : ""; // w51 the note follows the picks too
     if (nt) { nt.hidden = !note; nt.textContent = note; }
     const rw = root.querySelector(".hm-rwhy"); if (rw) rw.hidden = !(co && !hot); // w51 Roar Special: "Classic only" inside the Rush button
@@ -501,12 +520,12 @@ export function openNewGame(game, deps, { friend = false } = {}) {
       <section class="sh-sec"><div class="sh-lab-row"><h3 class="sh-lab" id="shOppL">Opponents</h3><span class="sh-chip" aria-live="polite">${nBots === 1 ? "1 bot" : `${nBots} bots`}</span></div>
         <div class="sh-bots" role="group" aria-labelledby="shOppL">${avatars()}</div>
         ${mePlays()}
-        ${sea() ? `<p class="sh-help">Seafarers is a 3–4 player scenario.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is a 3–4 player map.</p>` : classicOnly(d.board) ? `<p class="sh-chips" aria-label="Roar Special"><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>` : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
+        ${sea() ? `<p class="sh-help">Seafarers is for up to 4 players.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is for up to 4 players.</p>` : classicOnly(d.board) ? `<p class="sh-chips" aria-label="Roar Special"><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>` : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
       <section class="sh-sec"><h3 class="sh-lab">Level</h3>
         ${seg("level", LEVELS, inMain ? lv : "", "Bot level")}
         ${inMain ? "" : `<p class="sh-help">Now: <b>${esc(levelSummary())}</b></p>`}
         <button type="button" class="sh-row sh-row-link" data-action="levels" data-k="levels"><span class="sh-row-t"><b>More levels and a level per bot</b><small>${esc(`${allKeys().length} levels, up to Grandmaster`)}</small></span>${CHEV}</button></section>
-      <section class="sh-sec"><h3 class="sh-lab">Map</h3>
+      <section class="sh-sec"><div class="sh-lab-row"><h3 class="sh-lab">Map</h3>${mapLegend()}</div>
         ${mapCardsHtml(d.board, d.numBots + 1, (id) => `data-set="board:${id}" data-board="${id}" data-k="board:${id}"`, true)}</section>
       <section class="sh-sec"><div class="sh-row sh-row-sw"><span class="sh-row-t" id="shExpT"><b>Explain the set-up</b><small>On until you have finished your first game</small></span>${sw("explain", explainOn(game), "Explain the set-up")}</div>
         <button type="button" class="sh-row sh-row-link" data-action="more" data-k="more"><span class="sh-row-ic" aria-hidden="true">${oicon("sliders")}</span><span class="sh-row-t"><b>More rules</b><small>${esc(rulesSummary())}</small></span>${CHEV}</button></section>`;

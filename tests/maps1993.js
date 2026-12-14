@@ -114,7 +114,7 @@ async function browser() {
   await page.locator("[data-home=adjust]").tap(); await sleep(500);
   ok(await G(() => document.querySelectorAll(".sh-sheet .hm-map").length) === 7 && await G(() => document.querySelectorAll(".sh-sheet .hm-map small").length) === 7, "Sheet: seven cards with a subtitle (w51)");
   await page.locator('[data-set="board:lake"]').tap(); await sleep(200);
-  ok(await G(() => /Lake is a 3–4 player map/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the 3-4 player note for a map");
+  ok(await G(() => /Lake is for up to 4 players/.test(document.querySelector(".sh-sheet").innerText)), "Sheet: the up-to-4-players note for a map");
   ok(await G(() => JSON.parse(localStorage.getItem("colonist_last_settings")).board) === "lake", "Sheet: Lake saved");
   ok(await G(() => document.querySelectorAll('.sh-bots [data-bot="4"][disabled], .sh-bots [data-bot="5"][disabled]').length) === 2, "Sheet: the 5th and 6th seat are off on a map");
   await page.locator('[data-action=cancel]').tap(); await sleep(400);

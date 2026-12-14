@@ -90,7 +90,7 @@ export function scoreHtml(g) {
   }).join("");
   const leg = used.length ? `<div class="px-leg">${used.map(([q, l]) => `<span><i class="s${si(q)}">${cicon(SRC_GLYPH[q])}</i>${l}</span>`).join("")}</div>` : "";
   const prog = (() => { try { return g._rvTableProg(R, tab.LK) || ""; } catch (_) { return ""; } })();
-  const vl = m ? verdictLine(g, m) : "";
+  const vl = m ? verdictLine(g, { ...m, compact: true }) : ""; // w51 r5 the end screen uses the short form of a lost-by-a-move line
   return `<section class="rv-card rt rsc px-end" data-rvtable aria-label="Result"><div class="rv-gt"><b>Result</b><small>tap a player for the details</small></div>${vl ? `<p class="px-vl">${vl}</p>${estChip(g, m)}` : ""}${prog}<div class="px-rows">${rows}</div>${leg}</section>`;
 }
 
@@ -147,6 +147,9 @@ export function headVariants(m) {
     if (L?.k === "own" && L.good) { const ev = L.ev && lk === luckClause(0), yy = L.ev && L.ev.actor === m.pid && you ? "" : seatName(L?.ev?.actor); return `${own}, ${atr(lg, "hd.despite")} ${ev ? atr(lg, yy ? "hd.lk.ev.g" : "hd.lk.ev.g.you", { y: yy, n: tg("hl.ev.n"), t: L.ev.T, d: tg("hl.ev.d") }) : lk}.`; }
     return o.k === "clean" ? `${own}: ${lk}.` : `${own} ${atr(lg, "and")} ${lk}.`;
   };
+  // w51 r5 the end screen's short form: "Lost on turn 3: card instead of road · −4%" (no luck clause, ends on its chip)
+  if (m.compact && !won && o.k === "miss") { const d = m.ds.find((q) => q.i === o.i), w = missWhat(m, d), sk = (k) => (k === atr(lg, "kind.card") ? atr(lg, "kind.card.s") : k), p = { S, t: T(o.i), d: tg(`mv.${o.i}.cost`) };
+    return [w.w ? atr(lg, `hd.lost.miss.sw.${yk}`, { ...p, w: w.w }) : atr(lg, `hd.lost.miss.s.${yk}`, { ...p, k1: sk(w.k1), k2: sk(w.k2) })]; }
   const out = [join(ownClause(true), luckClause(0)), join(ownClause(true), luckClause(1)), join(ownClause(false), luckClause(0)), join(ownClause(false), luckClause(1)), join(ownClause(false), "")];
   if (!won && o.k === "clean" && !L) { const ot = X.v("others"); if (ot != null && ot <= -5) return [`${atr(lg, "hd.lost.others", { S, d: tg("others") })}.`, ...out.slice(0, 0)]; }
   return out.filter((t, i) => out.indexOf(t) === i);
