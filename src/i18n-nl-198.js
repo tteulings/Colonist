@@ -28,6 +28,9 @@ export const NL_198 = [
   ["Offer sent", "Aanbod verstuurd"], ["No takers", "Geen gegadigden"],
   ["{x}: accepts · tap to trade", "{x}: accepteert · tik om te ruilen"], ["{x}: declines", "{x}: weigert"], ["{x}: counter-offer", "{x}: tegenbod"],
   ["accepts · tap to trade", "accepteert · tik om te ruilen"], ["declines", "weigert"], ["counter-offer", "tegenbod"],
+  // w56 why a bot says no (the bubble under its portrait, and the button's aria-label)
+  ["Can't spare that", "Kan ik niet missen"], ["You're too far ahead", "Jij staat te ver voor"], ["Not enough for me", "Te weinig voor mij"], ["No use to me", "Heb ik niks aan"], ["I don't trade", "Ik ruil niet"], ["Not right now", "Nu even niet"],
+  ["{x}: declines: Can't spare that", "{x}: weigert: kan ik niet missen"], ["{x}: declines: You're too far ahead", "{x}: weigert: jij staat te ver voor"], ["{x}: declines: Not enough for me", "{x}: weigert: te weinig voor mij"], ["{x}: declines: No use to me", "{x}: weigert: heb ik niks aan"], ["{x}: declines: I don't trade", "{x}: weigert: ik ruil niet"], ["{x}: declines: Not right now", "{x}: weigert: nu even niet"],
   ["✓ Traded with {x}: {y} → {z}", "✓ Geruild met {x}: {y} → {z}"], ["Traded {n} {x} → {y}", "Geruild: {n} {x} → {y}"],
   // ── dev cards ──
   ...DEV.flatMap(([en, nl, ten, tnl]) => [[`${en}: ${ten}`, `${nl}: ${tnl}`], [`${en}: ${ten} — playable next turn`, `${nl}: ${tnl} — speelbaar volgende beurt`], [`${en}: ${ten} — playable after roll`, `${nl}: ${tnl} — speelbaar na de worp`], [ten, tnl],

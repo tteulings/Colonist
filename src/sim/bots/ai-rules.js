@@ -206,20 +206,25 @@ export const RulesMixin = {
       pick: { node: f.node, city: f.city, edge: f.edge, hex: f.hex } };
   },
 
-  /** Player deals: yes only when the swap lets it build something right away it couldn't before. */
-  _rulesTradeVerdict(player, theyGive, theyWant) {
-    const h = player.resources;
-    if (R5.some((r) => h[r] < (theyWant[r] || 0))) return { ok: false, why: "doesn't have the cards" };
-    if (!R5.some((r) => theyGive[r] > 0) || !R5.some((r) => theyWant[r] > 0)) return { ok: false, why: "empty deal" };
-    const after = { ...h };
-    R5.forEach((r) => { after[r] += (theyGive[r] || 0) - (theyWant[r] || 0); });
-    const can = (hand) => [
+  /** What `hand` would let it build right now (city / settlement / road), in that order. */
+  _rulesCanBuild(player, hand) {
+    return [
       ["city", player.settlements.size > 0 && this.piecesLeft(player, "city") > 0 && has(hand, COST.city)],
       ["settlement", this.piecesLeft(player, "settlement") > 0 && has(hand, COST.settlement) && this.geometry.nodes.some((n) => this._rulesSpotOk(player, n.id))],
       ["road", this.piecesLeft(player, "road") > 0 && has(hand, COST.road) && this.geometry.edges.some((e) => this.canBuildRoad(player, e.id, { free: true }))],
     ].filter(([, ok]) => ok).map(([k]) => k);
+  },
+
+  /** Player deals: yes only when the swap lets it build something right away it couldn't before. */
+  _rulesTradeVerdict(player, theyGive, theyWant) {
+    const h = player.resources;
+    if (R5.some((r) => h[r] < (theyWant[r] || 0))) return { ok: false, why: "doesn't have the cards", code: "noCards" };
+    if (!R5.some((r) => theyGive[r] > 0) || !R5.some((r) => theyWant[r] > 0)) return { ok: false, why: "empty deal", code: "empty" };
+    const after = { ...h };
+    R5.forEach((r) => { after[r] += (theyGive[r] || 0) - (theyWant[r] || 0); });
+    const can = (hand) => this._rulesCanBuild(player, hand);
     const before = can(h), now = can(after).filter((k) => !before.includes(k));
-    return now.length ? { ok: true, why: `lets it build a ${now[0]} now` } : { ok: false, why: "doesn't let it build right away" };
+    return now.length ? { ok: true, why: `lets it build a ${now[0]} now`, code: "good" } : { ok: false, why: "doesn't let it build right away", code: "noBuild" };
   },
 
   // ── the 7 ──

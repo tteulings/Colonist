@@ -76,6 +76,9 @@ const BROWSER_HOST = {
 };
 /** Sunny Island colour palette from <html data-palette> (default light; v0.85: + night). */
 const currentPalette = () => { const p = document.documentElement.dataset.palette; return p === "vivid" || p === "night" || p === "dusk" ? p : "light"; };
+// w56 the one line a declining bot says under its portrait in the trade sheet (keys: _aiTradeWhy). Guarded: "Can't spare that" covers both
+// "has none" and "needs it"; nothing names a card, a count or a plan the table can't already see. Dutch in src/i18n-nl-198.js.
+const TRADE_WHY = { spare: "Can't spare that", ahead: "You're too far ahead", notEnough: "Not enough for me", noUse: "No use to me", noDeals: "I don't trade", notNow: "Not right now" };
 const RESOURCE_SHORT = { wood: "Wd", brick: "Br", sheep: "Sh", wheat: "Wh", ore: "Or" };
 // Glossary names (shared/glossary.md): cards are Lumber / Brick / Wool / Grain / Ore
 import { RES_EN as RESOURCE_LABEL, RES_NL, RES_ICON_URL } from "./resources.js";
@@ -2652,10 +2655,11 @@ class ColonistFullGame extends GameCore {
         <span class="tp-av">${this._av(p)}</span><span class="who pc-${p.id}">${p.name}</span><span class="tp-n" title="${sumResources(p.resources)} cards in hand">${icon("cards")}${sumResources(p.resources)}</span><em class="tp-go">Ask</em></button>`;
       const v = this._tradeVerdict(p.id);
       const badge = v === "yes" ? icon("check") : v === "no" ? icon("close") : v === "counter" ? icon("trade") : "";
-      const word = v === "yes" ? "accepts · tap to trade" : v === "no" ? "declines" : v === "counter" ? "counter-offer" : "";
+      const say = v === "no" ? TRADE_WHY[ans.responses.find((x) => x.player.id === p.id)?.why] || TRADE_WHY.notNow : "";
+      const word = v === "yes" ? "accepts · tap to trade" : v === "no" ? `declines: ${say}` : v === "counter" ? "counter-offer" : "";
       return `<button type="button" class="tp pc-${p.id}${v ? ` ${v}` : ""}" data-partner="${p.id}" ${v === "yes" ? "" : "aria-disabled=\"true\""} aria-label="${p.name}${word ? `: ${word}` : ""}">
         <span class="tp-av">${this._av(p)}${badge ? `<i class="tp-st ${v}">${badge}</i>` : ""}</span>
-        <span class="who pc-${p.id}">${p.short || p.name}</span><span class="tp-n" title="${sumResources(p.resources)} cards in hand">${icon("cards")}${sumResources(p.resources)}</span>${v === "yes" ? '<em class="tp-go">Trade</em>' : ""}
+        <span class="who pc-${p.id}">${p.short || p.name}</span><span class="tp-n" title="${sumResources(p.resources)} cards in hand">${icon("cards")}${sumResources(p.resources)}</span>${v === "yes" ? '<em class="tp-go">Trade</em>' : ""}${say ? `<span class="tp-why" aria-hidden="true"><span>${say}</span></span>` : ""}
       </button>`;
     }).join("");
     row.querySelectorAll("button.tp.ask").forEach((b) => b.addEventListener("click", () => {
@@ -2893,7 +2897,11 @@ class ColonistFullGame extends GameCore {
     const responses = [];
     for (const other of this.players) {
       if (other.id === player.id || other.isHuman) continue;
-      responses.push({ player: other, accepts: this.aiEvaluateTrade(other, offer, request) });
+      const accepts = this.aiEvaluateTrade(other, offer, request);
+      // w56: a declining bot says why, in one guarded line (_aiTradeWhy: never more than the table can know); pure, after the decision
+      let why = null;
+      if (!accepts) { try { why = this._aiTradeWhy(other, offer, request, player); } catch (_) { why = "notNow"; } }
+      responses.push({ player: other, accepts, why });
     }
     const acceptors = responses.filter((r) => r.accepts).map((r) => r.player);
     // Nobody says yes: one bot may come back with a counter-offer

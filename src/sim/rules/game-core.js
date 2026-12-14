@@ -2547,38 +2547,78 @@ export class GameCore {
     return this._aiTradeVerdict(aiPlayer, theyGive, theyWant, proposer).ok;
   }
 
-  // The bot's verdict on a deal: { ok, why, before, after } (plan scores before / after the swap).
+  // The bot's verdict on a deal: { ok, why, code, before, after } (plan scores before / after the swap). w56: `code` is a short machine reason
+  // (noDeals noCards same empty leader ahead noPlan lopsided notWorth small | good); it never changes `ok` (see _aiTradeWhy for what is SHOWN).
   _aiTradeVerdict(aiPlayer, theyGive, theyWant, proposer = this.currentPlayer) {
-    const no = (why, extra = {}) => ({ ok: false, why, ...extra });
+    const no = (code, why, extra = {}) => ({ ok: false, why, code, ...extra });
     if (isRulesBot(aiPlayer)) return this._rulesTradeVerdict(aiPlayer, theyGive, theyWant); // v0.87 Simple
     const strat = this._aiStrat(aiPlayer);
-    if (strat.trading === "none" || strat.trading === "conservative") return no("doesn't deal with players");
-    if (RESOURCES.some((r) => aiPlayer.resources[r] < (theyWant[r] || 0))) return no("doesn't have the cards");
-    if (RESOURCES.some((r) => (theyWant[r] || 0) > 0 && (theyGive[r] || 0) > 0)) return no("same card both ways");
+    if (strat.trading === "none" || strat.trading === "conservative") return no("noDeals", "doesn't deal with players");
+    if (RESOURCES.some((r) => aiPlayer.resources[r] < (theyWant[r] || 0))) return no("noCards", "doesn't have the cards");
+    if (RESOURCES.some((r) => (theyWant[r] || 0) > 0 && (theyGive[r] || 0) > 0)) return no("same", "same card both ways");
     const given = sumResources(theyWant);
     const got = sumResources(theyGive);
-    if (!given || !got) return no("empty deal");
-    if (proposer && proposer.id !== aiPlayer.id && this._aiHelpsLeader(proposer)) return no("won't help the leader");
+    if (!given || !got) return no("empty", "empty deal");
+    if (proposer && proposer.id !== aiPlayer.id && this._aiHelpsLeader(proposer)) return no("leader", "won't help the leader");
     // Advanced awareness: no deals with anyone clearly ahead of it
     if (strat.awareness === "advanced" && proposer && proposer.id !== aiPlayer.id
-      && proposer.publicVictoryPoints >= aiPlayer.publicVictoryPoints + 2) return no("proposer is ahead");
+      && proposer.publicVictoryPoints >= aiPlayer.publicVictoryPoints + 2) return no("ahead", "proposer is ahead");
 
     const plan = this._aiPlan(aiPlayer);
-    if (!plan.goals.length) return no("nothing to build");
+    if (!plan.goals.length) return no("noPlan", "nothing to build");
     const after = copyResources(aiPlayer.resources);
     RESOURCES.forEach((r) => { after[r] += (theyGive[r] || 0) - (theyWant[r] || 0); });
     if (got < given) {
-      if (given - got > 1) return no("too lopsided");
+      if (given - got > 1) return no("lopsided", "too lopsided");
       const completes = plan.goals.some((g) => !hasResources(aiPlayer.resources, this._aiStepCost(g))
         && hasResources(after, this._aiStepCost(g)));
       const cheapestRate = Math.min(...RESOURCES.filter((r) => theyWant[r] > 0).map((r) => (plan.rates ? plan.rates[r] : 4)));
-      if (!completes || given >= cheapestRate) return no("not worth more cards");
+      if (!completes || given >= cheapestRate) return no("notWorth", "not worth more cards");
     }
     const before = this._aiBestScore(plan, aiPlayer.resources);
     const afterScore = this._aiBestScore(plan, after);
     const margin = (strat.trading === "aggressive" ? 0.03 : 0.08) * (strat.w?.margin ?? 1);
     const ok = afterScore > before * (1 + margin) + 1e-6;
-    return { ok, why: ok ? "brings its plan closer" : "gain too small", before, after: afterScore };
+    return { ok, why: ok ? "brings its plan closer" : "gain too small", code: ok ? "good" : "small", before, after: afterScore };
+  }
+
+  /**
+   * w56 Why a bot said no to YOUR offer, as one GUARDED line key (null when it says yes): never more than the table can know.
+   *   noDeals   its trading style never deals with players (the bot's level is public)
+   *   ahead     you lead / are too close to the win (public points only; checked first, so it never hints that the bot holds the card)
+   *   noUse     what you give does nothing for it: even as a gift your cards would not lift its plan (independent of what it holds)
+   *   spare     "can't spare that": it lacks the card OR needs it (one line for both; never says which)
+   *   notEnough it has the card and would part with it, but not for this little; shown only when the public card tracker already
+   *             proves it holds the asked cards, else it folds into `spare`
+   *   notNow    anything else (no plan, an impossible deal): the generic line
+   * Pure: reads the verdict and the same plan the verdict reads; decisions are never touched.
+   */
+  _aiTradeWhy(bot, theyGive, theyWant, proposer = this.currentPlayer) {
+    const v = this._aiTradeVerdict(bot, theyGive, theyWant, proposer);
+    if (v.ok) return null;
+    if (v.code === "noDeals") return "noDeals";
+    if (v.code === "same" || v.code === "empty") return "notNow";
+    const hand = bot.resources, gift = copyResources(hand), after = copyResources(hand);
+    RESOURCES.forEach((r) => { gift[r] += theyGive[r] || 0; after[r] += (theyGive[r] || 0) - (theyWant[r] || 0); });
+    let helps, hurts;
+    if (isRulesBot(bot)) {
+      const before = this._rulesCanBuild(bot, hand);
+      helps = this._rulesCanBuild(bot, gift).some((k) => !before.includes(k));
+      hurts = helps; // it would build with your cards, but not without the card you ask: it needs it
+    } else {
+      const strat = this._aiStrat(bot);
+      if (proposer && proposer.id !== bot.id && (this._aiHelpsLeader(proposer)
+        || (strat.awareness === "advanced" && proposer.publicVictoryPoints >= bot.publicVictoryPoints + 2))) return "ahead";
+      const plan = this._aiPlan(bot);
+      if (!plan.goals.length) return "notNow";
+      const s0 = this._aiBestScore(plan, hand), margin = (strat.trading === "aggressive" ? 0.03 : 0.08) * (strat.w?.margin ?? 1);
+      helps = this._aiBestScore(plan, gift) > s0 * (1 + margin) + 1e-6;
+      hurts = !RESOURCES.some((r) => hand[r] < (theyWant[r] || 0)) && this._aiBestScore(plan, after) < s0 - 1e-9;
+    }
+    if (!helps) return "noUse";
+    if (v.code === "noCards" || hurts) return "spare";
+    const known = this._publicHand(bot).known;
+    return RESOURCES.every((r) => known[r] >= (theyWant[r] || 0)) ? "notEnough" : "spare";
   }
 
   // w55 Expert trading: the deals worth offering, best first. Every 1-for-1 of a card in hand for another, plus a 2-for-1 that finishes

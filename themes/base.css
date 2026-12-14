@@ -1759,7 +1759,11 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 .tp-st.counter { background: #E5A11C; }
 .tp-st.counter .ic { filter: brightness(0) invert(1); }
 .app .tp.yes { background: var(--good-bg); box-shadow: inset 0 0 0 2px var(--accept); cursor: pointer; }
-.tp.no { opacity: .6; }
+.tp.no > :not(.tp-why) { opacity: .6; } /* w56: the reason bubble stays at full contrast */
+/* w56 why a bot said no: a small speech bubble under the portrait (12px, at most 2 lines, never wider than its column) */
+.tp-why { position: relative; box-sizing: border-box; max-width: 100%; margin-top: 4px; padding: 3px 6px; border-radius: 8px; background: var(--sheet, #fff); color: var(--ink); box-shadow: 0 0 0 1px var(--sep); font-size: 12px; font-weight: 700; font-style: italic; line-height: 1.2; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.tp-why > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tp-why::before { content: ""; position: absolute; top: -4px; left: 50%; width: 7px; height: 7px; margin-left: -4px; background: inherit; box-shadow: -1px -1px 0 0 var(--sep); transform: rotate(45deg); }
 .tp-go { font-style: normal; font-size: 12px; font-weight: 800; color: var(--accept-ink); background: var(--accept); border-radius: 8px; padding: 1px 10px; }
 .tplayers .trade-result { margin-top: 6px; }
 .tcounter { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 12px; background: var(--chip); border: var(--group-border); }
@@ -2017,6 +2021,7 @@ html[data-lab] .table .board-wrap { position: absolute !important; inset: 0 !imp
   .app .tp { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 4px; padding: 3px 2px; max-width: 110px; font-size: 11.5px; }
   .tp .avatar { --av: 32px; }
   .tp .who { flex: 1 1 100%; text-align: center; font-size: 11px; }
+  .tp-why { flex: 1 1 100%; margin-top: 3px; }
   .tp-n { position: absolute; left: 50%; top: 0; margin-left: 12px; background: var(--sheet); border-radius: 8px; padding: 1px 4px; box-shadow: 0 0 0 1px var(--sep); }
   .tplayers .trade-result { grid-column: 1 / -1; }
   .trade-foot { padding-top: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
