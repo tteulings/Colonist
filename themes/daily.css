@@ -509,6 +509,7 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 .glb-codein { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace !important; letter-spacing: .05em; text-transform: uppercase; }
 .glb-link { margin-top: 0; }
 .glb-set .sh-set-row { gap: 10px; }
+.glb-set small.glb-note { color: var(--heading); font-weight: 650; } /* w57 a game not counted (and why) / signed out on this phone: under the status row */
 /* w53 less text: the (i) taps (details hidden until asked), the small "self-reported" tag, the one-line footer */
 .glb-i { appearance: none; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -8px -12px -8px 0; /* the drawn circle (r 7.5 px in a 40 px button) ends on the content edge */ padding: 0; border: 0; border-radius: 999px; background: none; color: var(--ink-soft); cursor: pointer; }
 .glb-i svg { width: 20px; height: 20px; }
