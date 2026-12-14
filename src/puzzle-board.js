@@ -8,49 +8,15 @@
 //   markers) so it glides from spot to spot (a CSS transform, 150 ms; none under prefers-reduced-motion) while a finger drags over the options.
 import { SvgBoardRenderer } from "./themes/board-renderer.js";
 import { THEMES } from "./themes/manager.js";
+import { puzzleGame } from "./puzzle.js";
 
-const RES = { w: "wood", b: "brick", s: "sheep", g: "wheat", o: "ore", d: "desert" };
 const BEST = "var(--q-best, #2B8A4C)";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const f1 = (v) => (+v).toFixed(1);
 const house = (col) => `<path d="M-9,7 V-1 L0,-9 L9,-1 V7 Z" fill="${col}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>`;
 const city = (col) => `<path d="M-11,8 V-2 H-3 V-8 L3,-13 L9,-8 V-2 H11 V8 Z" fill="${col}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>`;
 
-/** the position of puzzle p as a game-shaped object the board renderer can draw (geometry, ports, pieces, robber) */
-export function puzzleGame(bank, p) {
-  const G = bank.geo, codes = String(p.h || "").split(" ");
-  let li = 0;
-  const hexes = G.hexes.map((h, id) => {
-    const base = { id, center: { ...h.center }, corners: h.corners.map((c) => ({ ...c })), ...(h.lake ? { lake: true } : {}) }; // v2.0.21 the Lake map's lake (a desert drawn as water)
-    if (h.sea) return { ...base, resource: "sea", number: 0 };
-    const c = codes[li++] || "d";
-    return { ...base, resource: RES[c[0]] || "desert", number: +c.slice(1) || 0 };
-  });
-  const nodes = G.nodes.map((n, id) => ({ id, x: n.x, y: n.y, owner: null, structure: null, adjacentHexes: [], edgeIds: [], neighbors: [], ports: [] }));
-  const edges = G.edges.map((e, id) => ({ id, nodes: [...e.nodes], hexIds: [...(e.hexIds || [])], owner: null }));
-  edges.forEach((e) => e.nodes.forEach((n, j) => {
-    const nd = nodes[n]; nd.edgeIds.push(e.id);
-    const o = e.nodes[1 - j]; if (!nd.neighbors.includes(o)) nd.neighbors.push(o);
-    e.hexIds.forEach((h) => { if (!nd.adjacentHexes.includes(h)) nd.adjacentHexes.push(h); });
-  }));
-  hexes.forEach((h) => { h.nodes = []; h.edges = []; });
-  edges.forEach((e) => e.hexIds.forEach((h) => { if (!hexes[h]) return; hexes[h].edges.push(e.id); e.nodes.forEach((n) => { if (!hexes[h].nodes.includes(n)) hexes[h].nodes.push(n); }); }));
-  const xs = hexes.map((h) => h.center.x), ys = hexes.map((h) => h.center.y);
-  const geometry = { hexSize: G.hexSize, centerX: (Math.min(...xs) + Math.max(...xs)) / 2, centerY: (Math.min(...ys) + Math.max(...ys)) / 2, hexes, nodes, edges };
-  const ports = String(p.pt || "").split(" ").filter(Boolean).map((s) => { const m = /^(\d+)([a-z])$/.exec(s); return m ? { edgeId: +m[1], type: m[2] === "a" ? "any" : RES[m[2]] } : null; }).filter(Boolean);
-  const seats = Math.max(4, (p.vp || []).length);
-  (p.pc || []).forEach(([q, k, id]) => {
-    if (k === "r" || k === "h") { const e = edges[id]; if (e) { e.owner = q; if (k === "h") e.ship = true; } return; }
-    const n = nodes[id]; if (!n) return;
-    n.owner = q; n.structure = k === "c" ? "city" : "settlement";
-  });
-  return {
-    geometry, ports, sea: null, robberHexId: p.rb ?? null, players: Array.from({ length: seats }, (_, id) => ({ id })),
-    isMobileLayout: true, gameGen: 0, highlightRoll: null, settings: p.m && p.m !== "island" && p.m !== "balanced" ? { board: p.m } : {}, mapShape: p.m === "shape" ? true : null, // v2.0.21 Start trainer maps winner: null, setupPhase: false, pendingAction: null, currentPlayer: null, confirmBuild: null,
-    view: { scale: 1, offsetX: 0, offsetY: 0 }, pixelRatio: 1, ctx: null, boardWidth: 1, boardHeight: 1, _fitScale: 1,
-    _legalPlacementSpots: () => null,
-  };
-}
+export { puzzleGame }; // w55 the game-shaped position now lives in src/puzzle.js (pure: the difficulty reads the board too)
 
 /** the box (world px) of everything the renderer draws: the land tiles and every harbour pill with its boat (r: the renderer, for its harbour layout) */
 function boxOf(g, r) {

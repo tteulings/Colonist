@@ -13,6 +13,7 @@ import { moveFull, moveTerse, whyLine, parseLabel } from "./post-text.js";
 import { RES_COLOR, RES_ICON_URL } from "./resources.js";
 import { OptionLink } from "./option-link.js"; // w48 the list half of the list <-> board link (the board half: PuzzleBoard.link)
 import { qiIcon, diffIcon } from "./quality-icons.js"; // w48 the review's class icons; w50 the difficulty badge
+import { NEAR, ENGINE_ONLY, moveScore, labDots } from "./rule-tiers.js"; // w55 critic 1-2: the rule of thumb in a few words, the tier scores for the comparison
 import { isNL } from "./i18n.js";
 import { oicon } from "./ui-icons.js";
 import { Leaderboard } from "./leaderboard.js";
@@ -45,6 +46,7 @@ const PIECE = { settle: `<path d="M-6,5 V-1 L0,-6 L6,-1 V5 Z"/>`, city: `<path d
   end: `<path d="M-5.8,-7.4 H5.8 M-5.8,7.4 H5.8" fill="none" stroke-width="2" stroke-linecap="round"/><path d="M-4.4,-6.4 Q-4.4,-1.6 0,0 Q-4.4,1.6 -4.4,6.4 H4.4 Q4.4,1.6 0,0 Q4.4,-1.6 4.4,-6.4 Z" fill="none" stroke-width="1.7" stroke-linejoin="round"/><path d="M-3,5.6 Q0,1.8 3,5.6 Z"/>`, trade: `<path d="M-6,-3 H5 M2,-6 L5,-3 L2,0 M6,3 H-5 M-2,0 L-5,3 L-2,6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` };
 const ANYLV = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" opacity=".55"><rect x="2" y="9" width="3" height="5" rx="1"/><rect x="6.5" y="6" width="3" height="8" rx="1"/><rect x="11" y="3" width="3" height="11" rx="1"/></svg>`; // w53 "Any level": grey bars, no level's colour
 const HAND = `<svg class="pz-hand-ic" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h6M2 3.5l1.8-1.6M2 3.5l1.8 1.6M14 3.5h6M20 3.5l-1.8-1.6M20 3.5l-1.8 1.6"/><path d="M9.6 10.2V6.6a1.3 1.3 0 0 1 2.6 0v4M12.2 9.4a1.3 1.3 0 0 1 2.6 0v1.4M9.6 10.2l-1-1a1.3 1.3 0 0 0-1.9 1.8l2.6 3.6a3.6 3.6 0 0 0 2.9 1.4h1.2a2.8 2.8 0 0 0 2.8-2.8v-2.2a1.3 1.3 0 0 0-2.6 0"/></svg>`; // w53 the swipe hint: a finger and two arrows
+const LVM = `<svg viewBox="0 0 12 10" width="12" height="10"><rect x="0" y="6" width="3" height="4" rx="1"/><rect x="4.5" y="3" width="3" height="7" rx="1"/><rect x="9" y="0" width="3" height="10" rx="1"/></svg>`; // w55 r1 the level mark in a day cell (bars as on the badge, in the level's colour)
 const FLAG = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>`;
 
 export class PuzzleUi {
@@ -77,23 +79,95 @@ export class PuzzleUi {
 
   // ── the tab ──
   tabHtml() {
-    const today = this.today(), all = P.loadAll().days, s = P.streak(today);
-    const rows = [];
-    for (let d = today; d > today - 7; d--) {
-      const a = all[d];
-      rows.push(`<div class="pz-hrow${d === today ? " now" : ""}"><b>${this.label(d)}</b>${a ? this.gradeChip(a) : `<span class="pz-miss">${d === today ? this.L("Not solved yet", "Nog niet opgelost") : "–"}</span>`}</div>`);
-    }
     return `<div class="hm-col sh-col" data-i18n-skip>
       <header class="sh-title"><h1>${this.L("Daily puzzle", "Dagpuzzel")}</h1></header>
       ${this.game.home.updateHtml(false)}
       ${this.cardHtml("tab")}
-      <section class="sh-card pz-hist" aria-labelledby="pzMD"><div class="sh-card-head"><h2 id="pzMD">${this.L("My days", "Mijn dagen")}</h2><span class="dl-best">${SUN}${this.L("Best streak", "Beste reeks")} ${s.best} ${this.L(s.best === 1 ? "day" : "days", s.best === 1 ? "dag" : "dagen")}</span></div>
-        <div class="pz-hrows">${rows.join("")}</div></section>
+      ${this.histHtml()}
       ${this.lb.cardHtml()}
       <button type="button" class="sh-card dl-link" data-pz="practice"><span class="dl-link-ic">${oicon("target")}</span><span class="dl-link-t"><b>${this.L("Practice puzzle", "Oefenpuzzel")}</b><small>${this.L("A random puzzle. Doesn't count for your streak.", "Een willekeurige puzzel. Telt niet voor je reeks.")}</small></span>${CHEV}</button>
       <button type="button" class="sh-card dl-link" data-pz="trainer"><span class="dl-link-ic">${FLAG}</span><span class="dl-link-t"><b>${this.L("Start trainer", "Starttrainer")}</b><small>${esc(this.trainerLine())}</small></span>${CHEV}</button>
       <button type="button" class="sh-card dl-link" data-dl="challenge"><span class="dl-link-ic">${oicon("dice")}</span><span class="dl-link-t"><b>${this.L("Daily challenge game", "Dagspel")}</b><small>${esc(this.challengeLine())}</small></span>${CHEV}</button>
     </div>`;
+  }
+  /** w55 MY DAYS at a glance: a summary row (the streak with the sun, the best streak, % best moves, the average win-chance cost) and the class mix bar over a
+   *  5-week grid (Monday first, ending this week): each day in its class colour with the review's icon, a missed day dashed, today ringed, the current streak a
+   *  connected gold run with the sun on its head. A day is a tap: its sheet (daySheet); today unsolved opens the puzzle. The same data as before (colonist.puzzle.v1). */
+  histHtml() {
+    const today = this.today(), all = P.loadAll().days, s = P.streak(today), nl = this.nl(), keys = Object.keys(all).map(Number), n = keys.length, L = this.dlist;
+    const lvOf = (d) => { const p = L && this.dayPuzzle(d, all[d], L); return p ? P.difficultyOf(p) : 0; }; // w55 the level through the puzzle module (no spoiler: never today unsolved or later)
+    const first = n ? Math.min(...keys) : today, wk0 = (d) => d - ((D.dateOfDay(d).wd + 6) % 7), lead = today - wk0(today);
+    const start = Math.max(today - lead - 28, Math.min(wk0(first), today - lead - 21)), nd = today - lead + 7 - start; // r1 5 weeks; before the first play only the weeks that matter (4 at least)
+    const last = all[today] ? today : today - 1, run0 = s.cur > 0 ? last - s.cur + 1 : Infinity, inRun = (d) => d >= run0 && d <= last;
+    const mon = (d) => D.monthName(D.dateOfDay(d).m, nl).slice(0, 3);
+    const cells = [];
+    for (let d = start; d < start + nd; d++) {
+      const a = all[d], dd = D.dateOfDay(d).d, col = (d - start) % 7, r = inRun(d), now = d === today;
+      const cls = `pz-dc${a ? ` played q-${GRADE_Q[a.cls]}` : d > today ? " fut" : now ? " open" : " miss"}${r ? " run" : ""}${r && inRun(d + 1) && col < 6 ? " rr" : ""}${r && d === last ? " rend" : ""}${now ? " now" : ""}`; // r1 a day before the first play is missed too (it can be practised)
+      const what = a ? `${this.L(...GRADE_S[a.cls])}${a.loss > 0 ? `, −${a.loss}%` : ""}` : now ? this.L("not solved yet", "nog niet opgelost") : this.L("not solved", "niet opgelost");
+      const [q, star] = a ? QOF[a.cls] || ["weak", false] : [], lv = a || d < today ? lvOf(d) : 0; // (never today unsolved or later: no spoilers)
+      const face = `<span class="pz-dn">${dd}</span>${lv ? `<i class="pz-lvm d${lv}" aria-hidden="true">${LVM}</i>` : ""}${a ? qiIcon(q, 22, star) : d > today ? "" : `<i class="pz-dnil" aria-hidden="true"></i>`}${r && d === last ? SUN : ""}`; // r1 the date on every day; the level a small mark in its colour
+      const lvW = lv ? `, ${this.L(...DIFF[lv]).toLowerCase()}` : "";
+      cells.push(d > today ? `<span class="${cls}" data-day="${d}" aria-hidden="true">${face}</span>` : `<button type="button" class="${cls}" data-day="${d}" data-pz-day="${d}"${lv ? ` data-diff="${lv}"` : ""} aria-label="${esc(`${this.label(d)}: ${what}${lvW}`)}">${face}</button>`);
+    }
+    const wd = nl ? ["M", "D", "W", "D", "V", "Z", "Z"] : ["M", "T", "W", "T", "F", "S", "S"];
+    let top = `<p class="pz-hnone">${this.L("Solve today's puzzle for your first day. Earlier days: tap to practise, free.", "Los de puzzel van vandaag op voor je eerste dag. Eerdere dagen: tik om gratis te oefenen.")}</p>`;
+    if (n) {
+      const cnt = { best: 0, good: 0, could: 0, mistake: 0, blunder: 0 }; keys.forEach((k) => { if (cnt[all[k].cls] != null) cnt[all[k].cls]++; });
+      const pct = Math.round((100 * cnt.best) / n), avg = keys.reduce((t, k) => t + (+all[k].loss || 0), 0) / n;
+      const av = avg > 0 ? `−${(Math.round(avg * 10) / 10).toLocaleString(nl ? "nl-NL" : "en-GB")}%` : "0%";
+      const tile = (b, t, c = "") => `<div class="pz-st${c}"><b>${b}</b><small>${t}</small></div>`;
+      const mix = Object.entries(cnt).filter(([, v]) => v).map(([k, v]) => `<i class="q-${GRADE_Q[k]}" style="flex-grow:${v}">${v}</i>`).join(""); // r1 the count on its segment
+      const mixL = Object.entries(cnt).filter(([, v]) => v).map(([k, v]) => `${v} ${this.L(...GRADE_S[k])}`).join(", ");
+      let lvs = "";
+      if (L) { const by = [null, [0, 0], [0, 0], [0, 0]]; keys.forEach((k) => { const v = lvOf(k); if (by[v]) { by[v][1]++; if (all[k].cls === "best") by[v][0]++; } });
+        lvs = `<p class="pz-lvcap">${this.L("Best move by level", "Beste zet per niveau")}</p><div class="pz-lvs">${[1, 2, 3].filter((v) => by[v][1]).map((v) => `<div class="pz-lv" data-lv="${v}" role="img" aria-label="${esc(`${this.L(...DIFF[v])}: ${by[v][0]}/${by[v][1]} ${this.L("best move", "beste zet")}`)}"><span class="pz-lvt" aria-hidden="true">${diffIcon(v, 16)}<b>${by[v][0]}/${by[v][1]}</b></span><span class="pz-lvb" aria-hidden="true"><i style="width:${Math.round((100 * by[v][0]) / by[v][1])}%"></i></span><small aria-hidden="true">${this.L(...DIFF[v])}</small></div>`).join("")}</div>`; }
+      top = `<div class="pz-stats">${tile(`${SUN}${s.cur}`, this.L("Streak", "Reeks"), " sun")}${tile(s.best, this.L("Best streak", "Beste reeks"))}${tile(`${pct}%`, this.L("Best move", "Beste zet"))}${tile(av, this.L("Avg cost", "Gem. verlies"))}</div>
+        <div class="pz-mix" role="img" aria-label="${esc(mixL)}">${mix}</div>${lvs}`;
+    }
+    return `<section class="sh-card pz-hist" aria-labelledby="pzMD"><div class="sh-card-head"><h2 id="pzMD">${this.L("My days", "Mijn dagen")}</h2><span class="pz-mon">${mon(start)}${mon(start) !== mon(start + nd - 1) ? ` – ${mon(start + nd - 1)}` : ""}</span></div>
+      ${top}
+      <div class="pz-wd" aria-hidden="true">${wd.map((w) => `<small>${w}</small>`).join("")}</div>
+      <div class="pz-cal">${cells.join("")}</div></section>`;
+  }
+  /** w55 the puzzle of a day: the answered one (by its source when the bank changed), else the day's own in the walk */
+  dayPuzzle(d, a, list) { let i = a ? a.i : P.dayIndex(d, list); if (a?.src && list[i]?.src !== a.src) { const j = list.findIndex((x) => x.src === a.src); if (j >= 0) i = j; } return list[i] || null; }
+  /** w55 the day taps; the levels need the bank: the first time the card is drawn without them and redrawn once it is in */
+  bindDays(root) {
+    root.querySelectorAll("[data-pz-day]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); this.daySheet(+b.dataset.pzDay); }));
+    if (this.dlist || this.dlistP) return;
+    this.dlistP = P.loadBank().then((b) => { this.dlist = b.list; const h = document.querySelector(".pz-hist"); if (!h) return; const t = document.createElement("div"); t.innerHTML = this.histHtml(); const n = t.firstElementChild; h.replaceWith(n); this.bindDays(n); }).catch(() => {}).finally(() => { this.dlistP = null; });
+  }
+  /** w55 a day's sheet: the class (icon + word) and its win-chance cost, your letter and the best letter (the reveal's letters), "See the puzzle" (the day's reveal);
+   *  a day not solved: its puzzle as practice (counts for nothing) */
+  async daySheet(d) {
+    const a = P.loadAll().days[d], ui = this.daily;
+    if (!a && d === this.today()) return this.open({});
+    const body = a ? (() => { const [q, star] = QOF[a.cls] || ["weak", false]; return `<div class="pz-dsh"><div class="pz-dsh-v q-${GRADE_Q[a.cls]}">${qiIcon(q, 34, star)}<span><b>${esc(this.L(...GRADE[a.cls]))}</b><small>${a.loss > 0 ? `−${a.loss}% ${this.L("win chance", "winkans")}` : this.L("No win chance lost", "Geen winkans verloren")}</small></span></div>
+        <div class="pz-dsh-l"><span class="pz-lt"><span class="pz-let you">·</span><span class="pz-ltx"><small>${this.L("You", "Jij")}</small><b></b></span></span><span class="pz-lt"><span class="pz-let best">·</span><span class="pz-ltx"><small>${this.L("Best", "Beste")}</small><b></b></span></span></div></div>`; })()
+      : `<div class="pz-dsh"><div class="pz-dsh-v miss"><i class="pz-dnil big" aria-hidden="true"></i><span><b>${this.L("Not solved", "Niet opgelost")}</b><small>${this.L("Doesn't count for your streak.", "Telt niet mee voor je reeks.")}</small></span></div></div>`;
+    const foot = `<button type="button" class="btn primary block" data-s="see">${a ? this.L("See the puzzle", "Bekijk de puzzel") : this.L("Practise this puzzle", "Oefen deze puzzel")}</button>`;
+    const el = ui.openSheet({ id: "pzday", title: esc(this.label(d)), body, foot });
+    el.setAttribute("data-i18n-skip", "");
+    let bank = null;
+    el.querySelector("[data-s=see]").addEventListener("click", async () => {
+      this.game.sfx?.click?.(); ui.closeSheet(true);
+      if (a) return this.open({ day: d });
+      try { bank = bank || (await P.loadBank()); } catch (_) { return this.open({ practice: true }); }
+      this.open({ practice: true, replay: true, index: P.dayIndex(d, bank.list), day: d });
+    });
+    try { bank = await P.loadBank(); } catch (_) { return el; }
+    if (ui.sheet?.el !== el) return el;
+    const p = this.dayPuzzle(d, a, bank.list); if (!p) return el;
+    el.querySelector(".pz-dsh").insertAdjacentHTML("afterbegin", `<div class="pz-dsh-lv">${this.diffChip(P.difficultyOf(p))}</div>`); // the level badge (Easy / Medium / Hard)
+    if (!a || !p.c[a.c]) return el;
+    const i = bank.list.indexOf(p);
+    const you = this.letter(p, a.c, i), best = this.letter(p, 0, i), lt = el.querySelectorAll(".pz-let");
+    lt[0].textContent = you; lt[1].textContent = best;
+    const head = (ci) => { try { return this.optParts(p, ci).head || ""; } catch (_) { return ""; } }, bs = el.querySelectorAll(".pz-ltx b");
+    bs[0].textContent = head(a.c); bs[1].textContent = head(0);
+    if (a.c === 0) { lt[0].classList.add("best"); lt[1].closest(".pz-lt").remove(); } // (your answer was the best: one tile, in green)
+    return el;
   }
   /** the line under the Daily challenge link: the whole-game run of v1.99.5 (src/daily-ui.js), in its state */
   challengeLine() {
@@ -103,14 +177,15 @@ export class PuzzleUi {
     if (st === "done") { const r = D.loadDays()[this.today()]; if (r) return `${this.L("Today", "Vandaag")}: ${D.resultLine(r, nl)}`; }
     return this.L("A whole game: the same board and rolls for everyone", "Een heel spel: voor iedereen hetzelfde bord en dezelfde worpen");
   }
-  bind(root) { root.querySelectorAll("[data-pz]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); if (b.dataset.pz === "practice") this.open({ practice: true }); else if (b.dataset.pz === "trainer") this.open({ trainer: true }); else this.open({}); })); this.lb.bind(root); }
+  bind(root) { this.bindDays(root); // w55 a day in My days
+    root.querySelectorAll("[data-pz]").forEach((b) => b.addEventListener("click", () => { this.game.sfx?.click?.(); if (b.dataset.pz === "practice") this.open({ practice: true }); else if (b.dataset.pz === "trainer") this.open({ trainer: true }); else this.open({}); })); this.lb.bind(root); }
   /** w53 the line under the practice filters: "New hard Trade puzzle"; none = "type" | "level": nothing matches, this is the nearest one */
   filterNote(none, p) {
     const f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null, d = this.pdiff || 0, nl = this.nl();
     const ty = f ? TYPE_W[f][nl ? 1 : 0] : "", adj = d ? LEVEL_ADJ[d][nl ? 1 : 0] : "";
     const what = nl ? `${adj ? adj + " " : ""}${ty ? ty + "-" : ""}puzzel` : `${adj ? adj + " " : ""}${ty ? ty + " " : ""}puzzle`;
     if (none === "type") return this.L(`No ${ty} puzzles yet. Here is another one.`, `Nog geen ${ty}-puzzels. Hier is een andere.`);
-    if (none === "level") { const got = LEVEL_ADJ[P.difficultyOf(p)] || LEVEL_ADJ[2]; return this.L(`No ${what}s. Here is a ${got[0]} one.`, `Geen ${what}s. Dit is een ${got[1]}.`); }
+    if (none === "level") { const got = LEVEL_ADJ[P.difficultyOf(p, this.bank)] || LEVEL_ADJ[2]; return this.L(`No ${what}s. Here is a ${got[0]} one.`, `Geen ${what}s. Dit is een ${got[1]}.`); }
     const tag = [d ? DIFF[d][nl ? 1 : 0].toLowerCase() : "", ty].filter(Boolean).join(" · "); void what; // w53 r5 short, one line at 360: "Nieuw: moeilijk · Ruilen"
     return tag ? this.L(`New: ${tag}`, `Nieuw: ${tag}`) : this.L("New puzzle", "Nieuwe puzzel");
   }
@@ -140,10 +215,11 @@ export class PuzzleUi {
     return { k: "mix", A, B };
   }
   /** w53 Why (every start spot: never the best spot alone), one sentence comparing the best spot with yours: "A gives wool; your spot D doesn't, and A has 13 vs 11 dots" */
-  spotWhy(p, ci) {
-    const other = ci !== 0 ? ci : 1, d = this.spotDiff(p, 0, other); if (!d) return "";
-    const A = this.letter(p, 0), B = this.letter(p, other), yours = ci !== 0;
-    const sp = yours ? this.L(`your spot ${B}`, `jouw plek ${B}`) : this.L(`the next spot ${B}`, `de volgende plek ${B}`), Sp = sp[0].toUpperCase() + sp.slice(1);
+  spotWhy(p, ci, vs = null) {
+    const other = vs ?? (ci !== 0 ? ci : 1), d = this.spotDiff(p, 0, other); if (!d) return "";
+    if (vs != null && (d.k === "dots" || d.k === "mix")) return ""; // (critic 1: a factor beyond the dots, or none)
+    const A = this.letter(p, 0), B = this.letter(p, other), yours = ci === other;
+    const sp = yours ? this.L(`your spot ${B}`, `jouw plek ${B}`) : vs != null ? B : this.L(`the next spot ${B}`, `de volgende plek ${B}`), Sp = sp[0].toUpperCase() + sp.slice(1);
     const a = d.A.dots, b = d.B.dots, an = (n) => (n === 8 || n === 11 ? `an ${n}` : `a ${n}`); // (EN: an 8, an 11)
     const t = {
       rob: this.L(`The robber sits on ${sp} (${d.m}); ${A} is free`, `Op ${sp} staat de rover (${d.m}); ${A} is vrij`),
@@ -170,6 +246,102 @@ export class PuzzleUi {
   }
   /** v2.0.21 the practice filter: All / Start / Build / Trade / Cards / Robber (a new practice puzzle of that type) */
   /** w50 the difficulty badge: the signal-bars icon in the level's colour and the word */
+  /** w55 the rule that finds the best (the lowest tier of human rules that picks it, src/puzzle.js findOf), or: the rules miss it, the simulation sees more */
+  /** w55 critic 1-4: the rule box (the difficulty icon in the tier's colour, "Basic rule: …" with this puzzle's own numbers) and whether the Why below it
+   *  still adds something (a Basis start spot or trade says it all in the box). Engine-only: the rule of thumb, where it goes wrong and the deciding factor,
+   *  or "only the simulation finds this one". -> { tier, html, why: boolean } */
+  explain(p, ci) {
+    const f = P.findOf(p, this.bank), nl = this.nl(), t = f.tier, A = this.letter(p, 0);
+    const body = (r) => { const x = this.L(...r); return x.slice(x.indexOf(": ") + 2); };
+    const lead = [null, ["Basic rule", "Basisregel"], ["Advanced rule", "Gevorderde regel"], ["Expert rule", "Expertregel"]][t];
+    const word = (k) => { const h = this.optParts(p, k).head; return `${h[0].toLowerCase()}${h.slice(1)} ${this.letter(p, k)}`; };
+    const num = (x) => (Math.round(x * 100) / 100).toLocaleString(nl ? "nl-NL" : "en-GB");
+    const dotsW = this.L("dots", "stippen");
+    let text = "", why = true;
+    if (t === 0) {
+      const near = f.near || {}, k = near.k ?? null, fac = k != null && k !== 0 ? this.factorOf(p, f, ci, k) : "";
+      const rule = `${this.L("The rule of thumb", "De vuistregel")} (${this.L(...(NEAR[p.k] || NEAR.build))})`;
+      if (fac) { text = this.L(`${rule} picks ${this.letter(p, k)}; ${fac[0]}`, `${rule} kiest ${this.letter(p, k)}; ${fac[1]}`); why = p.k === "setup" ? ci !== k : !/^(robber)$/.test(p.k) && p.k !== "dev"; }
+      else if (near.tied?.includes(0) && near.tied.length === 2) {
+        const k2 = near.tied.find((x) => x !== 0), o = this.letter(p, k2), d = p.k === "setup" ? f.dots?.[0] : p.k === "robber" ? null : labDots(p.c[0].l), eq = d ? ` (${d} ${dotsW})` : "";
+        text = this.L(`${rule} sees ${A} and ${o} as equal${eq}; only the simulation picks ${A}, no fixed rule`, `${rule} ziet ${A} en ${o} gelijk${eq}; alleen de simulatie kiest ${A}, geen vaste regel`); why = p.k === "setup";
+      }
+      else { text = this.L(...ENGINE_ONLY); why = p.k === "setup" || p.k === "dev"; }
+      return { tier: 0, text, why };
+    }
+    let rb = body(f.rule);
+    if (p.k !== "setup" && p.k !== "robber" && p.k !== "trade" && t === 1) rb = this.L(...NEAR.build); // (the Basis order itself: "settlement, city, road, card")
+    if (p.k !== "setup" && p.k !== "robber" && t === 2) rb = this.L("points and production now", "punten en productie nu");
+    if (p.k === "setup" && t === 1 && f.dots) { const o = ci !== 0 ? ci : 1; rb += `: ${A} ${f.dots[0]}, ${ci !== 0 ? this.L("your", "jouw") : this.L("the next", "de volgende")} ${this.letter(p, o)} ${f.dots[o]}`; why = false; }
+    else if (p.k === "robber" && f.hexes) {
+      const sum = (k) => f.hexes[k].reduce((a, x) => a + x.dots, 0), o = ci !== 0 ? ci : 1;
+      if (t === 1) { rb += `: ${A} ${sum(0)} ${dotsW}, ${this.letter(p, o)} ${sum(o)}`; why = false; }
+    } else if (p.k !== "setup" && p.k !== "robber") {
+      const sc = (k, tier) => moveScore(String(p.c[k].l || ""), tier);
+      const alts = p.c.map((_, k) => k).filter((k) => k !== 0).sort((a, b) => (sc(b, t)[0] - sc(a, t)[0]) || ((sc(b, t)[1] || 0) - (sc(a, t)[1] || 0)));
+      const o = alts[0];
+      if (p.k === "trade" && t === 1) { const w = this.whyText(p, ci); rb += w ? `: ${w[0].toLowerCase()}${w.slice(1)}` : ""; why = !w; } // (critic 3: the rule and its Why in one line)
+      else if (t === 1) {
+        const d0 = labDots(p.c[0].l), dO = labDots(p.c[o].l);
+        rb += f.tie === "play" ? this.L(`: play the card you have (${A}) before buying one`, `: speel eerst de kaart die je hebt (${A}), dan pas kopen`)
+          : f.tie === "spot" ? this.L(`: ${word(0)} and ${word(o)} tie on dots; the spot it heads to decides`, `: ${word(0)} en ${word(o)} hebben evenveel stippen; de plek waar hij heen gaat beslist`)
+          : sc(0, 1)[0] === sc(o, 1)[0] ? this.L(`: ${word(0)} (${d0} ${dotsW}) before ${word(o)} (${dO})`, `: ${word(0)} (${d0} ${dotsW}) gaat voor ${word(o)} (${dO})`)
+          : this.L(`: ${word(0)} comes before ${word(o)}`, `: ${word(0)} gaat voor ${word(o)}`);
+      } else {
+        const expr = (k) => { const l = String(p.c[k].l || ""), tail = l.includes(", then ") ? l.slice(l.indexOf(", then ") + 7) : l, d = labDots(tail), tr = tail !== l ? ` − ${num(0.5)}` : "";
+          if (/^(City|Settlement) on/.test(tail)) return `10 + ${d} ${dotsW}${tr}`;
+          if (/Longest road/i.test(tail)) return t === 3 ? this.L(`2 points (20)${tr}`, `2 punten (20)${tr}`) : `1${tr}`;
+          if (/^(Dev card|Development card|Play )/.test(tail)) return `${t === 3 ? 5 : 4}${tr}`;
+          if (/^Road toward/.test(tail)) return `1 + ${d}/4${tr}`;
+          return num(sc(k, t)[0]); };
+        const two = alts.slice(0, 2).filter((k) => sc(k, t)[0] > -Infinity);
+        rb += `: ${word(0)} = ${expr(0)}, ${this.L("more than", "meer dan")} ${two.map((k) => `${word(k)} (${expr(k)})`).join(this.L(" or ", " of "))}`;
+        if (f.tie === "play") rb += this.L("; with a tie: play the card you have first", "; bij gelijke stand: eerst de kaart die je hebt");
+        if (f.tie === "spot") rb += this.L("; with a tie: the better spot it heads to", "; bij gelijke stand: de betere plek waar hij heen gaat");
+      }
+    }
+    return { tier: t, lead: this.L(...lead), text: rb, why };
+  }
+  /** critic 1 the deciding factor when the rule of thumb picks k instead of the best: a concrete fact the simulation weighs, or "" */
+  factorOf(p, f, ci, k) {
+    const names = [this.L("you", "jij"), ...(this.bank.names || ["Blaauw", "Geelen", "Groen"])], A = this.letter(p, 0), vp = p.vp || [];
+    if (p.k === "setup") { const w = this.spotWhy(p, ci, k); return w ? [`the simulation sees more: ${w}`, `de simulatie ziet meer: ${w}`] : ""; }
+    if (p.k === "robber" && f.hexes) {
+      const on = (j) => f.hexes[j].map((x) => x.q), opp = vp.map((v, q) => [v, q]).filter(([, q]) => q > 0), top = Math.max(...opp.map(([v]) => v));
+      const near = on(0).find((q) => vp[q] >= 8 && !on(k).includes(q)); if (near != null) return [`the simulation sees that ${names[near]} on ${A} is close to winning (${vp[near]} points)`, `de simulatie ziet dat ${names[near]} op ${A} bijna wint (${vp[near]} punten)`];
+      const lead = opp.filter(([v]) => v === top); if (lead.length === 1 && on(0).includes(lead[0][1]) && !on(k).includes(lead[0][1])) return [`the simulation sees that ${A} hits the leader, ${names[lead[0][1]]} (${top} points)`, `de simulatie ziet dat ${A} de leider raakt, ${names[lead[0][1]]} (${top} punten)`];
+      return "";
+    }
+    if (/^(Dev card|Development card)$/.test(String(p.c[0].l || ""))) { const d = this.devFact(p, true); return d ? [`the simulation sees that ${d.that[0]}`, `de simulatie ziet dat ${d.that[1]}`] : ""; }
+    return "";
+  }
+  /** a dev card's concrete reason in this position (critic 2): Largest army in reach, a point card near the end, a hand that gets safe for a 7, or what a build still misses */
+  devFact(p, short = false) {
+    const names = [this.L("you", "jij"), ...(this.bank.names || ["Blaauw", "Geelen", "Groen"])], kp = p.kp || [], me = kp[0] || 0, la = p.la, vp = p.vp?.[0] ?? 0, n = p.cards?.[0] ?? 0, r = p.r || [0, 0, 0, 0, 0];
+    const army = (need, who) => { const k = [need === 1 ? "one Knight" : "two Knights", need === 1 ? "één ridder" : "twee ridders"];
+      return { why: this.L(`${k[0]} more for Largest army (${who[0]})`, `nog ${k[1]} tot de grootste riddermacht (${who[1]})`), that: [`you are ${k[0]} from Largest army (${who[0]})`, `je ${k[1]} van de grootste riddermacht af bent (${who[1]})`] }; };
+    if (la != null && la !== 0 && kp[la] != null && Math.max(3, kp[la] + 1) - me <= 2) return army(Math.max(3, kp[la] + 1) - me, [`${names[la]} has ${kp[la]}, you ${me}`, `${names[la]} heeft ${kp[la]}, jij ${me}`]);
+    if (la == null && me >= 1) return army(3 - me, [`you have ${me}`, `jij hebt ${me}`]);
+    if (vp >= 8) return { why: this.L(`you are on ${vp} points: a point card can be the win`, `je staat op ${vp} punten: een puntkaart kan de winst zijn`), that: [`you are on ${vp} points, where a point card can win`, `je op ${vp} punten staat, waar een puntkaart de winst kan zijn`] };
+    if (short) return null;
+    if (n >= 8) return { why: this.L(`your hand goes from ${n} to ${n - 3} cards, safe when a 7 is rolled`, `je hand gaat van ${n} naar ${n - 3} kaarten, veilig bij een 7`) };
+    const miss = (need) => need.map(([j, c]) => [j, c - r[j]]).filter(([, m]) => m > 0), W = (j) => RES_W[R5[j]][this.nl() ? 1 : 0], say = (m) => m.map(([j, c]) => `${c}\u00a0${W(j)}`).join(this.L(" and ", " en "));
+    const city = miss([[3, 2], [4, 3]]), set = miss([[0, 1], [1, 1], [2, 1], [3, 1]]);
+    const parts = []; if (city.length) parts.push(this.L(`a city misses ${say(city)}`, `een stad mist ${say(city)}`)); if (set.length) parts.push(this.L(`a settlement ${say(set)}`, `een dorp ${say(set)}`));
+    return parts.length ? { why: this.L(`no build fits your hand: ${parts.join(", ")}`, `geen bouw past in je hand: ${parts.join(", ")}`) } : null;
+  }
+  /** the Why's own sentence (stored, or from the best option's words), "" when there is none */
+  whyText(p, ci) {
+    const nl = this.nl(), stored = (p.why && !/\bfewer\b/.test(p.why.h || "") && (whyLine(p.why.h, nl ? "nl" : "en") || "")) || "";
+    if (p.k === "setup") return this.spotWhy(p, ci) || stored;
+    const l0 = String(p.c[0].l || ""), tail = l0.includes(", then ") ? l0.slice(l0.indexOf(", then ") + 7) : l0;
+    if (/^(Dev card|Development card)$/.test(tail)) { const d = this.devFact(p); const o = this.optParts(p, 0); return d ? `${o.sub ? `${o.head} (${o.sub})` : o.head}: ${d.why}` : ""; } // (critic 2: this position's reason, never the boilerplate)
+    return (stored || this.gainLine(p)).replace(/ · /g, ", ");
+  }
+  ruleHtml(p, ci = 0, scale = "") {
+    const e = this.explain(p, ci), d = e.tier || 3;
+    return `<div class="pz-rule t${e.tier} d${d}" data-pz-rule="${e.tier}">${diffIcon(d, 16)}<p>${e.lead ? `<b>${esc(e.lead)}:</b> ` : ""}${esc(e.text)}.${scale ? `<small class="pz-scale">${esc(scale)}</small>` : ""}</p></div>`;
+  }
   diffChip(d) { const n = DIFF[d] ? d : 2; return `<span class="sh-chip pz-diff d${n}" role="img" aria-label="${esc(this.L(`Difficulty: ${DIFF[n][0]}`, `Moeilijkheid: ${DIFF[n][1]}`))}">${diffIcon(n, 18)}<span aria-hidden="true">${this.L(...DIFF[n])}</span></span>`; }
   filterHtml() {
     const f = this.pfilter || "all", dv = this.pdiff || 0;
@@ -218,7 +390,7 @@ export class PuzzleUi {
         const t = P.dayIndex(this.today(), this.bank.list), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null; // v2.0.21 the practice filter (a type)
         let pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f)), none = null;
         if (f && !pool.length) { none = "type"; pool = this.bank.list.map((x, k) => k).filter((k) => k !== t); }
-        if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k]) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
+        if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k], this.bank) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
         const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
         i = this.practicePick();
       }
@@ -233,7 +405,7 @@ export class PuzzleUi {
     const n = this.bank.list.length, t = P.dayIndex(this.today(), this.bank.list), f = this.pfilter && this.pfilter !== "all" ? this.pfilter : null;
     let pool = this.bank.list.map((x, k) => k).filter((k) => k !== t && (!f || this.bank.list[k].k === f)), none = null;
     if (f && !pool.length) { none = "type"; pool = this.bank.list.map((x, k) => k).filter((k) => k !== t); }
-    if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k]) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
+    if (this.pdiff) { const dp = pool.filter((k) => P.difficultyOf(this.bank.list[k], this.bank) === this.pdiff); if (dp.length) pool = dp; else none ||= "level"; } // w50 the practice level
     const real = pool.filter((k) => !P.obvious(this.bank.list[k])); if (real.length) pool = real; // w48 no obvious puzzles in practice either
     const i = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (n > 1 ? (t + 1) % n : 0);
     this.note = this.pchanged || none ? { t: this.filterNote(none, this.bank.list[i]), until: Date.now() + 2600 } : null;
@@ -244,7 +416,7 @@ export class PuzzleUi {
   /** w53 r5 a wider filter ("Any level", "All types") that the puzzle on screen already fits: it stays, and the bar says so for a moment */
   keepFits(sl) {
     const s = this.screen, p = s?.index != null && !s.trainer && s.practice && !s.revealed && this.puzzle(); if (!p || (sl.value !== "0" && sl.value !== "all")) return false;
-    if ((this.pfilter && this.pfilter !== "all" && p.k !== this.pfilter) || (this.pdiff && P.difficultyOf(p) !== this.pdiff)) return false;
+    if ((this.pfilter && this.pfilter !== "all" && p.k !== this.pfilter) || (this.pdiff && P.difficultyOf(p, this.bank) !== this.pdiff)) return false;
     const fb = s.el.querySelector(".pz-fbar"); if (fb) fb.outerHTML = this.filterHtml(); // (the level icon follows the choice)
     this.note = { t: this.L("This puzzle fits", "Huidige puzzel past"), until: Date.now() + 2600 };
     if (this.sel == null) this.barText(p);
@@ -294,8 +466,8 @@ export class PuzzleUi {
   }
   puzzle() { return this.bank.list[this.screen.index]; }
   /** the options in the order they are shown: a fixed shuffle per puzzle (the bank keeps them best first) */
-  order(p) {
-    const ids = p.c.map((_, k) => k), r = D.mulberry32(D.xmur3(`pz-order|${this.screen.index}|${p.src || ""}`)());
+  order(p, idx = this.screen?.index) { // w55 idx: a day's sheet asks without a puzzle screen
+    const ids = p.c.map((_, k) => k), r = D.mulberry32(D.xmur3(`pz-order|${idx}|${p.src || ""}`)());
     for (let k = ids.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [ids[k], ids[j]] = [ids[j], ids[k]]; }
     return ids;
   }
@@ -308,7 +480,7 @@ export class PuzzleUi {
     const extra = p.m ? `<span class="sh-chip pz-map">${esc(this.L(`Map: ${MAP_W[p.m]?.[0] || MAP_W.island[0]}`, `Kaart: ${MAP_W[p.m]?.[1] || MAP_W.island[1]}`))}</span>` : "";
     const f = this.screen?.practice && !this.screen.trainer && this.pfilter && this.pfilter !== "all" && TYPE_W[this.pfilter] && p.k !== "setup" && p.k !== "robber" ? `<span class="sh-chip pz-type">${esc(this.L(...TYPE_W[this.pfilter]))}</span>` : ""; // w53 the practice filter's type on the card
     const kind = this.screen?.trainer ? "" : `<span class="sh-chip">${this.kindWord(p)}</span>`; // (the trainer: every puzzle is a start spot, its title says so)
-    return `<div class="pz-meta">${kind}${f}${extra}${this.diffChip(P.difficultyOf(p))}</div>`;
+    return `<div class="pz-meta">${kind}${f}${extra}${this.diffChip(P.difficultyOf(p, this.bank))}</div>`;
   }
   /** v2.0.21 who placed before you (the Start trainer: 3 or 4 players, any seat): "3 players · you place 2nd" */
   orderLine(p) {
@@ -320,12 +492,12 @@ export class PuzzleUi {
   kindWord(p) { return p.k === "setup" ? this.L("Start spot", "Startplek") : p.k === "robber" ? this.L("Robber", "Rover") : this.L(`Turn ${p.t}`, `Beurt ${p.t}`); }
   optText(p, ci) { const l = p.c[ci].l, lg = this.nl() ? "nl" : "en"; return (/^Bank trade /.test(l) ? moveTerse(l, lg) : moveFull(l, lg)) || l; } // (a bank trade on its own: "Trade 3 ore for 1 lumber", not the review's past tense)
   /** w48 the letter of an option: its place in the shown order (A, B, C…), the same in the question, on the board and in the reveal */
-  letter(p, ci) { return LET[this.order(p).indexOf(ci)] || "?"; }
+  letter(p, ci, idx) { return LET[this.order(p, idx).indexOf(ci)] || "?"; }
   /** w48 an option in parts: { head: "City", tiles: [[res, n]], sub: "after trading 1 ore for 1 brick", piece } (the label grammar of src/post-text.js; an unknown label: its text) */
   optParts(p, ci) {
     const l = p.c[ci].l, P = parseLabel(l), nl = this.nl(), w = (a) => a[nl ? 1 : 0];
     if (!P) { const h = this.optText(p, ci); return { head: h, tiles: [], sub: "", piece: null, short: h }; }
-    const R = (r) => RES_W[RKEY[r]][nl ? 1 : 0], side = (a) => a.map(([n, r]) => `${n ? n + " " : ""}${R(r)}`).join(" + ");
+    const R = (r) => RES_W[RKEY[r]][nl ? 1 : 0], side = (a) => a.map(([n, r]) => `${n ? n + "\u00a0" : ""}${R(r)}`).join(" + "); // (critic 6: "1 erts" never splits)
     const tl = (sp) => String(sp || "").split(", ").filter(Boolean).map((x) => { const [r, n] = x.split(" "); return [RKEY[r], +n]; }).filter(([k]) => k);
     let head = "", piece = null, tiles = [], short = ""; // (short: the bar and the board's corner chip)
     switch (P.k) {
@@ -562,9 +734,9 @@ export class PuzzleUi {
       case "city": return nums.length ? `${pre}: ${this.L(`+1 point and double income on ${list}`, `+1 punt en dubbele opbrengst op ${list}`)}` : "";
       case "settle": return nums.length && p.k !== "setup" ? `${pre}: ${this.L(`+1 point and new income on ${list}`, `+1 punt en nieuwe opbrengst op ${list}`)}` : "";
       case "road": return nums.length ? `${pre} ${list}: ${this.L("room for your next settlement", "ruimte voor je volgende dorp")}` : "";
-      case "robber": return nums.length ? `${pre}: ${this.L(`blocks ${list} for the others`, `blokkeert ${list} voor de anderen`)}` : "";
+      case "robber": return nums.length ? `${pre}: ${this.L(`blocks the ${list} for the others`, `blokkeert de ${list} voor de anderen`)}` : "";
       case "end": return `${pre}: ${this.L("keep your cards for a better move next turn", "je houdt je kaarten voor een betere zet in je volgende beurt")}`;
-      case "card": return /^(Dev card|Ontwikkelkaart)$/.test(o.head) ? `${pre}: ${this.L("a Knight, a point or another action card for later", "een ridder, een punt of een andere actiekaart voor later")}` : "";
+      case "card": return ""; // (w55 critic 2: a dev card's reason is this position's own, whyText / devFact; no boilerplate)
       default: return nl ? "" : "";
     }
   }
@@ -585,11 +757,11 @@ export class PuzzleUi {
       const l2 = `<span class="pz-l2">${dots != null ? `<small class="pz-pip">${dots} ${this.L(dots === 1 ? "dot" : "dots", dots === 1 ? "stip" : "stippen")}</small>` : ""}${this.qChip(p, k)}${k === ci ? `<em class="pz-tag you">${this.L("You", "Jij")}</em>` : ""}</span>${but ? `<small class="pz-but">${esc(but)}</small>` : ""}`; // w53 dots · class · You on one line; the reason when the dots disagree
       return `<button type="button" class="pz-top${k === ci ? " you" : ""}${k === best ? " best" : ""}" data-bl-id="${k}" aria-pressed="false"><span class="pz-n">${this.letter(p, k)}</span><span class="pz-tb">${this.optBody(p, k, "", true, true)}</span><span class="pz-dv${k === best ? " z" : ""}">${k === best ? "0" : F.d(k)}</span><b class="pz-w">${F.w(k)}</b>${l2}</button>`;
     }).join("");
-    const stored = (p.why && !/\bfewer\b/.test(p.why.h || "") && (whyLine(p.why.h, nl ? "nl" : "en") || "")) || ""; // (a line that counts against the best move, "9 dots (3 fewer)", is no reason: left out)
-    const why = p.k === "setup" ? this.spotWhy(p, ci) || stored : stored || this.gainLine(p); // w53 r6 a start spot: always the comparing sentence (a stored line describes the best spot alone)
+    const why = this.whyText(p, ci); // (a stored line that counts against the best move, "9 dots (3 fewer)", is no reason: left out; a start spot: always the comparing sentence)
     const fall = this.L(`From here the best move wins about ${F.w(0)} of the games, the next option ${F.w(1)}.`, `Vanaf hier wint de beste zet ongeveer ${F.w(0)} van de spellen, de volgende optie ${F.w(1)}.`); // (only when there is no concrete reason)
     let seen = PuzzleUi.scaleSeen; try { seen ||= sessionStorage.getItem("colonist.pz.scale") === "1"; } catch (_) { /* private mode */ }
-    const wide = p.k === "setup" && !seen ? `<p class="pz-scale">${esc(this.L(`Start spots are graded on a wider scale: Good up to ${SETUP_LIMITS[1][0]}% behind, Weaker up to ${SETUP_LIMITS[2][0]}%.`, `Startplekken worden ruimer beoordeeld: Goed tot ${SETUP_LIMITS[1][0]}% achter, Zwakker tot ${SETUP_LIMITS[2][0]}%.`))}</p>` : "";
+    const wide = p.k === "setup" && !seen ? this.L(`Start spots are graded on a wider scale: Good up to ${SETUP_LIMITS[1][0]}% behind, Weaker up to ${SETUP_LIMITS[2][0]}%.`, `Startplekken worden ruimer beoordeeld: Goed tot ${SETUP_LIMITS[1][0]}% achter, Zwakker tot ${SETUP_LIMITS[2][0]}%.`) : ""; // (critic 3: inside the rule box)
+    const ex = this.explain(p, ci);
     if (p.k === "setup") { PuzzleUi.scaleSeen = true; try { sessionStorage.setItem("colonist.pz.scale", "1"); } catch (_) { /* private mode */ } } // w53 the scale note once per session
     const st = P.streak(this.today());
     const tail = s.trainer ? "" : s.replay ? `<p class="dl-note">${this.L("A replay doesn't change your answer of the day or your streak.", "Opnieuw spelen verandert je antwoord van de dag en je reeks niet.")}</p>` : s.practice ? `<p class="dl-note">${this.L("Practice puzzles don't count for your streak.", "Oefenpuzzels tellen niet voor je reeks.")}</p>`
@@ -603,8 +775,8 @@ export class PuzzleUi {
         <h2 class="pz-task">${esc(this.task(p))}</h2>
         <div class="pz-verdict q-${GRADE_Q[g.cls]}" role="status">${qiIcon(q0, 34, st0)}<span class="pz-vt"><b>${esc(this.L(...GRADE[g.cls]))}</b><small><span class="pz-n">${this.letter(p, ci)}</span> ${esc(sub)}</small></span></div>
         <div class="pz-stick pz-still">${this.boardHtml(true)}${this.stripHtml(p, true)}</div>
-        <div class="pz-tops"><div class="pz-th"><span>${this.L("Option", "Optie")}</span><span class="pz-thr"><span>${this.L("Δ best", "Δ beste")}</span><span>${this.L("Win %", "Winkans")}</span></span></div>${rows}${wide}</div>
-        <p class="pz-why"><b>${this.L("Why", "Waarom")}:</b> ${esc(why ? why + "." : fall)}</p></section>
+        <div class="pz-tops"><div class="pz-th"><span>${this.L("Option", "Optie")}</span><span class="pz-thr"><span>${this.L("Δ best", "Δ beste")}</span><span>${this.L("Win %", "Winkans")}</span></span></div>${rows}</div>
+        ${this.ruleHtml(p, ci, wide)}${ex.why ? `<p class="pz-why"><b>${this.L("Why", "Waarom")}:</b> ${esc(why ? why + "." : fall)}</p>` : ""}</section>
       <section class="sh-card pz-next">${tail}
         ${btns}</section>`;
     this.mountBoard(p, markers, true);
