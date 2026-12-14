@@ -3,7 +3,9 @@
 // decision, only positions where the best move clearly beats the next one) and shipped as src/puzzles/bank.json, so the phone does no search.
 //   the day -> the bank index (Amsterdam date, the same for everyone), grading a pick (the review's classes and limits), the streak, the storage.
 import { dayIdOf, streakOf, grade } from "./sim/index.js";
-import { scoreable, spotTier, robberTier, moveTier, ENGINE_ONLY } from "./rule-tiers.js";
+import { scoreable, spotTier, robberTier, moveTier, spotScore, ENGINE_ONLY } from "./rule-tiers.js";
+import { LEVELS } from "./puzzles/levels.js";
+export { LEVELS };
 export { grade } from "./sim/index.js"; // S5: the grade lives in the package (src/sim/review/grade.js); this path keeps exporting it
 
 export const BANK_URL = "./src/puzzles/bank.json";
@@ -37,11 +39,22 @@ export function findOf(p, bank) {
     if (g) g.players = g.players.map((q, k) => (k === 0 ? me : { id: k, publicVictoryPoints: p.vp?.[k] ?? 0, resources: { wood: p.cards?.[k] ?? 0 } })); // (the hands: their public size)
     try {
       if (p.k === "setup") r = g && c.every((o) => o.f?.node != null) ? spotTier(g, me, c.map((o) => o.f.node)) : { tier: 0, rule: ENGINE_ONLY };
-      else if (p.k === "robber" && g && c.every((o) => o.f?.hex != null)) r = robberTier(g, me, c.map((o) => o.f.hex));
-      else r = moveTier(c.map((o) => String(o.l || "")));
+      else if (p.k === "robber" && g && c.every((o) => o.f?.hex != null)) { r = robberTier(g, me, c.map((o) => o.f.hex)); r.hexes = c.map((o) => hexPlayers(g, o.f.hex)); } // (the reveal: who each tile hits)
+      else r = moveTier(c.map((o) => String(o.l || "")), g ? (k, tier) => { // (critic 5: the spot an option builds on or heads to, by the tier's own spot score)
+        const f = c[k].f; if (!f || !/^(Road|Settlement|Trade .*then (Road|Settlement))/.test(String(c[k].l || "")) && !/, then (Road|Settlement)/.test(String(c[k].l || ""))) return null;
+        const ns = f.node != null ? [f.node] : f.edge != null ? (g.geometry.edges[f.edge]?.nodes || []) : [];
+        const v = ns.map((n) => spotScore(g, me, n, tier)).filter((x) => x != null); return v.length ? Math.max(...v) : null;
+      } : null);
     } catch (_) { r = { tier: 0, rule: ENGINE_ONLY }; }
   }
   findMemo.set(p, r); return r;
+}
+/** the opponents on a tile: [{ q, dots (their buildings' dots on it: a city counts twice) }] */
+function hexPlayers(g, hex) {
+  const H = g.geometry.hexes[hex], out = {}; if (!H) return [];
+  const dots = H.number ? 6 - Math.abs(7 - H.number) : 0;
+  g.geometry.nodes.forEach((n) => { if (n.owner == null || n.owner === 0 || !n.adjacentHexes.includes(hex)) return; out[n.owner] = (out[n.owner] || 0) + dots * (n.structure === "city" ? 2 : 1); });
+  return Object.entries(out).map(([q, d]) => ({ q: +q, dots: d }));
 }
 /** the difficulty 1 easy, 2 medium, 3 hard: w55 the tier whose rule finds the best (engine-only: hard), one step harder when the lead is under 5 points
  *  (a close call is harder to be sure of). (Before w55: the lead alone, 9+ easy, 6-9 medium, with a step for 3 or 5 options.) */
@@ -53,10 +66,27 @@ export function difficultyOf(p, bank) {
 /** an OBVIOUS puzzle: the next-best option is a Blunder by the review's own limits (12+ points behind; a start spot 18+), so there is nothing to find */
 export const obvious = (p) => grade(p, 1)?.cls === "blunder";
 /** the day's puzzle: the day walks through the puzzles that are not obvious, in bank order (the server, api/src/lib/core.js dayIndex, walks the same list from
- *  api/grades.json: a puzzle whose second letter is x). A bank without any: the plain walk. */
+ *  api/grades.json: a puzzle whose second letter is x). A bank without any: the plain walk.
+ *  w55 from day LEVELS.cut (17 Dec 2026) the BALANCED walk (walkOf): at most a third Hard, never two Hard days in a row; the days before keep the w48 walk.
+ *  The letters are frozen (src/puzzles/levels.js = api/levels.json); a bank they don't fit (size or puzzle ids) keeps the w48 walk on both sides. */
 export function dayIndex(day, list) {
   const ok = []; (list || []).forEach((p, i) => { if (!obvious(p)) ok.push(i); });
-  return ok.length ? ok[indexOf(day, ok.length)] : indexOf(day, (list || []).length);
+  if (!ok.length) return indexOf(day, (list || []).length);
+  if (day >= LEVELS.cut && levelsFit(list)) { const W = walkOf(LEVELS.lv, ok); if (W.length) return W[indexOf(day - LEVELS.cut + 1, W.length)]; }
+  return ok[indexOf(day, ok.length)];
+}
+let fitMemo = null;
+const levelsFit = (list) => { if (fitMemo?.list !== list) fitMemo = { list, ok: list.length === LEVELS.n && srcHash(list) === LEVELS.h }; return fitMemo.ok; };
+// ── the balanced walk: the SAME code as api/src/lib/core.js walkOf / srcHash (tests/puzzle-walk.mjs and api/test/core.test.js check day by day) ──
+/** FNV-1a over the puzzle ids joined by commas, 8 hex digits */
+export const srcHash = (list) => { let h = 0x811c9dc5; for (const ch of list.map((p) => p.src).join(",")) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
+/** the walk from the letters and the walkable puzzles (bank order): Easy and Medium in order, the Hard ones (h, then the engine-only z) spread evenly
+ *  between them, at most one Hard per two others (the surplus z puzzles stay in practice) */
+export function walkOf(lv, ok) {
+  const E = ok.filter((i) => lv[i] === "e" || lv[i] === "m"), Hd = ok.filter((i) => lv[i] === "h").concat(ok.filter((i) => lv[i] === "z"));
+  const H = Math.min(Hd.length, Math.floor(E.length / 2)), T = E.length + H, out = []; let e = 0, h = 0;
+  for (let i = 0; i < T; i++) out.push(Math.floor(((i + 1) * H) / T) > Math.floor((i * H) / T) ? Hd[h++] : E[e++]);
+  return out;
 }
 
 export const GOOD = new Set(["best", "good"]);

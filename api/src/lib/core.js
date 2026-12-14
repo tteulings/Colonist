@@ -26,7 +26,20 @@ const dayIdOfDate = (y, m, d) => Math.round((Date.UTC(y, m - 1, d) - EPOCH) / 86
 const indexOf = (day, n) => (n > 0 ? (((day - 1) % n) + n) % n : 0); // = src/puzzle.js indexOf
 // w48 the day walks through the puzzles that are not obvious (= src/puzzle.js dayIndex): obvious = the next-best option grades Blunder (its letter x)
 const WALK = GRADES.list.map((p, i) => (p.g[1] === "x" ? -1 : i)).filter((i) => i >= 0);
-const dayIndex = (day) => (WALK.length ? WALK[indexOf(day, WALK.length)] : indexOf(day, GRADES.n));
+// w55 from day LEVELS.cut (17 Dec 2026) the BALANCED walk (= src/puzzle.js dayIndex / walkOf / srcHash, the same code): at most a third Hard, never two
+// Hard days in a row. The letters are frozen in api/levels.json (= src/puzzles/levels.js); when they don't fit grades.json (size or puzzle ids) both
+// sides keep the w48 walk. Days before the cut keep the w48 walk, so every past day keeps its puzzle.
+const LEVELS = require("../../levels.json");
+const srcHash = (list) => { let h = 0x811c9dc5; for (const ch of list.map((p) => p.src).join(",")) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
+function walkOf(lv, ok) {
+  const E = ok.filter((i) => lv[i] === "e" || lv[i] === "m"), Hd = ok.filter((i) => lv[i] === "h").concat(ok.filter((i) => lv[i] === "z"));
+  const H = Math.min(Hd.length, Math.floor(E.length / 2)), T = E.length + H, out = []; let e = 0, h = 0;
+  for (let i = 0; i < T; i++) out.push(Math.floor(((i + 1) * H) / T) > Math.floor((i * H) / T) ? Hd[h++] : E[e++]);
+  return out;
+}
+const FIT = LEVELS.n === GRADES.n && srcHash(GRADES.list) === LEVELS.h;
+const BALANCED = FIT && WALK.length ? walkOf(LEVELS.lv, WALK) : [];
+const dayIndex = (day) => (!WALK.length ? indexOf(day, GRADES.n) : day >= LEVELS.cut && BALANCED.length ? BALANCED[indexOf(day - LEVELS.cut + 1, BALANCED.length)] : WALK[indexOf(day, WALK.length)]);
 const pk = (day) => String(day).padStart(5, "0");
 /** The days of a board: today; this week (Monday to today); this month (the 1st to today). */
 function range(scope, today) {
@@ -176,6 +189,6 @@ function corsOrigin(allowed, origin) {
   return null;
 }
 
-module.exports = { postAnswer, getBoard, postNick, deleteMe, cleanNick, corsOrigin, dayIdOf, indexOf, dayIndex, range, hashOf, POINTS, GRADES, _hits: hits,
+module.exports = { postAnswer, getBoard, postNick, deleteMe, cleanNick, corsOrigin, dayIdOf, indexOf, dayIndex, range, hashOf, POINTS, GRADES, LEVELS, BALANCED, dayIdOfDate, _hits: hits,
   // w48 shared with the games leaderboard (src/lib/games.js)
   devOf, claim, nickKey, limited, out, bad, dateOfDay };
