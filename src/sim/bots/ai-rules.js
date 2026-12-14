@@ -14,6 +14,7 @@
 // Nothing here uses the score formula or the weights: what the checklist says is all there is.
 
 import { RESOURCES as R5, COSTS, PIPS } from "../core/constants.js";
+import { BASIS } from "./basis.js";
 const RES_LABEL = { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" };
 const COST = { road: COSTS.road, settlement: COSTS.settlement, city: COSTS.city, development: COSTS.development };
 const has = (h, c) => Object.entries(c).every(([r, n]) => (h[r] || 0) >= n);
@@ -66,7 +67,7 @@ export const RulesMixin = {
   _rulesSetupSpots(player) {
     return this.geometry.nodes.filter((n) => this._rulesFreeSpot(n.id) && (!this.sea || this.canBuildSettlement(player, n.id, true))).map((n) => n.id);
   },
-  _rulesSetupSpot(player) { return this._rulesBestSpot(this._rulesSetupSpots(player)); },
+  _rulesSetupSpot(player) { const ids = this._rulesSetupSpots(player); if (BASIS.spotTie !== "kinds") { let b = null; ids.forEach((id) => { const p = this._rulesPips(id); if (!b || p > b.pips) b = { id, pips: p, kinds: this._rulesKinds(id) }; }); return b; } return this._rulesBestSpot(ids); }, // (w55 BASIS.spotTie)
   /** Set-up road: toward the best spot one step further along it (`out` gets each road's target). */
   _rulesSetupRoad(player, nodeId, out = null) {
     const node = this.geometry.nodes[nodeId];
@@ -90,8 +91,8 @@ export const RulesMixin = {
     const h = player.resources;
     const out = [];
     const push = (n, ok, why, run = null, focus = null) => { out.push({ n, title: RULES[n - 1][1], ok, why, run, focus }); return ok; };
-    // 1. city
-    {
+    // 1. city, 2. settlement (w55 BASIS.build: which one is checked first)
+    const cityRule = () => {
       let why;
       if (!has(h, COST.city)) why = `can't afford (needs ${short(h, COST.city)})`;
       else if (!player.settlements.size) why = "no settlement to upgrade";
@@ -99,11 +100,10 @@ export const RulesMixin = {
       if (why) push(1, false, why);
       else {
         const b = this._rulesBestSpot([...player.settlements]);
-        if (push(1, true, `city on ${b.pips} pips`, () => this.tryBuildCity(player, b.id), { city: b.id })) return out;
+        if (push(1, true, `city on ${b.pips} pips`, () => this.tryBuildCity(player, b.id), { city: b.id })) return true;
       }
-    }
-    // 2. settlement
-    {
+    };
+    const settleRule = () => {
       let why;
       const spots = has(h, COST.settlement) && this.piecesLeft(player, "settlement") > 0 ? this.geometry.nodes.filter((n) => this._rulesSpotOk(player, n.id)).map((n) => n.id) : [];
       if (!has(h, COST.settlement)) why = `can't afford (needs ${short(h, COST.settlement)})`;
@@ -112,9 +112,10 @@ export const RulesMixin = {
       if (why) push(2, false, why);
       else {
         const b = this._rulesBestSpot(spots);
-        if (push(2, true, `settlement on ${b.pips} pips`, () => this.tryBuildSettlement(player, b.id), { node: b.id })) return out;
+        if (push(2, true, `settlement on ${b.pips} pips`, () => this.tryBuildSettlement(player, b.id), { node: b.id })) return true;
       }
-    }
+    };
+    for (const r of BASIS.build === "settlement" ? [settleRule, cityRule] : [cityRule, settleRule]) if (r()) return out;
     // 3. knight on the robber
     {
       const onUs = this.geometry.hexes[this.robberHexId]?.nodes.some((id) => this.geometry.nodes[id].owner === player.id);

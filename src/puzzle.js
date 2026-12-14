@@ -9,10 +9,10 @@ export { LEVELS };
 export { grade } from "./sim/index.js"; // S5: the grade lives in the package (src/sim/review/grade.js); this path keeps exporting it
 
 export const BANK_URL = "./src/puzzles/bank.json";
-let bankP = null;
+let bankP = null, dailyBank = null; // (dailyBank: the loaded daily bank, findOf's board when a caller gives no bank)
 /** The bank (fetched once): { v, geo, names, list: [puzzle] }. */
 export function loadBank(url = BANK_URL) {
-  if (!bankP) bankP = fetch(url).then((r) => { if (!r.ok) throw new Error("bank " + r.status); return r.json(); }).catch((e) => { bankP = null; throw e; });
+  if (!bankP) bankP = fetch(url).then((r) => { if (!r.ok) throw new Error("bank " + r.status); return r.json(); }).then((j) => { if (url === BANK_URL) dailyBank = j; return j; }).catch((e) => { bankP = null; throw e; });
   return bankP;
 }
 /** The bank index of a day: the bank is shuffled once at build time, the days walk through it in order (a new bank keeps the walk). */
@@ -30,6 +30,7 @@ const findMemo = new WeakMap();
 export { ENGINE_ONLY };
 export function findOf(p, bank) {
   if (!p) return { tier: 0, rule: ENGINE_ONLY };
+  bank ||= dailyBank?.list?.includes(p) ? dailyBank : null; // (2.0.60 fix: a caller without the bank (My days) got no board, so a start spot or robber puzzle read Hard and that stuck in the memo)
   const memo = findMemo.get(p); if (memo) return memo;
   const c = p.c || []; let r = { tier: 1, rule: ENGINE_ONLY };
   if (c.length >= 2) {
@@ -47,7 +48,7 @@ export function findOf(p, bank) {
       } : null);
     } catch (_) { r = { tier: 0, rule: ENGINE_ONLY }; }
   }
-  findMemo.set(p, r); return r;
+  if (bank) findMemo.set(p, r); return r; // (never remember a result made without the board)
 }
 /** the opponents on a tile: [{ q, dots (their buildings' dots on it: a city counts twice) }] */
 function hexPlayers(g, hex) {

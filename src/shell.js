@@ -220,9 +220,15 @@ export class Home {
     store.set("colonist.autoDarkToast", "1");
     // v1.99.2: never over a sheet (it sat on the Start button of the New game sheet): wait until no sheet is open (twice a second, for 30 s at most)
     let tries = 0;
+    let waits = 0;
     const show = () => {
+      // w55 r4 critic 6: never over a puzzle either (the reveal's words and buttons sit at the bottom): wait until it is closed; still open after 10 minutes: ask again next launch
+      if (document.querySelector(".pz-screen")) { if (waits++ < 1200) { window.setTimeout(show, 500); return; } store.set("colonist.autoDarkToast", ""); return; }
       if (document.querySelector(".sh-sheet-wrap") && tries++ < 60) { window.setTimeout(show, 500); return; }
-      toast({ text: "Colours follow your phone.", icon: "moon", action: { label: "Undo", onClick: () => { setPalette("light"); this.game.requestBoardDraw?.(); } } });
+      const t = toast({ text: "Colours follow your phone.", icon: "moon", action: { label: "Undo", onClick: () => { setPalette("light"); this.game.requestBoardDraw?.(); } } });
+      // (a puzzle opened while it shows: it goes, and comes back once the puzzle is closed)
+      let n = 0; const watch = () => { if (!t.el?.isConnected) return; if (document.querySelector(".pz-screen")) { t.close(); waits = 0; window.setTimeout(show, 500); return; } if (n++ < 24) window.setTimeout(watch, 250); };
+      window.setTimeout(watch, 250);
     };
     window.setTimeout(show, 900);
   }
