@@ -56,7 +56,7 @@ async function run(browser, vw, vh, lang, theme, withResume) {
   await sleep(300);
   const st = await G(() => { const m = window.__colonistGame.hist.metas.filter((x) => x.id.startsWith("seed")); const wins = m.filter((x) => x.result === "won").length; return { n: m.length, wins, txt: document.querySelector(".hm-stats")?.innerText.replace(/\s+/g, " ") || "", ring: document.querySelector(".hm-ring text")?.textContent }; });
   ok(st.n === 4 && st.ring === "75%", `[${tag}] stats card: 3 of 4 won = 75%`, st);
-  ok(nl ? /4\s*Gespeeld/.test(st.txt) && /3\s*Gewonnen/.test(st.txt) && /3\s*Winreeks/.test(st.txt) && /Laatste spel Gewonnen 10–7 tegen Gemiddeld · 2 dagen geleden/.test(st.txt) && /Beste precisie 84/.test(st.txt) : /4\s*Played/.test(st.txt) && /3\s*Won/.test(st.txt) && /3\s*Win streak/.test(st.txt) && /Last game Won 10–7 vs Medium · 2 days ago/.test(st.txt) && /Best accuracy 84/.test(st.txt), `[${tag}] stats from stored games: played, won, streak, last game, best accuracy`, st.txt);
+  ok(nl ? /4\s*Gespeeld/.test(st.txt) && /3\s*Gewonnen/.test(st.txt) && /3\s*Winreeks/.test(st.txt) && /Laatste spel Gewonnen 10–7 tegen Gevorderd · 2 dagen geleden/.test(st.txt) && /Beste precisie 84/.test(st.txt) : /4\s*Played/.test(st.txt) && /3\s*Won/.test(st.txt) && /3\s*Win streak/.test(st.txt) && /Last game Won 10–7 vs Advanced · 2 days ago/.test(st.txt) && /Best accuracy 84/.test(st.txt), `[${tag}] stats from stored games: played, won, streak, last game, best accuracy`, st.txt);
   ok(await G(() => document.querySelectorAll(".hm-dots i").length === 4 && document.querySelectorAll(".hm-dots i.w").length === 3), `[${tag}] result dots`);
   await shot(page, `home-stats-${vw}-${lang}-${theme}.png`);
   await page.locator(".hm-stats").tap(); await sleep(700);

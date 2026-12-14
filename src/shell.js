@@ -30,7 +30,7 @@ const CHEV = `<svg class="sh-chev" viewBox="0 0 20 20" aria-hidden="true" width=
 const BACK = `<svg viewBox="0 0 20 20" aria-hidden="true" width="20" height="20"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const UPDATE_IC = `<svg class="hm-upd-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.6 1.8v4.6H10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-export const LEVELS = [["beginner", "Easy"], ["intermediate", "Medium"], ["expert", "Hard"]];
+export const LEVELS = [["beginner", "Basic"], ["intermediate", "Advanced"], ["expert", "Expert"]];
 const MAX_BOTS = 5;
 const SEA_MAX_BOTS = 3;
 
@@ -229,7 +229,7 @@ export class Home {
 
   /** The rest of the settings, as short parts for the one muted line under the quick picks (level, points, Explain, then only what is not the default). */
   summaryParts(last) {
-    const lvl = last.botStyleMode === "each" ? "Mixed levels" : (this.game.shellLevelLabel?.(last.allPreset) || "Medium");
+    const lvl = last.botStyleMode === "each" ? "Mixed levels" : (this.game.shellLevelLabel?.(last.allPreset) || "Advanced");
     const people = 1 + (last.mode === "rush" ? 0 : last.humans.slice(0, last.numBots).filter(Boolean).length);
     const pts = isSeaBoard(last.board) ? 14 : last.winPoints;
     return [lvl, `${pts} pt`, explainOn(this.game) ? "Explain on" : "Explain off",

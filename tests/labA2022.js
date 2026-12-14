@@ -121,7 +121,7 @@ const LAYOUT = () => {
     ok(same.earlier && same.rows === 2 && same.facts >= 1, "finished page: earlier runs with the same line-up (seat order aside), what stood out", same);
     await page.goto(URL0); await page.waitForFunction(() => window.__lab?.ready, null, { timeout: 40000 }); await page.waitForTimeout(400);
     const home = await page.evaluate(() => ({ recent: document.querySelectorAll("#labRecent [data-run]").length, first: document.querySelector("#labRecent [data-run] b")?.textContent }));
-    ok(home.recent === 2 && /Hard/.test(home.first || ""), "after a reload the home lists the recent tournaments", home);
+    ok(home.recent === 2 && /Expert/.test(home.first || ""), "after a reload the home lists the recent tournaments", home);
     await page.evaluate(() => document.querySelectorAll("#labRecent [data-run]")[1].click()); await page.waitForTimeout(400);
     const past = await page.evaluate(() => ({ page: document.body.dataset.page, hash: location.hash, pod: document.querySelectorAll("#labSummary .lb-pod").length, stand: document.querySelectorAll("#labSummary .lb-sr").length }));
     ok(past.page === "tournament" && /^#tournament\/\d+$/.test(past.hash) && past.pod >= 2 && past.stand === 2, "a recent tournament opens its result page", past);

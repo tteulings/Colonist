@@ -41,7 +41,7 @@ const check = (ok, msg, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${
   check(same(BOTS.botIds().filter((k) => BOTS.isSearchBot(k)), before.slow) && BOTS.isSearchBot("master") && !BOTS.isSearchBot("expert"), "isSearchBot");
   const prof = BOTS.botIds().every((k) => { const p = BOT_PROFILES[k], e = BOTS.getBot(k), b = before.profiles[k]; return p && e.level === b.level && !!e.beyond === b.beyond && e.name === b.label && e.tagline === b.tagline && BOTS.profileFor(k) === p; });
   check(prof, "every entry carries its profile (level, beyond, label, tagline equal the Bots page profile)");
-  check(same(BOTS.referenceStrategy(), before.presets.expert) && BOTS.REFERENCE_BOT === "expert", "the review's reference player = the Hard bot");
+  check(same(BOTS.referenceStrategy(), before.presets.expert) && BOTS.REFERENCE_BOT === "expert", "the review's reference player = the Expert bot");
   check(BOTS.botIds().every((k) => { const b = BOTS.createBot(k, BOTS.isSearchBot(k) ? { agent: makeMaster({ n: 2, timeMs: 0, depth: 1, setupDepth: 1 }) } : {}); return b.id === k && typeof b.decide === "function" && b.level === BOTS.getBot(k).level; }), "createBot(id) gives a Bot with decide() for every id");
   let threw = false; try { BOTS.createBot("nope"); } catch (_) { threw = true; }
   check(threw, "createBot of an unknown id throws");

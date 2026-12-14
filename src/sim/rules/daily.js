@@ -70,7 +70,7 @@ export function dayDef(day, rules = DAILY_RULES) {
   return def;
 }
 
-/** The settings of every day (the player's own New game settings are never used): classic, 10 points, a balanced island, Blaauw (Medium) and Geelen (Easy). */
+/** The settings of every day (the player's own New game settings are never used): classic, 10 points, a balanced island, Blaauw (Advanced) and Geelen (Basic). */
 export const DAY_SETTINGS = Object.freeze({ mode: "classic", winPoints: WIN_POINTS, discardLimit: 7, friendlyRobber: false, dice: "random", map: "balanced", board: "island", numBots: 2,
   botStyleMode: "each", allPreset: "intermediate", perBot: ["intermediate", "beginner", "builder", "trader", "shark"], humans: [false, false, false, false, false], names: ["", "", "", "", "", ""] });
 /** The characters at the table: yours in seat 0, Blaauw (1) and Geelen (2) where you are not them (then Rosa takes the free seat). A permutation of 0..5. */

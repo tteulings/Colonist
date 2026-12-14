@@ -50,7 +50,7 @@ export function createWatch(D) {
     const gm = D.H().AI_PRESETS.grandmaster ? "grandmaster" : "superplus";
     return [
       ["four", tx("Four styles", "Vier stijlen"), ["expert", "builder", "trader", "shark"]],
-      ["gm", tx(`${D.nmOf(gm)} vs 3 Hard`, `${D.nmOf(gm)} tegen 3 Moeilijk`), [gm, "expert", "expert", "expert"]],
+      ["gm", tx(`${D.nmOf(gm)} vs 3 Expert`, `${D.nmOf(gm)} tegen 3 Expert`), [gm, "expert", "expert", "expert"]],
       ["chaos", tx("Chaos: 4 random", "Chaos: 4 willekeurig"), ["random", "random", "random", "random"]],
       ...(cbs.length ? [["mine", tx("Your bot vs the world", "Jouw bot tegen de wereld"), [`cb:${cbs[0].id}`, "expert", "builder", "shark"]]] : []),
     ];

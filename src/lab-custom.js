@@ -1,5 +1,5 @@
 // v2.0.18 AI Lab: custom bots (pure parts: no DOM, no game, so node can test them).
-// A custom bot starts from a scoring preset (Easy, Medium, Hard, Trader, Builder, Shark) and changes a handful of
+// A custom bot starts from a scoring preset (Basic, Advanced, Expert, Trader, Builder, Shark) and changes a handful of
 // knobs. Every knob is a REAL parameter the game's bot reads (src/game.js):
 //   dials   player.strategy.{expansion, trading, devCards, awareness} (the same levels the presets use)
 //   weights player.strategy.w.{margin, card, leader, patience, road, prod, port} (the AI Lab "Calculation"
@@ -19,12 +19,13 @@ export const KNOBS = [
   { k: "expansion", kind: "dial", levels: ["simple", "medium", "complex"], en: "Planning", nl: "Plannen",
     say: { simple: ["Builds whatever it can afford, roads to the nearest spot", "Bouwt wat het kan betalen, wegen naar de dichtstbijzijnde plek"],
       medium: ["Picks the build that pays off soonest and saves for it", "Kiest de bouw die het snelst loont en spaart ervoor"],
-      complex: ["Plans like Medium and races for Longest road and harbours", "Plant als Gemiddeld en racet om de Langste handelsroute en havens"] } },
-  { k: "trading", kind: "dial", levels: ["none", "conservative", "balanced", "aggressive"], en: "Trading", nl: "Handelen",
+      complex: ["Plans like Advanced and races for Longest road and harbours", "Plant als Gevorderd en racet om de Langste handelsroute en havens"] } },
+  { k: "trading", kind: "dial", levels: ["none", "conservative", "balanced", "expert", "aggressive"], en: "Trading", nl: "Handelen",
     say: { none: ["Never trades", "Handelt nooit"], conservative: ["Only with the bank and its harbours", "Alleen met de bank en eigen havens"],
       balanced: ["Also fair deals with players (2 offers a turn)", "Ook eerlijke ruil met spelers (2 aanbiedingen per beurt)"],
+      expert: ["Fair deals, 2-for-1 to win a race, never feeds a rival (3 offers a turn)", "Eerlijke ruil, 2-voor-1 om een race te winnen, helpt nooit een rivaal (3 aanbiedingen per beurt)"],
       aggressive: ["Offers every turn, pays 2-for-1 to finish a build", "Biedt elke beurt aan, betaalt 2-voor-1 om af te bouwen"] } },
-  { k: "margin", kind: "w", steps: [0.25, 0.6, 1, 1.5, 2], en: "Deal pickiness", nl: "Kieskeurig bij ruil", needs: (s) => s.trading === "balanced" || s.trading === "aggressive",
+  { k: "margin", kind: "w", steps: [0.25, 0.6, 1, 1.5, 2], en: "Deal pickiness", nl: "Kieskeurig bij ruil", needs: (s) => s.trading === "balanced" || s.trading === "expert" || s.trading === "aggressive",
     say: (m, s, nl) => { const base = s.trading === "aggressive" ? 3 : 8; return tx(nl, `Says yes to a deal from ${fmt1(base * m)}% gain`, `Zegt ja vanaf ${fmt1(base * m)}% winst`); },
     off: ["no effect while it does not deal with players", "geen effect zolang het niet met spelers ruilt"] },
   { k: "devCards", kind: "dial", levels: ["none", "reactive", "strategic"], en: "Development cards", nl: "Ontwikkelingskaarten",

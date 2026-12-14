@@ -45,7 +45,7 @@ export function presetInfo() {
   o.custom = { label: "Custom", tagline: "your mix", glyph: "" };
   return o;
 }
-/** The reference player of the review and its Monte Carlo (what "a good player" does in a position): the Hard bot, the best one without a search. */
+/** The reference player of the review and its Monte Carlo (what "a good player" does in a position): the Expert bot, the best one without a search. */
 export const REFERENCE_BOT = "expert";
 /** Dials of the reference player (a fresh copy). */
 export const referenceStrategy = () => ({ ...ENTRIES.get(REFERENCE_BOT).strategy });
@@ -70,19 +70,19 @@ export function createBot(id, opts = {}) {
 
 const D = (placement, expansion, trading, devCards, awareness, policy) => ({ placement, expansion, trading, devCards, awareness, ...(policy ? { policy } : {}) });
 // v0.87 "simple": a rulebook bot (src/ai-rules.js), policy "rules" (its dials are only what the new-game screen shows)
-registerBot({ id: "beginner", page: 9, name: "Easy", tagline: "gentle, learns rules", level: 2, strategy: D("simple", "simple", "conservative", "reactive", "none") });
+registerBot({ id: "beginner", page: 9, name: "Basic", tagline: "gentle, learns rules", level: 2, strategy: D("simple", "simple", "conservative", "reactive", "none") });
 registerBot({ id: "simple", page: 10, name: "Simple", tagline: "plays by 7 rules", level: 1, isNew: true, family: "rules", strategy: D("simple", "simple", "conservative", "reactive", "none", "rules") });
-registerBot({ id: "intermediate", page: 8, name: "Medium", tagline: "solid all-rounder", level: 3, strategy: D("medium", "medium", "balanced", "reactive", "basic") });
-registerBot({ id: "expert", page: 4, name: "Hard", tagline: "plays to win", level: 4, strategy: D("complex", "complex", "balanced", "strategic", "advanced") });
+registerBot({ id: "intermediate", page: 8, name: "Advanced", tagline: "solid all-rounder", level: 3, strategy: D("medium", "medium", "balanced", "reactive", "basic") });
+registerBot({ id: "expert", page: 4, name: "Expert", tagline: "plays to win", level: 4, strategy: D("complex", "complex", "expert", "strategic", "advanced") });
 registerBot({ id: "trader", page: 6, name: "Trader", tagline: "deals all game", level: 3, glyph: "⇄", isNew: true, strategy: D("medium", "medium", "aggressive", "reactive", "basic") });
 registerBot({ id: "builder", page: 5, name: "Builder", tagline: "roads & cities", level: 4, glyph: "⚒", isNew: true, strategy: D("complex", "complex", "balanced", "reactive", "basic") });
 registerBot({ id: "shark", page: 7, name: "Shark", tagline: "hunts the leader", level: 3, glyph: "▲", isNew: true, strategy: D("medium", "medium", "balanced", "strategic", "advanced") });
 // v0.90: the Expert plus a search over its options (src/master.js, src/master/); opt-in, never a default
-registerBot({ id: "master", page: 3, name: "Master", tagline: "Hard + looks ahead", level: 5, glyph: "★", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "balanced", "strategic", "advanced", "master") });
+registerBot({ id: "master", page: 3, name: "Master", tagline: "Expert + looks ahead", level: 5, glyph: "★", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "expert", "strategic", "advanced", "master") });
 // v1.10: the Master's search with ten times the thinking (up to 1000 rollouts, 14 turns deep, ~3 s a move)
-registerBot({ id: "super", page: 2, name: "Super Expert", tagline: "Master with 10x more thinking", level: 5, beyond: true, glyph: "★★", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "balanced", "strategic", "advanced", "super") });
+registerBot({ id: "super", page: 2, name: "Super Expert", tagline: "Master with 10x more thinking", level: 5, beyond: true, glyph: "★★", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "expert", "strategic", "advanced", "super") });
 // bot-125: the Super Expert's search, scored at the end of every playout by the boosted value model (leaf "gbm")
-registerBot({ id: "superplus", page: 1, name: "Super Expert+", tagline: "Super Expert with a learned eye", level: 5, beyond: true, glyph: "★★+", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "balanced", "strategic", "advanced", "superplus") });
+registerBot({ id: "superplus", page: 1, name: "Super Expert+", tagline: "Super Expert with a learned eye", level: 5, beyond: true, glyph: "★★+", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "expert", "strategic", "advanced", "superplus") });
 // eng-130 "Grandmaster": the Super Expert+ search on several cores at once (src/master/parallel.js)
-registerBot({ id: "grandmaster", page: 0, name: "Grandmaster", tagline: "Super Expert+ on every core", level: 5, beyond: true, glyph: "★★★", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "balanced", "strategic", "advanced", "grandmaster") });
+registerBot({ id: "grandmaster", page: 0, name: "Grandmaster", tagline: "Super Expert+ on every core", level: 5, beyond: true, glyph: "★★★", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: D("complex", "complex", "expert", "strategic", "advanced", "grandmaster") });
 

@@ -180,7 +180,7 @@ Overview, Moves, Strategy, Luck, AI. There is no standalone Win chance tab. The 
 - **Strength (07):** a ladder with whiskers and a "You" diamond.
 - **Precision (07b):** a scatter readable at 360, with overlapping glyphs merged into a count chip.
 - **You vs them (07c):** per level, won x of n, a Wilson range whisker, and your Accuracy in those games.
-- **Wording:** bot precision bands are always a range ("usual 50–60"). Chips are unambiguous ("Master wins 56% vs Medium").
+- **Wording:** bot precision bands are always a range ("usual 50–60"). Chips are unambiguous ("Master wins 56% vs Advanced").
 
 ### Bekijk bord (08, 08b)
 

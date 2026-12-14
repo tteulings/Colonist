@@ -25,7 +25,7 @@
   "expert": {
    "placement": "complex",
    "expansion": "complex",
-   "trading": "balanced",
+   "trading": "expert",
    "devCards": "strategic",
    "awareness": "advanced"
   },
@@ -53,7 +53,7 @@
   "master": {
    "placement": "complex",
    "expansion": "complex",
-   "trading": "balanced",
+   "trading": "expert",
    "devCards": "strategic",
    "awareness": "advanced",
    "policy": "master"
@@ -61,7 +61,7 @@
   "super": {
    "placement": "complex",
    "expansion": "complex",
-   "trading": "balanced",
+   "trading": "expert",
    "devCards": "strategic",
    "awareness": "advanced",
    "policy": "super"
@@ -69,7 +69,7 @@
   "superplus": {
    "placement": "complex",
    "expansion": "complex",
-   "trading": "balanced",
+   "trading": "expert",
    "devCards": "strategic",
    "awareness": "advanced",
    "policy": "superplus"
@@ -77,7 +77,7 @@
   "grandmaster": {
    "placement": "complex",
    "expansion": "complex",
-   "trading": "balanced",
+   "trading": "expert",
    "devCards": "strategic",
    "awareness": "advanced",
    "policy": "grandmaster"
@@ -85,7 +85,7 @@
  },
  "info": {
   "beginner": {
-   "label": "Easy",
+   "label": "Basic",
    "tagline": "gentle, learns rules",
    "glyph": ""
   },
@@ -96,12 +96,12 @@
    "isNew": true
   },
   "intermediate": {
-   "label": "Medium",
+   "label": "Advanced",
    "tagline": "solid all-rounder",
    "glyph": ""
   },
   "expert": {
-   "label": "Hard",
+   "label": "Expert",
    "tagline": "plays to win",
    "glyph": ""
   },
@@ -125,7 +125,7 @@
   },
   "master": {
    "label": "Master",
-   "tagline": "Hard + looks ahead",
+   "tagline": "Expert + looks ahead",
    "glyph": "★",
    "isNew": true
   },
@@ -181,7 +181,7 @@
  ],
  "profiles": {
   "beginner": {
-   "label": "Easy",
+   "label": "Basic",
    "tagline": "gentle, learns rules",
    "level": 2,
    "beyond": false
@@ -193,13 +193,13 @@
    "beyond": false
   },
   "intermediate": {
-   "label": "Medium",
+   "label": "Advanced",
    "tagline": "solid all-rounder",
    "level": 3,
    "beyond": false
   },
   "expert": {
-   "label": "Hard",
+   "label": "Expert",
    "tagline": "plays to win",
    "level": 4,
    "beyond": false
@@ -224,7 +224,7 @@
   },
   "master": {
    "label": "Master",
-   "tagline": "Hard + looks ahead",
+   "tagline": "Expert + looks ahead",
    "level": 5,
    "beyond": false
   },

@@ -892,8 +892,8 @@ function cbStartEdit(id) {
   if (route0.page === "build" && (route0.arg || "") !== (cb.draft.v ? cb.draft.id : "")) history.replaceState(history.state, "", `#build${cb.draft.v ? `/${cb.draft.id}` : ""}`);
   renderCB();
 }
-const LEVEL_NL = { simple: "Basis", medium: "Gemiddeld", complex: "Complex", none: "Nooit", conservative: "Voorzichtig", balanced: "Eerlijk", aggressive: "Gretig", reactive: "Als handig", strategic: "Strategisch", basic: "Basis", advanced: "Gevorderd" };
-const NAME_NL = { Easy: "Makkelijk", Medium: "Gemiddeld", Hard: "Moeilijk", Builder: "Bouwer", Trader: "Handelaar", Shark: "Haai", Master: "Meester", "Super Expert": "Superexpert", "Super Expert+": "Superexpert+", Grandmaster: "Grootmeester", Simple: "Simpel", Random: "Willekeurig", "Custom mix": "Eigen mix", "Deleted bot": "Verwijderde bot" };
+const LEVEL_NL = { simple: "Basis", medium: "Gemiddeld", complex: "Complex", none: "Nooit", conservative: "Voorzichtig", balanced: "Eerlijk", expert: "Expert", aggressive: "Gretig", reactive: "Als handig", strategic: "Strategisch", basic: "Basis", advanced: "Gevorderd" };
+const NAME_NL = { Basic: "Basis", Advanced: "Gevorderd", Expert: "Expert", Builder: "Bouwer", Trader: "Handelaar", Shark: "Haai", Master: "Meester", "Super Expert": "Superexpert", "Super Expert+": "Superexpert+", Grandmaster: "Grootmeester", Simple: "Simpel", Random: "Willekeurig", "Custom mix": "Eigen mix", "Deleted bot": "Verwijderde bot" };
 /** A preset's name in the app language (inside the custom bot editor, which the page localizer leaves alone). */
 const pName = (k) => { const l = presetLabel(k); return isNl() ? NAME_NL[l] || l : l; };
 function knobLevelWord(x, s) {
@@ -1576,7 +1576,7 @@ function liveStand() {
   sim.results.forEach((r) => r.keys.forEach((k, s) => { const l = nmOf(String(k).split("@")[0]); G[l] = (G[l] || 0) + 1; Wn[l] = (Wn[l] || 0) + (r.winner === s ? 1 : 0); }));
   return Object.keys(G).map((name) => ({ name, wins: Wn[name], games: G[name] })).sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name));
 }
-/** "Game 7 of 20 · Hard leads 4–2" */
+/** "Game 7 of 20 · Expert leads 4–2" */
 function liveStandLine() {
   const rows = liveStand(), a = rows[0], b = rows[1];
   const head = tx(`Game ${Math.min(sim.n, Math.max(1, sim.game))} of ${sim.n}`, `Potje ${Math.min(sim.n, Math.max(1, sim.game))} van ${sim.n}`);
@@ -1637,7 +1637,7 @@ async function renderAsk() {
     <details class="lb-look lb-askpick"><summary>${tx("Another turn or game", "Een andere beurt of potje")}</summary>
       ${games.length > 1 ? `<div class="lb-askgames">${games.map((m) => `<button type="button" class="lb-bchip${m.id === ask.pos.gameId ? " on" : ""}" data-askgame="${esc(m.id)}">${esc(whenGame(m.end))} · ${m.turns} ${tx("turns", "beurten")}</button>`).join("")}</div>` : ""}
       <div class="lb-askturns">${ask.list.map((x, i) => `<button type="button" class="lb-bchip${x.key === ask.pos.key ? " on" : ""}" data-askpos="${i}">${tx("Turn", "Beurt")} ${x.turn}${x.stake != null && i < 3 ? ` <small>· ${tx("a lot at stake", "veel op het spel")}</small>` : ""}</button>`).join("")}</div>
-      <p class="lb-fine">${ask.pos.sample ? tx("A sample game of four Hard bots: play a game of your own to ask about it.", "Een voorbeeldpotje van vier Moeilijk-bots: speel zelf een potje om ernaar te vragen.") : tx("Your turns, where the most was at stake first (once the game was reviewed).", "Je beurten, waar het meest op het spel stond eerst (als het potje is beoordeeld).")}</p>
+      <p class="lb-fine">${ask.pos.sample ? tx("A sample game of four Expert bots: play a game of your own to ask about it.", "Een voorbeeldpotje van vier Expert-bots: speel zelf een potje om ernaar te vragen.") : tx("Your turns, where the most was at stake first (once the game was reviewed).", "Je beurten, waar het meest op het spel stond eerst (als het potje is beoordeeld).")}</p>
     </details>`;
   top.querySelectorAll("[data-askbot]").forEach((b) => b.addEventListener("click", () => { ask.bot = b.dataset.askbot; ask.more = false; renderAsk(); }));
   top.querySelector("#askMore")?.addEventListener("click", () => { ask.more = true; renderAsk(); });

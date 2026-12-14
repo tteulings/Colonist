@@ -123,7 +123,7 @@ const AI_PRESET_INFO = rulePresetInfo();
 const DIAL_WORDS = {
   placement: { label: "Where it settles", w: { simple: "Best numbers", medium: "Balanced", complex: "Plans ahead" } },
   expansion: { label: "How it builds", w: { simple: "Any build", medium: "Next best", complex: "Races roads" } },
-  trading:   { label: "Trading", w: { none: "Never", conservative: "Bank", balanced: "Fair deals", aggressive: "Lots" } },
+  trading:   { label: "Trading", w: { none: "Never", conservative: "Bank", balanced: "Fair deals", expert: "Expert", aggressive: "Lots" } },
   devCards:  { label: "Dev cards", w: { none: "Never", reactive: "When handy", strategic: "Plans them" } },
   awareness: { label: "Reads the table", w: { none: "Ignores", basic: "Robs richest", advanced: "Hunts leader" } },
 };
@@ -144,6 +144,7 @@ const AI_LEVEL_PLAIN = {
     none:         "never trades.",
     conservative: "trades only with the bank or its ports, when that gets its next build a turn sooner.",
     balanced:     "also makes fair deals with players that help its plan; never helps the leader.",
+    expert:       "makes fair deals, pays 2-for-1 to win a race, and never hands a rival the card it misses.",
     aggressive:   "offers deals every turn and pays 2-for-1 to finish a build, but never takes a bad deal.",
   },
   devCards: {
@@ -2922,7 +2923,7 @@ class ColonistFullGame extends GameCore {
     this._refreshTradeGrids();
     if (!acceptors.length && !counter) {
       const easy = responses.some((x) => isRulesBot(x.player) || ["none", "conservative"].includes(this._aiStrat(x.player)?.trading));
-      this._tradeHint(`No takers${easy ? " · Easy bots only trade when it lets them build right away" : ""} · change the offer to try again.`);
+      this._tradeHint(`No takers${easy ? " · Basic bots only trade when it lets them build right away" : ""} · change the offer to try again.`);
     }
     // the answers sit above the footer: bring them into view
     window.requestAnimationFrame(() => document.querySelector("#tradePlayers")?.scrollIntoView?.({ block: "nearest", behavior: motionReduced() ? "auto" : "smooth" }));

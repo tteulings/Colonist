@@ -34,7 +34,7 @@ export async function gamePositions(meta) {
   cache.set(meta.id, out);
   return out;
 }
-/** A sample position: a bot game (4 Hard bots, seed 4242) played in the sim frame `g` to turn 14, recorded. */
+/** A sample position: a bot game (4 Expert bots, seed 4242) played in the sim frame `g` to turn 14, recorded. */
 let sample = null;
 export async function samplePositions(g, recordOn) {
   if (sample) return sample;

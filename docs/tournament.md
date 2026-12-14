@@ -33,7 +33,7 @@ Game `i` uses bot list rotated by `i % nbots` (seat `s` gets `bots[(i+s) % nbots
 ## Summary
 Per bot: seats played, wins, win rate with 95% Wilson interval, average points, rating, win rate per seat; plus win rate per play-order seat, average turns, games/s.
 
-Rating: Plackett-Luce (Bradley-Terry for one winner), the model of the Bots page (`src/bot-stats.js`): P(seat wins) = softmax of the ratings, Elo scale (+400 = 10x the odds), fitted by MM iterations over all games (half a virtual win keeps a 0-win bot finite), 95% interval from a 200-resample bootstrap over games (fixed seed). The page anchors Medium = 1000; here use `--anchor intermediate` to get comparable numbers when Intermediate is in the field.
+Rating: Plackett-Luce (Bradley-Terry for one winner), the model of the Bots page (`src/bot-stats.js`): P(seat wins) = softmax of the ratings, Elo scale (+400 = 10x the odds), fitted by MM iterations over all games (half a virtual win keeps a 0-win bot finite), 95% interval from a 200-resample bootstrap over games (fixed seed). The page anchors Advanced (`intermediate`) = 1000; here use `--anchor intermediate` to get comparable numbers when Intermediate is in the field.
 
 ## Training rows (`--dump-states`)
 The repo has no training data format in this tree (the GBM was trained offline, `exp/vm-120/train.py`, not present), so the rows use the model's own features: `<out>.states.jsonl`, one row per seat per sampled turn (not in Rush):

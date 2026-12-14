@@ -124,8 +124,8 @@ const LAYOUT = () => {
   const ex = inst.rows.find((r) => r.key === "expert"), bg = inst.rows.find((r) => r.key === "beginner");
   ok(ex && ex.few && /^\d\/4$/.test(ex.wp) && /too few games/.test(ex.small) && bg && !bg.few && /^\d+%$/.test(bg.wp) && /^\d+–\d+$/.test(bg.small) && !inst.plusminus, "win rate: under 5 games a grey count + 'too few games'; from 5 games '52% (38–66)'; no ±", inst.rows);
   const hl = await page.evaluate(() => { const L = window.__lab; const row = (key, label, wins, n) => ({ key, label, wins, n, p: wins / n });
-    return { clear: L.headline([row("expert", "Hard", 18, 20), row("beginner", "Easy", 2, 20)]), close: L.headline([row("expert", "Hard", 6, 20), row("shark", "Shark", 5, 20)]), few: L.headline([row("expert", "Hard", 3, 3), row("shark", "Shark", 0, 3)]) }; });
-  ok(hl.clear.clear && /Hard wins 18 of 20 · significantly better than Easy/.test(hl.clear.text) && !hl.close.clear && /No clear winner yet/.test(hl.close.text) && !hl.few.clear, "headline: a winner only when the 95% test says so", [hl.clear.text, hl.close.text, hl.few.text]);
+    return { clear: L.headline([row("expert", "Expert", 18, 20), row("beginner", "Basic", 2, 20)]), close: L.headline([row("expert", "Expert", 6, 20), row("shark", "Shark", 5, 20)]), few: L.headline([row("expert", "Expert", 3, 3), row("shark", "Shark", 0, 3)]) }; });
+  ok(hl.clear.clear && /Expert wins 18 of 20 · significantly better than Basic/.test(hl.clear.text) && !hl.close.clear && /No clear winner yet/.test(hl.close.text) && !hl.few.clear, "headline: a winner only when the 95% test says so", [hl.clear.text, hl.close.text, hl.few.text]);
   ok(await page.evaluate(() => !!document.querySelector("#labSummary .lb-seatbd")), "per-seat breakdown (collapsible) under the standings");
 
   // custom bot: create in the builder, save
@@ -137,7 +137,7 @@ const LAYOUT = () => {
   if (SHOTS) { await shot(page, "412-en-night-builder.png", "#labCBCard"); }
   await page.evaluate(() => document.getElementById("cbSave").click()); await page.waitForTimeout(200);
   const saved = await page.evaluate(() => { const L = window.__lab, b = L.CB()[0]; return { n: L.CB().length, name: b?.name, v: b?.v, strat: L.stratOf(`cb:${b?.id}`), stored: JSON.parse(localStorage.getItem("colonist.lab.custom") || "[]").length }; });
-  ok(saved.n === 1 && saved.name === "Robo" && saved.v === 1 && saved.strat.devCards === "none" && saved.strat.trading === "aggressive" && saved.strat.placement === "complex" && saved.stored === 1, "custom bot saved (from Hard, Never buys cards, Eager trading)", saved);
+  ok(saved.n === 1 && saved.name === "Robo" && saved.v === 1 && saved.strat.devCards === "none" && saved.strat.trading === "aggressive" && saved.strat.placement === "complex" && saved.stored === 1, "custom bot saved (from Expert, Never buys cards, Eager trading)", saved);
   await page.reload(); await page.waitForFunction(() => window.__lab?.ready, null, { timeout: 40000 }); await page.waitForTimeout(500);
   const re = await page.evaluate(async () => { window.__lab.go("build"); await new Promise((r) => setTimeout(r, 300)); return { n: window.__lab.CB().length, list: document.querySelector("#labCBCard .lb-cbtabs [data-cbedit] span[data-nm]")?.textContent }; });
   ok(re.n === 1 && re.list === "Robo", "custom bot still there after a reload", re);

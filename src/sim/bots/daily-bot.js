@@ -1,4 +1,4 @@
-// v1.99.5 DAILY PUZZLE: the "Slimme bot" benchmark. The reference player (REFERENCE_BOT, the Hard bot) plays your seat on the day's own board, rolls and
+// v1.99.5 DAILY PUZZLE: the "Slimme bot" benchmark. The reference player (REFERENCE_BOT, the Expert bot) plays your seat on the day's own board, rolls and
 // card stacks against the day's Blaauw and Geelen, headless, on this device. Used by the worker (src/master/worker.js "daily") and by the tests.
 import { dayDef, dayLook, DAY_SETTINGS, DAILY_RULES, TURN_LIMIT, WIN_POINTS } from "../rules/daily.js";
 import { REFERENCE_BOT } from "./registry.js";

@@ -46,7 +46,7 @@ let queued = false; const queue = () => { if (queued) return; queued = true; loa
 if (lang() === "nl") await load(); // Dutch from the first paint
 export const misses = new Set();
 // words inside a captured piece ("1 Lumber, 2 Ore"): lower case, as in the middle of a Dutch sentence
-const WORDS = { Lumber: "hout", Brick: "baksteen", Wool: "wol", Grain: "graan", Ore: "erts", Knight: "ridder", Knights: "ridders", Road: "weg", Roads: "wegen", Ship: "schip", Ships: "schepen", Settlement: "dorp", Settlements: "dorpen", City: "stad", Cities: "steden", Desert: "woestijn", Gold: "goud", You: "jij", "Victory Point": "puntenkaart", "Road Building": "Wegenbouw", "Year of Plenty": "Uitvinding", Monopoly: "Monopolie", robber: "rover", pirate: "piraat", bank: "bank", Forest: "Bos", Hills: "Heuvels", Pasture: "Weide", Fields: "Akkers", Mountains: "Bergen", "the sea": "de zee", "the Desert": "de woestijn", nothing: "niets", forest: "bos", hills: "heuvels", pasture: "weide", fields: "akkers", mountains: "bergen", desert: "woestijn", Trader: "Handelaar", Shark: "Haai", Builder: "Bouwer", Grandmaster: "Grootmeester", "Super Expert+": "Superexpert+", "Super Expert": "Superexpert", Master: "Meester", Hard: "Moeilijk", Medium: "Gemiddeld", Easy: "Makkelijk", Simple: "Simpel", Beginner: "Beginner", Intermediate: "Gemiddeld", Expert: "Expert", Custom: "Eigen mix" };
+const WORDS = { Lumber: "hout", Brick: "baksteen", Wool: "wol", Grain: "graan", Ore: "erts", Knight: "ridder", Knights: "ridders", Road: "weg", Roads: "wegen", Ship: "schip", Ships: "schepen", Settlement: "dorp", Settlements: "dorpen", City: "stad", Cities: "steden", Desert: "woestijn", Gold: "goud", You: "jij", "Victory Point": "puntenkaart", "Road Building": "Wegenbouw", "Year of Plenty": "Uitvinding", Monopoly: "Monopolie", robber: "rover", pirate: "piraat", bank: "bank", Forest: "Bos", Hills: "Heuvels", Pasture: "Weide", Fields: "Akkers", Mountains: "Bergen", "the sea": "de zee", "the Desert": "de woestijn", nothing: "niets", forest: "bos", hills: "heuvels", pasture: "weide", fields: "akkers", mountains: "bergen", desert: "woestijn", Trader: "Handelaar", Shark: "Haai", Builder: "Bouwer", Grandmaster: "Grootmeester", "Super Expert+": "Superexpert+", "Super Expert": "Superexpert", Master: "Meester", Hard: "Moeilijk", Medium: "Gemiddeld", Easy: "Makkelijk", Advanced: "Gevorderd", Basic: "Basis", Simple: "Simpel", Beginner: "Beginner", Intermediate: "Gemiddeld", Expert: "Expert", Custom: "Eigen mix" };
 const WRE = new RegExp(`\\b(${Object.keys(WORDS).sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
 const RESW = { Lumber: "hout", Brick: "baksteen", Wool: "wol", Grain: "graan", Ore: "erts" }; // a single resource inside a sentence: lower case
 const ord = (x) => (/^\d+(st|nd|rd|th)$/.test(x) ? x.replace(/(st|nd|rd|th)$/, "e") : undefined);
@@ -65,7 +65,7 @@ function special(s) {
   return undefined;
 }
 const seg = (x) => { const r = lookup(x); return r !== undefined ? r : words(x); };
-// "· 10 points · random dice · 3 bots (all Medium)": a line of parts, each one a text of its own
+// "· 10 points · random dice · 3 bots (all Advanced)": a line of parts, each one a text of its own
 function parts(s) {
   const lead = s.startsWith("· ") ? "· " : ""; const body = lead ? s.slice(2) : s;
   if (!body.includes(" · ")) return undefined;

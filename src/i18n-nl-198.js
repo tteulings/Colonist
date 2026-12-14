@@ -5,7 +5,7 @@ const RES = [["Lumber", "Hout", "hout"], ["Brick", "Baksteen", "baksteen"], ["Wo
 const DEV = [["Knight", "Ridder", "Move the robber and steal 1 card", "Verplaats de rover en pak 1 kaart"], ["Road Building", "Wegenbouw", "Build 2 roads for free", "Bouw 2 wegen gratis"],
   ["Year of Plenty", "Uitvinding", "Take any 2 cards from the bank", "Pak 2 kaarten naar keuze van de bank"], ["Monopoly", "Monopolie", "Name a resource — everyone hands theirs to you", "Noem een grondstof: iedereen geeft je die"],
   ["Victory Point", "Puntenkaart", "Worth 1 victory point", "Is 1 punt waard"]];
-const LV = [["Simple", "Simpel"], ["Easy", "Makkelijk"], ["Medium", "Gemiddeld"], ["Hard", "Moeilijk"], ["Master", "Meester"], ["Super Expert", "Superexpert"], ["Super Expert+", "Superexpert+"], ["Grandmaster", "Grootmeester"], ["Builder", "Bouwer"], ["Trader", "Handelaar"], ["Shark", "Haai"], ["Beginner", "Beginner"], ["Intermediate", "Gemiddeld"], ["Expert", "Expert"], ["Custom", "Eigen mix"]];
+const LV = [["Simple", "Simpel"], ["Easy", "Makkelijk"], ["Basic", "Basis"], ["Medium", "Gemiddeld"], ["Advanced", "Gevorderd"], ["Hard", "Moeilijk"], ["Expert", "Expert"], ["Master", "Meester"], ["Super Expert", "Superexpert"], ["Super Expert+", "Superexpert+"], ["Grandmaster", "Grootmeester"], ["Builder", "Bouwer"], ["Trader", "Handelaar"], ["Shark", "Haai"], ["Beginner", "Beginner"], ["Intermediate", "Gemiddeld"], ["Expert", "Expert"], ["Custom", "Eigen mix"]];
 export const NL_198 = [
   // ── build tray, spot cards, Undo ──
   ["Touches only the coast", "Raakt alleen de kust"], ["Touches {x}", "Raakt {x}"], ["Costs {x}", "Kost {x}"], ["Produces double · {x}", "Dubbele opbrengst · {x}"],
