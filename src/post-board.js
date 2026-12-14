@@ -206,9 +206,12 @@ function startOverlay(ctx, P, pid, D = []) {
   });
   // w47 a ring per draft pick (key d<g>, shown only while its chip of the turn order is lit: a spot no column shows, e.g. taken before your pick)
   const dft = D.map((d) => { const [cx, cy] = ctx.nodeP(d.node); return `<g class="sbk xtra dft" data-sbk="d${d.g}" data-node="${d.node}" transform="translate(${f1(cx)},${f1(cy)})" style="--c:var(--p${d.pid}, #888)"><circle class="rg" r="${f1(17 / k)}" fill="none"/></g>`; }).join("");
+  // w48 R4 the other seats' picks: a small token in their colour with which of their picks it was (1 / 2), as the dots of the chart (not a tap: their spot lights from the chart)
+  const kn = new Map(), oth = D.map((d) => { const n = (kn.get(d.pid) || 0) + 1; kn.set(d.pid, n); if (d.pid === pid) return ""; const [cx, cy] = place(d.node), r = 9 / k;
+    return `<g class="sbo" aria-hidden="true" transform="translate(${f1(cx)},${f1(cy)})"><circle r="${f1(r)}" fill="var(--p${d.pid}, #888)" stroke="var(--p${d.pid}-line, #fff)" stroke-width="${f1(1.8 / k)}"/><text y="${f1(4.4 / k)}" text-anchor="middle" font-size="${f1(12.5 / k)}" font-weight="800" fill="#fff">${n}</text></g>`; }).join("");
   // w48 every land node's position, for the chart <-> board link (src/board-link.js posMap): any spot can be lit, not only the ones with a token
   const pos = landNodes(ctx.geo).map((n) => { const [x, y] = ctx.nodeP(n.id); return `${n.id}:${f1(x)},${f1(y)}`; }).join(";");
-  return `<g data-blpos="${pos}"></g>` + dft + xtra.join("") + best.join("") + mine.join(""); // (your picks on top; ranks 4 to 6 only while their row or bar is lit)
+  return `<g data-blpos="${pos}"></g>` + dft + oth + xtra.join("") + best.join("") + mine.join(""); // (your picks on top; ranks 4 to 6 only while their row or bar is lit)
 }
 // ───────────────────────── w45 the spots chart: every checked spot of the player's picks, ranked by win chance, linked to the board ─────────────────────────
 /** the set-up picks of ALL seats in draft (snake) order: [{ g (1..2n, the pick number of the draft), pid, node, i (0-based draft index), ri (the record index) }] */
@@ -308,10 +311,28 @@ export function spotChartModel(g, m, P) {
 export const SC_TOP = 15, SC_GONE = 5;
 export function spotChart(g, m, P, pid) {
   let M = null; try { M = spotChartModel(g, m, P); } catch (e) { console.error("spot chart", e); M = null; } if (!M) return "";
-  const X = m.F, all = !!g._scAll?.[pid], want = g._scPick?.[pid], sel = M.views.some((q) => q.id === String(want)) ? String(want) : M.groups[0].id;
+  // w48 R4 (the user: the global picture) ONE chart by default: the empty board (the opening, or the person's own pick 1 when they picked first), every chosen spot marked
+  // with its seat's colour (and which of that seat's picks), a summary of where each seat started under it; a pick of the person's own (tap their spot in the summary)
+  // opens what was still free at that pick, Start brings the chart back. No turn-order row, no other seat's per-pick views.
+  const VW = M.views.filter((q) => q.kind !== "bot"), main = (M.start && VW.find((q) => q.id === M.start)) || M.groups[0];
+  const X = m.F, all = !!g._scAll?.[pid], want = g._scPick?.[pid], sel = VW.some((q) => q.id === String(want)) ? String(want) : main.id;
+  const kOf = new Map(); { const n = new Map(); M.order.forEach((d) => { const k = (n.get(d.pid) || 0) + 1; n.set(d.pid, k); kOf.set(d.g, k); }); } // (a draft pick -> that seat's 1st / 2nd pick)
+  const seatNm = (q) => { const n = g.players[q]?.name || ""; return q === pid && m.you !== false ? f("You") : g.players[q]?.isHuman && (!n || n === "You" || n === "Jij") ? humanNm(null, q) : esc(n); };
   const top = Math.max(40, Math.ceil(M.max / 20) * 20), ticks = []; for (let t = 0; t <= top; t += 20) ticks.push(t);
-  const dot = (t) => (t ? `<i class="px-rn sc-tk${t.pid === pid ? " me" : ""}" style="--c:var(--p${t.pid}, #888)" aria-label="${esc(f("Taken at pick {n} of the draft", { n: t.g }))}">${t.g}</i>` : `<i class="sc-tk free" aria-hidden="true"></i>`);
-  const views = M.views.map((q) => {
+  const dot = (t) => (t ? `<i class="px-rn sc-tk${t.pid === pid ? " me" : ""}" style="--c:var(--p${t.pid}, #888)" aria-label="${esc(f("{x}, pick {n}", { x: seatNm(t.pid), n: kOf.get(t.g) }))}">${kOf.get(t.g)}</i>` : `<i class="sc-tk free" aria-hidden="true"></i>`);
+  // under the main chart: the best spot, then one row per seat (draft order): its colour, its name, its spots (rank on this chart and win chance); a spot taps to its column,
+  // the person's own spot to what was free at that pick
+  const summary = (q) => {
+    const rk = new Map(q.bars.map((b, i) => [String(b.node), { b, i }])), b0 = q.bars[0]; if (!b0) return "";
+    const seats = []; M.order.forEach((d) => { if (!seats.includes(d.pid)) seats.push(d.pid); });
+    const spot = (d) => { const ov = d.pid === pid ? M.groups.find((o) => o.gpick === d.g) : null; let x = rk.get(String(d.node));
+      if (!x && ov) { const i = ov.bars.findIndex((b) => String(b.node) === String(d.node)); if (i >= 0) x = { b: ov.bars[i], i }; } // (not on this chart: its rank and win chance at that pick)
+      if (!x) return `<button type="button" class="sc-sp sc-nr" data-scto="d${d.g}" data-scnode="${d.node}" data-sclab="${esc(f("pick {n}", { n: kOf.get(d.g) }))}">${f("pick {n}", { n: kOf.get(d.g) })}</button>`; // (no number for it: its place on the board)
+      return `<button type="button" class="sc-sp${d.pid === pid ? " me" : ""}"${ov && ov.id !== q.id ? ` data-scp="${ov.id}" data-sclab="${esc(f("pick {n}", { n: ov.n }))}"` : ` data-scto="${x.b.key}"`} aria-label="${esc(f("Spot {x}", { x: x.i + 1 }))}"><i class="px-rn sc-rk">${x.i + 1}</i> ${X.n(x.b.ref)}</button>`; };
+    const rows = seats.map((s) => `<div class="sc-sr${s === pid ? " me" : ""}"><i class="sc-sd" style="--c:var(--p${s}, #888)" aria-hidden="true"></i><span class="sc-sn">${seatNm(s)}</span><span class="sc-ss">${M.order.filter((d) => d.pid === s).map(spot).join("")}</span></div>`).join("");
+    return `<div class="sc-sum" data-scsum><p class="sc-sb">${f("Best spot")} <button type="button" class="sc-sp" data-scto="${b0.key}"><i class="px-rn sc-rk">1</i> ${X.n(b0.ref)}</button></p>${rows}</div>`;
+  };
+  const views = VW.map((q) => {
     let last = -1;
     const cols = q.bars.map((b, i) => {
       const k = q.keep(b, i), gap = k && i > last + 1 ? `<span class="sc-gap" aria-hidden="true">⋯</span>` : ""; if (k) last = i;
@@ -327,22 +348,16 @@ export function spotChart(g, m, P, pid) {
     const note = q.kind === "start" ? `<p class="sc-nt">${f("The empty board before anyone places, every spot played out for {x} (who picks first).", { x: who })}</p>`
       : q.kind === "bot" ? `<p class="sc-nt">${q.src === "open" ? f("Not played out for this pick.") : q.est ? f("{x}’s own quick check: the best few spots played out, the rest the model’s estimate.", { x: who }) : f("{x}’s own quick check at this pick.", { x: who })}</p>` // (w48 R2 the count line says what the columns are; the note never repeats it)
       : gone ? `<p class="sc-og" data-scog>${gone}</p>` : "";
-    const leg = [q.bars.some((b) => !b.est) ? "gold = exact" : "", q.est ? "striped = estimate" : "", "● chosen at pick n", q.shown < q.bars.length ? "⋯ = spots skipped" : "", "below: label or rank"].filter(Boolean).map((t) => `<span${t.startsWith("⋯") ? ` class="sc-lgap"` : ""}>${t}</span>`).join(""); // (the dots between items are drawn by CSS: a hidden item takes its own with it)
-    return `<div class="sc-pg" data-scg="${q.id}" data-sckind="${q.kind}"${q.src ? ` data-scsrc="${q.src}"` : ""}${q.id === sel ? "" : " hidden"}><p class="sc-sub">${cnt}</p>${note}<div class="sc-plot"><div class="sc-ax px-scale" aria-hidden="true">${ticks.map((t) => `<span style="bottom:${(100 * t / top).toFixed(1)}%">${t ? `${t}%` : "0"}</span>`).join("")}</div><div class="sc-cols" data-sclist style="--top:${top}">${cols}</div></div><div class="sc-ft"><span class="sc-tip" data-sctip aria-live="polite"></span></div><p class="sc-leg">${leg}</p>${tog}</div>`;
+    const leg = [q.bars.some((b) => !b.est) ? "gold = exact" : "", q.est ? "striped = estimate" : "", "● who took it (their first or second pick)", q.shown < q.bars.length ? "⋯ = spots skipped" : "", "below: label or rank"].filter(Boolean).map((t) => `<span${t.startsWith("⋯") ? ` class="sc-lgap"` : ""}>${t}</span>`).join(""); // (the dots between items are drawn by CSS: a hidden item takes its own with it)
+    const back = q.id !== main.id ? `<button type="button" class="sc-back" data-scp="${main.id}">${f("‹ Start: every spot")}</button>` : "";
+    return `<div class="sc-pg" data-scg="${q.id}" data-sckind="${q.kind}"${q.src ? ` data-scsrc="${q.src}"` : ""}${q.id === sel ? "" : " hidden"}>${back}<p class="sc-sub">${cnt}</p>${note}<div class="sc-plot"><div class="sc-ax px-scale" aria-hidden="true">${ticks.map((t) => `<span style="bottom:${(100 * t / top).toFixed(1)}%">${t ? `${t}%` : "0"}</span>`).join("")}</div><div class="sc-cols" data-sclist style="--top:${top}">${cols}</div></div><div class="sc-ft"><span class="sc-tip" data-sctip aria-live="polite"></span></div><p class="sc-leg">${leg}</p>${tog}${q.id === main.id ? summary(q) : ""}</div>`;
   }).join("");
-  // the turn order (w48): a grid, the first round left to right, the second (back) under it right to left, so every seat keeps its column; "Start" first. One seat-coloured
-  // chip per pick of the draft (a 40 px tap box, a 24 px dot); the person's own picks outlined, the view on show marked (aria-selected)
-  const nSeats = new Set(M.order.map((d) => d.pid)).size, vOf = (d) => (d.pid === pid ? M.groups.find((x) => x.gpick === d.g) : M.views.find((x) => x.id === `d${d.g}`)) || (d.g === 1 && M.start ? M.views.find((x) => x.id === M.start) : null);
-  const chip = (d, col, row) => { const q = vOf(d), who = esc(g.players[d.pid]?.name || ""), dup = !!q && !!M.start && q.id === M.start; // (w48 R1 the Start chip carries the marker of that view: one marker only)
-    return `<button type="button" class="sc-oc${d.pid === pid ? " me" : ""}" data-scord="${d.g}" data-scnode="${d.node}" data-scseat="${d.pid}"${q ? ` data-scp="${q.id}"${dup ? " data-scdup" : ""} aria-selected="${!dup && q.id === sel}"` : ""} style="--c:var(--p${d.pid}, #888);grid-column:${col};grid-row:${row}" aria-pressed="false" aria-label="${esc(f("Pick {n} of the draft: {x}", { n: d.g, x: who }))}"><i class="px-rn">${d.g}</i>${q ? `<b class="sc-cur" aria-hidden="true"></b>` : ""}</button>`; };
-  const startChip = M.start ? `<button type="button" class="sc-st" data-scp="${M.start}" aria-selected="${M.start === sel}" style="grid-column:2;grid-row:1 / span ${M.order.length > nSeats ? 2 : 1}"><span class="sc-stp">Start</span><b class="sc-cur" aria-hidden="true"></b></button>` : "";
-  const ord = M.order.length && nSeats ? `<div class="sc-ord" role="group" aria-label="${f("Draft order")}" style="--n:${nSeats}"><span class="sc-ol" style="grid-row:1 / span ${M.order.length > nSeats ? 2 : 1}">Order</span>${startChip}${M.order.map((d, i) => { const r = Math.floor(i / nSeats), j = i % nSeats; return chip(d, 3 + (r % 2 ? nSeats - 1 - j : j), r + 1); }).join("")}</div>` : "";
-  const title = M.views.map((q) => `<span class="sc-vt" data-scvt="${q.id}"${q.id === sel ? "" : " hidden"}>${q.kind === "start" ? f("Spots by win chance · {x}", { x: "Start" }) : q.kind === "own" ? f("Spots by win chance · pick {n}", { n: q.n }) : f("Spots by win chance · {x}, pick {n}", { x: esc(q.who || ""), n: q.g })}</span>`).join("");
+  const title = VW.map((q) => `<span class="sc-vt" data-scvt="${q.id}"${q.id === sel ? "" : " hidden"}>${q.kind === "start" ? f("Spots by win chance · {x}", { x: "Start" }) : q.kind === "own" ? f("Spots by win chance · pick {n}", { n: q.n }) : f("Spots by win chance · {x}, pick {n}", { x: esc(q.who || ""), n: q.g })}</span>`).join("");
   // the best free spot at every draft pick (the picker's own best option): in the (i)
   const strip = M.strip.length ? `<span class="sc-bf" data-scbf><span class="sc-bfh">Best free spot at each pick:</span> <span class="sc-bfl">${M.strip.map((d, i) => `${i ? `<span class="sc-ar" aria-hidden="true">→</span>` : ""}<span class="sc-bfc${d.pid === pid ? " me" : ""}" data-scbfg="${d.g}"><i class="px-rn" style="--c:var(--p${d.pid}, #888)">${d.g}</i>${X.n(d.ref)}</span>`).join("")}</span></span>` : "";
   const open = (k) => (g._infOpen?.[k] ? " open" : "");
-  const info = `<details class="su-inf sc-inf" data-inf="sc"${open("sc")}><summary aria-label="${f("About the numbers")}">i</summary><ul class="sc-iul"><li>Gold: the spot played out many times (exact). Striped: an estimate (the model’s quick read, or the start ranking for another seat’s pick), a few points either way.</li><li>Under a column: its name on the board, or its rank. The coloured dot: the seat that took the spot, at which pick.</li><li>Slide along the columns to see each spot on the board; tap the board, or a pick under Order, to jump to it.</li></ul>${strip ? `<p class="sc-bfp">${strip}</p>` : ""}</details>`;
-  return `<div class="sc${all ? " all" : ""}" data-sc><div class="sc-h"><b class="sc-ti">${title}</b>${info}</div>${ord}${views}</div>`;
+  const info = `<details class="su-inf sc-inf" data-inf="sc"${open("sc")}><summary aria-label="${f("About the numbers")}">i</summary><ul class="sc-iul"><li>Gold: the spot played out many times (exact). Striped: an estimate (the model’s quick read, or the start ranking for another seat’s pick), a few points either way.</li><li>Under a column: its name on the board, or its rank. The coloured dot: the seat that took the spot, at which pick.</li><li>Slide along the columns to see each spot on the board; tap the board, or a spot in the list below, to find it. Your own spot there shows what was still free at that pick.</li></ul>${strip ? `<p class="sc-bfp">${strip}</p>` : ""}</details>`;
+  return `<div class="sc${all ? " all" : ""}" data-sc><div class="sc-h"><b class="sc-ti">${title}</b>${info}</div>${views}</div>`;
 }
 
 /** the set-up position: the event index of the first event after the set-up (every seat's settlements and roads, in the seat colours) */
@@ -357,7 +372,7 @@ export function startBoard(g, m, pid, det = null) {
   const cut = setupCut(g), X = m?.F, fit = fitPx(g);
   const you = m ? m.you : !!g._rvIsYou?.(pid), name = esc(g.players[pid]?.name || "");
   const label = you ? "The board after the set-up with your picks and the best spots" : f("The board after the set-up with {x}’s picks and the best spots", { x: name });
-  let map = ""; try { map = boardMap(g, { upto: cut, fit, dim: pid, always: true, id: "sb", label, overlay: (ctx) => startOverlay(ctx, P, pid, draftOrder(g)) }); } catch (e) { console.error("start board overlay", e); }
+  let map = ""; try { map = boardMap(g, { upto: cut, fit, always: true, id: "sb", label, overlay: (ctx) => startOverlay(ctx, P, pid, draftOrder(g)) }); } catch (e) { console.error("start board overlay", e); }
   if (!map) try { map = boardMap(g, { upto: cut, fit, always: true, id: "sb", label }); } catch (e) { console.error("start board", e); } // (the plain set-up board when the marks fail)
   const done = (() => { try { return !!g._rvReviewComplete(pid); } catch (_) { return true; } })();
   const live = !done && (!m || P.some((p) => !p.sp)) ? `<p class="px-fn sb-live">Best spots follow when the check is done.</p>` : "";
@@ -375,7 +390,7 @@ export function startBoard(g, m, pid, det = null) {
     return `<div class="sb-pk${on ? " open" : ""}" data-sbp="${p.n}"><div class="sb-rl">${head}${best}${tog}</div>${body ? `<div class="px-pickc" id="sbd${nn}" data-pick="${nn}"${on ? "" : " hidden"}>${body}</div>` : ""}</div>`;
   }).join("");
   const keyInfo = `<details class="su-inf sb-inf" data-inf="sb"${g._infOpen?.sb ? " open" : ""}><summary aria-label="${f("About the numbers")}">i</summary><p>Tile numbers are dice numbers. Dots = how often that number rolls (more dots, more income). Win chance also counts the resource mix and room to expand, not only dots. ${you ? "Other spots: points vs your pick." : "Other spots: points vs the pick."}</p></details>`;
-  const key = `<p class="px-fn sb-key">${f("Player’s colour: the picks. Gold: the best spots ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" })} ${keyInfo}</p>`;
+  const key = `<p class="px-fn sb-key">${(you ? f("Each player’s colour: their picks (which one in the circle). Gold: the best spots for your picks ({a} = the best for pick 1, then {b}).", { a: "1a", b: "1b, 1c" }) : f("Each player’s colour: their picks (which one in the circle). Gold: the best spots for {x}’s picks ({a} = the best for pick 1, then {b}).", { x: name, a: "1a", b: "1b, 1c" }))} ${keyInfo}</p>`;
   const none = P.length ? "" : `<p class="px-fn sb-none">No set-up picks were recorded for this player.</p>`;
   return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>win chance per spot</small></div>${map || ""}${live}${P.length ? key : none}${m ? spotChart(g, m, P, pid) : ""}<div class="sb-rows">${rows}</div></section>`;
 }
@@ -401,44 +416,35 @@ export function bindStartBoard(g, el, m, det = null) {
   if (card._bl) card._bl.destroy();
   const L = sc && svg ? (card._bl = createBoardLink(svg)) : null;
   const cur = () => sc?.querySelector("[data-scg]:not([hidden])");
-  const showPick = (id) => { if (!sc) return; id = String(id); (g._scPick ||= {})[pid] = id; sc.querySelectorAll("[data-scg]").forEach((x) => { x.hidden = x.dataset.scg !== id; }); sc.querySelectorAll("[data-scvt]").forEach((x) => { x.hidden = x.dataset.scvt !== id; }); sc.querySelectorAll("[data-scp]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.scp === id && !x.hasAttribute("data-scdup")))); };
+  const showPick = (id) => { if (!sc) return; id = String(id); (g._scPick ||= {})[pid] = id; sc.querySelectorAll("[data-scg]").forEach((x) => { x.hidden = x.dataset.scg !== id; }); sc.querySelectorAll("[data-scvt]").forEach((x) => { x.hidden = x.dataset.scvt !== id; }); };
   const showAll = (on) => { if (!sc) return; (g._scAll ||= {})[pid] = on; sc.classList.toggle("all", on); sc.querySelectorAll("[data-scall]").forEach((x) => x.setAttribute("aria-expanded", String(on))); fit(); };
   const fit = () => {
     sc?.querySelectorAll("[data-scog]").forEach((p) => { p.hidden = false; if (p.offsetWidth && p.scrollWidth > p.clientWidth + 1) p.hidden = true; }); // (the turn-order line only when it fits on one line)
     sc?.querySelectorAll("[data-sclist]").forEach((l) => { const c = [...l.querySelectorAll(".sc-c")].find((x) => x.offsetWidth > 0); if (c) { l.classList.toggle("thin", c.offsetWidth < 12); l.classList.toggle("narrow", c.offsetWidth < 15); } }); // (a column under 12 px: its number on scrub or tap only)
-    const o = sc?.querySelector(".sc-ord"); if (o) { o.classList.remove("nolab"); if (o.scrollWidth > o.clientWidth + 1) o.classList.add("nolab"); } // (the strip too wide: no "Order" label, the (i) says it)
   };
   const colTxt = (c) => ({ label: c.querySelector(".sc-l")?.textContent || "", value: `${c.querySelector(".sc-v")?.textContent || ""}%` });
   // w48 R1 the tip is a sentence: "Spot 4 · 26% · rank 4" (an estimate says so; the seat that took it after a dot)
   const tipCol = (c) => { const t = c.closest("[data-scg]").querySelector("[data-sctip]"), est = c.classList.contains("est"), v = c.querySelector(".sc-vw").innerHTML, tk = c.querySelector(".sc-tk:not(.free)"), lab = c.querySelector(".sc-l").textContent, rk = c.dataset.scrank;
     t.innerHTML = `<span>${f("Spot")}</span> <i class="px-rn sc-l${c.querySelector(".sc-l.me") ? " me" : ""}">${esc(lab)}</i> · <b>${v}%</b>${lab !== rk ? ` · <span>${f("rank")}</span> <i class="px-rn">${esc(rk)}</i>` : ""}${est ? ` · <span>${f("estimate")}</span>` : ""}${tk ? ` · ${tk.outerHTML} ${f("took this spot")}` : ""}`; };
   const tip = (key) => { sc?.querySelectorAll("[data-sctip]").forEach((t) => { t.innerHTML = ""; }); const c = key && cur()?.querySelector(`.sc-c[data-sbk="${key}"]`);
-    const ch = !c && /^d\d+$/.test(key || "") ? sc?.querySelector(`.sc-oc[data-scord="${key.slice(1)}"]`) : null; // (a draft pick with no column in this view: who took it)
-    if (ch) { const t = cur()?.querySelector("[data-sctip]"); if (t) t.innerHTML = `<i class="px-rn sc-tk" style="--c:var(--p${ch.dataset.scseat}, #888)">${esc(ch.dataset.scord)}</i> ${esc(g.players[+ch.dataset.scseat]?.name || "")} · ${f("not among the spots of this view")}`; return; }
     if (c) tipCol(c); };
   const viewOf = (key) => { const c = sc?.querySelector(`.sc-c[data-sbk="${key}"]`); return c ? c.closest("[data-scg]").dataset.scg : null; };
   const toCol = (key) => { let c = cur()?.querySelector(`.sc-c[data-sbk="${key}"]`); if (!c) { const v = viewOf(key); if (v == null) return null; showPick(v); fit(); c = cur().querySelector(`.sc-c[data-sbk="${key}"]`); } if (c.classList.contains("sc-hid") && !sc.classList.contains("all")) showAll(true); return c; };
   const ghost = (c, lab = null) => { if (!L) return; const n = c?.dataset.scnode; if (n == null || n === "") { L.highlight(null); return; } const t = colTxt(c); if (lab) t.label = lab; L.highlight(n, { ...t, color: c.classList.contains("own") ? getComputedStyle(c).getPropertyValue("--c-own").trim() || undefined : undefined }); };
   const set = (key, keep = false, from = null) => {
     const S = (g._sbSel ||= {}), off = !keep && S.pid === pid && S.key === key; g._sbSel = off ? {} : { pid, key };
-    el.querySelectorAll("[data-sbk].on, .sc-oc.on").forEach((e) => { e.classList.remove("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "false"); });
+    el.querySelectorAll("[data-sbk].on").forEach((e) => { e.classList.remove("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "false"); });
     if (off) { tip(null); L?.clear(); return; }
     const col = toCol(key);
-    const node = el.querySelector(`[data-sbk="${key}"][data-node]`)?.dataset.node ?? col?.dataset.scnode; // (the turn-order chip of the same spot lights too)
-    if (node != null && node !== "") sc?.querySelectorAll(`.sc-oc[data-scnode="${node}"]`).forEach((c) => { c.classList.add("on"); c.setAttribute("aria-pressed", "true"); });
+    const node = el.querySelector(`[data-sbk="${key}"][data-node]`)?.dataset.node ?? col?.dataset.scnode;
     el.querySelectorAll(`[data-sbk="${key}"]`).forEach((e) => { e.classList.add("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "true"); });
     tip(key); if (from !== "chip") { L?.alt(null); if (col) ghost(col); else if (node != null && node !== "") L?.highlight(node, {}); }
     if (from === "bar" && L && col) { clearTimeout(card._peekT); if (L.peek(true, col.getBoundingClientRect(), { beside: col.closest("[data-sclist]")?.getBoundingClientRect(), vis: visRect(col) })) card._peekT = setTimeout(() => { if (!g._scScrub) L.peek(false); }, 2000); } // (w48 R1 the board off screen: its small copy floats ~2 s, as while scrubbing; the page stays where it is)
   };
-  sc?.querySelectorAll("[data-scp]").forEach((b) => { if (!b.classList.contains("sc-oc")) b.addEventListener("click", (e) => { e.stopPropagation(); showPick(b.dataset.scp); fit(); const q = cur(), own = q?.querySelector(".sc-c.own"); if (own) chipShow(q, own, "Start"); }); });
-  // w48 a chip of the turn order: that pick's view on the chart, and on the board the spot chosen there and the best other spot (dashed), each with its win chance
+  sc?.querySelectorAll("[data-scp]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); showPick(b.dataset.scp); fit(); const q = cur(), own = q?.querySelector(".sc-c.own"); if (own && !b.classList.contains("sc-back")) chipShow(q, own, b.dataset.sclab || "Start"); else { g._sbSel = {}; el.querySelectorAll("[data-sbk].on").forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); }); tip(null); L?.alt(null); L?.clear(); } })); // (w48 R4 the person's own spot in the summary: what was still free at that pick; "‹ Start" back)
+  sc?.querySelectorAll("[data-scto]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); set(b.dataset.scto, false, "bar"); if (b.dataset.scnode && g._sbSel?.key) L?.highlight(b.dataset.scnode, { label: b.dataset.sclab || "" }); })); // (w48 R4 a spot of the summary: its column and its place on the board)
+  // w48 a pick of the person's own (from the summary): its view on the chart, and on the board the spot chosen there and the best other spot (dashed), each with its win chance
   const chipShow = (q, c, lab = null) => { const best = [...q.querySelectorAll(".sc-c")].find((x) => x !== c && x.dataset.scnode !== c.dataset.scnode); set(c.dataset.sbk, true, "chip"); ghost(c, lab); const a = best ? [best.dataset.scnode, { label: f("best spot"), value: colTxt(best).value }] : null; g._sbSel.alt = a; g._sbSel.lab = lab; if (L) L.alt(...(a || [null])); };
-  sc?.querySelectorAll(".sc-oc").forEach((b) => b.addEventListener("click", (e) => {
-    e.stopPropagation(); if (b.dataset.scp) { showPick(b.dataset.scp); fit(); }
-    const nd = b.dataset.scnode, q = cur(), col = q?.querySelector(`.sc-c[data-scnode="${nd}"]`);
-    if (col && b.dataset.scp) { chipShow(q, col, f("pick {n}", { n: b.dataset.scord })); sc.querySelectorAll(`.sc-oc[data-scord="${b.dataset.scord}"]`).forEach((c) => { c.classList.add("on"); c.setAttribute("aria-pressed", "true"); }); }
-    else { set(col ? col.dataset.sbk : `d${b.dataset.scord}`, false, "bar"); if (!col) L?.highlight(nd, { label: f("pick {n}", { n: b.dataset.scord }) }); }
-  }));
   sc?.querySelectorAll("[data-scall]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); showAll(!sc.classList.contains("all")); }));
   // w48 SCRUB: a finger slid along the columns lights each one in turn (the tip and the ghost on the board follow it, live); let go: that column is selected. The page
   // still scrolls up and down (touch-action: pan-y). With the board out of view a small copy of it floats beside the chart while scrubbing (board-link peek)

@@ -31,7 +31,7 @@ export function visRect(el) {
   for (let a = el.parentElement; a && a !== el.ownerDocument.body; a = a.parentElement) { const o = w.getComputedStyle(a).overflowY; if (o === "auto" || o === "scroll" || o === "hidden") { const r = a.getBoundingClientRect(); top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); } }
   return { top, bottom };
 }
-export const AVOID = "circle.px-nt, g.hb > rect, g.sbk:not(.xtra) > text, g.sbk.xtra.on > text"; // (number tokens, port labels, the pick tokens on show)
+export const AVOID = "circle.px-nt, g.hb > rect, g.sbk:not(.xtra) > text, g.sbk.xtra.on > text, g.sbo > circle"; // (number tokens, port labels, the pick tokens on show)
 /** w48 R1 where a label pill goes: of a few places around its ghost (above, below, beside), the one that covers the least of the marks to avoid (number tokens, labels,
  *  the other pill) and stays inside the board; ties keep the preferred order (the main label above, the alternative's below) */
 function placePill(t, g, p, w, h, s, k, alt, avoid) {

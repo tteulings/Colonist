@@ -887,3 +887,18 @@
 @keyframes sc-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }
 .px-map .sbk.on .rg { animation: sc-pulse 1.2s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) { .px-map .sbk.on .rg { animation: none; } }
+/* w48 R4 the Start chart's summary: the best spot, then one row per seat (its colour, name, its spots: rank on the chart · win chance); every spot a 40 px tap */
+.sc-sum { margin: 8px 0 0; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.sc-sb { margin: 0 0 2px; display: flex; align-items: center; gap: 8px; font: 700 13px/1.3 var(--font-body); color: var(--ink); }
+.sc-sr { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.sc-sd { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--c, #888); }
+.sc-sn { flex: 0 0 86px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px/1.2 var(--font-body); color: var(--ink); }
+.sc-sr.me .sc-sn { font-weight: 800; }
+.sc-ss { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.sc-sp { min-height: 40px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); border-radius: 20px; background: none; color: var(--ink); font: 700 13px/1 var(--font-body); font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sc-sp.me { border: 1.5px solid var(--ink); }
+.sc-rk { font-style: normal; color: var(--ink-soft); } .sc-rk::after { content: " ·"; }
+.sc-sx { color: var(--ink-soft); font: 600 13px/1 var(--font-body); }
+.sc-back { display: block; min-height: 40px; padding: 0; border: 0; background: none; color: var(--link, #0E7C66); font: 700 13px/1 var(--font-body); cursor: pointer; text-align: left; }
+[data-palette="night"] .sc-back { color: #A9E3D6; }
+.px-map .sbo { pointer-events: none; }

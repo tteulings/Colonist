@@ -1,16 +1,17 @@
 // w45 THE SPOTS CHART under the Start board (src/post-board.js spotChart / spotChartModel / bindStartBoard).
 //   node tests/spotchart-w45.js PORT        (server: node tests/serve.mjs ROOT PORT)     env CALIB=n: the first n calibration games too (default 3) · VERBOSE=1 · SHOTS=dir: screenshots
-// w48 views: the Start (the opening), every own pick and the other seats' picks; the strip a grid with a Start chip (see tests/boardlink-w48.js for scrub / board tap / chip tap).
+// w48 views: the Start (the opening), every own pick and the other seats' picks (see tests/boardlink-w48.js for scrub / board tap / summary tap).
+// w48 R4 (the user: the global picture) no turn-order row: ONE chart by default (the opening, or your pick 1 when you picked first), each chosen spot marked with its
+// seat's colour and which of that seat's picks it was (1 / 2), and under it a summary: the best spot, then per seat (draft order) its spots (rank on the chart · win chance).
 // w47 a COLUMN chart per own pick (x = spots, best on the left; y = win chance), one pick at a time, with the turn order (one chip per draft pick) above it.
 // Checks, per seat view (EN 360 and NL 360 for r1 / r2, EN 360 for calib):
 //   1. ranking: the columns of a pick go down by win chance; each column's number is the fact of that spot, its height follows it (zero baseline, the axis top = --top)
 //   2. one group per own pick, every spot once, the own pick once; the count line = the facts; with estimates every free spot (distance rule) is a column
 //   3. labels: a raced spot its board label (1a..1l), an estimate its rank (and ~ before its value); markers: "taken at pick g" = the g-th set-up decision
 //   4. default view: the top 15 + every spot taken in the draft + the own pick, a ⋯ where ranks are skipped; "Show all" shows every column, still no sideways scroll
-//   5. the turn order: one chip per draft pick = the recorded set-up order (seat, spot), snake order, own picks outlined and switching the chart, the pick on view marked;
-//      the line under it ("Before your pick 2, 2 of your top 5 were gone") = recomputed from the columns
-//   6. the links: a tap on a column lights its token on the board; a tap on a token lights its column (and its chip when it was taken); a tap on a chip lights the column
-//      of the spot taken there (else its ring on the board)
+//   5. (w48 R4) the summary under the main chart: the best spot = its first column; one row per seat in draft order, its spots = its draft picks, each with its rank and
+//      the column's fact; your own spot opens what was still free at that pick (and "‹ Start" back); markers = that seat's 1st / 2nd pick. The line in an own view ("Before your pick 2, 2 of your top 5 were gone") = recomputed from the columns
+//   6. the links: a tap on a column lights its token on the board; a tap on a token lights its column; a tap on a spot in the summary lights its column and token
 //   7. the (i) strip: one best free spot per draft pick, the picker's fact; every number a fact or a label; NL words
 const path = require("path"), fs = require("fs"), zlib = require("zlib");
 const { chromium } = (() => { try { return require("playwright"); } catch (_) { return require("/opt/node22/lib/node_modules/playwright"); } })();
@@ -38,22 +39,25 @@ const STATE = () => {
   });
   const groups = views.filter((G) => G.kind === "own"), others = views.filter((G) => G.kind !== "own");
   const ownDraft = draft.map((d, i) => ({ ...d, g: i + 1 })).filter((d) => d.pid === pid);
-  const chips = [...sc.querySelectorAll(".sc-oc")].map((c) => ({ g: +c.dataset.scord, seat: +c.dataset.scseat, node: +c.dataset.scnode, me: c.classList.contains("me"), scp: c.dataset.scp || null, sel: c.getAttribute("aria-selected"), txt: c.textContent.trim(), col: +c.style.gridColumnStart, row: +c.style.gridRowStart, box: [Math.round(c.getBoundingClientRect().width), Math.round(c.getBoundingClientRect().height)] }));
+  const sum = [...sc.querySelectorAll("[data-scsum]")].map((u) => ({ view: u.closest("[data-scg]")?.dataset.scg, best: (() => { const b = u.querySelector(".sc-sb [data-scto]"); return b ? { key: b.dataset.scto, rk: b.querySelector(".sc-rk")?.textContent, fact: X.fact(b.querySelector("[data-fact]")?.dataset.fact)?.value } : null; })(),
+    rows: [...u.querySelectorAll(".sc-sr")].map((r) => ({ seat: +/--p(\d+)/.exec(r.querySelector(".sc-sd").getAttribute("style"))[1], me: r.classList.contains("me"), name: r.querySelector(".sc-sn").textContent,
+      spots: [...r.querySelectorAll(".sc-sp")].map((b) => ({ to: b.dataset.scto || null, scp: b.dataset.scp || null, rk: b.querySelector(".sc-rk")?.textContent, fact: X.fact(b.querySelector("[data-fact]")?.dataset.fact)?.value, box: [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)] })) })) }));
   const strip = [...sc.querySelectorAll("[data-scbfg]")].map((c) => { const f = c.querySelector("[data-fact]"); return { g: +c.dataset.scbfg, pk: c.querySelector(".px-rn")?.textContent, key: f?.dataset.fact, shown: f?.textContent }; });
-  const sr = sc.getBoundingClientRect(), over = [...sc.querySelectorAll(".sc-c, .sc-oc")].filter((x) => x.offsetWidth && x.getBoundingClientRect().right > sr.right + 4).length;
+  const sr = sc.getBoundingClientRect(), over = [...sc.querySelectorAll(".sc-c, .sc-sp, .sc-sr")].filter((x) => x.offsetWidth && x.getBoundingClientRect().right > sr.right + 4).length;
   // numbers: every digit in the chart inside a fact or a label (.px-rn), the axis (.px-scale), or a closed (i)
   const loose = []; const w = document.createTreeWalker(sc, NodeFilter.SHOW_TEXT); for (let t = w.nextNode(); t; t = w.nextNode()) { if (!/\d/.test(t.nodeValue)) continue; const el = t.parentElement; if (el.closest("[data-fact], .px-rn, .px-scale, details:not([open]) > p")) continue; const rest = t.nodeValue.replace(/\b(?:pick|keuze)\s+\d+/gi, " "); if (/\d/.test(rest)) loose.push(t.nodeValue.trim().slice(0, 40)); }
-  const open = g._rv?.revs?.[pid]?.open || null, start = sc.querySelector(".sc-st") ? { scp: sc.querySelector(".sc-st").dataset.scp, sel: sc.querySelector(".sc-st").getAttribute("aria-selected") } : null;
-  return { pid, nSeats: g.players.length, draft, freeAt: draft.map((_, i) => free(i)), ownDraft, groups, others, open, start, chips, strip, over, sw: document.documentElement.scrollWidth, iw: innerWidth, loose, text: sc.innerText, all: sc.classList.contains("all") };
+  const open = g._rv?.revs?.[pid]?.open || null, back = [...sc.querySelectorAll(".sc-back")].map((b) => ({ view: b.closest("[data-scg]").dataset.scg, scp: b.dataset.scp })), order = !!sc.querySelector(".sc-ord, .sc-oc, .sc-st");
+  return { pid, nSeats: g.players.length, draft, freeAt: draft.map((_, i) => free(i)), ownDraft, groups, others, open, sum, back, order, strip, over, sw: document.documentElement.scrollWidth, iw: innerWidth, loose, text: sc.innerText, all: sc.classList.contains("all") };
 };
 
 // taps (the tab is drawn again about every second while a check runs: every read re-queries the card; the selection survives the redraw)
 const W = (ms) => new Promise((r) => setTimeout(r, ms));
 const lit = (key) => { const card = document.querySelector("[data-sbcard]"), b = card.querySelector(`.sc-c[data-sbk="${key}"]`), tk = card.querySelector(`g[data-sbk="${key}"]`), gp = b?.closest("[data-scg]");
-  return { colOn: !!b?.classList.contains("on"), pressed: b?.getAttribute("aria-pressed") ?? null, colShown: !!b && b.offsetWidth > 0, group: gp ? gp.dataset.scg : null, tokOn: !!tk?.classList.contains("on"), tokShown: !!tk && getComputedStyle(tk).display !== "none" && tk.getBoundingClientRect().width > 0, chipsOn: [...card.querySelectorAll(".sc-oc.on")].map((c) => +c.dataset.scord), view: [...card.querySelectorAll("[data-scg]")].find((x) => !x.hidden)?.dataset.scg }; };
+  return { colOn: !!b?.classList.contains("on"), pressed: b?.getAttribute("aria-pressed") ?? null, colShown: !!b && b.offsetWidth > 0, group: gp ? gp.dataset.scg : null, tokOn: !!tk?.classList.contains("on"), tokShown: !!tk && getComputedStyle(tk).display !== "none" && tk.getBoundingClientRect().width > 0, view: [...card.querySelectorAll("[data-scg]")].find((x) => !x.hidden)?.dataset.scg }; };
 const TAPCOL = async (key) => { window.__colonistGame._sbSel = {}; document.querySelector(`[data-sbcard] .sc-c[data-sbk="${key}"]`).click(); await window.__scW(400); return window.__scLit(key); };
 const TAPTOKEN = async (key) => { window.__colonistGame._sbSel = {}; document.querySelector(`[data-sbcard] g[data-sbk="${key}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })); await window.__scW(700); return window.__scLit(key); };
-const TAPCHIP = async (gno) => { window.__colonistGame._sbSel = {}; document.querySelector(`[data-sbcard] .sc-oc[data-scord="${gno}"]`).click(); await window.__scW(500); const S = window.__colonistGame._sbSel?.key || null; return { key: S, ...(S ? window.__scLit(S) : {}) }; };
+const TAPSUM = async (sel) => { window.__colonistGame._sbSel = {}; const e = document.querySelector(`[data-sbcard] [data-scsum] ${sel}`); if (!e) return { missing: sel }; e.click(); await window.__scW(500); const S = window.__colonistGame._sbSel?.key || null, gh = document.querySelector("[data-sbcard] svg.px-mapsvg .bl-g.on:not(.alt)")?.getAttribute("data-blid") || null; return { key: S, gh, ...(S ? window.__scLit(S) : { view: [...document.querySelectorAll("[data-sbcard] [data-scg]")].find((x) => !x.hidden)?.dataset.scg }) }; };
+const TAPBACK = async () => { const e = document.querySelector("[data-sbcard] [data-scg]:not([hidden]) .sc-back"); if (!e) return { missing: true }; e.click(); await window.__scW(400); return { view: [...document.querySelectorAll("[data-sbcard] [data-scg]")].find((x) => !x.hidden)?.dataset.scg, sel: window.__colonistGame._sbSel?.key || null }; };
 const SHOWALL = async () => { const b = [...document.querySelectorAll("[data-sbcard] [data-scg]:not([hidden]) [data-scall]")][0]; if (!b) return { skip: true }; b.click(); await window.__scW(400); const sc = document.querySelector("[data-sc]"), G = sc.querySelector("[data-scg]:not([hidden])"), cols = [...G.querySelectorAll(".sc-c")]; const r = { all: sc.classList.contains("all"), shown: cols.filter((c) => c.offsetWidth > 0).length, n: cols.length, sw: document.documentElement.scrollWidth, iw: innerWidth, over: cols.filter((c) => c.getBoundingClientRect().right > sc.getBoundingClientRect().right + 1).length }; sc.querySelector("[data-scg]:not([hidden]) [data-scall]").click(); await window.__scW(300); return r; };
 
 (async () => {
@@ -79,7 +83,7 @@ const SHOWALL = async () => { const b = [...document.querySelectorAll("[data-sbc
         views += 1;
         // 1 + 2 + 3: ranking, facts, heights, labels, groups and counts, markers
         ok(S.groups.length >= 1 && S.groups.length === S.ownDraft.length, `${tag}: one group per own pick`, { groups: S.groups.length, own: S.ownDraft.length });
-        ok(S.groups.filter((G) => !G.hidden).length === 1, `${tag}: one pick on view at a time`);
+        ok([...S.groups, ...S.others].filter((G) => !G.hidden).length === 1, `${tag}: one view at a time`);
         S.groups.forEach((G, gi) => {
           const C = G.cols;
           ok(C.every((x, i) => i === 0 || C[i - 1].v >= x.v), `${tag} pick ${G.n}: columns ranked by win chance`, C.map((x) => x.v));
@@ -91,8 +95,8 @@ const SHOWALL = async () => { const b = [...document.querySelectorAll("[data-sbc
           const od = S.ownDraft[gi], fr = od ? S.freeAt[od.g - 1] : null, nEx = C.filter((x) => !x.est).length, nEst = C.length - nEx, nShown = C.filter((x) => !x.hid).length;
           ok(nShown < C.length ? G.nums.join() === `15,${nShown},${C.length}` : G.nums.join() === String(C.length), `${tag} pick ${G.n}: count line = top 15 + the columns shown, of all`, { nums: G.nums, shown: nShown, cols: C.length, text: G.text });
           if (nEst || nEx > 12) ok(fr == null || C.length === fr, `${tag} pick ${G.n}: every free spot on the chart (${nEx} exact + ${nEst} estimated, distance rule)`, { cols: C.length, free: fr });
-          C.forEach((x) => { const at = S.draft.findIndex((d) => d.node === x.node), want = at < 0 ? "" : `${S.draft[at].pid}:${at + 1}`;
-            if (!(x.took === want && (at < 0 ? x.mk == null : x.mk === String(at + 1)))) ok(false, `${tag} pick ${G.n} ${x.label}: marker = who took the spot, at which draft pick`, { took: x.took, want, mk: x.mk }); });
+          C.forEach((x) => { const at = S.draft.findIndex((d) => d.node === x.node), want = at < 0 ? "" : `${S.draft[at].pid}:${at + 1}`, k = at < 0 ? 0 : S.draft.slice(0, at + 1).filter((d) => d.pid === S.draft[at].pid).length;
+            if (!(x.took === want && (at < 0 ? x.mk == null : x.mk === String(k)))) ok(false, `${tag} pick ${G.n} ${x.label}: marker = who took the spot, which of that seat's picks`, { took: x.took, want, mk: x.mk, k }); });
           ok(true, `${tag} pick ${G.n}: markers checked`);
           const own = C.find((x) => x.own); ok(!!own && own.took === `${S.pid}:${od?.g}`, `${tag} pick ${G.n}: the own pick's marker = the own draft pick`, { took: own?.took, od });
           // 4: the default view: top 15 + taken + own; a ⋯ before every skipped run that has a shown column after it
@@ -106,16 +110,25 @@ const SHOWALL = async () => { const b = [...document.querySelectorAll("[data-sbc
               ok(G.og.nums[0] === n && G.og.nums[1] === pv.length, `${tag} pick ${G.n}: "${n} of your top ${pv.length} were gone"`, { og: G.og, n }); }
           }
         });
-        // 5: the turn order = the recorded set-up order (snake), own chips outlined and linked to their pick, the pick on view marked
-        ok(S.chips.length === S.draft.length && S.chips.every((c, i) => c.g === i + 1 && c.txt === String(i + 1) && c.seat === S.draft[i].pid && c.node === S.draft[i].node), `${tag}: turn order = the recorded set-up order`, S.chips.map((c) => `${c.g}:${c.seat}@${c.node}`));
-        const r1 = S.chips.slice(0, S.nSeats).map((c) => c.seat), r2 = S.chips.slice(S.nSeats, 2 * S.nSeats).map((c) => c.seat);
-        ok(S.chips.length !== 2 * S.nSeats || r2.join() === [...r1].reverse().join(), `${tag}: snake order (round 2 = round 1 reversed)`, { r1, r2 });
-        ok(S.chips.every((c) => c.me === (c.seat === S.pid)) && S.chips.filter((c) => c.me).every((c) => c.scp != null), `${tag}: own chips outlined and linked to their pick`);
-        const view = S.groups.find((G) => !G.hidden)?.id, marks = [...S.chips.filter((c) => c.sel === "true").map((c) => c.scp), ...(S.start?.sel === "true" ? [S.start.scp] : [])];
-        ok(marks.length === 1 && marks[0] === String(view), `${tag}: the pick on view is marked, once (w48 R1: the Start chip alone when it stands for that view)`, { view, marks });
-        // w48 the strip as a grid: round 1 left to right, the way back under it right to left (each seat keeps its column), 40 px taps; Start first when there is a start view
-        ok(S.chips.every((c, i) => { const r = Math.floor(i / S.nSeats), j = i % S.nSeats; return c.row === r + 1 && c.col === 3 + (r % 2 ? S.nSeats - 1 - j : j); }) && S.chips.every((c) => c.box[0] >= 40 && c.box[1] >= 40), `${tag}: the strip: each seat keeps its column, the way back under it; 40 px taps`, S.chips.map((c) => `${c.g}@${c.row}/${c.col}`));
-        const firstMe = S.draft[0]?.pid === S.pid; ok(S.open && !firstMe ? S.start?.scp === "s" && S.others.some((G) => G.kind === "start") : firstMe ? S.start?.scp === "1" : !S.start, `${tag}: the Start chip: the opening, or your pick 1 when you picked first, none without either`, { start: S.start, open: !!S.open, firstMe });
+        // 5 (w48 R4): no turn-order row; the main view (the opening, or your pick 1 when you picked first, else your first pick) on view; the summary under it only
+        const firstMe = S.draft[0]?.pid === S.pid, mainId = S.others.some((G) => G.kind === "start") ? "s" : firstMe ? "1" : S.groups[0]?.id, MV = [...S.groups, ...S.others].find((G) => G.id === mainId);
+        ok(!S.order, `${tag}: no turn-order row (w48 R4)`);
+        ok(!!MV && !MV.hidden, `${tag}: the main view on view by default (the opening, or your pick 1 when you picked first)`, { mainId, open: !!S.open, firstMe });
+        ok(S.others.every((G) => G.kind !== "bot"), `${tag}: no per-pick views of the other seats (w48 R4)`, S.others.map((G) => G.id));
+        ok(S.sum.length === 1 && S.sum[0].view === mainId, `${tag}: one summary, under the main chart`, S.sum.map((u) => u.view));
+        if (S.sum.length === 1 && MV) {
+          const U = S.sum[0], rank = new Map(MV.cols.map((x, i) => [x.node, { rk: String(i + 1), x }])), seats = [...new Set(S.draft.map((d) => d.pid))];
+          ok(U.best && U.best.key === MV.cols[0].key && U.best.rk === "1" && U.best.fact === MV.cols[0].v, `${tag}: summary: the best spot = the chart's first column, its fact`, U.best);
+          ok(U.rows.map((r) => r.seat).join() === seats.join() && U.rows.every((r) => r.me === (r.seat === S.pid)), `${tag}: summary: one row per seat, in draft order`, U.rows.map((r) => r.seat));
+          U.rows.forEach((r) => { const ds = S.draft.map((d, i) => ({ ...d, g: i + 1 })).filter((d) => d.pid === r.seat);
+            // each draft pick of the seat: on the main chart its rank there and the column's fact; your own spot not on it: its rank and fact at that pick; else no number
+            const want = ds.map((d) => { const og = r.seat === S.pid ? S.groups.find((G) => +G.id === S.ownDraft.findIndex((o) => o.node === d.node) + 1) : null, m0 = rank.get(d.node);
+              const via = og && og.id !== mainId ? og : null, at = m0 ? m0 : og ? (() => { const i = og.cols.findIndex((x) => x.node === d.node); return i >= 0 ? { rk: String(i + 1), x: og.cols[i] } : null; })() : null;
+              return { rk: at?.rk, v: at?.x.v, scp: via ? via.id : null, to: via ? null : at ? at.x.key : `d${d.g}` }; });
+            ok(r.spots.length === want.length && r.spots.every((p, i) => p.rk === want[i].rk && p.fact === want[i].v && p.scp === want[i].scp && p.to === want[i].to), `${tag}: summary seat ${r.seat}: one spot per draft pick (rank and fact from the chart, or your pick's own; a link to its view or column)`, { got: r.spots.map((p) => [p.rk, p.fact, p.scp, p.to]), want: want.map((w) => [w.rk, w.v, w.scp, w.to]) });
+            ok(r.spots.every((p) => p.box[1] >= 40), `${tag}: summary seat ${r.seat}: 40 px taps`, r.spots.map((p) => p.box)); });
+          ok(S.back.every((b) => b.scp === mainId) && S.back.length === [...S.groups, ...S.others].length - 1, `${tag}: every other view has "‹ Start" back to the main view`, S.back);
+        }
         // w48 the other views: the opening (exact, every spot) and the other seats' picks (the opening ranking of the free spots: estimates; or their own quick check)
         S.others.forEach((G) => {
           const C = G.cols, d = G.kind === "bot" ? S.draft[+G.id.slice(1) - 1] : null, chosen = G.kind === "start" ? S.open?.node : d?.node;
@@ -133,24 +146,25 @@ const SHOWALL = async () => { const b = [...document.querySelectorAll("[data-sbc
         // fits, numbers, NL
         ok(S.sw <= S.iw + 1 && S.over === 0, `${tag}: fits at 360 (no sideways scroll, no column or chip past the card)`, { sw: S.sw, iw: S.iw, over: S.over });
         ok(S.loose.length === 0, `${tag}: every number in the chart a fact or a label`, S.loose);
-        if (lang === "nl") ok(/Plekken op winkans/.test(S.text) && /alles wat gekozen is|elke plek/.test(S.text) && /Volgorde/.test(S.text) && /goud = exact|licht = schatting/.test(S.text) && !/spots checked|win chance|Best free|Show all|Order\b|were gone|picked first|every spot|gold =|light =|chosen at/i.test(S.text), `${tag}: NL words`, S.text.slice(0, 200));
+        if (lang === "nl") ok(/Plekken op winkans/.test(S.text) && /alles wat gekozen is|elke plek/.test(S.text) && /Beste plek/.test(S.text) && /goud = exact|licht = schatting/.test(S.text) && !/spots checked|win chance|Best free|Show all|Order\b|were gone|picked first|every spot|Best spot|gold =|light =|chosen at/i.test(S.text), `${tag}: NL words`, S.text.slice(0, 200));
         const sa = await page.evaluate(SHOWALL);
         if (!sa.skip) ok(sa.all && sa.shown === sa.n && sa.sw <= sa.iw + 1 && sa.over === 0, `${tag}: Show all: every column shown, still fits`, sa);
         // 6: the links. The last pick: its own chip switches the chart to it
         const GL = S.groups[S.groups.length - 1], odL = S.ownDraft[S.ownDraft.length - 1];
-        const c1 = await page.evaluate(TAPCHIP, odL.g);
-        ok(c1.view === String(GL.n) && c1.colOn && c1.tokOn && c1.key === `p${GL.n}` && c1.chipsOn.includes(odL.g), `${tag}: tap own chip ${odL.g} -> pick ${GL.n} on view, its column and spot lit`, c1);
+        const c1 = GL.id === mainId ? await page.evaluate(TAPSUM, `.sc-sr.me .sc-sp:last-child`) : await page.evaluate(TAPSUM, `.sc-sp[data-scp="${GL.id}"]`);
+        ok(c1.view === String(GL.n) && c1.colOn && c1.tokOn && c1.key === `p${GL.n}`, `${tag}: tap your spot ${odL.g} in the summary -> pick ${GL.n} on view, its column and spot lit`, c1);
+        if (GL.id !== mainId) { const bk = await page.evaluate(TAPBACK); ok(bk.view === mainId && !bk.sel, `${tag}: "‹ Start" -> the main chart back, nothing lit`, bk); await page.evaluate((id) => { document.querySelector(`[data-sbcard] [data-scsum] [data-scp="${id}"]`)?.click(); }, GL.id); await sleep(400); }
         const deep = GL.cols.find((x) => !x.own && !x.est && /[d-l]$/.test(x.label)) || GL.cols.find((x) => !x.own && x.est) || GL.cols[GL.cols.length - 1];
         const t1 = await page.evaluate(TAPCOL, deep.key);
         ok(t1.colOn && t1.pressed === "true" && t1.colShown && t1.tokOn && t1.tokShown, `${tag}: tap column ${deep.label} -> its spot lit and shown on the board`, t1);
         const tk = GL.cols.find((x) => x.took && !x.own && !x.est && new RegExp(`^${GL.n}[a-c]$`).test(x.label)); // (ranks a to c: the tokens always on the board; the rest show only while lit)
-        if (tk) { const t2 = await page.evaluate(TAPTOKEN, tk.key); ok(t2.colOn && t2.colShown && t2.tokOn && t2.chipsOn.includes(+tk.took.split(":")[1]), `${tag}: tap spot ${tk.label} on the board -> its column and its chip (pick ${tk.took.split(":")[1]}) lit`, t2); }
-        // a chip of another seat: its own view with the spot chosen there lit; without a view: its spot's column in the pick on view, else its ring on the board
-        for (const d of S.chips.filter((c) => !c.me).slice(0, 8)) {
-          const V = d.scp ? [...S.groups, ...S.others].find((G) => G.id === d.scp) : null, col = (V || GL).cols.find((x) => x.node === d.node), c2 = await page.evaluate(TAPCHIP, d.g);
-          if (V) ok(c2.view === d.scp && col && c2.key === col.key && c2.colOn && c2.chipsOn.includes(d.g), `${tag}: tap chip ${d.g} -> its view ${d.scp}, the spot chosen there lit`, { c2, want: col?.key });
-          else ok(col ? c2.key === col.key && c2.colOn && c2.tokOn : c2.key === `d${d.g}` && c2.tokOn && c2.tokShown, `${tag}: tap chip ${d.g} -> ${col ? `column ${col.label}` : "its ring on the board"} lit`, { key: c2.key, want: col ? col.key : `d${d.g}`, colOn: c2.colOn, tokOn: c2.tokOn, tokShown: c2.tokShown });
-        }
+        if (tk) { const t2 = await page.evaluate(TAPTOKEN, tk.key); ok(t2.colOn && t2.colShown && t2.tokOn, `${tag}: tap spot ${tk.label} on the board -> its column lit`, t2); }
+        // (w48 R4) a spot of another seat in the summary: the main chart on view, that spot's column and its place on the board lit
+        if (S.sum.length === 1 && MV) await page.evaluate(TAPBACK); // (the summary sits under the main chart: back to it first)
+        if (S.sum.length === 1 && MV) for (const r of S.sum[0].rows.filter((r) => !r.me)) for (const p of r.spots) {
+          const c2 = await page.evaluate(TAPSUM, `.sc-sp[data-scto="${p.to}"]`), col = MV.cols.find((x) => x.key === p.to);
+          if (col) ok(c2.view === mainId && c2.key === p.to && c2.colOn && (c2.tokOn || c2.gh === String(col.node)), `${tag}: tap seat ${r.seat}'s spot ${col.label} in the summary -> column lit on the main chart, its place on the board`, { c2, want: p.to });
+          else { const rg = await page.evaluate(() => !!document.querySelector("[data-sbcard] svg.px-mapsvg .bl-ring, [data-sbcard] svg.px-mapsvg [data-bl]")); ok(c2.key === p.to && c2.view === mainId && c2.tokOn && c2.tokShown, `${tag}: tap seat ${r.seat}'s spot (not on the chart) -> its place on the board`, { c2, rg }); } }
         if (SHOTS && q === 0 && shots < 4) {
           shots += 1; const base = path.join(SHOTS, `chart-${name.replace(/\W+/g, "-")}-${lang}-360x780`);
           await page.evaluate(() => { document.querySelector("[data-sc]").scrollIntoView({ block: "end" }); }); await sleep(300);
