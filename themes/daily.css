@@ -493,3 +493,26 @@ body.sh-tabs-on .glb:not(.glb-tab) > .hs-bar { padding-left: 12px; padding-right
 .nm-done.plb-go { display: flex; align-items: center; justify-content: center; margin-top: 0; text-align: center; font: 800 16px/1.1 var(--font-body, inherit); } /* (beats `.home button { font: inherit }` on the Daily puzzle tab) */
 .plb-go:hover { transform: none; box-shadow: none; }
 .glb-has-parts .hs-bar .glb-i-bar { align-self: flex-start; margin-top: -2px; } /* level with "Games  Daily puzzle", not with the label under it */
+/* w54 the period as a segmented row (All time first) with the Mode picker on the same row. R6: the picker's face is a word ("Alle ⌄");
+   a chosen mode shows as a removable chip under the row ("Rush ✕"), the face then a teal sliders icon */
+.glb-filt { align-items: stretch; }
+.glb-filt > .glb-seg { flex: 1 1 auto; min-width: 0; }
+.glb-filt > .glb-seg button { font-size: 13px; min-height: 44px; }
+.glb-filt > .glb-seg button.on { font-weight: 700; background: var(--sh-teal-soft); color: var(--sh-teal-ink, var(--heading)); box-shadow: inset 0 0 0 2px var(--sh-teal-ink); } /* R6 same weight (no jump); teal, not the sort row's ring */
+.glb-card.glb-board { gap: 6px; } /* R6 44 px period taps without a taller block */
+.glb-sel.glb-mode { flex: 0 0 auto; width: auto; display: flex; align-items: center; gap: 3px; padding: 0 8px 0 12px; min-height: 44px; border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); color: var(--heading); font: 700 13.5px/1 var(--font-body); }
+.glb-sel.glb-mode select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; } /* the select is the tap target; the face says what is chosen */
+.glb-sel.glb-mode > svg { position: static; margin: 0; width: 13px; height: 13px; flex: none; color: currentColor; }
+.glb-mode-f { display: flex; align-items: center; white-space: nowrap; pointer-events: none; }
+.glb-mode-f svg { position: static; margin: 0; width: 18px; height: 18px; color: inherit; }
+.glb-sel.glb-mode.on { background: var(--sh-teal-soft); border-color: var(--sh-teal-ink); color: var(--sh-teal-ink, var(--heading)); }
+.glb-sel.glb-mode:focus-within { outline: 2.5px solid var(--sh-teal-ink); outline-offset: 2px; }
+.glb-mchips { display: flex; }
+.glb-mchip { appearance: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px 0 14px; border-radius: 999px; border: 1.5px solid var(--sh-teal-ink); background: var(--sh-teal-soft); color: var(--sh-teal-ink, var(--heading)); font: 750 14px/1 var(--font-body); box-shadow: none; transform: none; cursor: pointer; }
+.glb-mchip svg { width: 16px; height: 16px; }
+.glb-mchip:hover, .glb-mchip:active { transform: none; box-shadow: none; }
+.glb-show { align-self: flex-start; min-height: 44px; padding: 0 16px; margin: 2px 0 0; font: 800 14px/1.1 var(--font-body); color: var(--sh-teal-ink, var(--heading)); }
+.glb-show:hover { transform: none; box-shadow: none; }
+.glb-empty { margin: 4px 0 2px; }
+.glb-filt > .glb-seg button { font-size: 12.5px; } /* R6 "Vandaag" with some air at 360 */
+.glb-hd-me { padding-right: 6px; } /* R6 "Klassiek: nog 2" keeps clear of the Played header */
