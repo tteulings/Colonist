@@ -21,4 +21,14 @@ export const NL_W49 = [
   ["Slide along the columns to see each spot on the board; tap the board or a chip to find a spot.", "Schuif langs de staven om elke plek op het bord te zien; tik op het bord of een knop om een plek te vinden."],
   ["free spot {n} on that turn", "vrije plek {n} op die beurt"],
   ["Top 5 free spots on your turn", "Top 5 vrije plekken op jouw beurt"], ["Top 5 free spots on that turn", "Top 5 vrije plekken op die beurt"],
+  // w49 R2
+  ["Seat &amp; board", "Je plek aan tafel en het bord"], ["Seat & board", "Je plek aan tafel en het bord"], ["How does this add up", "Hoe is dit berekend"],
+  ["Seat & board: your win chance on your turn, just before your first pick.", "Je plek aan tafel en het bord: je winkans op jouw beurt, vlak voor je eerste keuze."],
+  ["Seat & board: the win chance on their turn, just before the first pick.", "Je plek aan tafel en het bord: de winkans op hun beurt, vlak voor de eerste keuze."],
+  ["Picks: win chance lost on your turn, against the best free spot.", "Keuzes: winkans verloren op jouw beurt, vergeleken met de beste vrije plek."],
+  ["Picks: win chance lost on their turn, against the best free spot.", "Keuzes: winkans verloren op hun beurt, vergeleken met de beste vrije plek."],
+  ["After set-up: once everyone has placed. Both compared with an equal chance of {b}.", "Na opstelling: als iedereen geplaatst heeft. Beide vergeleken met een gelijke kans van {b}."],
+  ["Best free:", "Beste vrije plek:"],
+  ["{a} on the empty board, {b} when you picked: others had already built.", "{a} op het lege bord, {b} toen je koos: anderen hadden al gebouwd."],
+  ["{a} on the empty board, {b} when {x} picked: others had already built.", "{a} op het lege bord, {b} toen {x} koos: anderen hadden al gebouwd."],
 ];

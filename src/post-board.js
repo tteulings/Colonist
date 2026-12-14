@@ -262,22 +262,22 @@ function topChart(g, m, E, pid) {
   const X = m.F, n = E.top.length;
   const kOf = new Map(); { const c = new Map(); E.order.forEach((d) => { const k = (c.get(d.pid) || 0) + 1; c.set(d.pid, k); kOf.set(d.g, k); }); } // (a draft pick -> that seat's 1st / 2nd pick)
   const seatNm = (q) => { const nm = g.players[q]?.name || ""; return q === pid && m.you !== false ? f("You") : g.players[q]?.isHuman && (!nm || nm === "You" || nm === "Jij") ? humanNm(null, q) : esc(nm); };
-  const mx = Math.max(1, ...E.top.map((c) => c.v)), top = Math.max(40, Math.ceil(mx / 20) * 20), ticks = []; for (let t = 0; t <= top; t += 20) ticks.push(t);
+  const mx = Math.max(1, ...E.top.map((c) => c.v)), top = Math.max(20, Math.ceil(mx / 10) * 10), ticks = []; for (let t = 0; t <= top; t += 20) ticks.push(t); // (w49 R2 the axis ends just above the best column: no empty band over the chart)
   const dot = (t) => (t ? `<i class="px-rn sc-tk${t.pid === pid ? " me" : ""}" style="--c:var(--p${t.pid}, #888)" aria-label="${esc(f("{x}, pick {n}", { x: seatNm(t.pid), n: kOf.get(t.g) }))}">${kOf.get(t.g)}</i>` : `<i class="sc-tk free" aria-hidden="true"></i>`);
   const cols = E.top.map((c) => `<button type="button" class="sc-c${c.took ? " own" : ""}${c.est ? " est" : ""}"${c.took ? ` style="--c-own:var(--p${c.took.pid}, #888)"` : ""} data-sbk="${c.key}" data-scv="${c.v}" data-scnode="${c.node}" data-sctook="${c.took ? `${c.took.pid}:${c.took.g}` : ""}" data-sccode="${c.code}" aria-pressed="false" aria-label="${esc(f("Spot {x}", { x: c.code }))}"><span class="sc-bar" style="--h:${(100 * c.v / top).toFixed(1)}%"><i class="sc-f"></i><span class="sc-top">${dot(c.took)}<span class="sc-vw">${X.n(c.ref, { cls: "sc-v", bare: true })}</span></span></span><i class="px-rn sc-l sc-cd${c.took?.pid === pid ? " me" : ""}">${c.code}</i></button>`).join("");
   const who = seatNm(E.first);
-  const note = `<p class="sc-nt">${E.first === pid && m.you !== false ? f("Before anyone placed: the win chance of a first settlement on each spot, played out for you (you picked first).") : f("Before anyone placed: the win chance of a first settlement on each spot, played out for {x} (who picked first).", { x: who })}${E.est ? ` ${f("Striped: the model’s estimate.")}` : ""}</p>`;
+  const note = (info) => `<div class="sc-nt">${E.first === pid && m.you !== false ? f("Before anyone placed: the win chance of a first settlement on each spot, played out for you (you picked first).") : f("Before anyone placed: the win chance of a first settlement on each spot, played out for {x} (who picked first).", { x: who })}${E.est ? ` ${f("Striped: the model’s estimate.")}` : ""} ${info}</div>`;
   const leg = [f("gold: nobody took it"), f("colour: who took it (1 = their first pick, 2 = their second)"), E.est ? f("striped = estimate") : ""].filter(Boolean).map((t) => `<span>${t}</span>`).join("");
   // where everyone started: the same frame (code · win chance), or "outside top 15"
   const seats = []; E.order.forEach((d) => { if (!seats.includes(d.pid)) seats.push(d.pid); });
   const chip = (d) => { const c = E.at.get(d.node), me = d.pid === pid ? " me" : "", lab = esc(f("pick {n}", { n: kOf.get(d.g) }));
     return c?.code ? `<button type="button" class="sc-sp${me}" data-scto="${c.key}" data-sccode="${c.code}"><i class="sc-cd" aria-hidden="true">${c.code}</i>${X.n(c.ref, { cls: "sc-dv" })}</button>`
-      : `<button type="button" class="sc-sp sc-out${me}" data-scnode="${d.node}" data-sclab="${lab}" data-scout="1">${f("outside top {n}", { n: TOPN })}</button>`; };
+      : `<button type="button" class="sc-sp sc-out${me}" data-scnode="${d.node}" data-sclab="${lab}" data-scout="1" aria-pressed="false">${f("outside top {n}", { n: TOPN })}${c ? X.n(c.ref, { cls: "sc-dv" }) : ""}</button>`; };
   const rows = seats.map((s) => `<div class="sc-sr${s === pid ? " me" : ""}"><i class="sc-sd" style="--c:var(--p${s}, #888)" aria-hidden="true"></i><span class="sc-sn"${s === pid && m.you !== false ? "" : " data-nm"}>${seatNm(s)}</span><span class="sc-ss">${E.order.filter((d) => d.pid === s).map(chip).join("")}</span></div>`).join("");
   const sum = `<div class="sc-sum" data-scsum><p class="sc-sb">${f("Where everyone started")}</p>${rows}</div>`;
   const open = g._infOpen?.sc ? " open" : "";
   const info = `<details class="su-inf sc-inf" data-inf="sc"${open}><summary aria-label="${f("About the numbers")}">i</summary><ul class="sc-iul"><li>${f("One frame for the whole card: the empty board before anyone placed. The letters A to O are the same on the board, on the columns and in the chips.")}</li><li>${f("Gold: played out many times. Striped: the model’s quick estimate, a few points either way.")}</li><li>${f("Slide along the columns to see each spot on the board; tap the board or a chip to find a spot.")}</li></ul></details>`;
-  return `<div class="sc" data-sc data-scn="${n}"><div class="sc-h"><b class="sc-ti">${f("Top {n} spots of the empty board", { n })}</b>${info}</div>${note}<div class="sc-pg" data-scg="s"><div class="sc-plot"><div class="sc-ax px-scale" aria-hidden="true">${ticks.map((t) => `<span style="bottom:${(100 * t / top).toFixed(1)}%">${t ? `${t}%` : "0"}</span>`).join("")}</div><div class="sc-cols" data-sclist style="--top:${top}">${cols}</div></div><div class="sc-ft"><span class="sc-tip" data-sctip aria-live="polite"></span></div><p class="sc-leg">${leg}</p>${sum}</div></div>`;
+  return `<div class="sc" data-sc data-scn="${n}" data-scall="${E.all.map((c) => `${c.node}:${Math.round(c.v)}`).join(";")}"><div class="sc-h"><b class="sc-ti">${f("Top {n} spots of the empty board", { n })}</b></div>${note(info)}<div class="sc-pg" data-scg="s"><p class="sc-leg">${leg}</p><div class="sc-plot"><div class="sc-ax px-scale" aria-hidden="true">${ticks.map((t) => `<span style="bottom:${(100 * t / top).toFixed(1)}%">${t ? `${t}%` : "0"}</span>`).join("")}</div><div class="sc-cols" data-sclist style="--top:${top}">${cols}</div></div><div class="sc-ft"><span class="sc-tip" data-sctip aria-live="polite"></span></div>${sum}</div></div>`;
 }
 /** the set-up position: the event index of the first event after the set-up (every seat's settlements and roads, in the seat colours) */
 const setupCut = (g) => { const ev = g.stats?.ev || [], c = ev.findIndex((e) => e[0] > 0); return c < 0 ? ev.length : c; };
@@ -297,24 +297,29 @@ export function startBoard(g, m, pid, det = null) {
   const turnW = (x) => (you ? f("on your turn: {x}", { x }) : f("on {y}’s turn: {x}", { y: name, x }));
   const pct = (ref) => (X?.has(ref) ? `${Math.round(X.v(ref))}%` : "");
   const openN = g._pxPick ?? null;
+  const coin = (node) => { if (!E) return ""; const c = E.at.get(node); return c?.code ? `<i class="sc-cd" role="img" aria-label="${esc(f("Spot {x}", { x: c.code }))}">${c.code}</i>` : `<i class="sc-cd out" role="img" aria-label="${esc(f("outside top {n}", { n: TOPN }))}"></i>`; };
   const rows = P.map((p) => {
     const nn = p.sp?.n ?? p.n, d = p.sp && m ? m.ds.find((x) => x.i === p.i) : null, q = d ? pickGradeOf(d) : null, st = q === "good" && d && starOf(d);
     const mineT = `<i class="sb-t me" style="--c:var(--p${pid})">${p.n}</i>`, icon = q ? qiIcon(q, 20, st) : mineT, lab = `<b>${f("Pick {n}", { n: p.n })}</b>`;
     const pickLab = esc(you ? f("your pick {n}", { n: p.n }) : f("pick {n}", { n: p.n }));
     if (!(p.sp && X)) return `<div class="sb-pk" data-sbp="${p.n}"><div class="sb-rl"><button type="button" class="sb-r" data-sbk="p${p.n}" data-node="${p.node}" data-sblab="${pickLab}" aria-pressed="false">${mineT}${lab}</button></div><p class="px-fn sb-wait">${m && done ? "Best free spot: not checked for this pick" : "Best free spot: still being checked"}</p></div>`;
     const top0 = p.sp.shortlist?.[0], good = p.sp.followed || p.rk === 0, bestRef = top0 && !top0.played && !good ? X.slRef(nn, 0, p.sp) : null; // (a pick within 2 points of the best: "Good pick", as on the Moves board)
-    const tw = X.ph(you ? "on your turn: {a}" : "on {y}’s turn: {a}", { a: [`pick${nn}.win`], y: name });
-    const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" data-node="${p.node}" data-sblab="${pickLab}" data-sbv="${esc(turnW(pct(`pick${nn}.win`)))}" aria-pressed="false" data-sbq="${q || "none"}">${icon}${lab}<span class="sb-dot" aria-hidden="true">·</span><span class="sb-tw">${tw}</span></button>`;
-    const best = bestRef ? `<button type="button" class="sb-c sb-bst" data-sbk="b${p.n}${RANK[0]}" data-node="${top0.node}" data-sblab="${esc(f("best free spot"))}" data-sbv="${esc(turnW(pct(bestRef.win)))}" aria-pressed="false"><span>${f("best free spot")}</span><b class="sb-dv">${X.has(bestRef.dv) ? X.n(bestRef.dv, { bare: true }) : X.n(bestRef.win)}</b></button>` : `<span class="px-ok">${p.rk === 0 ? f("best free spot") : f("Good pick")}</span>`;
+    // w49 R2 the turn-time row carries the same letter coins as the board and the chart ("Pick 1: O 38%", "Best free: C 45% (+7)"); a spot outside the top 15: a dashed coin
+    const head = `<button type="button" class="sb-r" data-sbk="p${p.n}" data-node="${p.node}" data-sblab="${pickLab}" data-sbv="${esc(turnW(pct(`pick${nn}.win`)))}" aria-pressed="false" data-sbq="${q || "none"}">${icon}<b class="sb-pn">${f("Pick {n}", { n: p.n })}</b>${coin(p.node)}${X.n(`pick${nn}.win`, { cls: "sb-w" })}</button>`;
+    const cost = `pick${nn}.cost`, gc = X.has(cost) && Math.round(X.v(cost)) !== 0 ? ` <span class="sb-gc">${X.n(cost, { bare: true })}</span>` : "";
+    const best = bestRef ? `<button type="button" class="sb-c sb-bst" data-sbk="b${p.n}${RANK[0]}" data-node="${top0.node}" data-sblab="${esc(f("best free spot"))}" data-sbv="${esc(turnW(pct(bestRef.win)))}" aria-pressed="false"><span>${f("Best free:")}</span>${coin(top0.node)}${X.n(bestRef.win, { cls: "sb-bw" })}<b class="sb-dv">${X.has(bestRef.dv) ? X.n(bestRef.dv, { bare: true }) : ""}</b></button>` : `<span class="px-ok">${p.rk === 0 ? f("best free spot") : f("Good pick")}${p.rk === 0 ? "" : gc}</span>`;
+    // w49 R2 a pick whose two numbers differ says why, in one line
+    const e0 = E?.at.get(p.node), dg = E?.order.find((d) => d.node === p.node && d.pid === pid);
+    const why = e0 && dg && dg.g > 1 && X.has(`pick${nn}.win`) && Math.round(e0.v) !== Math.round(X.v(`pick${nn}.win`)) ? `<p class="px-fn sb-why">${X.ph(you ? "{a} on the empty board, {b} when you picked: others had already built." : "{a} on the empty board, {b} when {x} picked: others had already built.", { a: [e0.ref], b: [`pick${nn}.win`], x: name })}</p>` : "";
     const body = det ? det(p.sp) : "", on = openN === nn && !!body;
     const tog = body ? `<button type="button" class="sb-tog" data-pxpick="${nn}" aria-expanded="${on}" aria-controls="sbd${nn}" aria-label="${f("Top 5 spots for pick {n}", { n: nn })}"><span class="sb-tl">Top 5</span><svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : "";
-    return `<div class="sb-pk${on ? " open" : ""}" data-sbp="${p.n}"><div class="sb-rl">${head}${best}${tog}</div>${body ? `<div class="px-pickc" id="sbd${nn}" data-pick="${nn}"${on ? "" : " hidden"}>${body}</div>` : ""}</div>`;
+    return `<div class="sb-pk${on ? " open" : ""}" data-sbp="${p.n}"><div class="sb-rl">${head}${best}${tog}</div>${why}${body ? `<div class="px-pickc" id="sbd${nn}" data-pick="${nn}"${on ? "" : " hidden"}>${body}</div>` : ""}</div>`;
   }).join("");
   const rowsH = P.length ? `<div class="sb-th"><b>${you ? f("Your picks, on your turn") : f("{x}’s picks, on their turn", { x: name })}</b><p class="px-fn">${f("Win chance at the moment of each pick, against the best spot still free then.")}</p></div>` : "";
   const keyInfo = `<details class="su-inf sb-inf" data-inf="sb"${g._infOpen?.sb ? " open" : ""}><summary aria-label="${f("About the numbers")}">i</summary><p>Tile numbers are dice numbers. Dots = how often that number rolls (more dots, more income). Win chance also counts the resource mix and room to expand, not only dots.</p></details>`;
-  const key = E ? `<p class="px-fn sb-key">${f("A to O: the 15 best spots of the empty board (A = the best). Ring: who took it.")} ${keyInfo}</p>` : "";
+  const key = E ? `<div class="sb-key"><span class="px-fn">${f("A to O: the 15 best spots of the empty board (A = the best). Ring: who took it.")}</span> ${keyInfo}</div>` : "";
   const none = P.length ? "" : `<p class="px-fn sb-none">No set-up picks were recorded for this player.</p>`;
-  return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>${f("the empty board, top 15")}</small></div>${map || ""}${live}${key}${none}${E ? topChart(g, m, E, pid) : ""}${rowsH}<div class="sb-rows">${rows}</div></section>`;
+  return `<section class="rv-card px-card px-sb bd-card" data-sbcard="${pid}" data-fit="${fit}"><div class="rv-gt"><b>Start on the board</b><small>${f("the empty board, top 15")}</small></div>${map || ""}<p class="px-fn sb-cap" data-sbcap data-i18n-skip aria-live="polite"></p>${live}${key}${none}${E ? topChart(g, m, E, pid) : ""}${rowsH}<div class="sb-rows">${rows}</div></section>`;
 }
 /** the last resort of the Start tab's top card (startBoard threw): the board in the set-up position on its own, never an empty tab */
 export function startBoardPlain(g, pid) {
@@ -338,6 +343,11 @@ export function bindStartBoard(g, el, m, det = null) {
   const L = L0 && Object.assign(Object.create(L0), { highlight: (id, o = {}) => L0.highlight(id, { ...o, label: tr(o.label || ""), value: tr(o.value || "") }) }); // (a ghost's label is svg text the localizer does not see: Dutch here)
   const fit = () => { sc?.querySelectorAll("[data-sclist]").forEach((l) => { const c = l.querySelector(".sc-c"); if (c) { l.classList.toggle("thin", c.offsetWidth < 12); l.classList.toggle("narrow", c.offsetWidth < 15); } }); };
   const colOf = (key) => sc?.querySelector(`.sc-c[data-sbk="${key}"]`) || null;
+  // w49 R3 a spot outside the top 15: the ghost on its spot without a label (a pill there would cover the letters); its words under the board
+  const allV = new Map((sc?.dataset.scall || "").split(";").filter(Boolean).map((t) => t.split(":"))), capEl = card.querySelector("[data-sbcap]");
+  const cap = (txt) => { if (capEl) capEl.textContent = txt || ""; };
+  const outTxt = (node, who) => `${who ? `${who}: ` : ""}${tr(f("outside top {n}", { n: TOPN }))}${allV.has(String(node)) ? ` · ${allV.get(String(node))}%` : ""}`;
+  const outLite = (node, who) => { L?.highlight(node, {}); cap(outTxt(node, who)); };
   const colTxt = (c) => ({ label: f("Spot {x}", { x: c.dataset.sccode }), value: `${c.querySelector(".sc-v")?.textContent || ""}%` });
   const tipCol = (c) => { const t = sc?.querySelector("[data-sctip]"); if (!t) return; const tk = c.querySelector(".sc-tk:not(.free)");
     t.innerHTML = `<span>${f("Spot")}</span> <i class="sc-cd">${esc(c.dataset.sccode)}</i> · <b>${c.querySelector(".sc-vw").innerHTML}%</b>${c.classList.contains("est") ? ` · <span>${f("estimate")}</span>` : ""}${tk ? ` · ${tk.outerHTML} ${f("took this spot")}` : ` · <span>${f("nobody took it")}</span>`}`; };
@@ -346,6 +356,7 @@ export function bindStartBoard(g, el, m, det = null) {
   const set = (key, keep = false, from = null) => {
     const S = (g._sbSel ||= {}), off = !keep && S.pid === pid && S.key === key; g._sbSel = off ? {} : { pid, key };
     el.querySelectorAll("[data-sbk].on").forEach((e) => { e.classList.remove("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "false"); });
+    cap("");
     if (off) { tip(null); L?.clear(); return; }
     el.querySelectorAll(`[data-sbk="${key}"]`).forEach((e) => { e.classList.add("on"); if (e.tagName === "BUTTON") e.setAttribute("aria-pressed", "true"); });
     const col = colOf(key); tip(key);
@@ -358,9 +369,9 @@ export function bindStartBoard(g, el, m, det = null) {
   sc?.querySelectorAll("[data-scout]").forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation(); const key = `n${b.dataset.scnode}`, S = g._sbSel, off = S?.pid === pid && S.key === key;
     el.querySelectorAll("[data-sbk].on, [data-scout].on").forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); }); tip(null);
-    if (off) { g._sbSel = {}; L?.clear(); return; }
-    g._sbSel = { pid, key, out: b.dataset.scnode }; b.classList.add("on"); b.setAttribute("aria-pressed", "true");
-    L?.highlight(b.dataset.scnode, { label: f("outside top {n}", { n: TOPN }) }); // (short: the pill keeps off the numbers)
+    if (off) { g._sbSel = {}; L?.clear(); cap(""); return; }
+    const who = `${b.closest(".sc-sr")?.querySelector(".sc-sn")?.textContent || ""}, ${tr(b.dataset.sclab || "")}`;
+    g._sbSel = { pid, key, out: b.dataset.scnode, who }; b.classList.add("on"); b.setAttribute("aria-pressed", "true"); outLite(b.dataset.scnode, who);
   }));
   // SCRUB: a finger slid along the columns lights each one in turn (the tip and the ghost on the board follow it); let go: that column is selected. The page still scrolls
   // up and down (touch-action: pan-y). With the board out of view a small copy of it floats beside the chart while scrubbing (board-link peek)
@@ -379,7 +390,7 @@ export function bindStartBoard(g, el, m, det = null) {
   L?.onBoardTap((node, ev) => {
     if (node == null || ev?.target?.closest?.("g.sbk")) return; const c = sc?.querySelector(`.sc-c[data-scnode="${node}"]`);
     if (c) { set(c.dataset.sbk, true, "board"); return; }
-    if (!sc) return; set(`n${node}`, true, null); g._sbSel = { pid, key: `n${node}`, out: String(node) }; L.highlight(node, { label: f("outside top {n}", { n: TOPN }) }); // (out: a redraw lights it again)
+    if (!sc) return; set(`n${node}`, true, null); g._sbSel = { pid, key: `n${node}`, out: String(node) }; outLite(node, ""); // (out: a redraw lights it again)
   });
   card.querySelectorAll("details[data-inf]").forEach((d) => d.addEventListener("toggle", () => { (g._infOpen ||= {})[d.dataset.inf] = d.open; })); // (an open (i) stays open while the review redraws the tab)
   fit(); if (typeof requestAnimationFrame === "function") requestAnimationFrame(fit);
@@ -390,6 +401,6 @@ export function bindStartBoard(g, el, m, det = null) {
     if (b.tagName !== "BUTTON") b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set(b.dataset.sbk, false, src); } });
   });
   const S = g._sbSel;
-  if (S?.pid === pid && S.out != null) { const b = sc?.querySelector(`[data-scout][data-scnode="${S.out}"]`); b?.classList.add("on"); L?.highlight(S.out, { label: f("outside top {n}", { n: TOPN }) }); }
+  if (S?.pid === pid && S.out != null) { const b = S.who ? sc?.querySelector(`[data-scout][data-scnode="${S.out}"]`) : null; b?.classList.add("on"); b?.setAttribute("aria-pressed", "true"); outLite(S.out, S.who || ""); }
   else if (S?.pid === pid && S.key && el.querySelector(`[data-sbk="${S.key}"]`)) set(S.key, true, "keep"); // (a redraw: the selection stays)
 }

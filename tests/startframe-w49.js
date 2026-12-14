@@ -21,8 +21,9 @@ const STATE = () => {
   const toks = [...card.querySelectorAll("svg g.sbk.code")].map((t) => { const cs = t.querySelectorAll("circle"), r = cs[cs.length - 1].getBoundingClientRect(); return { code: t.dataset.code, text: t.querySelector("text")?.textContent, node: +t.dataset.node, key: t.dataset.sbk, r: { x: r.left + r.width / 2, y: r.top + r.height / 2, rad: r.width / 2 } }; });
   const rows = [...sc.querySelectorAll(".sc-sr")].map((r) => ({ chips: [...r.querySelectorAll(".sc-sp")].map((c) => ({ code: c.dataset.sccode || null, out: !!c.dataset.scout, node: c.dataset.scnode != null ? +c.dataset.scnode : null, text: c.textContent.replace(/\s+/g, " ").trim(), h: c.getBoundingClientRect().height })) }));
   const seats = []; draft.forEach((d) => { if (!seats.includes(d.pid)) seats.push(d.pid); });
-  const picks = [...card.querySelectorAll(".sb-pk .sb-r")].map((b) => ({ text: b.textContent.replace(/\s+/g, " ").trim(), h: b.getBoundingClientRect().height }));
-  return { draft, seats, cols, toks, rows, picks, text: card.innerText, sw: document.documentElement.scrollWidth, iw: innerWidth, title: sc.querySelector(".sc-ti")?.textContent };
+  const picks = [...card.querySelectorAll(".sb-pk .sb-r")].map((b) => ({ text: b.textContent.replace(/\s+/g, " ").trim(), h: b.getBoundingClientRect().height, coin: b.querySelector(".sc-cd")?.textContent ?? null, out: !!b.querySelector(".sc-cd.out"), node: +b.dataset.node }));
+  const head = card.querySelector(".sb-th b")?.textContent || "";
+  return { draft, seats, cols, toks, rows, picks, head, ranked: (sc.dataset.scall || "").split(";").filter(Boolean).map((t) => +t.split(":")[0]), text: card.innerText, sw: document.documentElement.scrollWidth, iw: innerWidth, title: sc.querySelector(".sc-ti")?.textContent };
 };
 (async () => {
   const b = await chromium.launch();
@@ -53,19 +54,20 @@ const STATE = () => {
     const byNode = new Map(S.cols.map((c) => [c.node, c])), chips = S.rows.flatMap((r, i) => r.chips.map((c) => ({ ...c, seat: S.seats[i] })));
     ok(chips.length === S.draft.length && S.draft.every((d) => S.rows[S.seats.indexOf(d.pid)].chips.length === S.draft.filter((x) => x.pid === d.pid).length), `${tag}: every draft pick once, in its seat's row`, { chips: chips.length, draft: S.draft.length });
     const outWord = lang === "nl" ? "buiten top 15" : "outside top 15";
-    const chipOk = S.draft.every((d) => { const row = S.rows[S.seats.indexOf(d.pid)].chips, c = byNode.get(d.node); return c ? row.some((x) => x.code === c.code && x.text.startsWith(c.code) && x.text.endsWith(`${c.shown}%`)) : row.some((x) => x.out && x.node === d.node && x.text === outWord); });
-    ok(chipOk, `${tag}: a pick in the top 15 shows its code and number, any other "${outWord}"`, chips.map((c) => c.text));
+    const chipOk = S.draft.every((d) => { const row = S.rows[S.seats.indexOf(d.pid)].chips, c = byNode.get(d.node); return c ? row.some((x) => x.code === c.code && x.text.startsWith(c.code) && x.text.endsWith(`${c.shown}%`)) : row.some((x) => x.out && x.node === d.node && (S.ranked.includes(d.node) ? x.text.startsWith(outWord) && /\d+%$/.test(x.text) : x.text === outWord)); }); // (a spot the opening race did not keep has no number)
+    ok(chipOk, `${tag}: a pick in the top 15 shows its code and number, any other "${outWord}" with its number`, chips.map((c) => c.text));
     if (fx === "r2") ok(chips.some((c) => c.out), `${tag}: at least one "${outWord}" chip`);
     // 4
     let over = []; for (let i = 0; i < S.toks.length; i++) for (let k = i + 1; k < S.toks.length; k++) { const a = S.toks[i].r, c = S.toks[k].r; if (Math.hypot(a.x - c.x, a.y - c.y) < a.rad + c.rad - 0.5) over.push(`${S.toks[i].code}/${S.toks[k].code}`); }
     ok(!over.length, `${tag}: no two board letters overlap`, over);
     // 5
     const turn = lang === "nl" ? "op jouw beurt" : "on your turn";
-    ok(S.picks.length === 2 && S.picks.every((p) => p.text.includes(turn)), `${tag}: the pick rows say "${turn}"`, S.picks.map((p) => p.text));
+    ok(S.picks.length === 2 && S.head.includes(turn), `${tag}: the pick rows sit under "${turn}"`, S.head);
+    ok(S.picks.every((p) => { const c = byNode.get(p.node); return c ? p.coin === c.code : p.out; }), `${tag}: w49 R2 each pick row carries its letter coin (a dashed coin outside the top 15)`, S.picks);
     const lit = await page.evaluate(() => { const c = document.querySelectorAll("[data-sc] .sc-c")[2]; c.click(); const k = c.dataset.sbk; return { col: c.classList.contains("on"), tok: !!document.querySelector(`svg g.sbk.code.on[data-sbk="${k}"]`), ghost: document.querySelector(".bl-g.on")?.getAttribute("data-blid"), node: c.dataset.scnode }; });
     ok(lit.col && lit.tok && lit.ghost === lit.node, `${tag}: a tap on a column lights its letter and its spot on the board`, lit);
-    if (chips.some((c) => c.out)) { const o = await page.evaluate(() => { const c = document.querySelector("[data-sc] [data-scout]"); c.click(); const p = document.querySelector(".bl-g.on"); return { on: c.classList.contains("on"), id: p?.getAttribute("data-blid"), node: c.dataset.scnode, label: p?.querySelector(".bl-t")?.textContent }; });
-      ok(o.on && o.id === o.node && o.label.includes(outWord), `${tag}: an "${outWord}" chip lights its spot on the board`, o); }
+    if (chips.some((c) => c.out)) { const o = await page.evaluate((R) => { const c = [...document.querySelectorAll("[data-sc] [data-scout]")].find((x) => R.includes(+x.dataset.scnode)) || document.querySelector("[data-sc] [data-scout]"); c.click(); const p = document.querySelector(".bl-g.on"); return { on: c.classList.contains("on"), id: p?.getAttribute("data-blid"), node: c.dataset.scnode, label: p?.querySelector(".bl-t")?.textContent, cap: document.querySelector("[data-sbcap]")?.textContent || "" }; }, S.ranked);
+      ok(o.on && o.id === o.node && !o.label && o.cap.includes(outWord) && /\d+%$/.test(o.cap), `${tag}: an "${outWord}" chip lights its spot on the board (no pill over the letters), its words under the board`, o); }
     // 6
     ok(chips.every((c) => c.h >= 43.5) && S.picks.every((p) => p.h >= 43.5), `${tag}: chips and pick rows are 44 px taps`, { chips: chips.map((c) => c.h), picks: S.picks.map((p) => p.h) });
     ok(S.sw <= S.iw, `${tag}: no sideways scroll`, { sw: S.sw, iw: S.iw });

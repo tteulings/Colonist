@@ -65,10 +65,12 @@ const view = () => { const v = document.querySelector("[data-sc] [data-scg]:not(
       const lets = [...card.querySelectorAll("svg g.sbk.code")].map((t) => t.getBoundingClientRect()), nts = [...sv.querySelectorAll("circle.px-nt")].map((c) => c.getBoundingClientRect());
       const scr = ([x, y]) => { const p = sv.createSVGPoint(); p.x = x; p.y = y; const s = p.matrixTransform(sv.getScreenCTM()); return { x: s.x, y: s.y }; };
       const free = (q) => [...lets, ...nts].every((r) => q.x < r.left - 6 || q.x > r.right + 6 || q.y < r.top - 6 || q.y > r.bottom + 6);
-      for (const [id, xy] of m) { if (top.has(id)) continue; const q = scr(xy); if (free(q)) return { node: id, ...q }; } return null; });
+      const all = m.map(([id, xy]) => [id, scr(xy)]); // (a spot clear of the letters and the numbers, with no other spot within 24 px: the tap cannot pick a neighbour)
+      for (const [id, q] of all) { if (top.has(id)) continue; if (free(q) && all.every(([j, o]) => j === id || Math.hypot(o.x - q.x, o.y - q.y) >= 24)) return { node: id, ...q }; } return null; });
     if (!tgt) ok(false, `${tag}: a spot outside the top 15, clear of letters, for the board tap`);
     else { await page.touchscreen.tap(tgt.x, tgt.y); await sleep(600); const gh = await page.evaluate(ghosts);
-      ok(gh.some((x) => !x.alt && x.id === tgt.node && /outside top 15|buiten top 15/.test(x.text)), `${tag}: a board tap outside the top 15 lights that spot, "outside top 15"`, { tgt, gh }); }
+      const cp = await page.evaluate(() => document.querySelector("[data-sbcap]")?.textContent || "");
+      ok(gh.some((x) => !x.alt && x.id === tgt.node && !x.text) && /outside top 15|buiten top 15/.test(cp), `${tag}: a board tap outside the top 15 lights that spot; "outside top 15" under the board (w49 R3: no pill over the letters)`, { tgt, gh, cp }); }
     const lt = await page.evaluate(() => { window.__colonistGame._sbSel = {}; const t = document.querySelectorAll("[data-sbcard] svg g.sbk.code")[3]; t.dispatchEvent(new MouseEvent("click", { bubbles: true })); const c = document.querySelector(`[data-sc] .sc-c[data-sbk="${t.dataset.sbk}"]`); return { on: !!c?.classList.contains("on"), code: t.dataset.code, col: c?.dataset.sccode }; });
     ok(lt.on && lt.code === lt.col, `${tag}: a tap on a letter lights its column`, lt);
 
@@ -80,11 +82,12 @@ const view = () => { const v = document.querySelector("[data-sc] [data-scg]:not(
       ok(on && gs.some((x) => !x.alt && x.id === inTop.node), `${tag}: a chip of the summary lights its column and its place on the board`, { inTop, gs });
       ok(gs.every((x) => x.fs >= 11.5), `${tag}: ghost labels at least 11.5 px on screen`, gs.map((x) => x.fs)); }
     if (outC) { await page.evaluate((n) => { window.__colonistGame._sbSel = {}; document.querySelector(`[data-sc] [data-scsum] [data-scout][data-scnode="${n}"]`).click(); }, outC.node); await sleep(400);
-      const gs = await page.evaluate(ghosts); ok(gs.some((x) => !x.alt && x.id === outC.node && /outside top 15|buiten top 15/.test(x.text)), `${tag}: an "outside top 15" chip: its place on the board, so named`, { outC, gs }); }
+      const gs = await page.evaluate(ghosts), cp = await page.evaluate(() => document.querySelector("[data-sbcap]")?.textContent || ""); ok(gs.some((x) => !x.alt && x.id === outC.node) && /outside top 15|buiten top 15/.test(cp), `${tag}: an "outside top 15" chip: its place on the board, so named under the board`, { outC, gs, cp }); }
     // w48 R1 5. the label pills keep off the board's numbers: no pill covers more than a sliver of a number token
+    if (inTop) { await page.evaluate((k) => { window.__colonistGame._sbSel = {}; document.querySelector(`[data-sc] [data-scsum] .sc-sp[data-scto="${k}"]`).click(); }, inTop.to); await sleep(300); } // (a lit spot with its pill)
     const cover = await page.evaluate(() => { const sv = document.querySelector("[data-sbcard] svg.px-mapsvg"), nts = [...sv.querySelectorAll("circle.px-nt, g.hb > rect")].map((c) => c.getBoundingClientRect());
       return [...sv.querySelectorAll(".bl-g.on .bl-p")].filter((p) => p.style.display !== "none").map((p) => { const r = p.getBoundingClientRect(); let worst = 0; nts.forEach((n) => { const ix = Math.min(r.right, n.right) - Math.max(r.left, n.left), iy = Math.min(r.bottom, n.bottom) - Math.max(r.top, n.top); if (ix > 0 && iy > 0) worst = Math.max(worst, (ix * iy) / (n.width * n.height)); }); return Math.round(worst * 100); }); });
-    ok(cover.length > 0 && cover.every((x) => x <= 20), `${tag}: the ghost labels do not cover the board's number tokens or port labels (at most 20 % of one; w49: an "outside top 15" pill at the board's corner grazes a number, 16 %)`, cover);
+    ok(cover.length > 0 && cover.every((x) => x <= 15), `${tag}: the ghost labels do not cover the board's number tokens or port labels (at most 15 % of one)`, cover);
     // w48 R1 6. an open (i) stays open while the review redraws the tab (about once a second during a check)
     await page.evaluate(() => { document.querySelector("[data-sbcard] details[data-inf=sc] summary").click(); document.querySelector("[data-sbcard] details[data-inf=sb] summary").click(); }); await sleep(200);
     await page.evaluate(() => { const g = window.__colonistGame; g._rvDrawReview(); }); await sleep(400);
