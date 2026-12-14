@@ -19,6 +19,7 @@ import { TERRAIN_NAME, RESOURCES, COSTS_SEA as COSTS, PIECE_LIMITS_SEA as PIECE_
 import { hasResources, sumResources } from "../core/state.js"; // (the same two helpers the page's game.js had its own copies of)
 import { presetStrategies, presetInfo } from "../bots/registry.js";
 import { isRulesBot } from "../bots/ai-rules.js";
+import { BASIS } from "../bots/basis.js"; // w55 the basic rules both basic bots share
 import { mapLayout, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHexes } from "./maps.js";
 import { VARIANTS, layoutOf, variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf, rushOf, minPlayersOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
 import { Seafarers } from "./seafarers/rules.js"; // the Seafarers rule module (game.sea)
@@ -679,9 +680,9 @@ export class GameCore {
       if (ok) this._aiNoteSimple(player, kind, snap);
       return ok;
     };
+    const sc = [rec("settlement", () => this.tryBuildSettlement(player)), rec("city", () => this.tryBuildCity(player))]; // w55 BASIS.build: which one first
     return [
-      rec("settlement", () => this.tryBuildSettlement(player)),
-      rec("city", () => this.tryBuildCity(player)),
+      ...(BASIS.build === "city" ? [sc[1], sc[0]] : sc),
       rec("road", () => this.tryBuildRoad(player)),
       rec("ship", () => this.rules.aiShip(this, player)), // Seafarers
       rec("dev", dev),
@@ -1728,9 +1729,10 @@ export class GameCore {
     if (isRulesBot(player)) return this._rulesSetupSpot(player)?.id ?? null; // v0.87 Simple: most pips
     let bestNodeId = null;
     let bestScore = Number.NEGATIVE_INFINITY;
+    const tie = BASIS.spotTie === "kinds" && this._aiStrat(player).placement === "simple"; // w55 BASIS: the basic placement breaks a tie on dots by more kinds of resource
     this._aiSetupCandidates(player).forEach(({ id, score }) => {
-      if (score > bestScore) {
-        bestScore = score;
+      if (score > bestScore + (tie ? 1e-9 : 0) || (tie && score >= bestScore - 1e-9 && this._rulesKinds(id) > this._rulesKinds(bestNodeId))) {
+        bestScore = Math.max(score, bestScore);
         bestNodeId = id;
       }
     });
@@ -2389,7 +2391,7 @@ export class GameCore {
   //   advanced: hunts the public VP leader (hard when near the win)
   chooseRobberHex(currentPlayer) {
     if (this.rules.ownsThiefPick(this)) return this.rules.chooseThief(this, currentPlayer); // Seafarers: robber or pirate
-    if (isRulesBot(currentPlayer)) return this._rulesRobber(currentPlayer).pick?.id ?? this.robberHexId; // v0.87 Simple: the leader's best tile
+    if (BASIS.robber === "leader" ? isRulesBot(currentPlayer) || this._aiStrat(currentPlayer).awareness === "none" : false) return this._rulesRobber(currentPlayer).pick?.id ?? this.robberHexId; // v0.87 Simple: the leader's best tile (w55 BASIS.robber: the basic rule of both basic bots)
     const legal = this._legalRobberHexes(currentPlayer);
     let bestHex = legal[0]?.id ?? this.robberHexId;
     let bestScore = Number.NEGATIVE_INFINITY;
