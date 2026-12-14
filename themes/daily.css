@@ -150,42 +150,41 @@ html[data-palette="night"] .pz-cardic, html[data-palette="dusk"] .pz-cardic { ba
    class colour (--q-*, themes/post.css) with its icon, its date and its level mark; a missed day a dashed empty circle; today ringed in ink; the current streak a blue
    line along the bottom of its days (a colour no result has) with the sun at its end; every day a 40 px+ tap */
 html { --pz-run: #2D6BC4; } html[data-palette="night"], html[data-palette="dusk"] { --pz-run: #74B4FF; }
-.pz-hist { padding-left: 11px; padding-right: 11px; } .pz-hist .sh-card-head { margin: 0 3px 8px; } .pz-mon { font: 700 12.5px/1.2 var(--font-body); color: var(--ink-soft); }
+.pz-hist { padding-left: 9px; padding-right: 9px; } .pz-hist .sh-card-head { margin: 0 5px 8px; } .pz-mon { font: 700 12.5px/1.2 var(--font-body); color: var(--ink-soft); }
 .pz-hnone { margin: 0 3px 8px !important; font-size: 13px !important; }
 .pz-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .pz-st { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 7px 2px 6px; border-radius: 12px; background: var(--seg-bg, rgba(0,0,0,.05)); text-align: center; }
 .pz-st b { display: inline-flex; align-items: center; gap: 3px; font: 800 18px/1.1 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pz-st small { font: 650 11.5px/1.15 var(--font-body); color: var(--ink-soft); }
 .pz-st.sun { background: color-mix(in srgb, var(--dl-sun) 16%, transparent); box-shadow: inset 0 0 0 1px var(--dl-line); } .pz-st .dl-sun { width: 17px; height: 17px; }
-.pz-mix { display: flex; gap: 2px; height: 17px; margin: 8px 0 2px; border-radius: 5px; overflow: hidden; }
-.pz-mix i { display: grid; place-items: center; min-width: 14px; background: var(--qc); color: var(--q-ink, #fff); font: 800 11.5px/1 var(--font-body); font-style: normal; font-variant-numeric: tabular-nums; }
+.pz-mix { display: flex; gap: 2px; height: 8px; margin: 8px 0 0; border-radius: 4px; overflow: hidden; } .pz-mix i { display: block; min-width: 14px; background: var(--qc); }
+.pz-mixn { display: flex; gap: 2px; margin-top: 2px; } .pz-mixn span { min-width: 14px; text-align: center; font: 800 12px/1.2 var(--font-body); color: var(--ink); font-variant-numeric: tabular-nums; } /* r2 the counts in ink under their segments (>= 4.5:1 in both themes) */
 .pz-lvcap { margin: 8px 3px 4px !important; font: 700 12px/1.2 var(--font-body) !important; color: var(--ink-soft) !important; }
-.pz-wd { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 8px; } .pz-wd small { text-align: center; font: 750 11.5px/1.6 var(--font-body); color: var(--ink-soft); }
-.pz-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; } /* 360: 7 x 40.9 px */
+.pz-wd { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 8px; } .pz-wd small { text-align: center; font: 750 11.5px/1.6 var(--font-body); color: var(--ink-soft); }
+.pz-cal { display: grid; grid-template-columns: repeat(7, 1fr); column-gap: 2px; row-gap: 16px; } /* r2 360: 7 x 42.6 px; the row gap holds the streak line */ /* 360: 7 x 40.9 px */
 .pz-dc { position: relative; box-sizing: border-box; min-width: 0; height: 46px; margin: 0; padding: 7px 0 0; border: 0; border-radius: 11px; display: grid; place-items: center; background: transparent;
   font: 650 12.5px/1 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; box-shadow: none; transform: none; }
 button.pz-dc { cursor: pointer; overflow: visible; isolation: auto; } button.pz-dc::after { content: none; } /* (the global button clips its ripple: the line reaches out of the cell) */
 .pz-dc .pz-dn { position: absolute; top: 3px; left: 5px; font: 700 11.5px/1 var(--font-body); color: var(--ink-soft); } .pz-dc.played .pz-dn { color: var(--ink); }
-.pz-lvm { position: absolute; top: 4px; right: 5px; line-height: 0; color: var(--dq); } .pz-lvm svg { display: block; fill: currentColor; }
-.pz-lvm.d1 { --dq: var(--q-good, #2B8A4C); } .pz-lvm.d2 { --dq: var(--q-weak, #B98A1E); } .pz-lvm.d3 { --dq: var(--q-mistake, #D2603A); }
-.pz-lvm.d1 rect:nth-child(n+2), .pz-lvm.d2 rect:nth-child(3) { opacity: .28; }
+.pz-lvm { position: absolute; top: 3px; right: 4px; line-height: 0; color: var(--ink); } .pz-lvm svg { display: block; fill: currentColor; }
+.pz-lvm.d1 rect:nth-child(n+2), .pz-lvm.d2 rect:nth-child(3) { opacity: .22; } /* r2 the level by its filled bars, in ink: no result hue */
 .pz-dc.played { background: color-mix(in srgb, var(--qc) 24%, var(--sheet, #fff)); }
 .pz-dnil { display: block; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--ink-soft) 65%, transparent); }
 .pz-dnil.big { width: 34px; height: 34px; flex: none; border-width: 2.5px; }
 .pz-dc.miss { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.pz-dc.fut { opacity: .45; } .pz-dc.fut .pz-dn { color: var(--ink-soft); }
+.pz-dc.fut, .pz-dc.old { opacity: .45; } .pz-dc.old { background: color-mix(in srgb, var(--ink) 4%, transparent); } .pz-dc.fut .pz-dn { color: var(--ink-soft); }
 .pz-dc.open .pz-dn { color: var(--heading); font-weight: 800; } .pz-dc.open .pz-dnil { border-style: solid; border-color: var(--heading); }
 .pz-dc.now { box-shadow: 0 0 0 2px var(--sheet, #fff), 0 0 0 4px var(--heading); } /* today: ink in both themes (no result colour, not the streak's blue) */
-.pz-dc.run::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: 2px; height: 4px; border-radius: 2px; background: var(--pz-run); box-shadow: 0 0 0 1px var(--sheet, #fff); }
-.pz-dc.run.rr::before { right: -8px; } /* the line goes on across the gap to the next day */
-.pz-dc.rend::before { right: 19px; } /* its end: the sun */
-.pz-dc .dl-sun { position: absolute; bottom: 1px; right: 2px; width: 15px; height: 15px; padding: 1px; border-radius: 50%; background: var(--sheet, #fff); box-shadow: 0 0 0 1.5px var(--pz-run); z-index: 1; }
+.pz-dc.run::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: -11px; height: 4px; border-radius: 2px; background: var(--pz-run); } /* r2 the streak line runs in the gap under its days */
+.pz-dc.run.rr::before { right: -7px; } /* on across the column gap to the next day */
+.pz-dc.rend::before { right: 18px; } /* its end: the sun, on the line */
+.pz-dc .dl-sun { position: absolute; bottom: -15.5px; right: 7px; width: 13px; height: 13px; padding: 1px; border-radius: 50%; background: var(--sheet, #fff); box-shadow: 0 0 0 1.5px var(--pz-run); z-index: 1; }
 .pz-lvs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 2px; }
 .pz-lv { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 6px 8px; border-radius: 12px; background: var(--seg-bg, rgba(0,0,0,.05)); }
 .pz-lvt { display: flex; align-items: center; gap: 5px; } .pz-lvt b { font: 800 15px/1.1 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; }
 .pz-lvb { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; } .pz-lvb i { display: block; height: 100%; background: var(--q-best); border-radius: 3px; }
 .pz-lv small { font: 650 11.5px/1.15 var(--font-body); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pz-dsh-lv { display: flex; } .pz-dsh-lv .sh-chip { min-height: 30px; font-size: 13.5px; }
+.pz-dsh-lv { display: flex; margin-right: auto; } .pz-dsh-lv .sh-chip { min-height: 30px; font-size: 13.5px; }
 .pz-dc:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) { button.pz-dc:hover { filter: brightness(.96); transform: none; } }
 .pz-dsh { display: flex; flex-direction: column; gap: 14px; }
