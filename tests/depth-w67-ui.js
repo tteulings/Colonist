@@ -9,7 +9,7 @@
 // Round 2: one sign ("B kost 5%", "was 5% meer waard"), a gap inside 2x its margin is a close call (never Good next to a cost, never Mistake on
 // noise), the margin in words with an (i), the segments with their time, one counter with time left, pins not judged yet dimmed, Ga door >= 44 px.
 const { chromium } = require("playwright"); const path = require("path"); const fs = require("fs");
-const REAL = process.env.REAL_DEEP === "1", DF = REAL ? 256 : 72;
+const REAL = process.env.REAL_DEEP === "1", DF = REAL ? 256 : 72; const ONLY = (process.env.ONLY || "1,2,3").split(","); // ONLY=1: pass 1 alone (e.g. REAL_DEEP=1 ONLY=1 for screenshots at the real depths)
 const port = +process.argv[2] || 8831, FX = path.join(__dirname, "fixtures", "ui191-game.json"), SHOTS = process.env.SHOTS;
 let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); if (!c) fails++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,7 +39,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const stepOpen = async (page, i) => { await page.evaluate((i) => { const g = window.__colonistGame; g._rvQ = "all"; g._rvEnterStep(i); }, i); await page.waitForSelector(".rv.step .rs-card", { timeout: 10000 }); await sleep(600); };
 
   // ── pass 1: NL, light, 360x780 ──
-  {
+  if (ONLY.includes("1")) {
     const { page, ctx } = await open("nl", 360, 780, false);
     ok(await page.evaluate(() => !!window.__colonistGame._ldReady?.()), "nl 360: the line's W is complete");
     await page.evaluate(async ({ REAL, DF }) => { const D = await import("/src/review/depth.js"); if (!REAL) { D.DEPTHS.deep.F = DF; D.DP.chunk = 8; } }, { REAL, DF });
@@ -149,7 +149,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await ctx.close();
   }
   // ── pass 2: EN, dark, 412x923: the control with the ±, and a real Super deep (1024 futures) ──
-  {
+  if (ONLY.includes("2")) {
     const { page, ctx } = await open("en", 412, 923, true);
     await toCtl(page); await sleep(300);
     const c = await st(page); ok(/^Margin ±\d+% · \d+ futures played ?i$/.test(c), "en 412: Standard: Margin ±n% · n futures played", c);
@@ -163,7 +163,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await ctx.close();
   }
   // ── pass 3: NL, light, 360x780: a Deep run in the background (leave the review, Home, a hidden page, back), and Deep after every game ──
-  {
+  if (ONLY.includes("3")) {
     const { page, ctx } = await open("nl", 360, 780, false);
     await page.evaluate(async ({ REAL, DF }) => { const D = await import("/src/review/depth.js"); if (!REAL) { D.DEPTHS.deep.F = DF; D.DP.chunk = 8; } }, { REAL, DF });
     const fut = () => page.evaluate(() => { const j = window.__colonistGame._dpJob; return j ? { done: j.done, n: j.n, fut: j.futDone || 0, paused: !!j.paused } : null; });
