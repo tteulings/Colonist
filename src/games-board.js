@@ -25,6 +25,7 @@ import { isNL } from "./i18n.js";
 import { oicon } from "./ui-icons.js";
 import * as LB from "./leaderboard.js";
 import { profileMini } from "./bot-profiles.js";
+import { dayIdOf } from "./sim/index.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 export const GT = (k, vars) => { const v = GLB_TX[k] ? GLB_TX[k][isNL() ? 1 : 0] : k; return vars ? v.replace(/\{(\w+)\}/g, (_, x) => vars[x] ?? "") : v; };
@@ -76,7 +77,6 @@ const UP = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5 10 8.5H2
 const CUP = `<svg class="glb-cupi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0Z" fill="#F2C94C" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 5H4.5a2.5 2.5 0 0 0 3 3.6M17 5h2.5a2.5 2.5 0 0 1-3 3.6" fill="none" stroke="#9A6B00" stroke-width="1.6" stroke-linecap="round"/><path d="M12 13v4M8.5 20.5h7l-1-3.5h-5Z" fill="#E3B544" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 const CROWN = `<svg viewBox="0 0 32 20" aria-hidden="true"><path d="M3 17 1.5 4.5l8 6L16 1l6.5 9.5 8-6L29 17Z" fill="#F2C94C" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/><circle cx="16" cy="12" r="2" fill="#C0392B"/></svg>`;
 const FLAME = `<svg class="glb-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 0-9Z" fill="#E8743B" stroke="#9A3A0B" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
-const EQ = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const DOTS = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18.5" cy="12" r="2" fill="currentColor"/></svg>`;
 // an initial disc per name: one of 8 colours (picked from the name, the same on every phone), white text
 const AV_C = ["#2E7D6B", "#B5562B", "#5A62B8", "#9B4F96", "#3E7CB1", "#7A8B2F", "#B8455B", "#6D5A45"];
@@ -93,7 +93,8 @@ export function youStats(metas, now) {
   const top = (m) => bots(m).map((x) => x.prof).sort((a, b) => LV_ORDER.indexOf(b) - LV_ORDER.indexOf(a))[0] || null;
   let cur = 0, best = 0, run = 0; for (const m of gs) { run = won(m) ? run + 1 : 0; best = Math.max(best, run); } cur = run;
   const wins = gs.filter(won), S = { n: gs.length, wins: wins.length, winP: Math.round((100 * wins.length) / gs.length), cur, best };
-  S.wk = gs.filter((m) => m.end > now - 7 * 864e5).length; S.pw = gs.filter((m) => m.end <= now - 7 * 864e5 && m.end > now - 14 * 864e5).length;
+  const td = dayIdOf(now), ago = (m) => td - dayIdOf(m.end); // r3 the server's 7 days: today and the 6 days before (Amsterdam days), so the tile and the board count the same period
+  S.wk = gs.filter((m) => ago(m) >= 0 && ago(m) < 7).length; S.pw = gs.filter((m) => ago(m) >= 7 && ago(m) < 14).length;
   S.ms = gs.reduce((a, m) => a + (+m.ms || 0), 0);
   const tough = wins.map((m) => ({ m, k: top(m) })).filter((x) => x.k).sort((a, b) => LV_ORDER.indexOf(b.k) - LV_ORDER.indexOf(a.k) || b.m.end - a.m.end)[0];
   if (tough) S.tough = { id: tough.m.id, k: tough.k, end: tough.m.end };
@@ -333,7 +334,8 @@ export class GamesBoard {
     sc.innerHTML = (this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : daily ? daily.cardHtml() : this.boardHtml());
     if (daily) daily.bind(sc);
     this.afterBody();
-    { const d = sc.querySelector(".glb-dots"), c = d?.querySelector(".glb-dot.on"); if (c) { const dr = d.getBoundingClientRect(), cr = c.getBoundingClientRect(); if (cr.left < dr.left) d.scrollLeft += cr.left - dr.left - 12; else if (cr.right > dr.right - 26) d.scrollLeft += cr.right - dr.right + 28; } } // r2 the current page's chip in view
+    { const d = sc.querySelector(".glb-dots"), c = d?.querySelector(".glb-dot.on"); if (c) { const dr = d.getBoundingClientRect(), cr = c.getBoundingClientRect(); if (cr.left < dr.left + 28 && d.scrollLeft > 0) d.scrollLeft += cr.left - dr.left - 30; else if (cr.right > dr.right - 40) d.scrollLeft += cr.right - dr.right + 44; }
+      if (d) { const fade = () => d.classList.toggle("sl", d.scrollLeft > 2); fade(); d.addEventListener("scroll", fade, { passive: true }); } } // r3 a fade on the side with more chips // r2 the current page's chip in view
     if (this.view === "join" || this.view === "enter") setTimeout(() => { try { sc.querySelector("input[type=text]")?.focus({ preventScroll: true }); } catch (_) {} }, 30);
   }
   /** w53 the Daily puzzle board (src/leaderboard.js), when this app has one: the tab shows it too. */
@@ -373,14 +375,14 @@ export class GamesBoard {
     if (!this.menuOpen) return "";
     const d = load(), j = this.joined();
     return `<div class="glb-menu" id="glbMenu"><p class="glb-menu-h">${esc(GT("menuMode"))}</p><div class="glb-mlist" role="radiogroup" aria-label="${esc(GT("menuMode"))}">${modesOn().map((k) => `<button type="button" role="radio" aria-checked="${k === this.mode}" class="glb-mopt${k === this.mode ? " on" : ""}" data-glb-mode="${k}">${esc(GT(PICK_T.mode[k]))}</button>`).join("")}</div>
-      ${j ? `<button type="button" class="sh-set-row sh-set-link glb-rowbtn" data-glb="code"><span class="sh-set-t"><b>${esc(GT("setOn", { nick: d.nick || "" }))}</b><small>${esc(GT((d.games | 0) === 1 ? "setSub1" : "setSub", { n: d.games | 0 }))} · ${esc(GT("showCode"))}</small></span>${CHEV}</button>` : ""}</div>`;
+      ${j ? `<button type="button" class="sh-set-row sh-set-link glb-rowbtn" data-glb="code"><span class="sh-set-t"><b>${esc(GT("setOn", { nick: d.nick || "" }))}</b><small>${esc(GT((d.games | 0) === 1 ? "setSub1" : "setSub", { n: d.games | 0 }))}</small></span>${CHEV}</button>` : ""}</div>`; // r3 the subline: your games only (the code is one tap further)
   }
   boardHtml() {
     const d = load(), j = this.joined();
     const chip = this.mode !== "all" ? `<div class="glb-mchips"><button type="button" class="glb-mchip" data-glb="modeall" aria-label="${esc(GT("modeClear", { m: GT(PICK_T.mode[this.mode]) }))}">${esc(GT(PICK_T.mode[this.mode]))}${XS}</button></div>` : "";
     const head = `<section class="glb-board2" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>${this.pagerHtml()}${this.menuHtml()}${chip}
       <div class="glb-pages" data-glb-pages><div class="glb-page glb-pg-${this.page}" data-glb-body aria-live="polite">${this.bodyHtml()}</div></div></section>`;
-    return this.infoHtml("self", ["selfMore"], this.ptsHtml()) + (j ? head : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
+    return this.infoHtml("self", [], this.ptsHtml() + `<p>${esc(GT("selfMore"))}</p>`) + (j ? head : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
   }
   bodyHtml() {
     if (this.page === "you") return this.youHtml();
@@ -390,15 +392,18 @@ export class GamesBoard {
     const accTxt = (v) => (v == null ? "–" : isNL() ? v.toFixed(1).replace(".", ",") : v.toFixed(1));
     const unit = (n) => GT(n === 1 ? "pt1" : "ptN");
     const valOf = (x) => (sort === "points" ? `${x.pts ?? "–"}` : sort === "acc" ? `${accTxt(x.acc)}%` : `${x.games}`);
-    const valU = (x) => (sort === "points" ? GT("ptShort") : sort === "games" ? "" : "");
+    const valU = (x) => (sort === "points" ? GT("ptShort") : sort === "games" ? GT(x.games === 1 ? "gmU1" : "gmUN") : ""); // r3 Most played: "13 spellen"
     const gN = (n) => (n === 1 ? GT("games1") : GT("gamesN", { n }));
     const sub = (x) => (sort === "points" ? GT("subPts", { g: gN(x.games), w: x.win }) : sort === "acc" ? GT("revN", { n: x.accN | 0 }) : fmtTime(x.time));
-    const mv = (x) => (x.nw ? `<span class="glb-mv nw" title="${esc(GT("mvNewL"))}">${esc(GT("mvNew"))}</span>` : x.mv > 0 ? `<span class="glb-mv up" aria-label="${esc(GT("mvUp", { n: x.mv }))}">${UP}${x.mv}</span>` : x.mv < 0 ? `<span class="glb-mv dn" aria-label="${esc(GT("mvDown", { n: -x.mv }))}">${DN}${-x.mv}</span>` : x.mv === 0 ? `<span class="glb-mv eq" role="img" aria-label="${esc(GT("mvSame"))}">${EQ}</span>` : `<span class="glb-mv" aria-hidden="true"></span>`); // r2: no change shows too (every row on a moving board has a mark)
+    const mv = (x) => (x.nw ? `<span class="glb-mv nw" title="${esc(GT("mvNewL"))}">${esc(GT("mvNew"))}</span>` : x.mv > 0 ? `<span class="glb-mv up" aria-label="${esc(GT("mvUp", { n: x.mv }))}">${UP}${x.mv}</span>` : x.mv < 0 ? `<span class="glb-mv dn" aria-label="${esc(GT("mvDown", { n: -x.mv }))}">${DN}${-x.mv}</span>` : `<span class="glb-mv" aria-hidden="true"></span>`); // r3 no change: no mark (only what moved stands out)
     const cup = (x) => (x.cups ? `<span class="glb-cup" role="img" aria-label="${esc(GT("cups", { n: x.cups }))}">${CUP}${x.cups > 1 ? `<i>×${x.cups}</i>` : ""}</span>` : "");
     const why = (x) => GT(sort === "acc" ? "fromRev" : "fromN", { n: b.min | 0, k: Math.max(1, (b.min | 0) - (sort === "acc" ? x.accN | 0 : x.games | 0)) });
     const mo = this.momentShow, hit = (x) => !!(mo && x.nick && mo.passed.includes(x.nick) && this.page === "week" && this.mode === "all"); // r2 the one you passed lights up too
+    const rc = new Map(); for (const x of inTop ? top : top.concat(me && me.rank ? [me] : [])) if (x.rank) rc.set(x.rank, (rc.get(x.rank) || 0) + 1);
+    const rk = (r) => (r == null ? "–" : rc.get(r) > 1 ? "=" + r : String(r)); // r3 a shared place says so: "=7"
+    const up = (x) => !!(mo && x.me && this.page === "week" && this.mode === "all"); // r3 the moment: your own place celebrates
     const accOut = sort === "acc" && !(me && me.ok !== false && me.rank); // r2 Accuracy without you on it: the foot says why
-    const row = (x) => `<li class="glb-li${x.me ? " me" : ""}${hit(x) ? " glb-hit" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="glb-rk2">${x.rank ?? "–"}</span>${avatar(x.nick, x.me)}<span class="glb-who"><span class="glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${cup(x)}${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${mv(x)}<b class="glb-v">${esc(valOf(x))}${valU(x) ? `<small>${esc(valU(x))}</small>` : ""}</b>${x.me && x.ok === false && sort !== "acc" ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
+    const row = (x) => `<li class="glb-li${x.me ? " me" : ""}${hit(x) ? " glb-hit" : ""}${up(x) ? " glb-up" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="glb-rk2">${rk(x.rank)}</span>${avatar(x.nick, x.me)}<span class="glb-who"><span class="glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${cup(x)}${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}${hit(x) ? `<em class="glb-passed">${esc(GT("mvPassed"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${mv(x)}<b class="glb-v">${esc(valOf(x))}${valU(x) ? `<small>${esc(valU(x))}</small>` : ""}</b>${x.me && x.ok === false && sort !== "acc" ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
     let html = "";
     // the moment: "+24 points · you passed Rosa!" (once, right after a game went in)
     if (mo && this.page === "week" && this.mode === "all") {
@@ -414,19 +419,20 @@ export class GamesBoard {
     } else {
       // the podium: 2 · 1 · 3, a crown on #1, gold / silver / bronze steps; an empty step says it is free
       const pod = [1, 0, 2].map((i) => { const x = top[i]; const r = x ? x.rank : i + 1;
-        return x ? `<li class="glb-pd glb-pd${i + 1}${x.me ? " me" : ""}${hit(x) ? " glb-hit" : ""}">${i === 0 ? `<span class="glb-crown" aria-hidden="true">${CROWN}</span>` : ""}${avatar(x.nick, x.me, true)}<b class="glb-pd-n">${esc(x.nick)}${cup(x)}</b><span class="glb-pd-v">${esc(valOf(x))}${valU(x) ? ` <small>${esc(valU(x))}</small>` : ""}</span>${mv(x)}<span class="glb-pd-b glb-r${Math.min(3, r)}" aria-label="#${r}">${r}</span></li>`
+        return x ? `<li class="glb-pd glb-pd${i + 1}${x.me ? " me" : ""}${hit(x) ? " glb-hit" : ""}${up(x) ? " glb-up" : ""}">${i === 0 ? `<span class="glb-crown" aria-hidden="true">${CROWN}</span>` : ""}${avatar(x.nick, x.me, true)}<b class="glb-pd-n">${esc(x.nick)}${cup(x)}</b><span class="glb-pd-v">${esc(valOf(x))}${valU(x) ? ` <small>${esc(valU(x))}</small>` : ""}</span>${mv(x)}<span class="glb-pd-b glb-r${Math.min(3, r)}" aria-label="#${r}">${rk(r)}</span></li>`
           : `<li class="glb-pd glb-pd${i + 1} free"><span class="glb-av glb-av-l ghost" aria-hidden="true">?</span><b class="glb-pd-n">${esc(GT("free"))}</b><span class="glb-pd-v">&nbsp;</span><span class="glb-mv"></span><span class="glb-pd-b">${i + 1}</span></li>`; }).join("");
       card += `<ol class="glb-pod" aria-label="${esc(GT("podium"))}">${pod}</ol>`;
       card += this.hintHtml(b);
     }
     html += `<section class="sh-card glb-podcard">${card}</section>`;
     let list = top.length > 3 ? `<ol class="glb-l" start="4">${top.slice(3).map(row).join("")}</ol>` : "";
-    if (me && !inTop && me.nick && me.games > 0) list += `<ol class="glb-l glb-mine">${row(me)}</ol>`;
-    else if (j && !inTop && !(me && me.games > 0) && !(top.length && top.length < 3 && sort !== "acc")) list += `<p class="glb-zero">${esc(GT("playToJoin"))}</p>`;
+    if (me && !inTop && me.nick && me.games > 0 && !accOut) list += `<ol class="glb-l glb-mine">${row(me)}</ol>`;
+    else if (j && !inTop && !accOut && !(me && me.games > 0) && !(top.length && top.length < 3 && sort !== "acc")) list += `<p class="glb-zero">${esc(GT("playToJoin"))}</p>`;
     // r2 a podium with a free step: an invitation to take it (not on Accuracy: that needs reviewed games)
     let inv = "";
-    if (top.length && top.length < 3 && sort !== "acc") inv = `<div class="glb-inv"><span class="glb-av glb-av-l ghost" aria-hidden="true">${top.length + 1}</span><b>${esc(GT(inTop ? "invFree" : "invTake", { n: top.length + 1 }))}</b><button type="button" class="btn sm glb-inv-b" data-glb="play">${esc(GT("invPlay"))}</button></div>`;
-    if (accOut) { const k = Math.max(1, (b.min | 0) - (me?.accN | 0)); list += `<p class="plb-note glb-foot glb-acc-why"><span>${esc(k === 1 ? GT("accJoin1") : GT("accJoin", { k }))}</span></p>`; }
+    if (top.length && top.length < 3 && sort !== "acc") inv = `<div class="glb-inv"><span class="glb-av glb-av-l ghost" aria-hidden="true">${top.length + 1}</span><b>${esc(GT(inTop ? "invFree" : "invTake", { n: top.length + 1 }))}</b><button type="button" class="btn primary sm glb-inv-b" data-glb="play">${esc(GT("invPlay"))}</button></div>`;
+    // r3 Accuracy without you: an invitation with how far you are (0/10), not a placeholder row
+    if (accOut) { const n = Math.max(1, b.min | 0), a = Math.min(n, me?.accN | 0), k = Math.max(1, n - a); inv = `<div class="glb-inv glb-inv-acc"><div class="glb-inv-t"><b>${esc(k === 1 ? GT("accJoin1") : GT("accJoin", { k }))}</b><span class="glb-inv-p"><span class="glb-bar" aria-hidden="true"><i style="width:${Math.round((1000 * a) / n) / 10}%"></i></span><small>${esc(GT("accOf", { a, n }))}</small></span></div><button type="button" class="btn primary sm glb-inv-b" data-glb="play">${esc(GT("invPlay"))}</button></div>`; }
     const min = b.min && sort === "acc" && !accOut ? GT("minNoteAcc", { n: b.min }) : "";
     if ((b.count | 0) && !accOut) list += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}${this.mode !== "all" ? ` · ${esc(GT(PICK_T.mode[this.mode]))}` : ""}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
     list = inv + list; // the invitation and the player count in one card
@@ -471,7 +477,7 @@ export class GamesBoard {
     tiles.push(tap(null, `<span class="glb-ring" style="--p:${S.winP}" aria-hidden="true"><i>${S.winP}%</i></span>` + T(GT("stWin"), `${S.winP}%`, esc(GT("stWinV", { w: S.wins, n: S.n }))), " ring"));
     const dW = S.wk - S.pw;
     const lb = this.cache["7d|all|points"]?.me, lbN = lb && this.joined() ? lb.games | 0 : null; // r2 the board counts only what reached the server: say both
-    tiles.push(tap(null, T(GT("stWeek"), esc(S.wk === 1 ? GT("games1") : GT("gamesN", { n: S.wk })), `<span>${dW > 0 ? `<span class="up">${UP}</span>` : dW < 0 ? `<span class="dn">${DN}</span>` : ""}${esc(dW > 0 ? GT("stWeekUp", { d: dW }) : dW < 0 ? GT("stWeekDown", { d: -dW }) : GT("stWeekSame"))}</span>`) + `<small class="glb-tl-s glb-tl-src">${esc(GT("stWeekPh"))}${lbN != null ? ` · ${esc(GT("stWeekLb", { n: lbN }))}` : ""}</small>`));
+    tiles.push(tap(null, T(GT("stWeek"), esc(S.wk === 1 ? GT("games1") : GT("gamesN", { n: S.wk })), `${esc(GT("stWeekPh"))}${lbN != null ? ` · ${esc(GT("stWeekLb", { n: lbN }))}` : ""}`) + `<small class="glb-tl-s">${dW > 0 ? `<span class="up">${UP}</span>` : dW < 0 ? `<span class="dn">${DN}</span>` : ""}<span>${esc(dW > 0 ? GT("stWeekUp", { d: dW }) : dW < 0 ? GT("stWeekDown", { d: -dW }) : GT("stWeekSame"))}</span></small>`)); // r3 the same period as the 7 days board; both counts named
     tiles.push(tap(null, T(GT("stTime"), esc(fmtTime(S.ms)), esc(S.n === 1 ? GT("games1") : GT("gamesN", { n: S.n })))));
     if (S.tough) tiles.push(tap(S.tough.id, T(GT("stTough"), esc(lv(S.tough.k)), `<span class="glb-lvi">${profileMini(S.tough.k, 15)}</span>${esc(when(S.tough.end))}`)));
     if (S.fast) tiles.push(tap(S.fast.id, T(GT("stFast"), esc(fmtTime(S.fast.ms)), esc(GT("turnsN", { n: S.fast.turns | 0 })))));

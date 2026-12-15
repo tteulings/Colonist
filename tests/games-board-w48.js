@@ -100,7 +100,7 @@ async function flow(browser, { lang, pal, tag }) {
   const inf = await G(() => [...document.querySelectorAll(".glb .glb-more")].map((p) => p.hidden));
   ok(inf.length >= 2 && inf.every(Boolean), `${tag}: the details are hidden behind (i)`, inf);
   await page.click(".glb [data-glb-i=self]"); await sleep(100);
-  ok(await G((nl) => { const p = document.querySelector("#glbM-self"); return !p.hidden && (nl ? /^Zelf gemeld\. Spelers melden hun eigen uitslagen/.test(p.textContent) : /^Self-reported\. Players report their own/.test(p.textContent)) && document.querySelector("[data-glb-i=self]").getAttribute("aria-expanded") === "true"; }, nl), `${tag}: (i) in the bar opens what self-reported means`);
+  ok(await G((nl) => { const p = document.querySelector("#glbM-self"); return !p.hidden && (nl ? /^Zo verdien je punten.*Zelf gemeld\. Spelers melden hun eigen uitslagen/.test(p.textContent) : /^How you earn points.*Self-reported\. Players report their own/.test(p.textContent)) && document.querySelector("[data-glb-i=self]").getAttribute("aria-expanded") === "true"; }, nl), `${tag}: (i) in the bar opens what self-reported means`);
   await page.click(".glb [data-glb-i=cta]"); await sleep(100);
   ok(await G((nl) => { const p = document.querySelector("#glbM-cta"); return !p.hidden && (nl ? /datum, spelvorm, spelers, botniveaus/ : /date, mode, players, bot levels/).test(p.textContent) && /(No moves|Geen zetten)/.test(p.textContent) && (nl ? /uit Eerdere spellen tellen mee/ : /from Past games are included/).test(p.textContent); }, nl), `${tag}: (i) on the card lists exactly what is sent, and that Past games come along`);
   await page.click(".glb [data-glb-i=self]"); await page.click(".glb [data-glb-i=cta]"); await sleep(100);
@@ -151,8 +151,8 @@ async function flow(browser, { lang, pal, tag }) {
   core._hits.clear();
   await page.click(".glb-dot[data-glb-page=acc]"); await waitBody(page); await sleep(250);
   // Accuracy needs 10 reviewed games: the foot says what it takes (w62 r2: instead of the player count), in full
-  const nr = await G(() => { const w = document.querySelector(".glb .glb-acc-why span"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 : true, count: [...document.querySelectorAll(".glb .glb-foot")].some((e) => /spelers|players/.test(e.textContent)) }; });
-  ok((nl ? /^Nog \d+ beoordeelde potjes om mee te doen$|^Nog 1 beoordeeld potje om mee te doen$/ : /^(\d+ more reviewed games|1 more reviewed game) to join$/).test(nr.why) && !nr.cut && !nr.count, `${tag}: not ranked on Accuracy: "N more reviewed games to join", never cut, no player count`, nr);
+  const nr = await G(() => { const w = document.querySelector(".glb .glb-inv-acc b"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 : true, count: [...document.querySelectorAll(".glb .glb-foot")].some((e) => /spelers|players/.test(e.textContent)), row: !!document.querySelector(".glb .glb-mine") }; });
+  ok((nl ? /^Nog \d+ beoordeelde potjes tot je meedoet$|^Nog 1 beoordeeld potje tot je meedoet$/ : /^(\d+ more reviewed games|1 more reviewed game) until you join$/).test(nr.why) && !nr.cut && !nr.count && !nr.row, `${tag}: not ranked on Accuracy: an invitation "N more reviewed games until you join" (w62 r3), never cut, no placeholder row, no player count`, nr);
   await shot(page, `${tag}-6-board-acc.png`);
   await page.click(".glb-dot[data-glb-page=week]"); await waitBody(page); await sleep(250);
   // w53 the board refreshes while open: a new result elsewhere shows when the app comes back to the front (and every minute)

@@ -284,7 +284,7 @@ cheap, the owner can run once (idempotent, touches only `GStats`): `cd api && TA
   from the same rows: rolling = the window one day earlier (one extra day partition), all time = `A` minus today's `D` row. No snapshot table.
 - `me.next = { nick, gap, rank }`: the player just above you (the "17 points to pass Rosa" hint).
 - `me.lead = { nick, gap, of }` when you are #1 and someone is below you: the next one and your lead (the "12 points ahead of Bram" hint).
-- Movement on a moving board: every ranked row has `mv` (0 = same place as yesterday, the client draws a dash) or `nw`.
+- Movement on a moving board: every ranked row has `mv` (0 = same place as yesterday; the client marks only a change) or `nw`.
 - `champ = { nick, pts, week, fin, me? }`: last week's champion.
 
 ### Weekly champion
@@ -300,7 +300,7 @@ Dec) at the earliest. "Remove me" blanks the weeks the removed identity had won 
 ### Client (`src/games-board.js`, texts `GLB_TX` w62 block, styles `themes/daily.css` w62 block)
 
 - **Pages** you swipe through, a chip each with a short name (7 days · All time · Accuracy · Played · You; the current one a pill with its
-  icon), in a row that scrolls sideways when it does not fit, the ⋯ pinned at its end, and page dots under it: **7 days** (points, the
+  icon), in a row that scrolls sideways when it does not fit (a soft fade before the ⋯, and at the start once scrolled), the ⋯ pinned at its end, and page dots under it: **7 days** (points, the
   default; every open starts here) · **All time** (points) · **Accuracy** (all time) · **Most played** (all time) · **You**. Each board card
   starts with what it ranks and over which period ("Points · last 7 days", "Most played · all time"). Swipe: the page follows the finger after a
   10 px axis lock (vertical stays the browser's scroll), goes on past 25 % of the width or a flick (> 0.4 px/ms), rubber band at the ends,
@@ -313,14 +313,21 @@ Dec) at the earliest. "Remove me" blanks the weeks the removed identity had won 
   ("12 points ahead of Bram" at #1, the bar split into #2's part and your lead). The bar's fill follows from the numbers only (no grow
   animation). On the 7 days page only: "Champion last week: Rosa 🏆". #1's disc is the biggest, with a soft gold glow. A podium with a free
   step gets an invitation card under it ("Play a game to take spot 3", or "Spot 3 is still free" when you are on it) with a Play button (not
-  on Accuracy). Accuracy without you on it says why at the foot ("3 more reviewed games to join") instead of the number of players.
+  on Accuracy). Accuracy without you on it shows no placeholder row but an invitation: "3 more reviewed games until you join", a 7/10 bar
+  and Play. A shared place shows as "=7" on every row (and podium step) that has it. Most played shows its unit ("13 games"). Only a
+  change of place is marked (no mark when it stayed the same). In dark palettes the podium steps are toned down below #1's glow.
 - **The moment**: when a reported game earns points (`gp`), the phone keeps `moment = { gp, snap }` (`snap` = your place and who was above
   you on the last 7-day board seen). The next time the 7-day board shows, a gold card says "+24 points · you passed Rosa!" (or "and 2 more",
-  or "you are #3 now"), counting up, with confetti, and the row (or podium place) of the one you passed pulses 3 times; once. The Play card says "+24 points! See where you are" until then, and otherwise
+  or "you are #3 now"), counting up, with confetti in the card's edges only (never over the text); your own row or podium place pulses 3 times with a gold
+  ring, and the one you passed gets a soft red "passed" tag; once. The Play card says "+24 points! See where you are" until then, and otherwise
   "7 days: #5 · 84 points". `prefers-reduced-motion`: no count-up, no confetti, no crown or bar animation.
 - **You** (this phone only, nothing sent): from Past games (finished games against bots with you at the table): win streak (current, best;
   from 3 games), win rate (a ring), games in the last 7 days vs the 7 before, time played, toughest bot beaten, fastest win (from 2 wins),
   best accuracy (final reviews), your rival (the bot level that beat you most, from 2 losses), and wins by the strongest bot at the table (a
   row per level: name, bar, %, won/played; the names stay whole on one line; from 3 games). The 7-day tile counts this phone's games and
-  says so, with the leaderboard's count beside it ("On this phone · 4 on the leaderboard": the board only has what reached the server). A tile of a game (toughest, fastest, best accuracy) opens it in Review. Opening, resources and builds are
+  says so, with the leaderboard's count beside it ("on this phone · 4 on the leaderboard": the board only has what reached the server:
+  not games from before you joined, refused ones or games from another phone). Both count the same period as the 7 days board: today and
+  the 6 days before, Amsterdam days. The tiles of a row are equal height with their content in the middle; only a tile that opens a game
+  has a chevron. The (i) leads with "How you earn points" (a list), then the self-reported note. The ⋯ entry's subline is your games
+  count; the recovery code is one tap further. A tile of a game (toughest, fastest, best accuracy) opens it in Review. Opening, resources and builds are
   not in the Past-games entries, so there are no tiles for them.
