@@ -100,7 +100,7 @@ export class Chrome {
   /** w63 where the gear goes: the header row of the screen on top, at its right end, level with the title.
    *  A screen may offer a place of its own: an element with class "sh-gear-slot" (the gear is appended to it); otherwise
    *  a full-screen sheet (.hs: Review, Bots, Leaderboard, Lessons, ...) its .hs-bar; Home (Play, Daily puzzle) its title header;
-   *  the post-game review its .rv-bar; a running game the top right of the board (its own place, level with the zoom buttons, the dice below it). null: nowhere (parked, hidden). */
+   *  the post-game review its .rv-bar. null: nowhere (parked, hidden), also a running game (w66: Settings is in its ☰ menu). */
   host() {
     const g = this.game;
     const vis = (e) => !!e && e.isConnected && !e.hidden && getComputedStyle(e).display !== "none";
@@ -114,7 +114,7 @@ export class Chrome {
     if (g.home?.open && g.home.el) return at(g.home.el, ".sh-brand, .sh-title", "home");
     const rv = g._rvEl; if (vis(rv)) return at(rv, ":scope > .rv-bar", "bar");
     const ov = g._stOverlay; if (vis(ov)) return at(ov, ":scope > .rv-bar, :scope > .gs-top", "bar"); // the results of a finished game
-    if (g.home && !g.home.open) { const k = document.querySelector("#boardWrap .lefttop"); return k ? [k, "game"] : null; } // a game: top right of the board, above the dice
+    // w66 a running game: no gear on the board (Settings is in the ☰ menu: GameMenu's "Settings" row); the board keeps its whole area
     return null;
   }
   /** Put the gear in its place (idempotent: nothing moves when it is there already) and watch the screens that can redraw around it. */

@@ -4,7 +4,8 @@
 //  the New game sheet: Rush is on and pressed ("Everyone at once"), no build-window chip in Rush (it comes back in Classic), the map stays Roar Special;
 //  a game: starts in Rush on the Big board (38 hexes, 13 points, 38 cards a resource, 50 development cards, no build window), the Rush clock rolls,
 //  the pause sheet says "Rush · Roar Special · 13 pt", the Past games entry would be { mode: "rush", board: "double" } and its leaderboard mode stays
-//  "big"; no sideways scroll, no page errors. Screenshots: sheet-W-LANG.png (the sheet with Roar Special + Rush) and play-W-LANG.png (the Rush Big board).
+//  "big"; r2: "Rush · Roar Special" under the clock line, the Ready dots labelled ("2 of 4 ready"), the Rush button's second line short and whole
+//  ("Done · 2/4"), no gear on the board, the dice and Fit see-through, every harbour label inside the screen at Fit, a bot's offer clear of the hand's count chip; no sideways scroll, no page errors. Screenshots: sheet-W-LANG.png (the sheet with Roar Special + Rush) and play-W-LANG.png (the Rush Big board).
 const fs = require("fs"), path = require("path");
 const T = require("./tlib-human.js");
 const port = +process.argv[2] || 8766, SHOTS = process.env.SHOTS || null;
@@ -64,7 +65,29 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
       const run = await G(() => { const g = window.__colonistGame; return { roll: g.rush?.rollNo || 0, phase: g.phase, sbp: !!g.sbp, winner: !!g.winner, sx: document.documentElement.scrollWidth - innerWidth, goal: document.querySelector("#goal, .goal")?.textContent || "" }; });
       ok(run.roll >= 2 && run.phase !== "sbp" && !run.sbp && run.sx <= 1, `${tag} game: the Rush clock rolls, no build window, no sideways scroll`, run);
       await sleep(600);
+      // w66 r2 the play view: the mode said under the clock line, the Ready dots labelled, the Rush button's line whole, no gear on the board, see-through dice and Fit, every harbour label on screen
+      await G(() => window.__colonistGame.fitView()); await sleep(500);
+      const pv = await G(() => { const g = window.__colonistGame, m = document.querySelector("#rushVoters .rush-mode-l"), d = document.querySelector("#rushVoters .rush-dots"), sm = document.querySelector(".rush-ready-btn .rr small");
+        const r = (e) => { const x = e?.getBoundingClientRect(); return x && { l: x.left, r: x.right, t: x.top, b: x.bottom, w: x.width }; };
+        const dice = r(document.getElementById("lastDiceDisplay")), gear = r(document.querySelector("#boardWrap .sh-gear"));
+        const alpha = (e) => { const c = e ? getComputedStyle(e).backgroundColor : ""; const m = /\/\s*([\d.]+)\s*\)$/.exec(c) || /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(c); return m ? +m[1] : 1; }; // rgba() or color(srgb … / a)
+        return { mode: m && getComputedStyle(m).display !== "none" && m.getBoundingClientRect().width > 0 ? m.textContent : "", fs: m ? parseFloat(getComputedStyle(m).fontSize) : 0, dots: d?.getAttribute("aria-label") || "", role: d?.getAttribute("role"),
+          btn: sm?.textContent || "", cut: sm ? sm.scrollWidth > sm.clientWidth + 1 : true, dice, gear, diceA: alpha(document.getElementById("lastDiceDisplay")), fitA: alpha(document.getElementById("fitBoardBtn")) }; });
+      ok(/^Rush · Roar Special$/.test(pv.mode) && pv.fs >= 11.5, `${tag} play: "Rush · Roar Special" shown under the clock line`, pv);
+      ok(pv.role === "img" && (lang === "nl" ? /^\d van 4 klaar$/ : /^\d of 4 ready$/).test(pv.dots), `${tag} play: the Ready dots say "n ${lang === "nl" ? "van 4 klaar" : "of 4 ready"}"`, pv.dots);
+      ok((lang === "nl" ? /^Klaar · \d\/4$/ : /^Done · \d\/4$/).test(pv.btn.trim()) && !pv.cut, `${tag} play: the Rush button's line is short and whole`, { btn: pv.btn, cut: pv.cut });
+      ok(pv.dice && !pv.gear && pv.diceA < 0.8 && pv.fitA < 0.8, `${tag} play: no gear on the board; the dice and the Fit button are see-through over it`, { gear: pv.gear, diceA: pv.diceA, fitA: pv.fitA });
+      const pb = await G(async () => { const g = window.__colonistGame, A = await import("/src/themes/art-util.js"), cv = g.canvas.getBoundingClientRect(), k = cv.width / g.boardWidth, u = g.geometry.hexSize / 100, G2 = g.geometry, v = g.view;
+        const xs = A.harbourBadges(g, A.harbourScale(g)).flatMap((q) => [cv.left + (v.offsetX + (G2.centerX + (q.x - q.w / 2) * u) * v.scale) * k, cv.left + (v.offsetX + (G2.centerX + (q.x + q.w / 2) * u) * v.scale) * k]);
+        return { l: Math.min(...xs), r: Math.max(...xs), w: innerWidth }; });
+      ok(pb.l >= 0 && pb.r <= pb.w, `${tag} play: every harbour label inside the screen at Fit`, pb);
       await shot(`play-${w}-${lang}.png`);
+      // a bot's offer docks above the hand, clear of the hand's count chip
+      await G(() => { const g = window.__colonistGame; g.players[1].resources.wood += 2; g._me().resources.brick += 2; g.rush.offers.push({ id: 966, fromId: 1, give: { wood: 1 }, want: { brick: 1 }, armed: true, expiresAt: g.rush.clockMs + 60000 }); g._lastOffersKey = null; g.render(); });
+      await sleep(500);
+      const ov = await G(() => { const o = document.querySelector("#rushOffers .rush-offer:last-child")?.getBoundingClientRect(), h = document.getElementById("handTotal")?.getBoundingClientRect(); return o && h ? { ob: o.bottom, ht: h.top, hb: h.bottom, ow: o.width } : { o: !!o, h: !!h, n: window.__colonistGame.rush.offers.length, html: (document.getElementById("rushOffers")?.outerHTML || "").slice(0, 200) }; });
+      ok(ov && ov.ow > 0 && ov.ob <= ov.ht + 0.5, `${tag} play: the offer card ends above the hand's count chip`, ov);
+      await G(() => { const g = window.__colonistGame; g.rush.offers = g.rush.offers.filter((o) => o.id !== 966); g._lastOffersKey = null; g.render(); });
       // the pause sheet names the mode
       const pz = await G(async () => { const g = window.__colonistGame; g.menu.show(); await new Promise((r) => setTimeout(r, 400)); const t = document.querySelector(".sh-sheet-pause .sh-mode")?.textContent || ""; g.menu.close?.(); return t; });
       ok(/^Rush · Roar Special · 13 pt$/.test(pz.trim()), `${tag} pause: "Rush · Roar Special · 13 pt"`, pz);

@@ -528,6 +528,9 @@ html[data-motion="reduced"] .board-wrap .sea::after { animation: none; }
 .app .rush-ready-btn.is-ready { background: var(--good); background-image: none; border-color: transparent; color: #fff; }
 .rush-ready-btn .rr { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.05; min-width: 0; }
 .rush-ready-btn .rr small { display: block; font-family: var(--font-body); font-size: 11.5px; font-weight: 700; opacity: .9; }
+.rush-ready-btn .rr, .rush-ready-btn .rr small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; } /* w66 never cut: wraps if it must */
+.rush-dots { display: inline-flex; align-items: center; gap: inherit; flex-wrap: inherit; } /* w66 the Ready dots (one label for a screen reader) */
+.rush-mode-l { flex: none; align-self: center; margin-right: 6px; font-family: var(--font-body); font-size: 11.5px; font-weight: 700; color: var(--bar-ink-soft, var(--ink-soft)); white-space: nowrap; } /* w66 "Rush · Roar Special" */
 
 /* Rush: bot trade offers — mobile: in place of the ticker line, never over the board */
 .rush-offers { position: absolute; left: auto; right: auto; top: auto; bottom: auto; width: auto; transform: none; z-index: 8; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
@@ -1296,7 +1299,7 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 }
 
 /* offers: "Groenewoud: your 1 [Lumber] for 1 [Grain]" + what you have; docked above the hand */
-.rush-offers { bottom: calc(var(--fan-h) + 2px); }
+.rush-offers { bottom: calc(var(--fan-h) + 14px); } /* w66 clear of the hand's card-count chip (it rides 9 px above the hand) */
 .rush-offer { align-items: center; padding: 8px 8px 10px 10px; }
 .rush-offer .avatar { --av: 32px; }
 .rush-offer-deal { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 5px; font-size: 14px; font-weight: 650; line-height: 1.25; color: var(--ink); }
@@ -2708,3 +2711,11 @@ html[data-motion="reduced"] .rush-offer.rush { transition: none; }
 html[data-textsize="normal"] { zoom: 1.12; --dvh: calc(100dvh / 1.12); --dvw: calc(100vw / 1.12); }
 html[data-textsize="large"] { zoom: 1.25; --dvh: calc(100dvh / 1.25); --dvw: calc(100vw / 1.25); }
 
+
+/* w66 the board takes the whole area between the status bar and the hand; the floating Fit / zoom buttons and the dice chip sit over it
+   see-through (frosted), so a harbour or hex under them still shows. Still full-size taps, ink at full strength. */
+@media (max-width: 900px) {
+  .app .board-tools .btn, .app #boardWrap .dice-tray { background: color-mix(in srgb, var(--float) 64%, transparent); background-image: none;
+    -webkit-backdrop-filter: blur(5px) saturate(1.15); backdrop-filter: blur(5px) saturate(1.15); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+  .app #boardWrap .dice-tray .die-svg { opacity: .82; } /* the dice faces too: a harbour under them still shows */
+}

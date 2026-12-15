@@ -168,7 +168,7 @@ const RUSH_OFFER_FADE_MS = 700; // v0.93: the last stretch of an offer: the card
 const RUSH_TRADE_NOTICE_MS = 3000;
 const RUSH_TICKER_DWELL_MS = 1600; // v0.93: a Rush ticker line stays at least this long (readable before the next one) // v0.93: a bot↔bot trade stays in the ticker at most this long
 const TRADE_LINE = /\btraded\b/; // "Blaauw traded 1 Wool with Groenewoud for 1 Ore." / "Blaauw traded 2 Lumber for 1 Ore." / "You traded with …"
-const RUSH_OFFER_ROOM = 66;     // v0.93 phones: the board keeps this room above the hand for the whole Rush game (offers never resize it)
+const RUSH_OFFER_ROOM = 78;     // v0.93 phones: the board keeps this room above the hand for the whole Rush game (offers never resize it)
 // v0.96 phone board fit (see _phoneFrame)
 const LIVE_KEY = "colonist.live"; // v0.96 (sessionStorage): this tab is in a live game, so a reload resumes it
 const TAP_REACH_PX = 22;       // v2.0.1: a tap reaches the nearest legal corner / road within 22 css px (a 44 px target) at every zoom
@@ -180,7 +180,8 @@ const BANK_LOW = 5;             // v1.01: a hand card's bank label turns amber a
 const CORNER_ZONE_PX = 17;      // v2.0.38 css px around a legal corner where a tap means the corner, not the road beside it (half a ~34 px fingertip)
 const BUILD_FIT_MIN = 0.8;        // v2.0.37 phones: the board may shrink to this share of its size to fit above the open build card (else it pans)
 const HAND_LIP = 16;            // the hand's cards start this far below the top of its fan (--fan-h)
-const OFFER_ROOM = 74, OFFER_MAX_COST = 0.06;
+const OFFER_ROOM = 86, // (w66 +12: the docked offer sits 12 px higher, clear of the hand's count chip)
+  OFFER_MAX_COST = 0.06;
 const PILL_MIN_FONT = 12.3;     // css px: a harbour pill's ratio ("2:1") never reads smaller than 12 px on a phone           // Rush: kept free of land above the hand's margin, where a trade offer card docks
 const LANDSCAPE_HEX_PX = 25, LANDSCAPE_MAX_ZOOM = 1.45, LANDSCAPE_ZOOM_BELOW = 20; // landscape phones: a land fitted under 20 css px per hex (Seafarers) opens zoomed in to about 25
 const LAND_BEACH_X = 0.98, LAND_BEACH_Y = 1.08; // a land hex with its beach, in hex radii from its centre
@@ -564,7 +565,7 @@ class ColonistFullGame extends GameCore {
     let keep = null;
     if (this.geometry && this._userZoomed && this._fitScale && this.view.scale > this._fitScale * 1.01) {
       const g = this.geometry, w = this.screenToWorld(this.boardWidth / 2, this.boardHeight / 2);
-      keep = { z: this.view.scale / this._fitScale, ax: (w.x - g.centerX) / g.hexSize, ay: (w.y - g.centerY) / g.hexSize };
+      keep = { z: this.view.scale / this._fitScale, ax: (w.x - g.centerX) / g.hexSize, ay: (w.y - g.centerY) / g.hexSize, nudge: !!this._nudgeView && Math.abs(this.view.scale - this._nudgeView) < 1e-6 };
     }
     this._updateLayoutMode();
     this.fitCanvasToContainer();
@@ -576,6 +577,7 @@ class ColonistFullGame extends GameCore {
       this.view.offsetY = this.boardHeight / 2 - (g.centerY + keep.ay * g.hexSize) * scale;
       this._clampView();
       this._userZoomed = true;
+      if (keep.nudge) this._nudgeView = this.view.scale; // w66 still the set-up's own zoom (not the player's): the end of the set-up refits it
     }
     this.boardRenderer?.invalidateStatic();
     this._invalidateUI();
@@ -1184,11 +1186,12 @@ class ColonistFullGame extends GameCore {
   processSetupQueue() {
     super.processSetupQueue();
     if (this.setupPhase && this.setupAction === "settlement" && this.currentPlayer?.isHuman) this._setupNudge();
-    else if (!this.setupPhase && this._nudgeView && this.geometry && Math.abs(this.view.scale - this._nudgeView) < 1e-6) { this._nudgeView = null; this._userZoomed = false; this._animateView(this._fitTarget(), 300); }
+    // (w66: _nudgeView is dropped by the player's own pinch / zoom, so a resize that rescaled the nudge no longer keeps the set-up's zoom past the set-up)
+    else if (!this.setupPhase && this._nudgeView && this.geometry) { this._nudgeView = null; this._userZoomed = false; this._animateView(this._fitTarget(), 300); }
   }
   _setupNudge() {
     if (this.settings?.board !== "double" || !this.isMobileLayout || !this.geometry || this.labMode) return;
-    const back = this._nudgeView && Math.abs(this.view.scale - this._nudgeView) < 1e-6;
+    const back = !!this._nudgeView; // (w66: not an exact scale match: a resize may have rescaled the nudge; a pinch / zoom of the player's drops it)
     if (!back && this.view.scale > this._fitScale * 1.02) return; // the player zoomed: leave it
     const g = this.geometry, hs = g.hexSize, s = this._legalPlacementSpots(), nodes = s?.nodes || [];
     if (nodes.length < 20) return;
@@ -1753,7 +1756,7 @@ class ColonistFullGame extends GameCore {
         const world = this.screenToWorld(prev.midX, prev.midY);
         const f = prev.dist > 0 ? pair.dist / prev.dist : 1;
         this.view.scale = clamp(this.view.scale * f, this._minScale(), this._maxScale());
-        this._userZoomed = true;
+        this._userZoomed = true; this._nudgeView = null;
         this.view.offsetX = pair.midX - world.x * this.view.scale;
         this.view.offsetY = pair.midY - world.y * this.view.scale;
         this._clampView();
@@ -2113,7 +2116,7 @@ class ColonistFullGame extends GameCore {
   zoomAt(sx, sy, f) {
     const before = this.screenToWorld(sx, sy);
     this.view.scale = clamp(this.view.scale * f, this._minScale(), this._maxScale());
-    this._userZoomed = true;
+    this._userZoomed = true; this._nudgeView = null;
     this.view.offsetX = sx - before.x * this.view.scale;
     this.view.offsetY = sy - before.y * this.view.scale;
     this._clampView();
@@ -2126,7 +2129,7 @@ class ColonistFullGame extends GameCore {
     if (this.view.scale < this._fitScale * 1.5) {
       const w = this.screenToWorld(pt.x, pt.y);
       const scale = this._fitScale * 2;
-      this._userZoomed = true;
+      this._userZoomed = true; this._nudgeView = null;
       this._animateView({ scale, offsetX: pt.x - w.x * scale, offsetY: pt.y - w.y * scale });
     } else {
       this._userZoomed = false;
@@ -3369,7 +3372,7 @@ class ColonistFullGame extends GameCore {
     const mobile = this.isMobileLayout;
     // v0.93 Rush: a fixed room for the whole game, so offers coming and going never zoom the board in and out
     const rushRoom = mobile && this.rush && !this.winner && !this.setupPhase;
-    const room = rushRoom ? RUSH_OFFER_ROOM : mobile && card ? Math.ceil(card.getBoundingClientRect().height) + 6 : 0;
+    const room = rushRoom ? RUSH_OFFER_ROOM : mobile && card ? Math.ceil(card.getBoundingClientRect().height) + 18 : 0; // (w66 +12: the offer sits 12 px higher, clear of the hand's count chip)
     if (room === (this._offerRoom || 0)) return;
     const atFit = mobile && this._fitScale && Math.abs(this.view.scale - this._fitScale) < this._fitScale * 0.02;
     this._offerRoom = room;
@@ -3454,7 +3457,7 @@ class ColonistFullGame extends GameCore {
       // v0.93: one tap, final for this roll: "Roll now" → "Rolling…" (the dice come within RUSH_READY_CAP_MS)
       const html = humanReady
         ? `${icon("check")}<span class="rr">Rolling…<small>you're done</small></span>`
-        : `${icon("dice")}<span class="rr">Roll now<small>I'm done · ${r.ready.length}/${n} ready</small></span>`;
+        : `${icon("dice")}<span class="rr">Roll now<small>Done · ${r.ready.length}/${n}</small></span>` /* w66 short: "I'm done · 1/4 ready" was cut at 412 px */;
       if (this.rushReadyBtn.__html !== html) { this.rushReadyBtn.__html = html; this.rushReadyBtn.innerHTML = html; }
       this.rushReadyBtn.classList.toggle("is-ready", humanReady);
       const dis = r.paused || hold || !!this.autoplayInterval || humanReady;
@@ -3466,8 +3469,10 @@ class ColonistFullGame extends GameCore {
     const voters = this.rushHud.querySelector("#rushVoters");
     if (voters && votersKey !== this._lastVotersKey) {
       this._lastVotersKey = votersKey;
-      voters.innerHTML = this.players.map((p) => `<span class="rush-voter pc-${p.id}${r.ready.includes(p.id) ? " ready" : ""}" title="${p.name}${r.ready.includes(p.id) ? " is ready" : ""}">
-        ${this._av(p)}<span class="rush-voter-dot"></span><span class="rush-voter-name">${p.isHuman ? "You" : p.name.replace(/ AI$/, "")}</span></span>`).join("");
+      // w66 the dots say how many are ready to a screen reader ("2 of 4 ready"); Roar Special names the mode beside them ("Rush · Roar Special")
+      const modeL = this.settings?.board === "double" ? `<span class="rush-mode-l">Rush · Roar Special</span>` : "";
+      voters.innerHTML = `${modeL}<span class="rush-dots" role="img" aria-label="${r.ready.length} of ${n} ready">` + this.players.map((p) => `<span class="rush-voter pc-${p.id}${r.ready.includes(p.id) ? " ready" : ""}" title="${p.name}${r.ready.includes(p.id) ? " is ready" : ""}">
+        ${this._av(p)}<span class="rush-voter-dot"></span><span class="rush-voter-name">${p.isHuman ? "You" : p.name.replace(/ AI$/, "")}</span></span>`).join("") + `</span>`;
     }
     const next7 = this.rushHud.querySelector("#rushNext7");
     if (next7) {
@@ -7243,18 +7248,9 @@ class ColonistFullGame extends GameCore {
     };
     const fitClear = () => {
       this._chromeTopPad = 0;
-      let t2 = fit();
-      // ⚓ v0.94 (v0.96: every board): push the land down until no harbour pill or land hex (so no road or harbour) sits
-      // under the Fit button or the dice chip (a few passes: the fit may shrink a little each time)
-      if (this.isMobileLayout && this.geometry && !this.labMode) {
-        for (let i = 0; i < 8; i += 1) {
-          const pad = this._chromePad(t2);
-          if (pad <= 0.5) break;
-          this._chromeTopPad += pad;
-          t2 = fit();
-        }
-      }
-      return t2;
+      // w66 the board takes the whole area between the status bar and the hand: the Fit / zoom buttons and the dice float over it, see-through
+      // (themes/base.css), instead of the land being pushed down under them (that left an empty band and shrank the tall boards)
+      return fit();
     };
     // v1.00: a harbour pill that collides may shrink a little (see harbourBadges), but its ratio never reads under
     // PILL_MIN_FONT css px at this fit: the floor (art units) is taken from the fit and re-checked once it settles
@@ -7269,11 +7265,7 @@ class ColonistFullGame extends GameCore {
     if (!kp && this.isMobileLayout && this.geometry) this._pillKeep = { geo: this.geometry, hScale: this._hScale, hClear: this._hClear, hPx: this._hPx, hMin: this._hMinFontArt };
     this._fitScale = t.scale;
     let seaFocused = false;
-    const clearTools = () => { // v1.88: a zoomed-in view also keeps the land out from under the Fit / zoom / dice row
-      if (!this.isMobileLayout || this.labMode || !this.geometry) return;
-      const pad = this._chromePad(t);
-      if (pad > 0.5) t = this._clampView({ ...t, offsetY: t.offsetY + pad });
-    };
+    const clearTools = () => {}; // w66 a zoomed-in view is no longer pushed out from under the see-through Fit / zoom / dice row either
     if (!whole && this.sea && !this.labMode && this.geometry) {
       const f = this._seaFocusBox();
       if (f) {
@@ -7311,36 +7303,6 @@ class ColonistFullGame extends GameCore {
       }
     }
     return t;
-  }
-
-  /** ⚓ How far (css px) the fitted view `t` must move down so that no harbour pill / land hex is under the floating
-   *  board tools: the Fit button (top left) and the dice chip (top right; before the first roll: the room it will
-   *  take, so the board does not jump when it appears). 0 when clear. */
-  _chromePad(t) {
-    const cv = this.canvas?.getBoundingClientRect?.();
-    if (!cv || !cv.width) return 0;
-    const rel = (r) => ({ l: r.left - cv.left, r: r.right - cv.left, t: r.top - cv.top, b: r.bottom - cv.top });
-    const rects = [];
-    const fitBtn = document.getElementById("fitBoardBtn")?.getBoundingClientRect();
-    if (fitBtn?.width) {
-      rects.push(rel(fitBtn));
-      // v1.88: the zoom + / - buttons sit in the row beside Fit (see _placeZoomButtons): the land is pushed below them too, so they never cover a harbour or a hex
-      const fb = rel(fitBtn), zl = fb.r + 8;
-      rects.push({ l: zl, r: zl + 38, t: fb.t, b: fb.t + 38 }, { l: zl + 46, r: zl + 84, t: fb.t, b: fb.t + 38 });
-    }
-    const lt = document.querySelector("#boardWrap .lefttop")?.getBoundingClientRect(), dice = this.lastDiceDisplay?.getBoundingClientRect();
-    if (dice?.width) rects.push(rel(dice));
-    else if (lt) rects.push({ l: lt.right - cv.left - 132, r: lt.right - cv.left, t: lt.top - cv.top, b: lt.top - cv.top + 44 });
-    if (!rects.length) return 0;
-    const g = this.geometry, u = g.hexSize / 100, M = 6;
-    const S = (wx, wy) => ({ x: t.offsetX + wx * t.scale, y: t.offsetY + wy * t.scale });
-    const items = [];
-    harbourBadges(this, harbourScale(this)).forEach((q) => { const a = S(g.centerX + (q.x - q.w / 2) * u, g.centerY + (q.y - q.h / 2) * u), b = S(g.centerX + (q.x + q.w / 2) * u, g.centerY + (q.y + q.h / 2) * u); items.push({ l: a.x, r: b.x, t: a.y, b: b.y }); });
-    // (v0.96: the whole hex, so no road on its edges either)
-    g.hexes.forEach((h) => { if (h.resource === "sea") return; const a = S(h.center.x - 0.87 * g.hexSize, h.center.y - g.hexSize), b = S(h.center.x + 0.87 * g.hexSize, h.center.y + g.hexSize); items.push({ l: a.x, r: b.x, t: a.y, b: b.y }); });
-    let pad = 0;
-    rects.forEach((c) => items.forEach((it) => { if (it.l < c.r + M && it.r > c.l - M && it.t < c.b + M && it.b > c.t - M) pad = Math.max(pad, c.b + M - it.t); }));
-    return pad;
   }
 
   /** Fit the island (with harbours) into the visible board area. */

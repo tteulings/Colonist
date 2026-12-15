@@ -1,10 +1,11 @@
 // w63 THE GEAR in the header row of every screen: node tests/gear-w63.js PORT   (server: node tests/serve.mjs . PORT)
 // 360x780 nl light and 412x923 en dark, touch. On each tab root (Play, Daily puzzle, Review, Bots, Leaderboard) the gear sits inside the screen's own
 // header row (not floating), at the top right, level with the title and at one height on every root, 44 x 44, labelled (NL "Instellingen"); a tap opens Settings and Back returns to that tab.
-// In a running game the gear is at the top right of the board, level with the zoom buttons and in their shape (the ticker keeps its width); it opens Settings; Back returns to the game.
+// In a running game there is no gear on the board (w66: the board keeps its whole area); the ☰ menu has a Settings row ("Instellingen"), it opens Settings and Back returns.
 // In a past game's review the gear is in the review's bar (Ask is an accent disc; up to 430 px the small line is short and on one line, "24 nov · 33/48": the bar does not grow), opens Settings over the review and
 // Back returns to the review; the results screen of that game has it in its top bar. Lessons (a sheet with an .hs-bar) has it too.
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
+const SHOTS = process.env.SHOTS || null;
 const port = +process.argv[2] || 8803, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c) { fails += 1; console.log(`FAIL ${m}${x !== "" ? "  " + JSON.stringify(x).slice(0, 400) : ""}`); } };
 // in-page: where the gear is and what is around it
@@ -63,11 +64,17 @@ const GEAR = () => {
       await page.locator(".sh-tab[data-tab=play]").tap(); await sleep(400);
       await page.locator(".hm-start").first().tap(); await sleep(2500);
       let g = await G(GEAR);
-      ok(g.shown && g.onTop && g.row.includes("lefttop") && g.w >= 44 && g.h >= 44 && g.label === label, `[${tag}] game: gear at the top right of the board, 44 px, labelled`, g);
-      const gm = await G(() => { const r = document.querySelector(".sh-gear").getBoundingClientRect(), z = document.querySelector(".board-tools").getBoundingClientRect(), st = document.querySelector("#playerStrip").getBoundingClientRect(), tk = document.querySelector("#mtop .tkrow");
-        return { right: Math.round(innerWidth - r.right), dTop: Math.round(r.top - z.top), belowStrip: r.top >= st.bottom, clearOfTools: r.left > z.right + 8, inTicker: !!tk.querySelector(".sh-gear"), rad: getComputedStyle(document.querySelector(".sh-gear")).borderRadius, zrad: getComputedStyle(document.querySelector("#zoomInBtn")).borderRadius }; });
-      ok(gm.right <= 16 && Math.abs(gm.dTop) <= 4 && gm.belowStrip && gm.clearOfTools && !gm.inTicker && gm.rad === gm.zrad, `[${tag}] game: level with the zoom buttons, right edge, their shape, the ticker keeps its full width`, gm);
-      await settingsRoundTrip("game", ".lefttop .sh-gear", () => !document.querySelector(".sh-settings") && !window.__colonistGame.home.open && !!document.querySelector(".lefttop .sh-gear:not([hidden])"));
+      // w66 no gear on the board in a running game (the board keeps its whole area): Settings is the ☰ menu's "Settings" row
+      ok(!g.shown && !(await G(() => !!document.querySelector("#boardWrap .sh-gear"))), `[${tag}] game: no gear on the board (w66)`, g);
+      await page.locator("#mMenuBtn").tap(); await sleep(500);
+      const mrow = await G(() => { const b = document.querySelector(".sh-pause [data-menu=settings]"), r = b?.getBoundingClientRect(); return b ? { t: b.querySelector("b")?.textContent || "", h: Math.round(r.height), vis: r.width > 0 && r.bottom <= innerHeight } : null; });
+      ok(mrow && mrow.t === label && mrow.h >= 44 && mrow.vis, `[${tag}] game: the ☰ menu has a "${label}" row`, mrow);
+      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `menu-settings-${vw}-${lang}.png`) }); }
+      await page.locator(".sh-pause [data-menu=settings]").tap(); await sleep(500);
+      ok(await G(() => !!document.querySelector(".sh-settings")), `[${tag}] game: the ☰ menu's Settings row opens Settings`);
+      await page.locator(".sh-settings .st-close").tap(); await sleep(500);
+      ok(await G(() => !document.querySelector(".sh-settings") && !window.__colonistGame.home.open), `[${tag}] game: Back from Settings returns to the game`);
+      await G(() => window.__colonistGame.menu.close?.()); await sleep(200);
       await G(() => window.__colonistGame.menu.show()); await sleep(450);
       await page.locator(".sh-pause [data-menu=settings]").tap(); await sleep(500);
       ok(await G(() => !!document.querySelector(".sh-settings")), `[${tag}] game: the Pause sheet keeps its Settings row`);
