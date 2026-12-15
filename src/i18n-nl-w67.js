@@ -7,4 +7,16 @@ export const NL_W67 = [
   ["Who plays the futures", "Wie speelt de toekomsten"], ["Your seat plays as", "Jouw plek speelt als"], ["The others play", "De anderen spelen"],
   ["as themselves", "als zichzelf"], ["all Expert", "allemaal Expert"],
   ["The bots that play every future to the end. Expert is the yardstick.", "De bots die elke toekomst uitspelen tot het einde. Expert is de maatstaf."],
+  // round 2: one sign, the margin said in words, the depths with their time, one counter
+  ["B costs {n}%", "B kost {n}%"], ["Close call", "Twijfelgeval"], ["Standard said {x}", "Standaard zei: {x}"],
+  ["Great", "Geweldig"], ["Good", "Goed"], ["Weaker", "Zwakker"], ["Mistake", "Fout"], ["Blunder", "Blunder"],
+  ["{x} played {y}; {z} was worth {w} more.", "{x} speelde {y}; {z} was {w} meer waard."],
+  ["{x} ended the turn; {y} was worth {z} more.", "{x} beëindigde de beurt; {y} was {z} meer waard."], ["{x} traded; {y} was worth {z} more.", "{x} ruilde; {y} was {z} meer waard."],
+  ["Margin", "Marge"], ["{n} futures played", "{n} gespeelde toekomsten"], ["What is the margin?", "Wat is de marge?"],
+  ["The real value is usually within this margin; more futures = a smaller margin.", "De echte waarde ligt meestal binnen deze marge; meer toekomsten = kleinere marge."],
+  ["instant", "direct"], ["all moves, ready", "alle zetten, klaar"], ["all moves, {t}", "alle zetten, {t}"], ["per move, {t}", "per zet, {t}"],
+  ["Check with more futures", "Controleer met meer toekomsten"], ["1024 futures, {t}", "1024 toekomsten, {t}"], ["{t} left", "{t} over"],
+  ["Pick a move and tap ‘{x}’.", "Kies een zet en tik ‘{x}’."],
+  ["Deep: move {a} of {b} · {t} left", "Diep: zet {a} van {b} · {t} over"], ["Deep: win chance line {n}% · {t} left", "Diep: winkanslijn {n}% · {t} over"],
+  ["Deep: {a} of {b} moves checked", "Diep: {a} van {b} zetten gecontroleerd"],
 ];

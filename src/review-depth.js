@@ -4,13 +4,15 @@
 //             after the review's best move, paired). One background job in the review's worker(s), the decisions first, then the line:
 //             progress, Stop, and Continue from what is stored (R.luck.dp, saved with the review).
 //   Super     1024 futures, one decision at a time: a button on the current move (progress, Stop).
-// Every text here is put in the app language with i18n t() (the blocks carry data-i18n-skip: the localizer does not look at them again).
+// Every text here is put in the app language with i18n t() (those blocks carry data-i18n-skip: the localizer does not look at them again; the
+// chart's own notes inside the (i) panel are the page's and are localized as before).
 // The overlay: with Deep / Super deep chosen, a decision that has its W gap reads its numbers from it (depth.js depthResult) on every screen
 // that draws the review (the model of the tabs, the step view, the table); the stored review itself is never changed.
 import { reviewRequest, reviewAvailable, reviewLaneCount } from "./master.js";
 import { aliasOf, wOk, makeLedger } from "./review/ledger.js";
 import { t as tt } from "./i18n.js";
 import * as D from "./review/depth.js";
+import { qualityOf } from "./review/coach-rules.js";
 
 const tryv = (f, d = null) => { try { return f(); } catch (_) { return d; } };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -18,6 +20,8 @@ const now = () => (typeof performance !== "undefined" ? performance.now() : Date
 const med = (a) => { const s = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const BOT_NAME = { expert: "Expert", builder: "Builder", trader: "Trader", shark: "Shark" };
 const DEPTH_NAME = { std: "Standard", deep: "Deep", super: "Super deep" };
+const CHECK = "Check with more futures";
+const QWORD = { great: "Great", good: "Good", weak: "Weaker", mistake: "Mistake", blunder: "Blunder" };
 
 export const ReviewDepthMixin = {
   // ── the choice ──
@@ -143,11 +147,12 @@ export const ReviewDepthMixin = {
       const ev = kind === "b"
         ? { kind: "wb", s: 0, label, rec: { st: rec.st, trk: rec.trk, ts: rec.ts, pid: rec.pid, k: rec.k, a: rec.a, t: rec.t, s: rec.s, e: rec.e }, F: to, ...(o0 ? { o0 } : {}), ...(ev0 ? { pol: ev0, pt } : {}) }
         : { kind: "w", s: 0, me, rec: { st: rec.st, trk: rec.trk, ts: rec.ts, pid: rec.pid }, F: to, ...(o0 ? { o0 } : {}), ...(ev0 ? { pol: ev0, pt } : {}) };
-      const m = await reviewRequest({ type: "luck", base: R.base, ev, opts: {} }, 300000, job.lane || 0);
+      const t0 = now(), m = await reviewRequest({ type: "luck", base: R.base, ev, opts: {} }, 300000, job.lane || 0);
       if (this._rv !== R) return false;
       const x = m?.result;
       if (!x || x.skip || typeof x.o !== "string" || x.id == null) { if (x?.skip && kind === "b") B.b[key] = { skip: x.skip, label }; return null; }
       const ent = { id: x.id, me: x.me ?? me, F: x.F, v: x.v, se: x.se, o: x.o, ...(pt ? { pt } : {}), ...(kind === "b" ? { label } : {}) };
+      const got = D.oCount(x.o) - have; D.noteSpeed(now() - t0, got); const jr = job.root || job; jr.futDone = (jr.futDone || 0) + Math.max(0, got);
       B[kind][key] = ent; o0 = x.o; have = D.oCount(x.o);
       this._dpV = (this._dpV || 0) + 1; job.tick?.(have);
     }
@@ -169,13 +174,13 @@ export const ReviewDepthMixin = {
     const heads = aliasOf(R.recs).map((c, i) => (c === i ? i : -1)).filter((i) => i >= 0);
     const tasks = [...dec.map((i) => ({ d: i })), ...heads.map((c) => ({ c }))];
     const todo = tasks.filter((t) => (t.d != null ? !this._dpGap(t.d, F, pol) && this._dpBucket(pol)?.b?.[t.d]?.skip == null : !this._dpGet("l", t.c, vw, pol, F)));
-    const job = { kind: "game", pol, F, pid, n: tasks.length, done: tasks.length - todo.length, dec: dec.length, decDone: dec.length - todo.filter((t) => t.d != null).length, stop: false, t0: now() };
+    const side = this._dpSideFut(F, pol), job = { kind: "game", fut: todo.reduce((a, t) => a + (t.d != null ? 2 : 1) * side, 0), futDone: 0, pol, F, pid, n: tasks.length, done: tasks.length - todo.length, dec: dec.length, decDone: dec.length - todo.filter((t) => t.d != null).length, stop: false, t0: now() };
     job.live = () => !job.stop && this._rv === R && this._dpJob === job;
     this._dpJob = job; this._dpPaint();
     job.promise = (async () => {
-      const lanes = Math.max(1, await tryv(() => reviewLaneCount(), 1)); let next = 0, n = 0;
+      const lanes = Math.max(1, await tryv(() => reviewLaneCount(), 1)); this._dpLanesN = lanes; let next = 0, n = 0;
       const lane = async (w) => {
-        const j = Object.create(job); j.lane = w; j.live = job.live; j.tick = () => this._dpPaint();
+        const j = Object.create(job); j.root = job; j.lane = w; j.live = job.live; j.tick = () => this._dpPaint();
         while (job.live() && next < todo.length) {
           const t = todo[next++];
           try { if (t.d != null) await this._dpDecision(j, t.d, F); else await this._dpSide(j, "l", t.c, vw, F); } catch (e) { console.warn("deep review", e); }
@@ -212,6 +217,43 @@ export const ReviewDepthMixin = {
     return job.promise;
   },
 
+  // ── estimates (the device's measured speed, D.readSpeed) ──
+  /** the futures one side still needs to reach F (a deep run of the default policy starts from Standard's own ~48) */
+  _dpSideFut(F, pol) { return Math.max(1, F - (D.polIsDefault(pol) ? 48 : 0)); },
+  /** seconds for n futures on this device (the review's lanes in parallel) */
+  _dpSec(n, lanes = this._dpLanesN || 1) { return (n * D.readSpeed()) / 1000 / Math.max(1, lanes); },
+  /** what Deep still has to do for the whole game: { dec, done, heads, lineDone, fut } (fut: futures still to play) */
+  _dpDeepLeft() {
+    const k = `${this._dpSig()}|${this._dpV || 0}`; if (this._dpDL?.k === k && this._dpDL.R === this._rv) return this._dpDL.v;
+    const v = this._dpDeepLeft0(); this._dpDL = { k, R: this._rv, v }; return v;
+  },
+  _dpDeepLeft0() {
+    const { pol } = this._dpPref(), F = D.DEPTHS.deep.F, dec = this._dpTargets(), vw = this._ldViewer();
+    const done = dec.filter((i) => this._dpGap(i, F, pol) || this._dpBucket(pol)?.b?.[i]?.skip != null).length; // (a best move that cannot be played there counts as done)
+    const heads = tryv(() => aliasOf(this._rv.recs).filter((c, i) => c === i).length, 0), lineDone = Object.entries(this._dpBucket(pol)?.l || {}).filter(([, e]) => D.entryOk(e, pol, vw, F)).length;
+    const side = this._dpSideFut(F, pol);
+    return { dec: dec.length, done, heads, lineDone, fut: 2 * side * (dec.length - done) + side * Math.max(0, heads - lineDone) };
+  },
+  /** the turns (pins of the chart) with a decision of the reviewed seat not judged at the chosen depth yet; null: Standard */
+  _dpPendT() {
+    const { depth, pol } = this._dpPref(); if (depth === "std" || !this._dpCan()) return null;
+    const R = this._rv, st = this._st, out = new Set();
+    for (const i of this._dpTargets()) {
+      if (this._dpGap(i, D.DEPTHS.deep.F, pol) || this._dpBucket(pol)?.b?.[i]?.skip != null) continue;
+      const r = R.recs[i], T = st?.turnOf?.[r.s] ?? r.t; if (T != null) out.add(T);
+    }
+    return out;
+  },
+  /** a one-line note under the step header when the chosen depth changed the verdict of this move: "Super deep: Mistake -> Close call (Standard: B costs 4% (±2%))" */
+  _dpNote(d) {
+    const x = d?.x, z = x?.dp0; if (!x?.dp || !z || z.cls == null) return "";
+    const g0 = Math.round(Math.max(0, z.lossRaw ?? z.loss ?? 0) * 100), d0 = { ...d, cls: z.cls, vc: z.vc, gp: g0, gap: Math.max(0, z.lossRaw ?? z.loss ?? 0), se: z.se };
+    const word = (q) => (q.cls === "triv" ? null : D.isCloseCall(q.gp, q.gap, q.se) ? "Close call" : (QWORD[qualityOf(q)] || null));
+    const a = tryv(() => word(d0)), b = tryv(() => word(d)); if (!a || !b || a === b) return "";
+    const was = g0 ? `${tt("B costs {n}%", { n: g0 })}${z.se ? ` (±${D.pmText(z.se)}%)` : ""}` : "±0";
+    return `<p class="dp-note" data-i18n-skip>${esc(tt(DEPTH_NAME[x.dp.depth]))}: ${esc(tt(a))} → ${esc(tt(b))} <small>(${esc(tt("Standard said {x}", { x: was }))})</small></p>`;
+  },
+
   // ── drawing ──
   /** everything that shows a depth number is drawn again (the model's cache key reads _dpSig) */
   _dpRefresh() {
@@ -233,43 +275,49 @@ export const ReviewDepthMixin = {
     if (dec && now() - (this._dpDrawT || 0) > 4000 && !el.querySelector("select:focus")) { this._dpDrawT = now(); this._dpC = null; this._dpLd = null; this._pgMemo = null; }
   },
   _dpPmText(se) { return `± ${D.pmText(se)}`; },
-  /** the status line of the control: the line's +-, a Deep run's progress (with Stop / Continue) */
+  /** the status line of the control: the line's margin, a Deep run's progress (with Stop / Continue); "step": Super deep on the current move */
   _dpStatusHtml(where = "line") {
     const { depth, pol } = this._dpPref(), j = this._dpJob;
+    const bar = (p, txt) => `<span class="dp-run" role="status"><i class="dp-bar" style="--p:${p}%"></i><span>${esc(txt)}</span></span><button type="button" class="rv-btn dp-stop" data-dpstop>${esc(tt("Stop"))}</button>`;
     if (where === "step") {
       const i = this._rvStep; if (i == null) return "";
-      if (j?.kind === "one" && j.i === i) { const p = Math.max(0, Math.min(100, Math.round((100 * j.got) / j.need))); return `<span class="dp-run" role="status"><i class="dp-bar" style="--p:${p}%"></i><span>${esc(tt("Super deep… {n}%", { n: p }))}</span></span><button type="button" class="rv-btn dp-stop" data-dpstop>${esc(tt("Stop"))}</button>`; }
+      if (j?.kind === "one" && j.i === i) { const p = Math.max(0, Math.min(100, Math.round((100 * j.got) / j.need))); return bar(p, `${tt("Super deep… {n}%", { n: p })} · ${tt("{t} left", { t: D.fmtDur(this._dpSec(Math.max(0, j.need - j.got), 1)) })}`); }
       const tg = this._dpTargets(this._rv?.recs?.[i]?.pid).includes(i), sg = tg ? this._dpGap(i, D.DEPTHS.super.F, pol) : null;
-      if (depth === "super" && tg && !sg) return j ? `<small class="dp-w">${esc(tt("Busy: one analysis at a time"))}</small>` : `<button type="button" class="rv-btn dp-sup" data-dpone="${i}">${esc(tt("Super deep"))}</button><small class="dp-w">${esc(tt("1024 futures, about 30 s on a phone"))}</small>`;
+      if (depth === "super" && tg && !sg) return j ? `<small class="dp-w">${esc(tt("Busy: one analysis at a time"))}</small>` : `<button type="button" class="rv-btn dp-sup" data-dpone="${i}">${esc(tt(CHECK))}</button><small class="dp-w">${esc(tt("1024 futures, {t}", { t: D.fmtDur(this._dpSec(2 * D.DEPTHS.super.F, 1)) }))}</small>`;
       return "";
     }
     if (j?.kind === "game") {
-      const p = Math.max(0, Math.min(100, Math.round((100 * j.done) / Math.max(1, j.n))));
-      return `<span class="dp-run" role="status"><i class="dp-bar" style="--p:${p}%"></i><span>${esc(tt("Deep: {n}%", { n: p }))} · ${esc(tt("moves {a} of {b}", { a: j.decDone, b: j.dec }))}</span></span><button type="button" class="rv-btn dp-stop" data-dpstop>${esc(tt("Stop"))}</button>`;
+      const left = D.fmtDur(this._dpSec(Math.max(0, (j.fut || 0) - (j.futDone || 0))));
+      if (j.decDone < j.dec) return bar(Math.round((100 * j.decDone) / Math.max(1, j.dec)), tt("Deep: move {a} of {b} · {t} left", { a: Math.min(j.dec, j.decDone + 1), b: j.dec, t: left }));
+      const ln = j.n - j.dec, p = Math.max(0, Math.min(100, Math.round((100 * (j.done - j.dec)) / Math.max(1, ln))));
+      return bar(p, tt("Deep: win chance line {n}% · {t} left", { n: p, t: left }));
     }
-    const lp = this._dpLinePm(), pm = lp ? `${esc(tt("Win chance"))} <b class="dp-pm">${esc(this._dpPmText(lp.se))}</b> · ${esc(tt("{n} futures", { n: Math.round(lp.F) }))}` : "";
+    const lp = this._dpLinePm(), info = `<button type="button" class="dp-i${this._dpInfo ? " on" : ""}" data-dpinfo aria-expanded="${!!this._dpInfo}" aria-label="${esc(tt("What is the margin?"))}"><span>i</span></button>`;
+    const pm = lp ? `<span>${esc(tt("Margin"))} <b class="dp-pm">±${esc(D.pmText(lp.se))}%</b> · ${esc(tt("{n} futures played", { n: Math.round(lp.F) }))}</span>${info}` : info;
     if (depth === "std" || !this._dpCan()) return pm;
-    const F = D.DEPTHS.deep.F, dec = this._dpTargets(), vw = this._ldViewer(), done = dec.filter((i) => this._dpGap(i, F, pol) || this._dpBucket(pol)?.b?.[i]?.skip != null).length; // (a best move that cannot be played there counts as done)
-    const heads = tryv(() => aliasOf(this._rv.recs).filter((c, i) => c === i).length, 0), lineDone = Object.entries(this._dpBucket(pol)?.l || {}).filter(([, e]) => D.entryOk(e, pol, vw, F)).length;
-    const all = done >= dec.length && lineDone >= heads;
-    if (all) return pm;
-    return `${pm ? `${pm} · ` : ""}<span>${esc(tt("Deep: moves {a} of {b}", { a: done, b: dec.length }))}</span><button type="button" class="rv-btn dp-go" data-dpgo>${esc(done || lineDone ? tt("Continue") : tt("Start"))}</button>`;
+    if (depth === "super") return `${pm}<span class="dp-hint">${esc(tt("Pick a move and tap ‘{x}’.", { x: tt(CHECK) }))}</span>`;
+    const L = this._dpDeepLeft();
+    if (L.done >= L.dec && L.lineDone >= L.heads) return pm;
+    return `${pm}<span class="dp-go-row"><span>${esc(tt("Deep: {a} of {b} moves checked", { a: L.done, b: L.dec }))}</span><button type="button" class="rv-btn dp-go" data-dpgo>${esc(L.done || L.lineDone ? tt("Continue") : tt("Start"))}</button></span>`;
   },
   /** THE CONTROL (the win chance card of the Game tab): Standard / Deep / Super deep, the status line, and "Who plays the futures" */
-  _dpCtl() {
+  _dpCtl(notes = "") {
     this._dpBind();
     const { depth, pol } = this._dpPref(), open = !!this._dpOpen;
-    const seg = D.DEPTH_KEYS.map((k) => `<button type="button" role="radio" aria-checked="${k === depth}" class="${k === depth ? "on" : ""}" data-dpd="${k}">${esc(tt(DEPTH_NAME[k]))}</button>`).join("");
+    const L = this._dpCan() ? tryv(() => this._dpDeepLeft()) : null;
+    const sub = { std: tt("instant"), deep: L && !L.fut ? tt("all moves, ready") : tt("all moves, {t}", { t: D.fmtDur(this._dpSec(L ? L.fut : 60 * this._dpSideFut(D.DEPTHS.deep.F, pol))) }), super: tt("per move, {t}", { t: D.fmtDur(this._dpSec(2 * D.DEPTHS.super.F, 1)) }) };
+    const seg = D.DEPTH_KEYS.map((k) => `<button type="button" role="radio" aria-checked="${k === depth}" class="${k === depth ? "on" : ""}" data-dpd="${k}"><b>${esc(tt(DEPTH_NAME[k]))}</b><small>${esc(sub[k])}</small></button>`).join("");
+    const info = this._dpInfo ? `<div class="dp-info"><p data-i18n-skip>${esc(tt("The real value is usually within this margin; more futures = a smaller margin."))}</p>${notes}</div>` : "";
     const sel = (k, opts) => `<select data-dppol="${k}" aria-label="${esc(tt(k === "me" ? "Your seat plays as" : "The others play"))}">${opts.map(([v, l]) => `<option value="${v}"${pol[k] === v ? " selected" : ""}>${esc(tt(l))}</option>`).join("")}</select>`;
-    const more = open ? `<div class="dp-pol"><b>${esc(tt("Who plays the futures"))}</b><label><span>${esc(tt("Your seat plays as"))}</span>${sel("me", D.ROLLOUT_ME.map((b) => [b, BOT_NAME[b]]))}</label><label><span>${esc(tt("The others play"))}</span>${sel("opp", [["self", "as themselves"], ["expert", "all Expert"]])}</label><small>${esc(tt("The bots that play every future to the end. Expert is the yardstick."))}</small></div>` : "";
-    return `<div class="dp-ctl" data-dpctl data-i18n-skip><div class="dp-row"><div class="dp-seg" role="radiogroup" aria-label="${esc(tt("Review depth"))}">${seg}</div><button type="button" class="dp-more${open ? " on" : ""}" data-dpmore aria-expanded="${open}" aria-label="${esc(tt("Who plays the futures"))}">⋯</button></div><p class="dp-st" data-dpst="line">${this._dpStatusHtml("line")}</p>${more}</div>`;
+    const more = open ? `<div class="dp-pol" data-i18n-skip><b>${esc(tt("Who plays the futures"))}</b><label><span>${esc(tt("Your seat plays as"))}</span>${sel("me", D.ROLLOUT_ME.map((b) => [b, BOT_NAME[b]]))}</label><label><span>${esc(tt("The others play"))}</span>${sel("opp", [["self", "as themselves"], ["expert", "all Expert"]])}</label><small>${esc(tt("The bots that play every future to the end. Expert is the yardstick."))}</small></div>` : "";
+    return `<div class="dp-ctl" data-dpctl><div class="dp-row" data-i18n-skip><div class="dp-seg" role="radiogroup" aria-label="${esc(tt("Review depth"))}">${seg}</div><button type="button" class="dp-more${open ? " on" : ""}" data-dpmore aria-expanded="${open}" aria-label="${esc(tt("Who plays the futures"))}">⋯</button></div><p class="dp-st" data-dpst="line" data-i18n-skip>${this._dpStatusHtml("line")}</p>${info}${more}</div>`;
   },
   /** the depth block of the step view: W after this move with its +-, and Super deep on request */
   _dpStepHtml(d) {
     if (!d || d.k == null) return "";
     const a = tryv(() => this._dpAfter(d.i)); this._dpBind();
     const lab = a ? (a.depth === "std" ? tt(DEPTH_NAME.std) : tt(DEPTH_NAME[a.depth])) : "";
-    const w = a ? `<span>${esc(tt("Win chance after this move"))} <b>${Math.round(a.v * 100)}%</b> <b class="dp-pm">${esc(this._dpPmText(a.se))}</b></span><small>${esc(lab)} · ${esc(tt("{n} futures", { n: a.F }))}</small>` : "";
+    const w = a ? `<span>${esc(tt("Win chance after this move"))} <b>${Math.round(a.v * 100)}%</b> <span class="dp-gpm">(±${esc(D.pmText(a.se))}%)</span></span><small>${esc(lab)} · ${esc(tt("{n} futures", { n: a.F }))}</small>` : "";
     const st = this._dpStatusHtml("step");
     return w || st ? `<div class="dp-step" data-i18n-skip>${w ? `<p class="dp-wc">${w}</p>` : ""}<p class="dp-st" data-dpst="step">${st}</p></div>` : "";
   },
@@ -277,10 +325,11 @@ export const ReviewDepthMixin = {
   _dpBind() {
     if (this._dpBound || typeof document === "undefined") return; this._dpBound = true;
     document.addEventListener("click", (e) => {
-      const t = e.target?.closest?.("[data-dpd],[data-dpmore],[data-dpstop],[data-dpgo],[data-dpone]"); if (!t || !this._rvEl?.contains(t)) return;
+      const t = e.target?.closest?.("[data-dpd],[data-dpmore],[data-dpinfo],[data-dpstop],[data-dpgo],[data-dpone]"); if (!t || !this._rvEl?.contains(t)) return;
       e.stopPropagation();
       if (t.dataset.dpd) this._dpSetDepth(t.dataset.dpd);
       else if (t.hasAttribute("data-dpmore")) { this._dpOpen = !this._dpOpen; this._dpRefresh(); }
+      else if (t.hasAttribute("data-dpinfo")) { this._dpInfo = !this._dpInfo; this._dpRefresh(); }
       else if (t.hasAttribute("data-dpstop")) this._dpStop();
       else if (t.hasAttribute("data-dpgo")) this._dpRunGame();
       else if (t.dataset.dpone) this._dpRunOne(+t.dataset.dpone);

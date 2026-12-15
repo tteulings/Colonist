@@ -200,7 +200,7 @@ const TEXTAUDIT = ({ rootSel, lang, names, lsel, third }) => {
           if (tab === "game") { const hd = await G(() => ({ h: document.querySelector(".gm-head .gs-rhead h3")?.innerText || "", tb: !!document.querySelector(".gm-head + .px-qt, .px-qt[data-gmtable], .gm-head + .rv-prog") })); ok(hd.h && hd.tb, `${lang} ${curGame} Spel: the header says who won, the Move quality table follows`, hd); }
           if (tab === "strategy") { // v1.99 r2: the header of Real errors (v2.0.43 these cards moved from the Overview to Strategy) and its cards reconcile; the small differences are the Moves rows; the loser's waterfall reads from the loser's side
             const o = await G(() => { const PF = window.__postFacts, me = window.__colonistGame._rvPid, val = (r) => PF.fact(r)?.value ?? null;
-              const cards = [...document.querySelectorAll(".px-l1 .px-err .h [data-fact]")].map((e) => val(e.dataset.fact)), note = document.querySelector(".px-capnote");
+              const cards = [...document.querySelectorAll(".px-l1 .px-err .h [data-fact]")].filter((e) => !e.closest(".px-pm")).map((e) => val(e.dataset.fact)) /* w67: the cost's margin (±) sits next to it, not a cost */, note = document.querySelector(".px-capnote");
               const noteKeys = note ? [...note.querySelectorAll("[data-fact]")].flatMap((e) => e.dataset.fact.split(/\s+/)) : [];
               const ne = [...document.querySelectorAll(".px-l1 .px-ne2")].map((e) => ({ w: e.querySelector(".px-cls")?.textContent.trim(), f: val(e.querySelector("[data-fact]")?.dataset.fact) }));
               const aft = document.querySelector(".px-wfr.aft .lb")?.textContent.trim() || "", oth = document.querySelector(".px-wfr.oth .sb")?.textContent.trim() || "";

@@ -7,7 +7,7 @@
 //   · your win chance after each decision, marked strong / could be sharper / missed chance
 //   · a tappable turn strip and a list of your turns; Show on board for a marked decision
 //   · the missed-chance lines on the end screen then come from the Master's check (verified)
-import { pmText } from "./review/depth.js"; // w67 the +- of a gap
+import { pmText, isCloseCall } from "./review/depth.js"; // w67 the +- of a gap
 import { decisionMap } from "./post-map.js";
 import { qualityOf, starOf, normQuality } from "./review/coach-rules.js";
 import { qiIcon, qLabel } from "./post-ui.js";
@@ -54,6 +54,7 @@ export const aLabel = (d) => (d.cls === "close" || d.vc === "close" ? "Other opt
 /** "−19 cards" → "19 fewer cards" (the Luck table's side note: a label, not a second headline number) */
 const cardsWord = (n) => { const m = /^([+−-])\s*(\d+)\s*(cards?)$/.exec(String(n).trim()); return m ? `${m[2]} ${m[1] === "+" ? "more" : "fewer"} ${m[3]}` : String(n); };
 /** w42 the step card's class: the Move quality grade (Great / Good / Good ★ / Weaker / Mistake / Blunder, coach-rules qualityOf), the icon of the Moves list; a missed chance keeps its own word */
+const closeHead = () => `${qiIcon("good", 26)}<b data-i18n-skip class="dp-cc">${isNL() ? "Twijfelgeval" : "Close call"}</b>`;
 const gradeHead = (d) => { const q = qualityOf(d); if (!q) return `${badge(d.cls, "lg")}<b>${CLS[d.cls][0]}</b>`; const st = starOf(d); return `${qiIcon(q, 26, st)}<b data-i18n-skip>${q === "mistake" && d.cls === "missed" ? (isNL() ? "Gemiste kans" : "Missed chance") : qLabel(st ? "star" : q)}</b>`; };
 const badge = (c, sz = "") => `<i class="rs-b c-${c} ${sz}" aria-hidden="true">${CLS[c][1]}</i>`;
 export const rvPos = (g, f) => {
@@ -907,16 +908,16 @@ export const ReviewGameMixin = {
   _rvTotals(ds) { return totals(ds); },
   _rvWhen(d) { return d.k === "setup" ? "Setup" : `${this._rvTW()} ${d.t}`; },
   _rvLine(d) {
-    const x = d.x, who = this._rvNm(this._rvPid), lc = (t) => t.charAt(0).toLowerCase() + t.slice(1), gain = `+${d.gp}%`;
+    const x = d.x, who = this._rvNm(this._rvPid), lc = (t) => t.charAt(0).toLowerCase() + t.slice(1), gain = `${d.gp}%`; // w67 one sign everywhere: the header says "B costs 5%", the line "was worth 5% more"
     if (d.cls === "triv") return "No real choice: every option was about as good.";
-    if (d.cls === "missed") return `${who} ${x.k === "end" ? "ended the turn" : "traded"}; ${esc(lc(x.best.label))} was worth ${gain}.`;
+    if (d.cls === "missed") return `${who} ${x.k === "end" ? "ended the turn" : "traded"}; ${esc(lc(x.best.label))} was worth ${gain} more.`;
     if (d.cls === "best") return `${esc(x.label)}: the best move.`;
     if (d.cls === "great") return `${esc(x.label)}: far ahead of the rest.`;
     if (d.cls === "good") return d.gp >= 1 ? `${esc(x.label)} kept ${d.B}%; ${esc(lc(tradeShow(x.best.label)))} kept ${d.A}%.` : `${esc(x.label)}: a good move.`;
-    const pm = d.se != null ? ` ±${Math.round(d.se * 100)}` : "";
+    const pm = d.se != null ? ` ±${Math.max(1, Math.round(d.se * 100))}%` : "";
     if (d.cls === "close") return `${who} played ${esc(lc(x.label))}; ${esc(lc(x.best.label))} looks about equal (${gain}${pm}): a close call.`;
     if (d.cls === "lean") return `${who} played ${esc(lc(x.label))}; ${esc(lc(x.best.label))} is probably slightly better (${gain}${pm}).`;
-    return `${who} played ${esc(lc(x.label))}; ${esc(lc(x.best.label))} was worth ${gain}.`;
+    return `${who} played ${esc(lc(x.label))}; ${esc(lc(x.best.label))} was worth ${gain} more.`;
   },
   /** One short line for the key moments: "Ended turn · road 2·11·10". */
   _rvTerse(d) {
@@ -1522,7 +1523,8 @@ export const ReviewGameMixin = {
     const A = noA ? "" : `<div class="a${show === "B" ? " dim" : ""}" data-rvab="A"><s>A</s><small>${aLabel(d)} · win chance</small><b>${esc(tradeShow(x.best.label))}</b><i>${d.A}%</i></div>`;
     const B = `<div class="b${show === "A" && !noA ? " dim" : ""}" data-rvab="B"><s class="alt">B</s><small>${who} did · win chance</small><b>${esc(tradeShow(x.label))}</b><i>${d.B}%</i></div>`;
     const tvs = this._tvEnsure(d, ds, this._tvKeep), ov = tvs.ov;
-    const cardHtml = `${this._rcLine(d)}${ov ? "" : `<div class="rs-h">${gradeHead(d)}<span>${this._rvKind(d)}</span><em class="${d.cls === "close" || (["good", "great"].includes(qualityOf(d)) && d.gp) ? "neu" : d.gp ? "neg" : "pos"}">${d.gp ? sg(-d.gap) : "±0"}${d.gp && d.se ? `<small class="dp-gpm"> ± ${pmText(d.se)}</small>` : ""}</em></div>
+    const cc = isCloseCall(d.gp, d.gap, d.se) && d.cls !== "triv"; // w67 a gap inside twice its own margin: a close call, whatever the class says (never "Good" next to a cost, never "Mistake" on noise)
+    const cardHtml = `${this._rcLine(d)}${ov ? "" : `<div class="rs-h">${cc ? closeHead() : gradeHead(d)}<span>${this._rvKind(d)}</span><em class="${cc || d.cls === "close" || (["good", "great"].includes(qualityOf(d)) && d.gp) ? "neu" : d.gp ? "neg" : "pos"}">${d.gp ? `B costs ${d.gp}%` : "±0"}${d.gp && d.se ? `<small class="dp-gpm"> (±${pmText(d.se)}%)</small>` : ""}</em></div>${this._dpNote?.(d) || ""}
         <p class="rs-s">${this._rvLine(d)}</p>
         ${this._rfHtml?.(d) || ""}
         ${noA || d.cls === "close" ? "" : whyHtml(x.why)}

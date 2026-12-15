@@ -91,6 +91,24 @@ export function pairGap(A, B, q, n, F) {
 export const gapVerdict = (gap, se) => vcOf({ best: { se }, loss: Math.max(0, gap) });
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
+const tryCls = (x) => { try { return clsOf(x); } catch (_) { return null; } };
+/** THE SPEED of this device: milliseconds per future in one lane (measured by the deep runs, kept between visits); SPEED_DEFAULT before any run */
+export const SPEED_KEY = "colonist_review_speed", SPEED_DEFAULT = 40;
+export function readSpeed() { const v = +(ls()?.getItem(SPEED_KEY) || 0); return v > 0 && v < 5000 ? v : SPEED_DEFAULT; }
+/** one measured chunk: ms for n futures; a running mean that follows the device (a third of the way per chunk) */
+export function noteSpeed(ms, n) {
+  if (!(n > 0 && ms > 0)) return readSpeed(); const x = ms / n, L = ls(), had = +(L?.getItem(SPEED_KEY) || 0);
+  const v = had > 0 ? had + (x - had) / 3 : x; try { L?.setItem(SPEED_KEY, String(Math.round(v * 10) / 10)); } catch (_) {} return v;
+}
+/** a duration in seconds as a rough time: "~10 s", "~2 min", "~1 h" (rounded up a little: an estimate) */
+export function fmtDur(sec) {
+  if (!(sec > 0)) return "~0 s";
+  if (sec < 55) return `~${Math.max(5, Math.ceil(sec / 5) * 5)} s`;
+  if (sec < 3300) return `~${Math.ceil(sec / 60)} min`;
+  return `~${Math.round(sec / 360) / 10} h`;
+}
+/** a close call: a gap smaller than twice its own margin (the >= 2x rule): it may be no loss at all */
+export const isCloseCall = (gp, gap, se) => gp > 0 && se > 0 && gap < 2 * se;
 /** A stored review result with its numbers from a W gap (gp = pairGap result, depth = "deep" | "super"): the played move's win chance is W
  *  after it, the loss is the gap itself (not less one se: the >= 2x rule reads the plain gap against its se), best.se = the gap's se, and the
  *  accuracy, verdict class and mark follow. The search's own values stay in x.dp0 (so the screens can say what changed). x itself is not
@@ -99,7 +117,7 @@ export function depthResult(x, gp, depth = "deep") {
   if (!x || !gp || !x.best || x.trivial || (x.skip && x.skip !== "trivial") || x.win == null) return x;
   const { lift0, lifted, ...y } = x; if (lift0) Object.assign(y, lift0); // (the same-step lift corrects the search's short look-ahead; W plays to the end)
   const loss = r4(Math.max(0, gp.gap));
-  y.dp0 = { win: x.win, loss: x.loss, lossRaw: x.lossRaw, se: x.best.se ?? null, acc: x.acc ?? null };
+  y.dp0 = { win: x.win, loss: x.loss, lossRaw: x.lossRaw, se: x.best.se ?? null, acc: x.acc ?? null, cls: tryCls(x), vc: x.vc ?? null };
   y.win = r4(gp.wp); y.loss = loss; y.lossRaw = loss;
   y.best = { ...x.best, gain: r4(gp.gap), se: r4(gp.se), seats: gp.seatsB ? gp.seatsB.map(r4) : null };
   if (gp.seatsP) y.seats = gp.seatsP.map(r4);
