@@ -15,6 +15,7 @@ import { listBots } from "./bots/registry.js";
 import { HIST_IC, kb } from "./history.js";
 import { scatterSvg, YOU_MIN } from "./bots-page.js";
 import { dateLocale } from "./i18n.js"; // w51 the Past games dates in the app's language (was the browser's: "Dec 13" in Dutch)
+import { pastStatsHtml } from "./past-stats.js"; // w64 Your highlights (the leaderboard's old You page) under Your progress
 
 const KEYS = listBots({ order: "page" }).map((e) => e.id);
 const accWord = "Accuracy";
@@ -106,7 +107,7 @@ function menuAct(g, id, what) {
 export function installPostHist(Cls) {
   const P0 = Cls.prototype;
   const wrap = (name, fn) => { const orig = P0[name]; P0[name] = function (...a) { return fn.call(this, orig, ...a); }; };
-  P0._histProgress = function (all) { return progress(this, all); };
+  P0._histProgress = function (all) { return progress(this, all) + pastStatsHtml(all, Date.now()); }; // w64 + Your highlights, from this device's games
   P0._histRow = function (m) { return gameRow(this, m); };
   P0._pxHmenuClose = function () { const id = this._pxHmenu; this._pxHmenu = null; this._pxHdel = null; this._pxHfocus = id ? `[data-pxhmore="${id}"]` : null; return this._histDraw(); };
   wrap("_histDraw", async function (orig, ...a) {
@@ -128,6 +129,7 @@ export function installPostHist(Cls) {
       if (!el._pxOut) { el._pxOut = true; el.addEventListener("click", (e) => { if (this._pxHmenu && !e.target.closest?.(".px-hmenu, [data-pxhmore]")) { this._pxHmenu = null; this._pxHdel = null; this._histDraw(); } }, true); }
     }
     if (this._pxHfocus) { const f0 = this._pxHfocus; this._pxHfocus = null; el.querySelector(f0)?.focus({ preventScroll: true }); }
+    el.querySelectorAll("[data-pxfgame]").forEach((b) => b.addEventListener("click", () => this._histOpenGame(b.dataset.pxfgame))); // w64 a highlight with a game: that game
     el.querySelectorAll("[data-pxmk]").forEach((b) => b.addEventListener("click", () => { this._pxHsel = +b.dataset.pxmk; this._histDraw(); }));
     return r;
   });
