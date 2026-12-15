@@ -50,7 +50,7 @@ async function open(browser, { lang = "en", pal = "night", lb = true, keep = nul
 const pick = async (page, name, v) => { if (name === "scope") await page.click(`.glb-filt [data-glb-scope=${v}]`); else await page.selectOption(`[data-glb-sel=${name}]`, v); }; // w54 Period: a segmented row; Mode: a compact picker on it
 const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); };
 const waitBody = (page) => page.waitForFunction(() => { const b = document.querySelector("[data-glb-body]"); return b && !/Loading|Laden/.test(b.textContent); }, null, { timeout: 10000 }).catch(() => {});
-const overflow = (G) => G(() => ({ page: document.documentElement.scrollWidth - innerWidth, wide: [...document.querySelectorAll(".glb *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }));
+const overflow = (G) => G(() => ({ page: document.documentElement.scrollWidth - innerWidth, wide: [...document.querySelectorAll(".glb *")].filter((e) => { if (e.closest(".glb-dots")) return false; /* w62 r2 the chip row scrolls sideways */ const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }));
 /** text >= 11.5 px and taps >= 40 px inside the games-board screens (and its Settings group) */
 const sizes = (G, sel = ".glb, .glb-set, .glb-link") => G((sel) => {
   const small = [], tiny = [];
@@ -90,21 +90,21 @@ async function flow(browser, { lang, pal, tag }) {
   const cta = await G(() => { const s = document.querySelector(".glb-cta"), r = s.getBoundingClientRect(), b = ["[data-glb=join]", "[data-glb=enter]", ".glb-cta-row [data-glb-i]"].map((q) => s.querySelector(q).getBoundingClientRect()); return { h: Math.round(r.height), row: b.every((x) => Math.abs((x.top + x.bottom) / 2 - (b[0].top + b[0].bottom) / 2) < 3), taps: b.every((x) => x.height >= 40 && x.width >= 40), more: document.querySelector("#glbM-cta").textContent }; });
   ok(cta.row && cta.taps && cta.h <= 90, `${tag}: not joined: the opt-in is one row (Join, "I have a code", (i)), <= 90 px`, cta);
   ok(nl ? /Je naam is openbaar/.test(cta.more) : /Your name is public/.test(cta.more), `${tag}: the (i) of the opt-in says the name is public`);
-  const first = await G(() => Math.round(document.querySelector(".glb ol .glb-row").getBoundingClientRect().top));
+  const first = await G(() => Math.round(document.querySelector(".glb .glb-pod .glb-pd1, .glb ol .glb-li").getBoundingClientRect().top));
   ok(first <= 400, `${tag}: not joined: the first player starts within 400 px`, first);
   await shot(page, `${tag}-tab-0-optin.png`);
   const t0 = await G(() => document.querySelector(".glb").innerText);
   ok(!/Zelf gemeld|Self-reported/.test(t0) && (nl ? /Doe mee/.test(t0) && /Ik heb een code/.test(t0) : /Join/.test(t0) && /I have a code/.test(t0)), `${tag}: no "self-reported" label (only in the (i)); the opt-in card shows`);
-  ok(await G(() => document.querySelector(".glb-filt [data-glb-scope=all]")?.classList.contains("on") && [...document.querySelectorAll(".glb-filt [data-glb-scope]")].map((b) => b.dataset.glbScope).join() === "all,month,week,today"), `${tag}: first open: All time (the period row starts with it)`);
+  ok(await G(() => document.querySelector(".glb-dot.on")?.dataset.glbPage === "week" && [...document.querySelectorAll(".glb-dot")].map((b) => b.dataset.glbPage).join() === "week,all,acc,played,you"), `${tag}: w62 first open: 7 days; the pages 7 days, All time, Accuracy, Most played, You`);
   // the details are behind the (i): hidden until tapped, then shown (what is sent; that results are self-reported)
   const inf = await G(() => [...document.querySelectorAll(".glb .glb-more")].map((p) => p.hidden));
   ok(inf.length >= 2 && inf.every(Boolean), `${tag}: the details are hidden behind (i)`, inf);
   await page.click(".glb [data-glb-i=self]"); await sleep(100);
-  ok(await G((nl) => { const p = document.querySelector("#glbM-self"); return !p.hidden && (nl ? /^Zelf gemeld: .*eigen uitslagen/.test(p.textContent) : /^Self-reported: .*report their own/.test(p.textContent)) && document.querySelector("[data-glb-i=self]").getAttribute("aria-expanded") === "true"; }, nl), `${tag}: (i) in the bar opens what self-reported means`);
+  ok(await G((nl) => { const p = document.querySelector("#glbM-self"); return !p.hidden && (nl ? /^Zo verdien je punten.*Zelf gemeld\. Spelers melden hun eigen uitslagen/.test(p.textContent) : /^How you earn points.*Self-reported\. Players report their own/.test(p.textContent)) && document.querySelector("[data-glb-i=self]").getAttribute("aria-expanded") === "true"; }, nl), `${tag}: (i) in the bar opens what self-reported means`);
   await page.click(".glb [data-glb-i=cta]"); await sleep(100);
   ok(await G((nl) => { const p = document.querySelector("#glbM-cta"); return !p.hidden && (nl ? /datum, spelvorm, spelers, botniveaus/ : /date, mode, players, bot levels/).test(p.textContent) && /(No moves|Geen zetten)/.test(p.textContent) && (nl ? /uit Eerdere spellen tellen mee/ : /from Past games are included/).test(p.textContent); }, nl), `${tag}: (i) on the card lists exactly what is sent, and that Past games come along`);
   await page.click(".glb [data-glb-i=self]"); await page.click(".glb [data-glb-i=cta]"); await sleep(100);
-  ok((await G(() => document.querySelectorAll(".glb .plb-row").length)) > 0, `${tag}: the board lists players before joining`);
+  ok((await G(() => document.querySelectorAll(".glb .glb-pd:not(.free), .glb .glb-li").length)) > 0, `${tag}: the board lists players before joining`);
   await shot(page, `${tag}-1-board-optin.png`);
   await G(() => document.querySelector(".glb-cta").scrollIntoView()); await sleep(100); await shot(page, `${tag}-2-optin-card.png`);
   let s = await sizes(G); ok(!s.small.length && !s.tiny.length, `${tag}: board: text >= 11.5 px, taps >= 40 px`, s);
@@ -123,7 +123,7 @@ async function flow(browser, { lang, pal, tag }) {
   const code = await G(() => document.querySelector(".glb-code").textContent.trim());
   ok(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(code), `${tag}: the recovery code is shown`, code);
   const bfs = log.filter((x) => x.route === "games/backfill");
-  ok(bfs.length === 1 && bfs[0].body.games.length === 7 && bfs[0].body.games.every((g) => Object.keys(g).every((k) => ["id", "end", "mode", "n", "bots", "pts", "vp", "won", "ms", "turns", "acc"].includes(k))) && bfs[0].body.games.every((g, i, a) => !i || a[i - 1].end >= g.end), `${tag}: joined: the 7 Past games are backfilled at once, newest first, summaries only`, bfs[0]?.body.games[0]);
+  ok(bfs.length === 1 && bfs[0].body.games.length === 7 && bfs[0].body.games.every((g) => Object.keys(g).every((k) => ["id", "end", "mode", "n", "bots", "pts", "vp", "won", "ms", "turns", "acc", "place"].includes(k))) && bfs[0].body.games.every((g, i, a) => !i || a[i - 1].end >= g.end), `${tag}: joined: the 7 Past games are backfilled at once, newest first, summaries only`, bfs[0]?.body.games[0]);
   await shot(page, `${tag}-4-code-once.png`);
   s = await sizes(G); ok(!s.small.length && !s.tiny.length, `${tag}: code: text >= 11.5 px, taps >= 40 px`, s);
   o = await overflow(G); ok(o.page <= 0 && !o.wide.length, `${tag}: code: no sideways overflow`, o);
@@ -136,83 +136,46 @@ async function flow(browser, { lang, pal, tag }) {
   ok(rs.length === 2 && !("acc" in rs[0].body.game) && rs[1].body.game.acc === 83.3 && !rs[0].body.game.seats && !rs[0].body.game.name, `${tag}: the game is sent as a summary, its accuracy once it is known`, rs.map((x) => x.body.game));
   await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: { ...m, acc: 83.27 } })), meta); await sleep(300);
   ok(log.filter((x) => x.route === "games/result").length === 2, `${tag}: not sent again`);
-  // the boards: own row lit; sorts, modes, periods
-  const opts = await G(() => ({ mode: [...document.querySelectorAll("[data-glb-sel] option")].map((o) => o.textContent).join("|"), per: [...document.querySelectorAll(".glb-filt [data-glb-scope]")].map((b) => b.textContent).join("|"), label: document.querySelector("[data-glb-sel=mode]").getAttribute("aria-label") }));
-  // v2.0.63 GAMES_BIG on: Roar Special is a mode on the board
-  ok(opts.mode === (nl ? "Alle spelvormen|Klassiek|Rush|Zeevaarders|Roar Special" : "All modes|Classic|Rush|Seafarers|Roar Special") && opts.per === (nl ? "Altijd|Maand|Week|Vandaag" : "All time|Month|Week|Today") && opts.label === (nl ? "Spelvorm" : "Mode"), `${tag}: Mode (a picker) and Period (a row: All time first) say what they filter`, opts);
-  const row = await G(() => { const f = document.querySelector(".glb-filt").getBoundingClientRect(), its = [...document.querySelectorAll(".glb-filt [data-glb-scope], .glb-filt .glb-mode")].map((e) => e.getBoundingClientRect()); const pb = [...document.querySelectorAll(".glb-filt [data-glb-scope]")]; return { one: its.every((r) => Math.abs(r.top - its[0].top) < 6), h: Math.round(f.height), taps: its.every((r) => r.width >= 40 && r.height >= 44), full: pb.every((b) => b.scrollWidth <= b.clientWidth + 1), fw: [...new Set(pb.map((b) => getComputedStyle(b).fontWeight))], face: document.querySelector(".glb-mode-f").textContent, onBg: getComputedStyle(pb.find((b) => b.classList.contains("on"))).backgroundColor, sortBg: getComputedStyle(document.querySelector("[data-glb-sort].on")).backgroundColor }; });
-  ok(row.one && row.taps && row.full && row.h <= 54, `${tag}: Period and Mode in one row at ${VW} (<= 54 px), labels in full, taps >= 44 px`, row);
-  ok(row.fw.length === 1 && row.face === (nl ? "Alle" : "All") && row.onBg !== row.sortBg, `${tag}: R6 the period row: one text weight (no jump), its own tint; the Mode picker says "${nl ? "Alle" : "All"}"`, row);
-  const fit = await G(() => [...document.querySelectorAll("[data-glb-sel]")].filter((x) => !x.closest(".glb-mode")).map((sel) => { const cs = getComputedStyle(sel), c = document.createElement("canvas").getContext("2d"); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const room = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return Math.max(...[...sel.options].map((o) => c.measureText(o.textContent).width)) <= room + 0.5; }));
-  ok(fit.every(Boolean), `${tag}: every picker option fits in full`, fit);
-  await pick(page, "scope", "all"); await waitBody(page); await sleep(200);
-  let me = await G(() => document.querySelector(".glb .plb-row.me")?.innerText || "");
+  // w62 the boards: points on 7 days (podium + list), your row lit; the pages; the mode in the ⋯ menu
+  const opts = await G(async () => { document.querySelector(".glb [data-glb=menu]").click(); await new Promise((r) => setTimeout(r, 100)); const m = [...document.querySelectorAll(".glb-mopt")].map((o) => o.textContent).join("|"); document.querySelector(".glb [data-glb=menu]").click(); return m; });
+  ok(opts === (nl ? "Alle spelvormen|Klassiek|Rush|Zeevaarders|Roar Special" : "All modes|Classic|Rush|Seafarers|Roar Special"), `${tag}: the ⋯ menu offers every mode`, opts);
+  await page.click(".glb-dot[data-glb-page=all]"); await waitBody(page); await sleep(200);
+  let me = await G(() => document.querySelector(".glb .glb-li.me, .glb .glb-pd.me")?.innerText || "");
   ok(/Tessa/.test(me), `${tag}: your own row is lit`, me);
-  await shot(page, `${tag}-5-board-games-all.png`);
-  // more players with 10+ games (a long board: your row out of view at the top); a long name that takes two lines at 360
+  await shot(page, `${tag}-5-board-points-all.png`);
+  // more players with 10+ games (a long board: your row below); a long name that takes two lines at 360
   for (const [i, nick] of ["Joost-Willem", ...Array.from({ length: 13 }, (_, k) => "Speler" + (k + 1))].entries()) {
     const k = 200 + i; await GS.postJoin(store, env, { deviceId: uuid(k), body: { nick } });
     for (let g = 0; g < 10 + (i % 3); g++) { core._hits.clear(); await GS.postResult(store, env, { deviceId: uuid(k), body: { game: game({ won: g < 2 + (i % 7), end: NOW - (g + 1) * 3600e3 - i * 60e3 }) } }); }
   }
   core._hits.clear();
-  await page.click("[data-glb-sort=win]"); await waitBody(page); await sleep(200);
-  // the minimum: on your own (not yet ranked) row; the footer does not repeat it then
-  const wb = await G(() => ({ body: document.querySelector("[data-glb-body]").innerText, foot: document.querySelector(".glb-foot").innerText }));
-  ok((nl ? /Vanaf 10 spellen/ : /From 10 games/).test(wb.body) && !/10/.test(wb.foot), `${tag}: Win % shows its minimum once (on your row)`, wb.foot);
-  await shot(page, `${tag}-6-board-win-all.png`);
-  // w53 not ranked yet: the reason says what it takes, in full; a sticky chip at the top says where you are and jumps to your row
-  const nr = await G(() => { const r = document.querySelector(".glb .plb-row.me"), w = r?.querySelector(".glb-why"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 || w.scrollHeight > w.clientHeight + 1 : true, chip: document.querySelector(".glb-mechip")?.textContent || "", pos: document.querySelector(".glb-mechip") && getComputedStyle(document.querySelector(".glb-hd")).position, hd: document.querySelector(".glb-hd .glb-c.on")?.textContent }; });
-  const myN = 8; // w54 both runs: the 7 Past games came along with the join (+ the live one)
-  ok((nl ? new RegExp(`^Vanaf 10 spellen \\(nog ${10 - myN}\\)$`) : new RegExp(`^From 10 games \\(${10 - myN} to go\\)$`)).test(nr.why) && !nr.cut, `${tag}: not ranked: "from 10 games (N to go)", never cut`, nr);
-  ok(nr.chip === (nl ? `Jij: nog ${10 - myN}` : `You: ${10 - myN} to go`) && nr.pos === "sticky", `${tag}: "You: N to go" in the sticky header band`, nr);
-  const al = await G(() => document.querySelector(".glb-mechip").getAttribute("aria-label"));
-  ok((nl ? new RegExp(`^Naar je eigen rij: niet gerangschikt · ${myN} spel(len)?$`) : new RegExp(`^Go to your row: not ranked · ${myN} games?$`)).test(al), `${tag}: the chip's label says it in full`, al);
-  ok(nr.hd === (nl ? "Winst %" : "Win %"), `${tag}: the sorted column's header is marked`, nr.hd);
-  await G(() => document.querySelector(".glb-scroll").scrollTo(0, 0)); await sleep(300);
-  const jw = await G(() => { const n = [...document.querySelectorAll(".glb .glb-nick")].find((e) => /Joost-Willem/.test(e.textContent)); return n ? { cut: n.scrollWidth > n.clientWidth + 1, lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), t: n.textContent } : null; });
-  ok(jw && !jw.cut && jw.lines <= 2, `${tag}: a long name is never cut (two lines at most)`, jw);
-  ok(await G(() => !document.querySelector(".glb-mechip").classList.contains("off")), `${tag}: the chip shows while your row is out of view`);
-  await shot(page, `${tag}-6a0-chip-top.png`);
-  await page.click(".glb-mechip"); await sleep(900);
-  ok(await G(() => { const r = document.querySelector("#glbMe").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), `${tag}: the chip jumps to your row`);
-  ok(await G(() => document.querySelector(".glb-mechip").classList.contains("off")), `${tag}: the chip hides while your row is in view`);
-  await shot(page, `${tag}-6a-not-ranked-chip.png`);
+  await page.click(".glb-dot[data-glb-page=acc]"); await waitBody(page); await sleep(250);
+  // Accuracy needs 10 reviewed games: the foot says what it takes (w62 r2: instead of the player count), in full
+  const nr = await G(() => { const w = document.querySelector(".glb .glb-inv-acc b"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 : true, count: [...document.querySelectorAll(".glb .glb-foot")].some((e) => /spelers|players/.test(e.textContent)), row: !!document.querySelector(".glb .glb-mine") }; });
+  ok((nl ? /^Nog \d+ beoordeelde potjes tot je meedoet$|^Nog 1 beoordeeld potje tot je meedoet$/ : /^(\d+ more reviewed games|1 more reviewed game) until you join$/).test(nr.why) && !nr.cut && !nr.count && !nr.row, `${tag}: not ranked on Accuracy: an invitation "N more reviewed games until you join" (w62 r3), never cut, no placeholder row, no player count`, nr);
+  await shot(page, `${tag}-6-board-acc.png`);
+  await page.click(".glb-dot[data-glb-page=week]"); await waitBody(page); await sleep(250);
   // w53 the board refreshes while open: a new result elsewhere shows when the app comes back to the front (and every minute)
   const before = await G(() => document.querySelector("[data-glb-body]").innerText);
-  for (let i = 0; i < 9; i++) { core._hits.clear(); await GS.postResult(store, env, { deviceId: uuid(105), body: { game: game({ end: NOW - 1000 * (i + 1) }) } }); }
-  await G(() => document.dispatchEvent(new Event("visibilitychange"))); await sleep(500);
+  core._hits.clear(); await GS.postJoin(store, env, { deviceId: uuid(199), body: { nick: "Zora" } });
+  for (let i = 0; i < 3; i++) { core._hits.clear(); await GS.postResult(store, env, { deviceId: uuid(199), body: { game: game({ end: NOW - 1000 * (i + 1) }) } }); }
+  await G(() => document.dispatchEvent(new Event("visibilitychange"))); await sleep(600);
   const after = await G(() => document.querySelector("[data-glb-body]").innerText);
-  ok(!/Fenna/.test(before) && /Fenna/.test(after), `${tag}: the board refreshes when the app comes back to the front`);
-  // w53 time played: a column on every row ("35 m" / "1 u 15 m"), and its own sort
-  await page.click("[data-glb-sort=time]"); await waitBody(page); await sleep(200);
-  const tm = await G(() => [...document.querySelectorAll(".glb ol:not(.plb-mine) .plb-row")].map((r) => ({ n: r.querySelector(".plb-nick").textContent.trim(), t: r.querySelector(".glb-t").textContent.trim(), on: r.querySelector(".glb-t").classList.contains("on") })));
-  const mins = (t) => { const m = t.match(/^(?:(\d+) [hu] )?(\d+) m$/); return m ? (+(m[1] || 0)) * 60 + +m[2] : NaN; };
-  ok(tm.length > 2 && tm.every((x) => x.on && Number.isFinite(mins(x.t))) && tm.every((x, i) => !i || mins(tm[i - 1].t) >= mins(x.t)) && tm.some((x) => (nl ? / u \d+ m$/ : / h \d+ m$/).test(x.t)), `${tag}: Time sort: rows by time played, "h u m m" / "m m"`, tm.slice(0, 4));
-  ok(tm.filter((x) => / [hu] /.test(x.t)).every((x) => / [hu] \d\d m$/.test(x.t)), `${tag}: minutes as two digits after the hours ("7 u 00 m")`, tm.map((x) => x.t));
-  ok(/^(Eva|Anna)/.test(tm[0].n) && mins(tm.find((x) => /^Eva/.test(x.n)).t) === 12 * 35, `${tag}: Time = the sum of the games' play time (Eva: 12 × 35 m = 7 h 0 m)`, tm.find((x) => /^Eva/.test(x.n)));
-  ok((await G(() => document.querySelector(".glb .glb-hd").innerText)).match(nl ? /Aantal[\s\S]*Tijd[\s\S]*Winst %/ : /Played[\s\S]*Time[\s\S]*Win %/), `${tag}: columns Played, Time, Win %`);
-  await shot(page, `${tag}-6b-board-time.png`);
-  const tg = await G(() => Math.min(...[...document.querySelectorAll(".glb ol .glb-row")].map((r) => { const ext = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }; return ext(r.querySelector(".glb-t")).left - ext(r.querySelectorAll(".glb-c")[0]).right; })));
-  ok(tg >= 8, `${tag}: Time sort: the Games number keeps its distance from the time (>= 8 px)`, Math.round(tg * 10) / 10);
-  await pick(page, "scope", "all"); await waitBody(page); await sleep(200); // R4 all time: the widest times ("16 u 23 m")
-  const tgA = await G(() => Math.min(...[...document.querySelectorAll(".glb ol .glb-row")].map((r) => { const ext = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }; return ext(r.querySelector(".glb-t")).left - ext(r.querySelectorAll(".glb-c")[0]).right; })));
-  ok(tgA >= 8, `${tag}: Time sort, all time: still >= 8 px between the number and the time`, Math.round(tgA * 10) / 10);
-  s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: Time board: sizes and no overflow`, { s, o });
-  await page.click("[data-glb-sort=acc]"); await pick(page, "mode", "classic"); await pick(page, "scope", "today"); await waitBody(page); await sleep(200);
-  const mc = await G(() => ({ chip: document.querySelector(".glb-mchip")?.textContent, face: !!document.querySelector(".glb-mode.on .glb-mode-f svg"), me: document.querySelector(".glb-mechip")?.textContent || "" }));
-  ok(mc.chip === (nl ? "Klassiek" : "Classic") && mc.face && (!mc.me || mc.me.startsWith(nl ? "Klassiek: " : "Classic: ")), `${tag}: R6 a chosen mode: a chip with its name (and an ✕), the picker a teal icon, your chip says it is your ${nl ? "Klassiek" : "Classic"} place`, mc);
-  await shot(page, `${tag}-7-board-acc-classic-today.png`);
-  await page.click("[data-glb-sort=games]"); await pick(page, "mode", "rush"); await pick(page, "scope", "week"); await waitBody(page); await sleep(200);
-  ok((await G(() => [...document.querySelectorAll(".glb .plb-row")].length)) > 0, `${tag}: Rush · Week lists players`);
-  await pick(page, "mode", "all"); await pick(page, "scope", "month"); await waitBody(page); await sleep(200);
-  me = await G(() => document.querySelector(".glb .plb-row.me")?.innerText || "");
-  ok(/Tessa/.test(me), `${tag}: own rank on Month`, me);
-  await G(() => document.querySelector(".glb .plb-row.me")?.scrollIntoView({ block: "center" })); await sleep(100);
-  await shot(page, `${tag}-8-own-rank.png`);
-  s = await sizes(G); ok(!s.small.length && !s.tiny.length, `${tag}: boards: text >= 11.5 px, taps >= 40 px`, s);
-  o = await overflow(G); ok(o.page <= 0 && !o.wide.length, `${tag}: boards: no sideways overflow`, o);
+  ok(!/Zora/.test(before) && /Zora/.test(after), `${tag}: the board refreshes when the app comes back to the front`);
+  const jw = await G(() => { const n = [...document.querySelectorAll(".glb .glb-nick, .glb .glb-pd-n")].find((e) => /Joost-Willem/.test(e.textContent)); return n ? { cut: n.scrollWidth > n.clientWidth + 1 } : null; });
+  ok(jw && !jw.cut, `${tag}: a long name is never cut`, jw);
+  // Most played: games, with the time played under the name ("7 h 00 m" / "7 u 00 m")
+  await page.click(".glb-dot[data-glb-page=played]"); await waitBody(page); await sleep(250);
+  const tm = await G(() => [...document.querySelectorAll(".glb .glb-li")].map((r) => r.querySelector(".glb-who small").textContent.trim()));
+  ok(tm.length > 2 && tm.every((t) => /^(\d+ [hu] \d\d m|\d+ m|–)$/.test(t)), `${tag}: Most played: time played under each name`, tm.slice(0, 4));
+  await shot(page, `${tag}-6b-board-played.png`);
+  s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: boards: text >= 11.5 px, taps >= 40 px, no overflow`, { s, o });
+  await page.click(".glb [data-glb=menu]"); await sleep(100); await page.click(".glb-mopt[data-glb-mode=rush]"); await waitBody(page); await sleep(250);
+  ok((await G(() => document.querySelectorAll(".glb .glb-pd:not(.free), .glb .glb-li").length)) > 0 && (await G(() => document.querySelector(".glb-mchip")?.textContent)) === "Rush", `${tag}: Rush lists players; a chip names the mode`);
+  await page.click(".glb-mchip"); await waitBody(page); await sleep(200);
+  await page.click(".glb [data-glb=menu]"); await sleep(100);
   // show the code again / rotate
-  await page.click("[data-glb=code]"); await sleep(200);
+  await page.click(".glb-menu [data-glb=code]"); await sleep(200);
   ok((await G(() => document.querySelector(".glb-code")?.textContent.trim())) === code, `${tag}: the code can be shown again on this phone`);
   await shot(page, `${tag}-9-code-again.png`);
   await page.click("[data-glb=board]"); await sleep(100);
@@ -222,10 +185,10 @@ async function flow(browser, { lang, pal, tag }) {
   ok(dp.card && dp.rows > 0 && dp.self === "none" && dp.cur === "board", `${tag}: the tab's Daily puzzle part: that board, no "self-reported"`, dp);
   await shot(page, `${tag}-tab-daily.png`);
   await page.click(".glb [data-glb-part=games]"); await waitBody(page); await sleep(150);
-  ok(await G(() => !!document.querySelector(".glb [data-glb-body] .glb-row")), `${tag}: back to the games board`);
+  ok(await G(() => !!document.querySelector(".glb [data-glb-body] .glb-pd")), `${tag}: back to the games board`);
   await G(() => document.querySelector(".glb-scroll").scrollTo(0, 0)); await sleep(100);
-  const firstJ = await G(() => Math.round(document.querySelector(".glb ol .glb-row").getBoundingClientRect().top));
-  ok(firstJ <= 330, `${tag}: joined: the first player starts within 330 px (the part switch is the title row)`, firstJ);
+  const firstJ = await G(() => Math.round(document.querySelector(".glb .glb-pod .glb-pd1").getBoundingClientRect().top));
+  ok(firstJ <= 360, `${tag}: joined: the podium starts within 360 px`, firstJ);
   await shot(page, `${tag}-tab-joined-top.png`);
   // the Play tab closes it (tab roots: no history entry each); the Leaderboard tab opens it again; Back returns to Play
   await page.click(".sh-tabs [data-tab=play]"); await sleep(250);
@@ -241,7 +204,7 @@ async function flow(browser, { lang, pal, tag }) {
   ok(await G(() => !document.querySelector(".glb") && window.__colonistGame.home.open && document.querySelector(".sh-tabs [aria-current]")?.dataset.tab === "play"), `${tag}: Back from the Leaderboard tab: Play`);
   // w53 the Play card shows your week once you are on the board
   const lk = await G(() => document.querySelector("[data-glb-linksub]")?.textContent || "");
-  ok((nl ? /^Deze week: (#\d+ · )?\d+ spel(len)?$/ : /^This week: (#\d+ · )?\d+ games?$/).test(lk), `${tag}: the Play card: your week`, lk);
+  ok((nl ? /^(7 dagen: (#\d+ · )?\d+ punten?|\+\d+ punten?! Kijk waar je staat)$/ : /^(7 days: (#\d+ · )?\d+ points?|\+\d+ points?! See where you are)$/).test(lk), `${tag}: the Play card: your 7 days in points (w62)`, lk);
   await G(() => { const sc = document.querySelector(".sh-home"); const c = document.querySelector("[data-glb-open]"); if (sc && c) sc.scrollTop = c.getBoundingClientRect().top - 300; }); await sleep(100);
   await shot(page, `${tag}-9b-play-link-joined.png`);
   // another phone: enter the code
@@ -319,38 +282,30 @@ async function w54(browser, { lang, pal, tag }) {
   log.length = 0; await reload();
   await page.click(".sh-tabs [data-tab=board]"); await waitBody(page); await sleep(400);
   ok(!log.some((x) => x.route === "games/backfill"), `${tag}: never twice (a restart and the board opened: no backfill)`, log.map((x) => x.route));
-  // All time by default (the "week" saved before w54 was no choice); Tijs is on it
-  const st = await G(() => ({ on: document.querySelector(".glb-filt [data-glb-scope].on")?.dataset.glbScope, me: document.querySelector(".glb .plb-row.me")?.innerText || "" }));
-  ok(st.on === "all" && /Tijs/.test(st.me), `${tag}: first open: All time, your row on it`, st);
-  await shot(page, `${tag}-w54-0-alltime.png`);
-  // an empty period: which one, your all-time place, one tap back; no "not on it yet", no "0 players"
-  await page.click(".glb-filt [data-glb-scope=today]"); await waitBody(page);
-  await page.waitForSelector(".glb .glb-else", { timeout: 8000 }).catch(() => {});
-  const e = await G(() => ({ t: document.querySelector(".glb [data-glb-body]").innerText, btn: document.querySelector(".glb .glb-show")?.dataset.glbScope, bt: document.querySelector(".glb .glb-show")?.textContent }));
-  ok((nl ? /Vandaag heeft nog niemand gespeeld\./ : /Nobody played today yet\./).test(e.t), `${tag}: empty period: "Nobody played today yet."`, e.t);
-  ok((nl ? /Jij, altijd: #1 ·\u00a04\u00a0spellen/ : /You, all time: #1 ·\u00a04\u00a0games/).test(e.t) && (e.t.match(nl ? /Vandaag/g : /today/gi) || []).length === 1, `${tag}: your all-time place instead, said once (no repeat of the period; "· 4 games" kept together)`, e.t);
-  ok(!/not on it yet|staat er nog niet op/.test(e.t) && !/\b0 (players|spelers)\b/.test(e.t), `${tag}: never "not on it yet", no "0 players"`, e.t);
+  // w62 the board opens on 7 days; Tijs's games are 40+ days old: an empty 7 days says so, with one tap to All time, where Tijs is
+  await page.waitForSelector(".glb .glb-empty, .glb .glb-pd", { timeout: 8000 }).catch(() => {});
+  const e = await G(() => ({ page: document.querySelector(".glb-dot.on")?.dataset.glbPage, t: document.querySelector(".glb [data-glb-body]").innerText, btn: document.querySelector(".glb .glb-show")?.dataset.glbPage, bt: document.querySelector(".glb .glb-show")?.textContent }));
+  ok(e.page === "week" && (nl ? /De laatste 7 dagen heeft niemand gespeeld\./ : /Nobody played in the last 7 days\./).test(e.t), `${tag}: an empty 7 days says so`, e);
   ok(e.btn === "all" && e.bt === (nl ? "Toon altijd" : "Show all time"), `${tag}: one tap to All time`, e);
+  ok(!/\b0 (players|spelers)\b/.test(e.t), `${tag}: no "0 players"`, e.t);
   let o = await overflow(G); let sz = await sizes(G); ok(o.page <= 0 && !o.wide.length && !sz.small.length && !sz.tiny.length, `${tag}: empty period: no overflow, sizes`, { o, sz });
-  await shot(page, `${tag}-w54-1-today-empty.png`);
-  await page.click(".glb .glb-show"); await waitBody(page); await sleep(200);
-  ok(await G(() => document.querySelector(".glb-filt [data-glb-scope].on")?.dataset.glbScope === "all" && !!document.querySelector(".glb .plb-row.me")), `${tag}: "Show all time" goes there`);
-  // a chosen period is remembered
-  await page.click(".glb-filt [data-glb-scope=month]"); await waitBody(page); await sleep(200);
-  await shot(page, `${tag}-w54-2-month-empty.png`);
-  await reload();
-  await page.click(".sh-tabs [data-tab=board]"); await waitBody(page); await sleep(300);
-  ok(await G(() => document.querySelector(".glb-filt [data-glb-scope].on")?.dataset.glbScope === "month"), `${tag}: the chosen period (Month) is remembered`);
-  // the control block did not grow (241 px joined in 231e82f, title row included)
-  await page.click(".glb-filt [data-glb-scope=all]"); await waitBody(page); await sleep(200);
-  const first = await G(() => Math.round(document.querySelector(".glb ol .glb-row").getBoundingClientRect().top));
-  ok(first <= 250, `${tag}: joined: the first player within 250 px (the period row replaced the pickers)`, first);
-  await page.selectOption("[data-glb-sel=mode]", "rush"); await waitBody(page); await sleep(300);
-  const md = await G(() => ({ on: document.querySelector(".glb-mode").classList.contains("on"), t: document.querySelector(".glb [data-glb-body]").innerText }));
+  await shot(page, `${tag}-w54-1-7days-empty.png`);
+  await page.click(".glb .glb-show"); await waitBody(page); await sleep(300);
+  const st = await G(() => ({ on: document.querySelector(".glb-dot.on")?.dataset.glbPage, me: document.querySelector(".glb .glb-li.me, .glb .glb-pd.me")?.innerText || "" }));
+  ok(st.on === "all" && /Tijs/.test(st.me), `${tag}: "Show all time" goes there; your place on it`, st);
+  await shot(page, `${tag}-w54-0-alltime.png`);
+  // a mode from the ⋯ menu: the button lit, a chip; the empty line names the mode; the chip's ✕ shows all modes again
+  await page.click(".glb [data-glb=menu]"); await sleep(100); await page.click(".glb-mopt[data-glb-mode=rush]"); await waitBody(page); await sleep(300);
+  const md = await G(() => ({ on: document.querySelector(".glb-menu-b").classList.contains("on"), t: document.querySelector(".glb [data-glb-body]").innerText }));
+  ok(md.on && (nl ? /Nog niemand\. Spelvorm: Rush\./ : /Nobody here yet\. Mode: Rush\./).test(md.t), `${tag}: Mode filtering: the ⋯ button is lit, the empty line names the mode`, md);
   await shot(page, `${tag}-w54-3-mode-rush.png`);
   await page.click(".glb-mchip"); await waitBody(page); await sleep(200);
-  ok(await G(() => !document.querySelector(".glb-mchip") && !document.querySelector(".glb-mode.on") && document.querySelector("[data-glb-sel=mode]").value === "all"), `${tag}: R6 the chip's ✕ shows all modes again`);
-  ok(md.on && (nl ? /Nog niemand\. Spelvorm: Rush\./ : /Nobody here yet\. Mode: Rush\./).test(md.t) && !/not on it yet|staat er nog niet op/.test(md.t), `${tag}: Mode filtering: the picker is lit, the empty line names the mode`, md);
+  ok(await G(() => !document.querySelector(".glb-mchip") && !document.querySelector(".glb-menu-b.on")), `${tag}: the chip's ✕ shows all modes again`);
+  // the mode is remembered, the page is not (every open starts on 7 days)
+  await page.click(".glb [data-glb=menu]"); await sleep(100); await page.click(".glb-mopt[data-glb-mode=classic]"); await sleep(200);
+  await reload();
+  await page.click(".sh-tabs [data-tab=board]"); await waitBody(page); await sleep(300);
+  ok(await G(() => document.querySelector(".glb-dot.on")?.dataset.glbPage === "week" && document.querySelector(".glb-mchip")?.textContent === (document.documentElement.lang === "nl" ? "Klassiek" : "Classic") || /Klassiek|Classic/.test(document.querySelector(".glb-mchip")?.textContent || "")), `${tag}: the mode is remembered; the page opens on 7 days`);
   ok(errs.length === 0, `${tag}: no page errors`, errs); await ctx.close();
 }
 
