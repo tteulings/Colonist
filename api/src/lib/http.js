@@ -2,6 +2,7 @@
 "use strict";
 const core = require("./core.js");
 const games = require("./games.js"); // w48 the games leaderboard
+const feedback = require("./feedback.js"); // w70 reports from the app (docs/feedback.md)
 
 const ROUTES = [
   ["POST", "answer", core.postAnswer],
@@ -18,9 +19,12 @@ const ROUTES = [
   ["POST", "games/nick", games.postGamesNick],
   ["DELETE", "games/me", games.deleteGamesMe],
   ["GET", "games/board", games.getGamesBoard],
+  // w70 feedback: a report (text, screenshot, game state) and this device's own list. No admin route: api/scripts/feedback-admin.mjs
+  ["POST", "feedback", feedback.postFeedback],
+  ["GET", "feedback/mine", feedback.getMine],
 ];
-/** The largest request body a route takes (bytes): the backfill sends up to 100 game summaries at once. */
-const maxBody = (route) => (route === "games/backfill" ? 40000 : 4000);
+/** The largest request body a route takes (characters): the backfill sends up to 100 game summaries at once; w70 a report carries a picture and game states. */
+const maxBody = (route) => (route === "feedback" ? feedback.BODY_MAX : route === "games/backfill" ? 40000 : 4000);
 /** Handle one request. r: { method, route, origin, query, body (parsed or null), deviceId, ip }. Returns { status, headers, body }. */
 async function handle(store, env, r) {
   const allow = core.corsOrigin(env.ALLOWED_ORIGIN, r.origin);
