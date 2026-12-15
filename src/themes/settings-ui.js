@@ -14,7 +14,7 @@ const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 import { liveWinMode, setLiveWin, liveRefineOn, setLiveRefine } from "../live-bar.js";
 import { recapPoints, setRecapPoints } from "../review-recap.js";
 import { langChoice, setLang } from "../i18n.js";
-import { shakeSupported, shakeOn, setShakeOn } from "../shake-roll.js";
+import { motionSettingsHtml, bindMotionSettings } from "../motion-settings.js"; // w71 shake level + test meter, end-turn gesture, vibration
 import { etaDeepX } from "../review/eta.js"; // w47 the ratio from the same estimate as every review time
 import { setupSpotsPref, SETUP_SPOTS_KEY } from "../review/evaluate.js"; // w48 Start spots in review: All / Fast
 import { gamesBoard } from "../games-board.js"; // w48 the games leaderboard group
@@ -197,7 +197,6 @@ export class SettingsUI {
       ${this.group("shGameH", "Game",
         row("Language", "Menus, the game, reviews and the AI recap.", seg("data-lang", "Language", [["en", "English", " data-i18n-skip"], ["nl", "Nederlands", " data-i18n-skip"]], lc), "shLgT") +
         `<div class="sh-set-embed" data-mount="game"></div>` +
-        (shakeSupported() ? row("Shake to roll", "Shake your phone on your turn to roll the dice.", swBtn("data-shake", shakeOn(), "shShT"), "shShT") : "") +
         row("Live win chance", "A thin bar under the players, or a number on each player. Simulates games, more precise as you watch (the dots).", seg("data-live", "Live win chance", [["off", "Off"], ["bar", "Bar"], ["chips", "On players"]], liveWinMode()), "shLwT") +
         row("Keep refining (simulates more games)", "Like a chess engine: the numbers come from simulated games and sharpen while you think (the dots fill). Off: the quick model only, saves battery.", swBtn("data-refine", liveRefineOn(), "shLrT"), "shLrT") +
         row("Review automatically after a game", "Checks your moves in the background.", swBtn("data-rvauto", auto, "shRaT"), "shRaT") +
@@ -205,6 +204,7 @@ export class SettingsUI {
         row("Start spots in review", "All: every free spot played out at your picks and on the empty board (about +30 s on a Deep review). Top picks: the model picks a few to check.", seg("data-rvspots", "Start spots in review", [["all", "All"], ["fast", "Top picks"]], setupSpotsPref()), "shRsT") +
         row("Recap turning points", "How many moments the AI recap tells about.", seg("data-pts", "Recap turning points", [2, 3, 4].map((k) => [k, String(k)]), recapPoints()), "shRpT") +
         `<details class="sh-bots-d"><summary><b>Bot personalities</b><small>Fine-tune each bot, and see how you do against them</small></summary><button type="button" class="sh-set-row sh-set-link" data-go="bots"><span class="sh-set-t"><b>Leaderboard and profiles</b><small>Who is strongest, and how you do against each bot</small></span>${CHEV}</button><div class="sh-set-embed" data-mount="bots"></div></details>`)}
+      ${motionSettingsHtml({ row, seg, swBtn }) /* w71 Motion & vibration: its own group (src/motion-settings.js) */}
       ${this.group("shLearnH", "Learn",
         row("Explain the set-up", "For new games", swBtn("data-explain", explainOn(g), "shExT"), "shExT") +
         link("intro", "How does Katan work?", "Cards, robber, winning"))}
@@ -237,7 +237,7 @@ export class SettingsUI {
     pick("[data-lang]", "data-lang", (v) => { setLang(v); });
     pick("[data-live]", "data-live", (v) => setLiveWin(v));
     sw("[data-refine]", setLiveRefine);
-    sw("[data-shake]", (v) => { const b = body.querySelector("[data-shake]"); setShakeOn(v).then((ok) => { if (b && ok !== v) { b.classList.toggle("on", ok); b.setAttribute("aria-checked", String(ok)); } }); }); // iOS: the tap asks for motion access
+    bindMotionSettings(body); // w71 (src/motion-settings.js); iOS: the tap asks for motion access
     sw("[data-rvauto]", (v) => { try { localStorage.setItem("colonist_review_auto", v ? "on" : "off"); } catch (_) {} });
     pick("[data-rvmodel]", "data-rvmodel", (v) => { try { localStorage.setItem("colonist_review_model", v); } catch (_) {} });
     pick("[data-rvspots]", "data-rvspots", (v) => { try { localStorage.setItem(SETUP_SPOTS_KEY, v === "fast" ? "fast" : "all"); } catch (_) {} }); // w48 Start spots in review

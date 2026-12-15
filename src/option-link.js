@@ -9,6 +9,8 @@
 //     (touch-action: none on the strip, so the drag never scrolls the page). bindHover(el): rows highlight under a mouse pointer (not on touch: a touch scrolls).
 // Rows / cells are any elements with data-bl-id inside `root`; ids are strings. highlight / onBoardTap mirror the board half's names, so the two can merge.
 // Animations are the host's CSS (150 ms, none under prefers-reduced-motion).
+import { hapticsOn } from "./haptics.js"; // w71 Settings > Vibration
+
 export class OptionLink {
   /** root: the element holding the rows / cells; show(id | null, { sel, hl }): draw the preview on the board (called on every change) */
   constructor({ root = null, show = null } = {}) {
@@ -33,7 +35,7 @@ export class OptionLink {
   bindScrub(el) {
     if (!el) return;
     let id0 = null, down = false;
-    const buzz = () => { try { if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(5); } catch (_) { /* not allowed */ } }; // w53 a tick on each new cell, where the device has one
+    const buzz = () => { try { if (hapticsOn()) navigator.vibrate(5); } catch (_) { /* not allowed */ } }; // w53 a tick on each new cell, where the device has one (w71: unless Settings > Vibration is off)
     const on = (t, f) => { el.addEventListener(t, f); this._off.push(() => el.removeEventListener(t, f)); };
     on("pointerdown", (e) => { down = true; id0 = this.idAt(e.clientX, e.clientY); try { el.setPointerCapture(e.pointerId); } catch (_) { /* a synthetic event */ } if (id0 != null) this.highlight(id0); e.preventDefault(); });
     on("pointermove", (e) => { if (!down) return; const id = this.idAt(e.clientX, e.clientY); if (id != null) { if (id !== id0) buzz(); id0 = id; this.highlight(id); } });

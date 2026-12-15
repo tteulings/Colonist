@@ -83,6 +83,7 @@ const RESOURCE_SHORT = { wood: "Wd", brick: "Br", sheep: "Sh", wheat: "Wh", ore:
 import { RES_EN as RESOURCE_LABEL, RES_NL, RES_ICON_URL } from "./resources.js";
 import { oicon, cicon, uicon } from "./ui-icons.js";
 import { installShakeRoll } from "./shake-roll.js"; // v2.0.34 shake the phone to roll
+import { installHaptics, buzz } from "./haptics.js"; // w71 vibration (Settings > Vibration)
 import { startLocalizer, tr, onLang, localize, lang as langNow } from "./i18n.js"; // v1.87 English / Dutch for the whole app
 startLocalizer();
 const DEV_SHORT = { knight: "Knight", monopoly: "Monopoly", yearOfPlenty: "Plenty", roadBuilding: "Roads", victoryPoint: "Point" }; // the always-visible name on a held card
@@ -1751,7 +1752,7 @@ class ColonistFullGame extends GameCore {
         ts.holdTimer = window.setTimeout(() => {
           if (ts.mode !== "tap" || ts.aim || !this.showHexCallout(ts.startX, ts.startY)) return;
           ts.mode = "hold";
-          try { navigator.vibrate?.(12); } catch (_) { /* no haptics */ }
+          buzz("tick"); // w71 through Settings > Vibration
         }, HEX_HOLD_MS);
       }
       if (event.touches.length >= 2) clearTimeout(ts.holdTimer);
@@ -7732,7 +7733,8 @@ installScreenGuard(game); // w45 the app frame never scrolls away; an uncaught e
 window.__colonistLook = getLook; // debug/testing handle: the characters at the table (v1.99.3)
 onLang(() => { try { game._lastLogKey = null; game.render?.(); if (game.home?.open) game.home.render(); } catch (_) { /* the page is localized by src/i18n.js anyway */ } }); // v1.87 a new language: the journal and Home are built again
 game._navInstall(); // v1.26 Back closes the top screen / sheet (src/nav.js)
-installShakeRoll(game); // v2.0.34 a shake = a tap on Roll dice (src/shake-roll.js)
+installShakeRoll(game); // v2.0.34 a shake = a tap on Roll dice (src/shake-roll.js); w71 + the end-turn gesture
+installHaptics(game); // w71 buzzes for your turn, your dice, the robber, offers, the end (src/haptics.js)
 if (document.documentElement.dataset.labwatch) game._watchBoot(); // lab-137 an AI Lab game watched full screen (the normal game screen, spectator)
 else if (document.documentElement.dataset.lab) game._labBoot(document.documentElement.dataset.lab); // AI Lab engine (lab.html)
 else { // v1.99.7 index.html#bots (Back from the AI Lab): the Bots page opens
