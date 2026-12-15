@@ -190,7 +190,7 @@ export function normalizeSettings(raw) {
   s.board = isVariant(s.board) ? s.board : DEFAULT_VARIANT; // the registry's board ids (src/sim/rules/variants.js); anything else: the classic island
   // the seats the variant supports (Seafarers and the map boards: 2-4, the classic island 2-6, the Big board 3-6), never more than there are seats
   s.numBots = clamp(Math.round(Number(s.numBots)) || 3, minPlayersOf(s.board) - 1, Math.min(maxBotsOf(s.board), PLAYER_CONFIG.length - 1));
-  if (!rushOf(s.board)) s.mode = "classic"; // w51 the Big board is Classic only
+  if (!rushOf(s.board)) s.mode = "classic"; // a Classic-only variant (none since w66: the Big board plays Rush too)
   // v0.93: 5 / 8 / 15 s (older 10 → 8, 20 / 30 → 15); the old 15 s default moves to the new 8 s default once
   const ri = Number(s.rushInterval);
   if (!(Number(s.rushPace) >= 93) && ri === 15) s.rushInterval = DEFAULT_SETTINGS.rushInterval;

@@ -13,6 +13,8 @@
 //   pieces          7 settlements, 5 cities, 20 roads per player (the base 5 / 4 / 15 is too few for 13 points on a board this size).
 //   target          13 points (fixed). One robber. Longest road (5+) and Largest army (3+) as in the base game. With 5-6 players the
 //                   extension's Special Building Phase applies (./six-sbp.js: it follows the seat count, whatever the board).
+//   Rush (w66)      the same table, bank, deck, pieces and 13 points (Rush keeps the target on every board); no build window (Rush has
+//                   none); the roll interval follows the seat count as on the Island (15 s by default at 5-6, ./six-sbp.js BIG_RUSH_INTERVAL).
 // (literal numbers, no import of ../core/constants.js: constants.js -> variants.js -> this file is an import cycle; the values are 2 x
 // BANK_SIZE and 2 x DEV_DECK, checked by tests/big-w51.js)
 import { assignPoolTiles } from "./six-board.js";

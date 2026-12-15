@@ -11,7 +11,7 @@
 //   scenario   the fixed Seafarers scenario, or null
 //   bank, devDeck, limits  (optional) the variant's own bank size per resource, development deck and piece limits; absent = the base game's
 //              (the 5-6 player table's 24 / 34 follow the seat count, not the variant: GameCore.bigBoard)
-//   rush       false when the variant is Classic only (the Big board)
+//   rush       false when the variant is Classic only (none today; the Big board plays Rush too since w66)
 // Unsupported combinations (an unknown board, a seat count outside `players`, e.g. Seafarers for 5-6) are refused by checkVariant / assertVariant,
 // never silently clamped. normalizeSettings (./game-core.js) still clamps what a person picked on the settings screen into the supported range.
 //
@@ -57,7 +57,7 @@ export const VARIANTS = Object.freeze({
   shape: def({ id: "shape", family: "maps", players: [2, 4], name: { en: "Random shape", nl: "Willekeurige vorm" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "map", randomShape: true }), winPoints: EDIT_POINTS, terms: "classic" }),
   seafarers: def({ id: "seafarers", family: "seafarers", players: [2, 4], name: { en: "Seafarers", nl: "Zeevaarders" }, caps: SEA_CAPS, winPoints: SEA_POINTS, terms: "sea", scenario: "newShores" }),
   double: def({ id: "double", family: "double", players: [3, 6], name: { en: "Roar Special", nl: "Roar Special" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "double", beginnerLayout: false }),
-    winPoints: Object.freeze({ get def() { return DOUBLE_WIN_POINTS; }, edit: null }), terms: "classic", rush: false,
+    winPoints: Object.freeze({ get def() { return DOUBLE_WIN_POINTS; }, edit: null }), terms: "classic",
     lazy: { bank: () => DOUBLE_BANK_SIZE, devDeck: () => DOUBLE_DEV_DECK, limits: () => DOUBLE_LIMITS } }),
   randsea: def({ id: "randsea", family: "seafarers", players: [2, 4], name: { en: "Random Seafarers", nl: "Willekeurige Zeevaarders" }, caps: Object.freeze({ ...SEA_CAPS, randomShape: true }), winPoints: SEA_POINTS, terms: "sea", styles: () => SEA_STYLES }),
 });
@@ -105,7 +105,7 @@ export const winPointsOf = (V, settings) => { const W = variantOf(V).winPoints; 
 /** Costs and piece limits of the variant (constants.js tables; the ship only where caps.ships). */
 export const costsOf = (V) => (variantOf(V).caps.ships ? COSTS_SEA : COSTS);
 export const limitsOf = (V) => (variantOf(V).limits ?? (variantOf(V).caps.ships ? PIECE_LIMITS_SEA : PIECE_LIMITS));
-/** Does the variant play Rush too? (false: Classic only, the Big board) */
+/** Does the variant play Rush too? (false: Classic only; every variant does since w66, the Big board included) */
 export const rushOf = (V) => variantOf(V).rush !== false;
 /** The fewest seats the variant is dealt for (the Big board: 3). */
 export const minPlayersOf = (V) => variantOf(V).players[0];
@@ -120,7 +120,7 @@ export const variantShortName = (b) => (variantIsMap(b) ? VARIANTS[b].name.en : 
 export function variantLabel(m, lang = "en") {
   const nl = lang === "nl", V = variantById(m?.board);
   const head = V?.caps.ships ? (nl ? "Zeevaarders" : "Seafarers") : m?.mode === "rush" ? "Rush" : nl ? "Klassiek" : "Classic";
-  if (V?.family === "double") return V.name[nl ? "nl" : "en"];
+  if (V?.family === "double") return (m?.mode === "rush" ? "Rush · " : "") + V.name[nl ? "nl" : "en"]; // w66 Rush on the Big board: "Rush · Roar Special"
   if (V?.family === "maps") return head + " · " + V.name[nl ? "nl" : "en"];
   if (V?.id === "randsea") { const st = (nl ? SEA_STYLE_NL : SEA_STYLE_NAME)[m.sty]; return head + " · " + (nl ? "Willekeurig" : "Random") + (st ? " · " + st : ""); }
   return head;

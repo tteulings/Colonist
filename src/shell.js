@@ -100,7 +100,7 @@ export class Chrome {
   /** w63 where the gear goes: the header row of the screen on top, at its right end, level with the title.
    *  A screen may offer a place of its own: an element with class "sh-gear-slot" (the gear is appended to it); otherwise
    *  a full-screen sheet (.hs: Review, Bots, Leaderboard, Lessons, ...) its .hs-bar; Home (Play, Daily puzzle) its title header;
-   *  the post-game review its .rv-bar; a running game the top right of the board (its own place, level with the zoom buttons, the dice below it). null: nowhere (parked, hidden). */
+   *  the post-game review its .rv-bar. null: nowhere (parked, hidden), also a running game (w66: Settings is in its ☰ menu). */
   host() {
     const g = this.game;
     const vis = (e) => !!e && e.isConnected && !e.hidden && getComputedStyle(e).display !== "none";
@@ -114,7 +114,7 @@ export class Chrome {
     if (g.home?.open && g.home.el) return at(g.home.el, ".sh-brand, .sh-title", "home");
     const rv = g._rvEl; if (vis(rv)) return at(rv, ":scope > .rv-bar", "bar");
     const ov = g._stOverlay; if (vis(ov)) return at(ov, ":scope > .rv-bar, :scope > .gs-top", "bar"); // the results of a finished game
-    if (g.home && !g.home.open) { const k = document.querySelector("#boardWrap .lefttop"); return k ? [k, "game"] : null; } // a game: top right of the board, above the dice
+    // w66 a running game: no gear on the board (Settings is in the ☰ menu: GameMenu's "Settings" row); the board keeps its whole area
     return null;
   }
   /** Put the gear in its place (idempotent: nothing moves when it is there already) and watch the screens that can redraw around it. */
@@ -221,7 +221,7 @@ const fewMap = (board) => (VARIANTS[board]?.players?.[1] ?? 6) <= SEA_MAX_BOTS +
 const minBotsFor = (board) => Math.max(1, (VARIANTS[board]?.players?.[0] ?? 2) - 1);
 /** Can this map be played by this many players? */
 const seatsFit = (board, players) => players >= minBotsFor(board) + 1 && (!fewMap(board) || players <= SEA_MAX_BOTS + 1);
-/** w51 a Classic-only map (the Big board): Rush is off there. */
+/** A Classic-only map (variants.js rush: false): Rush is off there. None since w66 (Roar Special plays Rush too); kept for a future one. */
 const classicOnly = (board) => VARIANTS[board]?.rush === false;
 const seaOn = (d) => fewMap(d.board);
 const maxBotsOf = (D, d) => (seaOn(d) ? SEA_MAX_BOTS : D.PLAYER_CONFIG.length - 1);
@@ -239,7 +239,7 @@ export function setBoardD(game, D, d, raw) {
   if (seaOn(d) && d.numBots > SEA_MAX_BOTS) { game._ngBotsIsland = d.numBots; d.numBots = SEA_MAX_BOTS; }
   else if (!seaOn(d) && game._ngBotsIsland) { d.numBots = game._ngBotsIsland; game._ngBotsIsland = 0; }
   if (d.numBots < minBotsFor(d.board)) d.numBots = minBotsFor(d.board); // w51 the Big board: 3 players at least
-  if (classicOnly(d.board) && d.mode === "rush") setModeD(d, "classic"); // w51 the Big board is Classic only
+  if (classicOnly(d.board) && d.mode === "rush") setModeD(d, "classic"); // a Classic-only map (none since w66: Roar Special plays Rush too)
   bigAdjustD(D, d, prev);
 }
 /** Total players at the table (you included). */
@@ -572,7 +572,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
       <section class="sh-sec"><div class="sh-lab-row"><h3 class="sh-lab" id="shOppL">Opponents</h3><span class="sh-chip" aria-live="polite">${nBots === 1 ? "1 bot" : `${nBots} bots`}</span></div>
         <div class="sh-bots" role="group" aria-labelledby="shOppL">${avatars()}</div>
         ${mePlays()}
-        ${sea() ? `<p class="sh-help">Seafarers is for up to 4 players.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is for up to 4 players.</p>` : classicOnly(d.board) ? `<p class="sh-chips" aria-label="Roar Special"><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>` : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
+        ${sea() ? `<p class="sh-help">Seafarers is for up to 4 players.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is for up to 4 players.</p>` : d.board === "double" ? (d.mode === "rush" ? "" : `<p class="sh-chips" aria-label="Roar Special"><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>`) : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
       <section class="sh-sec"><h3 class="sh-lab">Level</h3>
         ${seg("level", LEVELS, inMain ? lv : "", "Bot level")}
         ${inMain ? "" : `<p class="sh-help">Now: <b>${esc(levelSummary())}</b></p>`}
@@ -800,13 +800,13 @@ export class GameMenu {
     const statsOk = !!(g.liveStatsAvailable?.() && !g._lsNeedsBoard?.());
     const row = (k, ic, t, sub, off = false) => `<button type="button" class="sh-row sh-row-pause" data-menu="${k}"${off ? ` disabled aria-disabled="true"` : ""}><span class="sh-row-ic" aria-hidden="true">${ic}</span><span class="sh-row-t"><b>${t}</b><small>${sub}</small></span>${CHEV}</button>`;
     el.innerHTML = `<div class="sh-sheet sh-sheet-pause" role="document"><div class="sh-grab" aria-hidden="true"></div>
-      <header class="sh-sheet-head"><h2 id="shPauseT" tabindex="-1">Pause${g.settings?.board === "double" ? ` <small class="sh-mode">Roar Special · ${g.winPoints} pt</small>` : ""}</h2><button type="button" class="sh-x" data-menu-x aria-label="Close">${oicon("close")}</button></header>
+      <header class="sh-sheet-head"><h2 id="shPauseT" tabindex="-1">Pause${g.settings?.board === "double" ? ` <small class="sh-mode">${g.settings?.mode === "rush" ? "Rush · " : ""}Roar Special · ${g.winPoints} pt</small>` : ""}</h2><button type="button" class="sh-x" data-menu-x aria-label="Close">${oicon("close")}</button></header>
       <div class="sh-sheet-body">
         ${sr ? `<div class="sh-speed"><div class="sh-lab-row"><h3 class="sh-lab">Bots</h3>${g._botLevelLabel?.() ? `<span class="sh-chip">${esc(g._botLevelLabel())}</span>` : ""}</div>
           <div class="sh-speed-row"><span id="shSpT">Bot speed</span><div class="sh-seg sh-seg-sm" role="radiogroup" aria-labelledby="shSpT"><button type="button" role="radio" data-speed="slow" aria-checked="${!fast}" class="${fast ? "" : "on"}">Slow</button><button type="button" role="radio" data-speed="fast" aria-checked="${fast}" class="${fast ? "on" : ""}">Fast</button></div></div></div>` : ""}
         <div class="sh-rows">
           ${row("intro", oicon("book"), "Explain", "Numbers, ports, robber")}
-          ${row("stats", oicon("bars"), "Standings and stats", "Dice, points and income", !statsOk)}
+          ${row("stats", oicon("bars"), "Standings and stats", statsOk ? "Dice, points and income" : "After your move on the board", !statsOk)}
           ${row("settings", oicon("settings"), "Settings", "Sound, colours, language")}
           ${g.daily ? row("giveup", oicon("target"), "Give up", g.daily.practice ? "End this practice run" : "Counts as a loss") : ""}
           ${row("newgame", oicon("dice"), "New game", "Your current game is kept")}
