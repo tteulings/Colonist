@@ -6018,9 +6018,10 @@ class ColonistFullGame extends GameCore {
     const lbw = this._lbOf?.(this.players.indexOf(player)); // v1.99.9 the live win chance, with the model it comes from
     if (lbw) html += row(tr("Win chance"), `<b>${lbw.pct}</b> <small>${this._lbModel()}</small>`) + (this._lbSumNote() ? `<div class="vp-tooltip-row"><small>${this._lbSumNote()}</small></div>` : "");
     html += '<div class="vp-tooltip-section" style="margin-top:0.35rem">Points</div>';
+    const lim = this.variant?.limits ?? PIECE_LIMITS; // w69 the variant's pieces (the Big board: 7 / 5 / 20), as the engine's piecesLeft counts them; was a fixed 5 / 4 / 15
     const vpRows = [
-      { label: `Settlements (${settlements}/5)`, value: settlements },
-      { label: `Cities (${cities}/4)`, value: `${cities} × 2 = ${cities * 2}` },
+      { label: `Settlements (${settlements}/${lim.settlement})`, value: settlements },
+      { label: `Cities (${cities}/${lim.city})`, value: `${cities} × 2 = ${cities * 2}` },
     ];
     if (devVP > 0) vpRows.push({ label: "Dev points", value: devVP });
     if (longestRoad) vpRows.push({ label: this.sea ? "Longest trade route" : "Longest road", value: 2 }); // ⚓
@@ -6029,7 +6030,7 @@ class ColonistFullGame extends GameCore {
     vpRows.push({ label: "Total", value: total, total: true });
     html += vpRows.map((r) => row(r.label, r.value, r.total ? " vp-tooltip-total" : "")).join("");
     html += '<div class="vp-tooltip-section" style="margin-top:0.35rem">Pieces</div>';
-    html += row("Roads", `${roads}/15`);
+    html += row("Roads", `${roads}/${lim.road}`);
     if (this.sea) html += row("Ships", `${player.ships.size}/15`); // ⚓
     if (opts?.profile) html += `<button type="button" class="vp-tooltip-prof">Bot profile<span aria-hidden="true"> ›</span></button>`;
     tip.innerHTML = html;
