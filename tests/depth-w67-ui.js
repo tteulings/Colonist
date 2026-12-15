@@ -46,9 +46,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // the control: three options, Standard chosen, the win chance's +- from W's own se
     const c0 = await page.evaluate(() => { const c = document.querySelector("[data-dpctl]"); return c && { opts: [...c.querySelectorAll("[data-dpd]")].map((b) => [b.dataset.dpd, b.textContent.trim(), b.getAttribute("aria-checked")]), st: c.querySelector("[data-dpst]")?.textContent.replace(/\s+/g, " ").trim(), inLine: !!c.closest(".px-time") }; });
     ok(c0 && c0.opts.length === 3 && c0.opts[0][2] === "true" && c0.inLine, "nl 360: the control sits in the win chance card, Standard chosen", c0?.opts);
-    ok(c0 && /^Standaard ?direct$/.test(c0.opts[0][1]) && /^Diep ?alle zetten, ~\d+ (s|min|h)$/.test(c0.opts[1][1]) && /^Super diep ?per zet, ~\d+ (s|min)$/.test(c0.opts[2][1]), "nl 360: Standaard (direct) / Diep (alle zetten, ~t) / Super diep (per zet, ~t)", c0?.opts.map((o) => o[1]).join("|"));
+    ok(c0 && /^Standaard ?direct$/.test(c0.opts[0][1]) && /^Diep ?alle zetten, meet tijd…$/.test(c0.opts[1][1]) && /^Super diep ?per zet, meet tijd…$/.test(c0.opts[2][1]), "nl 360: Standaard (direct) / Diep / Super diep; before any measurement: meet tijd… (no number)", c0?.opts.map((o) => o[1]).join("|"));
     const pm = await page.evaluate(() => { const g = window.__colonistGame, p = g._dpLinePm(); return p && { se: p.se, F: p.F }; });
-    ok(pm && /^Marge ±\d+% · \d+ gespeelde toekomsten ?i$/.test(c0.st) && c0.st.includes(`±${Math.max(1, Math.round(pm.se * 100))}%`), "nl 360: Standard: Marge ±n% · n gespeelde toekomsten (W's own se, rounded) with an (i)", c0?.st);
+    ok(pm && /^Marge ±\d+% · gem\. \d+ toekomsten per zet ?i$/.test(c0.st) && c0.st.includes(`±${Math.max(1, Math.round(pm.se * 100))}%`), "nl 360: Standard: Marge ±n% · gem. n toekomsten per zet (W's own se, rounded) with an (i)", c0?.st);
     await page.tap("[data-dpinfo]"); await sleep(300);
     const inf = await page.evaluate(() => ({ t: document.querySelector(".dp-info")?.textContent.replace(/\s+/g, " ").trim() || "", su: document.querySelectorAll(".rv-card.px-time > .px-sun").length }));
     ok(/^De echte waarde ligt meestal binnen deze marge; meer toekomsten = kleinere marge\./.test(inf.t) && /Vóór jouw eerste keuze/.test(inf.t) && !/Before your|Set-up /.test(inf.t) && inf.su === 0, "nl 360: (i) explains the margin; the chart's two notes live in it (not under the chart)", inf);
@@ -64,6 +64,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(/^(B kost \d+%( \(±\d+%\))?|±0)$/.test(s0.head || ""), "nl 360: the header says the cost with one sign: B kost n% (±m%)", s0.head);
     const sz = await page.evaluate(() => { const e = document.querySelector(".rs-h .dp-gpm"); return e ? parseFloat(getComputedStyle(e).fontSize) : 99; }); ok(sz >= 12, "nl 360: the move's ± at >= 12 px", sz);
     await page.evaluate(() => document.querySelector(".dp-step")?.scrollIntoView({ block: "center" })); await sleep(300); await shot(page, "w67-step-std-nl-360-light");
+    const ccI = await page.evaluate(async () => { const g = window.__colonistGame; for (const d of g._dpTargets()) { g._rvQ = "all"; g._rvEnterStep(d); await new Promise((r) => setTimeout(r, 150)); if (document.querySelector(".rs-h .dp-cc")) return d; } return null; });
+    if (ccI != null) { await page.evaluate(() => document.querySelector(".rs-h")?.scrollIntoView({ block: "start" })); await sleep(300); await shot(page, "w67-closecall-nl-360-light");
+      const cc = await page.evaluate(() => ({ w: document.querySelector(".rs-h .dp-cc")?.textContent.trim(), em: document.querySelector(".rs-h em")?.className })); ok(cc.w === "Twijfelgeval" && cc.em === "neu", "nl 360: a close call reads Twijfelgeval with a neutral cost", cc); }
+    else console.log("skip close call shot (none in Standard)");
     const before = await page.evaluate(() => { const g = window.__colonistGame; return { acc: g._rvSeat(g._rvPid).sum?.acc, cls: g._rvDecisions(g._rv.revs[g._rvPid].results.filter((x) => !x.skip || x.skip === "trivial")).map((d) => d.cls).join(",") }; });
 
     // Deep: the whole game, progress, Stop, Continue
@@ -74,7 +78,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let j = await job(page); ok(!!j && j.kind === "game", "nl 360: Diep starts the whole-game run", j);
     let prog = ""; for (let k = 0; k < 40; k++) { await sleep(700); prog = await st(page); const jj = await job(page); if (jj && jj.done > 0) break; }
     const barH = await page.evaluate(() => { const e = document.querySelector("[data-dpst=line] .dp-bar"); return e ? e.getBoundingClientRect().height : 0; });
-    ok(/^Diep: zet \d+ van \d+ · ~\d+ (s|min|h) over ?Stop$/.test(prog) && barH >= 6, "nl 360: the run: a bar (>= 6 px), ONE counter with the time left, and Stop", { prog, barH });
+    ok(/^Diep: zet \d+ van \d+ · (< 1 min|~\d+ min|~1 uur|> 1 uur over|meet tijd…) ?Stop$/.test(prog) && barH >= 6, "nl 360: the run: a bar (>= 6 px), ONE counter with the time left, and Stop", { prog, barH });
     await shot(page, "w67-deep-run-nl-360-light");
     const jank = await page.evaluate(async () => { const d = []; let t = performance.now(); for (let k = 0; k < 60; k++) { await new Promise((r) => requestAnimationFrame(r)); const n = performance.now(); d.push(n - t); t = n; } d.sort((a, b) => a - b); return { med: Math.round(d[30]), p90: Math.round(d[54]) }; });
     ok(jank.med < 50 && jank.p90 < 150, "nl 360: the page keeps drawing during the run (the work is in the worker)", jank);
@@ -92,7 +96,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const j2 = await job(page); ok(!!j2 && j2.done >= 1, "nl 360: Continue resumes from what is stored (not from 0)", j2);
     await waitJob(page, 600);
     await sleep(800); await toCtl(page); prog = await st(page);
-    ok(new RegExp(`^Marge ±\\d+% · ${DF} gespeelde toekomsten ?i$`).test(prog), "nl 360: Diep done: the line at Diep's futures with its margin", prog);
+    ok(new RegExp(`^Marge ±\\d+% · gem\\. ${DF} toekomsten per zet ?i$`).test(prog), "nl 360: Diep done: the line at Diep's futures with its margin", prog);
     ok(await page.evaluate(() => document.querySelectorAll(".px-time .pin.dp-pend").length === 0), "nl 360: Diep done: no pin dimmed");
     await shot(page, "w67-deep-done-nl-360-light");
     // the moves read their W gap; the >= 2x rule
@@ -110,7 +114,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const heads = await page.evaluate(async (ids) => { const g = window.__colonistGame, out = []; for (const i of ids) { g._rvQ = "all"; g._rvEnterStep(i); await new Promise((r) => setTimeout(r, 120)); const h = document.querySelector(".rs-h"), x = g._dpRv(g._rvPid)?.results.find((y) => y.i === i); out.push({ i, word: h?.querySelector("b")?.textContent.trim(), em: h?.querySelector("em")?.textContent.replace(/\s+/g, " ").trim(), emc: h?.querySelector("em")?.className, line: document.querySelector(".rs-s")?.textContent || "", note: document.querySelector(".dp-note")?.textContent.replace(/\s+/g, " ").trim() || "", gap: x?.dp?.gap, se: x?.dp?.se, gp: Math.round(Math.max(0, x?.loss || 0) * 100) }); } return out; }, dv.rows.map((r) => r.i).slice(0, 25));
     const bad = heads.filter((h) => (h.gp > 0 && h.se > 0 && h.gap < 2 * h.se && h.word !== "Twijfelgeval") || (/^(Goed|Geweldig)/.test(h.word || "") && h.emc === "neg") || /[+−-]\d/.test(h.em || "") || /\+\d/.test(h.line));
     ok(heads.length > 0 && bad.length === 0, "nl 360: every judged move: a gap inside 2x its ± says Twijfelgeval, no Goed next to a red cost, one sign (no + / −) in header and line", { n: heads.length, bad: bad.slice(0, 3) });
-    const notes = heads.filter((h) => h.note); ok(notes.every((h) => /^Diep: \S.* → \S.*\(Standaard zei: (B kost \d+%( \(±\d+%\))?|±0)\)$/.test(h.note)), "nl 360: a verdict Diep changed carries its one-line note (Diep: X → Y (Standaard zei: ...))", { n: notes.length, ex: notes[0]?.note });
+    const notes = heads.filter((h) => h.note);
+    if (notes[0]) { await stepOpen(page, notes[0].i); await page.evaluate(() => document.querySelector(".rs-h")?.scrollIntoView({ block: "start" })); await sleep(300); await shot(page, "w67-note-nl-360-light"); } ok(notes.every((h) => /^Diep: \S.* → \S.*\(Standaard zei: (B kost \d+%( \(±\d+%\))?|±0)\)$/.test(h.note)), "nl 360: a verdict Diep changed carries its one-line note (Diep: X → Y (Standaard zei: ...))", { n: notes.length, ex: notes[0]?.note });
     // resume from cache: a new run finds everything stored and asks the worker nothing
     await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvDrawReview(); }); await sleep(300);
     const again = await page.evaluate(async () => { const g = window.__colonistGame; const p = g._dpRunGame(); const j = g._dpJob; const r = j ? { n: j.n, done: j.done } : null; await p; return r; });
@@ -126,7 +131,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(!!(await page.$(`[data-dpone="${i}"]`)), "nl 360: Super diep: a button on the current move");
     await page.evaluate(() => document.querySelector(".dp-step")?.scrollIntoView({ block: "center" }));
     await page.tap(`[data-dpone="${i}"]`); await sleep(1200);
-    const sp = await st(page, "step"); ok(/^Super diep… \d+% · ~\d+ (s|min) over ?Stop$/.test(sp) && !!(await page.$("[data-dpst=step] .dp-bar")), "nl 360: Super diep shows its progress and Stop", sp);
+    const sp = await st(page, "step"); ok(/^Super diep… \d+% · (< 1 min|~\d+ min|~1 uur|> 1 uur over|meet tijd…) ?Stop$/.test(sp) && !!(await page.$("[data-dpst=step] .dp-bar")), "nl 360: Super diep shows its progress and Stop", sp);
     await page.tap("[data-dpstop]"); await sleep(400); ok(!(await job(page)) && !!(await page.$(`[data-dpone="${i}"]`)), "nl 360: Stop cancels Super diep (the button is back)");
     await page.tap(`[data-dpone="${i}"]`); await sleep(300); await waitJob(page, 300); await sleep(600);
     const s2 = await page.evaluate(() => ({ wc: document.querySelector(".dp-step .dp-wc")?.textContent.replace(/\s+/g, " ").trim() || "", btn: !!document.querySelector("[data-dpone]") }));
@@ -140,7 +145,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const pol = await page.evaluate(() => ({ me: [...document.querySelectorAll("[data-dppol=me] option")].map((o) => o.textContent), opp: [...document.querySelectorAll("[data-dppol=opp] option")].map((o) => o.textContent), ex: document.querySelector(".dp-pol small")?.textContent || "" }));
     ok(pol.me.join("|") === "Expert|Bouwer|Handelaar|Haai" && pol.opp.join("|") === "als zichzelf|allemaal Expert" && /^De bots die elke toekomst/.test(pol.ex), "nl 360: Wie speelt de toekomsten: Expert / Bouwer / Handelaar / Haai, als zichzelf / allemaal Expert, one line why", pol);
     await shot(page, "w67-policy-nl-360-light");
+    ok(!(await page.$(".dp-more.set")), "nl 360: the default bots: no dot on ⋯");
     await page.selectOption("[data-dppol=me]", "builder"); await sleep(500);
+    const pz = await page.evaluate(() => ({ st: document.querySelector("[data-dpst=line]")?.textContent.replace(/\s+/g, " ").trim() || "", dot: !!document.querySelector(".dp-more.set") }));
+    ok(/· jij als Bouwer ?i?/.test(pz.st) && pz.dot, "nl 360: another policy: the Marge line says · jij als Bouwer, a dot on ⋯", pz);
     const p2 = await page.evaluate(async () => { const g = window.__colonistGame, D = await import("/src/review/depth.js"), j = g._dpJob; g._dpStop(); return { pref: localStorage.getItem("colonist_review_rollout"), key: D.dpKey(D.readPref().pol), gaps: g._dpGaps(g._rvPid).size, j: !!j }; });
     ok(p2.pref === '{"me":"builder","opp":"self"}' && /-rbuilder$/.test(p2.key) && p2.gaps === 0, "nl 360: another policy: remembered, its own id, nothing of the Expert store read", p2);
     await page.evaluate(() => { localStorage.removeItem("colonist_review_rollout"); localStorage.removeItem("colonist_review_depth"); const g = window.__colonistGame; g._dpRefresh(); }); await sleep(400);
@@ -152,7 +160,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (ONLY.includes("2")) {
     const { page, ctx } = await open("en", 412, 923, true);
     await toCtl(page); await sleep(300);
-    const c = await st(page); ok(/^Margin ±\d+% · \d+ futures played ?i$/.test(c), "en 412: Standard: Margin ±n% · n futures played", c);
+    const c = await st(page); ok(/^Margin ±\d+% · avg \d+ futures per move ?i$/.test(c), "en 412: Standard: Margin ±n% · avg n futures per move", c);
     await shot(page, "w67-std-en-412-dark");
     await page.evaluate(() => localStorage.setItem("colonist_review_depth", "super"));
     const i = await target(page); await stepOpen(page, i);
@@ -177,7 +185,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let f1 = null; for (let k = 0; k < 30; k++) { await sleep(700); f1 = await fut(); if (!f1 || f1.done > f0.done) break; }
     const b1 = await badge();
     ok(!away.rv && !!f1 && f1.done > f0.done, "bg: Home, the review closed: the run goes on", { away, f0, f1 });
-    ok(/^Diep \d+%$/.test(b1), "bg: a small pill outside the review: Diep n%", b1);
+    const pr = await page.evaluate(() => { const b = document.querySelector(".dp-badge")?.getBoundingClientRect(), n = document.querySelector(".sh-tabs:not([hidden])")?.getBoundingClientRect(); return b && { h: b.height, bottom: b.bottom, nav: n ? n.top : innerHeight }; });
+    ok(/^Analyse \d+ \S+ · \d+%$/.test(b1), "bg: a small pill outside the review: Analyse <day> · n% (which game, what)", b1);
+    ok(!!pr && pr.h >= 44 && pr.bottom <= pr.nav - 8, "bg: the pill is >= 44 px and sits clear above the bottom nav", pr);
     await shot(page, "w67-bg-home-nl-360-light");
     // a hidden page: the run waits (battery), and goes on when it is back
     await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
@@ -191,10 +201,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.evaluate((i) => window.__colonistGame.histView(i, "review"), gid); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 });
     await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(800);
     const back = await fut(), sb = await st(page);
-    ok(!back || (back.done >= (h2 || h1).done && /^Diep: (zet \d+ van \d+|winkanslijn \d+%) · ~\d+ (s|min|h) over ?Stop$/.test(sb)) && !(await badge()), "bg: back in the review: the same run with its progress, no pill", { back, sb });
+    ok(!back || (back.done >= (h2 || h1).done && /^Diep: (zet \d+ van \d+|winkanslijn \d+%) · (< 1 min|~\d+ min|~1 uur|> 1 uur over|meet tijd…) ?Stop$/.test(sb)) && !(await badge()), "bg: back in the review: the same run with its progress, no pill", { back, sb });
     // away again until it is done: the done pill, a tap opens the review
     if (await fut()) { await page.evaluate(() => window.__colonistGame.histExit({ list: false })); await sleep(800); await waitJob(page, 900); await sleep(1500);
-      const bd = await badge(); ok(/^Diep ✓$/.test(bd), "bg: done while away: the pill says Diep ✓", bd);
+      const bd = await badge(); ok(/^Analyse \d+ \S+ klaar ›$/.test(bd), "bg: done while away: the pill says Analyse <day> klaar ›", bd);
       await shot(page, "w67-bg-done-nl-360-light");
       await page.tap(".dp-badge"); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(800);
       ok(!(await badge()), "bg: a tap on the pill opens the review (and the pill goes)"); }

@@ -83,6 +83,8 @@ const V = (ev) => SM.posValue(g, base, ev);
 // ── round 2: the close call, the time estimates, the old verdict kept for the note ──
 check(D.isCloseCall(3, 0.03, 0.02) && !D.isCloseCall(5, 0.05, 0.02) && !D.isCloseCall(0, 0, 0.02) && !D.isCloseCall(3, 0.03, 0), "isCloseCall: a gap under 2x its margin (and only a real cost with a margin)");
 check(D.fmtDur(3) === "~5 s" && D.fmtDur(41) === "~45 s" && D.fmtDur(61) === "~2 min" && D.fmtDur(7200) === "~2 h", "fmtDur: rough times", [D.fmtDur(3), D.fmtDur(41), D.fmtDur(61), D.fmtDur(7200)].join(" "));
+check(["< 1 min", "~{n} min:2", "~{n} min:5", "~{n} min:30", "~1 h", "> 1 h"].join() === [20, 120, 300, 1800, 3600, 9000].map((x) => { const b = D.band(x); return b.n != null ? `${b.k}:${b.n}` : b.k; }).join(), "band: the estimate in wide bands (< 1 min, ~2, ~5, ~30 min, ~1 h, > 1 h)");
+check(!D.hasSpeed(), "no speed measured yet: the screens say measuring time");
 check(D.readSpeed() === D.SPEED_DEFAULT && D.noteSpeed(0, 0) === D.SPEED_DEFAULT, "speed: the default without a measurement (no storage in node)");
 {
   const x0 = { i: 1, win: 0.3, loss: 0.05, lossRaw: 0.05, label: "End turn", best: { label: "Build road", se: 0.02, gain: 0.05 }, vc: "clear" };

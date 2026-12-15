@@ -23,4 +23,10 @@ export const NL_W67 = [
   ["Analyse every game Deep automatically", "Na elk potje automatisch Diep analyseren"],
   ["In the background after a game, while the app is open; it pauses when the app is not on screen.", "Op de achtergrond na een potje, zolang de app open is; pauzeert als de app niet in beeld is."],
   ["Deep {n}%", "Diep {n}%"], ["paused", "gepauzeerd"], ["Deep", "Diep"], ["Deep analysis: open the review", "Diepteanalyse: open de analyse"],
+  // round 3: one estimate, the pill says which game, the same futures count, the policy said
+  ["measuring time…", "meet tijd…"], ["< 1 min", "< 1 min"], ["~{n} min", "~{n} min"], ["~1 h", "~1 uur"], ["> 1 h", "> 1 uur"],
+  ["Costs {t} per game, and battery.", "Kost {t} per potje, en accu."], ["Costs time and battery (the first run measures how much).", "Kost tijd en accu (de eerste run meet hoeveel)."],
+  ["avg {n} futures per move", "gem. {n} toekomsten per zet"], ["you as {x}", "jij als {x}"], ["others as Expert", "anderen als Expert"], ["changed", "aangepast"],
+  ["Analysis", "Analyse"], ["done", "klaar"],
+  ["Deep: move {a} of {b}", "Diep: zet {a} van {b}"], ["Deep: win chance line {n}%", "Diep: winkanslijn {n}%"],
 ];

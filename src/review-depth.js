@@ -10,7 +10,7 @@
 // that draws the review (the model of the tabs, the step view, the table); the stored review itself is never changed.
 import { reviewRequest, reviewAvailable, reviewLaneCount } from "./master.js";
 import { aliasOf, wOk, makeLedger } from "./review/ledger.js";
-import { t as tt } from "./i18n.js";
+import { t as tt, isNL } from "./i18n.js";
 import * as D from "./review/depth.js";
 import { qualityOf } from "./review/coach-rules.js";
 
@@ -254,6 +254,13 @@ export const ReviewDepthMixin = {
   _dpSideFut(F, pol) { return Math.max(1, F - (D.polIsDefault(pol) ? 48 : 0)); },
   /** seconds for n futures on this device (the review's lanes in parallel) */
   _dpSec(n, lanes = this._dpLanesN || 1) { return (n * D.readSpeed()) / 1000 / Math.max(1, lanes); },
+  /** THE estimate text, the only one the screens use (segments, progress rows, the auto option): a band of the device's measured speed,
+   *  "measuring time…" before any measurement */
+  _dpEta(n, lanes) { if (!D.hasSpeed()) return tt("measuring time…"); const b = D.band(this._dpSec(n, lanes)); return tt(b.k, b.n != null ? { n: b.n } : undefined); },
+  /** "~5 min left" (or "measuring time…" before the first measurement) */
+  _dpLeft(n, lanes) { return D.hasSpeed() ? tt("{t} left", { t: this._dpEta(n, lanes) }) : tt("measuring time…"); },
+  /** the whole game at Deep (all its decisions and its line, from nothing): what the auto option costs */
+  _dpGameFut() { const L = tryv(() => this._dpDeepLeft()); const side = this._dpSideFut(D.DEPTHS.deep.F, this._dpPref().pol); return L ? 2 * side * L.dec + side * L.heads : 150 * side; },
   /** what Deep still has to do for the whole game: { dec, done, heads, lineDone, fut } (fut: futures still to play) */
   _dpDeepLeft() {
     const k = `${this._dpSig()}|${this._dpV || 0}`; if (this._dpDL?.k === k && this._dpDL.R === this._rv) return this._dpDL.v;
@@ -317,14 +324,33 @@ export const ReviewDepthMixin = {
     if (typeof document === "undefined") return;
     const j = this._dpJob, onScreen = (R) => !!(this._rvEl?.isConnected && this._rv && R && this._rv.id === R.id);
     let html = "", id = null;
-    if (j?.kind === "game" && !onScreen(j.C.R)) { id = j.C.R.id; const p = Math.round((100 * j.done) / Math.max(1, j.n)); html = `${esc(tt("Deep {n}%", { n: p }))}${j.paused ? ` · ${esc(tt("paused"))}` : ""}`; }
-    else if (this._dpDoneId && !j && !onScreen({ id: this._dpDoneId })) { id = this._dpDoneId; html = `${esc(tt("Deep"))} ✓`; }
+    if (j?.kind === "game" && !onScreen(j.C.R)) { id = j.C.R.id; const p = Math.round((100 * j.done) / Math.max(1, j.n)), d = this._dpGameDate(id); html = `${esc(tt("Analysis"))}${d ? ` ${esc(d)}` : ""} · ${p}%${j.paused ? ` · ${esc(tt("paused"))}` : ""}`; }
+    else if (this._dpDoneId && !j && !onScreen({ id: this._dpDoneId })) { id = this._dpDoneId; const d = this._dpGameDate(id); html = `${esc(tt("Analysis"))}${d ? ` ${esc(d)}` : ""} ${esc(tt("done"))} ›`; }
     else if (this._dpDoneId && onScreen({ id: this._dpDoneId })) this._dpDoneId = null; // (seen)
     let b = document.querySelector(".dp-badge");
     if (!html) { b?.remove(); return; }
     if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "dp-badge"; b.setAttribute("data-i18n-skip", ""); document.body.appendChild(b); }
     b.dataset.dpbadge = id; b.classList.toggle("done", !j); b.setAttribute("aria-label", tt("Deep analysis: open the review"));
     if (b.innerHTML !== html) b.innerHTML = html;
+    this._dpBadgePlace(b);
+  },
+  /** the game's day as the history list says it ("11 nov"); "" when unknown */
+  _dpGameDate(id) {
+    const m = this.hist?.metas?.find((x) => x.id === id), t = m?.end || m?.start; if (!t) return "";
+    try { return new Date(t).toLocaleDateString(isNL() ? "nl-NL" : "en-GB", { day: "numeric", month: "short" }).replace(/\.$/, ""); } catch (_) { return ""; }
+  },
+  /** the pill sits above whatever is fixed at the bottom of the screen (the tab bar of Home, the bar of a review or a game), 12 px clear of it */
+  _dpBadgePlace(b) {
+    const H = window.innerHeight; let top = H;
+    for (const x of [24, Math.round(window.innerWidth / 2)]) for (const y of [H - 4, H - 30]) {
+      for (let e of document.elementsFromPoint(x, y)) {
+        for (; e && e !== document.body; e = e.parentElement) {
+          if (e === b) break; const cs = getComputedStyle(e);
+          if ((cs.position === "fixed" || cs.position === "sticky") && e.offsetHeight < H * 0.5) { const r = e.getBoundingClientRect(); if (r.bottom >= H - 2) top = Math.min(top, r.top); break; }
+        }
+      }
+    }
+    b.style.bottom = `${Math.round(H - top + 12)}px`;
   },
   _dpBadgeOpen(id) {
     if (!id) return; if (!this._dpJob) this._dpDoneId = null;
@@ -360,19 +386,19 @@ export const ReviewDepthMixin = {
     const bar = (p, txt) => `<span class="dp-run" role="status"><i class="dp-bar" style="--p:${p}%"></i><span>${esc(txt)}</span></span><button type="button" class="rv-btn dp-stop" data-dpstop>${esc(tt("Stop"))}</button>`;
     if (where === "step") {
       const i = this._rvStep; if (i == null) return "";
-      if (j?.kind === "one" && j.i === i) { const p = Math.max(0, Math.min(100, Math.round((100 * j.got) / j.need))); return bar(p, `${tt("Super deep… {n}%", { n: p })} · ${tt("{t} left", { t: D.fmtDur(this._dpSec(Math.max(0, j.need - j.got), 1)) })}`); }
+      if (j?.kind === "one" && j.i === i) { const p = Math.max(0, Math.min(100, Math.round((100 * j.got) / j.need))); return bar(p, `${tt("Super deep… {n}%", { n: p })} · ${this._dpLeft(Math.max(0, j.need - j.got), 1)}`); }
       const tg = this._dpTargets(this._rv?.recs?.[i]?.pid).includes(i), sg = tg ? this._dpGap(i, D.DEPTHS.super.F, pol) : null;
-      if (depth === "super" && tg && !sg) return jAll ? `<small class="dp-w">${esc(tt("Busy: one analysis at a time"))}</small>` : `<button type="button" class="rv-btn dp-sup" data-dpone="${i}">${esc(tt(CHECK))}</button><small class="dp-w">${esc(tt("1024 futures, {t}", { t: D.fmtDur(this._dpSec(2 * D.DEPTHS.super.F, 1)) }))}</small>`;
+      if (depth === "super" && tg && !sg) return jAll ? `<small class="dp-w">${esc(tt("Busy: one analysis at a time"))}</small>` : `<button type="button" class="rv-btn dp-sup" data-dpone="${i}">${esc(tt(CHECK))}</button><small class="dp-w">${esc(tt("1024 futures, {t}", { t: this._dpEta(2 * D.DEPTHS.super.F, 1) }))}</small>`;
       return "";
     }
     if (j?.kind === "game") {
-      const left = D.fmtDur(this._dpSec(Math.max(0, (j.fut || 0) - (j.futDone || 0))));
-      if (j.decDone < j.dec) return bar(Math.round((100 * j.decDone) / Math.max(1, j.dec)), tt("Deep: move {a} of {b} · {t} left", { a: Math.min(j.dec, j.decDone + 1), b: j.dec, t: left }));
+      const left = this._dpLeft(Math.max(0, (j.fut || 0) - (j.futDone || 0)));
+      if (j.decDone < j.dec) return bar(Math.round((100 * j.decDone) / Math.max(1, j.dec)), `${tt("Deep: move {a} of {b}", { a: Math.min(j.dec, j.decDone + 1), b: j.dec })} · ${left}`);
       const ln = j.n - j.dec, p = Math.max(0, Math.min(100, Math.round((100 * (j.done - j.dec)) / Math.max(1, ln))));
-      return bar(p, tt("Deep: win chance line {n}% · {t} left", { n: p, t: left }));
+      return bar(p, `${tt("Deep: win chance line {n}%", { n: p })} · ${left}`);
     }
     const lp = this._dpLinePm(), info = `<button type="button" class="dp-i${this._dpInfo ? " on" : ""}" data-dpinfo aria-expanded="${!!this._dpInfo}" aria-label="${esc(tt("What is the margin?"))}"><span>i</span></button>`;
-    const pm = lp ? `<span>${esc(tt("Margin"))} <b class="dp-pm">±${esc(D.pmText(lp.se))}%</b> · ${esc(tt("{n} futures played", { n: Math.round(lp.F) }))}</span>${info}` : info;
+    const pm = lp ? `<span>${esc(tt("Margin"))} <b class="dp-pm">±${esc(D.pmText(lp.se))}%</b> · ${esc(tt("avg {n} futures per move", { n: Math.round(lp.F) }))}${esc(this._dpPolText())}</span>${info}` : info;
     if (depth === "std" || !this._dpCan()) return pm;
     if (jAll && !j && depth !== "std") return `${pm}<span class="dp-hint">${esc(tt("Busy: one analysis at a time"))}</span>`;
     if (depth === "super") return `${pm}<span class="dp-hint">${esc(tt("Pick a move and tap ‘{x}’.", { x: tt(CHECK) }))}</span>`;
@@ -380,17 +406,24 @@ export const ReviewDepthMixin = {
     if (L.done >= L.dec && L.lineDone >= L.heads) return pm;
     return `${pm}<span class="dp-go-row"><span>${esc(tt("Deep: {a} of {b} moves checked", { a: L.done, b: L.dec }))}</span><button type="button" class="rv-btn dp-go" data-dpgo>${esc(L.done || L.lineDone ? tt("Continue") : tt("Start"))}</button></span>`;
   },
+  /** " · you as Builder" / " · others as Expert" when the futures are not played by the default bots */
+  _dpPolText() {
+    const { pol } = this._dpPref(); if (D.polIsDefault(pol)) return "";
+    return `${pol.me !== "expert" ? ` · ${tt("you as {x}", { x: tt(BOT_NAME[pol.me]) })}` : ""}${pol.opp === "expert" ? ` · ${tt("others as Expert")}` : ""}`;
+  },
   /** THE CONTROL (the win chance card of the Game tab): Standard / Deep / Super deep, the status line, and "Who plays the futures" */
   _dpCtl(notes = "") {
     this._dpBind(); this._dpResumeSoon();
     const { depth, pol } = this._dpPref(), open = !!this._dpOpen;
     const L = this._dpCan() ? tryv(() => this._dpDeepLeft()) : null;
-    const sub = { std: tt("instant"), deep: L && !L.fut ? tt("all moves, ready") : tt("all moves, {t}", { t: D.fmtDur(this._dpSec(L ? L.fut : 60 * this._dpSideFut(D.DEPTHS.deep.F, pol))) }), super: tt("per move, {t}", { t: D.fmtDur(this._dpSec(2 * D.DEPTHS.super.F, 1)) }) };
+    const sub = { std: tt("instant"), deep: L && !L.fut ? tt("all moves, ready") : tt("all moves, {t}", { t: this._dpEta(L ? L.fut : this._dpGameFut()) }), super: tt("per move, {t}", { t: this._dpEta(2 * D.DEPTHS.super.F, 1) }) };
+    const autoCost = D.hasSpeed() ? tt("Costs {t} per game, and battery.", { t: this._dpEta(this._dpGameFut()) }) : tt("Costs time and battery (the first run measures how much).");
+    const nonDef = !D.polIsDefault(pol) || D.readAuto();
     const seg = D.DEPTH_KEYS.map((k) => `<button type="button" role="radio" aria-checked="${k === depth}" class="${k === depth ? "on" : ""}" data-dpd="${k}"><b>${esc(tt(DEPTH_NAME[k]))}</b><small>${esc(sub[k])}</small></button>`).join("");
     const info = this._dpInfo ? `<div class="dp-info"><p data-i18n-skip>${esc(tt("The real value is usually within this margin; more futures = a smaller margin."))}</p>${notes}</div>` : "";
     const sel = (k, opts) => `<select data-dppol="${k}" aria-label="${esc(tt(k === "me" ? "Your seat plays as" : "The others play"))}">${opts.map(([v, l]) => `<option value="${v}"${pol[k] === v ? " selected" : ""}>${esc(tt(l))}</option>`).join("")}</select>`;
-    const more = open ? `<div class="dp-pol" data-i18n-skip><b>${esc(tt("Who plays the futures"))}</b><label><span>${esc(tt("Your seat plays as"))}</span>${sel("me", D.ROLLOUT_ME.map((b) => [b, BOT_NAME[b]]))}</label><label><span>${esc(tt("The others play"))}</span>${sel("opp", [["self", "as themselves"], ["expert", "all Expert"]])}</label><small>${esc(tt("The bots that play every future to the end. Expert is the yardstick."))}</small><label class="dp-auto"><input type="checkbox" data-dpauto${D.readAuto() ? " checked" : ""}><span>${esc(tt("Analyse every game Deep automatically"))}</span></label><small>${esc(tt("In the background after a game, while the app is open; it pauses when the app is not on screen."))}</small></div>` : "";
-    return `<div class="dp-ctl" data-dpctl><div class="dp-row" data-i18n-skip><div class="dp-seg" role="radiogroup" aria-label="${esc(tt("Review depth"))}">${seg}</div><button type="button" class="dp-more${open ? " on" : ""}" data-dpmore aria-expanded="${open}" aria-label="${esc(tt("Who plays the futures"))}">⋯</button></div><p class="dp-st" data-dpst="line" data-i18n-skip>${this._dpStatusHtml("line")}</p>${info}${more}</div>`;
+    const more = open ? `<div class="dp-pol" data-i18n-skip><b>${esc(tt("Who plays the futures"))}</b><label><span>${esc(tt("Your seat plays as"))}</span>${sel("me", D.ROLLOUT_ME.map((b) => [b, BOT_NAME[b]]))}</label><label><span>${esc(tt("The others play"))}</span>${sel("opp", [["self", "as themselves"], ["expert", "all Expert"]])}</label><small>${esc(tt("The bots that play every future to the end. Expert is the yardstick."))}</small><label class="dp-auto"><input type="checkbox" data-dpauto${D.readAuto() ? " checked" : ""}><span>${esc(tt("Analyse every game Deep automatically"))}</span></label><small>${esc(tt("In the background after a game, while the app is open; it pauses when the app is not on screen."))} ${esc(autoCost)}</small></div>` : "";
+    return `<div class="dp-ctl" data-dpctl><div class="dp-row" data-i18n-skip><div class="dp-seg" role="radiogroup" aria-label="${esc(tt("Review depth"))}">${seg}</div><button type="button" class="dp-more${open ? " on" : ""}${nonDef ? " set" : ""}" data-dpmore aria-expanded="${open}" aria-label="${esc(tt("Who plays the futures"))}${nonDef ? ` (${esc(tt("changed"))})` : ""}">⋯</button></div><p class="dp-st" data-dpst="line" data-i18n-skip>${this._dpStatusHtml("line")}</p>${info}${more}</div>`;
   },
   /** the depth block of the step view: W after this move with its +-, and Super deep on request */
   _dpStepHtml(d) {

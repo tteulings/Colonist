@@ -99,10 +99,12 @@ const tryCls = (x) => { try { return clsOf(x); } catch (_) { return null; } };
 /** THE SPEED of this device: milliseconds per future in one lane (measured by the deep runs, kept between visits); SPEED_DEFAULT before any run */
 export const SPEED_KEY = "colonist_review_speed", SPEED_DEFAULT = 40;
 export function readSpeed() { const v = +(ls()?.getItem(SPEED_KEY) || 0); return v > 0 && v < 5000 ? v : SPEED_DEFAULT; }
-/** one measured chunk: ms for n futures; a running mean that follows the device (a third of the way per chunk) */
+/** a speed measured on this device (before the first run the screens say "measuring time…", not a number) */
+export const hasSpeed = () => { const v = +(ls()?.getItem(SPEED_KEY) || 0); return v > 0 && v < 5000; };
+/** one measured chunk: ms for n futures; a slow running mean kept between visits (a sixth of the way per chunk: smoothed over runs) */
 export function noteSpeed(ms, n) {
   if (!(n > 0 && ms > 0)) return readSpeed(); const x = ms / n, L = ls(), had = +(L?.getItem(SPEED_KEY) || 0);
-  const v = had > 0 ? had + (x - had) / 3 : x; try { L?.setItem(SPEED_KEY, String(Math.round(v * 10) / 10)); } catch (_) {} return v;
+  const v = had > 0 ? had + (x - had) / 6 : x; try { L?.setItem(SPEED_KEY, String(Math.round(v * 10) / 10)); } catch (_) {} return v;
 }
 /** a duration in seconds as a rough time: "~10 s", "~2 min", "~1 h" (rounded up a little: an estimate) */
 export function fmtDur(sec) {
@@ -110,6 +112,14 @@ export function fmtDur(sec) {
   if (sec < 55) return `~${Math.max(5, Math.ceil(sec / 5) * 5)} s`;
   if (sec < 3300) return `~${Math.ceil(sec / 60)} min`;
   return `~${Math.round(sec / 360) / 10} h`;
+}
+/** A time as a band (one source for every estimate on the screens): { k, n } with k the English text to translate ("< 1 min", "~{n} min",
+ *  "~1 h", "> 1 h"); the bands are wide on purpose: an estimate, not a clock */
+export function band(sec) {
+  const m = (sec || 0) / 60;
+  if (m < 1) return { k: "< 1 min" };
+  for (const [lim, n] of [[2.5, 2], [7, 5], [15, 10], [25, 20], [45, 30]]) if (m <= lim) return { k: "~{n} min", n };
+  return m <= 90 ? { k: "~1 h" } : { k: "> 1 h" };
 }
 /** a close call: a gap smaller than twice its own margin (the >= 2x rule): it may be no loss at all */
 export const isCloseCall = (gp, gap, se) => gp > 0 && se > 0 && gap < 2 * se;
