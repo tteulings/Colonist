@@ -15,7 +15,9 @@ import { liveWinMode, setLiveWin, liveRefineOn, setLiveRefine } from "../live-ba
 import { recapPoints, setRecapPoints } from "../review-recap.js";
 import { langChoice, setLang } from "../i18n.js";
 import { motionSettingsHtml, bindMotionSettings } from "../motion-settings.js"; // w71 shake level + test meter, end-turn gesture, vibration
-import { etaDeepX } from "../review/eta.js"; // w47 the ratio from the same estimate as every review time
+import { readPref, writePref } from "../review/depth.js";
+import { reviewModel } from "../review/evaluate.js"; // w72 one depth choice (the card, Review again, Settings)
+import { t as tt } from "../i18n.js";
 import { setupSpotsPref, SETUP_SPOTS_KEY } from "../review/evaluate.js"; // w48 Start spots in review: All / Fast
 import { gamesBoard } from "../games-board.js"; // w48 the games leaderboard group
 import { feedback } from "../feedback.js"; // w70 Help: Report a problem, My reports
@@ -25,7 +27,7 @@ export function getTextSize() { try { const v = localStorage.getItem("colonist_t
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.0.77";
+export const APP_VERSION = "2.0.78";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -184,7 +186,8 @@ export class SettingsUI {
     const T = THEMES[g.theme.id];
     const tsz = getTextSize();
     let auto = true; try { auto = localStorage.getItem("colonist_review_auto") !== "off"; } catch (_) {}
-    let mdl = "standard"; try { mdl = localStorage.getItem("colonist_review_model") || "standard"; } catch (_) {}
+    let lvl = "std"; try { reviewModel(); lvl = readPref().depth; } catch (_) {} // (w72 the one stored choice; an old model choice is carried over first)
+    const lvSub = `<span data-i18n-skip>${tt("New reviews start at this depth; the same choice as on the win chance card and in Review again. Standard: a quick overview. Deep: the whole game accurately, you can keep playing. Super deep: only the moves you tap, very precise. The time of a game is shown in Review again.")}</span>`;
     const me = Names.me();
     const row = (t, sub, right = "", id = "") => `<div class="sh-set-row${right.includes('class="sh-seg') ? " sh-set-col" : ""}"><div class="sh-set-t"${id ? ` id="${id}"` : ""}><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
     const link = (k, t, sub, ic = "") => `<button type="button" class="sh-set-row sh-set-link" data-go="${k}"><span class="sh-set-t"><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</span>${ic}${CHEV}</button>`;
@@ -200,7 +203,7 @@ export class SettingsUI {
         row("Live win chance", "A thin bar under the players, or a number on each player. Simulates games, more precise as you watch (the dots).", seg("data-live", "Live win chance", [["off", "Off"], ["bar", "Bar"], ["chips", "On players"]], liveWinMode()), "shLwT") +
         row("Keep refining (simulates more games)", "Like a chess engine: the numbers come from simulated games and sharpen while you think (the dots fill). Off: the quick model only, saves battery.", swBtn("data-refine", liveRefineOn(), "shLrT"), "shLrT") +
         row("Review automatically after a game", "Checks your moves in the background.", swBtn("data-rvauto", auto, "shRaT"), "shRaT") +
-        row("Review model", `Quick is rough; Deep takes about ${etaDeepX()}x as long.`, seg("data-rvmodel", "Review model", [["quick", "Quick"], ["standard", "Standard"], ["deep", "Deep"]], mdl), "shRmT") +
+        row("Review depth", lvSub, seg("data-rvlevel", "Review depth", [["std", "Standard"], ["deep", "Deep"], ["super", "Super deep"]], lvl), "shRmT") +
         row("Start spots in review", "All: every free spot played out at your picks and on the empty board (about +30 s on a Deep review). Top picks: the model picks a few to check.", seg("data-rvspots", "Start spots in review", [["all", "All"], ["fast", "Top picks"]], setupSpotsPref()), "shRsT") +
         row("Recap turning points", "How many moments the AI recap tells about.", seg("data-pts", "Recap turning points", [2, 3, 4].map((k) => [k, String(k)]), recapPoints()), "shRpT") +
         `<details class="sh-bots-d"><summary><b>Bot personalities</b><small>Fine-tune each bot, and see how you do against them</small></summary><button type="button" class="sh-set-row sh-set-link" data-go="bots"><span class="sh-set-t"><b>Leaderboard and profiles</b><small>Who is strongest, and how you do against each bot</small></span>${CHEV}</button><div class="sh-set-embed" data-mount="bots"></div></details>`)}
@@ -239,7 +242,7 @@ export class SettingsUI {
     sw("[data-refine]", setLiveRefine);
     bindMotionSettings(body); // w71 (src/motion-settings.js); iOS: the tap asks for motion access
     sw("[data-rvauto]", (v) => { try { localStorage.setItem("colonist_review_auto", v ? "on" : "off"); } catch (_) {} });
-    pick("[data-rvmodel]", "data-rvmodel", (v) => { try { localStorage.setItem("colonist_review_model", v); } catch (_) {} });
+    pick("[data-rvlevel]", "data-rvlevel", (v) => { writePref({ depth: v }); g._raPick = null; try { g._dpRefresh?.(); g._raRedraw?.(); } catch (_) {} }); // w72 the card and Review again follow
     pick("[data-rvspots]", "data-rvspots", (v) => { try { localStorage.setItem(SETUP_SPOTS_KEY, v === "fast" ? "fast" : "all"); } catch (_) {} }); // w48 Start spots in review
     pick("[data-pts]", "data-pts", (v) => setRecapPoints(v));
     sw("[data-explain]", setExplain);

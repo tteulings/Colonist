@@ -436,7 +436,23 @@
 .ra-m b { font: 750 13px/1.1 var(--font-body); color: var(--heading); } .ra-m small { font: 600 11px/1.2 var(--font-body); color: var(--ink-soft); }
 .ra-m.on { border-color: var(--primary); box-shadow: 0 0 0 1.5px var(--primary) inset; }
 .ra-go { display: flex; gap: 8px; justify-content: flex-end; }
-.ra-ask .ra-ms { display: grid; grid-template-columns: repeat(3, 1fr); justify-content: stretch; }
+.ra-ask .ra-ms { display: grid; grid-template-columns: 1fr; justify-content: stretch; }
+/* w72 one depth choice: the card's scale (Standard / Deep / Super deep) as a list: a radio dot, the name, what you get in plain words, the margin,
+   the time on its own line (never cut); the picked row filled with a tint (both themes); the simulation's opponents under it */
+.ra-ask .ra-m { display: grid; grid-template-columns: 22px 1fr; column-gap: 10px; align-items: start; padding: 10px 12px; min-height: 52px; }
+.ra-m .ra-dot { width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); box-sizing: border-box; display: grid; place-items: center; }
+.ra-m.on .ra-dot { border-color: var(--primary); } .ra-m.on .ra-dot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--primary); }
+.ra-ask .ra-m.on { background: color-mix(in srgb, var(--primary) 14%, var(--chip, transparent)); }
+.ra-m .ra-mb { display: grid; gap: 2px; min-width: 0; }
+.ra-m .ra-mb b { font-size: 14px; } .ra-m .ra-g { font: 650 12.5px/1.3 var(--font-body); color: var(--ink); }
+.ra-m .ra-pm { font: 600 11.5px/1.25 var(--font-body); color: var(--ink-soft); }
+.ra-m .ra-t { font: 750 12px/1.25 var(--font-body); color: var(--heading); white-space: normal; }
+.ra-pol { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 6px 12px; border: 1.5px solid var(--rv-sep, rgba(0,0,0,.15)); border-radius: 10px; background: var(--chip, color-mix(in srgb, var(--ink) 6%, transparent)); color: var(--ink); text-align: left; cursor: pointer; font: 650 13px/1.3 var(--font-body); }
+.ra-pol > span { flex: 1 1 auto; min-width: 0; }
+.ra-pol > i { font: 800 20px/1 var(--font-body); font-style: normal; color: var(--ink-soft); }
+.ra-ask .ra-go .rv-btn { min-height: 44px; }
+.ra-row > small { color: var(--ink); } /* (w72 readable in dark too) */
+.gs-top .rv-chip { color: var(--chip-ink, #2C2620); } .gs-top .rv-chip.ok { color: var(--pos, #3F7F2A); } .gs-top .rv-chip i.okk { background: var(--pos, #3F7F2A); } /* (--pos is not set on the end screen: the Checked chip was white words and a white tick on white) */ /* (w72 the end screen's top bar is white text: the chip's words were white on its white capsule) */
 .ra-ask .ra-hd { justify-content: space-between; }
 
 /* v1.48 the end screen's scorecard: points and where they came from, accuracy, luck, and "Why won / lost" folded under each row */

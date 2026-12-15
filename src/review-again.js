@@ -11,7 +11,27 @@ import { itemOpts, needsOpening, openingRun, setupWork, ALL_TIMEOUT } from "./re
 import { OTHERS } from "./review.js";
 import { LUCK_ID, luckKey, luckRecord } from "./review-luck.js";
 import { APP_VERSION } from "./themes/settings-ui.js";
-import { etaWork, etaUnit, etaLanes, etaText, etaTimer, etaRecordFrac, etaFrac, etaDeepX, kindOf, SETUP_UNITS } from "./review/eta.js";
+import { etaWork, etaUnit, etaLanes, etaText, etaTimer, etaRecordFrac, etaFrac, kindOf, SETUP_UNITS } from "./review/eta.js";
+import * as D from "./review/depth.js";
+import { DEPTH_NAME, BOT_NAME } from "./review-depth.js";
+import { t as tt } from "./i18n.js";
+
+// w72 ONE DEPTH CHOICE. The sheet used to offer the review MODELS (Quick / Standard / Deep: the search that finds the best move of a decision,
+// src/sim/review/evaluate.js), while the win chance card offers the review DEPTH (Standard / Deep / Super deep: how many futures W plays to
+// judge the gap best - played, src/review/depth.js). Two pickers, the same words, other things. The sheet now offers the depth scale and maps
+// it onto both: the model decides WHICH move is best (Deep's longer search finds it a little more often: 59% vs 57%), the futures decide
+// HOW SURE the verdict is (the gap's +- 6.5 / 2.9 / 1.5 points). Quick (the model alone, 46%, rough) is not offered: a review again is
+// for a better review, and the card has no Quick.
+//   std    the Standard model, the Standard futures (adaptive, ~50 a position)
+//   deep   the Deep model, then the same background Deep run as the card's Diep (256 futures a move and the line, the pill)
+//   super  the Deep model; then Super deep on the card (1024 futures, one move at a time on request)
+export const RA_LEVELS = ["std", "deep", "super"];
+export const raModelOf = (lv) => (lv === "std" ? "standard" : "deep");
+const raLevel = (x) => (RA_LEVELS.includes(x) ? x : x === "deep" ? "deep" : "std"); // (an older pick: a model name)
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+/** what each level gets you in plain words, and its margin (measured, src/review/depth.js: the error of the gap against a 4096-future reference) */
+const RA_GET = { std: "a quick overview", deep: "the whole game accurately, you can keep playing", super: "only the moves you tap, very precise" };
+const RA_PM = { std: "±6% per move", deep: "±3% per move", super: "±1.5% per move" };
 
 /** Today's engine for a model (src/review/evaluate.js engineId: the model and its fixed budget, the same on every device). */
 export const currentEngineId = (model = reviewModel()) => engineId(1, model); // v1.42 the same on every device
@@ -60,8 +80,35 @@ export const ReviewAgainMixin = {
   },
   _raTime(sec) { return etaText(sec); },
 
+  /** w72 the level the review on screen is read at, in the card's words: the depth chosen there (Deep / Super deep), else Standard (Quick:
+   *  a review made with the Quick model). With Deep not finished yet: how far it is. */
+  _raLevelText(model, old = false) {
+    if (old || model === "quick") return tt("older analysis"); // (w72 an old review never wears a name of today's scale)
+    let d = "std"; try { d = this._dpDepth?.() || "std"; } catch (_) { d = "std"; }
+    if (d === "std") return tt(DEPTH_NAME.std);
+    let L = null; try { L = this._dpCan?.() ? this._dpDeepLeft() : null; } catch (_) { L = null; }
+    return L && L.dec && L.done < L.dec ? tt("{x}, {a} of {b} moves", { x: tt(DEPTH_NAME[d]), a: L.done, b: L.dec }) : tt(DEPTH_NAME[d]);
+  },
+  /** w72 the time of a level, as the card's bands say it (one source: review-depth _dpBandSec / _dpEta, "measuring time…" before the
+   *  device has measured its futures): the review itself (src/review/eta.js), plus the Deep run's futures */
+  _raLevelTime(lv) { return this._raLevelTimeFor(lv, (m) => this._raEstimate(m).sec); },
+  /** the same for any review: revSec(model) the seconds of the review itself (Settings: a typical game, src/review/eta.js ETA_GAME) */
+  _raLevelTimeFor(lv, revSec) {
+    const band = (sec) => (this._dpBandSec ? this._dpBandSec(sec) : this._raTime(sec)), rev = revSec(raModelOf(lv));
+    if (lv === "std") return band(rev);
+    if (lv === "deep") return this._dpSec ? `${band(rev + this._dpSec(this._dpGameFut()))}${this._dpEst()}` : band(rev); // ("?": the phone default, not measured here yet)
+    return tt("{t} to start", { t: band(rev) });
+  },
+  /** Super deep's second fact: the time per move you tap */
+  _raSuperPer() { return `${tt("then {u} per tapped move", { u: this._dpBandSec(this._dpSec(2 * D.DEPTHS.super.F, 1)) })}${this._dpEst()}`; },
+  /** "Opponents in the simulation: as themselves" (and "· you as Builder" when your seat is not played by Expert) */
+  _raPolText() {
+    let pol = D.POL_DEFAULT; try { pol = D.readPref().pol; } catch (_) { /* default */ }
+    return `${tt("Opponents in the simulation: {x}", { x: tt(pol.opp === "expert" ? "all Expert" : "as themselves") })}${pol.me !== "expert" ? ` · ${tt("you as {x}", { x: tt(BOT_NAME[pol.me]) })}` : ""}`;
+  },
+
   /** The row under the review button: what made the review, and Review again (with weight when the engine changed). While it runs:
-   *  its progress and Stop. */
+   *  its progress and Stop. w72 the sheet offers the card's depth scale (Standard / Deep / Super deep), see RA_LEVELS. */
   _raRowHtml() {
     const R = this._rv;
     if (!R?.recs?.length || !this.winner || this._rvMid || this.hotseat) return "";
@@ -69,18 +116,42 @@ export const ReviewAgainMixin = {
     if (A) return ""; // v1.55 the progress is the chip in the header (the same popover as the normal review)
     const M = this._raMadeWith();
     if (!M || !this._raCan()) return "";
-    const pick = (this._raPick ||= reviewModel()), info = !!this._raInfo;
-    const opt = (m) => `<label class="ra-m${pick === m ? " on" : ""}"><input type="radio" name="ramodel" value="${m}"${pick === m ? " checked" : ""} data-ram="${m}"><b>${REVIEW_MODELS[m].label}</b><small>${this._raTime(this._raEstimate(m).sec)}${m === "quick" ? " · rough" : ""}</small></label>`;
-    const conf = this._raAsk ? `<div class="ra-ask" role="dialog" aria-label="Review again"><div class="ra-hd"><p>Review this game again with v${APP_VERSION}?</p><button type="button" class="lk-ib" data-rainfo aria-expanded="${info}" aria-label="About the models"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
-      ${info ? `<p class="lk-it">Measured on 75 decisions against games played out: the best move found in 46% (Quick, the model alone), 57% (Standard), 59% (Deep, about ${etaDeepX()}x the time). Each model keeps its own average.</p>` : ""}
-      <div class="ra-ms" role="radiogroup" aria-label="Model">${["quick", "standard", "deep"].map(opt).join("")}</div>
-      <div class="ra-go"><button type="button" class="rv-btn" data-raa="no">Cancel</button><button type="button" class="rv-btn pri" data-raa="go">Review again</button></div></div>` : "";
-    const ml = M.model ? ` · ${REVIEW_MODELS[M.model].label}` : "";
-    return `<div class="ra-row${M.old ? " old" : ""}"><small>${M.app ? `reviewed with v${M.app}${ml}` : "reviewed with an older version"}</small><button type="button" class="rv-btn${M.old ? " pri" : ""}" data-raagain aria-expanded="${!!this._raAsk}" data-nl="Opnieuw">Review again</button></div>${conf}`;
+    let cur = "std"; try { cur = D.readPref().depth; } catch (_) { cur = "std"; }
+    const pick = (this._raPick = raLevel(this._raPick || cur)), info = !!this._raInfo;
+    const opt = (lv) => `<label class="ra-m${pick === lv ? " on" : ""}"><input type="radio" name="ramodel" value="${lv}"${pick === lv ? " checked" : ""} data-ram="${lv}"><i class="ra-dot" aria-hidden="true"></i><span class="ra-mb"><b>${esc(tt(DEPTH_NAME[lv]))}</b><span class="ra-g">${esc(tt(RA_GET[lv]))}</span><small class="ra-pm">${esc(tt(RA_PM[lv]))}</small><small class="ra-t">${esc(this._raLevelTime(lv))}</small>${lv === "super" ? `<small class="ra-t ra-t2">${esc(this._raSuperPer())}</small>` : ""}</span></label>`;
+    const conf = this._raAsk ? `<div class="ra-ask" role="dialog" aria-label="${esc(tt("Review again"))}" data-i18n-skip><div class="ra-hd"><p>${esc(tt("Review this game again with v{x}?", { x: APP_VERSION }))}</p><button type="button" class="lk-ib" data-rainfo aria-expanded="${info}" aria-label="${esc(tt("About the depths"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+      ${info ? `<p class="lk-it">${esc(tt("The same choice as on the win chance card. Standard: the review's search finds the best move, about 50 futures per move judge it. Deep: a longer search and 256 futures per move, so a move is only called a mistake when it clearly is one. Super deep: 1024 futures, for the move you pick."))}</p>` : ""}
+      <div class="ra-ms" role="radiogroup" aria-label="${esc(tt("Review depth"))}">${RA_LEVELS.map(opt).join("")}</div>
+      <button type="button" class="ra-pol" data-rapol><span>${esc(this._raPolText())}</span><i aria-hidden="true">›</i></button>
+      <div class="ra-go"><button type="button" class="rv-btn" data-raa="no">${esc(tt("Cancel"))}</button><button type="button" class="rv-btn pri" data-raa="go">${esc(tt("Review again"))}</button></div></div>` : "";
+    const lv = this._raLevelText(M.model, M.old), made = M.app ? tt("reviewed with v{x} · {y}", { x: M.app, y: lv }) : tt("reviewed with an older version");
+    return `<div class="ra-row${M.old ? " old" : ""}"><small data-i18n-skip>${esc(made)}</small>${this._raAsk ? "" : `<button type="button" class="rv-btn${M.old ? " pri" : ""}" data-raagain aria-expanded="false" data-nl="Opnieuw">Review again</button>`}</div>${conf}`; // (w72 the button goes while its sheet is open: Annuleren closes it)
+  },
+  /** w72 the sheet's Review again: the level's model, then the level on the card (Deep: the background run, as the card's Diep starts it) */
+  async _raGo(lv) {
+    lv = raLevel(lv); const R = this._rv; if (!R) return;
+    const mine = this._dpJobFor?.(R); if (mine) this._dpStop(); // (one analysis at a time: the run of this game stops, Review again replaces its moves)
+    D.writePref({ depth: lv });
+    (this._dpStopped ||= new Set()).add(R.id); // (no Deep run on its own while the review is redone: it starts below when that is complete)
+    this._dpRefresh?.();
+    const A = await this._raStart(raModelOf(lv));
+    if (!A || A.stop || this._rv !== R) return;
+    this._dpStopped.delete(R.id);
+    if (lv === "deep" && this._dpCan?.()) this._dpRunGame();
+    this._dpRefresh?.(); this._raRedraw();
+  },
+  /** w72 "Who plays the futures" from the sheet: the card's own panel, open (the review's Game tab) */
+  _raPolOpen() {
+    this._raAsk = false; this._dpOpen = true;
+    const pid = this._rvPid ?? this.players?.find((p) => p.isHuman)?.id ?? 0;
+    if (!this._rvEl) this._rvOpenReview?.(pid, { tab: "game" });
+    else { this._rvStep = null; this._rvTab = "game"; this._dpRefresh?.(); this._raRedraw(); }
+    setTimeout(() => document.querySelector("[data-dpctl] .dp-pol")?.scrollIntoView({ block: "center" }), 60);
   },
   _raBind(root) {
-    root.querySelectorAll("[data-raagain]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._raAsk = !this._raAsk; this._raRedraw(); }));
-    root.querySelectorAll("[data-raa]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const go = b.dataset.raa === "go"; this._raAsk = false; if (go) this._raStart(this._raPick || reviewModel()); else this._raRedraw(); }));
+    root.querySelectorAll("[data-raagain]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._raAsk = !this._raAsk; if (this._raAsk) this._raPick = null; this._raRedraw(); })); // (w72 it opens on the stored choice)
+    root.querySelectorAll("[data-raa]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const go = b.dataset.raa === "go"; this._raAsk = false; if (go) this._raGo(this._raPick); else this._raRedraw(); }));
+    root.querySelectorAll("[data-rapol]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._raPolOpen(); }));
     root.querySelectorAll("[data-ram]").forEach((b) => b.addEventListener("change", (e) => { e.stopPropagation(); this._raPick = b.dataset.ram; this._raRedraw(); }));
     root.querySelectorAll("[data-rainfo]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._raInfo = !this._raInfo; this._raRedraw(); }));
     root.querySelectorAll("[data-rastop]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._raStop(); }));
@@ -166,7 +237,7 @@ export const ReviewAgainMixin = {
       A.phase = "luck";
       if (live() && !R.noLuck && !this._lkNa?.() && !(model === "quick" && R.luck)) { // (Quick keeps the luck there is)
         const L = await this._raLuck(A, live, tick);
-        if (L && live()) { R.luck = L; this._rvSave(); this._rvTick?.(); this._rvRender?.(); }
+        if (L && live()) { if (R.luck?.dp && !L.dp) L.dp = R.luck.dp; /* w72 the deep store goes along: its W of a position stays true, a best move is checked by its label */ R.luck = L; this._rvSave(); this._rvTick?.(); this._rvRender?.(); }
       }
       A.phase = "bots";
       for (const pid of bots) {
@@ -182,6 +253,7 @@ export const ReviewAgainMixin = {
     // w53 a stopped job draws nothing more: _raStop already redrew. Its last request can come back seconds later (a busy phone) and redrew the open
     // review then, over whatever is on screen by that time (an error card and its Back button, a later review); the results kept are saved as before
     if (this._rv === R) { this._rvSave(); this._histSoon?.(); if (!A.stop) { this._raRedraw(); this._rvTick?.(); this._rvRender?.(); if (this._rvEl) this._rvDrawReview?.(); } }
+    return A;
   },
 
   /** v2.0.36 a block is replaced: the end screen and the open review (not a move being looked at) show the new numbers now. */
