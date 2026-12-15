@@ -7,6 +7,7 @@
 //   · your win chance after each decision, marked strong / could be sharper / missed chance
 //   · a tappable turn strip and a list of your turns; Show on board for a marked decision
 //   · the missed-chance lines on the end screen then come from the Master's check (verified)
+import { pmText } from "./review/depth.js"; // w67 the +- of a gap
 import { decisionMap } from "./post-map.js";
 import { qualityOf, starOf, normQuality } from "./review/coach-rules.js";
 import { qiIcon, qLabel } from "./post-ui.js";
@@ -374,7 +375,7 @@ export const ReviewGameMixin = {
   },
   /** Where one seat's review stands, for the table: st = run | done | prov | queued | stopped | idle | norec | none. */
   _rvSeat(pid) {
-    const R = this._rv, p = this.players[pid], rv = R.revs[pid], run = R.run;
+    const R = this._rv, p = this.players[pid], rv = this._dpRvOr?.(pid) || R.revs[pid], run = R.run; // w67 the depth's view
     if (!p.isHuman && !R.bots) return { st: "norec" };
     const todo = this._rvTodo(pid).length;
     if (!todo) return { st: "none" };
@@ -1018,7 +1019,7 @@ export const ReviewGameMixin = {
     if (!el.querySelector("[data-rvfailback]")) { const b = document.createElement("button"); b.type = "button"; b.className = "rv-btn pri rv-failbtn"; b.dataset.rvfailback = "1"; b.textContent = "Back"; b.addEventListener("click", () => this._rvFailBack()); el.appendChild(b); }
   },
   _rvDrawReviewRaw(selI = null) {
-    const el = this._rvEl, R = this._rv, pid = this._rvPid, rv = R.revs[pid];
+    const el = this._rvEl, R = this._rv, pid = this._rvPid, rv = this._dpRvOr?.(pid) || R.revs[pid]; // w67 the depth's view of the review (src/review-depth.js)
     if (!el) return;
     if (!rv || !rv.results.length) { // nothing checked yet: the progress card alone
       el.className = "rv rs tm";
@@ -1521,12 +1522,13 @@ export const ReviewGameMixin = {
     const A = noA ? "" : `<div class="a${show === "B" ? " dim" : ""}" data-rvab="A"><s>A</s><small>${aLabel(d)} · win chance</small><b>${esc(tradeShow(x.best.label))}</b><i>${d.A}%</i></div>`;
     const B = `<div class="b${show === "A" && !noA ? " dim" : ""}" data-rvab="B"><s class="alt">B</s><small>${who} did · win chance</small><b>${esc(tradeShow(x.label))}</b><i>${d.B}%</i></div>`;
     const tvs = this._tvEnsure(d, ds, this._tvKeep), ov = tvs.ov;
-    const cardHtml = `${this._rcLine(d)}${ov ? "" : `<div class="rs-h">${gradeHead(d)}<span>${this._rvKind(d)}</span><em class="${d.cls === "close" || (["good", "great"].includes(qualityOf(d)) && d.gp) ? "neu" : d.gp ? "neg" : "pos"}">${d.gp ? sg(-d.gap) : "±0"}</em></div>
+    const cardHtml = `${this._rcLine(d)}${ov ? "" : `<div class="rs-h">${gradeHead(d)}<span>${this._rvKind(d)}</span><em class="${d.cls === "close" || (["good", "great"].includes(qualityOf(d)) && d.gp) ? "neu" : d.gp ? "neg" : "pos"}">${d.gp ? sg(-d.gap) : "±0"}${d.gp && d.se ? `<small class="dp-gpm"> ± ${pmText(d.se)}</small>` : ""}</em></div>
         <p class="rs-s">${this._rvLine(d)}</p>
         ${this._rfHtml?.(d) || ""}
         ${noA || d.cls === "close" ? "" : whyHtml(x.why)}
         ${this._exBox(d)}
         <div class="rs-ab${noA ? " one" : ""}">${A}${B}</div>
+        ${this._dpStepHtml?.(d) || ""}
         ${decisionMap(this, d, { did: this._rvIsYou(me) ? "You did" : "Played", better: "Better", live: false, you: me })}
         ${noA ? "" : aimHtml(x, who, (v) => `${Math.round(v * 100)}%`)}
         ${this._lkSplitHtml(d, ds, sg)}`}

@@ -39,6 +39,7 @@ export const ReviewLedgerMixin = {
   },
   /** The ledger of this review (null: not valued completely yet, or a game the review cannot value). Rebuilt when the store was replaced. */
   _ldLed() {
+    { const dl = tryv(() => this._dpLed?.()); if (dl) return dl; } // w67 Deep / Super deep: the line with W at 256 futures where it is computed (src/review-depth.js)
     const R = this._rv, L = tryv(() => this._lkStore()); if (!R?.recs?.length || !L || !this.winner) return null;
     // v2.0.40 W2: the ledger reads W once every position has it (until then a review saved before v2.0.40 keeps its old ledger): rebuilt when that changes
     const mode = R._ldC?.mode === "w" && R._ldC.res === L.res && R._ldC.N === R.recs.length ? "w" : ledgerMode(R.recs, L.res); // (W once, W for good)

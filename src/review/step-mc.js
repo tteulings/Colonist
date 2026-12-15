@@ -1,7 +1,7 @@
 // v1.90 STEP LEDGER (worker side): the value (every seat's win chance) of a recorded position, on the SAME scale as luck-mc.js (same leaf, depth, play, dice streams),
 // so that the change between two consecutive positions telescopes. Futures j use the same seeds in every position (common random numbers).
 import { withoutAgents, futures, simulate, capture, loadPosition, mulberry32, candidatesFor, W_ID, wHere, loadForW, wStats, wPack, wUnpack, wCount, W_PAIR, WB_ID, pairRule, pairSettled } from "../sim/index.js"; // step 6: the futures run on the Monte Carlo toolkit; v2.0.40 W
-import { referenceStrategy } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
+import { referenceStrategy, getBot } from "../bots/registry.js"; // step 4: the review's reference player comes from the bot registry
 import { luckLeafOf as leafOf } from "../sim/index.js";
 import { packW } from "./ledger.js";
 import { playedMove, REVIEW_BUDGET, searchStrategy } from "../sim/index.js";
@@ -48,7 +48,18 @@ function wEntry(g, kind, ev, extra = {}, adapt = {}) {
   const n = g.players.length, o0 = typeof ev.o0 === "string" && ev.F > wCount(ev.o0) ? ev.o0 : "", vw = { me: ev.me ?? -1, ...(ev.view ? { view: ev.view } : {}) }; // (v2.0.41 wCount: a future packs to more than one char with the control variate)
   const r = wHere(g, ev.F ? { F: ev.F, j0: wCount(o0), ...vw } : { ...adapt, ...vw });
   const W = o0 && r.F ? [...wUnpack(o0, n), ...r.W] : r.W, s = W.length ? wStats(W, n) : { v: r.v, se: r.se };
-  return { kind, id: r.id, me: r.me, F: W.length, v: s.v.map(r6), se: s.se.map(r4w), o: o0 && r.F ? o0 + wPack(r) : wPack(r), capped: r.capped, ms: Math.round(r.ms), ...extra };
+  return { kind, id: r.id, me: r.me, F: W.length, v: s.v.map(r6), se: s.se.map(r4w), o: o0 && r.F ? o0 + wPack(r) : wPack(r), capped: r.capped, ms: Math.round(r.ms), ...(ev.pt ? { pt: ev.pt } : {}), ...extra };
+}
+/** w67 the review depth's rollout policy (src/review/depth.js): pol = { me: a bot id for seat `me` (the judged seat / the line's reader), opp:
+ *  "expert" (every other seat plays the reference player) | "self" }. Without pol (the default) W's own policy stays (loadForW: a person's seat
+ *  plays the reference player, a bot its own strategy): Standard is untouched. */
+export function applyRollout(g, pol, me) {
+  if (!pol) return;
+  const bot = pol.me && pol.me !== "expert" ? getBot(pol.me) : null;
+  g.players.forEach((p, q) => {
+    if (q === me) { if (bot?.strategy) p.strategy = { ...bot.strategy }; }
+    else if (pol.opp === "expert") p.strategy = referenceStrategy();
+  });
 }
 /** `w:<i>` (and `wr:` / `wp:`): W at the position before record ev.rec, seen by seat ev.me (the line's reader; -1: none). ev.pass: "end the
  *  turn instead" first (the progress credit, `wp:`). `wd:<i>` (kind "wd"): W after the played move of another seat's decision i (the position
@@ -57,6 +68,7 @@ function wEntry(g, kind, ev, extra = {}, adapt = {}) {
  *  stops as soon as the credit (that position - "end the turn instead") is settled for the player (paired sequential stopping). */
 export function wValue(g, base, ev) {
   loadForW(g, base, ev.rec);
+  if (ev.pol) applyRollout(g, ev.pol, ev.me ?? -1); // w67 (only a deep review with another rollout policy sends one)
   if (ev.pass && g.phase === "main" && !g.winner) withoutAgents(g, () => g.endTurn());
   const P = ev.pass && !ev.F && typeof ev.pair === "string" && ev.pair.length && ev.q != null ? wUnpack(ev.pair, g.players.length) : null;
   return wEntry(g, ev.kind === "wd" ? "wd" : "w", ev, P ? { pv: WB_ID } : {}, P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.q) } : {}); // (|d| and its SE do not depend on the sign: pass - after or after - pass)
@@ -94,7 +106,8 @@ export function applyBest(g, base, ev) {
 export function wBest(g, base, ev) {
   const skip = applyBest(g, base, ev);
   if (skip) return { kind: "wb", id: W_ID, pv: WB_ID, me: ev.rec.pid, label: ev.label, skip };
+  if (ev.pol) applyRollout(g, ev.pol, ev.rec.pid); // w67 (only a deep review with another rollout policy sends one)
   const n = g.players.length, P = !ev.F && typeof ev.pair === "string" && ev.pair.length ? wUnpack(ev.pair, n) : null;
   const adapt = P ? { min: W_PAIR.min, until: (W) => pairSettled(W, P, ev.rec.pid, pairRule(ev.pri)) } : {}; // (pri 2, a routine decision of another seat: the looser rule)
-  return wEntry(g, "wb", { F: ev.F, me: ev.rec.pid, ...(ev.view ? { view: ev.view } : {}) }, { label: ev.label, pv: WB_ID }, adapt); // (ev.F: a fixed number of futures, tests; the app: adaptive). The decider's view (w.js)
+  return wEntry(g, "wb", { F: ev.F, me: ev.rec.pid, ...(ev.view ? { view: ev.view } : {}), ...(ev.F && ev.o0 ? { o0: ev.o0 } : {}), ...(ev.pt ? { pt: ev.pt } : {}) }, { label: ev.label, pv: WB_ID }, adapt); // (w67 ev.o0: a deep review extends a stored W after the best move) // (ev.F: a fixed number of futures, tests; the app: adaptive). The decider's view (w.js)
 }

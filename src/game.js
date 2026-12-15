@@ -36,6 +36,7 @@ import { ReviewAiPageMixin } from "./review-ai-page.js"; // v1.83 the AI tab's d
 import { ReviewLedgerMixin } from "./review-ledger.js"; // v1.90 the step ledger: refinement, progress credit, the card block and the round view
 import { LessonsMixin, installLessons } from "./lessons.js"; // v1.71 Lessons
 import { ReviewRefineMixin } from "./review-refine.js"; // v1.81 refine close / lean decisions with more futures
+import { ReviewDepthMixin } from "./review-depth.js"; // w67 the review depth: Standard / Deep / Super deep, who plays the futures
 import { ReviewReasonsMixin } from "./review-reasons.js"; // v1.82 why A beats B, from the futures
 import { ReviewAgainMixin } from "./review-again.js"; // v1.41 … Review again (a saved game with today's engine)
 import { AnalysisMixin, LabMixin } from "./ai-analysis.js";
@@ -7650,7 +7651,7 @@ Object.assign(ColonistFullGame.prototype, StatsMixin, StatsUiMixin);
 installStats(ColonistFullGame);
 Object.assign(ColonistFullGame.prototype, LiveStatsMixin); // live stats during the game (src/live-stats.js)
 installLiveStats(ColonistFullGame);
-Object.assign(ColonistFullGame.prototype, ReviewMixin, ReviewUiMixin, ReviewGameMixin, ReviewLuckMixin, ReviewTurnMixin, ReviewAgainMixin, ReviewRefineMixin, ReviewReasonsMixin, ReviewRecapMixin, VdAiMixin, ReviewExplainMixin, ReviewAiMixin, ReviewAiPageMixin, ReviewLedgerMixin, LessonsMixin); // v1.02/1.03 post-game review (src/review*.js)
+Object.assign(ColonistFullGame.prototype, ReviewMixin, ReviewUiMixin, ReviewGameMixin, ReviewLuckMixin, ReviewTurnMixin, ReviewAgainMixin, ReviewRefineMixin, ReviewReasonsMixin, ReviewRecapMixin, VdAiMixin, ReviewExplainMixin, ReviewAiMixin, ReviewAiPageMixin, ReviewLedgerMixin, ReviewDepthMixin, LessonsMixin); // v1.02/1.03 post-game review (src/review*.js)
 installReview(ColonistFullGame);
 installReviewUi(ColonistFullGame);
 installReviewGame(ColonistFullGame);

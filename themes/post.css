@@ -1073,3 +1073,26 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .sb-tg { display: flex; justify-content: flex-end; margin-top: 2px; } .sb-tg .sb-tog { margin-left: auto; }
 .svd .svd-c > .svd-pp { margin-left: -8px; } /* (the row's flex gap: "−7 pp" keeps only its thin space) */
 .sb-ot { margin-right: 5px; }
+/* w67 the review depth (src/review-depth.js): Standard / Deep / Super deep under the win chance line, its status line, who plays the futures; and the step view's block */
+.dp-ctl, .dp-step { --dp-soft: color-mix(in srgb, var(--ink) 8%, transparent); margin: 8px 0 4px; font: 650 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
+.dp-row { display: flex; align-items: center; gap: 6px; }
+.dp-seg { display: flex; flex: 1 1 auto; min-width: 0; padding: 3px; gap: 2px; border-radius: 12px; background: var(--dp-soft); }
+.dp-seg button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 6px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); font: 750 12.5px/1.1 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-seg button.on { background: var(--chip, #fff); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.dp-more { flex: none; width: 46px; min-height: 46px; border: 0; border-radius: 12px; background: var(--dp-soft); color: var(--heading); font: 800 18px/1 var(--font-body); cursor: pointer; } .dp-more.on { background: var(--chip, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.dp-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; min-height: 20px; }
+.dp-st:empty { display: none; }
+.dp-pm { font-weight: 800; color: var(--heading); white-space: nowrap; }
+.dp-gpm { font: 700 11.5px/1 var(--font-body); opacity: .85; white-space: nowrap; }
+.dp-st .rv-btn { min-height: 40px; padding: 0 12px; font-size: 12.5px; }
+.dp-run { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.dp-bar { position: relative; flex: 0 0 64px; height: 8px; border-radius: 4px; background: var(--dp-soft); overflow: hidden; }
+.dp-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 4px; background: var(--accent, #2E6F8E); transition: width .3s; }
+.dp-pol { display: grid; gap: 6px; margin-top: 8px; padding: 10px; border-radius: 12px; background: var(--dp-soft); }
+.dp-pol b { color: var(--heading); font-weight: 800; }
+.dp-pol label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dp-pol select { min-height: 40px; max-width: 58%; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); background: var(--chip, #fff); color: var(--heading); font: 700 13px/1 var(--font-body); padding: 0 8px; }
+.dp-pol small { font: 600 12px/1.35 var(--font-body); }
+.dp-step { padding: 8px 10px; border-radius: 12px; background: var(--dp-soft); }
+.dp-wc { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin: 0; } .dp-wc b { color: var(--heading); } .dp-wc small { font-size: 11.5px; }
+.dp-step .dp-st { margin-top: 4px; } .dp-sup { font-weight: 800; } .dp-w { font-size: 11.5px; }
