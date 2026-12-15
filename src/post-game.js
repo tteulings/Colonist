@@ -45,7 +45,7 @@ function headCard(g, m, vd = "") {
   const running = own && (!m || tryv(() => seatRunning(g, g._rvPid), false) || (!tryv(() => luckSettled(g), true) && !tryv(() => g._ldReady?.(), null)));
   const wait = !vd && running ? `<p class="kp-vdw gm-vdw" role="status" data-i18n-skip><i class="kp-sk" aria-hidden="true"></i><span>${esc(W().vdWait)}</span></p>` : "";
   const hl = !vd && !wait && m ? `<p class="px-hl2 gm-hl">${tryv(() => verdictSpans(m), "")}</p>` : "";
-  const rhead = `<div class="gs-rhead gm-rh">${tryv(() => g._stPortrait(P.winner.id, "gs-win-por av-win", 30), "")}<div><h3 data-i18n-skip>${headLine(g, P)}</h3>${g.settings?.board === "double" ? `<p class="gs-modeln">Roar Special · ${g.winPoints} pt</p>` : ""}</div></div>`; // w51 the review header names the mode
+  const rhead = `<div class="gs-rhead gm-rh">${tryv(() => g._stPortrait(P.winner.id, "gs-win-por av-win", 30), "")}<div><h3 data-i18n-skip>${headLine(g, P)}</h3>${g.settings?.board === "double" ? `<p class="gs-modeln">${g.settings?.mode === "rush" ? "Rush · " : ""}Roar Special · ${g.winPoints} pt</p>` : ""}</div></div>`; // w51 the review header names the mode
   return `<section class="rv-card px-card gs-recap gm-head" data-gmhead aria-label="Recap">${rhead}${vd || wait || hl}${P.ov}</section>`;
 }
 

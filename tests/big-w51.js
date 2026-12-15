@@ -3,12 +3,12 @@
 // 1. the board, 200 seeds x random / balanced / beginner (makeBoard "classic-double"): 38 hexes in rows 3-4-5-6-5-6-5-4, 2 x the base terrain (2 deserts,
 //    never side by side), 2 x the base 18 tokens (6/8 never touch; balanced: no equal or 2/12 neighbours), 15 harbours on the coast (5 x 3:1, 2 x each 2:1),
 //    no two harbours on one corner, the robber on a desert, the land connected;
-// 2. the variant: 3-6 players (2 refused), Classic only, 13 points fixed, 38 cards per resource, 50 development cards (2 x 25), 7 / 5 / 20 pieces; the
+// 2. the variant: 3-6 players (2 refused), Rush too (w66; was Classic only), 13 points fixed, 38 cards per resource, 50 development cards (2 x 25), 7 / 5 / 20 pieces; the
 //    other variants keep their answers (Island: 2 players, Rush, 10 points);
 // 3. headless bot games, 3 / 4 / 6 players, the legacy loop and the bot host (every action through the engine's legality check): all finish at 13+,
 //    no errors, never more pieces than the limits, the cards add up (bank + hands = 5 x 38);
 // 4. the save: serializeState -> loadFromStorage gives the same board, bank size and variant;
-// 5. the browser, 360x780 nl light and 412x923 en dark: the Home map card ("Roar Special", nl and en), Rush off and the note, 3-6 players, the sheet keeps
+// 5. the browser, 360x780 nl light and 412x923 en dark: the Home map card ("Roar Special", nl and en), Rush on (w66), 3-6 players, the sheet keeps
 //    at least 2 bots; a game: the whole board on screen at Fit, no sideways scroll, the new texts >= 11.5 px, a corner spacing >= 40 px at full zoom; at 360:
 //    a game with a person at the table to the end, the Past games entry (board "double", "Roar Special"), the review and each of its tabs; no page errors.
 const fs = require("fs"), path = require("path");
@@ -60,7 +60,7 @@ async function headless() {
     ok(!split.length, "boards: every canvas width 300-1400 px joins all corners (92 shared sides on the Big board, 42 on the Island)", split.slice(0, 5)); }
   // ── 2. the variant ──
   const V = M.VARIANTS.double;
-  ok(V && V.players[0] === 3 && V.players[1] === 6 && M.winPointsOf(V, { winPoints: 8 }) === 13 && V.bank === 2 * C.BANK_SIZE && !M.rushOf(V), "variant: 3-6 players, 13 points whatever the setting, 38 cards a resource, Classic only");
+  ok(V && V.players[0] === 3 && V.players[1] === 6 && M.winPointsOf(V, { winPoints: 8 }) === 13 && V.bank === 2 * C.BANK_SIZE && M.rushOf(V), "variant: 3-6 players, 13 points whatever the setting, 38 cards a resource, Rush too (w66)");
   ok(same(V.devDeck, Object.fromEntries(Object.entries(C.DEV_DECK).map(([k, n]) => [k, 2 * n]))) && same(M.limitsOf(V), { road: 20, settlement: 7, city: 5 }), "variant: 2 x the development deck, 7 settlements / 5 cities / 20 roads", [V.devDeck, M.limitsOf(V)]);
   ok(!M.checkVariant("double", 2).ok && M.checkVariant("double", 3).ok && M.checkVariant("double", 6).ok && M.checkVariant("island", 2).ok, "variant: checkVariant (Big board 3-6, Island still 2)");
   ok(M.rushOf("island") && M.winPointsOf("island", { winPoints: 8 }) === 8 && same(M.limitsOf("island"), C.PIECE_LIMITS) && M.minPlayersOf("island") === 2, "variant: the Island keeps Rush, its own target and the base pieces");
@@ -70,7 +70,7 @@ async function headless() {
   const { g, playGame, hostMode } = await import("./golden/lib.mjs");
   const H = g.constructor.labHelpers;
   const s = H.normalizeSettings({ board: "double", numBots: 1, mode: "rush", winPoints: 7 });
-  ok(s.numBots === 2 && s.mode === "classic" && s.board === "double", "settings: the Big board seats 3 at least and is Classic", s);
+  ok(s.numBots === 2 && s.mode === "rush" && s.board === "double", "settings: the Big board seats 3 at least and keeps Rush (w66)", s);
   ok(H.normalizeSettings({ board: "island", numBots: 1, mode: "rush" }).numBots === 1 && H.normalizeSettings({ board: "island", numBots: 1, mode: "rush" }).mode === "rush", "settings: the Island keeps 2 players and Rush");
   const SEATS = { 3: ["expert", "superplus", "intermediate"], 4: ["master", "expert", "shark", "builder"], 6: ["expert", "intermediate", "simple", "trader", "grandmaster", "beginner"] };
   const out = {};
@@ -113,7 +113,7 @@ async function browser() {
     const st = await G(() => JSON.parse(localStorage.getItem("colonist_last_settings") || "null"));
     ok(st?.board === "double" && st.mode === "classic", `${tag} Home: Big board saved, Classic`, st && { board: st.board, mode: st.mode });
     const q = await G(() => ({ rush: document.querySelector('[data-q="mode:rush"]')?.disabled, players: ["3", "4", "5", "6"].map((n) => document.querySelector(`[data-q="players:${n}"]`)?.disabled), note: document.querySelector('[data-q="mode:rush"] .hm-rwhy:not([hidden])')?.textContent || "", oneLine: (() => { const b = document.querySelector(".hm-qmap .hm-map-double b"); return b ? Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight || "14")) : 0; })(), sub: document.querySelector(".hm-qmap .hm-map-double small")?.textContent || "" }));
-    ok(q.rush === true && q.players.every((d) => !d) && /Klassiek|Classic/.test(q.note) && q.oneLine === 1 && /38/.test(q.sub), `${tag} Home: Rush off with "Classic only" in the button, 3-6 players on, the name on one line, 38 tiles · 13 pt`, q);
+    ok(q.rush === false && q.players.every((d) => !d) && q.note === "" && q.oneLine === 1 && /38/.test(q.sub), `${tag} Home: Rush on (w66, no "Classic only" note), 3-6 players on, the name on one line, 38 tiles · 13 pt`, q);
     const fonts = await G(() => [...document.querySelectorAll(".hm-map-double b, .hm-map-double small, .hm-rwhy:not([hidden])")].map((e) => parseFloat(getComputedStyle(e).fontSize)));
     ok(fonts.length >= 2 && fonts.every((f) => f >= 11.5), `${tag} Home: the new texts are 11.5 px or more`, fonts);
     ok(await G(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag} Home: no sideways scroll`);
@@ -124,7 +124,7 @@ async function browser() {
     // ── the sheet ──
     await page.locator("[data-home=adjust]").tap(); await sleep(500);
     const sh = await G(() => { const vis = (() => { const c = document.querySelector(".sh-sheet")?.cloneNode(true); c?.querySelectorAll(".sr-only").forEach((e) => e.remove()); return c?.textContent || ""; })(); /* w51 maps: the map card spells its facts out for screen readers only; count what is on screen */ return { help: document.querySelector(".sh-sheet .sh-chips")?.textContent || "", rush: document.querySelector('.sh-sheet [data-set="mode:rush"]')?.disabled, why: document.querySelector('.sh-sheet [data-set="mode:rush"] small')?.textContent || "", n13: (vis.match(/13 (points|punten)/g) || []).length, n38: (vis.match(/38 (tiles|tegels)/g) || []).length }; });
-    ok(sh.rush === true && /Build window|Bouwvenster/.test(sh.help) && sh.n13 === 1 && sh.n38 <= 1 && /^(Classic only|Alleen Klassiek)$/.test(sh.why), `${tag} Sheet: Rush off ("Classic only" as on Home), the build-window chip, 13 points and 38 tiles said at most once (the card shows them as icons)`, sh);
+    ok(sh.rush === false && /Build window|Bouwvenster/.test(sh.help) && sh.n13 === 1 && sh.n38 <= 1 && /^(Everyone at once|Iedereen tegelijk)$/.test(sh.why), `${tag} Sheet: Rush on (w66, "Everyone at once" as on the Island), the build-window chip, 13 points and 38 tiles said at most once (the card shows them as icons)`, sh);
     await page.locator('.sh-bots [data-bot="2"]').tap(); await sleep(300); // opens its picker: "play without this bot" is not offered at 3 players
     await page.locator('.sh-bots [data-bot="3"]').tap().catch(() => {}); await sleep(200);
     await G(() => { const s = JSON.parse(localStorage.getItem("colonist_last_settings")); return s.numBots; });
