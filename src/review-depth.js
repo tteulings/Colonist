@@ -254,13 +254,13 @@ export const ReviewDepthMixin = {
   _dpSideFut(F, pol) { return Math.max(1, F - (D.polIsDefault(pol) ? 48 : 0)); },
   /** seconds for n futures on this device (the review's lanes in parallel) */
   _dpSec(n, lanes = this._dpLanesN || 1) { return (n * D.readSpeed()) / 1000 / Math.max(1, lanes); },
-  /** THE estimate text, the only one the screens use (segments, progress rows, the auto option): a band of the device's measured speed,
-   *  "measuring time…" before any measurement */
-  _dpEta(n, lanes) { if (!D.hasSpeed()) return tt("measuring time…"); return this._dpBandSec(this._dpSec(n, lanes)); },
+  /** THE estimate text, the only one the screens use (segments, progress rows, the auto option, the Review again sheet, Settings): a band of
+   *  the device's measured speed; w72 before any measurement a band of the phone default marked with "?" ("~10 min?") */
+  _dpEta(n, lanes) { const t = this._dpBandSec(this._dpSec(n, lanes)); return D.hasSpeed() ? t : `${t}?`; }, // w72 before a measurement: the phone default (D.SPEED_DEFAULT, on the slow side) with a "?"
   /** a time in seconds as the screens' band ("~5 min"; one piece: "< 1 min" never breaks); w72 the Review again sheet quotes its times with it too */
   _dpBandSec(sec) { const b = D.band(sec); return tt(b.k, b.n != null ? { n: b.n } : undefined).replace(/ /g, "\u00a0"); },
   /** "~5 min left" (or "measuring time…" before the first measurement) */
-  _dpLeft(n, lanes) { return D.hasSpeed() ? tt("{t} left", { t: this._dpEta(n, lanes) }) : tt("measuring time…"); },
+  _dpLeft(n, lanes) { return tt("{t} left", { t: this._dpEta(n, lanes) }); },
   /** the whole game at Deep (all its decisions and its line, from nothing): what the auto option costs */
   _dpGameFut() { const L = tryv(() => this._dpDeepLeft()); const side = this._dpSideFut(D.DEPTHS.deep.F, this._dpPref().pol); return L ? 2 * side * L.dec + side * L.heads : 150 * side; },
   /** what Deep still has to do for the whole game: { dec, done, heads, lineDone, fut } (fut: futures still to play) */
@@ -353,7 +353,21 @@ export const ReviewDepthMixin = {
       }
     }
     const bottom = Math.round(H - top + 12); b.style.bottom = `${bottom}px`;
+    // w72 never over a button that does not scroll away: a bottom bar that is not fixed itself (the end screen's Terugkijken / Revanche row
+    // sits in a full-screen overlay) lifts the pill 12 px above its highest control
+    let hit = null;
+    for (const x of [24, Math.round(window.innerWidth / 2), window.innerWidth - 24]) for (const y of [H - 6, H - 30, H - 60]) {
+      const e = document.elementsFromPoint(x, y).find((n) => !b.contains(n)); // (the topmost only: what lies under an overlay cannot be tapped)
+      const c = e?.closest?.("button, a[href], [role=button], input, select"); if (!c || this._dpScrolls(c)) continue;
+      const t = c.getBoundingClientRect().top; if (hit == null || t < hit) hit = t;
+    }
+    if (hit != null && H - hit + 12 > bottom) b.style.bottom = `${Math.round(H - hit + 12)}px`;
     this._dpPad(b);
+  },
+  /** a control inside a page that scrolls (it moves away from under the pill; the page gets room for it in _dpPad) */
+  _dpScrolls(e) {
+    for (let n = e.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) { const cs = getComputedStyle(n); if (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 1) return true; }
+    return false;
   },
   /** room for the pill: the page that scrolls under it gets that much more bottom padding (so its last row scrolls clear of the pill and
    *  the pill covers nothing); put back when the pill goes or the page under it changes */
@@ -444,13 +458,13 @@ export const ReviewDepthMixin = {
     const { depth, pol } = this._dpPref(), open = !!this._dpOpen;
     const L = this._dpCan() ? tryv(() => this._dpDeepLeft()) : null;
     const sub = { std: tt("instant"), deep: L && !L.fut ? tt("all moves, ready") : tt("all moves, {t}", { t: this._dpEta(L ? L.fut : this._dpGameFut()) }), super: tt("per move, {t}", { t: this._dpEta(2 * D.DEPTHS.super.F, 1) }) };
-    const autoCost = D.hasSpeed() ? tt("Costs {t} per game, and battery.", { t: this._dpEta(this._dpGameFut()) }) : tt("Costs time and battery (the first run measures how much).");
+    const autoCost = tt("Costs {t} per game, and battery.", { t: this._dpEta(this._dpGameFut()) });
     const nonDef = !D.polIsDefault(pol) || D.readAuto();
     const seg = D.DEPTH_KEYS.map((k) => `<button type="button" role="radio" aria-checked="${k === depth}" class="${k === depth ? "on" : ""}" data-dpd="${k}"><b>${esc(tt(DEPTH_NAME[k]))}</b><small>${esc(sub[k])}</small></button>`).join("");
     const info = this._dpInfo ? `<div class="dp-info"><p data-i18n-skip>${esc(tt("The real value is usually within this margin; more futures = a smaller margin."))}</p>${notes}</div>` : "";
-    const sel = (k, opts) => `<select data-dppol="${k}" aria-label="${esc(tt(k === "me" ? "Your seat plays as" : "The others play"))}">${opts.map(([v, l]) => `<option value="${v}"${pol[k] === v ? " selected" : ""}>${esc(tt(l))}</option>`).join("")}</select>`;
-    const more = open ? `<div class="dp-pol" data-i18n-skip><b>${esc(tt("Who plays the futures"))}</b><label><span>${esc(tt("Your seat plays as"))}</span>${sel("me", D.ROLLOUT_ME.map((b) => [b, BOT_NAME[b]]))}</label><label><span>${esc(tt("The others play"))}</span>${sel("opp", [["self", "as themselves"], ["expert", "all Expert"]])}</label><small>${esc(tt("The bots that play every future to the end. Expert is the yardstick."))}</small><label class="dp-auto"><input type="checkbox" data-dpauto${D.readAuto() ? " checked" : ""}><span>${esc(tt("Analyse every game Deep automatically"))}</span></label><small>${esc(tt("In the background after a game, while the app is open; it pauses when the app is not on screen."))} ${esc(autoCost)}</small></div>` : "";
-    return `<div class="dp-ctl" data-dpctl><div class="dp-row" data-i18n-skip><div class="dp-seg" role="radiogroup" aria-label="${esc(tt("Review depth"))}">${seg}</div><button type="button" class="dp-more${open ? " on" : ""}${nonDef ? " set" : ""}" data-dpmore aria-expanded="${open}" aria-label="${esc(tt("Who plays the futures"))}${nonDef ? ` (${esc(tt("changed"))})` : ""}">⋯${nonDef ? '<i class="dp-dot" aria-hidden="true"></i>' : ""}</button></div><p class="dp-st" data-dpst="line" data-i18n-skip>${this._dpStatusHtml("line")}</p>${info}${more}</div>`;
+    const sel = (k, opts) => `<select data-dppol="${k}" aria-label="${esc(tt(k === "me" ? "Your seat plays as" : "Opponents in the simulation"))}">${opts.map(([v, l]) => `<option value="${v}"${pol[k] === v ? " selected" : ""}>${esc(tt(l))}</option>`).join("")}</select>`;
+    const more = open ? `<div class="dp-pol" data-i18n-skip><b>${esc(tt("Players in the simulation"))}</b><label><span>${esc(tt("Your seat plays as"))}</span>${sel("me", D.ROLLOUT_ME.map((b) => [b, BOT_NAME[b]]))}</label><label><span>${esc(tt("Opponents in the simulation"))}</span>${sel("opp", [["self", "as themselves"], ["expert", "all Expert"]])}</label><small>${esc(tt("The bots that play every future to the end. Expert is the yardstick."))}</small><label class="dp-auto"><input type="checkbox" data-dpauto${D.readAuto() ? " checked" : ""}><span>${esc(tt("Analyse every game Deep automatically"))}</span></label><small>${esc(tt("In the background after a game, while the app is open; it pauses when the app is not on screen."))} ${esc(autoCost)}</small></div>` : "";
+    return `<div class="dp-ctl" data-dpctl><div class="dp-row" data-i18n-skip><div class="dp-seg" role="radiogroup" aria-label="${esc(tt("Review depth"))}">${seg}</div><button type="button" class="dp-more${open ? " on" : ""}${nonDef ? " set" : ""}" data-dpmore aria-expanded="${open}" aria-label="${esc(tt("Players in the simulation"))}${nonDef ? ` (${esc(tt("changed"))})` : ""}">⋯${nonDef ? '<i class="dp-dot" aria-hidden="true"></i>' : ""}</button></div><p class="dp-st" data-dpst="line" data-i18n-skip>${this._dpStatusHtml("line")}</p>${info}${more}</div>`;
   },
   /** the depth block of the step view: W after this move with its +-, and Super deep on request */
   _dpStepHtml(d) {

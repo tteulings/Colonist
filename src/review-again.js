@@ -29,8 +29,9 @@ export const RA_LEVELS = ["std", "deep", "super"];
 export const raModelOf = (lv) => (lv === "std" ? "standard" : "deep");
 const raLevel = (x) => (RA_LEVELS.includes(x) ? x : x === "deep" ? "deep" : "std"); // (an older pick: a model name)
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-/** what each level gets you, measured (src/review/depth.js: the error of the gap against a 4096-future reference) */
-const RA_GET = { std: "margin ±6% per move", deep: "margin ±3%, every move, in the background", super: "margin ±1.5%, one move at a time" };
+/** what each level gets you in plain words, and its margin (measured, src/review/depth.js: the error of the gap against a 4096-future reference) */
+const RA_GET = { std: "a quick overview", deep: "the whole game accurately, you can keep playing", super: "only the moves you tap, very precise" };
+const RA_PM = { std: "±6% per move", deep: "±3% per move", super: "±1.5% per move" };
 
 /** Today's engine for a model (src/review/evaluate.js engineId: the model and its fixed budget, the same on every device). */
 export const currentEngineId = (model = reviewModel()) => engineId(1, model); // v1.42 the same on every device
@@ -81,8 +82,8 @@ export const ReviewAgainMixin = {
 
   /** w72 the level the review on screen is read at, in the card's words: the depth chosen there (Deep / Super deep), else Standard (Quick:
    *  a review made with the Quick model). With Deep not finished yet: how far it is. */
-  _raLevelText(model) {
-    if (model === "quick") return tt("Quick");
+  _raLevelText(model, old = false) {
+    if (old || model === "quick") return tt("older analysis"); // (w72 an old review never wears a name of today's scale)
     let d = "std"; try { d = this._dpDepth?.() || "std"; } catch (_) { d = "std"; }
     if (d === "std") return tt(DEPTH_NAME.std);
     let L = null; try { L = this._dpCan?.() ? this._dpDeepLeft() : null; } catch (_) { L = null; }
@@ -90,16 +91,20 @@ export const ReviewAgainMixin = {
   },
   /** w72 the time of a level, as the card's bands say it (one source: review-depth _dpBandSec / _dpEta, "measuring time…" before the
    *  device has measured its futures): the review itself (src/review/eta.js), plus the Deep run's futures */
-  _raLevelTime(lv) {
-    const band = (sec) => (this._dpBandSec ? this._dpBandSec(sec) : this._raTime(sec)), rev = this._raEstimate(raModelOf(lv)).sec;
+  _raLevelTime(lv) { return this._raLevelTimeFor(lv, (m) => this._raEstimate(m).sec); },
+  /** the same for any review: revSec(model) the seconds of the review itself (Settings: a typical game, src/review/eta.js ETA_GAME) */
+  _raLevelTimeFor(lv, revSec) {
+    const band = (sec) => (this._dpBandSec ? this._dpBandSec(sec) : this._raTime(sec)), rev = revSec(raModelOf(lv));
     if (lv === "std") return band(rev);
-    if (lv === "deep") return D.hasSpeed() && this._dpSec ? band(rev + this._dpSec(this._dpGameFut())) : tt("measuring time…");
-    return D.hasSpeed() && this._dpEta ? tt("{t}, then {u} per move", { t: band(rev), u: this._dpEta(2 * D.DEPTHS.super.F, 1) }) : tt("{t}, then per move: measuring time…", { t: band(rev) });
+    if (lv === "deep") return this._dpSec ? `${band(rev + this._dpSec(this._dpGameFut()))}${D.hasSpeed() ? "" : "?"}` : band(rev); // ("?": the phone default, not measured here yet)
+    return tt("{t} to start", { t: band(rev) });
   },
-  /** "Expert · as themselves": who plays the futures now */
+  /** Super deep's second fact: the time per move you tap */
+  _raSuperPer() { return tt("then {u} per move you tap", { u: this._dpEta ? this._dpEta(2 * D.DEPTHS.super.F, 1) : "" }); },
+  /** "Opponents in the simulation: as themselves" (and "· you as Builder" when your seat is not played by Expert) */
   _raPolText() {
     let pol = D.POL_DEFAULT; try { pol = D.readPref().pol; } catch (_) { /* default */ }
-    return `${tt(BOT_NAME[pol.me] || "Expert")} · ${tt(pol.opp === "expert" ? "all Expert" : "as themselves")}`;
+    return `${tt("Opponents in the simulation: {x}", { x: tt(pol.opp === "expert" ? "all Expert" : "as themselves") })}${pol.me !== "expert" ? ` · ${tt("you as {x}", { x: tt(BOT_NAME[pol.me]) })}` : ""}`;
   },
 
   /** The row under the review button: what made the review, and Review again (with weight when the engine changed). While it runs:
@@ -113,14 +118,14 @@ export const ReviewAgainMixin = {
     if (!M || !this._raCan()) return "";
     let cur = "std"; try { cur = D.readPref().depth; } catch (_) { cur = "std"; }
     const pick = (this._raPick = raLevel(this._raPick || cur)), info = !!this._raInfo;
-    const opt = (lv) => `<label class="ra-m${pick === lv ? " on" : ""}"><input type="radio" name="ramodel" value="${lv}"${pick === lv ? " checked" : ""} data-ram="${lv}"><span class="ra-mh"><b>${esc(tt(DEPTH_NAME[lv]))}</b><small class="ra-t">${esc(this._raLevelTime(lv))}</small></span><small class="ra-g">${esc(tt(RA_GET[lv]))}</small></label>`;
+    const opt = (lv) => `<label class="ra-m${pick === lv ? " on" : ""}"><input type="radio" name="ramodel" value="${lv}"${pick === lv ? " checked" : ""} data-ram="${lv}"><i class="ra-dot" aria-hidden="true"></i><span class="ra-mb"><b>${esc(tt(DEPTH_NAME[lv]))}</b><span class="ra-g">${esc(tt(RA_GET[lv]))}</span><small class="ra-pm">${esc(tt(RA_PM[lv]))}</small><small class="ra-t">${esc(this._raLevelTime(lv))}</small>${lv === "super" ? `<small class="ra-t ra-t2">${esc(this._raSuperPer())}</small>` : ""}</span></label>`;
     const conf = this._raAsk ? `<div class="ra-ask" role="dialog" aria-label="${esc(tt("Review again"))}" data-i18n-skip><div class="ra-hd"><p>${esc(tt("Review this game again with v{x}?", { x: APP_VERSION }))}</p><button type="button" class="lk-ib" data-rainfo aria-expanded="${info}" aria-label="${esc(tt("About the depths"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
       ${info ? `<p class="lk-it">${esc(tt("The same choice as on the win chance card. Standard: the review's search finds the best move, about 50 futures per move judge it. Deep: a longer search and 256 futures per move, so a move is only called a mistake when it clearly is one. Super deep: 1024 futures, for the move you pick."))}</p>` : ""}
       <div class="ra-ms" role="radiogroup" aria-label="${esc(tt("Review depth"))}">${RA_LEVELS.map(opt).join("")}</div>
-      <button type="button" class="ra-pol" data-rapol><span><b>${esc(tt("Who plays the futures"))}</b><small>${esc(this._raPolText())}</small></span><i aria-hidden="true">›</i></button>
+      <button type="button" class="ra-pol" data-rapol><span>${esc(this._raPolText())}</span><i aria-hidden="true">›</i></button>
       <div class="ra-go"><button type="button" class="rv-btn" data-raa="no">${esc(tt("Cancel"))}</button><button type="button" class="rv-btn pri" data-raa="go">${esc(tt("Review again"))}</button></div></div>` : "";
-    const lv = this._raLevelText(M.model), made = M.app ? tt("reviewed with v{x} · {y}", { x: M.app, y: lv }) : tt("reviewed with an older version");
-    return `<div class="ra-row${M.old ? " old" : ""}"><small data-i18n-skip>${esc(made)}</small><button type="button" class="rv-btn${M.old ? " pri" : ""}" data-raagain aria-expanded="${!!this._raAsk}" data-nl="Opnieuw">Review again</button></div>${conf}`;
+    const lv = this._raLevelText(M.model, M.old), made = M.app ? tt("reviewed with v{x} · {y}", { x: M.app, y: lv }) : tt("reviewed with an older version");
+    return `<div class="ra-row${M.old ? " old" : ""}"><small data-i18n-skip>${esc(made)}</small>${this._raAsk ? "" : `<button type="button" class="rv-btn${M.old ? " pri" : ""}" data-raagain aria-expanded="false" data-nl="Opnieuw">Review again</button>`}</div>${conf}`; // (w72 the button goes while its sheet is open: Annuleren closes it)
   },
   /** w72 the sheet's Review again: the level's model, then the level on the card (Deep: the background run, as the card's Diep starts it) */
   async _raGo(lv) {
@@ -144,7 +149,7 @@ export const ReviewAgainMixin = {
     setTimeout(() => document.querySelector("[data-dpctl] .dp-pol")?.scrollIntoView({ block: "center" }), 60);
   },
   _raBind(root) {
-    root.querySelectorAll("[data-raagain]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._raAsk = !this._raAsk; this._raRedraw(); }));
+    root.querySelectorAll("[data-raagain]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._raAsk = !this._raAsk; if (this._raAsk) this._raPick = null; this._raRedraw(); })); // (w72 it opens on the stored choice)
     root.querySelectorAll("[data-raa]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const go = b.dataset.raa === "go"; this._raAsk = false; if (go) this._raGo(this._raPick); else this._raRedraw(); }));
     root.querySelectorAll("[data-rapol]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._raPolOpen(); }));
     root.querySelectorAll("[data-ram]").forEach((b) => b.addEventListener("change", (e) => { e.stopPropagation(); this._raPick = b.dataset.ram; this._raRedraw(); }));
