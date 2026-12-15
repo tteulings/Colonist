@@ -1108,7 +1108,7 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 /* w67 the Deep run outside the review: a small pill (tap: that game's review) */
 .dp-badge { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 70; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--chip, #fff); color: var(--heading, #222); box-shadow: 0 2px 10px rgba(0,0,0,.22); font: 800 13px/1 var(--font-body, system-ui); cursor: pointer; } /* (its bottom: set by the page, above whatever is fixed at the bottom) */
 .dp-badge.done { background: var(--accent, #2E6F8E); color: #fff; }
-.dp-more.set { position: relative; } .dp-more.set::after { content: ""; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #2E6F8E); box-shadow: 0 0 0 2px var(--chip, #fff); }
+.dp-more.set { position: relative; } .dp-more .dp-dot { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, #2E6F8E); box-shadow: 0 0 0 2px var(--chip, #fff); pointer-events: none; } /* (a real element: every button's ::after is the ripple) */
 /* w67 a close call: a neutral sign and colour; the cost on its own line under the title, never wrapped */
 .dp-cci { display: inline-grid; place-items: center; width: var(--s, 26px); height: var(--s, 26px); flex: none; border-radius: 50%; background: var(--chip-2, rgba(127,127,127,.18)); color: var(--ink, #333); font: 900 17px/1 var(--font-body, system-ui); font-style: normal; }
 .rs-h.dp-cch { flex-wrap: wrap; row-gap: 4px; } .rs-h.dp-cch em { flex-basis: 100%; margin-left: 33px; white-space: nowrap; color: var(--ink, #333); }

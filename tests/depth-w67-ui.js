@@ -66,7 +66,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.evaluate(() => document.querySelector(".dp-step")?.scrollIntoView({ block: "center" })); await sleep(300); await shot(page, "w67-step-std-nl-360-light");
     const ccI = await page.evaluate(async () => { const g = window.__colonistGame; for (const d of g._dpTargets()) { g._rvQ = "all"; g._rvEnterStep(d); await new Promise((r) => setTimeout(r, 150)); if (document.querySelector(".rs-h .dp-cc")) return d; } return null; });
     if (ccI != null) { await page.evaluate(() => document.querySelector(".rs-h")?.scrollIntoView({ block: "start" })); await sleep(300); await shot(page, "w67-closecall-nl-360-light");
-      const cc = await page.evaluate(() => ({ w: document.querySelector(".rs-h .dp-cc")?.textContent.trim(), em: document.querySelector(".rs-h em")?.className })); ok(cc.w === "Twijfelgeval" && cc.em === "neu", "nl 360: a close call reads Twijfelgeval with a neutral cost", cc); }
+      const cc = await page.evaluate(() => { const em = document.querySelector(".rs-h em"); return { w: document.querySelector(".rs-h .dp-cc")?.textContent.trim(), em: em?.className, cost: em?.textContent.replace(/\s+/g, " ").trim(), emH: Math.round(em?.getBoundingClientRect().height || 0), icon: !!document.querySelector(".rs-h .dp-cci") && !document.querySelector(".rs-h .qi.q-good"), line: document.querySelector(".rs-s")?.textContent.trim(), B: document.querySelector(".rs-ab .b i")?.textContent.trim(), box: document.querySelector(".dp-wc b")?.textContent.trim() }; }); ok(cc.w === "Twijfelgeval" && cc.em === "neu" && cc.icon && /^≈ \d+% \(±\d+%\)$/.test(cc.cost) && cc.emH < 26 && /^Beide zetten zijn vrijwel even goed \(verschil \d+%, marge ±\d+%\)\.$/.test(cc.line) && cc.B === cc.box, "nl 360: a close call: Twijfelgeval, a neutral ≈, the cost ≈ n% (±m%) on one line, both moves about equally good, the B card = the box", cc); }
     else console.log("skip close call shot (none in Standard)");
     const before = await page.evaluate(() => { const g = window.__colonistGame; return { acc: g._rvSeat(g._rvPid).sum?.acc, cls: g._rvDecisions(g._rv.revs[g._rvPid].results.filter((x) => !x.skip || x.skip === "trivial")).map((d) => d.cls).join(",") }; });
 
@@ -147,7 +147,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await shot(page, "w67-policy-nl-360-light");
     ok(!(await page.$(".dp-more.set")), "nl 360: the default bots: no dot on ⋯");
     await page.selectOption("[data-dppol=me]", "builder"); await sleep(500);
-    const pz = await page.evaluate(() => ({ st: document.querySelector("[data-dpst=line]")?.textContent.replace(/\s+/g, " ").trim() || "", dot: !!document.querySelector(".dp-more.set") }));
+    const pz = await page.evaluate(() => ({ st: document.querySelector("[data-dpst=line]")?.textContent.replace(/\s+/g, " ").trim() || "", dot: !!document.querySelector(".dp-more.set .dp-dot") && getComputedStyle(document.querySelector(".dp-more.set .dp-dot")).opacity === "1" && document.querySelector(".dp-more.set .dp-dot").offsetWidth >= 8 }));
     ok(/· jij als Bouwer ?i?/.test(pz.st) && pz.dot, "nl 360: another policy: the Marge line says · jij als Bouwer, a dot on ⋯", pz);
     const p2 = await page.evaluate(async () => { const g = window.__colonistGame, D = await import("/src/review/depth.js"), j = g._dpJob; g._dpStop(); return { pref: localStorage.getItem("colonist_review_rollout"), key: D.dpKey(D.readPref().pol), gaps: g._dpGaps(g._rvPid).size, j: !!j }; });
     ok(p2.pref === '{"me":"builder","opp":"self"}' && /-rbuilder$/.test(p2.key) && p2.gaps === 0, "nl 360: another policy: remembered, its own id, nothing of the Expert store read", p2);
@@ -188,6 +188,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const pr = await page.evaluate(() => { const b = document.querySelector(".dp-badge")?.getBoundingClientRect(), n = document.querySelector(".sh-tabs:not([hidden])")?.getBoundingClientRect(); return b && { h: b.height, bottom: b.bottom, nav: n ? n.top : innerHeight }; });
     ok(/^Analyse \d+ \S+ · \d+%$/.test(b1), "bg: a small pill outside the review: Analyse <day> · n% (which game, what)", b1);
     ok(!!pr && pr.h >= 44 && pr.bottom <= pr.nav - 8, "bg: the pill is >= 44 px and sits clear above the bottom nav", pr);
+    const pad = await page.evaluate(async () => { const sc = document.querySelector("[data-dppad]"), b = document.querySelector(".dp-badge"); if (!sc || !b) return null;
+      sc === document.body || sc === document.documentElement ? window.scrollTo(0, 1e6) : (sc.scrollTop = 1e6); await new Promise((r) => setTimeout(r, 300));
+      const kids = [...sc.children].filter((e) => e.offsetHeight > 0 && getComputedStyle(e).position !== "fixed"), last = kids[kids.length - 1];
+      return { last: Math.round(last?.getBoundingClientRect().bottom ?? 0), pill: Math.round(b.getBoundingClientRect().top), pad: sc.style.paddingBottom }; });
+    ok(!!pad && pad.last <= pad.pill, "bg: the page under the pill gets room: scrolled down, its last row ends above the pill", pad);
     await shot(page, "w67-bg-home-nl-360-light");
     // a hidden page: the run waits (battery), and goes on when it is back
     await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
@@ -222,6 +227,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.evaluate(() => { const g = window.__colonistGame; g._dpOpen = true; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(500);
     await page.evaluate(() => document.querySelector("[data-dpauto]")?.scrollIntoView({ block: "center" })); await sleep(200);
     const lab = await page.evaluate(() => document.querySelector(".dp-auto")?.textContent.trim() || ""); ok(lab === "Na elk potje automatisch Diep analyseren", "auto: the option in Dutch", lab);
+    await page.evaluate(() => { const m = document.querySelector("[data-dpmore]"), sc = m?.closest(".rv-scroll"); if (m && sc) sc.scrollTop += m.getBoundingClientRect().top - sc.getBoundingClientRect().top - 90; }); await sleep(200);
+    ok(!!(await page.$(".dp-more.set")), "auto: another policy is set: a dot on ⋯");
     await shot(page, "w67-auto-option-nl-360-light");
     await page.tap("[data-dpauto]"); await sleep(300);
     ok(await page.evaluate(() => localStorage.getItem("colonist_review_autodeep") === "1"), "auto: the option is remembered");

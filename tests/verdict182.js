@@ -54,7 +54,7 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
   await G(() => { window.__colonistGame._rv.rfFail = new Set(); const g = window.__colonistGame; g.__rfAuto = g._rfAutoOk; g._rfAutoOk = () => false; });
   const sc = await step(R.closeAny ?? R.close, "close-call-card");
   ok(/Good|Close call/.test(sc.head) && !/mistake|blunder|Better/i.test(sc.head + sc.line) && /Other option/.test(sc.a) && sc.neu && !sc.neg, "close call card (w42 class Good): wording, 'Other option', neutral cost", sc);
-  ok(/about equal/.test(sc.line) && /close call/.test(sc.line) && !/mistake|blunder|better/i.test(sc.line), "close call line", sc.line);
+  ok(((/about equal/.test(sc.line) && /close call/.test(sc.line)) || /^Both moves are about equally good \(difference \d+%, margin ±\d+%\)\.$/.test(sc.line)) && !/mistake|blunder|better/i.test(sc.line), "close call line (w67: both moves about equally good, with the gap and its margin)", sc.line);
   if (R.lean != null) { const sl = await step(R.lean, "lean-card");
     ok(/Good|Close call/.test(sl.head) && /probably slightly better/.test(sl.line) && !/mistake|blunder/i.test(sl.head + sl.line), "lean card (w42 class Good): probably slightly better", sl); } else console.log("skip lean card (none in this export)");
   const sk = await step(R.clear, "clear-mistake-card");
