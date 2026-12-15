@@ -516,3 +516,14 @@ html[data-palette="night"], html[data-palette="dusk"] { --mt-lake: #2A7B86; --mt
 @media (max-width: 340px) { .hm-qmap .hm-map { flex-basis: calc((100% - 6px) / 2.2); } .hm-qmap .hm-map-double .hm-map-n small { font-size: 12px; letter-spacing: 0; } .hm-mleg { gap: 6px; } }
 /* w63 a wide screen has its own Settings button in the top bar: no second gear on the board */
 @media (min-width: 901px) and (min-height: 501px) { .lefttop > .sh-gear[data-at="game"] { display: none; } }
+/* w71 Settings > Shake to roll: the live test meter under the level (src/motion-settings.js) */
+.sh-group-card > .sh-motion-test { border-top: 0; }
+.sh-motion-test { display: flex; flex-direction: column; gap: 6px; padding: 0 0 12px; }
+.sh-motion-test[hidden] { display: none; }
+.sh-meter { position: relative; height: 10px; border-radius: 5px; background: var(--seg-bg, #EFE7D7); border: var(--seg-border, 0); overflow: visible; }
+.sh-meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 5px; background: var(--ink-faint, #A99F8C); transition: width 60ms linear; }
+.sh-meter i.hot { background: var(--accent, #E7A21C); }
+.sh-meter b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink, #2B2620); }
+.sh-motion-test small { font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
+.sh-motion-test.hit small { color: var(--ink); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .sh-meter i { transition: none; } }

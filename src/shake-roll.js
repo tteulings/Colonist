@@ -7,12 +7,20 @@
 // turns, the motion is an ellipse), so |a| stays high between the swings and at most one peak ever counted - shake never rolled on
 // a phone. Walking (~2-7 m/s²), running with the phone in a pocket (one-sided spikes), putting the phone down (one spike and a weak
 // bounce) and two bumps the same way do not make three opposite lobes.
+// w71 Levels and End turn with a gesture: the detectors moved to src/motion-gestures.js (pure, tested on synthetic traces by
+// tests/haptics-w71.mjs). colonist_shake "off" | "light" | "normal" | "firm" ("on", the old switch, = normal). colonist_flip_end "on" turns the
+// flip-and-back gesture into End turn (Rush: Done), off by default; it waits 1.5 s with a Cancel toast first (End turn cannot be taken back:
+// the bots start at once). Vibration goes through src/haptics.js (Settings > Vibration).
 // Debug: localStorage colonist_shake_debug = "1" shows a small overlay (live |a|, lobes, the gate's reason) to check on a phone.
-// Setting: localStorage colonist_shake "on" / "off". Default on where motion needs no permission (Android Chrome), off on iOS 13+
-// (DeviceMotionEvent.requestPermission), which is asked only from the Settings switch tap, never on load.
+// Setting: localStorage colonist_shake (above). Default Normal where motion needs no permission (Android Chrome), Off on iOS 13+
+// (DeviceMotionEvent.requestPermission), which is asked only from a Settings tap, never on load.
 // The gate reuses the dock's own rule: the Roll dice button must be shown and enabled (game.js render) - plus nothing over the game.
-export const SHAKE = { PEAK: 10, TURN: -0.5, LOBES: 3, WINDOW: 750, COOLDOWN: 1500, LP: 0.08 };
-const KEY = "colonist_shake", HINT_KEY = "colonist_shake_hint", HINT_MAX = 3;
+import { SHAKE, SHAKE_LEVELS, createShakeDetector, createFlipDetector } from "./motion-gestures.js";
+import { buzz } from "./haptics.js";
+import { toast } from "./toast.js";
+export { SHAKE, SHAKE_LEVELS };
+const KEY = "colonist_shake", FLIP_KEY = "colonist_flip_end", HINT_KEY = "colonist_shake_hint", HINT_MAX = 3;
+export const END_WAIT_MS = 1500; // the Cancel window before a gesture really ends the turn
 
 const DME = () => (typeof window !== "undefined" && typeof window.DeviceMotionEvent !== "undefined" ? window.DeviceMotionEvent : null);
 // iOS 13+ only: Chrome (158+) also has DeviceMotionEvent.requestPermission, but Android delivers the events without asking
@@ -27,28 +35,56 @@ export function shakeSupported() {
   if (needsPermission()) return true; // iOS 13+
   try { return matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints || 0) > 0; } catch (_) { return false; }
 }
-export function shakeOn() {
-  if (!shakeSupported()) return false;
+export function shakeOn() { return shakeLevel() !== "off"; }
+/** "off" | "light" | "normal" | "firm" (the stored "on" of the old switch is Normal; nothing stored: Normal, but Off where iOS must ask). */
+export function shakeLevel() {
+  if (!shakeSupported()) return "off";
   const v = read(KEY);
-  return v === "on" ? true : v === "off" ? false : !needsPermission();
+  if (v === "on") return "normal";
+  if (v === "off" || SHAKE_LEVELS[v]) return v;
+  return needsPermission() ? "off" : "normal";
 }
+/** The threshold of the current level (m/s²). */
+export const shakePeak = () => SHAKE_LEVELS[shakeLevel()] || SHAKE.PEAK;
+/** End turn with a gesture (flip the phone over and back): off unless switched on. */
+export function flipEndOn() { return shakeSupported() && read(FLIP_KEY) === "on"; }
 
 let game = null, listening = false, granted = !needsPermission(), sensorSeen = false;
-const st = { gx: null, gy: null, gz: null, lobes: [], ref: null, refM: 0, until: 0, m: 0, mMax: 0, src: "", n: 0 };
-const resetLobes = () => { st.lobes.length = 0; st.ref = null; st.refM = 0; };
+const det = createShakeDetector({ peak: shakePeak }), flip = createFlipDetector();
+const st = det.st;
+const resetLobes = () => { det.reset(); flip.reset(); };
 
-/** Settings switch. On iOS the tap is the user gesture that may ask for permission; resolves to the state that holds. */
-export async function setShakeOn(v) {
-  if (v && needsPermission() && !granted) {
-    let r = "denied";
-    try { r = await DME().requestPermission(); } catch (_) { /* not from a gesture, or refused */ }
-    granted = r === "granted";
-    if (!granted) { write(KEY, "off"); sync(); return false; }
-  }
-  write(KEY, v ? "on" : "off");
+/** iOS: motion access, asked from a tap (the Settings control). Resolves true when the events may flow. */
+export async function askMotion() {
+  if (!needsPermission() || granted) return true;
+  let r = "denied";
+  try { r = await DME().requestPermission(); } catch (_) { /* not from a gesture, or refused */ }
+  granted = r === "granted";
+  return granted;
+}
+/** Settings: Off / Light / Normal / Firm. On iOS the tap is the user gesture that may ask for permission; resolves to the level that holds. */
+export async function setShakeLevel(v) {
+  if (!SHAKE_LEVELS[v]) v = "off";
+  if (v !== "off" && !(await askMotion())) { write(KEY, "off"); sync(); return "off"; }
+  write(KEY, v);
   sync();
   return v;
 }
+/** The old switch (kept for callers and tests): on = Normal (or the level already picked), off = Off. */
+export async function setShakeOn(v) {
+  if (!v) { await setShakeLevel("off"); return false; }
+  const cur = read(KEY);
+  return (await setShakeLevel(SHAKE_LEVELS[cur] ? cur : "normal")) !== "off";
+}
+/** Settings switch "End turn with a gesture"; resolves to the state that holds. */
+export async function setFlipEnd(v) {
+  if (v && !(await askMotion())) { write(FLIP_KEY, "off"); sync(); return false; }
+  write(FLIP_KEY, v ? "on" : "off");
+  sync();
+  return v;
+}
+/** Is the motion permission settled (Android always; iOS after a granted ask)? The Settings test meter needs it. */
+export const motionGranted = () => granted;
 
 /** The dock's Roll dice is shown and enabled (game.js render: human turn, pre-roll, no robber, not while the dice turn), and the game is in front. */
 export function canShakeRoll(g = game) { return !shakeBlock(g); }
@@ -72,11 +108,41 @@ export function shakeBlock(g = game) {
   const b = g.rollDiceBtn;
   if (!b) return "no Roll button";
   if (b.disabled || b.style.display === "none" || !b.getClientRects().length) return "Roll dice not shown";
+  if (g.isRush?.()) return "rush";
+  return frontBlock(g);
+}
+
+/** w71 Why the end-turn gesture would not end the turn now ("" = it would): End turn (Rush: Done) is shown and enabled, nothing is half
+ *  done (a piece picked to place, a build waiting for its tick, the robber, a steal, a discard, a card's picks, free roads, an offer to
+ *  answer, the trade sheet) and nothing covers the game. */
+export function endBlock(g = game, { committing = false } = {}) {
+  if (!g || typeof document === "undefined") return "no game";
+  if (document.visibilityState !== "visible") return "page hidden";
+  const rush = !!g.isRush?.();
+  const b = rush ? g.rushReadyBtn : g.endTurnBtn;
+  if (!b) return "no button";
+  if (b.disabled || b.hidden || b.style.display === "none" || !b.getClientRects().length) return rush ? "Done not shown" : "End turn not shown";
+  if (g.pendingAction && g.pendingAction !== "build") return `pending: ${g.pendingAction}`; // "build" alone is the phone's glow of what you could build
+  if (g.confirmBuild) return "a build waits for its tick";
+  if (g.robberVictimOptions?.length) return "pick whom to rob";
+  if (g.pendingDiscard) return "discard";
+  if (g.devPick) return "a card's picks";
+  if (g.freeRoadsRemaining > 0) return "free roads";
+  if (g.pendingIncomingTrade) return "an offer to answer";
+  if (rush && !committing && g.rush?.offers?.length) return "an offer to answer"; // one that came during the countdown: Done drops it, like the button
+  if (rush && g._rushChoiceOpen?.()) return "a choice is open";
+  if (g.tradeModal && g.tradeModal.style.display !== "none" && g.tradeModal.getClientRects().length) return "trade open";
+  if (g._humanRolling === g.gameGen) return "dice rolling";
+  if (g.hotseat && g.hsCoverOn != null) return "pass and play cover";
+  return frontBlock(g);
+}
+
+/** The game is in front: not over, paused, in a tour, a replay, the lab or Home, and no dialog or sheet covers it. */
+function frontBlock(g) {
   if (g.winner) return "game over";
   if (g.uiPaused) return "paused";
   if (g.onboardingHold) return "onboarding";
   if (g._replay) return "replay";
-  if (g.isRush?.()) return "rush";
   const d = document.documentElement.dataset;
   if (d.lab || d.labwatch) return "lab";
   if (document.body.classList.contains("home-open")) return "home open";
@@ -86,48 +152,55 @@ export function shakeBlock(g = game) {
   return "";
 }
 
-/** One motion sample -> true when it completes a shake. Exported for tests. */
+/** One motion sample -> true when it completes a shake (at the current level). Exported for tests. */
 export function feedMotion(e, now = performance.now()) {
-  let x, y, z;
-  const a = e.acceleration;
-  if (a && a.x != null && a.y != null && a.z != null) { x = a.x; y = a.y; z = a.z; st.src = "linear"; } else {
-    const g = e.accelerationIncludingGravity;
-    if (!g || g.x == null || g.y == null || g.z == null) return false;
-    // gravity = a slow low-pass (cut-off ~0.8 Hz at 60 Hz) so a 2-5 Hz shake passes almost whole (v2.0.34's 0.15 ate ~10% at 3 Hz)
-    const k = SHAKE.LP;
-    if (st.gx == null) { st.gx = g.x; st.gy = g.y; st.gz = g.z; }
-    st.gx += k * (g.x - st.gx); st.gy += k * (g.y - st.gy); st.gz += k * (g.z - st.gz);
-    x = g.x - st.gx; y = g.y - st.gy; z = g.z - st.gz; st.src = "gravity";
-  }
-  sensorSeen = true; st.n++;
-  const m = Math.hypot(x, y, z);
-  st.m = m; if (m > st.mMax) st.mMax = m;
-  if (now < st.until) { resetLobes(); return false; }
-  while (st.lobes.length && now - st.lobes[0] > SHAKE.WINDOW) st.lobes.shift();
-  if (!st.lobes.length) st.ref = null;
-  if (m < SHAKE.PEAK) return false;
-  const u = [x / m, y / m, z / m];
-  if (!st.ref || u[0] * st.ref[0] + u[1] * st.ref[1] + u[2] * st.ref[2] < SHAKE.TURN) { st.lobes.push(now); st.ref = u; st.refM = m; } // a new swing, the other way
-  else if (m > st.refM) { st.ref = u; st.refM = m; } // the same swing: keep its strongest direction
-  if (st.lobes.length < SHAKE.LOBES) return false;
-  resetLobes(); st.until = now + SHAKE.COOLDOWN;
-  return true;
+  const hit = det.feed(e, now);
+  if (st.n) sensorSeen = true;
+  return hit;
 }
+
+// w71 the end-turn gesture: a Cancel toast for END_WAIT_MS, then the very same path as a tap on End turn / Done (if that tap still would)
+let ending = null;
+/** A flip was seen: start the countdown when ending the turn is allowed now. Returns the reason it did not ("" = started). Exported for tests. */
+export function gestureEnd(g = game) {
+  if (ending) return "already ending";
+  const why = endBlock(g);
+  if (why) return why;
+  const rush = !!g.isRush?.();
+  const key = `${g.gameGen}:${g.turnSerial}:${rush ? g.rush?.rollNo : ""}`;
+  const done = (fire) => {
+    if (!ending || ending.key !== key) return;
+    clearTimeout(ending.timer); const t = ending.toast; ending = null; t?.close();
+    if (!fire) { buzz("cancel"); return; }
+    if (`${g.gameGen}:${g.turnSerial}:${g.isRush?.() ? g.rush?.rollNo : ""}` !== key || endBlock(g, { committing: true })) return; // something changed meanwhile: nothing happens
+    (rush ? g.rushReadyBtn : g.endTurnBtn).click();
+  };
+  ending = { key, timer: setTimeout(() => done(true), END_WAIT_MS), toast: null };
+  buzz("gesture");
+  ending.toast = toast({ text: rush ? "Marking you as done…" : "Ending your turn…", action: { label: "Cancel", onClick: () => done(false) }, ms: END_WAIT_MS + 400 });
+  ending.toast.el?.classList.add("gesture-end");
+  return "";
+}
+/** Cancel a running countdown (tests, a new game). */
+export function cancelGestureEnd() { if (ending) { clearTimeout(ending.timer); ending.toast?.close(); ending = null; } }
 
 function onMotion(e) {
   if (document.visibilityState !== "visible") { resetLobes(); return; }
-  const hit = feedMotion(e, e.timeStamp || performance.now());
-  if (dbgEl) { if (hit) dbg.last = `shake -> ${shakeBlock() || "roll"}`; drawDebug(); }
+  const now = e.timeStamp || performance.now();
+  const hit = shakeOn() && feedMotion(e, now);
+  const flipped = flipEndOn() && flip.feed(e, now);
+  if (dbgEl) { if (hit) dbg.last = `shake -> ${shakeBlock() || "roll"}`; if (flipped) dbg.last = `flip -> ${endBlock() || "end turn"}`; drawDebug(); }
+  if (flipped) gestureEnd();
   if (!hit) return;
   if (!canShakeRoll()) return;
   const g = game;
   g.rollDiceBtn.click(); // the very same path as a tap on Roll dice
-  if (g._humanRolling === g.gameGen) { try { navigator.vibrate?.(30); } catch (_) { /* no haptics */ } }
+  if (g._humanRolling === g.gameGen) buzz("roll");
   hideHint();
 }
 
 function sync() {
-  const want = !!game && shakeOn() && granted;
+  const want = !!game && (shakeOn() || flipEndOn()) && granted;
   if (want && !listening) { window.addEventListener("devicemotion", onMotion); listening = true; }
   else if (!want && listening) { window.removeEventListener("devicemotion", onMotion); listening = false; resetLobes(); }
   if (!want) hideHint();
@@ -144,7 +217,7 @@ function drawDebug(force = false) {
   dbgT = t;
   const why = game ? shakeBlock() : "no game";
   dbgEl.textContent = `shake ${shakeOn() ? "on" : "off"}${listening ? "" : " (not listening)"} | ${st.n ? `${st.n} ev, ${st.src}` : "no motion events yet"}\n`
-    + `|a| ${st.m.toFixed(1)} max ${st.mMax.toFixed(1)} (>= ${SHAKE.PEAK}) | lobes ${st.lobes.length}/${SHAKE.LOBES}\n`
+    + `|a| ${st.m.toFixed(1)} max ${st.mMax.toFixed(1)} (>= ${shakePeak()}) | lobes ${st.lobes.length}/${SHAKE.LOBES} | flip ${flipEndOn() ? flip.st.state : "off"}\n`
     + `gate: ${why || "open"}${dbg.last ? ` | last: ${dbg.last}` : ""}`;
   if (t - (dbg.decay || 0) > 3000) { st.mMax = st.m; dbg.decay = t; }
 }
@@ -195,7 +268,7 @@ export function installShakeRoll(g) {
   installDebug();
   document.addEventListener("visibilitychange", () => { resetLobes(); if (document.hidden) hideHint(); });
   // iOS: a permission granted earlier may need confirming each launch; the first tap (a gesture) asks quietly, never on load
-  if (needsPermission() && shakeOn()) {
+  if (needsPermission() && (shakeOn() || flipEndOn())) {
     window.addEventListener("pointerup", () => { DME().requestPermission().then((r) => { granted = r === "granted"; sync(); }).catch(() => {}); }, { once: true });
   }
   if (g.rollDiceBtn && typeof MutationObserver !== "undefined") {

@@ -51,11 +51,12 @@ let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"
   ok(hint.el === "or shake your phone" && hint.n === "1", "hint above Roll dice, counted", hint);
   // a dialog open (Settings): no roll; the switch is there
   await page.evaluate(() => window.__colonistGame.settingsUI.open("game")); await sleep(500);
-  const sw = await page.evaluate(() => { const s = document.querySelector("[data-shake]"); return s && { on: s.getAttribute("aria-checked"), t: document.getElementById("shShT")?.textContent }; });
-  ok(sw && sw.on === "true" && /Shake to roll/.test(sw.t), "Settings: Shake to roll switch, on", sw);
+  // w71 the switch became Off / Light / Normal / Firm (Normal = the old "on")
+  const sw = await page.evaluate(() => { const s = document.querySelector('[data-shake-lv][aria-checked="true"]'); return s && { on: s.dataset.shakeLv, t: document.getElementById("shShT")?.textContent }; });
+  ok(sw && sw.on === "normal" && /Shake to roll/.test(sw.t), "Settings: Shake to roll level, Normal", sw);
   await shake(6); ok((await rolls()) === 0, "dialog open: shake does not roll"); await cool();
   // setting off via the switch
-  await page.click("[data-shake]"); await sleep(200);
+  await page.click('[data-shake-lv="off"]'); await sleep(200);
   ok(await page.evaluate(() => localStorage.getItem("colonist_shake")) === "off", "switch off stored");
   await page.evaluate(() => window.__colonistGame.settingsUI.close()); await sleep(400);
   await shake(6); ok((await rolls()) === 0, "setting off: shake does not roll"); await cool();
