@@ -675,7 +675,8 @@ html[data-palette="night"] .glb-mv.dn, html[data-palette="dusk"] .glb-mv.dn { co
 .glb-lcard { padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; }
 /* w64 the ranked table: one grid (rows are subgrids, so every column lines up); rows of one height. Place with its change beside it, avatar,
    name over a thin bar scaled to the leader, the page's number in bold (tabular, fixed width), points, and the record "2/3" over its win %. */
-.glb-t { display: grid; grid-template-columns: 46px 30px minmax(0, 1fr) repeat(var(--glb-nc, 2), auto); column-gap: 8px; align-items: center; }
+.glb-t { display: grid; grid-template-columns: 56px 30px minmax(0, 1fr) repeat(var(--glb-nc, 2), auto); column-gap: 8px; align-items: center; }
+/* w64 r4 the first track is 56px less the row padding (subgrid): the change marker stays 6px+ clear of the avatar ring */
 .glb-th, .glb-li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
 .glb-th { min-height: 30px; padding: 0 8px; border-bottom: 1px solid var(--line, rgba(0,0,0,.1)); }
 .glb-th > span { font: 700 12px/1.1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }

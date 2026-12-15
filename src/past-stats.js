@@ -71,8 +71,8 @@ export function pastStatsHtml(metas, now = Date.now(), { all = false } = {}) {
   if (S.tough) { const v = esc(lv(S.tough.k)), su = `<span class="pxf-lvi">${profileMini(S.tough.k, 14)}</span>${esc(when(S.tough.end))}`; tiles.push(tile("tough", S.tough.id, T("tough", GT("stTough"), v, su), "", `${GT("stTough")}: ${lv(S.tough.k)}, ${when(S.tough.end)}`)); }
   if (S.rival) {
     const b = lv(S.rival.k); // head to head: you won w of the g games with it at the table; it beat you n times
-    const v = `<span class="pxf-h2h"><small>${esc(GT("pxfYou"))}</small> <span class="w">${S.rival.w}</span> – <span class="l">${S.rival.n}</span> <small>${esc(b)}</small></span>`; // "Jij 2 – 4 Meester": yours green, theirs red
-    tiles.push(tile("rival", null, T("rival", GT("stRival"), v, ""), " rival").replace('data-pxf="rival">', `data-pxf="rival" role="group" aria-label="${esc(GT("stRival"))}: ${esc(GT("pxfH2H", { w: S.rival.w, b, l: S.rival.n }))}">`));
+    const v = `<span class="pxf-h2h"><span class="w">${S.rival.w}</span> – <span class="l">${S.rival.n}</span></span>`, su = `<span class="pxf-lvi">${profileMini(S.rival.k, 14)}</span>${esc(GT("pxfYou"))} · ${esc(b)}`; // "2 – 4" big (yours green, theirs red); "Jij · Meester" under it
+    tiles.push(tile("rival", null, T("rival", GT("stRival"), v, su), " rival").replace('data-pxf="rival">', `data-pxf="rival" role="group" aria-label="${esc(GT("stRival"))}: ${esc(GT("pxfH2H", { w: S.rival.w, b, l: S.rival.n }))}">`));
   }
   if (S.acc) { const a = `${isNL() ? S.acc.acc.toFixed(1).replace(".", ",") : S.acc.acc.toFixed(1)}%`; tiles.push(tile("acc", S.acc.id, T("acc", GT("stAcc"), esc(a), esc(when(S.acc.end))), "", `${GT("stAcc")}: ${a}, ${when(S.acc.end)}`)); }
   if (S.fast) tiles.push(tile("fast", S.fast.id, T("fast", GT("stFast"), esc(fmtTime(S.fast.ms)), esc(GT("turnsN", { n: S.fast.turns | 0 }))), "", `${GT("stFast")}: ${fmtTime(S.fast.ms)}`));
