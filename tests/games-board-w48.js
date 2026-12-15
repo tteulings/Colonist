@@ -167,7 +167,7 @@ async function flow(browser, { lang, pal, tag }) {
   // Most played: games, with the time played in its own column ("7u00" / "7h00"; w68, was under the name)
   await page.click(".glb-dot[data-glb-page=played]"); await waitBody(page); await sleep(250);
   const tm = await G(() => [...document.querySelectorAll(".glb .glb-li")].map((r) => r.querySelector(".glb-tc-time .glb-pl-n")?.textContent.trim() ?? r.querySelector(".glb-tc-time")?.textContent.trim()));
-  ok(tm.length > 2 && tm.every((t) => /^(\d+[hu]\d\d|\d+ min|\u2014)$/.test(t)), `${tag}: Most played: the time played in its own column`, tm.slice(0, 4));
+  ok(tm.length > 2 && tm.every((t) => /^(\d+[hu]\d\d|\d+m|\u2014)$/.test(t)), `${tag}: Most played: the time played in its own column`, tm.slice(0, 4));
   await shot(page, `${tag}-6b-board-played.png`);
   s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: boards: text >= 11.5 px, taps >= 40 px, no overflow`, { s, o });
   await page.click(".glb [data-glb=menu]"); await sleep(100); await page.click(".glb-mopt[data-glb-mode=rush]"); await waitBody(page); await sleep(250);

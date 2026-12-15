@@ -24,7 +24,7 @@ import { GLB_TX } from "./leaderboard-text.js";
 import { isNL } from "./i18n.js";
 import { oicon } from "./ui-icons.js";
 import * as LB from "./leaderboard.js";
-import { youStats, fmtTime } from "./past-stats.js";
+import { youStats, fmtTime, fmtTimeC } from "./past-stats.js";
 export { youStats, fmtTime }; // w64 your own numbers live on Past games now (src/past-stats.js); kept here for whoever imported them
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -379,8 +379,8 @@ export class GamesBoard {
     // w68 the second stat is what you played: games and time ("12 · 3u20"), wins and win % small under it. Played (sorted by games, bold) shows the time on its own.
     // (no points column beside them any more: three number columns left no room for the name at 360)
     const cols = [main === "games" ? "time" : "play"];
-    const tmC = (ms) => { if (ms == null || !Number.isFinite(+ms)) return ""; const m = Math.round(+ms / 60e3), h = Math.floor(m / 60); return h ? `${h}${GT("hU")}${String(m % 60).padStart(2, "0")}` : `${m} ${GT("minU")}`; };
-    const wonS = (x) => `<small class="glb-pl-w">${esc(GT("wonS", { w: x.wins | 0, p: x.win | 0 }))}</small>`;
+    const tmC = fmtTimeC; // w68 "1u45" / "35m": the one compact time format
+    const wonS = (x) => `<small class="glb-pl-w">${esc(GT(main === "pts" ? "wonS2" : "wonS", { w: x.wins | 0, p: x.win | 0 }))}</small>`; // on the points pages just "2 gew." (the name needs the room at 360)
     const playL = (x) => [GT((x.games | 0) === 1 ? "gmL1" : "gmLN", { n: x.games | 0 }), x.time != null ? GT("timeL", { t: fmtTime(x.time) }) : "", GT("wonL", { w: x.wins | 0, p: x.win | 0 })].filter(Boolean).join(", ");
     const NUL = "\u2014"; // an empty cell
     const num = (x) => (main === "pts" ? +x.pts || 0 : main === "acc" ? +x.acc || 0 : x.games | 0), lead = Math.max(1, ...top.map(num));
@@ -406,7 +406,7 @@ export class GamesBoard {
     } else {
       // the podium: 2 · 1 · 3, a crown on #1, gold / silver / bronze steps; an empty step says it is free
       const pod = [1, 0, 2].map((i) => { const x = top[i]; const r = x ? x.rank : i + 1;
-        return x ? `<li class="glb-pd glb-pd${i + 1}${x.me ? " me" : ""}${hit(x) ? " glb-hit" : ""}${up(x) ? " glb-up" : ""}">${i === 0 ? `<span class="glb-crown" aria-hidden="true">${CROWN}</span>` : ""}${avatar(x.nick, x.me, true)}<b class="glb-pd-n">${esc(x.nick)}${cup(x)}</b><span class="glb-pd-v">${esc(valOf(x))}${valU(x) ? ` <small>${esc(valU(x))}</small>` : ""}</span>${mv(x)}<span class="glb-pd-b glb-r${Math.min(3, r)}" aria-label="#${r}">${rk(r)}</span></li>`
+        return x ? `<li class="glb-pd glb-pd${i + 1}${x.me ? " me" : ""}${hit(x) ? " glb-hit" : ""}${up(x) ? " glb-up" : ""}">${i === 0 ? `<span class="glb-crown" aria-hidden="true">${CROWN}</span>` : ""}${avatar(x.nick, x.me, true)}<b class="glb-pd-n">${esc(x.nick)}${cup(x)}</b><span class="glb-pd-v">${esc(valOf(x))}${valU(x) ? ` <small>${esc(valU(x))}</small>` : ""}</span>${main === "games" && x.time != null ? `<small class="glb-pd-t">${esc(fmtTimeC(x.time))}</small>` : ""}${mv(x)}<span class="glb-pd-b glb-r${Math.min(3, r)}" aria-label="#${r}">${rk(r)}</span></li>`
           : `<li class="glb-pd glb-pd${i + 1} free"><span class="glb-av glb-av-l ghost" aria-hidden="true">?</span><b class="glb-pd-n">${esc(GT("free"))}</b><span class="glb-pd-v">&nbsp;</span><span class="glb-mv"></span><span class="glb-pd-b">${i + 1}</span></li>`; }).join("");
       card += `<ol class="glb-pod" aria-label="${esc(GT("podium"))}">${pod}</ol>`;
       card += this.hintHtml(b, hasPts);

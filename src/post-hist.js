@@ -49,11 +49,11 @@ function progress(g, all) {
   const per = X.has("h.per:-");
   // w68 the headline: what you played (games, time) beside accuracy; the win count stays, under the games
   const won = fin.filter((m) => m.result === "won").length, ms = fin.reduce((a, m) => a + (+m.ms || 0), 0);
-  const T = [`<div class="pxh-g"><b>${fin.length}</b><small>${fin.length === 1 ? "game played" : "games played"}</small><small class="pxh-w">${won} won</small></div>`];
+  const T = [`<div class="pxh-g"><b>${fin.length}</b><small>${fin.length === 1 ? "game" : "games"}</small><small class="pxh-w">${won} won</small></div>`];
   if (ms >= 60e3) T.push(`<div class="pxh-t"><b>${esc(fmtTime(ms))}</b><small>time played</small></div>`);
-  T.push(`<div class="pxh-a"><b>${X.has("h.accAvg:-") ? X.n("h.accAvg:-") : "–"}</b><small>${rev.length ? pl(X, "h.nRev:-", `${accWord} · {n} reviewed`, `${accWord} · {n} reviewed`) : accWord}</small></div>`);
-  if (per) T.push(`<div><b>${X.n("h.per:-")}</b><small>marked moves per game</small></div>`);
-  const tiles = `<div class="px-tiles two${T.length % 2 ? " odd" : ""}">${T.join("")}</div>`;
+  T.push(`<div class="pxh-a"><b>${X.has("h.accAvg:-") ? X.n("h.accAvg:-") : "–"}</b><small>${accWord}</small>${rev.length ? `<small class="pxh-n">${pl(X, "h.nRev:-", "{n} reviewed", "{n} reviewed")}</small>` : ""}</div>`);
+  if (per) T.push(`<div class="pxh-p"><b>${X.n("h.per:-")}</b><small>marked moves per game</small></div>`);
+  const tiles = `<div class="px-tiles pxh${T.length - (per ? 1 : 0) === 2 ? " two" : ""}">${T.join("")}</div>`; // w68 r2 one row: games · time · accuracy (a marked-moves count goes under it)
   let chart = "";
   if (rev.length >= 1) {
     const v = rev.slice(-12), W = 320, H1 = 110, x0 = 28, x1 = W - 8, top = 10, bot = H1 - 14, lo = Math.floor(Math.min(...v.map((m) => m.acc), 60) / 10) * 10, hi = Math.min(100, Math.ceil(Math.max(...v.map((m) => m.acc), 80) / 10) * 10);

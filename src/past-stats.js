@@ -15,6 +15,12 @@ const when = (t) => { try { return new Date(t).toLocaleDateString(isNL() ? "nl-N
 const CHEV = `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 5 7 7-7 7"/></svg>`;
 
 /** w53 time played: "12 h 40 m" / "12 u 40 m" (minutes as two digits: "5 u 09 m"); under an hour "35 m"; unknown "–". */
+// w68 one time format: compact in tables and tiles ("1u45" / "1h45", "35m"); spaced as a hero number (fmtTime: "8 u 45 m")
+export function fmtTimeC(ms) {
+  if (ms == null || !Number.isFinite(+ms)) return "";
+  const m = Math.round(+ms / 60e3), h = Math.floor(m / 60);
+  return h ? `${h}${GT("hU")}${String(m % 60).padStart(2, "0")}` : `${m}m`;
+}
 export function fmtTime(ms) {
   if (ms == null || !Number.isFinite(+ms)) return "–";
   const m = Math.round(+ms / 60e3), h = Math.floor(m / 60);
@@ -77,11 +83,11 @@ export function pastStatsHtml(metas, now = Date.now(), { all = false } = {}) {
     tiles.push(tile("rival", null, T("rival", GT("stRival"), v, su), " rival").replace('data-pxf="rival">', `data-pxf="rival" role="group" aria-label="${esc(GT("stRival"))}: ${esc(GT("pxfH2H", { w: S.rival.w, b, l: S.rival.n }))}">`));
   }
   if (S.acc) { const a = `${isNL() ? S.acc.acc.toFixed(1).replace(".", ",") : S.acc.acc.toFixed(1)}%`; tiles.push(tile("acc", S.acc.id, T("acc", GT("stAcc"), esc(a), esc(when(S.acc.end))), "", `${GT("stAcc")}: ${a}, ${when(S.acc.end)}`)); }
-  if (S.fast) tiles.push(tile("fast", S.fast.id, T("fast", GT("stFast"), esc(fmtTime(S.fast.ms)), esc(GT("turnsN", { n: S.fast.turns | 0 }))), "", `${GT("stFast")}: ${fmtTime(S.fast.ms)}`));
+  if (S.fast) tiles.push(tile("fast", S.fast.id, T("fast", GT("stFast"), esc(fmtTimeC(S.fast.ms)), esc(GT("turnsN", { n: S.fast.turns | 0 }))), "", `${GT("stFast")}: ${fmtTime(S.fast.ms)}`));
   { const d = S.wk - S.pw, chip = d > 0 ? `+${d}` : d < 0 ? `${MINUS}${-d}` : "=";
     const v = `${esc(S.wk === 1 ? GT("games1") : GT("gamesN", { n: S.wk }))}<span class="pxf-d${d > 0 ? " up" : d < 0 ? " dn" : ""}" aria-label="${esc(d > 0 ? GT("stWeekUp", { d }) : d < 0 ? GT("stWeekDown", { d: -d }) : GT("stWeekSame"))}">${chip}</span>`;
     tiles.push(tile("week", null, T("week", GT("stWeek"), v, esc(GT("pxfWkD"))))); }
-  if (S.long) tiles.push(tile("long", S.long.id, T("long", GT("stLong"), esc(fmtTime(S.long.ms)), esc(`${GT("turnsN", { n: S.long.turns | 0 })} \u00b7 ${GT(S.long.won ? "pxfWon" : "pxfLost")}`)), "", `${GT("stLong")}: ${fmtTime(S.long.ms)}`)); // w68 in place of Time played (a headline now)
+  if (S.long) tiles.push(tile("long", S.long.id, T("long", GT("stLong"), esc(fmtTimeC(S.long.ms)), esc(`${GT("turnsN", { n: S.long.turns | 0 })} \u00b7 ${GT(S.long.won ? "pxfWon" : "pxfLost")}`)), "", `${GT("stLong")}: ${fmtTime(S.long.ms)}`)); // w68 in place of Time played (a headline now)
   const FEW = 3; // fewer games than this against a level: its bar faded and striped
   const strip = S.levels.length ? `<div class="pxf-lvls"><p class="pxf-lh"><b>${esc(GT("stLevels"))}</b><small>${esc(GT("stLevelsSub"))}</small></p><ul class="pxf-strip">${S.levels.map((l) => { const p = Math.round((100 * l.w) / l.n), few = l.n < FEW; return `<li class="pxf-sb${few ? " few" : ""}" role="img" aria-label="${esc(lv(l.k))}: ${l.w}/${l.n}${few ? ", " + esc(GT("pxfFew")) : ""}"><span class="pxf-sb-k"><span class="pxf-lvi">${profileMini(l.k, 13)}</span><small>${esc(lv(l.k))}</small></span><span class="pxf-sb-c"><i style="width:${Math.max(3, p)}%"></i></span><b>${p}%</b><small class="pxf-sb-n">${l.w}/${l.n}</small></li>`; }).join("")}</ul>${S.levels.some((l) => l.n < FEW) ? `<p class="pxf-fewl"><i aria-hidden="true"></i>${esc(GT("pxfFewL", { n: FEW }))}</p>` : ""}</div>` : "";
   const more = tiles.length > 4 || !!strip, shown = all || !more ? tiles : tiles.slice(0, 4);
