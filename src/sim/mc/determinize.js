@@ -22,13 +22,24 @@ export function floorOf(g, me, q) {
  *  v2.0.40 hands: the floor `me` knows for certain (floorOf: the public floor plus me's own steals) is placed first, the rest of the hand is
  *  drawn card by card from the estimate as before (weights max(0.05, est - held)); a floor larger than the hand or the bank: none. */
 export function determinize(g, me, rng, rngOf = null) { // (v2.0.41 rngOf(q): W's streams per seat, q = -1 the deck; null: everything from rng, as before)
+  // w65 every hidden hand goes back to the bank FIRST, then the hands are drawn: before, one seat's hand was returned and redrawn before the
+  // next seat's went back, so what the bank could still give a seat depended on the other seats' TRUE hands (a pile near 0)
+  const sizes = [], ests = [];
+  g.players.forEach((p) => {
+    sizes[p.id] = 0;
+    if (p.id === me) return;
+    const n = sumRes(p.resources);
+    if (!n) return;
+    ests[p.id] = g._aiEstimate(p); // (reconciled to the hand size before the hand leaves, as before)
+    RESOURCES.forEach((r) => { g.bank[r] += p.resources[r]; p.resources[r] = 0; });
+    sizes[p.id] = n;
+  });
   g.players.forEach((p) => {
     if (p.id === me) return;
     const rnd = rngOf ? rngOf(p.id) : rng; // (v2.0.41 W: a stream of its own per seat, so one seat's hand does not move the others' draws)
-    const n = sumRes(p.resources);
+    const n = sizes[p.id];
     if (!n) return;
-    const est = g._aiEstimate(p), f = floorOf(g, me, p.id);
-    RESOURCES.forEach((r) => { g.bank[r] += p.resources[r]; p.resources[r] = 0; });
+    const est = ests[p.id], f = floorOf(g, me, p.id);
     let k0 = 0;
     if (f) {
       let s = 0, ok = true;
@@ -70,10 +81,17 @@ export function determinize(g, me, rng, rngOf = null) { // (v2.0.41 rngOf(q): W'
  *               cards and the deck are sampled from public information (determinize(g, me)); me < 0: as "public";
  *    "public":  every seat's hidden cards are sampled (determinize(g, -1));
  *    "omni":    the true cards, only the deck order is shuffled (measurement only).
- *  Without a public card tracker (g._aiCardTrack) only the deck order is shuffled, whatever the view. */
+ *  w65 without a public card tracker (g._aiCardTrack) a public one is built from the hand sizes (before: only the deck order was shuffled,
+ *  so a search after a page reload played on the TRUE hands). */
 export function sampleView(g, view, me, rng, rngOf = null) {
-  if (!g._aiCardTrack || view === "omni") { shuffle(g.devDeck, rngOf ? rngOf(-1) : rng); return; }
-  determinize(g, view === "decider" ? (me ?? -1) : -1, rng, rngOf);
+  if (view === "omni") { shuffle(g.devDeck, rngOf ? rngOf(-1) : rng); return; }
+  // w65 no live tracker (an old record, a page reload before v2.0.71): never the true hands. A public tracker is built for this sample from
+  // the hand sizes and each seat's production (game-core _aiTrk), used, and the game's own (none) put back.
+  const t = g._aiCardTrack;
+  if (t?.players === g.players) { determinize(g, view === "decider" ? (me ?? -1) : -1, rng, rngOf); return; }
+  g._aiCardTrack = null;
+  g._aiTrk();
+  try { determinize(g, view === "decider" ? (me ?? -1) : -1, rng, rngOf); } finally { g._aiCardTrack = t; }
 }
 
 /** Fisher-Yates in place (the review's deck reshuffle: the post-game view knows every hand, only the deck's order is hidden). */
