@@ -180,10 +180,10 @@ const BANK_LOW = 5;             // v1.01: a hand card's bank label turns amber a
 const CORNER_ZONE_PX = 17;      // v2.0.38 css px around a legal corner where a tap means the corner, not the road beside it (half a ~34 px fingertip)
 const BUILD_FIT_MIN = 0.8;        // v2.0.37 phones: the board may shrink to this share of its size to fit above the open build card (else it pans)
 const HAND_LIP = 16;            // the hand's cards start this far below the top of its fan (--fan-h)
-const OFFER_ROOM = 86, // (w66 +12: the docked offer sits 12 px higher, clear of the hand's count chip)
-  OFFER_MAX_COST = 0.06;
+const OFFER_ROOM = 86; // (w66 +12: the docked offer sits 12 px higher, clear of the hand's count chip; w66 r4 kept for the whole Rush game, see _phoneFrame)
 const PILL_MIN_FONT = 12.3;     // css px: a harbour pill's ratio ("2:1") never reads smaller than 12 px on a phone           // Rush: kept free of land above the hand's margin, where a trade offer card docks
 const LANDSCAPE_HEX_PX = 25, LANDSCAPE_MAX_ZOOM = 1.45, LANDSCAPE_ZOOM_BELOW = 20; // landscape phones: a land fitted under 20 css px per hex (Seafarers) opens zoomed in to about 25
+const SEA_TOKEN_MIN = 20;       // w66 r4 css px: a Seafarers map whose number tokens read at least this big at Fit opens on the whole map
 const LAND_BEACH_X = 0.98, LAND_BEACH_Y = 1.08; // a land hex with its beach, in hex radii from its centre
 const HAND_MOVERS = new Set(["stole", "discarded", "traded", "bankTraded", "goldTaken", "goldStruck", "devPlayed", "produced", "received"]); // v2.0.11 events after which some hand is not what the chips last showed
 
@@ -785,7 +785,12 @@ class ColonistFullGame extends GameCore {
 
   /** A saved game was loaded: resumed games always open fitted; refit once the layout (hand fan, browser bars) has settled, unless the player
    *  has already zoomed in by then. */
-  _uiResumed() { window.setTimeout(() => { if (!this._userZoomed && this.geometry) { this.fitCanvasToContainer(); this.fitView(); this.render(); } }, 350); }
+  _uiResumed() {
+    // w66 r4 a zoom kept from an earlier game (the Fit button's whole view, the set-up nudge) never carries over: the resumed game opens on its own view
+    this._wholeFit = false; this._nudgeView = null; this._seaCamKey = null; this._userZoomed = false;
+    if (this.geometry) { this.fitView(); this.render(); }
+    window.setTimeout(() => { if (!this._userZoomed && this.geometry) { this.fitCanvasToContainer(); this.fitView(); this.render(); } }, 350);
+  }
 
   /** The bot speed slider (Settings), read by botStepMs(). */
   _speedSlider() { return this.speedRange; }
@@ -849,7 +854,7 @@ class ColonistFullGame extends GameCore {
 
   // Start a fresh game with the given settings
   startNewGame(settings) {
-    this._wholeFit = false; // w66 a new game opens on its own focus again (Seafarers: the home island)
+    this._wholeFit = false; this._nudgeView = null; this._seaCamKey = null; this._userZoomed = false; // w66 a new game opens on its own view again (no zoom kept from the last game)
     this._releaseOnboarding(false);
     this._markLive(true);
     this.settings = normalizeSettings(settings);
@@ -1996,13 +2001,10 @@ class ColonistFullGame extends GameCore {
       // spare (the island is width-bound on a phone) that room comes out of the spare height and costs the board nothing.
       const slack = vp.H - (box.maxY - box.minY) * fitOf(box);
       // (centred, the bottom gap is half the slack: take d off the bottom so that d + (slack - d) / 2 = OFFER_ROOM)
-      // On a height-bound board (Seafarers, 5–6 players) the room may cost the land at most OFFER_MAX_COST of its size;
-      // beyond that a docked offer overlaps the lowest coast for its few seconds rather than the board staying small.
       const R = OFFER_ROOM, d = slack >= 2 * R ? 0 : slack >= R ? 2 * R - slack : R;
-      const landH = (box.maxY - box.minY) * fitOf(box);
-      // w66 while an offer card is up (_setOfferRoom) its whole room is kept free, so it never covers the lowest coast or its harbours: the board
-      // refits a little smaller for those seconds and back after (only where the spare height and the 6% above were not enough)
-      vp.H -= this._offerUp ? d : Math.min(d, Math.max(0, slack) + OFFER_MAX_COST * landH);
+      // w66 the offer slot's whole room is kept free for the whole Rush game, offer or not: an offer never covers the lowest coast or its
+      // harbours, and offers coming and going never resize the board (refitting while one was up made the board pulse with every offer)
+      vp.H -= d;
     }
     return { box, vp };
   }
@@ -3378,16 +3380,15 @@ class ColonistFullGame extends GameCore {
     // v0.93 Rush: a fixed room for the whole game (w66: on a board with no height to spare it grows to the whole card's room while one is up)
     const rushRoom = mobile && this.rush && !this.winner && !this.setupPhase;
     const room = rushRoom ? RUSH_OFFER_ROOM : mobile && card ? Math.ceil(card.getBoundingClientRect().height) + 18 : 0; // (w66 +12: the offer sits 12 px higher, clear of the hand's count chip)
-    const up = rushRoom && !!card && !this._offersYield(); // w66 an offer card on screen: the board's fit keeps all of its room free (see _phoneFrame)
-    if (room === (this._offerRoom || 0) && up === !!this._offerUp) return;
-    this._offerUp = up;
+    if (room === (this._offerRoom || 0)) return;
     const atFit = mobile && this._fitScale && Math.abs(this.view.scale - this._fitScale) < this._fitScale * 0.02;
     this._offerRoom = room;
     this.app.classList.toggle("offer-open", room > 0);
     this.app.style.setProperty("--offer-room", `${room}px`);
     this._renderAnalysis?.(); // the analysis panel moves above (or back down from) the offer card
     if (!mobile || !this.geometry) return;
-    if (atFit) this._animateView(this._fitTarget(), 320);
+    // w66 never under a finger or a pending placement: then the view keeps its place (clamped) and the next fit picks the room up
+    if (atFit && !this.viewMoving && !this.dragState?.active && !this.confirmBuild) this._animateView(this._fitTarget(), 250);
     else { this._fitTarget(); this._clampView(); this._viewChanged(); }
   }
 
@@ -3479,7 +3480,7 @@ class ColonistFullGame extends GameCore {
       // w66 the dots say how many are ready to a screen reader ("2 of 4 ready"); Roar Special names the mode beside them ("Rush · Roar Special")
       const modeL = this.settings?.board === "double" ? `<span class="rush-mode-l">Rush · Roar Special</span>` : "";
       voters.innerHTML = `${modeL}<span class="rush-dots" role="img" aria-label="${r.ready.length} of ${n} ready">` + this.players.map((p) => `<span class="rush-voter pc-${p.id}${r.ready.includes(p.id) ? " ready" : ""}" title="${p.name}${r.ready.includes(p.id) ? " is ready" : ""}">
-        ${this._av(p)}<span class="rush-voter-dot"></span><span class="rush-voter-name">${p.isHuman ? "You" : p.name.replace(/ AI$/, "")}</span></span>`).join("") + `</span>`;
+        ${this._av(p)}<span class="rush-voter-dot"></span><span class="rush-voter-name">${p.isHuman ? "You" : p.name.replace(/ AI$/, "")}</span></span>`).join("") + `</span><span class="rush-dots-n" aria-hidden="true">${r.ready.length}/${n} ready</span>`;
     }
     const next7 = this.rushHud.querySelector("#rushNext7");
     if (next7) {
@@ -7267,6 +7268,17 @@ class ColonistFullGame extends GameCore {
           if (bot > 0.5) this._chromeBotPad += bot;
           t2 = fit();
         }
+        // w66 r4 then the land is centred in the free band (equal sea above its top labels and under its bottom ones): the frame itself moves
+        // (a pad on one side), so every later clamp keeps it there. Only where the scale stays the same (width-bound, height to spare).
+        for (let i = 0; i < 3; i += 1) {
+          const dy = this._centreShift(t2);
+          if (Math.abs(dy) <= 0.5) break;
+          const keepT = this._chromeTopPad, keepB = this._chromeBotPad;
+          if (dy > 0) this._chromeTopPad += 2 * dy; else this._chromeBotPad -= 2 * dy;
+          const t3 = fit();
+          if (Math.abs(t3.scale - t2.scale) < t2.scale * 1e-3 && this._labelPad(t3) <= 0.5 && this._labelBotPad(t3) <= 0.5) t2 = t3;
+          else { this._chromeTopPad = keepT; this._chromeBotPad = keepB; break; }
+        }
       }
       return t2;
     };
@@ -7284,7 +7296,10 @@ class ColonistFullGame extends GameCore {
     this._fitScale = t.scale;
     let seaFocused = false;
     const clearTools = () => {}; // w66 a zoomed-in view is no longer pushed out from under the see-through Fit / zoom / dice row either
-    if (!whole && this.sea && !this.labMode && this.geometry) {
+    // w66 r4 Seafarers opens on the whole map (the Fit view) when its number tokens still read there (a mid token, 0.36 x 0.9 hex radii, at
+    // least SEA_TOKEN_MIN css px across); only a map too small for that opens zoomed on the home island
+    const tokenPx = this.geometry ? 2 * 0.36 * 0.9 * this.geometry.hexSize * t.scale : 0;
+    if (!whole && this.sea && !this.labMode && this.geometry && tokenPx < SEA_TOKEN_MIN) {
       const f = this._seaFocusBox();
       if (f) {
         const { vp } = this._viewFrame();
@@ -7321,6 +7336,34 @@ class ColonistFullGame extends GameCore {
       }
     }
     return t;
+  }
+
+  /** w66 r4 phones (portrait): the free band the land is centred in: from under the floating tools row (Fit / zoom buttons, the dice) down to
+   *  the hand's header (its card-count chip) or, in Rush, the docked offer's slot. Canvas css px. */
+  _freeBand() {
+    const cv = this.canvas?.getBoundingClientRect?.();
+    if (!cv?.height) return null;
+    const cs = getComputedStyle(this.app), fan = parseFloat(cs.getPropertyValue("--fan-h")) || 112;
+    let top = 0;
+    [document.getElementById("fitBoardBtn"), this.lastDiceDisplay].forEach((el) => { const r = el?.getBoundingClientRect?.(); if (r?.height) top = Math.max(top, r.bottom - cv.top); });
+    if (!top) return null;
+    let bot = this.boardHeight - (fan - HAND_LIP) - (this._trayUp || 0);
+    const ht = this.handTotalEl && !this.handTotalEl.hidden ? this.handTotalEl.getBoundingClientRect() : null;
+    if (ht?.height && ht.top < cv.bottom) bot = Math.min(bot, ht.top - cv.top);
+    if (this.isRush() && !this.winner) bot = Math.min(bot, this.boardHeight - (fan - HAND_LIP + BOARD_MARGIN) - OFFER_ROOM);
+    return { top, bot };
+  }
+
+  /** w66 r4 How far (css px) the fitted view `t` must move down (< 0: up) to sit centred in the free band (_freeBand), so the gap above its top
+   *  labels and the gap under its bottom labels are equal (it was centred in a frame that runs under the see-through tools row: ~20 px of sea
+   *  above, ~60 px below at 412 px). 0 when the land is taller than the band. */
+  _centreShift(t) {
+    if (this.isLandscapePhone || this._trayUp || !this.geometry) return 0;
+    const band = this._freeBand();
+    if (!band) return 0;
+    const { box } = this._viewFrame(), top = t.offsetY + box.minY * t.scale, bot = t.offsetY + box.maxY * t.scale;
+    const room = band.bot - band.top, span = bot - top;
+    return span > room ? 0 : band.top + (room - span) / 2 - top;
   }
 
   /** w66 the screen rects (css px, relative to the canvas) of the harbour labels in view `t`. */

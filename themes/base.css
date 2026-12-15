@@ -530,6 +530,7 @@ html[data-motion="reduced"] .board-wrap .sea::after { animation: none; }
 .rush-ready-btn .rr small { display: block; font-family: var(--font-body); font-size: 11.5px; font-weight: 700; opacity: .9; }
 .rush-ready-btn .rr, .rush-ready-btn .rr small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; } /* w66 never cut: wraps if it must */
 .rush-dots { display: inline-flex; align-items: center; gap: inherit; flex-wrap: inherit; } /* w66 the Ready dots (one label for a screen reader) */
+.rush-dots-n { flex: none; align-self: center; margin-left: 2px; font-family: var(--font-body); font-size: 11.5px; font-weight: 700; color: var(--bar-ink-soft, var(--ink-soft)); white-space: nowrap; } /* w66 r4 "3/4 klaar" beside the dots */
 .rush-mode-l { flex: none; align-self: center; margin-right: 6px; font-family: var(--font-body); font-size: 11.5px; font-weight: 700; color: var(--bar-ink-soft, var(--ink-soft)); white-space: nowrap; } /* w66 "Rush · Roar Special" */
 
 /* Rush: bot trade offers — mobile: in place of the ticker line, never over the board */
