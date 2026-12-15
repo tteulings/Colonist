@@ -43,6 +43,8 @@ export { TreeMixin, TERM_COLOR, stackHtml, stepStripHtml, stepCardHtml, stepsHtm
 export { checkpoints, traceStart, featuresOf } from "./bots/trace.js";
 export { hash32, futureSeeds, futures } from "./mc/futures.js";
 export { determinize, shuffle, reshuffleDeck } from "./mc/determinize.js";
+// w65 the player view (what one seat may know)
+export { redact, canonicalize, canonHidden } from "./core/player-view.js";
 export { capture, reinstate, playTurns, rollFuture, simulate } from "./mc/simulate.js";
 export { winCounts, points, leafSamples, meanSe, eventTally, featureTrace } from "./mc/collectors.js";
 export { TASKS } from "./mc/tasks.js";
