@@ -12,11 +12,12 @@ Spelers melden een probleem vanuit de app: tekst, een **screenshot** van het sch
   en "Mijn meldingen". Alles is uit (en onzichtbaar) zolang `lbApi()` leeg is, zoals de ranglijsten.
 - **Formulier** (bottom sheet): categorie Fout / Idee / Bots / Anders, tekst (2-2000 tekens), het screenshot als miniatuur met een x om het
   weg te halen, en als het maken mislukt: "Plaatje toevoegen" (bestand, wordt ook verkleind). In een potje: "Stuur de stand van het potje mee"
-  (standaard aan) en een **tijdlijn** "Nu, −1 beurt, −2 beurten, …" met het bord van dat moment (de bordtekening van de review,
+  (standaard aan) met direct eronder, ingesprongen, een **tijdlijn** "Nu · 1 beurt terug · 2 beurten terug …" (één beurt = de beurt van één speler; uitgevinkt blijft hij staan maar is hij uit), een regel "Blauw aan zet · 2 beurten terug · <laatste logregel>" en het bord van dat moment (de bordtekening van de review,
   `src/post-map.js boardMap`, stukken uit `g.stats.ev` tot dat moment). De speler kiest het moment waarop het misging; dat wordt `state`,
-  alle momenten gaan mee als `hist`. Privacyregel: wat er verstuurd wordt, geen naam, geen e-mail; plus: "Je melding, screenshot en spelstand
-  worden bekeken om het probleem op te lossen, ook met hulp van AI."
-- **Momenten**: zolang een potje loopt, bewaart de app van elke beurt de laatste opgeslagen stand (`saveToStorage` schrijft hem toch al)
+  alle momenten gaan mee als `hist`. Daarna de samenvatting (wat er verstuurd wordt, geen naam, geen e-mail). In de vaste voet, direct boven
+  Versturen: "Je melding, screenshot en spelstand worden bekeken om het probleem op te lossen, ook met hulp van AI." Het screenshot staat als
+  miniatuur (96 px) naast zijn label met de knop "Plaatje weghalen".
+- **Momenten**: zolang een potje loopt, bewaart de app van elke spelersbeurt (ronde + speler aan zet) de laatste opgeslagen stand (`saveToStorage` schrijft hem toch al)
   **alleen in het geheugen**: hoogstens 20 beurten en 2 MB tekens; een nieuw potje begint opnieuw. Ze worden nooit opgeslagen en alleen met
   een melding verstuurd (tot ~1,15 MB; de oudste vallen eerst af).
 - **Screenshot** zonder bibliotheek en zonder netwerk: de zichtbare DOM wordt gekloond met elke berekende stijl inline (alleen wat afwijkt van
@@ -28,7 +29,8 @@ Spelers melden een probleem vanuit de app: tekst, een **screenshot** van het sch
 - **Offline**: status 0 of 5xx → de melding wacht in `localStorage` (`colonist.fb.v1`, max 5, zonder `hist`; past het niet, dan zonder
   plaatje, dan zonder stand) en gaat bij het `online`-event of de volgende start. "Mijn meldingen" toont hem als "Wacht op verzenden".
 - **Mijn meldingen**: datum, categorie, eerste regel, statuschip (Nieuw / Bekeken / Opgelost / Wordt niet opgelost), "Ons antwoord" en,
-  apart en gelabeld, "Suggestie (AI)" ("Gemaakt door AI, nog niet nagekeken"). Een nieuw antwoord of een nieuwe suggestie: een badge op de
+  zolang er nog geen antwoord is, apart en gelabeld "Suggestie (AI)" ("Gemaakt door AI, nog niet nagekeken. Ons eigen antwoord volgt.");
+  zodra er een antwoord is, ingeklapt tot een tikbare regel "AI-suggestie (ouder)". Ongelezen = een stip bij de datum. Een nieuw antwoord of een nieuwe suggestie: een badge op de
   rij "Mijn meldingen" en een stip op het tandwiel, tot de lijst geopend is. De app kijkt hoogstens elke 6 uur (en alleen als deze telefoon
   ooit iets meldde), en altijd bij het openen van de lijst.
 
@@ -70,7 +72,7 @@ node scripts/feedback-admin.mjs answer <id> --suggest "Mogelijke oorzaak: ..."  
 
 `feedback-out/` staat in `api/.gitignore`. Status: `new` (Nieuw), `seen` (Bekeken), `fixed` (Opgelost), `wont` (Wordt niet opgelost).
 Een potje naspelen: `state.json` is precies wat `serializeState()` geeft (de save van `colonist_save_v3`); `history.json` is
-`[{k (beurten terug), turn, at, ev, state}]`, nieuwste eerst.
+`[{k (spelersbeurten terug), turn (ronde), cp (speler aan zet), at, ev, state}]`, nieuwste eerst.
 
 ## Deploy
 

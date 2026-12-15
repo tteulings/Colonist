@@ -13,7 +13,7 @@
 // The screens are data-i18n-skip and read their words from FB_TX ([en, nl]).
 import { lbApi } from "./leaderboard-config.js";
 import { lbDevice } from "./leaderboard.js";
-import { isNL, lang } from "./i18n.js";
+import { isNL, lang, tr } from "./i18n.js";
 import { oicon } from "./ui-icons.js";
 import { captureScreen, compressFile } from "./feedback-shot.js";
 import { boardMap } from "./post-map.js";
@@ -40,8 +40,10 @@ export const FB_TX = {
   rmShot: ["Remove the picture", "Plaatje weghalen"],
   addPic: ["Add a picture", "Plaatje toevoegen"],
   moment: ["Which moment?", "Welk moment?"],
-  momentSub: ["Pick when it went wrong. The board shows that moment.", "Kies wanneer het misging. Het bord laat dat moment zien."],
-  now: ["Now", "Nu"], turn1: ["−1 turn", "−1 beurt"], turnN: ["−{n} turns", "−{n} beurten"],
+  momentSub: ["Pick when it went wrong. One turn is one player's turn.", "Kies wanneer het misging. Eén beurt is de beurt van één speler."],
+  now: ["Now", "Nu"], turn1: ["1 turn ago", "1 beurt terug"], turnN: ["{n} turns ago", "{n} beurten terug"],
+  toMove: ["{who} to move", "{who} aan zet"],
+  shotSub: ["As the screen was when you opened this.", "Zoals het scherm was toen je dit opende."],
   stateBox: ["Send the game position along", "Stuur de stand van het potje mee"],
   privacy: ["Sent: your text, the picture, the app version, screen size, theme and language{g}. No name, no e-mail.", "We sturen: je tekst, het plaatje, de appversie, schermmaat, thema en taal{g}. Geen naam, geen e-mail."],
   privacyG: [", and the game position with its last turns", ", en de stand van het potje met de laatste beurten"],
@@ -61,6 +63,8 @@ export const FB_TX = {
   answer: ["Our answer", "Ons antwoord"],
   aiSug: ["Suggestion (AI)", "Suggestie (AI)"],
   aiNote: ["Made by AI, not checked yet. Our own answer follows.", "Gemaakt door AI, nog niet nagekeken. Ons eigen antwoord volgt."],
+  aiNoteClosed: ["Made by AI, not checked.", "Gemaakt door AI, niet nagekeken."],
+  aiOld: ["AI suggestion (older)", "AI-suggestie (ouder)"],
   fresh: ["New answer", "Nieuw antwoord"],
   picShort: ["picture", "plaatje"], stateShort: ["game position", "spelstand"],
   newCount: ["{n} new", "{n} nieuw"],
@@ -87,22 +91,25 @@ async function req(method, path, body, ms = 30000) {
 // ── the moments of the running game (memory only) ──
 class Moments {
   constructor() { this.list = []; this.gid = null; this.chars = 0; }
-  /** After a save of the running game: the last state of each turn (json: the string the save just wrote). */
+  /** After a save of the running game: the last state of each PLAYER TURN (round + seat to move; json: the string the save just wrote). */
   note(g, json) {
     if (!json || g._histView || g.onboardingHold) return;
     const gid = g.stats?.id ?? null; if (gid !== this.gid) { this.list = []; this.chars = 0; this.gid = gid; }
-    const turn = g.turn | 0, e = { turn, at: Date.now(), ev: g.stats?.ev?.length ?? null, cp: g.currentPlayerIndex, phase: g.phase, state: json };
+    const key = `${g.turn | 0}.${g.currentPlayerIndex}.${g.setupPhase ? "s" + (g.setupStep ?? "") : ""}`;
+    const e = { key, turn: g.turn | 0, cp: g.currentPlayerIndex, at: Date.now(), ev: g.stats?.ev?.length ?? null, phase: g.phase, state: json };
     const last = this.list[this.list.length - 1];
-    if (last && last.turn === turn) { this.chars -= last.state.length; this.list[this.list.length - 1] = e; } else this.list.push(e);
+    if (last && last.key === key) { this.chars -= last.state.length; this.list[this.list.length - 1] = e; } else this.list.push(e);
     this.chars += json.length;
     while (this.list.length > HIST_N + 1 || (this.chars > HIST_CHARS && this.list.length > 1)) this.chars -= this.list.shift().state.length;
   }
-  /** The moments for the form: [{ k: 0 now | turns back, turn, ev, state }], now first. */
+  /** The moments for the form, now first: [{ k: player turns back (0 = now), turn (round), cp (seat to move), ev, state }]. */
   pick(g) {
     if (!g || g._histView || (g.stats?.id ?? null) !== this.gid) return [];
     let now = null; try { now = JSON.stringify(g.serializeState()); } catch (_) { return []; }
-    const turn = g.turn | 0, out = [{ k: 0, turn, ev: g.stats?.ev?.length ?? null, at: Date.now(), state: now }];
-    for (let i = this.list.length - 1; i >= 0; i--) { const m = this.list[i]; if (m.turn < turn) out.push({ k: turn - m.turn, turn: m.turn, ev: m.ev, at: m.at, state: m.state }); }
+    const key = `${g.turn | 0}.${g.currentPlayerIndex}.${g.setupPhase ? "s" + (g.setupStep ?? "") : ""}`;
+    const out = [{ k: 0, turn: g.turn | 0, cp: g.currentPlayerIndex, ev: g.stats?.ev?.length ?? null, at: Date.now(), state: now }];
+    const past = this.list.filter((m) => m.key !== key);
+    for (let i = past.length - 1; i >= 0; i--) { const m = past[i]; out.push({ k: out.length, turn: m.turn, cp: m.cp, ev: m.ev, at: m.at, state: m.state }); }
     return out.slice(0, HIST_N + 1);
   }
 }
@@ -136,6 +143,14 @@ export class Feedback {
     if (gameOpen) Object.assign(c, { board: g.settings?.board || "", mode: g.settings?.mode || "", players: g.players?.length || 0, bots: g._botLevelLabel?.() || "", turn: g.turn | 0, phase: g.phase || "", gid: String(g.stats?.id ?? ""), moments: n, pick });
     return c;
   }
+  /** The line above the board of a moment: "Blauw aan zet · 2 beurten terug · <the last log line>" (from that moment's own state). */
+  caption(m, back) {
+    let o = null; try { o = JSON.parse(m.state); } catch (_) { return back; }
+    const p = o?.players?.[m.cp], who = p ? tr(p.isHuman && o.players.filter((x) => x.isHuman).length === 1 ? "You" : p.name) : "";
+    const last = (o?.logEntries || []).filter((e) => e && typeof e.text === "string").slice(-1)[0];
+    let line = last ? tr(last.text) : ""; if (line.length > 70) line = line.slice(0, 68) + "…";
+    return [who ? T("toMove", { who }) : "", back, line].filter(Boolean).join(" · ");
+  }
   gameOpen(g) { return !!(g && !g.home?.open && !g._histView && g.players?.length && !g.onboardingHold && g.geometry); }
 
   // ── the form ──
@@ -154,32 +169,34 @@ export class Feedback {
       <form class="sh-sheet-body fb-body" novalidate>
         <div class="fb-sec"><span class="fb-lab" id="fbCatL">${esc(T("cat"))}</span><div class="sh-seg fb-cats" role="radiogroup" aria-labelledby="fbCatL">${chips}</div></div>
         <div class="fb-sec"><label class="fb-lab" for="fbText">${esc(T("textL"))}</label><textarea id="fbText" class="fb-text" rows="4" maxlength="${TEXT_MAX}" placeholder="${esc(T("textP"))}"></textarea><small class="fb-count" aria-live="polite"></small></div>
-        <div class="fb-sec fb-shot-sec"><span class="fb-lab">${esc(T("shot"))}</span><div class="fb-shot" data-fb-shot></div></div>
+        <div class="fb-sec fb-shot-sec" data-fb-shot></div>
         ${moments.length ? `<div class="fb-sec fb-moments"><label class="fb-check"><input type="checkbox" data-fb-state checked> <span>${esc(T("stateBox"))}</span></label><div class="fb-mom" data-fb-mom></div></div>` : ""}
         <p class="fb-privacy" data-fb-privacy></p>
-        <p class="fb-consent">${esc(T("consent"))}</p>
-        <p class="fb-err" role="alert" data-fb-err></p>
       </form>
-      <div class="sh-sheet-foot"><button type="button" class="btn primary fb-send" data-fb-send>${esc(T("send"))}</button></div></div>`;
+      <div class="sh-sheet-foot fb-foot"><p class="fb-err" role="alert" data-fb-err></p><p class="fb-consent">${esc(T("consent"))}</p><button type="button" class="btn primary fb-send" data-fb-send>${esc(T("send"))}</button></div></div>`;
     const $ = (s) => el.querySelector(s), ta = $("#fbText");
     const close = () => { el.remove(); document.removeEventListener("keydown", onKey); onClose?.(); };
     const onKey = (e) => { if (e.key === "Escape") close(); };
     const paintShot = () => {
       const box = $("[data-fb-shot]");
-      if (st.shooting) { box.innerHTML = `<div class="fb-shot-wait">${esc(T("shooting"))}</div>`; return; }
-      if (st.shot) { box.innerHTML = `<figure class="fb-thumb"><img alt="${esc(T("shot"))}" src="${st.shot.url}" data-fb-img><button type="button" class="fb-thumb-x" data-fb-rm aria-label="${esc(T("rmShot"))}">${oicon("close")}</button></figure>`; return; }
-      box.innerHTML = `<div class="fb-shot-none"><small>${esc(st.failed ? T("shotFail") : T("noShot"))}</small><label class="btn sm fb-add">${ICON_PIC}<span>${esc(T("addPic"))}</span><input type="file" accept="image/*" data-fb-file hidden></label></div>`;
+      const head = `<span class="fb-lab">${esc(T("shot"))}</span>`;
+      if (st.shooting) { box.innerHTML = `${head}<div class="fb-shot-wait">${esc(T("shooting"))}</div>`; return; }
+      // the thumbnail (96 px wide) with its label and a text button beside it: nothing near the sheet's own close button
+      if (st.shot) { box.innerHTML = `<div class="fb-shot-row"><img class="fb-thumb" alt="${esc(T("shot"))}" src="${st.shot.url}" data-fb-img><div class="fb-shot-t">${head}<small>${esc(T("shotSub"))}</small><button type="button" class="fb-link" data-fb-rm>${oicon("close")}<span>${esc(T("rmShot"))}</span></button></div></div>`; return; }
+      box.innerHTML = `${head}<div class="fb-shot-none"><small>${esc(st.failed ? T("shotFail") : T("noShot"))}</small><label class="btn sm fb-add">${ICON_PIC}<span>${esc(T("addPic"))}</span><input type="file" accept="image/*" data-fb-file hidden></label></div>`;
     };
     const paintPrivacy = () => { $("[data-fb-privacy]").textContent = T("privacy", { g: st.withState ? T("privacyG") : "" }); };
     const paintMoments = () => {
       const box = $("[data-fb-mom]"); if (!box) return;
-      if (!st.withState) { box.innerHTML = ""; return; }
-      const lab = (m) => (m.k === 0 ? T("now") : m.k === 1 ? T("turn1") : T("turnN", { n: m.k }));
+      const off = !st.withState, lab = (m) => (m.k === 0 ? T("now") : m.k === 1 ? T("turn1") : T("turnN", { n: m.k }));
       const cur = moments[st.pick];
-      let map = ""; try { map = g && cur.ev != null ? boardMap(g, { always: true, upto: cur.ev, live: false, fit: Math.min(innerWidth, 500) - 72, label: lab(cur) }) : ""; } catch (_) { map = ""; }
+      let map = ""; try { map = !off && g && cur.ev != null ? boardMap(g, { always: true, upto: cur.ev, live: false, fit: Math.min(innerWidth, 500) - 88, label: lab(cur) }) : ""; } catch (_) { map = ""; }
+      box.classList.toggle("off", off); box.setAttribute("aria-disabled", String(off));
       box.innerHTML = `<span class="fb-lab" id="fbMomL">${esc(T("moment"))}</span><small class="fb-sub">${esc(T("momentSub"))}</small>
-        <div class="fb-tl" role="radiogroup" aria-labelledby="fbMomL">${moments.map((m, i) => `<button type="button" role="radio" data-fb-pick="${i}" aria-checked="${i === st.pick}" class="${i === st.pick ? "on" : ""}">${esc(lab(m))}</button>`).join("")}</div>
-        ${map ? `<div class="fb-prev" data-fb-prev>${map}</div>` : ""}`;
+        <div class="fb-tlw"><div class="fb-tl" role="radiogroup" aria-labelledby="fbMomL">${moments.map((m, i) => `<button type="button" role="radio" data-fb-pick="${i}" aria-checked="${i === st.pick}" class="${i === st.pick ? "on" : ""}"${off ? " disabled" : ""}>${esc(lab(m))}</button>`).join("")}</div></div>
+        ${map ? `<p class="fb-cap" data-fb-cap>${esc(this.caption(cur, lab(cur)))}</p><div class="fb-prev" data-fb-prev>${map}</div>` : ""}`;
+      const on = box.querySelector(".fb-tl .on"), row = on?.parentElement; // the picked chip in view (only scrolled when it is not: "Now" stays as long as it can)
+      if (row) { row.scrollLeft = st.tlScroll || 0; const over = on.offsetLeft - row.offsetLeft + on.offsetWidth - (row.scrollLeft + row.clientWidth - 30); if (over > 0) row.scrollLeft += over; else if (on.offsetLeft - row.offsetLeft < row.scrollLeft) row.scrollLeft = on.offsetLeft - row.offsetLeft - 4; row.addEventListener("scroll", () => { st.tlScroll = row.scrollLeft; }, { passive: true }); }
     };
     paintShot(); paintPrivacy(); paintMoments();
     el.addEventListener("click", async (e) => {
@@ -188,7 +205,7 @@ export class Feedback {
       if (c) { st.cat = c.dataset.fbCat; el.querySelectorAll("[data-fb-cat]").forEach((x) => { const on = x === c; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on)); }); return; }
       if (e.target.closest("[data-fb-rm]")) { st.shot = null; st.failed = false; paintShot(); return; }
       const p = e.target.closest("[data-fb-pick]");
-      if (p) { st.pick = +p.dataset.fbPick; paintMoments(); el.querySelector(`[data-fb-pick="${st.pick}"]`)?.focus({ preventScroll: true }); return; }
+      if (p) { st.pick = +p.dataset.fbPick; paintMoments(); el.querySelector(`[data-fb-pick="${st.pick}"]`)?.focus({ preventScroll: true }); el.querySelector("[data-fb-cap]")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); el.querySelector("[data-fb-prev]")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
       if (e.target.closest("[data-fb-send]")) this.sendForm(g, st, ta.value, moments, el, close);
     });
     el.addEventListener("change", async (e) => {
@@ -219,7 +236,7 @@ export class Feedback {
     if (st.shot) body.shot = st.shot.url;
     if (st.withState && moments.length) {
       const m = moments[st.pick]; if (m && m.state.length <= STATE_MAX) body.state = m.state;
-      const hist = []; let n = 0; for (const x of moments) { if (n + x.state.length > SEND_HIST_CHARS) break; n += x.state.length; hist.push({ k: x.k, turn: x.turn, at: x.at, ev: x.ev, state: x.state }); }
+      const hist = []; let n = 0; for (const x of moments) { if (n + x.state.length > SEND_HIST_CHARS) break; n += x.state.length; hist.push({ k: x.k, turn: x.turn, cp: x.cp, at: x.at, ev: x.ev, state: x.state }); }
       if (hist.length > 1) body.hist = JSON.stringify(hist);
     }
     const r = await this.post(body);
@@ -334,8 +351,9 @@ export class Feedback {
       const chip = x.st === "wait" ? `<span class="fb-st fb-st-wait">${esc(T("waiting"))}</span>` : `<span class="fb-st fb-st-${esc(x.st)}">${esc(T("st_" + x.st))}</span>`;
       return `<li class="fb-item${fresh ? " fresh" : ""}" data-fb-item="${esc(x.id)}"><div class="fb-item-top"><span class="fb-date">${esc(day(x.at))} · ${esc(T(x.cat || "other"))}</span>${chip}</div>
         <p class="fb-line">${esc(line)}</p>
-        ${x.ans ? `<div class="fb-ans"><b>${esc(T("answer"))}${fresh && x.ansAt > (before.seen[x.id] || 0) ? ` <span class="fb-fresh">${esc(T("fresh"))}</span>` : ""}</b><p>${esc(x.ans)}</p></div>` : ""}
-        ${x.aiSug ? `<div class="fb-ai"><b>${esc(T("aiSug"))}${fresh && x.aiAt > (before.seen[x.id] || 0) && !(x.ansAt > (before.seen[x.id] || 0)) ? ` <span class="fb-fresh">${esc(T("fresh"))}</span>` : ""}</b><p>${esc(x.aiSug)}</p><small>${esc(T("aiNote"))}</small></div>` : ""}
+        ${x.ans ? `<div class="fb-ans"><b>${esc(T("answer"))}${x.ansAt > (before.seen[x.id] || 0) ? ` <span class="fb-fresh">${esc(T("fresh"))}</span>` : ""}</b><p>${esc(x.ans)}</p></div>` : ""}
+        ${x.aiSug && !x.ans ? `<div class="fb-ai"><b>${esc(T("aiSug"))}${fresh ? ` <span class="fb-fresh">${esc(T("fresh"))}</span>` : ""}</b><p>${esc(x.aiSug)}</p><small>${esc(T(x.st === "fixed" || x.st === "wont" ? "aiNoteClosed" : "aiNote"))}</small></div>` : ""}
+        ${x.aiSug && x.ans ? `<details class="fb-ai-old"><summary>${esc(T("aiOld"))}</summary><p>${esc(x.aiSug)}</p><small>${esc(T("aiNoteClosed"))}</small></details>` : ""}
       </li>`;
     }).join("")}</ul>`;
   }
