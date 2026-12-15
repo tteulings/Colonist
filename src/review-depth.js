@@ -222,7 +222,14 @@ export const ReviewDepthMixin = {
   /** progress only (no redraw: nothing moves under a finger); a finished decision of a Deep run redraws at most every 4 s */
   _dpPaint(dec = false) {
     const el = this._rvEl; if (!el) return;
-    el.querySelectorAll("[data-dpst]").forEach((n) => { n.innerHTML = this._dpStatusHtml(n.dataset.dpst); });
+    el.querySelectorAll("[data-dpst]").forEach((n) => {
+      const h = this._dpStatusHtml(n.dataset.dpst), run = n.querySelector(".dp-run");
+      if (run && h.includes('class="dp-run"')) { // a running job: only the bar and its words move (the Stop button stays put under a finger)
+        const t = document.createElement("div"); t.innerHTML = h; const r2 = t.querySelector(".dp-run");
+        run.querySelector(".dp-bar")?.style.setProperty("--p", r2.querySelector(".dp-bar")?.style.getPropertyValue("--p") || "0%");
+        const a = run.querySelector("span"), b = r2.querySelector("span"); if (a && b && a.textContent !== b.textContent) a.textContent = b.textContent;
+      } else n.innerHTML = h;
+    });
     if (dec && now() - (this._dpDrawT || 0) > 4000 && !el.querySelector("select:focus")) { this._dpDrawT = now(); this._dpC = null; this._dpLd = null; this._pgMemo = null; }
   },
   _dpPmText(se) { return `± ${D.pmText(se)}`; },
