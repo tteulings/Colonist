@@ -328,7 +328,7 @@ export const ReviewDepthMixin = {
     else if (this._dpDoneId && !j && !onScreen({ id: this._dpDoneId })) { id = this._dpDoneId; const d = this._dpGameDate(id); html = `${esc(tt("Analysis"))}${d ? ` ${esc(d)}` : ""} ${esc(tt("done"))} ›`; }
     else if (this._dpDoneId && onScreen({ id: this._dpDoneId })) this._dpDoneId = null; // (seen)
     let b = document.querySelector(".dp-badge");
-    if (!html) { b?.remove(); return; }
+    if (!html) { if (b) { b.remove(); this._dpUnpad(); } return; }
     if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "dp-badge"; b.setAttribute("data-i18n-skip", ""); document.body.appendChild(b); }
     b.dataset.dpbadge = id; b.classList.toggle("done", !j); b.setAttribute("aria-label", tt("Deep analysis: open the review"));
     if (b.innerHTML !== html) b.innerHTML = html;
@@ -350,11 +350,35 @@ export const ReviewDepthMixin = {
         }
       }
     }
-    b.style.bottom = `${Math.round(H - top + 12)}px`;
+    const bottom = Math.round(H - top + 12); b.style.bottom = `${bottom}px`;
+    this._dpPad(b);
+  },
+  /** room for the pill: the page that scrolls under it gets that much more bottom padding (so its last row scrolls clear of the pill and
+   *  the pill covers nothing); put back when the pill goes or the page under it changes */
+  _dpPad(b) {
+    const H = window.innerHeight, x = Math.round(Math.min(window.innerWidth - 2, (b.getBoundingClientRect().left || 12) + 8)), y = Math.round(b.getBoundingClientRect().top + b.offsetHeight / 2);
+    let sc = null;
+    for (let e of document.elementsFromPoint(x, y)) {
+      if (e === b || b.contains(e)) continue;
+      for (; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+        const cs = getComputedStyle(e); if (/(auto|scroll)/.test(cs.overflowY)) { sc = e; break; }
+      }
+      if (sc) break;
+    }
+    sc ||= document.scrollingElement || document.body;
+    const scB = sc === document.scrollingElement || sc === document.body ? H : Math.min(H, sc.getBoundingClientRect().bottom), need = Math.round(scB - b.getBoundingClientRect().top + 8);
+    const prev = document.querySelector("[data-dppad]");
+    if (prev && prev !== sc) this._dpUnpad();
+    if (!sc.hasAttribute("data-dppad")) { sc.setAttribute("data-dppad", sc.style.paddingBottom || ""); sc.dataset.dppadBase = String(parseFloat(getComputedStyle(sc).paddingBottom) || 0); }
+    const base = +sc.dataset.dppadBase || 0, want = Math.max(base, need);
+    if (sc.style.paddingBottom !== `${want}px`) sc.style.paddingBottom = `${want}px`;
+  },
+  _dpUnpad() {
+    for (const e of document.querySelectorAll("[data-dppad]")) { e.style.paddingBottom = e.getAttribute("data-dppad"); e.removeAttribute("data-dppad"); delete e.dataset.dppadBase; }
   },
   _dpBadgeOpen(id) {
     if (!id) return; if (!this._dpJob) this._dpDoneId = null;
-    document.querySelector(".dp-badge")?.remove();
+    document.querySelector(".dp-badge")?.remove(); this._dpUnpad();
     tryv(() => this.histView?.(id, "review"));
   },
 
@@ -398,7 +422,8 @@ export const ReviewDepthMixin = {
       return bar(p, `${tt("Deep: win chance line {n}%", { n: p })} · ${left}`);
     }
     const lp = this._dpLinePm(), info = `<button type="button" class="dp-i${this._dpInfo ? " on" : ""}" data-dpinfo aria-expanded="${!!this._dpInfo}" aria-label="${esc(tt("What is the margin?"))}"><span>i</span></button>`;
-    const pm = lp ? `<span>${esc(tt("Margin"))} <b class="dp-pm">±${esc(D.pmText(lp.se))}%</b> · ${esc(tt("avg {n} futures per move", { n: Math.round(lp.F) }))}${esc(this._dpPolText())}</span>${info}` : info;
+    const tail = `${tt("avg {n} futures per move", { n: Math.round(lp?.F || 0) })}${this._dpPolText()}`, cut = tail.lastIndexOf(" "); // (the (i) stays with the last word)
+    const pm = lp ? `<span>${esc(tt("Margin"))} <b class="dp-pm">±${esc(D.pmText(lp.se))}%</b> · ${esc(tail.slice(0, cut + 1))}<span class="dp-nw">${esc(tail.slice(cut + 1))}${info}</span></span>` : info;
     if (depth === "std" || !this._dpCan()) return pm;
     if (jAll && !j && depth !== "std") return `${pm}<span class="dp-hint">${esc(tt("Busy: one analysis at a time"))}</span>`;
     if (depth === "super") return `${pm}<span class="dp-hint">${esc(tt("Pick a move and tap ‘{x}’.", { x: tt(CHECK) }))}</span>`;
@@ -428,7 +453,10 @@ export const ReviewDepthMixin = {
   /** the depth block of the step view: W after this move with its +-, and Super deep on request */
   _dpStepHtml(d) {
     if (!d || d.k == null) return "";
-    const a = tryv(() => this._dpAfter(d.i)); this._dpBind();
+    let a = tryv(() => this._dpAfter(d.i)); this._dpBind();
+    // Standard: a decision's win chance after the move is the search's own (the B card's number), not the line's W from another sample
+    const x = d.x, c0 = x?.cands?.[0];
+    if (a?.depth === "std" && x && x.win != null && d.B != null) { const n = c0?.n || 0, v = x.win; a = { v, se: n > 1 ? Math.sqrt(Math.max(1e-4, v * (1 - v)) / n) : a.se, F: n || a.F, depth: "std" }; }
     const lab = a ? (a.depth === "std" ? tt(DEPTH_NAME.std) : tt(DEPTH_NAME[a.depth])) : "";
     const w = a ? `<span>${esc(tt("Win chance after this move"))} <b>${Math.round(a.v * 100)}%</b> <span class="dp-gpm">(±${esc(D.pmText(a.se))}%)</span></span><small>${esc(lab)} · ${esc(tt("{n} futures", { n: a.F }))}</small>` : "";
     const st = this._dpStatusHtml("step");
