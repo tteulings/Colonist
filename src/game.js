@@ -1385,7 +1385,7 @@ class ColonistFullGame extends GameCore {
     const robberMode = this.pendingAction === "robber";
     if (!this._buildPhase() && !(robberMode && (this.phase === "pre_roll" || this.phase === "seven"))) {
       // v2.0.37 a tap on a corner before the roll: say so (it used to do nothing, as if the spot could not be built on)
-      if (this.phase === "pre_roll" && !robberMode && !this.pendingDiscard) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y); const n = this.findNodeAt(w.x, w.y, () => true), sw = this._seaShipWhy?.(player, w.x, w.y, n); if (sw) this._flashPrompt(sw, 4500); else if (n != null) this._flashPrompt("Roll the dice first, then build."); } // w69 your own ship (nearer than the corner): why it can't move yet
+      if (this.phase === "pre_roll" && !robberMode && !this.pendingDiscard) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y); const n = this.findNodeAt(w.x, w.y, () => true), sw = this._seaShipWhy?.(player, w.x, w.y, n); if (sw) this._flashPrompt(sw, 4500, "ship"); else if (n != null) this._flashPrompt("Roll the dice first, then build."); } // w69 your own ship (nearer than the corner): why it can't move yet
       return;
     }
     if (this.pendingDiscard || this.robberVictimOptions?.length > 0) return;
@@ -1447,7 +1447,7 @@ class ColonistFullGame extends GameCore {
       // No build mode: a tap on a spot you could build selects it (Place / ✓ confirms) —
       // a stray tap while looking around never spends cards.
       const target = this._autoDetectTarget(player, x, y);
-      if (!target) { const sw = this._seaShipWhy?.(player, x, y, this.findNodeAt(x, y, () => true)), why = sw || this._tapWhy(player, x, y); /* w69 a tap on your own ship that can't move says why (a longer line: 4.5 s) */ if (why) { this._flashPrompt(why, sw ? 4500 : undefined); this.sfx.error?.(); this.render(); } return; } // v2.0.37 a tap on a corner that can't take a piece says why
+      if (!target) { const sw = this._seaShipWhy?.(player, x, y, this.findNodeAt(x, y, () => true)), why = sw || this._tapWhy(player, x, y); /* w69 a tap on your own ship that can't move says why (a longer line: 4.5 s) */ if (why) { this._flashPrompt(why, sw ? 4500 : undefined, sw ? "ship" : null); this.sfx.error?.(); this.render(); } return; } // v2.0.37 a tap on a corner that can't take a piece says why
       if (target.both) { this._seaChoosePiece(player, target, x, y, true); return; } // ⚓ v0.98: Road or Ship?
       this.pendingAction = target.type;
       this.confirmBuild = target;
@@ -5414,7 +5414,7 @@ class ColonistFullGame extends GameCore {
       window.clearTimeout(this._tickerDwellTimer); this._tickerShown = null; // a prompt takes the line (the log line comes back after it)
       if (prompt && this.tickerText) {
         this.tickerText.innerHTML = sbpLine || `<span class="tk-main">${prompt}</span>${stepChip ? `<span class="tk-step">${stepChip}</span>` : ""}`;
-        const ic = { gold: "gold", thief: "robber", moveShip: "ship", moved: "ship", setupPiece: "ship", island: "island" }[tray?.mode] // ⚓
+        const ic = (this._flash && this._flash.until > Date.now() && this._flash.text === prompt && this._flash.ic) || { gold: "gold", thief: "robber", moveShip: "ship", moved: "ship", setupPiece: "ship", island: "island" }[tray?.mode] // ⚓
           || (this.sea && this.pendingAction === "robber" && this.confirmBuild && this._seaHexKind(this.confirmBuild.id) === "pirate" ? "pirate" : null)
           || (this.pendingDiscard || this.pendingAction === "robber" || tray?.mode === "victims" ? "robber"
           : tray?.mode === "cards" || tray?.mode === "pick" ? "devcard" : this.confirmBuild?.type || (this.pendingAction !== "build" && this.pendingAction) || this.setupAction || "build");
@@ -6020,8 +6020,8 @@ class ColonistFullGame extends GameCore {
     html += '<div class="vp-tooltip-section" style="margin-top:0.35rem">Points</div>';
     const lim = this.variant?.limits ?? PIECE_LIMITS; // w69 the variant's pieces (the Big board: 7 / 5 / 20), as the engine's piecesLeft counts them; was a fixed 5 / 4 / 15
     const vpRows = [
-      { label: `Settlements ${settlements} of ${lim.settlement}`, value: settlements },
-      { label: `Cities ${cities} of ${lim.city}`, value: `${cities} × 2 = ${cities * 2}` },
+      { label: `Settlements ${settlements} of ${lim.settlement} built`, value: settlements }, // w69 "built" (the build card counts what is left)
+      { label: `Cities ${cities} of ${lim.city} built`, value: `${cities} × 2 = ${cities * 2}` },
     ];
     if (devVP > 0) vpRows.push({ label: "Dev points", value: devVP });
     if (longestRoad) vpRows.push({ label: this.sea ? "Longest trade route" : "Longest road", value: 2 }); // ⚓
@@ -6030,8 +6030,8 @@ class ColonistFullGame extends GameCore {
     vpRows.push({ label: "Total", value: total, total: true });
     html += vpRows.map((r) => row(r.label, r.value, r.total ? " vp-tooltip-total" : "")).join("");
     html += '<div class="vp-tooltip-section" style="margin-top:0.35rem">Pieces</div>';
-    html += row("Roads", `${roads} of ${lim.road}`);
-    if (this.sea) html += row("Ships", `${player.ships.size} of ${player.ships.size + this.piecesLeft(player, "ship")}`); // ⚓
+    html += row("Roads", `${roads} of ${lim.road} built`);
+    if (this.sea) html += row("Ships", `${player.ships.size} of ${player.ships.size + this.piecesLeft(player, "ship")} built`); // ⚓
     if (opts?.profile) html += `<button type="button" class="vp-tooltip-prof">Bot profile<span aria-hidden="true"> ›</span></button>`;
     tip.innerHTML = html;
     tip.querySelector(".vp-tooltip-prof")?.addEventListener("click", (ev) => { ev.stopPropagation(); this._hideVPTooltip(); openProfileSheet(this, { player }); });
@@ -6580,8 +6580,8 @@ class ColonistFullGame extends GameCore {
   }
 
   /** A short line in the ticker / turn banner (e.g. why a tile can't take the robber). */
-  _flashPrompt(text, ms = 2600) {
-    this._flash = { text, until: Date.now() + ms };
+  _flashPrompt(text, ms = 2600, ic = null) {
+    this._flash = { text, until: Date.now() + ms, ic }; // ic: the ticker icon for this line (w69: the ship on a stuck-ship line), else the usual one
     document.querySelector("#ticker")?.classList.add("flash"); // v1.99.2: a refusal reason wraps to two lines (never cut off with "…")
     this.renderStatusAndControls();
     window.clearTimeout(this._flashTimer);

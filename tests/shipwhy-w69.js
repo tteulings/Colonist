@@ -2,7 +2,7 @@
 // not the turn it was built, not next to the pirate).   node tests/shipwhy-w69.js PORT     (server: node tests/serve.mjs ROOT PORT)
 // 360x780 Dutch, touch. A Seafarers game, the set-up played; on the human's turn after the roll a ring of 6 ships round an open-sea hex (every
 // ship touches its own ships at both ends). Real taps on a ship's middle:
-//   - the ring: "Zit vast tussen je eigen stukken. Verleg een open eind." (two ticker lines at 360: never cut off with "…")
+//   - the ring: "Zit vast tussen je eigen stukken. Verplaats een schip aan een open eind." (the ticker icon: the ship) (two ticker lines at 360: never cut off with "…")
 //   - a ship built this turn (an open end): "Pas deze beurt gebouwd…"; the pirate on the ring's hex: "De piraat ligt ernaast…";
 //   - a ship already moved this turn: "Al een schip verlegd deze beurt."; before the roll: "Schepen verleg je in je eigen beurt, na het gooien."
 //   - an open-end ship that may move still lifts (pendingAction "moveShip"), no message;
@@ -57,7 +57,7 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
       await G(() => { const g = window.__colonistGame; g._flash = null; g.pendingAction = null; g.confirmBuild = null; g.trayMode = null; g.render(); });
       await sleep(250);
       await page.touchscreen.tap(p.x, p.y); await sleep(350);
-      return G(() => { const g = window.__colonistGame; const tx = [...document.querySelectorAll("#ticker .txt, #ticker .txt *")]; return { flash: g._flash?.text || "", ticker: (document.querySelector("#ticker")?.innerText || "").replace(/\s+/g, " "), pa: g.pendingAction || null, cut: tx.some((e) => e.clientHeight > 0 && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) }; });
+      return G(() => { const g = window.__colonistGame; const tx = [...document.querySelectorAll("#ticker .txt, #ticker .txt *")]; return { flash: g._flash?.text || "", ticker: (document.querySelector("#ticker")?.innerText || "").replace(/\s+/g, " "), pa: g.pendingAction || null, ic: document.querySelector("#tickerIcon use")?.getAttribute("href") || "", cut: tx.some((e) => e.clientHeight > 0 && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) }; });
     };
     const tapEdge0 = tapEdge; const cutSeen = []; const tapE = async (id) => { const r = await tapEdge0(id); if (r.flash) cutSeen.push([r.flash.slice(0, 30), r.cut]); return r; };
     const why = (id) => G((id) => { const g = window.__colonistGame; return g.sea.shipStuckWhy(g.players[0], id); }, id);
@@ -66,7 +66,8 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
     ok(await why(ring.ids[0]) === "closed", "engine: a ring ship is closed", await why(ring.ids[0]));
     let r = await tapE(ring.ids[0]);
     ok(/^Stuck between your own pieces\. Move a ship at an open end\.$/.test(r.flash), "tap on a ring ship: the reason (en source)", r);
-    ok(/Zit vast tussen je eigen stukken\. Verleg een open eind\./.test(r.ticker), "tap on a ring ship: the Dutch line in the ticker", r.ticker);
+    ok(/Zit vast tussen je eigen stukken\. Verplaats een schip aan een open eind\./.test(r.ticker), "tap on a ring ship: the Dutch line in the ticker", r.ticker);
+    ok(r.ic === "#ic-ship", "tap on a ring ship: the ticker shows the ship icon, not the hammer", r.ic);
     ok(r.pa === null, "tap on a ring ship: nothing lifted, nothing chosen", r);
     // 2. open the ring (one ship off): the ships next to the gap have an open end and may move; a tap lifts one
     const gap = ring.ids[0];

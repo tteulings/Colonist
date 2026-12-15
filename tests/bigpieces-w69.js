@@ -2,7 +2,7 @@
 // The player's report: "Had opeens 7 dorpen. Terwijl er stond 5." The points tooltip (long press a player chip / tap the points) read a fixed
 // "Settlements (n/5)", "Cities (n/4)", "Roads n/15", and the build menu "5 over" (read as the total). At 360x780 in Dutch: a Big-board game
 // (4 players), the human plays the set-up, then holds 7 settlements (the Big board's limit): a real long press on the own chip opens the tooltip,
-// which reads "Dorpen 7 van 7", "Steden 0 van 5", roads "n van 20"; the build card (Build button) reads "nog n van 20" on the road and "geen over"
+// which reads "Dorpen 7 van 7 gebouwd", "Steden 0 van 5 gebouwd", roads "n van 20 gebouwd" (fits at 360); the build card (Build button) reads "nog n van 20" on the road and "geen over"
 // on the settlement; the chip's knights stat is crossed swords (w69, was a helm read as a house); after a reload (the saved game) the tooltip still reads "7 van 7" and the engine still counts 7 / 5 / 20.
 // No page errors.
 const port = +process.argv[2] || 8851;
@@ -55,9 +55,11 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
     }
     if (!tip) tip = await G(() => { const g = window.__colonistGame; g._showVPTooltip(g.players[0], document.querySelector(".pchip.pc-0") || document.body); return document.getElementById("vpTooltip")?.innerText || ""; });
     const flat = tip.replace(/\s+/g, " ");
-    ok(/Dorpen 7 van 7/.test(flat), "tooltip: \"Dorpen 7 van 7\" (was \"Dorpen (7/5)\")", flat.match(/Dorpen \S+ \S+ \S+/)?.[0] || flat.slice(0, 200));
-    ok(/Steden 0 van 5/.test(flat), "tooltip: \"Steden 0 van 5\" (was (0/4))", flat.match(/Steden \S+ \S+ \S+/)?.[0]);
-    ok(new RegExp(`Wegen ${held.r} van 20`).test(flat) && !/\d\/\d/.test(flat), "tooltip: \"Wegen n van 20\" (was n/15), no \"n/m\" left", flat.match(/Wegen.{0,12}/)?.[0]);
+    const tipFit = await G(() => { const t = document.getElementById("vpTooltip"); if (!t) return null; const r = t.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && [...t.querySelectorAll(".vp-tooltip-row")].every((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().height <= 30); });
+    ok(/Dorpen 7 van 7 gebouwd/.test(flat), "tooltip: \"Dorpen 7 van 7 gebouwd\" (was \"Dorpen (7/5)\")", flat.match(/Dorpen \S+ \S+ \S+ \S+/)?.[0] || flat.slice(0, 200));
+    ok(/Steden 0 van 5 gebouwd/.test(flat), "tooltip: \"Steden 0 van 5 gebouwd\" (was (0/4))", flat.match(/Steden \S+ \S+ \S+ \S+/)?.[0]);
+    ok(new RegExp(`Wegen ${held.r} van 20 gebouwd`).test(flat) && !/\d\/\d/.test(flat), "tooltip: \"Wegen n van 20 gebouwd\" (was n/15), no \"n/m\" left", flat.match(/Wegen.{0,20}/)?.[0]);
+    ok(tipFit, "tooltip: on screen at 360, no row wider than the box", tipFit);
     await G(() => window.__colonistGame._hideVPTooltip?.());
     // the build menu's settlement card
     const card = await G(() => { const g = window.__colonistGame; const r = g._buildWhy?.(g.players[0], "settlement"); return r ? r.text : null; });
@@ -83,10 +85,10 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
     const after = await G(() => {
       const g = window.__colonistGame, me = g.players[0];
       g._showVPTooltip(me, document.body); const t = (document.getElementById("vpTooltip")?.innerText || "").replace(/\s+/g, " "); g._hideVPTooltip?.();
-      return { board: g.settings.board, variant: g.variant?.id, s: me.settlements.size, sl: g.piecesLeft(me, "settlement"), cl: g.piecesLeft(me, "city") + me.cities.size, rl: g.piecesLeft(me, "road") + me.roads.size, t: t.match(/Dorpen \S+ \S+ \S+/)?.[0] };
+      return { board: g.settings.board, variant: g.variant?.id, s: me.settlements.size, sl: g.piecesLeft(me, "settlement"), cl: g.piecesLeft(me, "city") + me.cities.size, rl: g.piecesLeft(me, "road") + me.roads.size, t: t.match(/Dorpen \S+ \S+ \S+ \S+/)?.[0] };
     });
     ok(after.board === "double" && after.variant === "double" && after.s === 7 && after.sl === 0 && after.cl === 5 && after.rl === 20, "reload: the saved Big-board game, 7 settlements, limits 7 / 5 / 20", after);
-    ok(after.t === "Dorpen 7 van 7", "reload: the tooltip still reads \"Dorpen 7 van 7\"", after.t);
+    ok(after.t === "Dorpen 7 van 7 gebouwd", "reload: the tooltip still reads \"Dorpen 7 van 7 gebouwd\"", after.t);
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }
   console.log(`${fails ? "FAIL" : "PASS"} bigpieces-w69 browser: ${checks - fails}/${checks} checks`);

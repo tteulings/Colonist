@@ -5,7 +5,7 @@
 // 1. the engine on the Big board: piecesLeft 7 / 5 / 20 from the start, settlements up to 7 and not an 8th, an upgrade gives the settlement back
 //    (5 cities at most), the build menu's tools() agree; the classic island keeps 5 / 4 / 15;
 // 2. the save: serializeState -> loadFromStorage keeps the variant and the counts (7 settlements stay legal, an 8th stays refused);
-// 3. the tooltip: "Settlements 7 of 7", "Cities n of 5", "Roads n of 20" on the Big board, "of 5", "of 4", "of 15" on the island; Dutch "Dorpen 7 van 7";
+// 3. the tooltip: "Settlements 7 of 7 built", "Cities n of 5 built", "Roads n of 20 built" on the Big board, "of 5", "of 4", "of 15" on the island; Dutch "Dorpen 7 van 7 gebouwd";
 // 4. the build menu: "n of 7 left" (Dutch "nog n van 7"); 5. the review (ai-facts aiRoute / aiNearMiss, verdict-data boxedIn / ceilingOf) reads the
 //    variant's limits: a 6th settlement is still a candidate on the Big board, never on the island.
 import { g, playGame } from "./golden/lib.mjs";
@@ -83,10 +83,10 @@ ok(p.settlements.size + p.cities.size <= 12 && p.settlements.size <= 7 && g.piec
 
 // ── 3. the tooltip (Big board) ──
 let h = tipHtml(p);
-ok(new RegExp(`Settlements ${p.settlements.size} of 7<`).test(h), "tooltip: \"Settlements n of 7\" on the Big board", h.match(/Settlements [^<]*/)?.[0]);
-ok(new RegExp(`Cities ${p.cities.size} of 5<`).test(h), "tooltip: \"Cities n of 5\" on the Big board", h.match(/Cities [^<]*/)?.[0]);
-ok(new RegExp(`>${p.roads.size} of 20<`).test(h), "tooltip: roads n of 20 on the Big board", h.match(/Roads.{0,80}/)?.[0]);
-ok(!/of 4<|of 15<|Settlements \d+ of 5</.test(h) && !/\/\d+\)?</.test(h), "tooltip: no classic 5 / 4 / 15 left on the Big board, no \"n/m\" form");
+ok(new RegExp(`Settlements ${p.settlements.size} of 7 built<`).test(h), "tooltip: \"Settlements n of 7\" on the Big board", h.match(/Settlements [^<]*/)?.[0]);
+ok(new RegExp(`Cities ${p.cities.size} of 5 built<`).test(h), "tooltip: \"Cities n of 5\" on the Big board", h.match(/Cities [^<]*/)?.[0]);
+ok(new RegExp(`>${p.roads.size} of 20 built<`).test(h), "tooltip: roads n of 20 on the Big board", h.match(/Roads.{0,80}/)?.[0]);
+ok(!/of 4 built<|of 15 built<|Settlements \d+ of 5 built</.test(h) && !/\/\d+\)?</.test(h), "tooltip: no classic 5 / 4 / 15 left on the Big board, no \"n/m\" form");
 
 // ── 4. the build menu ──
 ok(g._piecesLeftText(p, "settlement") === `${7 - p.settlements.size} of 7 left` && g._piecesLeftText(p, "city") === "0 of 5 left" && g._piecesLeftText(p, "road") === `${20 - p.roads.size} of 20 left`,
@@ -105,7 +105,7 @@ reviewChecks(p, true);
   ok(g.piecesLeft(q, "settlement") === 7 - q.settlements.size && g.piecesLeft(q, "city") === 5 - q.cities.size && g.piecesLeft(q, "road") === 20 - q.roads.size, "save: pieces left after the reload are the Big board's",
     { s: g.piecesLeft(q, "settlement"), c: g.piecesLeft(q, "city"), r: g.piecesLeft(q, "road") });
   const hh = tipHtml(q);
-  ok(new RegExp(`Settlements ${q.settlements.size} of 7<`).test(hh), "save: the tooltip still reads \"of 7\" after the reload", hh.match(/Settlements [^<]*/)?.[0]);
+  ok(new RegExp(`Settlements ${q.settlements.size} of 7 built<`).test(hh), "save: the tooltip still reads \"of 7\" after the reload", hh.match(/Settlements [^<]*/)?.[0]);
 }
 
 // ── Dutch ──
@@ -113,8 +113,8 @@ reviewChecks(p, true);
   const I = await import("../src/i18n.js");
   const was = I.langChoice();
   I.setLang("nl"); await import("../src/i18n-nl.js"); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); // the tables load, then tr() reads them
-  const nl = I.tr("Settlements 7 of 7"), nlc = I.tr("Cities 3 of 5"), left = I.tr("5 of 7 left"), road = I.tr("2 of 20");
-  ok(nl === "Dorpen 7 van 7" && nlc === "Steden 3 van 5" && left === "nog 5 van 7" && road === "2 van 20", "nl: \"Dorpen 7 van 7\", \"Steden 3 van 5\", \"nog 5 van 7\", \"2 van 20\"", { nl, nlc, left, road });
+  const nl = I.tr("Settlements 7 of 7 built"), nlc = I.tr("Cities 3 of 5 built"), left = I.tr("5 of 7 left"), road = I.tr("2 of 20 built");
+  ok(nl === "Dorpen 7 van 7 gebouwd" && nlc === "Steden 3 van 5 gebouwd" && left === "nog 5 van 7" && road === "2 van 20 gebouwd", "nl: \"Dorpen 7 van 7 gebouwd\", \"Steden 3 van 5 gebouwd\", \"nog 5 van 7\", \"2 van 20 gebouwd\"", { nl, nlc, left, road });
   I.setLang(was || null);
 }
 
@@ -122,7 +122,7 @@ reviewChecks(p, true);
 p = dealt("island");
 ok(g.piecesLeft(p, "settlement") + p.settlements.size === 5 && g.piecesLeft(p, "city") + p.cities.size === 4 && g.piecesLeft(p, "road") + p.roads.size === 15, "island: 5 / 4 / 15 as before");
 h = tipHtml(p);
-ok(new RegExp(`Settlements ${p.settlements.size} of 5<`).test(h) && new RegExp(`Cities ${p.cities.size} of 4<`).test(h) && new RegExp(`>${p.roads.size} of 15<`).test(h), "island: the tooltip reads of 5, of 4, of 15",
+ok(new RegExp(`Settlements ${p.settlements.size} of 5 built<`).test(h) && new RegExp(`Cities ${p.cities.size} of 4 built<`).test(h) && new RegExp(`>${p.roads.size} of 15 built<`).test(h), "island: the tooltip reads of 5, of 4, of 15",
   [h.match(/Settlements [^<]*/)?.[0], h.match(/Cities [^<]*/)?.[0]]);
 ok(g._piecesLeftText(p, "settlement") === `${5 - p.settlements.size} of 5 left` && g._piecesLeftText(p, "city") === "4 of 4 left", "island: build menu \"n of 5 left\", \"4 of 4 left\"", g._piecesLeftText(p, "settlement"));
 reviewChecks(p, false);
