@@ -7,7 +7,7 @@
 //
 // Analysis mode: a Master decision is noted with the Expert's own steps plus the Race and the Verdict
 // (src/ai-tree.js masterSteps), and the panel shows a one-line verdict.
-import { masterSteps, masterLineHtml, parallelDecide, RESOURCES as RES5, DEV_CARD_TYPES as DEV5, applySearchMove } from "./sim/index.js";
+import { masterSteps, masterLineHtml, parallelDecide, RESOURCES as RES5, DEV_CARD_TYPES as DEV5, applySearchMove, redact } from "./sim/index.js";
 
 // the budgets live in the package (src/sim/bots/budgets.js); re-exported here for the page's importers
 import { WALL_CAP_MS, MASTER_BUDGET, SUPER_BUDGET, SUPER_PLUS_BUDGET, GRANDMASTER_BUDGET, SEA_LEAF, budgetFor, RUSH_BUDGET, isSearchPolicy, isSuperPolicy } from "./sim/index.js";
@@ -27,7 +27,7 @@ function poolWorker(pool) {
   if (pool.broken || typeof Worker === "undefined") return null;
   if (pool.worker) return pool.ready;
   try {
-    pool.worker = new Worker(new URL("./master/worker.js?v=2072", import.meta.url), { type: "module" });
+    pool.worker = new Worker(new URL("./master/worker.js?v=2074", import.meta.url), { type: "module" });
   } catch (_) { pool.broken = true; return null; }
   pool.ready = new Promise((resolve) => {
     const t = setTimeout(() => { pool.broken = true; resolve(null); }, READY_TIMEOUT_MS);
@@ -136,14 +136,17 @@ export const MasterMixin = {
   /** Load the worker early when the table has a Master (the first decision then doesn't wait for it). */
   _masterWarm() { if (this.players?.some((p) => this._masterLive(p))) masterWorker(); if (this.players?.some((p) => this._masterLive(p) && p.strategy?.policy === "grandmaster")) grandmasterWarm(); },
 
+  /** w65 The worker's request: the seat's VIEW of the position (src/sim/core/player-view.js redact: opponents' hands as sizes plus the floors
+   *  this seat knows, their dev cards as counts, the deck an unordered multiset, the tracker always included), never the game's own state. */
+  _masterMsg(kind, player) {
+    const { state, trk } = redact(this, player.id);
+    const opts = budgetFor(player.strategy?.policy, this.isRush() && !this.setupPhase, !!this.sea);
+    return { type: "decide", kind, state, trk, turnSerial: this.turnSerial, seat: player.id, opts };
+  },
   /** Ask the worker; resolves { choice, record } or null (then the Expert decides). */
   _masterReq(kind, player) {
-    const trk = this._aiTrkOut(); // estimates and (v2.0.40) floors
-    const state = this.serializeState();
-    const { logEntries, stats, ...pos } = state; // (the log and the stats don't change a decision)
-    const key = JSON.stringify([kind, player.id, pos, trk, this.turnSerial]);
-    const opts = budgetFor(player.strategy?.policy, this.isRush() && !this.setupPhase, !!this.sea);
-    const msg = { type: "decide", kind, state, trk, turnSerial: this.turnSerial, seat: player.id, opts };
+    const msg = this._masterMsg(kind, player), opts = msg.opts;
+    const key = JSON.stringify([kind, player.id, msg.state, msg.trk, this.turnSerial]);
     const cap = opts.capMs ?? opts.timeMs; // v1.42 the expected think time (the "thinking" ring); the budget itself is work, not time
     const wait = Math.max(ASK_TIMEOUT_MS, (opts.wallCapMs || cap) + 3000); // the emergency brake plus the worker's own overhead
     if (player.strategy?.policy === "grandmaster") return { key, cap, send: () => grandmasterRequest(msg, wait) };

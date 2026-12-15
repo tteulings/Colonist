@@ -1,7 +1,7 @@
 {
  "save-classic-t9": {
   "players": 4,
-  "loaded": "7c4e6ccca000a5a5",
+  "loaded": "eb95b1e21cc35d59",
   "moves": 131,
   "movesHash": "daa15e1818eebe5f",
   "decisionsHash": "4f53cda18c2baa0c",
@@ -18,7 +18,7 @@
  },
  "save-rush": {
   "players": 4,
-  "loaded": "7ffd920b2f7dd75c",
+  "loaded": "33b021bc8ceb74da",
   "moves": 181,
   "movesHash": "52d30bee38defbf1",
   "decisionsHash": "4f53cda18c2baa0c",
@@ -35,7 +35,7 @@
  },
  "save-sea": {
   "players": 3,
-  "loaded": "d79db6155335fbab",
+  "loaded": "5a2000126dac9e24",
   "moves": 262,
   "movesHash": "6b533986d7957453",
   "decisionsHash": "4f53cda18c2baa0c",
@@ -51,7 +51,7 @@
  },
  "save-six": {
   "players": 6,
-  "loaded": "ce5fb2376f9a6f5b",
+  "loaded": "d9ad539cfc28f874",
   "moves": 188,
   "movesHash": "45c558ad53eda5c5",
   "decisionsHash": "4f53cda18c2baa0c",
@@ -70,7 +70,7 @@
  },
  "save-upgrade1911": {
   "players": 4,
-  "loaded": "ffc5c7bf0a8bca11",
+  "loaded": "ce5a82030e40edbf",
   "moves": 0,
   "movesHash": "4f53cda18c2baa0c",
   "decisionsHash": "4f53cda18c2baa0c",
@@ -100,13 +100,13 @@
  },
  "records-ui191": {
   "records": 187,
-  "all": "b4b7f4d6574f5855",
-  "first": "22afcf09912294e2",
-  "last": "8c7909972b5e14d7"
+  "all": "86c682bb3bcb9f15",
+  "first": "3e6066302a58807f",
+  "last": "d515a66859ac3655"
  },
  "save-ui191-rec60": {
   "players": 4,
-  "loaded": "415690f25287d95d",
+  "loaded": "28181516e5c7acc0",
   "moves": 181,
   "movesHash": "22bd172bf98b5458",
   "decisionsHash": "4f53cda18c2baa0c",
@@ -123,7 +123,7 @@
  },
  "save-ui191-rec120": {
   "players": 4,
-  "loaded": "ac45242d7b821858",
+  "loaded": "4f018046a98bd7be",
   "moves": 98,
   "movesHash": "ada8f2b23d8f35f9",
   "decisionsHash": "4f53cda18c2baa0c",

@@ -190,7 +190,7 @@ export function normalizeSettings(raw) {
   s.board = isVariant(s.board) ? s.board : DEFAULT_VARIANT; // the registry's board ids (src/sim/rules/variants.js); anything else: the classic island
   // the seats the variant supports (Seafarers and the map boards: 2-4, the classic island 2-6, the Big board 3-6), never more than there are seats
   s.numBots = clamp(Math.round(Number(s.numBots)) || 3, minPlayersOf(s.board) - 1, Math.min(maxBotsOf(s.board), PLAYER_CONFIG.length - 1));
-  if (!rushOf(s.board)) s.mode = "classic"; // w51 the Big board is Classic only
+  if (!rushOf(s.board)) s.mode = "classic"; // a Classic-only variant (none since w66: the Big board plays Rush too)
   // v0.93: 5 / 8 / 15 s (older 10 → 8, 20 / 30 → 15); the old 15 s default moves to the new 8 s default once
   const ri = Number(s.rushInterval);
   if (!(Number(s.rushPace) >= 93) && ri === 15) s.rushInterval = DEFAULT_SETTINGS.rushInterval;
@@ -2670,8 +2670,9 @@ export class GameCore {
       const wanted = RESOURCES.find((r) => request[r] > 0);
       for (const other of partners) {
         if (!dry && this._isInteractive(other)) {
-          // Never put an offer in front of the human that they can't pay: the game checks the real hand
-          if (botsOnly || !hasResources(other.resources, request)) continue;
+          // w65 a person is picked like a bot partner, from the public estimate (before: only when their REAL hand could pay, which let the
+          // bot read the person's cards); an offer they cannot pay is answered "no" by the game (showIncomingTrade)
+          if (botsOnly || this._aiEstimate(other)[wanted] < 0.5) continue;
           // Show incoming trade popup to human — handled async (during autoplay the human seat is a bot)
           if (entry) entry.answers.push({ pid: other.id, ok: null, why: this.hotseat ? `asked ${other.name}` : "asked you" });
           return { type: "human", fromPlayer: aiPlayer, give: offer, want: request, toPlayer: other };
@@ -3525,6 +3526,7 @@ export class GameCore {
       lastSetupNodeId: this.lastSetupNodeId,
       sbp: this.sbp ? JSON.parse(JSON.stringify(this.sbp)) : null, // 5–6 players: mid build window
       stats: this._stSave(), // end-of-game statistics log (src/stats.js)
+      trk: this._aiTrkOut(), // w65 the public card tracker (estimates, floors): a reloaded game's bots know what they knew (null: none yet)
     };
   }
 
@@ -3722,6 +3724,7 @@ export class GameCore {
     this.setupAction = data.setupAction || null;
     this.lastSetupNodeId = data.lastSetupNodeId ?? null;
     this._stRestore(data.stats); // the statistics log travels with the save (src/stats.js)
+    this._aiTrkLoad(data.trk ?? null); // w65 the public card tracker travels with the save (none in an older save: rebuilt from the hand sizes)
     if (data.sbp && this.phase === "sbp" && Array.isArray(data.sbp.order)) this.sbp = data.sbp;
     else if (this.phase === "sbp") this.phase = "main"; // a damaged save: let the turn owner carry on
 
