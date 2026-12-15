@@ -42,14 +42,14 @@ body.sh-tabs-on .home.sh-home { bottom: calc(var(--sh-bar-h) + env(safe-area-ins
   .gs-scroll::-webkit-scrollbar, .rv-scroll::-webkit-scrollbar, .rv-info .rv-card::-webkit-scrollbar, .px-sheet .rv-card::-webkit-scrollbar, .rs-sheet-in::-webkit-scrollbar, .rs.step::-webkit-scrollbar, .rs.step .rs-card::-webkit-scrollbar, .ap-sheet::-webkit-scrollbar, .lg-sc::-webkit-scrollbar, .rv-pop::-webkit-scrollbar, .ls-slot .gs-card::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
 .home.sh-home .hm-col { justify-content: flex-start; gap: 12px; min-height: 0; max-width: 460px; display: flex; flex-direction: column; }
-.home.sh-home .hm-brand.sh-brand { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; padding: 0 56px 4px 0; min-height: 52px; }
-/* v1.99.8: the header (logo, Katan; the gear is fixed over its right end) stays put like the Review and Bots headers, on an opaque band, so no card scrolls under the gear */
+.home.sh-home .hm-brand.sh-brand { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; padding: 0 0 4px 0; min-height: 52px; }
+/* v1.99.8: the header (logo, Katan; w63 the gear at its right end) stays put like the Review and Bots headers, on an opaque band, so no card scrolls under the gear */
 .home.sh-home .hm-brand.sh-brand, .home.sh-home .sh-title { --sh-band: color-mix(in srgb, #052642 52%, var(--sea-bg, #2a6a88)); position: sticky; top: calc(-14px - env(safe-area-inset-top)); z-index: 3; margin-top: calc(-14px - env(safe-area-inset-top)); padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: 8px; margin-bottom: -4px; background: var(--sh-band); box-shadow: 0 0 0 100vmax var(--sh-band); clip-path: inset(0 -100vmax); }
 .home.sh-home .sh-brand .hm-logo { width: 40px; height: 40px; flex: none; }
 .home.sh-home .sh-brand h1 { font-size: 26px; text-align: left; line-height: 1.05; }
 .home.sh-home .sh-brand h1 .hm-sub { justify-content: flex-start; margin: 3px 0 0; font-size: 11.5px; letter-spacing: .16em; }
 .home.sh-home .sh-brand h1 .hm-sub::before, .home.sh-home .sh-brand h1 .hm-sub::after { display: none; }
-.sh-title { min-height: 52px; display: flex; align-items: center; padding: 0 56px 4px 0; }
+.sh-title { min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 0 4px 0; }
 .sh-title h1 { font-size: 26px; color: #fff; text-shadow: 0 1px 6px rgba(0,25,50,.45); line-height: 1.1; }
 .sh-card { background: var(--sheet); background-image: var(--sheet-image); border: var(--sheet-border); border-radius: 20px; padding: 14px; box-shadow: 0 8px 28px rgba(0,30,60,.22); color: var(--ink); }
 .sh-card.gold { background: linear-gradient(var(--sh-gold-a), var(--sh-gold-b)); border: var(--sh-gold-line); }
@@ -96,15 +96,42 @@ html[data-palette="night"] .sh-daily-art, html[data-palette="dusk"] .sh-daily-ar
 .sh-tabs.five .sh-tab-i { width: 48px; } /* w53 five tabs (+ Leaderboard): a slimmer pill, labels in full at 360 */
 .sh-tabs.five .sh-tab { padding: 0; }
 .sh-badge { position: absolute; top: 0; left: calc(50% + 10px); width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--sheet); }
-.sh-gear { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); z-index: 64; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 10px;
-  background: var(--btn); background-image: var(--btn-image); border: var(--btn-border); box-shadow: var(--btn-shadow); color: var(--heading); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* w63 the gear lives in the header row of the screen on top (Chrome.place in src/shell.js): Home's title header, a sheet's .hs-bar,
+   the review's .rv-bar, a game's ticker row; at the right end, level with the title. A 44 px button; it never makes its row taller. */
+.sh-gear { position: relative; flex: none; width: 44px; height: 44px; padding: 0; margin: 0 0 0 auto; display: grid; place-items: center; border-radius: 999px;
+  background: var(--btn); background-image: var(--btn-image); border: var(--btn-border); box-shadow: var(--btn-shadow); color: var(--btn-ink, var(--heading)); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .sh-gear[hidden] { display: none; }
 .sh-gear svg { width: 24px; height: 24px; }
 .sh-gear:active { transform: scale(.97); }
-/* the Review and Bots tab roots: no back arrow (the tabs are the way out), room for the gear, and above the bar */
+.sh-gear[data-at="bar"] { margin-top: -4px; margin-bottom: -4px; } /* a tab root's .hs-bar is 56 px: the title row keeps its height */
+.sh-gear[data-at="home"] { margin: -4px -4px -4px auto; } /* the same 12 px from the screen edge as in the bars; the header keeps its height */
+/* one height on every tab root: the gear's top 10 px under the safe area (Play, Daily puzzle, Review, Bots, Leaderboard) */
+body.sh-tabs-on .sh-gear[data-at="home"] { align-self: flex-start; margin-top: -4px; margin-bottom: -12px; }
+body.sh-tabs-on .hs > .hs-bar > .sh-gear[data-at="bar"] { align-self: flex-start; margin-top: 0; margin-bottom: -6px; }
+:is(.rv-i, .glb-i-bar) ~ .sh-gear { margin-left: 0; } /* after a right-hand (i): beside it, not halfway */
+/* the Leaderboard's (i) beside the gear: the same filled disc (as the review bar's (i)) */
+.hs-bar > .glb-i-bar:has(~ .sh-gear) { background: var(--btn); background-image: var(--btn-image); border: var(--btn-border); box-shadow: var(--btn-shadow); color: var(--btn-ink, var(--heading)); border-radius: 999px; align-self: flex-start; margin-top: 0; margin-bottom: -2px; } /* takes the room it took before: the board below stays put */
+.hs-bar > .glb-i-bar[aria-expanded="true"]:has(~ .sh-gear) { background: var(--chip, var(--btn)); }
+/* in a game: top right of the board, level with the zoom buttons and in their look (rounded square); the dice tray below it */
+.lefttop > .sh-gear[data-at="game"] { margin: 0; background: var(--float); background-image: none; border: var(--float-border); box-shadow: var(--float-shadow); color: var(--ink); border-radius: var(--fab-radius, 12px); }
+/* the review's Ask: a disc with the "ask the AI" mark at every width (label in aria-label and title) */
+.rv-bar .gm-ask { width: 44px; min-width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+.rv-bar .gm-ask .gm-ask-ic { width: 22px; height: 22px; }
+/* the review bar's small line: the full one, or on a narrow phone the short one */
+.rv-bar .rv-ss { display: none; }
+@media (max-width: 430px) { .rv-bar .rv-sl { display: none; } .rv-bar small:has(> .rv-ss) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rv-bar .rv-ss { display: inline; } }
+/* contrast of the header discs (the gear; beside it the Leaderboard's (i), the review's Back, Ask and (i)): on a light theme frosted white on the
+   sea-blue header (not a pale fill that reads as disabled); on a dark theme a 1 px lighter edge so the disc shows */
+:root:not([data-palette="night"]):not([data-palette="dusk"]) :is(.sh-gear:not([data-at="game"]), .hs-bar > .glb-i-bar:has(~ .sh-gear), .rv-bar:has(> .sh-gear:not([hidden])) > .rv-btn:not(.gm-ask)) { background: rgba(255,255,255,.18); background-image: none; border: 1px solid rgba(255,255,255,.35); box-shadow: none; color: #fff; }
+:root:is([data-palette="night"], [data-palette="dusk"]) :is(.sh-gear, .hs-bar > .glb-i-bar:has(~ .sh-gear), .rv-bar:has(> .sh-gear:not([hidden])) > :is(.gm-ask, .rv-i)) { border: 1px solid rgba(255,255,255,.22); }
+/* Ask stands out from (i) and the gear: the accent (teal) disc */
+:root .rv-bar > .gm-ask.gm-ask { background: var(--primary); background-image: var(--primary-image, none); border: var(--primary-border, 0); color: var(--primary-ink, #fff); }
+/* a dark theme: the leaderboard's "Try again" in the dark button look (not beige) */
+:root:is([data-palette="night"], [data-palette="dusk"]) .plb-err .btn { background: rgba(255,255,255,.08); background-image: none; border: 1px solid rgba(255,255,255,.22); box-shadow: none; color: var(--ink); }
+/* the Review and Bots tab roots: no back arrow (the tabs are the way out), the gear at the end of the bar, and above the tab bar */
 body.sh-tabs-on .hs { padding-bottom: calc(var(--sh-bar-h) + env(safe-area-inset-bottom)); }
 body.sh-tabs-on .hs > .hs-bar .hs-x, body.sh-tabs-on .hs [data-hclose], body.sh-tabs-on .hs [data-bclose] { display: none; }
-body.sh-tabs-on .hs > .hs-bar { padding-left: 16px; padding-right: 64px; min-height: 56px; }
+body.sh-tabs-on .hs > .hs-bar { padding-left: 16px; padding-right: 12px; min-height: 56px; }
 body.sh-tabs-on .update-chip:not(.in-row) { display: none; }
 
 /* ───────── toast ───────── */
@@ -215,7 +242,7 @@ html[data-theme] .tm-settings.sh-settings { position: fixed; inset: 0; z-index: 
 .tm-settings.sh-settings .st-card.sh-page { width: 100%; max-width: 560px; height: auto; max-height: none; border-radius: 0; flex-direction: column; box-shadow: none; background: var(--bg); background-image: none; color: var(--ink); display: flex; }
 .sh-appbar { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top)) 12px 8px; background: var(--chrome); background-image: var(--chrome-image, none); border-bottom: 1px solid var(--sep, #E6DDCB); }
 .sh-appbar h1 { font-size: 20px; line-height: 1.15; color: var(--heading); outline: none; }
-.sh-appbar .st-close { width: 44px; height: 44px; flex: none; padding: 0; display: grid; place-items: center; border-radius: 10px; background: var(--btn); background-image: var(--btn-image); border: var(--btn-border); box-shadow: var(--btn-shadow); color: var(--heading); cursor: pointer; }
+.sh-appbar .st-close { width: 44px; height: 44px; flex: none; padding: 0; display: grid; place-items: center; border-radius: 999px; background: var(--btn); background-image: var(--btn-image); border: var(--btn-border); box-shadow: var(--btn-shadow); color: var(--heading); cursor: pointer; }
 .tm-settings.sh-settings .st-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; overscroll-behavior: contain; }
 .sh-profile { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: var(--panel); border: var(--panel-border); }
 .sh-profile .sh-av.avatar { --av: 52px; --av-ring: 2.5px; }
@@ -487,3 +514,5 @@ html[data-palette="night"], html[data-palette="dusk"] { --mt-lake: #2A7B86; --mt
 .sh-sheet .hm-map-shape .hm-map-th { flex: none; }
 .sh-sheet .hm-map-shape .hm-map-n { align-items: center; }
 @media (max-width: 340px) { .hm-qmap .hm-map { flex-basis: calc((100% - 6px) / 2.2); } .hm-qmap .hm-map-double .hm-map-n small { font-size: 12px; letter-spacing: 0; } .hm-mleg { gap: 6px; } }
+/* w63 a wide screen has its own Settings button in the top bar: no second gear on the board */
+@media (min-width: 901px) and (min-height: 501px) { .lefttop > .sh-gear[data-at="game"] { display: none; } }

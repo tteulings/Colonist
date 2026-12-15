@@ -117,7 +117,8 @@ async function walk(browser, vw, vh, lang, pal) {
   ok(await G(() => !document.querySelector(".newgame-modal")) && await tabs(), `[${tag}] Close the sheet: back on Play with the tab bar`);
   // a game: no tab bar; Pause sheet
   await T(".hm-start"); await sleep(1500);
-  ok(await G(() => !window.__colonistGame.home.open) && !(await tabs()), `[${tag}] in a game: no tab bar, no gear`);
+  ok(await G(() => !window.__colonistGame.home.open) && !(await tabs()), `[${tag}] in a game: no tab bar`);
+  ok(await G(() => { const g = document.querySelector(".sh-gear"); return !!g && !g.hidden && !!g.closest("#boardWrap .lefttop"); }), `[${tag}] in a game: the gear at the top right of the board (w63)`);
   await G(() => window.__colonistGame.menu.show()); await sleep(450);
   await check("Pause sheet", ".sh-pause .sh-sheet");
   ok(await G(() => document.querySelectorAll(".sh-pause [data-menu]").length === 5 && !!document.querySelector(".sh-pause [data-speed]")), `[${tag}] Pause: 5 rows and the bot speed`);
