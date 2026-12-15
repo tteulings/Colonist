@@ -78,7 +78,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let j = await job(page); ok(!!j && j.kind === "game", "nl 360: Diep starts the whole-game run", j);
     let prog = ""; for (let k = 0; k < 40; k++) { await sleep(700); prog = await st(page); const jj = await job(page); if (jj && jj.done > 0) break; }
     const barH = await page.evaluate(() => { const e = document.querySelector("[data-dpst=line] .dp-bar"); return e ? e.getBoundingClientRect().height : 0; });
-    ok(/^Diep: zet \d+ van \d+ · (< 1 min|~\d+ min|~1 uur|> 1 uur over|meet tijd…) ?Stop$/.test(prog) && barH >= 6, "nl 360: the run: a bar (>= 6 px), ONE counter with the time left, and Stop", { prog, barH });
+    ok(/^Diep: zet \d+ van \d+ · ((< 1 min|~\d+ min|~1 uur|> 1 uur) over|meet tijd…) ?Stop$/.test(prog) && barH >= 6, "nl 360: the run: a bar (>= 6 px), ONE counter with the time left, and Stop", { prog, barH });
     await shot(page, "w67-deep-run-nl-360-light");
     const jank = await page.evaluate(async () => { const d = []; let t = performance.now(); for (let k = 0; k < 60; k++) { await new Promise((r) => requestAnimationFrame(r)); const n = performance.now(); d.push(n - t); t = n; } d.sort((a, b) => a - b); return { med: Math.round(d[30]), p90: Math.round(d[54]) }; });
     ok(jank.med < 50 && jank.p90 < 150, "nl 360: the page keeps drawing during the run (the work is in the worker)", jank);
@@ -131,7 +131,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(!!(await page.$(`[data-dpone="${i}"]`)), "nl 360: Super diep: a button on the current move");
     await page.evaluate(() => document.querySelector(".dp-step")?.scrollIntoView({ block: "center" }));
     await page.tap(`[data-dpone="${i}"]`); await sleep(1200);
-    const sp = await st(page, "step"); ok(/^Super diep… \d+% · (< 1 min|~\d+ min|~1 uur|> 1 uur over|meet tijd…) ?Stop$/.test(sp) && !!(await page.$("[data-dpst=step] .dp-bar")), "nl 360: Super diep shows its progress and Stop", sp);
+    const sp = await st(page, "step"); ok(/^Super diep… \d+% · ((< 1 min|~\d+ min|~1 uur|> 1 uur) over|meet tijd…) ?Stop$/.test(sp) && !!(await page.$("[data-dpst=step] .dp-bar")), "nl 360: Super diep shows its progress and Stop", sp);
     await page.tap("[data-dpstop]"); await sleep(400); ok(!(await job(page)) && !!(await page.$(`[data-dpone="${i}"]`)), "nl 360: Stop cancels Super diep (the button is back)");
     await page.tap(`[data-dpone="${i}"]`); await sleep(300); await waitJob(page, 300); await sleep(600);
     const s2 = await page.evaluate(() => ({ wc: document.querySelector(".dp-step .dp-wc")?.textContent.replace(/\s+/g, " ").trim() || "", btn: !!document.querySelector("[data-dpone]") }));
@@ -201,7 +201,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.evaluate((i) => window.__colonistGame.histView(i, "review"), gid); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 });
     await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(800);
     const back = await fut(), sb = await st(page);
-    ok(!back || (back.done >= (h2 || h1).done && /^Diep: (zet \d+ van \d+|winkanslijn \d+%) · (< 1 min|~\d+ min|~1 uur|> 1 uur over|meet tijd…) ?Stop$/.test(sb)) && !(await badge()), "bg: back in the review: the same run with its progress, no pill", { back, sb });
+    ok(!back || (back.done >= (h2 || h1).done && /^Diep: (zet \d+ van \d+|winkanslijn \d+%) · ((< 1 min|~\d+ min|~1 uur|> 1 uur) over|meet tijd…) ?Stop$/.test(sb)) && !(await badge()), "bg: back in the review: the same run with its progress, no pill", { back, sb });
     // away again until it is done: the done pill, a tap opens the review
     if (await fut()) { await page.evaluate(() => window.__colonistGame.histExit({ list: false })); await sleep(800); await waitJob(page, 900); await sleep(1500);
       const bd = await badge(); ok(/^Analyse \d+ \S+ klaar ›$/.test(bd), "bg: done while away: the pill says Analyse <day> klaar ›", bd);
