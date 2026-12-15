@@ -843,11 +843,13 @@ class ColonistFullGame extends GameCore {
   resetViewTransform() {
     if (!this.geometry) return;
     this._userZoomed = false;
+    this._wholeFit = true; // w66 a later resize keeps the whole land too (it refitted to the Seafarers home-island focus, undoing the tap)
     this._animateView(this._fitTarget(true), 300); // v0.96: the Fit button always shows the whole land
   }
 
   // Start a fresh game with the given settings
   startNewGame(settings) {
+    this._wholeFit = false; // w66 a new game opens on its own focus again (Seafarers: the home island)
     this._releaseOnboarding(false);
     this._markLive(true);
     this.settings = normalizeSettings(settings);
@@ -1756,7 +1758,7 @@ class ColonistFullGame extends GameCore {
         const world = this.screenToWorld(prev.midX, prev.midY);
         const f = prev.dist > 0 ? pair.dist / prev.dist : 1;
         this.view.scale = clamp(this.view.scale * f, this._minScale(), this._maxScale());
-        this._userZoomed = true; this._nudgeView = null;
+        this._userZoomed = true; this._nudgeView = null; this._wholeFit = false;
         this.view.offsetX = pair.midX - world.x * this.view.scale;
         this.view.offsetY = pair.midY - world.y * this.view.scale;
         this._clampView();
@@ -1955,6 +1957,7 @@ class ColonistFullGame extends GameCore {
     // portrait: the hand's cards start HAND_LIP px below the top of its fan; landscape: the hand sits in the right column
     else if (this.isLandscapePhone) ins = { t: boardTop + M - 6 + (this._chromeTopPad || 0), r: M, b: M, l: M };
     else ins = { t: boardTop + M + (this._chromeTopPad || 0), r: M, b: fan - HAND_LIP + M + (this._trayUp || 0), l: M };
+    ins.b += this._chromeBotPad || 0; // w66 a harbour label lifted off the hand's card-count chip (see _labelBotPad)
     const vp = { l: ins.l, t: ins.t, W: Math.max(50, this.boardWidth - ins.l - ins.r), H: Math.max(50, this.boardHeight - ins.t - ins.b) };
     const withPills = (s) => {
       const b = { ...box0 };
@@ -1997,7 +2000,9 @@ class ColonistFullGame extends GameCore {
       // beyond that a docked offer overlaps the lowest coast for its few seconds rather than the board staying small.
       const R = OFFER_ROOM, d = slack >= 2 * R ? 0 : slack >= R ? 2 * R - slack : R;
       const landH = (box.maxY - box.minY) * fitOf(box);
-      vp.H -= Math.min(d, Math.max(0, slack) + OFFER_MAX_COST * landH);
+      // w66 while an offer card is up (_setOfferRoom) its whole room is kept free, so it never covers the lowest coast or its harbours: the board
+      // refits a little smaller for those seconds and back after (only where the spare height and the 6% above were not enough)
+      vp.H -= this._offerUp ? d : Math.min(d, Math.max(0, slack) + OFFER_MAX_COST * landH);
     }
     return { box, vp };
   }
@@ -2116,7 +2121,7 @@ class ColonistFullGame extends GameCore {
   zoomAt(sx, sy, f) {
     const before = this.screenToWorld(sx, sy);
     this.view.scale = clamp(this.view.scale * f, this._minScale(), this._maxScale());
-    this._userZoomed = true; this._nudgeView = null;
+    this._userZoomed = true; this._nudgeView = null; this._wholeFit = false;
     this.view.offsetX = sx - before.x * this.view.scale;
     this.view.offsetY = sy - before.y * this.view.scale;
     this._clampView();
@@ -2129,7 +2134,7 @@ class ColonistFullGame extends GameCore {
     if (this.view.scale < this._fitScale * 1.5) {
       const w = this.screenToWorld(pt.x, pt.y);
       const scale = this._fitScale * 2;
-      this._userZoomed = true; this._nudgeView = null;
+      this._userZoomed = true; this._nudgeView = null; this._wholeFit = false;
       this._animateView({ scale, offsetX: pt.x - w.x * scale, offsetY: pt.y - w.y * scale });
     } else {
       this._userZoomed = false;
@@ -3370,10 +3375,12 @@ class ColonistFullGame extends GameCore {
     if (!this.app) return;
     const card = this.rushOffersEl?.querySelector(".rush-offer:last-child");
     const mobile = this.isMobileLayout;
-    // v0.93 Rush: a fixed room for the whole game, so offers coming and going never zoom the board in and out
+    // v0.93 Rush: a fixed room for the whole game (w66: on a board with no height to spare it grows to the whole card's room while one is up)
     const rushRoom = mobile && this.rush && !this.winner && !this.setupPhase;
     const room = rushRoom ? RUSH_OFFER_ROOM : mobile && card ? Math.ceil(card.getBoundingClientRect().height) + 18 : 0; // (w66 +12: the offer sits 12 px higher, clear of the hand's count chip)
-    if (room === (this._offerRoom || 0)) return;
+    const up = rushRoom && !!card && !this._offersYield(); // w66 an offer card on screen: the board's fit keeps all of its room free (see _phoneFrame)
+    if (room === (this._offerRoom || 0) && up === !!this._offerUp) return;
+    this._offerUp = up;
     const atFit = mobile && this._fitScale && Math.abs(this.view.scale - this._fitScale) < this._fitScale * 0.02;
     this._offerRoom = room;
     this.app.classList.toggle("offer-open", room > 0);
@@ -7229,7 +7236,7 @@ class ColonistFullGame extends GameCore {
     // v0.86: the harbour pills keep enough coast clearance that each pier has HARBOUR_FREE css px of open sea (room
     // for the harbour dot, 12.5 px out, past the 7 px build-spot ring). Chosen from the fit the default clearance
     // gives (one step, so it never oscillates); costs the board ~5% on a 360 px phone, nothing on a big screen.
-    this._chromeTopPad = 0;
+    this._chromeTopPad = 0; this._chromeBotPad = 0;
     if (this.geometry && kp) { this._hClear = kp.hClear; this._hPx = kp.hPx; }
     else if (this.geometry) {
       // (a docked trade offer is left out, so the pills don't move while one comes and goes)
@@ -7247,10 +7254,21 @@ class ColonistFullGame extends GameCore {
       return { scale, offsetX: vp.l + vp.W / 2 - ((box.minX + box.maxX) / 2) * scale, offsetY: vp.t + vp.H / 2 - ((box.minY + box.maxY) / 2) * scale };
     };
     const fitClear = () => {
-      this._chromeTopPad = 0;
+      this._chromeTopPad = 0; this._chromeBotPad = 0;
       // w66 the board takes the whole area between the status bar and the hand: the Fit / zoom buttons and the dice float over it, see-through
-      // (themes/base.css), instead of the land being pushed down under them (that left an empty band and shrank the tall boards)
-      return fit();
+      // (themes/base.css). Only a HARBOUR LABEL may never sit under one (or under the hand's card-count chip): then the land moves off it by
+      // just that much (a few passes: the fit may shrink a little each time). Land hexes may run under the see-through tools.
+      let t2 = fit();
+      if (this.isMobileLayout && this.geometry && !this.labMode) {
+        for (let i = 0; i < 8; i += 1) {
+          const top = this._labelPad(t2), bot = this._labelBotPad(t2);
+          if (top <= 0.5 && bot <= 0.5) break;
+          if (top > 0.5) this._chromeTopPad += top;
+          if (bot > 0.5) this._chromeBotPad += bot;
+          t2 = fit();
+        }
+      }
+      return t2;
     };
     // v1.00: a harbour pill that collides may shrink a little (see harbourBadges), but its ratio never reads under
     // PILL_MIN_FONT css px at this fit: the floor (art units) is taken from the fit and re-checked once it settles
@@ -7305,13 +7323,50 @@ class ColonistFullGame extends GameCore {
     return t;
   }
 
+  /** w66 the screen rects (css px, relative to the canvas) of the harbour labels in view `t`. */
+  _labelRects(t) {
+    const g = this.geometry, u = g.hexSize / 100, S = (wx, wy) => ({ x: t.offsetX + wx * t.scale, y: t.offsetY + wy * t.scale });
+    return harbourBadges(this, harbourScale(this)).map((q) => { const a = S(g.centerX + (q.x - q.w / 2) * u, g.centerY + (q.y - q.h / 2) * u), b = S(g.centerX + (q.x + q.w / 2) * u, g.centerY + (q.y + q.h / 2) * u); return { l: a.x, r: b.x, t: a.y, b: b.y }; });
+  }
+
+  /** w66 How far (css px) the fitted view `t` must move down so that no harbour label is under a floating board tool: the Fit button, the
+   *  zoom buttons' row beside it, and the dice (before the first roll: the room they will take at the top right, so nothing jumps when they
+   *  show). Only where a label actually hits one (not a band across the board). 0 when clear. */
+  _labelPad(t) {
+    const cv = this.canvas?.getBoundingClientRect?.();
+    if (!cv || !cv.width) return 0;
+    const rel = (r) => ({ l: r.left - cv.left, r: r.right - cv.left, t: r.top - cv.top, b: r.bottom - cv.top });
+    const rects = [];
+    const fitBtn = document.getElementById("fitBoardBtn")?.getBoundingClientRect();
+    if (fitBtn?.width) { const fb = rel(fitBtn), zl = fb.r + 8; rects.push(fb, { l: zl, r: zl + 38, t: fb.t, b: fb.t + 38 }, { l: zl + 46, r: zl + 84, t: fb.t, b: fb.t + 38 }); }
+    ["zoomInBtn", "zoomOutBtn"].forEach((id) => { const q = document.getElementById(id)?.getBoundingClientRect(); if (q?.width && q.height) rects.push(rel(q)); }); // (where _placeZoomButtons put them)
+    const lt = document.querySelector("#boardWrap .lefttop")?.getBoundingClientRect(), dice = this.lastDiceDisplay?.getBoundingClientRect();
+    if (dice?.width) rects.push(rel(dice));
+    else if (lt) rects.push({ l: lt.right - cv.left - 132, r: lt.right - cv.left, t: lt.top - cv.top, b: lt.top - cv.top + 44 });
+    const M = 4; let pad = 0;
+    this._labelRects(t).forEach((it) => rects.forEach((c) => { if (it.l < c.r + M && it.r > c.l - M && it.t < c.b + M && it.b > c.t - M) pad = Math.max(pad, c.b + M - it.t); }));
+    return pad;
+  }
+
+  /** w66 phones (portrait): how far the land must rise so that no harbour label sits under the hand's card-count chip (it rides ~9 px above
+   *  the hand, at the left). 0 when clear. */
+  _labelBotPad(t) {
+    if (this.isLandscapePhone || this._trayUp) return 0;
+    const cv = this.canvas?.getBoundingClientRect?.(), ht = this.handTotalEl && !this.handTotalEl.hidden ? this.handTotalEl.getBoundingClientRect() : null;
+    if (!cv?.width || !ht?.height || ht.top >= cv.bottom) return 0;
+    const c = { l: ht.left - cv.left, r: ht.right - cv.left, t: ht.top - cv.top, b: ht.bottom - cv.top }, M = 4;
+    let pad = 0;
+    this._labelRects(t).forEach((it) => { if (it.l < c.r + M && it.r > c.l - M && it.b > c.t - M && it.t < c.b) pad = Math.max(pad, it.b + M - c.t); });
+    return pad;
+  }
+
   /** Fit the island (with harbours) into the visible board area. */
   fitView() {
     if (!this.geometry) return;
     this._stopViewMotion();
     this._seaCamKey = null;
     this._userZoomed = false;
-    Object.assign(this.view, this._fitTarget());
+    Object.assign(this.view, this._fitTarget(!!this._wholeFit));
     this._viewChanged();
     this._placeZoomButtons();
   }

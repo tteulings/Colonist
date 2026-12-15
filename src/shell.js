@@ -806,7 +806,7 @@ export class GameMenu {
           <div class="sh-speed-row"><span id="shSpT">Bot speed</span><div class="sh-seg sh-seg-sm" role="radiogroup" aria-labelledby="shSpT"><button type="button" role="radio" data-speed="slow" aria-checked="${!fast}" class="${fast ? "" : "on"}">Slow</button><button type="button" role="radio" data-speed="fast" aria-checked="${fast}" class="${fast ? "on" : ""}">Fast</button></div></div></div>` : ""}
         <div class="sh-rows">
           ${row("intro", oicon("book"), "Explain", "Numbers, ports, robber")}
-          ${row("stats", oicon("bars"), "Standings and stats", "Dice, points and income", !statsOk)}
+          ${row("stats", oicon("bars"), "Standings and stats", statsOk ? "Dice, points and income" : "After your move on the board", !statsOk)}
           ${row("settings", oicon("settings"), "Settings", "Sound, colours, language")}
           ${g.daily ? row("giveup", oicon("target"), "Give up", g.daily.practice ? "End this practice run" : "Counts as a loss") : ""}
           ${row("newgame", oicon("dice"), "New game", "Your current game is kept")}

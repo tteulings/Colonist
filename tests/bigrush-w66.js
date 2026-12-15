@@ -81,11 +81,24 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
         const xs = A.harbourBadges(g, A.harbourScale(g)).flatMap((q) => [cv.left + (v.offsetX + (G2.centerX + (q.x - q.w / 2) * u) * v.scale) * k, cv.left + (v.offsetX + (G2.centerX + (q.x + q.w / 2) * u) * v.scale) * k]);
         return { l: Math.min(...xs), r: Math.max(...xs), w: innerWidth }; });
       ok(pb.l >= 0 && pb.r <= pb.w, `${tag} play: every harbour label inside the screen at Fit`, pb);
+      const UNDER = () => window.__w66under();
+      await G(() => { window.__w66under = async () => { const g = window.__colonistGame, A = await import("/src/themes/art-util.js"), cv = g.canvas.getBoundingClientRect(), k = cv.width / g.boardWidth, u = g.geometry.hexSize / 100, G2 = g.geometry, v = g.view;
+        const X = (wx) => cv.left + (v.offsetX + wx * v.scale) * k, Y = (wy) => cv.top + (v.offsetY + wy * v.scale) * k;
+        const labels = A.harbourBadges(g, A.harbourScale(g)).map((q) => ({ l: X(G2.centerX + (q.x - q.w / 2) * u), r: X(G2.centerX + (q.x + q.w / 2) * u), t: Y(G2.centerY + (q.y - q.h / 2) * u), b: Y(G2.centerY + (q.y + q.h / 2) * u) }));
+        const over = ["#fitBoardBtn", "#zoomInBtn", "#zoomOutBtn", "#lastDiceDisplay", "#handTotal", "#rushOffers .rush-offer:last-child", "#resourceCardStrip"].map((sel) => [sel, document.querySelector(sel)?.getBoundingClientRect()]).filter(([, r]) => r && r.width && r.height);
+        const hits = []; labels.forEach((p, i) => over.forEach(([sel, o]) => { if (p.l < o.right && p.r > o.left && p.t < o.bottom && p.b > o.top) hits.push([i, sel]); }));
+        return hits; }; });
+      let h0 = await G(UNDER); for (let i = 0; i < 8 && h0.length; i++) { await sleep(250); h0 = await G(UNDER); } // (an offer that just came: the board is still refitting above it)
+      ok(!h0.length, `${tag} play: no harbour label under an overlay (Fit, zoom, dice, the hand and its chip)`, h0);
       await shot(`play-${w}-${lang}.png`);
       // a bot's offer docks above the hand, clear of the hand's count chip
       await G(() => { const g = window.__colonistGame; g.players[1].resources.wood += 2; g._me().resources.brick += 2; g.rush.offers.push({ id: 966, fromId: 1, give: { wood: 1 }, want: { brick: 1 }, armed: true, expiresAt: g.rush.clockMs + 60000 }); g._lastOffersKey = null; g.render(); });
       await sleep(500);
       const ov = await G(() => { const o = document.querySelector("#rushOffers .rush-offer:last-child")?.getBoundingClientRect(), h = document.getElementById("handTotal")?.getBoundingClientRect(); return o && h ? { ob: o.bottom, ht: h.top, hb: h.bottom, ow: o.width } : { o: !!o, h: !!h, n: window.__colonistGame.rush.offers.length, html: (document.getElementById("rushOffers")?.outerHTML || "").slice(0, 200) }; });
+      await sleep(700); // the board refits above the offer
+      let h1 = await G(UNDER); for (let i = 0; i < 8 && h1.length; i++) { await sleep(250); h1 = await G(UNDER); }
+      ok(!h1.length, `${tag} play: with an offer up no harbour label is under it (the board refits above it)`, h1);
+      await shot(`play-offer-${w}-${lang}.png`);
       ok(ov && ov.ow > 0 && ov.ob <= ov.ht + 0.5, `${tag} play: the offer card ends above the hand's count chip`, ov);
       await G(() => { const g = window.__colonistGame; g.rush.offers = g.rush.offers.filter((o) => o.id !== 966); g._lastOffersKey = null; g.render(); });
       // the pause sheet names the mode
