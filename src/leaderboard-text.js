@@ -184,7 +184,7 @@ export const GLB_TX = {
   lv_simple: ["Simple", "Simpel"], lv_beginner: ["Easy", "Makkelijk"], lv_intermediate: ["Medium", "Gemiddeld"], lv_trader: ["Trader", "Handelaar"], lv_shark: ["Shark", "Haai"], lv_builder: ["Builder", "Bouwer"],
   lv_expert: ["Hard", "Moeilijk"], lv_master: ["Master", "Meester"], lv_super: ["Super Expert", "Superexpert"], lv_superplus: ["Super Expert+", "Superexpert+"], lv_grandmaster: ["Grandmaster", "Grootmeester"],
   // w64 the ranked table under the podium (short column heads; the full word is their label), a board without points, Past games highlights
-  thRankL: ["Place", "Plaats"], thName: ["Player", "Speler"], thPts: ["Pts", "Ptn"], thGames: ["Games", "Spellen"], thWin: ["Won", "Winst"], thWinL: ["Won of played, win %", "Gewonnen van gespeeld, winstpercentage"], thAcc: ["Acc.", "Prec."],
+  thRankL: ["Place", "Plaats"], thName: ["Player", "Speler"], thPts: ["Pts", "Ptn"], thGames: ["Games", "Spellen"], thWin: ["Won", "Winst"], thPlay: ["Played", "Gespeeld"], thPlayL: ["Games and time played; wins", "Spellen en speeltijd; gewonnen"], thTimeL: ["Time played; wins", "Speeltijd; gewonnen"], minU: ["min", "min"], wonS: ["{w} won · {p}%", "{w} gew. · {p}%"], gmL1: ["1 game", "1 spel"], gmLN: ["{n} games", "{n} spellen"], timeL: ["{t} played", "{t} gespeeld"], wonL: ["{w} won ({p}%)", "{w} gewonnen ({p}%)"], thWinL: ["Won of played, win %", "Gewonnen van gespeeld, winstpercentage"], thAcc: ["Acc.", "Prec."],
   scopeL: ["Counts games sent to the leaderboard", "Telt potjes die naar de ranglijst gingen"],
   perWeekG: ["Games · last 7 days", "Spellen · laatste 7 dagen"],
   linkG: ["7 days: #{r} · {g}", "7 dagen: #{r} · {g}"], linkGN: ["7 days: {g}", "7 dagen: {g}"],

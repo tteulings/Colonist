@@ -684,9 +684,9 @@ html[data-palette="night"] .glb-mv.dn, html[data-palette="dusk"] .glb-mv.dn { co
 .glb-th-nm { grid-column: 2 / 4; }
 .glb-th .glb-tc.on { color: var(--heading); font-weight: 800; }
 .glb-tc { text-align: right; font: 650 13px/1.1 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.glb-tc-rec { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 40px; }
-.glb-rec-n { font: 700 13.5px/1.1 var(--font-body); color: var(--ink); }
-.glb-rec-p { font: 600 12px/1.1 var(--font-body); color: var(--ink-soft); }
+.glb-tc-play, .glb-tc-time { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 40px; } /* w68 what you played: "12 · 3u20", wins under it */
+.glb-pl-n { font: 750 13.5px/1.1 var(--font-body); color: var(--ink); } .glb-pl-n i { font-style: normal; color: var(--ink-soft); }
+.glb-pl-w { font: 600 11.5px/1.1 var(--font-body); color: var(--ink-soft); }
 .glb-li { height: 60px; box-sizing: border-box; padding: 0 8px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
 .glb-li:has(.glb-why) { height: auto; min-height: 60px; padding: 6px 8px; }
 .glb-th + .glb-li { border-top: 0; }
