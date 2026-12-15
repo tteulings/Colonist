@@ -15,6 +15,7 @@ import { listBots } from "./bots/registry.js";
 import { HIST_IC, kb } from "./history.js";
 import { scatterSvg, YOU_MIN } from "./bots-page.js";
 import { dateLocale } from "./i18n.js"; // w51 the Past games dates in the app's language (was the browser's: "Dec 13" in Dutch)
+import { pastStatsHtml } from "./past-stats.js"; // w64 Your highlights (the leaderboard's old You page) under Your progress
 
 const KEYS = listBots({ order: "page" }).map((e) => e.id);
 const accWord = "Accuracy";
@@ -40,11 +41,13 @@ function progress(g, all) {
   const mine = ents.filter((e) => e.who === (ents[0]?.who));
   const rev = mine.filter((m) => m.acc != null && !m.prov).sort((a, b) => a.end - b.end);
   const fin = mine.filter((m) => m.result === "won" || m.result === "lost");
-  if (!fin.length && !rev.length) return "";
+  if (!fin.length && !rev.length) { const h = pastStatsHtml(all, Date.now(), { all: !!g._pxfAll }); return h ? `<section class="px-card px-prog rv-card">${h}</section>` : ""; }
   const mist0 = {}; rev.forEach((m) => Object.entries(m.mist || {}).forEach(([k, n]) => { mist0[k] = (mist0[k] || 0) + n; }));
   const top0 = Object.entries(mist0).sort((a, b) => b[1] - a[1])[0], m20 = Object.values(mist0).reduce((a, b) => a + b, 0);
   const X = histProgress(rev, fin, g._pxHsel, top0 && m20 >= 3 && rev.length >= 3 ? top0[0] : null);
-  const tiles = `<div class="px-tiles"><div><b>${X.has("h.accAvg:-") ? X.n("h.accAvg:-") : "–"}</b><small>${rev.length ? pl(X, "h.nRev:-", `${accWord} over {n} game`, `${accWord} over {n} games`) : accWord}</small></div><div><b>${X.ph("{n}/{n2}", { n: ["h.won:-"], n2: ["h.fin:-"] })}</b><small>won</small></div><div><b>${X.has("h.per:-") ? X.n("h.per:-") : "–"}</b><small>marked moves per game</small></div></div>`;
+  // w64 r2 every count says what it counts (reviewed / all games); "marked moves per game" only when there is a value
+  const per = X.has("h.per:-");
+  const tiles = `<div class="px-tiles${per ? "" : " two"}"><div><b>${X.has("h.accAvg:-") ? X.n("h.accAvg:-") : "–"}</b><small>${rev.length ? pl(X, "h.nRev:-", `${accWord} · {n} reviewed`, `${accWord} · {n} reviewed`) : accWord}</small></div><div><b>${X.ph("{n}/{n2}", { n: ["h.won:-"], n2: ["h.fin:-"] })}</b><small>won, all games</small></div>${per ? `<div><b>${X.n("h.per:-")}</b><small>marked moves per game</small></div>` : ""}</div>`;
   let chart = "";
   if (rev.length >= 1) {
     const v = rev.slice(-12), W = 320, H1 = 110, x0 = 28, x1 = W - 8, top = 10, bot = H1 - 14, lo = Math.floor(Math.min(...v.map((m) => m.acc), 60) / 10) * 10, hi = Math.min(100, Math.ceil(Math.max(...v.map((m) => m.acc), 80) / 10) * 10);
@@ -65,7 +68,7 @@ function progress(g, all) {
   const top = Object.entries(mist).sort((a, b) => b[1] - a[1])[0];
   const topTxt = top ? esc(({ "end>build": "ended your turn while a build was possible", build: "built something weaker", bank: "a weaker bank trade", robber: "a weaker robber tile", setup: "a weaker set-up spot" })[top[0]] || top[0]) : "";
   const dots = top && m2 >= 3 && rev.length >= 3 ? `<div class="px-mm"><p class="px-l"><b>Most missed:</b> ${topTxt}</p><div class="px-mdr"><span class="px-mdots" aria-hidden="true">${rev.slice(-10).map((m) => `<i class="${(m.mist?.[top[0]] || 0) ? "on" : ""}"></i>`).join("")}</span><small>${X.ph("= a game with this miss ({k} of {n})", { k: ["h.mk:-"], n: ["h.mn:-"] })}</small></div></div>` : "";
-  return `<section class="px-card px-prog rv-card"><div class="rv-gt"><b>Your progress</b></div>${tiles}${chart}${dots}</section>`;
+  return `<section class="px-card px-prog rv-card"><div class="rv-gt"><b>Your progress</b></div>${tiles}${chart}${dots}${pastStatsHtml(all, Date.now(), { all: !!g._pxfAll })}</section>`; // w64 r2 Your highlights: a part of this card
 }
 
 // ── a game row that unfolds ──
@@ -106,7 +109,7 @@ function menuAct(g, id, what) {
 export function installPostHist(Cls) {
   const P0 = Cls.prototype;
   const wrap = (name, fn) => { const orig = P0[name]; P0[name] = function (...a) { return fn.call(this, orig, ...a); }; };
-  P0._histProgress = function (all) { return progress(this, all); };
+  P0._histProgress = function (all) { return progress(this, all); }; // (w64: with Your highlights inside, from this device's games)
   P0._histRow = function (m) { return gameRow(this, m); };
   P0._pxHmenuClose = function () { const id = this._pxHmenu; this._pxHmenu = null; this._pxHdel = null; this._pxHfocus = id ? `[data-pxhmore="${id}"]` : null; return this._histDraw(); };
   wrap("_histDraw", async function (orig, ...a) {
@@ -128,6 +131,8 @@ export function installPostHist(Cls) {
       if (!el._pxOut) { el._pxOut = true; el.addEventListener("click", (e) => { if (this._pxHmenu && !e.target.closest?.(".px-hmenu, [data-pxhmore]")) { this._pxHmenu = null; this._pxHdel = null; this._histDraw(); } }, true); }
     }
     if (this._pxHfocus) { const f0 = this._pxHfocus; this._pxHfocus = null; el.querySelector(f0)?.focus({ preventScroll: true }); }
+    el.querySelector("[data-pxfall]")?.addEventListener("click", () => { this._pxfAll = !this._pxfAll; this._pxHfocus = "[data-pxfall]"; this._histDraw(); }); // w64 r2 Show all / Show less
+    el.querySelectorAll("[data-pxfgame]").forEach((b) => b.addEventListener("click", () => this._histOpenGame(b.dataset.pxfgame))); // w64 a highlight with a game: that game
     el.querySelectorAll("[data-pxmk]").forEach((b) => b.addEventListener("click", () => { this._pxHsel = +b.dataset.pxmk; this._histDraw(); }));
     return r;
   });

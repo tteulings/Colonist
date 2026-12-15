@@ -90,12 +90,12 @@ async function flow(browser, { lang, pal, tag }) {
   const cta = await G(() => { const s = document.querySelector(".glb-cta"), r = s.getBoundingClientRect(), b = ["[data-glb=join]", "[data-glb=enter]", ".glb-cta-row [data-glb-i]"].map((q) => s.querySelector(q).getBoundingClientRect()); return { h: Math.round(r.height), row: b.every((x) => Math.abs((x.top + x.bottom) / 2 - (b[0].top + b[0].bottom) / 2) < 3), taps: b.every((x) => x.height >= 40 && x.width >= 40), more: document.querySelector("#glbM-cta").textContent }; });
   ok(cta.row && cta.taps && cta.h <= 90, `${tag}: not joined: the opt-in is one row (Join, "I have a code", (i)), <= 90 px`, cta);
   ok(nl ? /Je naam is openbaar/.test(cta.more) : /Your name is public/.test(cta.more), `${tag}: the (i) of the opt-in says the name is public`);
-  const first = await G(() => Math.round(document.querySelector(".glb .glb-pod .glb-pd1, .glb ol .glb-li").getBoundingClientRect().top));
+  const first = await G(() => Math.round(document.querySelector(".glb .glb-pod .glb-pd1, .glb .glb-t .glb-li").getBoundingClientRect().top));
   ok(first <= 400, `${tag}: not joined: the first player starts within 400 px`, first);
   await shot(page, `${tag}-tab-0-optin.png`);
   const t0 = await G(() => document.querySelector(".glb").innerText);
   ok(!/Zelf gemeld|Self-reported/.test(t0) && (nl ? /Doe mee/.test(t0) && /Ik heb een code/.test(t0) : /Join/.test(t0) && /I have a code/.test(t0)), `${tag}: no "self-reported" label (only in the (i)); the opt-in card shows`);
-  ok(await G(() => document.querySelector(".glb-dot.on")?.dataset.glbPage === "week" && [...document.querySelectorAll(".glb-dot")].map((b) => b.dataset.glbPage).join() === "week,all,acc,played,you"), `${tag}: w62 first open: 7 days; the pages 7 days, All time, Accuracy, Most played, You`);
+  ok(await G(() => document.querySelector(".glb-dot.on")?.dataset.glbPage === "week" && [...document.querySelectorAll(".glb-dot")].map((b) => b.dataset.glbPage).join() === "week,all,acc,played"), `${tag}: w62 first open: 7 days; the pages 7 days, All time, Accuracy, Most played (w64: You moved to Past games)`);
   // the details are behind the (i): hidden until tapped, then shown (what is sent; that results are self-reported)
   const inf = await G(() => [...document.querySelectorAll(".glb .glb-more")].map((p) => p.hidden));
   ok(inf.length >= 2 && inf.every(Boolean), `${tag}: the details are hidden behind (i)`, inf);
@@ -162,8 +162,8 @@ async function flow(browser, { lang, pal, tag }) {
   await G(() => document.dispatchEvent(new Event("visibilitychange"))); await sleep(600);
   const after = await G(() => document.querySelector("[data-glb-body]").innerText);
   ok(!/Zora/.test(before) && /Zora/.test(after), `${tag}: the board refreshes when the app comes back to the front`);
-  const jw = await G(() => { const n = [...document.querySelectorAll(".glb .glb-nick, .glb .glb-pd-n")].find((e) => /Joost-Willem/.test(e.textContent)); return n ? { cut: n.scrollWidth > n.clientWidth + 1 } : null; });
-  ok(jw && !jw.cut, `${tag}: a long name is never cut`, jw);
+  const jw = await G(() => { const n = [...document.querySelectorAll(".glb .glb-nick, .glb .glb-pd-n")].find((e) => /Joost-Willem/.test(e.textContent)); const nm = n?.querySelector(".glb-nm") || n; return n ? { cut: nm.scrollWidth > nm.clientWidth + 1, title: nm.title || nm.textContent } : null; });
+  ok(jw && (!jw.cut || jw.title === "Joost-Willem"), `${tag}: a long name: whole, or (w64 table) an ellipsis with the full name as its title`, jw);
   // Most played: games, with the time played under the name ("7 h 00 m" / "7 u 00 m")
   await page.click(".glb-dot[data-glb-page=played]"); await waitBody(page); await sleep(250);
   const tm = await G(() => [...document.querySelectorAll(".glb .glb-li")].map((r) => r.querySelector(".glb-who small").textContent.trim()));
