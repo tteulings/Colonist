@@ -47,9 +47,10 @@ const FRESH = async () => { const g = window.__colonistGame, M = await import("/
   // ── the job ──
   // w47 the time estimates: before the first review on this device (no record) the sheet quotes the defaults of src/review/eta.js
   const pre = await page.evaluate(async (model) => { const g = window.__colonistGame, E = await import("/src/review/eta.js"); let raw = "x"; try { raw = localStorage.getItem(E.ETA_KEY); } catch (_) { raw = "x"; }
-    g._raAsk = true; g._raPick = model; g._raRedraw(); const sheet = [...document.querySelectorAll("[data-rabox] .ra-m small")].map((x) => x.textContent); g._raAsk = false; g._raRedraw();
-    const est = g._raEstimate(model); return { raw, sheet, est, txt: E.etaText(est.sec) }; }, MODEL);
-  ok(pre.raw == null && pre.sheet.length === 3 && pre.sheet.some((t) => t.includes(pre.txt) || t.includes(pre.txt.replace("about", "ongeveer"))), "w47 the sheet's model times come from src/review/eta.js (defaults before any run)", pre);
+    g._raAsk = true; g._raPick = model; g._raRedraw(); const sheet = [...document.querySelectorAll("[data-rabox] .ra-m .ra-t")].map((x) => x.textContent); g._raAsk = false; g._raRedraw();
+    const est = g._raEstimate(model); return { raw, sheet, est, txt: g._dpBandSec(g._raEstimate("standard").sec) }; }, MODEL);
+  // w72 the sheet offers the card's depths (Standard / Deep / Super deep), its times in the card's bands of the same estimate (src/review/eta.js)
+  ok(pre.raw == null && pre.sheet.length === 3 && pre.sheet.some((t) => t === pre.txt), "w47 the sheet's times come from src/review/eta.js (defaults before any run), w72 in the card's bands", pre);
   const tJob = Date.now();
   await page.evaluate((model) => { const g = window.__colonistGame; g._raStart(model); }, MODEL);
   const seen = []; let applied = 0, t0 = Date.now(), lastPlan = null;

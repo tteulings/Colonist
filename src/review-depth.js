@@ -18,8 +18,8 @@ const tryv = (f, d = null) => { try { return f(); } catch (_) { return d; } };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const med = (a) => { const s = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
-const BOT_NAME = { expert: "Expert", builder: "Builder", trader: "Trader", shark: "Shark" };
-const DEPTH_NAME = { std: "Standard", deep: "Deep", super: "Super deep" };
+export const BOT_NAME = { expert: "Expert", builder: "Builder", trader: "Trader", shark: "Shark" };
+export const DEPTH_NAME = { std: "Standard", deep: "Deep", super: "Super deep" };
 const CHECK = "Check with more futures";
 const QWORD = { great: "Great", good: "Good", weak: "Weaker", mistake: "Mistake", blunder: "Blunder" };
 
@@ -40,7 +40,7 @@ export const ReviewDepthMixin = {
     if (this._dpDepth() === "deep" && this._dpCan()) this._dpRunGame();
   },
   /** a review the depth can work on: a finished game with its records in this page, the worker there */
-  _dpCan() { const R = this._rv; return !!(R?.recs?.length && R.base && this.winner && reviewAvailable() && !R.noLuck); },
+  _dpCan() { const R = this._rv; return !!(R?.recs?.length && R.base && this.winner && reviewAvailable() && !R.noLuck && !R.again); }, // (w72 not while Review again runs: it replaces the moves a deep run judges)
   /** a key that changes whenever a number of the overlay may have changed (the model's cache reads it) */
   _dpSig() { const p = this._dpPref(); return p.depth === "std" ? "" : `${p.depth}${D.polTag(p.pol)}:${this._dpV || 0}`; },
 
@@ -256,7 +256,9 @@ export const ReviewDepthMixin = {
   _dpSec(n, lanes = this._dpLanesN || 1) { return (n * D.readSpeed()) / 1000 / Math.max(1, lanes); },
   /** THE estimate text, the only one the screens use (segments, progress rows, the auto option): a band of the device's measured speed,
    *  "measuring time…" before any measurement */
-  _dpEta(n, lanes) { if (!D.hasSpeed()) return tt("measuring time…"); const b = D.band(this._dpSec(n, lanes)); return tt(b.k, b.n != null ? { n: b.n } : undefined).replace(/ /g, "\u00a0"); }, // (one piece: "< 1 min" never breaks)
+  _dpEta(n, lanes) { if (!D.hasSpeed()) return tt("measuring time…"); return this._dpBandSec(this._dpSec(n, lanes)); },
+  /** a time in seconds as the screens' band ("~5 min"; one piece: "< 1 min" never breaks); w72 the Review again sheet quotes its times with it too */
+  _dpBandSec(sec) { const b = D.band(sec); return tt(b.k, b.n != null ? { n: b.n } : undefined).replace(/ /g, "\u00a0"); },
   /** "~5 min left" (or "measuring time…" before the first measurement) */
   _dpLeft(n, lanes) { return D.hasSpeed() ? tt("{t} left", { t: this._dpEta(n, lanes) }) : tt("measuring time…"); },
   /** the whole game at Deep (all its decisions and its line, from nothing): what the auto option costs */
