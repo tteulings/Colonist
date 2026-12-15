@@ -22,8 +22,10 @@ import { NL_W51 } from "./i18n-nl-w51.js"; // w51 the Big board
 import { NL_W67 } from "./i18n-nl-w67.js"; // w67 the review depth
 import { NL_W43S } from "./i18n-nl-w43s.js"; // w43 the Start tab on one scale
 import { NL_W49 } from "./i18n-nl-w49.js"; // w49 the Start tab on one frame
+import { NL_W70 } from "./i18n-nl-w70.js"; // w70 Report a problem (the Pause row; the form itself has its own words)
+import { NL_W71 } from "./i18n-nl-w71.js"; // w71 motion and vibration settings
 import { NL_LAB } from "./i18n-nl-lab.js"; // v2.0.18 AI Lab (first: an entry of an older table wins)
-const ALL = [...NL_LAB, ...NL_199, ...NL_UI, ...NL_SET, ...NL_GAME, ...NL_REVIEW, ...NL_MISC, ...NL_BOTSLONG, ...NL_MORE, ...NL_REASON, ...NL_MODES, ...NL_FIX, ...NL_HTML, ...NL_R2, ...NL_STEP, ...NL_198, ...NL_199P, ...NL_199R, ...NL_199L, ...NL_201, ...NL_W43S, ...NL_W49, ...NL_W51, ...NL_W67];
+const ALL = [...NL_LAB, ...NL_199, ...NL_UI, ...NL_SET, ...NL_GAME, ...NL_REVIEW, ...NL_MISC, ...NL_BOTSLONG, ...NL_MORE, ...NL_REASON, ...NL_MODES, ...NL_FIX, ...NL_HTML, ...NL_R2, ...NL_STEP, ...NL_198, ...NL_199P, ...NL_199R, ...NL_199L, ...NL_201, ...NL_W43S, ...NL_W49, ...NL_W51, ...NL_W70, ...NL_W71, ...NL_W67];
 export const NL = Object.create(null); export const NLP = []; export const NLT = Object.create(null); // NLT: the template of every entry, for t("… {n} …", vars)
 // patterns that would match almost any sentence are not allowed
 const TOO_WIDE = new Set(["{x}: {y}", "{x}: {n}", "{x} · {y} · {z}", "{n} × {x}", "{n}× {x}", "{x} points", "{x} {n} points", "{x}, {n} points", "{x} on {y}", "{x} · Rush", ", {x}.", "{x} bot", "{x} played {y}", "{x} played {y}.", "{x} {y} {z}", "{x} won", "{x} thick", "{x} {n} points", "Open {x}, {y}", "{x} profile", "Bots: {x}", "{x} · moves"]);

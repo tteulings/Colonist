@@ -6,6 +6,7 @@ import { SettingsUI, renderQuickToggle } from "./themes/settings-ui.js";
 import { TERRAIN_NAME, DEV_NAME, CARD_TEXT, harbourBadges, harbourScale, harbourScaleWanted, seaHarbourScale, pierDot, drawPierDot } from "./themes/art-util.js";
 import { Onboarding, introSeen } from "./themes/onboarding.js";
 import { Home, GameMenu, openNewGame } from "./shell.js"; // v1.99 the shell: Play tab, tab bar, New game sheet, Pause sheet
+import { feedback } from "./feedback.js"; // w70 Report a problem / My reports
 import { gamesBoard } from "./games-board.js"; // w57 the games leaderboard listens from the start (a reload straight into a game skips Home)
 import { SoundEngine } from "./sound.js";
 import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, randomShapeHexes, newShapeSeed } from "./sim/index.js"; // v1.99.3 Lake, Isthmus, Random shape
@@ -51,7 +52,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2074"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2075"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -83,6 +84,7 @@ const RESOURCE_SHORT = { wood: "Wd", brick: "Br", sheep: "Sh", wheat: "Wh", ore:
 import { RES_EN as RESOURCE_LABEL, RES_NL, RES_ICON_URL } from "./resources.js";
 import { oicon, cicon, uicon } from "./ui-icons.js";
 import { installShakeRoll } from "./shake-roll.js"; // v2.0.34 shake the phone to roll
+import { installHaptics, buzz } from "./haptics.js"; // w71 vibration (Settings > Vibration)
 import { startLocalizer, tr, onLang, localize, lang as langNow } from "./i18n.js"; // v1.87 English / Dutch for the whole app
 startLocalizer();
 const DEV_SHORT = { knight: "Knight", monopoly: "Monopoly", yearOfPlenty: "Plenty", roadBuilding: "Roads", victoryPoint: "Point" }; // the always-visible name on a held card
@@ -400,10 +402,12 @@ class ColonistFullGame extends GameCore {
       onSettings: () => this.settingsUI.open("look", { from: "pause" }),
       onIntro: () => this.onboarding.showIntro(0, false),
       onStats: () => this.liveStatsOpen(),
+      onReport: () => feedback().openForm(this, { from: "pause" }), // w70 Report a problem (src/feedback.js; only when the API is on)
     });
     const oldSlot = this.histOldSlot(); // read now: the resetGame() below clears a finished game
     this.hist.open().then(() => this.histMigrate(oldSlot)).then(() => { if (this.home?.open) this.home.render(); }); // the last game of the old storage becomes the first past game
-    try { gamesBoard().boot(this); } catch (_) { /* never in the way of the start */ } // w57 before the reload-into-a-game below: its game over is heard, missed ones caught up
+    try { gamesBoard().boot(this); } catch (_) { /* never in the way of the start */ }
+    try { feedback().boot(this); } catch (_) { /* w70 the report form: moments of the running game, reports that wait */ } // w57 before the reload-into-a-game below: its game over is heard, missed ones caught up
     // Every launch opens on the home screen. A saved game is restored behind it but held (no bots,
     // no Rush clock, nothing saved) until Continue; without one a fresh board waits behind it.
     this.onboardingHold = true;
@@ -1749,7 +1753,7 @@ class ColonistFullGame extends GameCore {
         ts.holdTimer = window.setTimeout(() => {
           if (ts.mode !== "tap" || ts.aim || !this.showHexCallout(ts.startX, ts.startY)) return;
           ts.mode = "hold";
-          try { navigator.vibrate?.(12); } catch (_) { /* no haptics */ }
+          buzz("tick"); // w71 through Settings > Vibration
         }, HEX_HOLD_MS);
       }
       if (event.touches.length >= 2) clearTimeout(ts.holdTimer);
@@ -7731,7 +7735,8 @@ installScreenGuard(game); // w45 the app frame never scrolls away; an uncaught e
 window.__colonistLook = getLook; // debug/testing handle: the characters at the table (v1.99.3)
 onLang(() => { try { game._lastLogKey = null; game.render?.(); if (game.home?.open) game.home.render(); } catch (_) { /* the page is localized by src/i18n.js anyway */ } }); // v1.87 a new language: the journal and Home are built again
 game._navInstall(); // v1.26 Back closes the top screen / sheet (src/nav.js)
-installShakeRoll(game); // v2.0.34 a shake = a tap on Roll dice (src/shake-roll.js)
+installShakeRoll(game); // v2.0.34 a shake = a tap on Roll dice (src/shake-roll.js); w71 + the end-turn gesture
+installHaptics(game); // w71 buzzes for your turn, your dice, the robber, offers, the end (src/haptics.js)
 if (document.documentElement.dataset.labwatch) game._watchBoot(); // lab-137 an AI Lab game watched full screen (the normal game screen, spectator)
 else if (document.documentElement.dataset.lab) game._labBoot(document.documentElement.dataset.lab); // AI Lab engine (lab.html)
 else { // v1.99.7 index.html#bots (Back from the AI Lab): the Bots page opens
