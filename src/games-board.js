@@ -333,7 +333,7 @@ export class GamesBoard {
     sc.innerHTML = (this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : daily ? daily.cardHtml() : this.boardHtml());
     if (daily) daily.bind(sc);
     this.afterBody();
-    { const d = sc.querySelector(".glb-dots"), c = d?.querySelector(".glb-dot.on"); if (c) { const dr = d.getBoundingClientRect(), cr = c.getBoundingClientRect(); if (cr.left < dr.left) d.scrollLeft += cr.left - dr.left - 12; else if (cr.right > dr.right) d.scrollLeft += cr.right - dr.right + 12; } } // r2 the current page's chip in view
+    { const d = sc.querySelector(".glb-dots"), c = d?.querySelector(".glb-dot.on"); if (c) { const dr = d.getBoundingClientRect(), cr = c.getBoundingClientRect(); if (cr.left < dr.left) d.scrollLeft += cr.left - dr.left - 12; else if (cr.right > dr.right - 26) d.scrollLeft += cr.right - dr.right + 28; } } // r2 the current page's chip in view
     if (this.view === "join" || this.view === "enter") setTimeout(() => { try { sc.querySelector("input[type=text]")?.focus({ preventScroll: true }); } catch (_) {} }, 30);
   }
   /** w53 the Daily puzzle board (src/leaderboard.js), when this app has one: the tab shows it too. */
