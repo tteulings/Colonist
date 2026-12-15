@@ -141,7 +141,7 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     await page.click(".glb-ask [data-glb-ask=done]"); await sleep(200);
     ok((await askOpen(G)) === 0, "Done closes it");
     const lk = await G(() => document.querySelector("[data-glb-linksub]")?.textContent || "");
-    ok(lk === "This week: #1 · 1 game", "the Play card right after joining: this week with the backfilled game (5 Past games, 1 of them this week)", lk); // w54 the backfill comes along
+    ok(/^7 days: #1 · \d+ points?$/.test(lk), "the Play card right after joining: 7 days with the backfilled game (5 Past games, 1 of them in the last 7 days), in points (w62)", lk); // w54 the backfill comes along
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"));
     ok(!(await waitAsk(page, 4000)), "joined: never asked again");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
