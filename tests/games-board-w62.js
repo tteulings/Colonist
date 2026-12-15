@@ -56,7 +56,7 @@ async function seedFull() {
   core._hits.clear();
 }
 async function seedTwo() { store = memStore(); log = []; const dev = uuid(400); core._hits.clear(); await GS.postJoin(store, env, { deviceId: dev, body: { nick: "Rosa" } }); await put(dev, W(E3), TODAY); }
-const TIJS = [[W(E3), AGO(2)], [L(2), YDAY], [L(3), AGO(3)], [L(4, { vp: 5 }), TODAY]]; // 28 + 6 + 4 + 2 = 40
+const TIJS = [[W(E3, { acc: 74 }), AGO(2)], [L(2), YDAY], [L(3), AGO(3)], [L(4, { vp: 5 }), TODAY]]; // 28 + 3 (a review at 74%) + 6 + 4 + 2 = 43 (w64 r3: your own row carries an accuracy, as on the live server)
 
 const BASE = `http://localhost:${port}/index.html`;
 async function open(browser, { lang = "en", pal = "night", vw = 360, vh = 780, motion = "no-preference" } = {}) {
@@ -129,9 +129,9 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   ok(pos[2].x < pos[1].x && pos[1].x < pos[3].x && pos[1].h > pos[2].h && pos[2].h > pos[3].h, `${tag}: podium order 2 · 1 · 3, #1 the highest step`, st.pod.map((p) => [p.cls, p.x, p.h]));
   ok(/^86/.test(pos[1].v), `${tag}: #1 shows points (Bram 86)`, pos[1].v);
   const tijs = st.rows.find((r) => r.n === "Tijs"), mo = st.rows.find((r) => r.n === "Mo"), dewi = st.rows.find((r) => r.n === "Dewi");
-  ok(tijs && tijs.me && /^40/.test(tijs.v), `${tag}: your row lit, 40 points`, tijs);
+  ok(tijs && tijs.me && /^43/.test(tijs.v), `${tag}: your row lit, 43 points`, tijs);
   const moL = await G(() => [...document.querySelectorAll(".glb-t .glb-li")].find((r) => r.querySelector(".glb-nm").textContent === "Mo")?.querySelector(".glb-mv.nw")?.getAttribute("aria-label"));
-  ok(mo && mo.cls.includes("nw") && moL === (nl ? "nieuw sinds gisteren" : "new since yesterday"), `${tag}: a player new since yesterday is marked (in the table: a labelled dot)`, { mo, moL });
+  ok(mo && mo.cls.includes("nw") && moL === (nl ? "nieuw sinds gisteren" : "new since yesterday") && (await G(() => [...document.querySelectorAll(".glb-t .glb-mv.nw")].map((e) => e.textContent).join())) === "\u2726", `${tag}: a player new since yesterday is marked (in the table: a labelled dot)`, { mo, moL });
   const mvs = await G(() => [...document.querySelectorAll(".glb-pd, .glb-li")].map((e) => (e.querySelector(".glb-nm") || e.querySelector(".glb-pd-n")).textContent.replace(/×\d/, "").trim() + ":" + (e.querySelector(".glb-mv")?.className.replace("glb-mv", "").trim() || "") + (e.querySelector(".glb-mv")?.textContent.trim() || "")));
   ok(mvs.some((r) => /:up\d/.test(r)) && mvs.some((r) => /^Rosa:dn\d/.test(r)), `${tag}: movement arrows up and down since yesterday (Rosa down)`, mvs);
   const podMv = await G(() => [...document.querySelectorAll(".glb-pd2 .glb-mv")].map((e) => e.className));
@@ -139,7 +139,7 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   ok(new RegExp(nl ? "Kampioen vorige week: Rosa" : "Champion last week: Rosa").test(st.champ || ""), `${tag}: last week's champion`, st.champ);
   const cups = await G(() => Object.fromEntries([...document.querySelectorAll(".glb-pd, .glb-li")].map((e) => [(e.querySelector(".glb-nm") || e.querySelector(".glb-pd-n")).textContent.replace(/×\d/, "").trim(), e.querySelector(".glb-cup")?.getAttribute("aria-label") || ""])));
   ok(/^2×/.test(cups.Bram) && /^1×/.test(cups.Rosa) && !cups.Anna, `${tag}: trophies: Bram 2×, Rosa 1×`, cups);
-  ok((nl ? /^#4Nog 17 punten om Rosa in te halenNog 47 tot #1$/ : /^#417 points to pass Rosa47 to #1$/).test(st.hint || "") && (await G(() => !!document.querySelector(".glb-hint2 .glb-hint-s"))), `${tag}: the progress hint ("47 to #1" on a line of its own, no dangling dot)`, st.hint);
+  ok((nl ? /^#4Nog 14 punten om Rosa in te halenNog 44 tot #1$/ : /^#414 points to pass Rosa44 to #1$/).test(st.hint || "") && (await G(() => !!document.querySelector(".glb-hint2 .glb-hint-s"))), `${tag}: the progress hint ("47 to #1" on a line of its own, no dangling dot)`, st.hint);
   // w64 the ranked table: every player (the podium too), in rank order; the bold column is points; your row lit
   const tb = await G(() => { const t = document.querySelector(".glb-t"); if (!t) return null; const rs = [...t.querySelectorAll(".glb-li")];
     return { head: [...t.querySelectorAll(".glb-th > *")].map((e) => e.textContent.trim()), on: t.querySelector(".glb-th .glb-tc.on")?.textContent.trim(), n: rs.length, count: +(document.querySelector(".glb-foot span")?.textContent.match(/\d+/)?.[0] || 0),
@@ -148,7 +148,7 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
       me: rs.filter((r) => r.classList.contains("me")).map((r) => ({ n: r.querySelector(".glb-nm").textContent, cur: r.getAttribute("aria-current"), bg: getComputedStyle(r).backgroundColor, other: getComputedStyle(rs.find((x) => !x.classList.contains("me"))).backgroundColor })),
       rec: rs.map((r) => [...r.querySelectorAll(".glb-tc-rec > *")].map((e) => e.textContent).join(" ")), hs: rs.map((r) => Math.round(r.getBoundingClientRect().height)), bars: rs.map((r) => Math.round(parseFloat(r.querySelector(".glb-rbar i").style.width))),
       scope: document.querySelector(".glb-scope")?.textContent, titles: rs.every((r) => r.querySelector(".glb-nm").title === r.querySelector(".glb-nm").textContent),
-      acct: rs.filter((r) => r.querySelector(".glb-acct")).map((r) => r.querySelector(".glb-nm").textContent + ":" + r.querySelector(".glb-acct").textContent), mvInline: rs.filter((r) => r.querySelector(".glb-mv.up, .glb-mv.dn")).every((r) => { const a = r.querySelector(".glb-rk2").getBoundingClientRect(), m = r.querySelector(".glb-mv.up, .glb-mv.dn").getBoundingClientRect(); return m.left >= a.right - 1 && Math.abs((m.top + m.bottom) / 2 - (a.top + a.bottom) / 2) < 6; }),
+      acctIc: rs.filter((r) => r.querySelector(".glb-acct")).every((r) => !!r.querySelector(".glb-acct svg")), nwTxt: rs.map((r) => r.querySelector(".glb-mv.nw")?.textContent).filter(Boolean), acct: rs.filter((r) => r.querySelector(".glb-acct")).map((r) => r.querySelector(".glb-nm").textContent + ":" + r.querySelector(".glb-acct").textContent), mvInline: rs.filter((r) => r.querySelector(".glb-mv.up, .glb-mv.dn")).every((r) => { const a = r.querySelector(".glb-rk2").getBoundingClientRect(), m = r.querySelector(".glb-mv.up, .glb-mv.dn").getBoundingClientRect(); return m.left >= a.right - 1 && Math.abs((m.top + m.bottom) / 2 - (a.top + a.bottom) / 2) < 6; }),
       mvRows: rs.filter((r) => r.querySelector(".glb-mv.up, .glb-mv.dn, .glb-mv.nw")).length,
       txt: document.querySelector(".glb").innerText, role: t.getAttribute("role"), rw: Math.round(t.getBoundingClientRect().right), vw: innerWidth }; });
   ok(tb && tb.role === "table" && tb.names.slice(0, 3).join() === "Bram,Anna,Rosa" && tb.n === tb.count && tb.n >= 10 && tb.ranks[0] === "1", `${tag}: the table lists every player, the podium three first`, tb && { names: tb.names, n: tb.n, count: tb.count });
@@ -157,14 +157,14 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   ok(tb && tb.hs.every((h) => h === tb.hs[0]) && tb.hs[0] >= 56 && tb.hs[0] <= 66 && tb.bars[0] === 100 && tb.bars.every((w, i, a) => !i || w <= a[i - 1]) && tb.bars[3] > 30 && tb.bars[3] < 60, `${tag}: rows of one height; a bar per row scaled to the leader`, tb && { hs: [...new Set(tb.hs)], bars: tb.bars });
   ok(tb && tb.scope === (nl ? "Telt potjes die naar de ranglijst gingen" : "Counts games sent to the leaderboard") && tb.titles, `${tag}: the scope line under the table; every name carries its full name (title) for an ellipsis`, tb && tb.scope);
   ok(tb && tb.me.length === 1 && tb.me[0].n === "Tijs" && tb.me[0].cur === "true" && tb.me[0].bg !== tb.me[0].other, `${tag}: your row is lit (and aria-current)`, tb?.me);
-  ok(tb && tb.acct.join() === "Anna:84%" && tb.mvRows >= 3 && tb.mvInline, `${tag}: accuracy as a tag by the name only when there is one (Anna); movement beside the place`, tb && { acct: tb.acct, mv: tb.mvRows, inline: tb.mvInline });
+  ok(tb && tb.acct.join() === "Anna:84%,Tijs:74%" && tb.acctIc && tb.mvRows >= 3 && tb.mvInline, `${tag}: accuracy as a tag by the name only when there is one (Anna; your own row: Tijs 74%), with the target icon; movement beside the place`, tb && { acct: tb.acct, mv: tb.mvRows, inline: tb.mvInline });
   ok(tb && !/[\u2013\u2014-] ?(pts|pt|punten|points)\b/.test(tb.txt) && tb.rw <= tb.vw, `${tag}: no "– pts" anywhere; the table fits the width`, tb && { rw: tb.rw, vw: tb.vw });
   const pg = await G(() => ({ chips: [...document.querySelectorAll(".glb-dot")].map((b) => b.querySelector(".glb-dot-l")?.textContent.trim() || ""), dots: document.querySelectorAll(".glb-pdots i").length, on: [...document.querySelectorAll(".glb-pdots i")].findIndex((i) => i.classList.contains("on")), menu: (() => { const r = document.querySelector(".glb-menu-b").getBoundingClientRect(); return r.width >= 40 && r.right <= innerWidth && r.left > innerWidth / 2; })(), per: document.querySelector(".glb-per")?.textContent }));
   ok(pg.chips.join() === (nl ? "7 dagen,Altijd,Precisie,Potjes" : "7 days,All time,Accuracy,Played") && pg.dots === 4 && pg.on === 0 && pg.menu, `${tag}: every page chip has a short name; dots under them; ⋯ pinned at the end`, pg);
   ok(pg.per === (nl ? "Punten · laatste 7 dagen" : "Points · last 7 days"), `${tag}: the card says what and over which period`, pg.per);
   ok(!mvs.some((r) => /:eq/.test(r)) && mvs.some((r) => /^Cor:$/.test(r)), `${tag}: only what moved is marked (no dash for an unchanged place: Cor)`, mvs);
-  const fd = await G(() => { const d = document.querySelector(".glb-dots"), r = d.getBoundingClientRect(), p = document.querySelector(".glb-dot[data-glb-page=played]").getBoundingClientRect(); return { mask: getComputedStyle(d).maskImage || getComputedStyle(d).webkitMaskImage, played: Math.round(r.right - p.left) }; });
-  ok(/gradient/.test(fd.mask) && (vw > 380 || fd.played > 20), `${tag}: the chip row fades before the ⋯ (a cut chip reads as "more"); at 360 "Played" peeks in`, fd);
+  const fd = await G(() => { const d = document.querySelector(".glb-dots"), r = d.getBoundingClientRect(); return { mask: getComputedStyle(d).maskImage || getComputedStyle(d).webkitMaskImage, fit: d.classList.contains("fit"), whole: [...d.querySelectorAll(".glb-dot")].every((c) => { const b = c.getBoundingClientRect(); return b.left >= r.left - 1 && b.right <= r.right + 1; }) }; });
+  ok(fd.fit && fd.whole && fd.mask === "none", `${tag}: every page chip whole (no clipped label, no fade) at this width`, fd);
   const bar1 = await G(() => { const i = document.querySelector(".glb-hint2 .glb-bar i"); return i && i.style.width + "|" + getComputedStyle(i).animationName; });
   await G(() => import("./src/games-board.js").then((m) => m.gamesBoard().paintBody())); await sleep(60);
   const bar2 = await G(() => { const i = document.querySelector(".glb-hint2 .glb-bar i"); return i && i.style.width + "|" + getComputedStyle(i).animationName; });
@@ -197,7 +197,7 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   await G(() => window.__colonistGame && document.dispatchEvent(new Event("visibilitychange"))); await sleep(500);
   await page.click(".sh-tabs [data-tab=play]"); await sleep(200);
   const lk = await G(() => document.querySelector("[data-glb-linksub]")?.textContent || "");
-  ok((nl ? /^7 dagen: #\d+ · 64 punten$/ : /^7 days: #\d+ · 64 points$/).test(lk), `${tag}: the Play card: your 7 days in points`, lk);
+  ok((nl ? /^7 dagen: #\d+ · 67 punten$/ : /^7 days: #\d+ · 67 points$/).test(lk), `${tag}: the Play card: your 7 days in points`, lk);
   await page.click(".sh-tabs [data-tab=board]"); await waitBody(page); await sleep(400);
   ok(!(await G(() => !!document.querySelector(".glb-moment"))), `${tag}: the moment shows once`);
 
