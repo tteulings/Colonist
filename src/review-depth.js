@@ -255,12 +255,14 @@ export const ReviewDepthMixin = {
   /** seconds for n futures on this device (the review's lanes in parallel) */
   _dpSec(n, lanes = this._dpLanesN || 1) { return (n * D.readSpeed()) / 1000 / Math.max(1, lanes); },
   /** THE estimate text, the only one the screens use (segments, progress rows, the auto option, the Review again sheet, Settings): a band of
-   *  the device's measured speed; w72 before any measurement a band of the phone default marked with "?" ("~10 min?") */
-  _dpEta(n, lanes) { const t = this._dpBandSec(this._dpSec(n, lanes)); return D.hasSpeed() ? t : `${t}?`; }, // w72 before a measurement: the phone default (D.SPEED_DEFAULT, on the slow side) with a "?"
+   *  the device's measured speed; w72 before any measurement a band of the phone default (D.SPEED_DEFAULT, on the slow side) marked "(estimate)" */
+  _dpEta(n, lanes) { return `${this._dpBandSec(this._dpSec(n, lanes))}${this._dpEst()}`; },
+  /** w72 " (estimate)" while this device has not measured its futures yet, else "" (put after a time, or after the phrase that holds it) */
+  _dpEst() { return D.hasSpeed() ? "" : ` ${tt("(estimate)")}`; },
   /** a time in seconds as the screens' band ("~5 min"; one piece: "< 1 min" never breaks); w72 the Review again sheet quotes its times with it too */
   _dpBandSec(sec) { const b = D.band(sec); return tt(b.k, b.n != null ? { n: b.n } : undefined).replace(/ /g, "\u00a0"); },
   /** "~5 min left" (or "measuring time…" before the first measurement) */
-  _dpLeft(n, lanes) { return tt("{t} left", { t: this._dpEta(n, lanes) }); },
+  _dpLeft(n, lanes) { return `${tt("{t} left", { t: this._dpBandSec(this._dpSec(n, lanes)) })}${this._dpEst()}`; },
   /** the whole game at Deep (all its decisions and its line, from nothing): what the auto option costs */
   _dpGameFut() { const L = tryv(() => this._dpDeepLeft()); const side = this._dpSideFut(D.DEPTHS.deep.F, this._dpPref().pol); return L ? 2 * side * L.dec + side * L.heads : 150 * side; },
   /** what Deep still has to do for the whole game: { dec, done, heads, lineDone, fut } (fut: futures still to play) */

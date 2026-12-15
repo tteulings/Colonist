@@ -96,11 +96,11 @@ export const ReviewAgainMixin = {
   _raLevelTimeFor(lv, revSec) {
     const band = (sec) => (this._dpBandSec ? this._dpBandSec(sec) : this._raTime(sec)), rev = revSec(raModelOf(lv));
     if (lv === "std") return band(rev);
-    if (lv === "deep") return this._dpSec ? `${band(rev + this._dpSec(this._dpGameFut()))}${D.hasSpeed() ? "" : "?"}` : band(rev); // ("?": the phone default, not measured here yet)
+    if (lv === "deep") return this._dpSec ? `${band(rev + this._dpSec(this._dpGameFut()))}${this._dpEst()}` : band(rev); // ("?": the phone default, not measured here yet)
     return tt("{t} to start", { t: band(rev) });
   },
   /** Super deep's second fact: the time per move you tap */
-  _raSuperPer() { return tt("then {u} per move you tap", { u: this._dpEta ? this._dpEta(2 * D.DEPTHS.super.F, 1) : "" }); },
+  _raSuperPer() { return `${tt("then {u} per tapped move", { u: this._dpBandSec(this._dpSec(2 * D.DEPTHS.super.F, 1)) })}${this._dpEst()}`; },
   /** "Opponents in the simulation: as themselves" (and "· you as Builder" when your seat is not played by Expert) */
   _raPolText() {
     let pol = D.POL_DEFAULT; try { pol = D.readPref().pol; } catch (_) { /* default */ }

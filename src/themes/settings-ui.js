@@ -15,7 +15,6 @@ import { liveWinMode, setLiveWin, liveRefineOn, setLiveRefine } from "../live-ba
 import { recapPoints, setRecapPoints } from "../review-recap.js";
 import { langChoice, setLang } from "../i18n.js";
 import { motionSettingsHtml, bindMotionSettings } from "../motion-settings.js"; // w71 shake level + test meter, end-turn gesture, vibration
-import { etaWork, ETA_GAME } from "../review/eta.js"; // w47 the same estimate as every review time
 import { readPref, writePref } from "../review/depth.js";
 import { reviewModel } from "../review/evaluate.js"; // w72 one depth choice (the card, Review again, Settings)
 import { t as tt } from "../i18n.js";
@@ -188,8 +187,7 @@ export class SettingsUI {
     const tsz = getTextSize();
     let auto = true; try { auto = localStorage.getItem("colonist_review_auto") !== "off"; } catch (_) {}
     let lvl = "std"; try { reviewModel(); lvl = readPref().depth; } catch (_) {} // (w72 the one stored choice; an old model choice is carried over first)
-    const lvTime = (lv) => { try { return g._raLevelTimeFor(lv, (m) => etaWork({ ...ETA_GAME, model: m }).total); } catch (_) { return ""; } };
-    const lvSub = `<span data-i18n-skip>${tt("New reviews start at this depth; the same choice as on the win chance card and in Review again. A typical game: Standard {a} · Deep {b} · Super deep {c}.", { a: lvTime("std"), b: lvTime("deep"), c: lvTime("super") })}</span>`;
+    const lvSub = `<span data-i18n-skip>${tt("New reviews start at this depth; the same choice as on the win chance card and in Review again. Standard: a quick overview. Deep: the whole game accurately, you can keep playing. Super deep: only the moves you tap, very precise. The time of a game is shown in Review again.")}</span>`;
     const me = Names.me();
     const row = (t, sub, right = "", id = "") => `<div class="sh-set-row${right.includes('class="sh-seg') ? " sh-set-col" : ""}"><div class="sh-set-t"${id ? ` id="${id}"` : ""}><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
     const link = (k, t, sub, ic = "") => `<button type="button" class="sh-set-row sh-set-link" data-go="${k}"><span class="sh-set-t"><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</span>${ic}${CHEV}</button>`;

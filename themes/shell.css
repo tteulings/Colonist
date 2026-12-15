@@ -188,6 +188,7 @@ html .sh-sheet-wrap, html[data-theme] .newgame-modal.sh-sheet-wrap, html[data-th
 .sh-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 3px; border-radius: 13px; background: var(--seg-bg); border: var(--seg-border); }
 .sh-seg button { min-height: 44px; padding: 0 4px; display: flex; align-items: center; justify-content: center; text-align: center; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 700 14px/1.15 var(--font-body); cursor: pointer; overflow: hidden; text-overflow: ellipsis; -webkit-tap-highlight-color: transparent; }
 .sh-seg button.on { background: var(--sheet); color: var(--heading); font-weight: 800; box-shadow: 0 1px 3px rgba(0,0,0,.15), inset 0 0 0 2px var(--accent); }
+.sh-seg:has([data-rvlevel]) button.on { background: color-mix(in srgb, var(--primary) 14%, var(--sheet)); } /* w72 the review depth: the picked level tinted, as in the Review again sheet */
 .sh-seg button:disabled { opacity: .45; cursor: not-allowed; }
 .sh-seg button:active:not(:disabled) { transform: scale(.97); }
 .sh-seg-sm { width: 150px; flex: none; }
