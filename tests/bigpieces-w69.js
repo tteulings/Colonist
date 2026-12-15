@@ -1,8 +1,9 @@
 // w69 the piece limits on Roar Special in the browser.   node tests/bigpieces-w69.js PORT     (server: node tests/serve.mjs ROOT PORT)
 // The player's report: "Had opeens 7 dorpen. Terwijl er stond 5." The points tooltip (long press a player chip / tap the points) read a fixed
-// "Settlements (n/5)", "Cities (n/4)", "Roads n/15". At 360x780 in Dutch: a Big-board game (4 players), the human plays the set-up, then holds 7
-// settlements (the Big board's limit): a real long press on the own chip opens the tooltip, which reads "Dorpen (7/7)", "Steden (0/5)", roads "/20";
-// the build menu says no settlement is left; after a reload (the saved game) the tooltip still reads /7 and the engine still counts 7 / 5 / 20.
+// "Settlements (n/5)", "Cities (n/4)", "Roads n/15", and the build menu "5 over" (read as the total). At 360x780 in Dutch: a Big-board game
+// (4 players), the human plays the set-up, then holds 7 settlements (the Big board's limit): a real long press on the own chip opens the tooltip,
+// which reads "Dorpen 7 van 7", "Steden 0 van 5", roads "n van 20"; the build card (Build button) reads "nog n van 20" on the road and "geen over"
+// on the settlement; the chip's knights stat is crossed swords (w69, was a helm read as a house); after a reload (the saved game) the tooltip still reads "7 van 7" and the engine still counts 7 / 5 / 20.
 // No page errors.
 const port = +process.argv[2] || 8851;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,22 +55,38 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
     }
     if (!tip) tip = await G(() => { const g = window.__colonistGame; g._showVPTooltip(g.players[0], document.querySelector(".pchip.pc-0") || document.body); return document.getElementById("vpTooltip")?.innerText || ""; });
     const flat = tip.replace(/\s+/g, " ");
-    ok(/Dorpen \(7\/7\)/.test(flat), "tooltip: \"Dorpen (7/7)\" (was \"Dorpen (7/5)\")", flat.match(/Dorpen \([^)]*\)/)?.[0] || flat.slice(0, 200));
-    ok(/Steden \(0\/5\)/.test(flat), "tooltip: \"Steden (0/5)\" (was /4)", flat.match(/Steden \([^)]*\)/)?.[0]);
-    ok(new RegExp(`${held.r}/20`).test(flat) && !/\/15\b/.test(flat), "tooltip: roads out of 20 (was /15)", flat.match(/Wegen.{0,12}/)?.[0]);
+    ok(/Dorpen 7 van 7/.test(flat), "tooltip: \"Dorpen 7 van 7\" (was \"Dorpen (7/5)\")", flat.match(/Dorpen \S+ \S+ \S+/)?.[0] || flat.slice(0, 200));
+    ok(/Steden 0 van 5/.test(flat), "tooltip: \"Steden 0 van 5\" (was (0/4))", flat.match(/Steden \S+ \S+ \S+/)?.[0]);
+    ok(new RegExp(`Wegen ${held.r} van 20`).test(flat) && !/\d\/\d/.test(flat), "tooltip: \"Wegen n van 20\" (was n/15), no \"n/m\" left", flat.match(/Wegen.{0,12}/)?.[0]);
     await G(() => window.__colonistGame._hideVPTooltip?.());
     // the build menu's settlement card
     const card = await G(() => { const g = window.__colonistGame; const r = g._buildWhy?.(g.players[0], "settlement"); return r ? r.text : null; });
     if (card != null) ok(/No settlements left/.test(card), "build menu: no settlement left", card);
+    // the knights stat on the chip: crossed swords (the helm with a plume read as a little house at chip size)
+    const kn = await G(() => { const g = window.__colonistGame; g.players[0].knightsPlayed = 2; g._lastScoreKey = null; g.renderScoreboard(); const sv = document.querySelector('.pchip.pc-0 [data-stat="knights"] svg'); return sv ? { swords: (sv.innerHTML.match(/rotate\(-?45 12 12\)/g) || []).length, helm: /M12 7\.5c4\.1/.test(sv.innerHTML), h: sv.getBoundingClientRect().height } : null; });
+    ok(kn && kn.swords === 2 && !kn.helm && kn.h >= 11, "chip: the knights stat shows crossed swords, not the helm", kn);
+    // the build card (a real tap on Build)
+    await G(() => { const g = window.__colonistGame; g._hideVPTooltip?.(); });
+    const bb = page.locator("#mBuildBtn");
+    if (await bb.count() && await bb.isVisible()) { await bb.tap(); await sleep(400); }
+    const bc = await G(() => { const c = document.getElementById("buildCard"); if (!c || c.hidden) return null; const f = (t) => (c.querySelector(`[data-bc="${t}"] .bc-n, [data-bc="${t}"] .bc-need`)?.innerText || "").replace(/\s+/g, " ").trim(); return { road: f("road"), settlement: f("settlement"), city: f("city") }; });
+    ok(!!bc, "build card: opens with a tap on Build", bc);
+    if (bc) {
+      ok(new RegExp(`^nog ${20 - held.r} van 20$`).test(bc.road), "build card: the road reads \"nog n van 20\" (was \"n over\")", bc);
+      ok(/^geen over$/.test(bc.settlement), "build card: the settlement reads \"geen over\" at 7 of 7", bc);
+      ok(/^nog 5 van 5$/.test(bc.city), "build card: the city reads \"nog 5 van 5\"", bc);
+      const fit = await G(() => [...document.querySelectorAll("#buildCard .bc-n")].every((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= e.closest(".bc-row").getBoundingClientRect().right + 0.5));
+      ok(fit, "build card: the longer text fits its row at 360 px");
+    }
     // reload: the saved game
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 }); await sleep(500);
     const after = await G(() => {
       const g = window.__colonistGame, me = g.players[0];
       g._showVPTooltip(me, document.body); const t = (document.getElementById("vpTooltip")?.innerText || "").replace(/\s+/g, " "); g._hideVPTooltip?.();
-      return { board: g.settings.board, variant: g.variant?.id, s: me.settlements.size, sl: g.piecesLeft(me, "settlement"), cl: g.piecesLeft(me, "city") + me.cities.size, rl: g.piecesLeft(me, "road") + me.roads.size, t: t.match(/Dorpen \([^)]*\)/)?.[0] };
+      return { board: g.settings.board, variant: g.variant?.id, s: me.settlements.size, sl: g.piecesLeft(me, "settlement"), cl: g.piecesLeft(me, "city") + me.cities.size, rl: g.piecesLeft(me, "road") + me.roads.size, t: t.match(/Dorpen \S+ \S+ \S+/)?.[0] };
     });
     ok(after.board === "double" && after.variant === "double" && after.s === 7 && after.sl === 0 && after.cl === 5 && after.rl === 20, "reload: the saved Big-board game, 7 settlements, limits 7 / 5 / 20", after);
-    ok(after.t === "Dorpen (7/7)", "reload: the tooltip still reads \"Dorpen (7/7)\"", after.t);
+    ok(after.t === "Dorpen 7 van 7", "reload: the tooltip still reads \"Dorpen 7 van 7\"", after.t);
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }
   console.log(`${fails ? "FAIL" : "PASS"} bigpieces-w69 browser: ${checks - fails}/${checks} checks`);

@@ -85,7 +85,7 @@ export function aiTimeline(g) {
   return out;
 }
 
-import { RESOURCES as R5, COSTS, PIPS } from "../sim/index.js";
+import { RESOURCES as R5, COSTS, PIPS, limitsOf } from "../sim/index.js";
 const COST = { settlement: COSTS.settlement, city: COSTS.city, road: COSTS.road, dev: COSTS.development };
 const scale = (c, k) => Object.fromEntries(Object.entries(c).map(([r, a]) => [r, a * k]));
 /** The start position: dice dots per resource of the two set-up settlements, the plan that FITS it (computed here) and how much of the real building
@@ -154,8 +154,9 @@ export function aiRoute(g, q, ser = aiSeries(g), tl = aiTimeline(g)) {
   if (won) { out.matchedGoal = out.goalProgressPct >= 70; const lastP = [...(tl[q] || [])].sort((a, c) => a[0] - c[0]).pop(); out.verdict = lastP && lastP[1] === "v" ? { v: "worked", luck: "card", at: lastP[0] } : { v: "worked" }; return out; }
   const hand = Object.fromEntries(R5.map((r) => [r, P.resources?.[r] || 0])), cands = [];
   const add = (kind, cost) => { const m = Object.fromEntries(Object.entries(cost).map(([r, a]) => [r, Math.max(0, a - hand[r])]).filter(([, a]) => a > 0)); cands.push({ kind, missing: m, cards: Object.values(m).reduce((a, b) => a + b, 0) }); };
-  if (P.cities.size < 4 && P.settlements.size) add("city", COST.city);
-  if (P.settlements.size < 5) add("settlement", COST.settlement);
+  const LIM = limitsOf(g); // w69 the variant's pieces (the Big board: 7 settlements, 5 cities); the island: 5 / 4 as before
+  if (P.cities.size < LIM.city && P.settlements.size) add("city", COST.city);
+  if (P.settlements.size < LIM.settlement) add("settlement", COST.settlement);
   const lrH = g.longestRoadHolder, lrLen = lrH != null && lrH >= 0 ? g.players[lrH]?.longestRoadLength || 0 : 4;
   if (lrH !== q) { const k = Math.max(1, Math.max(5, lrLen + 1) - (P.longestRoadLength || 0)); if (k <= 2) add("road", scale(COST.road, k)); }
   const laH = g.largestArmyHolder, laKn = laH != null && laH >= 0 ? g.players[laH]?.knightsPlayed || 0 : 2;
@@ -195,8 +196,9 @@ export function aiNearMiss(g, ser = aiSeries(g)) {
   const hand = Object.fromEntries(R5.map((r) => [r, P.resources?.[r] || 0])), cands = [];
   const miss = (c) => Object.fromEntries(Object.entries(c).map(([r, a]) => [r, Math.max(0, a - hand[r])]).filter(([, a]) => a > 0));
   const add = (kind, label, cost, extra = {}) => { const m = miss(cost); cands.push({ kind, label, missing: m, cards: Object.values(m).reduce((a, b) => a + b, 0), ...extra }); };
-  if (P.cities.size < 4 && P.settlements.size) add("city", "a city", COST.city);
-  if (P.settlements.size < 5) add("settlement", "a settlement", COST.settlement);
+  const LIM = limitsOf(g); // w69 the variant's pieces
+  if (P.cities.size < LIM.city && P.settlements.size) add("city", "a city", COST.city);
+  if (P.settlements.size < LIM.settlement) add("settlement", "a settlement", COST.settlement);
   const lrH = g.longestRoadHolder, lrLen = lrH != null && lrH >= 0 ? g.players[lrH]?.longestRoadLength || 0 : 4;
   if (lrH !== me) { const k = Math.max(1, Math.max(5, lrLen + 1) - (P.longestRoadLength || 0)); if (k <= 2) add("road", "Longest road", scale(COST.road, k)); }
   const laH = g.largestArmyHolder, laKn = laH != null && laH >= 0 ? g.players[laH]?.knightsPlayed || 0 : 2;

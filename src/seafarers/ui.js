@@ -6,6 +6,15 @@ import { SeaGameRules, Seafarers, RESOURCES as RES, COSTS_SEA } from "../sim/ind
 import { icon, cardSvg } from "../themes/manager.js";
 import { drawSpec } from "../themes/board-renderer.js";
 import { drawChoiceIcon } from "./render.js";
+// w69 why a tapped ship of yours can't move (rules.js shipStuckWhy); translated by the localizer (src/i18n-nl-game.js)
+const SHIP_WHY = {
+  closed: "This ship is stuck: both ends touch your own ships or buildings. Only a ship at an open end may be moved.",
+  moved: "You already moved a ship this turn.",
+  built: "Built this turn: it can move from your next turn.",
+  pirate: "The pirate is next to it: it can't move.",
+  notNow: "Ships move on your own turn, after the roll.",
+  noTarget: "This ship has nowhere to go.",
+};
 const LBL = { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" };
 const COST = { road: COSTS_SEA.road, ship: COSTS_SEA.ship, settlement: COSTS_SEA.settlement, city: COSTS_SEA.city, development: COSTS_SEA.development };
 
@@ -156,6 +165,20 @@ const SeaGameUi = {
     if (!sea || !player?.isHuman) return null;
     const movable = new Set(this.api.shipMoves(player.id).map((m) => m.from)); // the ships that have a legal moveShip
     return this.findEdgeAt(x, y, (id) => movable.has(id));
+  },
+
+  /** w69 A tap on one of your own ships that can't move now: the reason in one line ("" = no such ship under the tap, or it can move).
+   *  The official rule stays (only a ship at an open end moves, once a turn, not the turn it was built, not next to the pirate); the tap explains it. */
+  _seaShipWhy(player, x, y, node = null) {
+    const sea = this.sea;
+    if (!sea?.shipStuckWhy || !player?.isHuman || this.setupPhase) return "";
+    const id = this.findEdgeAt(x, y, (e) => this.geometry.edges[e].owner === player.id && !!this.geometry.edges[e].ship);
+    if (id != null && node != null) { // a corner under the finger too: the nearer one is meant (the ship's middle or the corner)
+      const geo = this.geometry, [a, c] = geo.edges[id].nodes.map((n) => geo.nodes[n]), nd = geo.nodes[node];
+      if (Math.hypot(x - (a.x + c.x) / 2, y - (a.y + c.y) / 2) >= Math.hypot(x - nd.x, y - nd.y)) return "";
+    }
+    const why = id == null ? null : sea.shipStuckWhy(player, id);
+    return why ? SHIP_WHY[why] || "" : "";
   },
 
   /** v1.18 The ships you may move now (cached: moveTargets is not free and the board draws every frame). */
