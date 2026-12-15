@@ -19,11 +19,18 @@
 // hands twins, by distribution for dev twins). A control (the real position asked twice) must agree, and the test checks it leaves the game
 // exactly as it found it. Extra checks: an offer to a person (every opponent flagged human), and the live worker path (src/master/worker.js:
 // agent.decide* after loadPosition) with the page's tracker and without it (what the page sends after a reload: _aiTrkOut() is null).
+// w65 after the fix (src/sim/core/player-view.js): the search runs on the seat's canonical position, so its final answer is pointwise the
+// same under every twin kind too. Added: (1) the worker PAYLOAD: the page's request (src/master.js MasterMixin._masterMsg, = redact(g, seat))
+// must be byte-identical on every twin (it carries nothing the seat cannot see) and must hold no opponent's true hand where a twin differs;
+// a fresh headless game that loads it (worker.js loadPosition) must answer the same on every twin; (2) a reload / resume: serializeState ->
+// loadFromStorage keeps the tracker (estimates and floors), and a payload made after the reload equals the one before.
+// Exit code 1 on any leak (cells, root candidate sets, offers to a person, sampler, payload, worker answers, reload).
 //
 //   node tests/leak-w65.mjs [--games 11] [--cap 30] [--seed 1] [--quick] [--json out.json]    (11 games ~15 s; --games 33 --cap 80 ~45 s)
 // Read-only: changes no engine or bot code. Search bots run on a tiny counted budget (the information model does not depend on it).
 import { bootCore } from "../src/sim/node.js";
 import * as S from "../src/sim/index.js";
+import { MasterMixin } from "../src/master.js";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a, i, A) => (a.startsWith("--") ? [a.slice(2), A[i + 1] && !A[i + 1].startsWith("--") ? A[i + 1] : true] : null)).filter(Boolean));
 const QUICK = !!args.quick;
@@ -140,7 +147,9 @@ function explainedByPartner(B, aX, mutX, aY, mutY) {
 // ── tallies ──
 const T = {}; // T[bot][kind][twin] = { n, leak, ok, why: Map }
 const cell = (bot, kind, tw) => (((T[bot] ||= {})[kind] ||= {})[tw] ||= { n: 0, leak: 0, partner: 0, ex: [] });
-const extra = { root: {}, nondet: 0, harness: 0, tested: 0, humanTrade: { n: 0, leak: 0, by: {}, ex: [] }, sampler: { n: 0, diff: 0, depleted: 0, ex: [] }, devDist: [], worker: { withTrk: { n: 0, leak: 0 }, noTrk: { n: 0, leak: 0 }, fallback: { n: 0, truth: 0 }, ex: [] }, seedNoise: {} };
+const extra = { root: {}, nondet: 0, harness: 0, tested: 0, humanTrade: { n: 0, leak: 0, by: {}, ex: [] }, sampler: { n: 0, diff: 0, depleted: 0, ex: [] }, devDist: [], worker: { withTrk: { n: 0, leak: 0 }, noTrk: { n: 0, leak: 0 }, fallback: { n: 0, truth: 0 }, ex: [] }, seedNoise: {},
+  payload: { n: 0, differ: 0, truth: 0, hidden: 0, ex: [] }, loaded: { n: 0, leak: 0, ex: [] }, reload: { n: 0, lost: 0, payload: 0 } };
+const gw = bootCore({ fresh: true }); // the worker's own headless copy (src/master/worker.js: bootCore + loadPosition)
 const counts = {}; // tests per bot x kind
 
 function testPrompt(engine, prompt, botId, gi, step) {
@@ -193,6 +202,8 @@ function testPrompt(engine, prompt, botId, gi, step) {
     if (kind === "main" && g.currentPlayerIndex === me) humanPartner(B, me, seed, gi, botId);
     // the live worker path (src/master/worker.js decide): the page sends trk = _aiTrkOut(); after a reload that is null
     if (SEARCH.has(botId) && (kind === "main" || kind === "moveRobber") && extra.worker.withTrk.n < 2 * CAP) workerPath(B, botId, me, kind, seed, gi);
+    if (SEARCH.has(botId) && (kind === "main" || kind === "moveRobber" || kind === "setupSettlement") && extra.payload.n < 3 * CAP) payloadCheck(B, botId, me, kind, seed, gi, step, extraFloor);
+    if (extra.reload.n < CAP && (kind === "main" || kind === "discard" || kind === "steal")) reloadCheck(B, me);
   } finally {
     reset(B); Math.random = rnd0;
     const fp1 = fingerprint(engine);
@@ -267,6 +278,50 @@ function workerPath(B, botId, me, kind, seed, gi) {
   }
 }
 
+/** w65 the worker's request as the page builds it (src/master.js _masterMsg = redact): identical on every twin, and no opponent's true hand in it
+ *  where the seat cannot know it; then the worker's answer on a fresh headless game that loads it (worker.js decide), on every twin. */
+function payloadCheck(B, botId, me, kind, seed, gi, step, extraFloor) {
+  const K = { main: "main", moveRobber: "robber", setupSettlement: "setup" }[kind];
+  const msgOf = (mut) => { reset(B); if (mut && !mut()) return null; const P = g.players[me]; return MasterMixin._masterMsg.call(g, K, P); };
+  const answer = (msg) => {
+    const P = S.loadPosition(gw, JSON.parse(JSON.stringify(msg)));
+    Math.random = mulberry32(seed);
+    const A = S.makeMaster(budget(botId));
+    const d = K === "setup" ? A.decideSetup(gw, P, gw._masterBaseInit) : K === "robber" ? A.decideRobber(gw, P) : A.decideMain(gw, P);
+    return canon(d ? d.choice : null);
+  };
+  const m0 = msgOf(null), s0 = JSON.stringify([m0.state, m0.trk]), a0 = answer(m0);
+  // the true hands of the opponents, and whether the seat can know them (a hands twin exists: then the payload must not carry them)
+  reset(B);
+  const hidden = handsHidden(me), truth = g.players.filter((p) => p.id !== me).map((p) => canon(p.resources)).join();
+  const sent = m0.state.players.filter((p, q) => q !== me).map((p) => canon(p.resources)).join();
+  extra.payload.n++;
+  if (hidden) { extra.payload.hidden++; if (sent === truth) extra.payload.truth++; }
+  for (const [tw, k] of [["hands", 1], ["dev", 2], ["deck", 3]]) {
+    const tseed = hash(SEED, gi, step, "pl", tw, k);
+    const m = msgOf(() => (tw === "hands" ? twinHands(me, mulberry32(tseed), extraFloor) : TWINS[tw](me, mulberry32(tseed))));
+    if (!m) continue;
+    if (JSON.stringify([m.state, m.trk]) !== s0) { extra.payload.differ++; if (extra.payload.ex.length < 3) extra.payload.ex.push({ game: gi, turn: g.turn, bot: botId, kind, tw, d: firstDiff([m0.state, m0.trk], [m.state, m.trk]) }); }
+    const a = answer(m);
+    extra.loaded.n++;
+    if (a !== a0) { extra.loaded.leak++; if (extra.loaded.ex.length < 3) extra.loaded.ex.push({ game: gi, turn: g.turn, bot: botId, kind, tw, real: a0, twin: a }); }
+  }
+}
+/** w65 a page reload in the middle of the game: the tracker comes back with the save (serializeState -> loadFromStorage), and the worker's
+ *  request made after the reload is the one made before it (so the bots know after a reload what they knew before). */
+function reloadCheck(B, me) {
+  reset(B);
+  if (!g._aiTrkOut()) return;
+  const before = JSON.stringify(g._aiTrkOut()), m0 = MasterMixin._masterMsg.call(g, "main", g.players[me]);
+  gw.onboardingHold = true; gw.loadFromStorage(JSON.parse(JSON.stringify(g.serializeState()))); gw.onboardingHold = false;
+  gw.turnSerial = g.turnSerial; gw.players.forEach((p, i) => { p.isHuman = g.players[i].isHuman; p.strategy = g.players[i].strategy; });
+  extra.reload.n++;
+  if (JSON.stringify(gw._aiTrkOut()) !== before) extra.reload.lost++;
+  const m1 = MasterMixin._masterMsg.call(gw, "main", gw.players[me]);
+  [m0, m1].forEach((m) => { m.state.robberVictimOptions = []; m.state.pendingRobberFlow = null; }); // (a held reload resumes these later; the worker clears both: loadPosition)
+  if (JSON.stringify([m1.state, m1.trk]) !== JSON.stringify([m0.state, m0.trk])) { extra.reload.payload++; if (process.env.LEAK_DEBUG) console.error("reload payload", firstDiff([m0.state, m0.trk], [m1.state, m1.trk])); }
+}
+
 /** The dev-card part of the sampler by distribution: the opponents' sampled holdings on the real position vs a dev twin, 300 seeds each;
  *  total-variation distance against the same measure between two halves of the real position's own samples (the noise floor). */
 function devDistribution(B, me, seed) {
@@ -331,12 +386,22 @@ out.push(`sampler, hands twins, seed for seed: ${extra.sampler.n} positions, ${e
 out.push(`sampler, dev cards by distribution (per-opponent marginals, real vs dev twin; noise = real vs real, other seeds): ${extra.devDist.filter((d) => d.twinOk).map((d) => `TV ${d.twin.toFixed(3)}/${d.noise.toFixed(3)}${d.sameMultiset ? "" : " POOL DIFFERS"}`).join("  ")}`);
 out.push(`worker path (agent.decide* on hands twins): tracker sent ${extra.worker.withTrk.n}/${extra.worker.withTrk.leak} leaks, no tracker (after a reload) ${extra.worker.noTrk.n}/${extra.worker.noTrk.leak} leaks`);
 out.push(`sampleView without a tracker keeps the TRUE opponents' hands and dev cards in ${extra.worker.fallback.truth}/${extra.worker.fallback.n} positions`);
+out.push(`worker payload (_masterMsg = redact, hands/dev/deck twins): ${extra.payload.n} positions, ${extra.payload.differ} twins with another payload; where a hands twin exists the sent hands coincide with the true ones in ${extra.payload.truth}/${extra.payload.hidden} (the canonical fill; the same payload goes for every twin)`);
+out.push(`worker answer on the loaded payload (fresh headless game, worker.js loadPosition + decide*): ${extra.loaded.n} twins, ${extra.loaded.leak} leaks`);
+out.push(`reload / resume (serializeState -> loadFromStorage): ${extra.reload.n} positions, tracker lost in ${extra.reload.lost}, another worker payload after the reload in ${extra.reload.payload}`);
 out.push(`after loadFromStorage (a page reload) the page's _aiTrkOut() is ${reloadTrk === null ? "NULL: the worker samples nothing (sampleView fallback, true hands and dev cards)" : "present"}`);
 out.push(`controls: ${extra.nondet} nondeterministic answers skipped, ${extra.harness} positions the test failed to put back`);
 for (const l of leaks) out.push(`LEAK ${l.bot} ${l.kind} (${l.twin}) ${l.leak}/${l.n}: ${l.ex.map((e) => `g${e.game} t${e.turn} s${e.seat} ${e.real} -> ${e.twin}`).join(" | ")}`);
 if (extra.humanTrade.ex.length) out.push("human-partner examples: " + extra.humanTrade.ex.map((e) => `g${e.game} t${e.turn} s${e.seat} ${e.real} -> ${e.twin}`).join(" | "));
 if (extra.worker.ex.length) out.push("worker no-tracker examples: " + extra.worker.ex.map((e) => `g${e.game} t${e.turn} ${e.bot} ${e.kind} ${e.real} -> ${e.twin}`).join(" | "));
+for (const e of extra.payload.ex) out.push(`PAYLOAD g${e.game} t${e.turn} ${e.bot} ${e.kind} (${e.tw}): ${e.d}`);
+for (const e of extra.loaded.ex) out.push(`LOADED g${e.game} t${e.turn} ${e.bot} ${e.kind} (${e.tw}): ${e.real} -> ${e.twin}`);
 if (extra.sampler.ex.length) out.push("sampler examples: " + extra.sampler.ex.map((e) => `g${e.game} t${e.turn} me${e.me} bank ${JSON.stringify(e.bank)} ${e.w0} -> ${e.w1}`).join(" | "));
 console.log(out.join("\n"));
 if (args.json) (await import("node:fs")).writeFileSync(args.json, JSON.stringify({ T, extra, reloadTrkNull: reloadTrk === null }, null, 1));
+const rootSet = Object.values(extra.root).reduce((a, v) => a + Object.values(v).reduce((b, c) => b + c.set + c.order + c.pri, 0), 0);
+const fails = leaks.length + rootSet + extra.humanTrade.leak + extra.sampler.diff + extra.worker.withTrk.leak + extra.worker.noTrk.leak + extra.worker.fallback.truth
+  + extra.payload.differ + extra.loaded.leak + extra.reload.lost + extra.reload.payload + (reloadTrk === null ? 1 : 0);
+console.log(fails ? `\nFAIL: ${fails} leak findings` : "\nPASS: 0 leaks");
+if (fails) process.exitCode = 1;
 if (extra.harness) { console.error("harness error: a test did not put the position back"); process.exitCode = 2; }

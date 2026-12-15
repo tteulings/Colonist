@@ -1,7 +1,8 @@
 // v0.90 Master bot: the Web Worker. It owns a private, headless copy of the game (lane R: bootCore() of src/sim/node.js, the rules
 // engine without a page, made synchronous by the lab's "sim" stubs) and runs the search there, so the page keeps animating.
-// It never sees more than the bot may: opponents' hands, dev cards and the deck are re-dealt in every
-// future from the public card tracker (sent along as `trk`).
+// It never sees more than the bot may: the page sends the seat's view (w65 src/sim/core/player-view.js redact: opponents' hands as sizes plus
+// the floors that seat knows, dev cards as counts, the deck as a multiset, the tracker `trk` always included), and opponents' hands, dev
+// cards and the deck are re-dealt in every future from that tracker.
 //   → { type: "decide", id, kind: "setup" | "main" | "robber", state, trk, turnSerial, seat, opts, lab }
 //   ← { type: "decision", id, kind, choice, record }          (choice null: nothing to choose between)
 //   → { type: "game", id, seed, strategies: [4], opts }        (lab tournament: one whole game)

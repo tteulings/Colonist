@@ -16,13 +16,19 @@ import { aimNew, aimRoot, aimStart, aimHook, aimAdd } from "./aims.js";
 import { hasResources, mulberry32, snapshot, restore, rollout, winProb, winProbs, fitProbs, withoutAgents } from "../core/state.js";
 import { DEV_CARD_TYPES, RES_NAME_EN as RES, COSTS } from "../core/constants.js";
 import { sampleView } from "../mc/determinize.js";
+import { canonicalize } from "../core/player-view.js";
 import { finishSetup } from "../mc/w.js";
 import { gbmProbs } from "../odds/leaf-gbm.js";
 import { GBM_MODEL } from "../odds/leaf-gbm-model.js";
 import { FIT2_ADJ } from "../odds/leaf-fit.js";
 
 export const MASTER_OPTS = { n: 100, timeMs: 0, depth: 8, setupDepth: 12, z: 1.0, minAdv: 0.002, jitter: 0.15, T: 1.2, topSetup: 6, topRobber: 4, maxCands: 7,
-  select: "model", selDelta: 0.03, selMin: 4, selMax: 12, setupSelect: "model" };
+  select: "model", selDelta: 0.03, selMin: 4, selMax: 12, setupSelect: "model", priorWorlds: 3 };
+// w65 THE BOT'S VIEW: a searched decision (agent.prepare, decideSetup / decideRobber / decideMain, the parallel session) runs on the seat's
+// canonical position (src/sim/core/player-view.js canonicalize: opponents' hands, their hidden dev cards and the deck re-dealt from what the seat
+// may know), so nothing it computes can depend on what the seat cannot see; the futures then re-deal the hidden cards as before (sampleView).
+// The main-turn priors (the model-first pre-selection) are the mover's gbm leaf averaged over o.priorWorlds sampled worlds of that view; the
+// outcome check that drops duplicate moves runs on the first of them. The review (candidatesFor / evaluate) keeps the whole position.
 // w47 the review's set-up spots model-first too (o.setupSelect "model"; anything else: the old shortlist, the played spot + the top topSetup - 1 by
 // the handcrafted spot score getNodeProductionScore): every legal spot gets a prior, the mover's gbm leaf right after the spot and its set-up road
 // (the rest of the set-up queue by the seats' own policy, as the race plays it), and the race takes the played spot plus the spots within selDelta
@@ -290,7 +296,8 @@ export function makeMaster(opts = {}) {
   // (future j: the same re-deal and dice in every worker), so splitting the futures over workers changes nothing but the time.
   // The race itself (rounds, halving, early stop, the pick) runs in src/master/parallel.js. ──
   agent.session = (g, p, kind, base = null) => {
-    const P = withoutAgents(g, () => agent.prepare(g, p, kind, base));
+    canonicalize(g, p.id); // w65 (the worker's private copy: it stays on the seat's canonical position, sessionRun restores the root below)
+    const P = withoutAgents(g, () => prepare0(g, p, kind, base));
     if (!P) return null;
     seedRng(g, p);
     const seed = Math.floor(rng() * 2 ** 31);
@@ -342,7 +349,14 @@ export function makeMaster(opts = {}) {
   /** eng-130: the candidates of one decision, how to play each, the look-ahead and the labels; null: nothing to choose between.
    *  kind "setup" | "robber" | "main"; base: the set-up spot of a plain bot (setup only). Shared by the decisions below and by
    *  the parallel search sessions (agent.session), so both race exactly the same moves. */
-  agent.prepare = (g, p, kind, base = null) => {
+  /** w65 fn() on the seat's canonical position; the game (and its tracker object) as it was afterwards. */
+  const honest = (g, p, fn) => {
+    const s0 = snapshot(g), t0 = g._aiCardTrack;
+    canonicalize(g, p.id);
+    try { return fn(); } finally { restore(g, s0); g._aiCardTrack = t0; }
+  };
+  agent.prepare = (g, p, kind, base = null) => honest(g, p, () => prepare0(g, p, kind, base));
+  const prepare0 = (g, p, kind, base = null) => {
     if (kind === "setup") {
       const def = base(p);
       const ids = [def, ...g._aiSetupCandidates(p).sort((a, b) => b.score - a.score).map((c) => c.id).filter((id) => id !== def)].slice(0, o.topSetup);
@@ -368,7 +382,7 @@ export function makeMaster(opts = {}) {
         apply: (gg, hex) => { gg.moveRobberAndSteal(gg.players[p.id], hex); return true; } };
     }
     const { plan, cands } = withoutAgents(g, () => mainCands(g, p));
-    const named = labelMain(g, p, plan, cands);
+    const named = labelMain(g, p, plan, cands, o.priorWorlds || 1);
     if (named.length <= 1) return null;
     return { kind: "main", cands: named.map((x) => x.c), depth: o.depth, choiceOf: (k) => named[k].c, named: () => named,
       apply: (gg, c) => {
@@ -379,8 +393,9 @@ export function makeMaster(opts = {}) {
         return r;
       } };
   };
-  const decide = (g, p, kind, base) => {
-    const P = agent.prepare(g, p, kind, base);
+  const decide = (g, p, kind, base) => honest(g, p, () => decide0(g, p, kind, base));
+  const decide0 = (g, p, kind, base) => {
+    const P = prepare0(g, p, kind, base);
     if (!P) return null;
     seedRng(g, p);
     stats.decisions++;
@@ -473,14 +488,17 @@ export function makeMaster(opts = {}) {
   agent.applyMain = applyMain;
   /** Name each candidate and drop exact duplicates of an earlier one (same pieces, same hand: e.g. the
    *  Expert's step IS "build the city"); the Expert's step stays first. */
-  const labelMain = (g, p, plan, cs) => {
+  // w65 worlds > 0 (a bot's own decision): every move is played on sampled worlds of the mover's view (sampleView "decider", fixed seeds:
+  // the same worlds for every move), the outcome check and the label on the first, the prior averaged over all. worlds 0 (the review): the
+  // position as it is.
+  const labelMain = (g, p, plan, cs, worlds = 0) => {
     const root = snapshot(g);
     const orig = Math.random;
     const out = [], seen = new Map();
+    const onWorld = (w) => { restore(g, root); if (worlds > 0) sampleView(g, "decider", p.id, mulberry32(0x5eed + 7919 * w)); Math.random = mulberry32(12345); };
     try {
       for (const c of cs) {
-        Math.random = mulberry32(12345);
-        restore(g, root);
+        onWorld(0);
         let label = null, focus = null, s = null;
         const r = withoutAgents(g, () => applyMain(g, p, c));
         if (r === false) continue;
@@ -504,7 +522,11 @@ export function makeMaster(opts = {}) {
         if (s && seen.has(s)) continue; // same outcome as an earlier candidate
         if (s) seen.set(s, true);
         const x = { c, label, focus };
-        if (o.select === "model") x.prior = gbmProbs(g)[p.id]; // the move's prior: the mover's gbm leaf right after it
+        if (o.select === "model") { // the move's prior: the mover's gbm leaf right after it (w65 averaged over the sampled worlds)
+          let sum = gbmProbs(g)[p.id];
+          for (let w = 1; w < worlds; w++) { onWorld(w); sum += withoutAgents(g, () => applyMain(g, p, c)) === false ? 0 : gbmProbs(g)[p.id]; }
+          x.prior = sum / Math.max(1, worlds);
+        }
         out.push(x);
       }
     } finally { restore(g, root); Math.random = orig; }
