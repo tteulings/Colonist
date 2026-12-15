@@ -1111,5 +1111,5 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .dp-more.set { position: relative; } .dp-more .dp-dot { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, #2E6F8E); box-shadow: 0 0 0 2px var(--chip, #fff); pointer-events: none; } /* (a real element: every button's ::after is the ripple) */
 /* w67 a close call: a neutral sign and colour; the cost on its own line under the title, never wrapped */
 .dp-cci { display: inline-grid; place-items: center; width: var(--s, 26px); height: var(--s, 26px); flex: none; border-radius: 50%; background: var(--chip-2, rgba(127,127,127,.18)); color: var(--ink, #333); font: 900 17px/1 var(--font-body, system-ui); font-style: normal; }
-.rs-h.dp-cch { flex-wrap: wrap; row-gap: 4px; } .rs-h.dp-cch em { flex-basis: 100%; margin-left: 33px; white-space: nowrap; color: var(--ink, #333); }
+.rs-h.dp-cch { flex-wrap: wrap; row-gap: 4px; } .rs-h.dp-cch em, .rs .rs-h.dp-cch em.neu { flex-basis: 100%; margin-left: 33px; white-space: nowrap; color: var(--ink, #333); } .rs-h.dp-cch em .dp-gpm { color: inherit; }
 .dp-st > span { white-space: normal; } .dp-st .dp-nw { white-space: nowrap; }

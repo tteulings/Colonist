@@ -256,7 +256,7 @@ export const ReviewDepthMixin = {
   _dpSec(n, lanes = this._dpLanesN || 1) { return (n * D.readSpeed()) / 1000 / Math.max(1, lanes); },
   /** THE estimate text, the only one the screens use (segments, progress rows, the auto option): a band of the device's measured speed,
    *  "measuring time…" before any measurement */
-  _dpEta(n, lanes) { if (!D.hasSpeed()) return tt("measuring time…"); const b = D.band(this._dpSec(n, lanes)); return tt(b.k, b.n != null ? { n: b.n } : undefined); },
+  _dpEta(n, lanes) { if (!D.hasSpeed()) return tt("measuring time…"); const b = D.band(this._dpSec(n, lanes)); return tt(b.k, b.n != null ? { n: b.n } : undefined).replace(/ /g, "\u00a0"); }, // (one piece: "< 1 min" never breaks)
   /** "~5 min left" (or "measuring time…" before the first measurement) */
   _dpLeft(n, lanes) { return D.hasSpeed() ? tt("{t} left", { t: this._dpEta(n, lanes) }) : tt("measuring time…"); },
   /** the whole game at Deep (all its decisions and its line, from nothing): what the auto option costs */
@@ -423,7 +423,7 @@ export const ReviewDepthMixin = {
     }
     const lp = this._dpLinePm(), info = `<button type="button" class="dp-i${this._dpInfo ? " on" : ""}" data-dpinfo aria-expanded="${!!this._dpInfo}" aria-label="${esc(tt("What is the margin?"))}"><span>i</span></button>`;
     const tail = `${tt("avg {n} futures per move", { n: Math.round(lp?.F || 0) })}${this._dpPolText()}`, cut = tail.lastIndexOf(" "); // (the (i) stays with the last word)
-    const pm = lp ? `<span>${esc(tt("Margin"))} <b class="dp-pm">±${esc(D.pmText(lp.se))}%</b> · ${esc(tail.slice(0, cut + 1))}<span class="dp-nw">${esc(tail.slice(cut + 1))}${info}</span></span>` : info;
+    const pm = lp ? `<span>${esc(tt("Margin"))} <b class="dp-pm">±${esc(D.pmText(lp.se))}%</b> · ${esc(tail.slice(0, cut + 1))}<span class="dp-nw">${esc(tail.slice(cut + 1))}\u00a0${info}</span></span>` : info;
     if (depth === "std" || !this._dpCan()) return pm;
     if (jAll && !j && depth !== "std") return `${pm}<span class="dp-hint">${esc(tt("Busy: one analysis at a time"))}</span>`;
     if (depth === "super") return `${pm}<span class="dp-hint">${esc(tt("Pick a move and tap ‘{x}’.", { x: tt(CHECK) }))}</span>`;

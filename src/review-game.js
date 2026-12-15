@@ -1533,7 +1533,7 @@ export const ReviewGameMixin = {
         ${this._exBox(d)}
         <div class="rs-ab${noA ? " one" : ""}">${A}${B}</div>
         ${this._dpStepHtml?.(d) || ""}
-        ${decisionMap(this, d, { did: this._rvIsYou(me) ? "You did" : "Played", better: "Better", live: false, you: me })}
+        ${decisionMap(this, d, { did: this._rvIsYou(me) ? "You did" : "Played", better: cc ? "Other option" : "Better", live: false, you: me })}
         ${noA ? "" : aimHtml(x, who, (v) => `${Math.round(v * 100)}%`)}
         ${this._lkSplitHtml(d, ds, sg)}`}
         ${d.k === "setup" ? "" : this._tvHtml(d, ds, this._tvKeep)}
