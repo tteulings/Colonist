@@ -12,6 +12,7 @@ import { reviewAvailable } from "./master.js";
 import { isNL } from "./i18n.js";
 import { mapThumb } from "./map-thumbs.js";
 import { isSeaBoard, VARIANTS } from "./sim/index.js";
+import { feedback, ICON_FLAG as FB_FLAG } from "./feedback.js"; // w70 Report a problem (off while src/leaderboard-config.js has no address)
 import { gamesBoard } from "./games-board.js"; // w48 the games leaderboard (off while src/leaderboard-config.js has no address)
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -808,13 +809,14 @@ export class GameMenu {
           ${row("intro", oicon("book"), "Explain", "Numbers, ports, robber")}
           ${row("stats", oicon("bars"), "Standings and stats", statsOk ? "Dice, points and income" : "After your move on the board", !statsOk)}
           ${row("settings", oicon("settings"), "Settings", "Sound, colours, language")}
+          ${this.opts.onReport && feedback().on() ? row("report", FB_FLAG, "Report a problem", "With a picture of this screen") : ""}
           ${g.daily ? row("giveup", oicon("target"), "Give up", g.daily.practice ? "End this practice run" : "Counts as a loss") : ""}
           ${row("newgame", oicon("dice"), "New game", "Your current game is kept")}
           ${row("home", oicon("home"), "To start", "Your game is saved")}
         </div>
       </div></div>`;
     el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-menu-x]")) this.close(); });
-    const go = { giveup: "onGiveUp", intro: "onIntro", stats: "onStats", settings: "onSettings", newgame: "onNewGame", home: "onHome" };
+    const go = { giveup: "onGiveUp", intro: "onIntro", stats: "onStats", settings: "onSettings", newgame: "onNewGame", home: "onHome", report: "onReport" };
     el.querySelectorAll("[data-menu]").forEach((b) => b.addEventListener("click", () => { const fn = this.opts[go[b.dataset.menu]]; this.close(true); fn?.(); }));
     el.querySelectorAll("[data-speed]").forEach((b) => b.addEventListener("click", () => {
       if (!sr) return;
