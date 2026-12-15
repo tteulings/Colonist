@@ -62,13 +62,16 @@ export class Chrome {
     nav.innerHTML = tabs.map(([k, l, ic]) => `<button type="button" class="sh-tab" data-tab="${k}"><span class="sh-tab-i">${ic()}<i class="sh-badge" hidden></i></span><span class="sh-tab-l"${k === "play" || k === "board" ? " data-i18n-skip" : ""}>${tabLabel(k, l)}</span></button>`).join("");
     nav.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) this.go(b.dataset.tab); });
     const gear = document.createElement("button");
-    gear.type = "button"; gear.className = "sh-gear"; gear.setAttribute("aria-label", "Settings"); gear.hidden = true;
+    gear.type = "button"; gear.className = "sh-gear"; gear.setAttribute("aria-label", "Settings"); gear.title = "Settings"; gear.hidden = true;
     gear.innerHTML = oicon("settings");
-    gear.addEventListener("click", () => this.game.settingsUI?.open("look", { from: "tab" }));
+    gear.addEventListener("click", () => this.game.settingsUI?.open("look", { from: "gear" })); // Settings opens over the screen; Back closes it and that screen is there again
     document.body.append(nav, gear);
     this.nav = nav; this.gear = gear;
     let t = 0;
     new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => this.sync(), 30); }).observe(document.body, { childList: true });
+    // w63 the screens under the gear redraw their header (innerHTML): put the gear back at once (a microtask, before the next paint: no blink)
+    this.mo = new MutationObserver(() => this.place());
+    addEventListener("resize", () => this.place()); // a turned phone: a bar may have room now (or no longer)
     addEventListener("colonist:lang", () => { for (const k of ["play", "board"]) { const p = nav.querySelector(`[data-tab="${k}"] .sh-tab-l`); if (p) p.textContent = tabLabel(k, k === "play" ? "Play" : "Leaderboard"); } this.sync(); }); // "Play" has an older Dutch ("Speel"): the tab says "Spelen"
   }
   /** Which tab root is on screen (null: none, the bar is hidden). */
@@ -86,12 +89,55 @@ export class Chrome {
     const cur = this.current();
     this.tab = cur;
     const on = !!cur;
-    this.nav.hidden = !on; this.gear.hidden = !on;
+    this.nav.hidden = !on;
+    this.place();
     document.body.classList.toggle("sh-tabs-on", on);
     document.body.dataset.shTab = cur || "";
     const dot = this.nav.querySelector('[data-tab="daily"] .sh-badge'); if (dot) { const on = !!this.game.dailyUi?.badge?.(); dot.hidden = !on; dot.closest?.(".sh-tab")?.setAttribute("aria-label", on ? "Daily puzzle, not solved yet" : "Daily puzzle"); }
     this.nav.querySelectorAll("[data-tab]").forEach((b) => { const a = b.dataset.tab === cur; b.classList.toggle("on", a); if (a) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     if (on) this.game.home?.afterTabs?.();
+  }
+  /** w63 where the gear goes: the header row of the screen on top, at its right end, level with the title.
+   *  A screen may offer a place of its own: an element with class "sh-gear-slot" (the gear is appended to it); otherwise
+   *  a full-screen sheet (.hs: Review, Bots, Leaderboard, Lessons, ...) its .hs-bar; Home (Play, Daily puzzle) its title header;
+   *  the post-game review its .rv-bar; a running game the top right of the board (its own place, level with the zoom buttons, the dice below it). null: nowhere (parked, hidden). */
+  host() {
+    const g = this.game;
+    const vis = (e) => !!e && e.isConnected && !e.hidden && getComputedStyle(e).display !== "none";
+    const at = (root, sel, kind) => { const h = root.querySelector(".sh-gear-slot") || root.querySelector(sel); return h ? [h, kind] : null; };
+    const hs = [...document.querySelectorAll(".hs")].filter(vis);
+    if (hs.length) {
+      const z = (e) => parseInt(getComputedStyle(e).zIndex, 10) || 0;
+      const top = hs.reduce((a, b) => (z(b) >= z(a) ? b : a));
+      return at(top, ":scope > .hs-bar", "bar");
+    }
+    if (g.home?.open && g.home.el) return at(g.home.el, ".sh-brand, .sh-title", "home");
+    const rv = g._rvEl; if (vis(rv)) return at(rv, ":scope > .rv-bar", "bar");
+    const ov = g._stOverlay; if (vis(ov)) return at(ov, ":scope > .rv-bar, :scope > .gs-top", "bar"); // the results of a finished game
+    if (g.home && !g.home.open) { const k = document.querySelector("#boardWrap .lefttop"); return k ? [k, "game"] : null; } // a game: top right of the board, above the dice
+    return null;
+  }
+  /** Put the gear in its place (idempotent: nothing moves when it is there already) and watch the screens that can redraw around it. */
+  place() {
+    const gear = this.gear; if (!gear) return;
+    const [h, kind] = this.host() || [];
+    if (!h) { gear.hidden = true; if (gear.parentElement !== document.body) document.body.append(gear); }
+    else {
+      if (kind === "game") { if (h.firstElementChild !== gear) h.prepend(gear); }
+      else if (gear.parentElement !== h || h.lastElementChild !== gear) h.append(gear);
+      if (gear.dataset.at !== kind) gear.dataset.at = kind;
+      // a bar that is full already (a narrow phone with the review's Ask and (i), a step of the review with its Whose-moves button):
+      // the title keeps its room, so no gear there (the bar would grow by more than a line of its subtitle, or a label would be cut)
+      if (kind === "bar") {
+        const cut = () => [...h.querySelectorAll("*")].filter((e) => e !== gear && !e.closest("svg") && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).length; // a label cut short ("Review not started" …)
+        gear.hidden = true; const h0 = h.getBoundingClientRect().height, c0 = cut();
+        gear.hidden = false; if (h.getBoundingClientRect().height > h0 + 20 || cut() > c0) gear.hidden = true; // one more line of the small subtitle is fine
+      }
+      else gear.hidden = false;
+    }
+    const g = this.game, app = document.getElementById("app");
+    this.mo.disconnect();
+    for (const n of new Set([app, app?.querySelector(".board-panel"), document.querySelector(".board-panel"), g.home?.el, g._rvEl, g._stOverlay, ...document.querySelectorAll(".hs")])) if (n) this.mo.observe(n, { childList: true, attributes: true, attributeFilter: ["hidden"] });
   }
   /** Open a tab root: the other roots are closed first (no history entry per tab, nav.js counts the overlays). */
   go(tab) {
