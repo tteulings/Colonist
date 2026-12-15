@@ -2154,13 +2154,13 @@ html[data-lab] .table .board-wrap { position: absolute !important; inset: 0 !imp
 /* the small build card over the hand */
 .build-card { position: fixed; z-index: 55; left: var(--gut, 10px); display: flex; gap: 4px; padding: 4px; border-radius: 14px;
   background: var(--sheet, #FFFDF6); color: var(--ink, #1F3440); box-shadow: 0 6px 18px rgba(0,0,0,.28); animation: trayIn 180ms var(--ease-out, ease-out); }
-.build-card .bc-row { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 66px; padding: 6px 3px 5px; border-radius: 10px; border: 0;
+.build-card .bc-row { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 66px; /* w69 grows for "nog 16 van 20" (was width: 66px) */ padding: 6px 3px 5px; border-radius: 10px; border: 0;
   background: none; color: inherit; font: inherit; cursor: pointer; }
 .build-card .bc-top { display: flex; align-items: center; gap: 3px; }
 .build-card .bc-top .ic { font-size: 16px; flex: none; }
 .build-card .bc-name { font-weight: 800; font-size: 12px; }
 .build-card .bc-cost { display: flex; gap: 1px; height: 14px; }
-.build-card .bc-n { font-size: 11px; color: var(--ink-soft, #6B7C86); font-weight: 700; height: 13px; }
+.build-card .bc-n { font-size: 11px; color: var(--ink-soft, #6B7C86); font-weight: 700; height: 13px; white-space: nowrap; } /* w69 "5 of 7 left" on one line */
 .build-card .bc-need { font-size: 10.5px; font-weight: 750; color: var(--warn-ink, #A4483A); display: flex; flex-direction: column; align-items: center; gap: 0; line-height: 1.2; min-height: 13px; max-width: 100%; }
 .build-card .bc-need b { font-weight: 800; }
 .build-card .bc-miss { display: flex; align-items: center; gap: 2px; white-space: nowrap; max-width: 100%; }

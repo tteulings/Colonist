@@ -8,7 +8,7 @@ import { drawSpec } from "../themes/board-renderer.js";
 import { drawChoiceIcon } from "./render.js";
 // w69 why a tapped ship of yours can't move (rules.js shipStuckWhy); translated by the localizer (src/i18n-nl-game.js)
 const SHIP_WHY = {
-  closed: "This ship is stuck: both ends touch your own ships or buildings. Only a ship at an open end may be moved.",
+  closed: "Stuck between your own pieces. Move a ship at an open end.", // (two ticker lines at 360 px)
   moved: "You already moved a ship this turn.",
   built: "Built this turn: it can move from your next turn.",
   pirate: "The pirate is next to it: it can't move.",

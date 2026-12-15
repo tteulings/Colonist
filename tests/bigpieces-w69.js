@@ -63,8 +63,8 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
     const card = await G(() => { const g = window.__colonistGame; const r = g._buildWhy?.(g.players[0], "settlement"); return r ? r.text : null; });
     if (card != null) ok(/No settlements left/.test(card), "build menu: no settlement left", card);
     // the knights stat on the chip: crossed swords (the helm with a plume read as a little house at chip size)
-    const kn = await G(() => { const g = window.__colonistGame; g.players[0].knightsPlayed = 2; g._lastScoreKey = null; g.renderScoreboard(); const sv = document.querySelector('.pchip.pc-0 [data-stat="knights"] svg'); return sv ? { swords: (sv.innerHTML.match(/rotate\(-?45 12 12\)/g) || []).length, helm: /M12 7\.5c4\.1/.test(sv.innerHTML), h: sv.getBoundingClientRect().height } : null; });
-    ok(kn && kn.swords === 2 && !kn.helm && kn.h >= 11, "chip: the knights stat shows crossed swords, not the helm", kn);
+    const kn = await G(() => { const g = window.__colonistGame; g.players[0].knightsPlayed = 2; g._lastScoreKey = null; g.renderScoreboard(); const sv = document.querySelector('.pchip.pc-0 [data-stat="knights"] svg'), cs = document.querySelector('.pchip.pc-0 [data-stat="cards"] svg'); return sv ? { swords: (sv.innerHTML.match(/rotate\(-?45 12 12\)/g) || []).length, shield: /M6\.6 6\.4Q12/.test(sv.innerHTML), helm: /M12 7\.5c4\.1/.test(sv.innerHTML), h: sv.getBoundingClientRect().height, card: cs?.getBoundingClientRect().height } : null; });
+    ok(kn && kn.swords === 2 && kn.shield && !kn.helm && kn.h >= 15.5 && kn.h >= kn.card * 1.2, "chip: the knights stat is a shield over crossed swords, a quarter larger than the card glyph (not the helm, not a bare x)", kn);
     // the build card (a real tap on Build)
     await G(() => { const g = window.__colonistGame; g._hideVPTooltip?.(); });
     const bb = page.locator("#mBuildBtn");
@@ -75,8 +75,8 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
       ok(new RegExp(`^nog ${20 - held.r} van 20$`).test(bc.road), "build card: the road reads \"nog n van 20\" (was \"n over\")", bc);
       ok(/^geen over$/.test(bc.settlement), "build card: the settlement reads \"geen over\" at 7 of 7", bc);
       ok(/^nog 5 van 5$/.test(bc.city), "build card: the city reads \"nog 5 van 5\"", bc);
-      const fit = await G(() => [...document.querySelectorAll("#buildCard .bc-n")].every((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= e.closest(".bc-row").getBoundingClientRect().right + 0.5));
-      ok(fit, "build card: the longer text fits its row at 360 px");
+      const fit = await G(() => { const c = document.getElementById("buildCard").getBoundingClientRect(); return [...document.querySelectorAll("#buildCard .bc-n")].every((e) => { const r = e.getBoundingClientRect(), row = e.closest(".bc-row").getBoundingClientRect(); return e.scrollWidth <= e.clientWidth + 1 && r.height <= 16 && r.right <= row.right + 0.5 && r.left >= row.left - 0.5; }) && c.right <= innerWidth && c.left >= 0; });
+      ok(fit, "build card: the longer text fits its row on one line, the card on screen at 360 px");
     }
     // reload: the saved game
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 }); await sleep(500);
