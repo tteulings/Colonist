@@ -536,6 +536,12 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 :root[data-theme] .app .pstrip .pchip .mini .ci { flex: none; width: 13px; height: 13px; filter: none; opacity: .9; }
 :root[data-theme] .app .pstrip.six-up .pchip .mini .ci, :root[data-theme] .app .pstrip[data-seats="6"] .pchip .mini .ci, :root[data-theme] .app .pstrip[data-seats="5"] .pchip .mini .ci { width: 10.5px; height: 10.5px; }
 :root[data-theme] .app .pstrip .pchip .mini [data-stat="road"] .ci { display: block; }
+/* w69 the knights crest (a shield over crossed swords) a quarter larger than the other stat glyphs, so it keeps its shape at phone size (a bare
+   "x" read as maths, the old helm as a little house), and 3 px before its number */
+:root[data-theme] .app .pstrip .pchip .mini [data-stat="knights"] { gap: 3px; }
+:root[data-theme] .app .pstrip .pchip .mini [data-stat="knights"] .ci { width: 16px; height: 16px; margin: -1px 0; opacity: 1; }
+:root[data-theme] .app .pstrip.six-up .pchip .mini [data-stat="knights"] .ci, :root[data-theme] .app .pstrip[data-seats="6"] .pchip .mini [data-stat="knights"] .ci, :root[data-theme] .app .pstrip[data-seats="5"] .pchip .mini [data-stat="knights"] .ci { width: 13px; height: 13px; }
+:root[data-theme] .app .pstrip.six-up .pchip .mini [data-stat="knights"], :root[data-theme] .app .pstrip[data-seats="6"] .pchip .mini [data-stat="knights"], :root[data-theme] .app .pstrip[data-seats="5"] .pchip .mini [data-stat="knights"] { gap: 2px; }
 .app .pstrip .pchip .mini [data-stat="road"]::before, .app .pstrip .pchip .mini.dense [data-stat="road"]::before { content: none; }
 /* a held award: the same stat on a soft gold pill with a gold rim (it was the loudest thing on the bar); "+2 points" is in its title and the tap legend */
 :root[data-theme] .app .pstrip .pchip .mini > span.award { background: color-mix(in srgb, var(--lead-gold, #E0A21B) 35%, transparent); color: inherit; box-shadow: inset 0 0 0 1px var(--lead-gold, #E0A21B); font-size: inherit; line-height: 14px; }

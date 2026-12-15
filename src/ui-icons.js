@@ -49,8 +49,9 @@ const C = {
   cards: `<path d="M6 6.5h1.5V19H15v.5a2 2 0 0 1-2 2H6a2.5 2.5 0 0 1-2.5-2.5V9A2.5 2.5 0 0 1 6 6.5z"/><rect x="9" y="2.5" width="11.5" height="15" rx="2.4" ${A("cards", "#B9862A")}/>`,
   // a development card: a purple card with a gold star
   devcard: `<path fill-rule="evenodd" d="M7.5 2h9A2.5 2.5 0 0 1 19 4.5v15a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 19.5v-15A2.5 2.5 0 0 1 7.5 2zM12 6.8l1.38 3.7 3.95.17-3.1 2.46 1.06 3.8L12 14.75l-3.29 2.18 1.06-3.8-3.1-2.46 3.95-.17z"/><path ${A("dev-star", "#F2B33D")} d="M12 6.8l1.38 3.7 3.95.17-3.1 2.46 1.06 3.8L12 14.75l-3.29 2.18 1.06-3.8-3.1-2.46 3.95-.17z"/>`,
-  // knights played / Largest army: a knight's great helm (ink, the T-shaped visor cut out) with a red plume
-  knight: `<path fill-rule="evenodd" d="M12 7.5c4.1 0 7 2.7 7 6.6v6.4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20.5v-6.4c0-3.9 2.9-6.6 7-6.6zM7.2 12.8V15h9.6v-2.2zm3.7 2.2v4.7h2.2V15z"/><path ${A("knight", "#C98C0A")} d="M10.6 6.6C10.4 3.7 12.6 1.6 15.6 1.6c2.1 0 3.9 1 4.9 2.6-2.2-.4-4.1.3-5.2 1.7-.6.8-1.4 1.1-2.4 1.1z"/>`,
+  // knights played / Largest army: a shield (ink rim, gold face) over two crossed swords (ink blades, tips out at the top corners; gold
+  // pommels at the bottom corners). w69: a great helm read as a little house at chip size, bare crossed swords as an "x"; the shield keeps it a crest
+  knight: `${[45, -45].map((a) => `<g transform="rotate(${a} 12 12)"><path d="M12 .4l1.8 2.4V15h-3.6V2.8z"/><rect x="10.8" y="15" width="2.4" height="5"/><circle cx="12" cy="21.4" r="1.9" ${A("knight", "#C98C0A")}/></g>`).join("")}<path fill-rule="evenodd" d="M6.6 6.4Q12 4.8 17.4 6.4V12c0 3.9-2.4 6.5-5.4 8.1C9 18.5 6.6 15.9 6.6 12zM8.3 7.7Q12 6.6 15.7 7.7V12c0 2.9-1.6 4.9-3.7 6.2-2.1-1.3-3.7-3.3-3.7-6.2z"/><path ${A("knight", "#C98C0A")} d="M8.3 7.7Q12 6.6 15.7 7.7V12c0 2.9-1.6 4.9-3.7 6.2-2.1-1.3-3.7-3.3-3.7-6.2z"/>`,
   // road length / Longest road: a road in perspective (asphalt brown) with a light centre line
   road: `<path fill-rule="evenodd" ${A("road", "#6B5440")} d="M9.5 3h5l6 18h-17zM11.3 5v3h1.4V5zm-.2 5v3.5h1.8V10zm-.2 6v3.5h2.2V16z"/><path ${A("road-line", "#F6E7C1")} d="M11.3 5v3h1.4V5zm-.2 5v3.5h1.8V10zm-.2 6v3.5h2.2V16z"/>`,
   // points (where a tile needs a mark): a gold cup on an ink stem and base
