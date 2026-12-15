@@ -1,4 +1,4 @@
-// Headless bot tournament (no browser).  node scripts/tournament.mjs --bots expert,master,rules --games 2000 --mode classic --seats 4 --seed 1 --workers 4 --out results.jsonl
+// Headless bot tournament (no browser).  node scripts/tournament.mjs --bots expert,master,rules --games 2000 --mode classic --seats 4 --seed 1 --workers 4 --out results.jsonl [--board double]
 // See docs/tournament.md. Games run on the golden harness (tests/golden/lib.mjs): real src/game.js, one seeded Math.random, counted search budgets.
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import fs from "node:fs";
@@ -41,7 +41,7 @@ async function worker() {
   parentPort.on("message", (job) => {
     if (!job) process.exit(0);
     const o = workerData.o, rows = [];
-    const spec = { id: "t" + job.game, seed: job.seed, seats: job.bots.map(labelPreset), ...MODES[o.mode] };
+    const spec = { id: "t" + job.game, seed: job.seed, seats: job.bots.map(labelPreset), ...MODES[o.mode], ...(o.board ? { board: o.board } : {}) }; // w66 --board double: Roar Special (with --mode rush: Rush on it)
     if (!o.golden) spec.seatBudgets = job.bots.map((b) => budgetOf(b, o, L.budgetFor));
     if (o.dump && o.mode !== "rush") {
       let last = -1;
@@ -117,9 +117,10 @@ function parseArgs(argv) {
   const a = {}; for (let i = 0; i < argv.length; i++) { const k = argv[i]; if (!k.startsWith("--")) continue; const key = k.slice(2); const nx = argv[i + 1]; if (nx == null || nx.startsWith("--")) a[key] = true; else { a[key] = nx; i++; } }
   const mode = a.mode || "classic"; if (!MODES[mode]) throw new Error("--mode must be classic|rush|seafarers|56");
   const o = { bots: String(a.bots || "expert,intermediate").split(",").map((s) => s.trim()).filter(Boolean), games: +(a.games ?? 100), mode, seats: +(a.seats ?? DEFAULT_SEATS[mode]), seed: +(a.seed ?? 1),
-    workers: Math.max(1, +(a.workers ?? os.availableParallelism?.() ?? os.cpus().length)), out: a.out || null, dump: !!a["dump-states"], dumpEvery: +(a["dump-every"] ?? 4), anchor: a.anchor || null, golden: !!a["golden-budgets"], budgetN: Object.fromEntries(String(a.budget || "").split(",").filter(Boolean).map((kv) => { const [k, v] = kv.split("="); return [k.trim(), +v]; })), quiet: !!a.quiet };
+    workers: Math.max(1, +(a.workers ?? os.availableParallelism?.() ?? os.cpus().length)), out: a.out || null, dump: !!a["dump-states"], dumpEvery: +(a["dump-every"] ?? 4), anchor: a.anchor || null, golden: !!a["golden-budgets"], budgetN: Object.fromEntries(String(a.budget || "").split(",").filter(Boolean).map((kv) => { const [k, v] = kv.split("="); return [k.trim(), +v]; })), quiet: !!a.quiet, board: a.board || null };
   if (mode === "56" && (o.seats < 5 || o.seats > 6)) throw new Error("--mode 56 needs --seats 5 or 6");
-  if (mode !== "56" && o.seats > 4) throw new Error("more than 4 seats: use --mode 56");
+  if (mode !== "56" && o.seats > 4 && o.board !== "double") throw new Error("more than 4 seats: use --mode 56 (or --board double, 3-6 seats)");
+  if (o.board === "double" && (o.seats < 3 || o.seats > 6)) throw new Error("--board double needs --seats 3-6");
   for (const k of Object.keys(o.budgetN)) if (!(o.budgetN[k] >= 1)) throw new Error("--budget name=N needs N >= 1 (" + k + ")");
   if (o.golden && (Object.keys(o.budgetN).length || o.bots.some((b) => b.includes("@")))) throw new Error("--golden-budgets excludes --budget and bot@n");
   if (o.seats < 2) throw new Error("--seats >= 2");
@@ -133,7 +134,7 @@ async function main() {
   // header = the first line: everything that decides the games. Resume refuses a file whose header differs.
   const { budgetFor } = await import("../src/master.js");
   const budgets = o.golden ? "golden" : Object.fromEntries([...new Set(o.bots)].map((b) => [b, budgetOf(b, o, budgetFor)]).filter((x) => x[1]));
-  const header = { header: { tool: "tournament196", bots: o.bots, mode: o.mode, seats: o.seats, seed: o.seed, budgets } };
+  const header = { header: { tool: "tournament196", bots: o.bots, mode: o.mode, seats: o.seats, seed: o.seed, budgets, ...(o.board ? { board: o.board } : {}) } };
   if (o.out && fs.existsSync(o.out) && fs.statSync(o.out).size) {
     const lines = fs.readFileSync(o.out, "utf8").split("\n").filter((l) => l.trim());
     let h; try { h = JSON.parse(lines[0]); } catch {}
@@ -158,7 +159,7 @@ async function main() {
   const iv = setInterval(tick, 1000);
   const nw = Math.min(o.workers, jobs.length);
   await Promise.all(Array.from({ length: nw }, () => new Promise((resolve, reject) => {
-    const w = new Worker(new URL(import.meta.url), { execArgv: ["--no-warnings"], workerData: { o: { mode: o.mode, dump: o.dump, dumpEvery: o.dumpEvery, golden: o.golden, budgetN: o.budgetN } } });
+    const w = new Worker(new URL(import.meta.url), { execArgv: ["--no-warnings"], workerData: { o: { mode: o.mode, dump: o.dump, dumpEvery: o.dumpEvery, golden: o.golden, budgetN: o.budgetN, board: o.board } } });
     w.on("message", (m) => {
       if (m !== "ready") {
         all.push(m.res); fin++;
