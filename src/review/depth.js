@@ -57,6 +57,10 @@ export function writePref({ depth, pol } = {}) {
 }
 
 /** the number of futures packed in o (one digit per future; with the control variate a future has more chars: w.js wPack) */
+/** "Analyse every game Deep automatically" (off by default) */
+export const AUTO_KEY = "colonist_review_autodeep";
+export const readAuto = () => ls()?.getItem(AUTO_KEY) === "1";
+export function writeAuto(on) { try { if (on) ls()?.setItem(AUTO_KEY, "1"); else ls()?.removeItem(AUTO_KEY); } catch (_) {} }
 export const oCount = (o) => { let k = 0; for (const c of o || "") if (c >= "0" && c <= "9") k++; return k; };
 /** the first F futures of a packed string */
 export function oSlice(o, F) {

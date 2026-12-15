@@ -19,4 +19,8 @@ export const NL_W67 = [
   ["Pick a move and tap ‘{x}’.", "Kies een zet en tik ‘{x}’."],
   ["Deep: move {a} of {b} · {t} left", "Diep: zet {a} van {b} · {t} over"], ["Deep: win chance line {n}% · {t} left", "Diep: winkanslijn {n}% · {t} over"],
   ["Deep: {a} of {b} moves checked", "Diep: {a} van {b} zetten gecontroleerd"],
+  // the run in the background
+  ["Analyse every game Deep automatically", "Na elk potje automatisch Diep analyseren"],
+  ["In the background after a game, while the app is open; it pauses when the app is not on screen.", "Op de achtergrond na een potje, zolang de app open is; pauzeert als de app niet in beeld is."],
+  ["Deep {n}%", "Diep {n}%"], ["paused", "gepauzeerd"], ["Deep", "Diep"], ["Deep analysis: open the review", "Diepteanalyse: open de analyse"],
 ];

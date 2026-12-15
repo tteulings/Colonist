@@ -36,7 +36,7 @@ import { ReviewAiPageMixin } from "./review-ai-page.js"; // v1.83 the AI tab's d
 import { ReviewLedgerMixin } from "./review-ledger.js"; // v1.90 the step ledger: refinement, progress credit, the card block and the round view
 import { LessonsMixin, installLessons } from "./lessons.js"; // v1.71 Lessons
 import { ReviewRefineMixin } from "./review-refine.js"; // v1.81 refine close / lean decisions with more futures
-import { ReviewDepthMixin } from "./review-depth.js"; // w67 the review depth: Standard / Deep / Super deep, who plays the futures
+import { ReviewDepthMixin, installDepth } from "./review-depth.js"; // w67 the review depth: Standard / Deep / Super deep, who plays the futures
 import { ReviewReasonsMixin } from "./review-reasons.js"; // v1.82 why A beats B, from the futures
 import { ReviewAgainMixin } from "./review-again.js"; // v1.41 … Review again (a saved game with today's engine)
 import { AnalysisMixin, LabMixin } from "./ai-analysis.js";
@@ -7719,6 +7719,7 @@ Object.assign(ColonistFullGame.prototype, ScreenGuardMixin); // w45 the error ca
 Object.defineProperties(ColonistFullGame.prototype, Object.getOwnPropertyDescriptors(HistoryMixin)); // v1.07 (keeps the `hist` getter a getter)
 Object.assign(ColonistFullGame.prototype, BotsPageMixin); // v1.23
 installHistory(ColonistFullGame);
+installDepth(ColonistFullGame); // w67 a Deep run after every game (an option), in the background
 installLessons(ColonistFullGame);
 installPost(ColonistFullGame); // v1.99 last: it replaces review, scorecard, Terugblik and Bots screens
 installDaily(ColonistFullGame, { normalizeSettings, loadLast: () => ColonistFullGame.loadLastSettings(), createBoardGeometry, assignTiles }); // v1.99.5 outermost: the daily puzzle

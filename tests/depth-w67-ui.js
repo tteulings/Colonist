@@ -162,6 +162,65 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.evaluate(() => document.querySelector(".rs-h")?.scrollIntoView({ block: "start" })); await sleep(300); await shot(page, "w67-super-en-412-dark");
     await ctx.close();
   }
+  // ── pass 3: NL, light, 360x780: a Deep run in the background (leave the review, Home, a hidden page, back), and Deep after every game ──
+  {
+    const { page, ctx } = await open("nl", 360, 780, false);
+    await page.evaluate(async ({ REAL, DF }) => { const D = await import("/src/review/depth.js"); if (!REAL) { D.DEPTHS.deep.F = DF; D.DP.chunk = 8; } }, { REAL, DF });
+    const fut = () => page.evaluate(() => { const j = window.__colonistGame._dpJob; return j ? { done: j.done, n: j.n, fut: j.futDone || 0, paused: !!j.paused } : null; });
+    const badge = () => page.evaluate(() => document.querySelector(".dp-badge")?.textContent.trim() || "");
+    await toCtl(page); await page.tap("[data-dpd=deep]");
+    let f0 = null; for (let k = 0; k < 60; k++) { await sleep(700); f0 = await fut(); if (f0 && f0.done >= 1) break; }
+    ok(!!f0 && f0.done >= 1, "bg: Diep runs", f0);
+    // leave the review: Home
+    await page.evaluate(() => window.__colonistGame.histExit({ list: false })); await sleep(1500);
+    const away = await page.evaluate(() => ({ rv: !!document.querySelector(".rv .rv-tabs"), cur: window.__colonistGame._rv?.id || null }));
+    let f1 = null; for (let k = 0; k < 30; k++) { await sleep(700); f1 = await fut(); if (!f1 || f1.done > f0.done) break; }
+    const b1 = await badge();
+    ok(!away.rv && !!f1 && f1.done > f0.done, "bg: Home, the review closed: the run goes on", { away, f0, f1 });
+    ok(/^Diep \d+%$/.test(b1), "bg: a small pill outside the review: Diep n%", b1);
+    await shot(page, "w67-bg-home-nl-360-light");
+    // a hidden page: the run waits (battery), and goes on when it is back
+    await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await sleep(4000); const h0 = await fut(); await sleep(6000); const h1 = await fut(); const bh = await badge();
+    ok(!!h0 && !!h1 && h1.paused && h1.fut === h0.fut && h1.done === h0.done, "bg: page hidden: the run pauses (no future played)", { h0, h1 });
+    ok(/gepauzeerd/.test(bh), "bg: the pill says it is paused", bh);
+    await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); });
+    let h2 = null; for (let k = 0; k < 30; k++) { await sleep(700); h2 = await fut(); if (!h2 || h2.fut > h1.fut) break; }
+    ok(!h2 || (h2.fut > h1.fut && !h2.paused), "bg: page back: the run goes on", h2);
+    // back to the review: the same run, its progress kept
+    await page.evaluate((i) => window.__colonistGame.histView(i, "review"), gid); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 });
+    await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(800);
+    const back = await fut(), sb = await st(page);
+    ok(!back || (back.done >= (h2 || h1).done && /^Diep: (zet \d+ van \d+|winkanslijn \d+%) · ~\d+ (s|min|h) over ?Stop$/.test(sb)) && !(await badge()), "bg: back in the review: the same run with its progress, no pill", { back, sb });
+    // away again until it is done: the done pill, a tap opens the review
+    if (await fut()) { await page.evaluate(() => window.__colonistGame.histExit({ list: false })); await sleep(800); await waitJob(page, 900); await sleep(1500);
+      const bd = await badge(); ok(/^Diep ✓$/.test(bd), "bg: done while away: the pill says Diep ✓", bd);
+      await shot(page, "w67-bg-done-nl-360-light");
+      await page.tap(".dp-badge"); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(800);
+      ok(!(await badge()), "bg: a tap on the pill opens the review (and the pill goes)"); }
+    await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(800);
+    const fin = await page.evaluate(() => { const g = window.__colonistGame, L = g._dpDeepLeft(); return { L, st: document.querySelector("[data-dpst=line]")?.textContent.replace(/\s+/g, " ").trim() }; });
+    ok(fin.L.done >= fin.L.dec && fin.L.lineDone >= fin.L.heads, "bg: the run finished the whole game (decisions and line)", fin);
+    const sv = await page.evaluate(async () => { const g = window.__colonistGame, e = await g.hist.get(g._rv.id); return !!e?.rv?.luck?.dp && Object.keys(Object.values(e.rv.luck.dp)[0]?.l || {}).length; });
+    ok(sv > 0, "bg: what the run computed is in the stored game (the next open resumes from it)", sv);
+    // Deep after every game: off by default; on: a Deep run starts by itself after the end of a game (here: the end screen of the game on
+    // screen, made the "just played" one), only when the option is on
+    await page.evaluate(() => { localStorage.setItem("colonist_review_depth", "std"); localStorage.setItem("colonist_review_rollout", '{"me":"builder","opp":"self"}'); window.__colonistGame._dpRefresh(); }); await sleep(400);
+    const endGame = () => page.evaluate(() => { const g = window.__colonistGame; g._histView = null; g._dpAutoT && clearInterval(g._dpAutoT); g._dpAutoT = 0; g.showGameOverOverlay({ quiet: true }); });
+    ok(await page.evaluate(() => localStorage.getItem("colonist_review_autodeep") == null), "auto: off by default");
+    await endGame(); await sleep(9000); ok(!(await fut()), "auto: off: nothing starts after a game");
+    await page.evaluate(() => { const g = window.__colonistGame; g._dpOpen = true; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(500);
+    await page.evaluate(() => document.querySelector("[data-dpauto]")?.scrollIntoView({ block: "center" })); await sleep(200);
+    const lab = await page.evaluate(() => document.querySelector(".dp-auto")?.textContent.trim() || ""); ok(lab === "Na elk potje automatisch Diep analyseren", "auto: the option in Dutch", lab);
+    await shot(page, "w67-auto-option-nl-360-light");
+    await page.tap("[data-dpauto]"); await sleep(300);
+    ok(await page.evaluate(() => localStorage.getItem("colonist_review_autodeep") === "1"), "auto: the option is remembered");
+    await page.evaluate(() => window.__colonistGame._dpStop()); await page.evaluate(() => { const g = window.__colonistGame; g._dpStopped?.clear(); });
+    await endGame(); let ja = null; for (let k = 0; k < 20 && !ja; k++) { await sleep(1000); ja = await page.evaluate(() => { const j = window.__colonistGame._dpJob; return j ? { kind: j.kind, pol: j.pol } : null; }); }
+    ok(!!ja && ja.kind === "game" && ja.pol.me === "builder" && (await page.evaluate(() => localStorage.getItem("colonist_review_depth"))) === "deep", "auto: on: a Deep run starts by itself after the game", ja);
+    await page.evaluate(() => { const g = window.__colonistGame; g._dpStop(); localStorage.removeItem("colonist_review_autodeep"); localStorage.removeItem("colonist_review_rollout"); localStorage.removeItem("colonist_review_depth"); });
+    await ctx.close();
+  }
   ok(errs.length === 0, "no page errors", errs.slice(0, 5));
   await b.close();
   console.log(fails ? `${fails} FAILED` : "ALL OK");
