@@ -6,6 +6,7 @@ import { SettingsUI, renderQuickToggle } from "./themes/settings-ui.js";
 import { TERRAIN_NAME, DEV_NAME, CARD_TEXT, harbourBadges, harbourScale, harbourScaleWanted, seaHarbourScale, pierDot, drawPierDot } from "./themes/art-util.js";
 import { Onboarding, introSeen } from "./themes/onboarding.js";
 import { Home, GameMenu, openNewGame } from "./shell.js"; // v1.99 the shell: Play tab, tab bar, New game sheet, Pause sheet
+import { feedback } from "./feedback.js"; // w70 Report a problem / My reports
 import { gamesBoard } from "./games-board.js"; // w57 the games leaderboard listens from the start (a reload straight into a game skips Home)
 import { SoundEngine } from "./sound.js";
 import { mapLayout, isMapBoard, isSeaBoard, assignMapTiles, assignMapPorts, randomShapeHexes, newShapeSeed } from "./sim/index.js"; // v1.99.3 Lake, Isthmus, Random shape
@@ -399,10 +400,12 @@ class ColonistFullGame extends GameCore {
       onSettings: () => this.settingsUI.open("look", { from: "pause" }),
       onIntro: () => this.onboarding.showIntro(0, false),
       onStats: () => this.liveStatsOpen(),
+      onReport: () => feedback().openForm(this, { from: "pause" }), // w70 Report a problem (src/feedback.js; only when the API is on)
     });
     const oldSlot = this.histOldSlot(); // read now: the resetGame() below clears a finished game
     this.hist.open().then(() => this.histMigrate(oldSlot)).then(() => { if (this.home?.open) this.home.render(); }); // the last game of the old storage becomes the first past game
-    try { gamesBoard().boot(this); } catch (_) { /* never in the way of the start */ } // w57 before the reload-into-a-game below: its game over is heard, missed ones caught up
+    try { gamesBoard().boot(this); } catch (_) { /* never in the way of the start */ }
+    try { feedback().boot(this); } catch (_) { /* w70 the report form: moments of the running game, reports that wait */ } // w57 before the reload-into-a-game below: its game over is heard, missed ones caught up
     // Every launch opens on the home screen. A saved game is restored behind it but held (no bots,
     // no Rush clock, nothing saved) until Continue; without one a fresh board waits behind it.
     this.onboardingHold = true;

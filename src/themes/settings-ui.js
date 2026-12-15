@@ -18,6 +18,7 @@ import { shakeSupported, shakeOn, setShakeOn } from "../shake-roll.js";
 import { etaDeepX } from "../review/eta.js"; // w47 the ratio from the same estimate as every review time
 import { setupSpotsPref, SETUP_SPOTS_KEY } from "../review/evaluate.js"; // w48 Start spots in review: All / Fast
 import { gamesBoard } from "../games-board.js"; // w48 the games leaderboard group
+import { feedback } from "../feedback.js"; // w70 Help: Report a problem, My reports
 
 /** v1.67 Text size (Compact / Normal / Large): a device preference, applied to <html data-textsize> (themes/base.css scales it). */
 export function getTextSize() { try { const v = localStorage.getItem("colonist_textsize"); return v === "normal" || v === "large" ? v : "compact"; } catch (_) { return "compact"; } }
@@ -209,6 +210,7 @@ export class SettingsUI {
         link("intro", "How does Katan work?", "Cards, robber, winning"))}
       ${g.dailyUi?.pz?.lb?.settingsHtml() || ""}
       ${gamesBoard().settingsHtml()}
+      ${feedback().settingsHtml()}
       ${this.group("shDataH", "Data",
         link("export", "Save my data", "Games, results and settings as a file"))}
       ${this.group("shAboutH", "About", `<div class="sh-set-embed" data-mount="version"></div>` +
@@ -243,6 +245,7 @@ export class SettingsUI {
     sw("[data-explain]", setExplain);
     g.dailyUi?.pz?.lb?.bindSettings(body, () => { if (this.el && this.view === "main") this.renderBody(true); });
     gamesBoard().bindSettings(body, () => { if (this.el && this.view === "main") this.renderBody(true); }, g);
+    feedback().bindSettings(body, g, this);
     on("[data-go]", (e) => {
       const k = e.currentTarget.dataset.go;
       if (k === "theme") { this.view = "theme"; this.renderBody(); this.el.querySelector("h1")?.focus({ preventScroll: true }); }
