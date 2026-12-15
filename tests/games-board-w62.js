@@ -15,7 +15,7 @@ const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "
 const DAY = "2026-12-02T10:00:00+01:00", NOW = Date.parse(DAY), D = 864e5;
 
 let store = memStore(), log = [];
-const env = { PEPPER: "mock-pepper", ALLOWED_ORIGIN: "http://localhost:*", get now() { return NOW + 60e3; } };
+const env = { PEPPER: "mock-pepper", ALLOWED_ORIGIN: "http://localhost:*", CHAMP_FROM: "2026-11-02", get now() { return NOW + 60e3; } }; // r2: trophies start at the deploy week (default 14 Dec 2026); this test lives on 2 Dec, so it moves the start back (api/test/points.test.js checks the default)
 const api = http.createServer((req, res) => {
   let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", async () => {
     const u = new URL(req.url, "http://x"); let body = null; if (raw) { try { body = JSON.parse(raw); } catch (_) { body = undefined; } }
@@ -74,7 +74,7 @@ async function asTijs(G, games, metas = []) {
 }
 const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); };
 const waitBody = (page) => page.waitForFunction(() => { const b = document.querySelector("[data-glb-body]"); return b && !/Loading|Laden/.test(b.textContent); }, null, { timeout: 10000 }).catch(() => {});
-const overflow = (G) => G(() => ({ page: document.documentElement.scrollWidth - innerWidth, wide: [...document.querySelectorAll(".glb *")].filter((e) => { if (e.closest(".glb-conf")) return false; const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }));
+const overflow = (G) => G(() => ({ page: document.documentElement.scrollWidth - innerWidth, wide: [...document.querySelectorAll(".glb *")].filter((e) => { if (e.closest(".glb-conf, .glb-dots")) return false; /* the chip row scrolls sideways */ const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }));
 const sizes = (G) => G(() => {
   const small = [], tiny = [];
   for (const e of document.querySelectorAll(".glb *")) {
@@ -135,6 +135,14 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   const cups = await G(() => Object.fromEntries([...document.querySelectorAll(".glb-pd, .glb-li")].map((e) => [(e.querySelector(".glb-nm") || e.querySelector(".glb-pd-n")).textContent.replace(/×\d/, "").trim(), e.querySelector(".glb-cup")?.getAttribute("aria-label") || ""])));
   ok(/^2×/.test(cups.Bram) && /^1×/.test(cups.Rosa) && !cups.Anna, `${tag}: trophies: Bram 2×, Rosa 1×`, cups);
   ok((nl ? /Nog 17 punten om Rosa in te halen · Nog 47 tot #1/ : /17 points to pass Rosa · 47 to #1/).test(st.hint || ""), `${tag}: the progress hint`, st.hint);
+  const pg = await G(() => ({ chips: [...document.querySelectorAll(".glb-dot")].map((b) => b.querySelector(".glb-dot-l")?.textContent.trim() || ""), dots: document.querySelectorAll(".glb-pdots i").length, on: [...document.querySelectorAll(".glb-pdots i")].findIndex((i) => i.classList.contains("on")), menu: (() => { const r = document.querySelector(".glb-menu-b").getBoundingClientRect(); return r.width >= 40 && r.right <= innerWidth && r.left > innerWidth / 2; })(), per: document.querySelector(".glb-per")?.textContent }));
+  ok(pg.chips.join() === (nl ? "7 dagen,Altijd,Precisie,Gespeeld,Jij" : "7 days,All time,Accuracy,Played,You") && pg.dots === 5 && pg.on === 0 && pg.menu, `${tag}: every page chip has a short name; dots under them; ⋯ pinned at the end`, pg);
+  ok(pg.per === (nl ? "Punten · laatste 7 dagen" : "Points · last 7 days"), `${tag}: the card says what and over which period`, pg.per);
+  ok(mvs.every((r) => /:(up\d|dn\d|eq|nw)/.test(r)), `${tag}: every row on the 7 days board has a movement mark (a dash when unchanged)`, mvs);
+  const bar1 = await G(() => { const i = document.querySelector(".glb-hint2 .glb-bar i"); return i && i.style.width + "|" + getComputedStyle(i).animationName; });
+  await G(() => import("./src/games-board.js").then((m) => m.gamesBoard().paintBody())); await sleep(60);
+  const bar2 = await G(() => { const i = document.querySelector(".glb-hint2 .glb-bar i"); return i && i.style.width + "|" + getComputedStyle(i).animationName; });
+  ok(bar1 && bar1 === bar2 && /\|none$/.test(bar1), `${tag}: the progress bar: the same fill on every paint, no grow animation`, [bar1, bar2]);
   let s = await sizes(G), o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: 7 days: text >= 11.5 px, taps >= 40 px, no overflow`, { s, o });
   if (nl) { const t = await G(() => document.querySelector(".glb").innerText); ok(!/\b(points|games|won|you passed|Champion|days|All time|new)\b/.test(t), `${tag}: no English of ours`, t.match(/\b(points|games|won|Champion|days|new)\b/)); }
   await shot(page, `${tag}-1-podium-7days.png`);
@@ -153,6 +161,8 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   await sleep(900);
   const mo2 = await G(() => ({ n: document.querySelector(".glb-mo-n")?.textContent, me: document.querySelector(".glb-li.me .glb-rk2, .glb-pd.me .glb-pd-b")?.textContent }));
   ok(mo2.n === "+24", `${tag}: it counts up to +24`, mo2);
+  const hit = await G(() => [...document.querySelectorAll(".glb-hit")].map((e) => (e.querySelector(".glb-nm") || e.querySelector(".glb-pd-n"))?.textContent.replace(/×\d/, "").trim() + ":" + getComputedStyle(e.matches(".glb-pd") ? e.querySelector(".glb-av") : e).animationName));
+  ok(hit.length === 1 && /^Rosa:glb-hit/.test(hit[0]), `${tag}: the one you passed (Rosa) pulses`, hit);
   await shot(page, `${tag}-3-moment.png`);
   // once: the next board load does not show it again
   await G(() => window.__colonistGame && document.dispatchEvent(new Event("visibilitychange"))); await sleep(500);
@@ -172,6 +182,8 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   await waitBody(page); await sleep(200);
   const all = await G(() => [...document.querySelectorAll(".glb-pd .glb-pd-n")].map((e) => e.textContent.replace(/\d.*$/, "").trim()));
   ok(all.includes("Sanne"), `${tag}: All time has its own podium (Sanne)`, all);
+  const at = await G(() => ({ champ: !!document.querySelector(".glb-champ"), per: document.querySelector(".glb-per")?.textContent, mv: [...document.querySelectorAll(".glb-pd:not(.free), .glb-li")].map((e) => e.querySelector(".glb-mv")?.className.replace("glb-mv", "").trim() || "") }));
+  ok(!at.champ && at.per === (nl ? "Punten · altijd" : "Points · all time") && at.mv.every((c) => /^(up|dn|eq|nw)$/.test(c)), `${tag}: All time: no "champion last week" (that is the 7 days page's), a movement mark on every row`, at);
   await shot(page, `${tag}-4-alltime.png`);
   await drag(page, W0 / 2, y, W0 / 2 + 6, y - 220, { ms: 250 }); ok((await pageNow(G)) === "all", `${tag}: a vertical drag scrolls, no page change`);
   await drag(page, W0 / 2 + 40, y, W0 / 2 - 20, y, { steps: 6, ms: 600 }); ok((await pageNow(G)) === "all", `${tag}: a short slow drag springs back`);
@@ -179,8 +191,12 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   await waitBody(page); await sleep(200); await shot(page, `${tag}-5-accuracy.png`);
   const acc = await G(() => [...document.querySelectorAll(".glb-pd .glb-pd-v")].map((e) => e.textContent.trim()));
   ok(acc.every((t) => /%$/.test(t) || !t.trim()), `${tag}: Accuracy ranks by accuracy`, acc);
+  const af = await G(() => ({ ranked: !!document.querySelector(".glb-li.me:not(.glb-mine .glb-li), .glb-pd.me"), foot: [...document.querySelectorAll(".glb-foot")].map((e) => e.textContent.trim()) }));
+  ok(af.ranked || (af.foot.length === 1 && (nl ? /^Nog \d+ beoordeelde potjes? om mee te doen$|^Nog 1 beoordeeld potje om mee te doen$/ : /^\d+ more reviewed games? to join$/).test(af.foot[0])), `${tag}: Accuracy without you: the foot says why, not a player count`, af);
   await page.click(".glb-dot[data-glb-page=played]"); await waitBody(page); await sleep(250);
   ok((await pageNow(G)) === "played", `${tag}: a dot goes to its page`);
+  ok(log.filter((x) => x.route === "games/board").pop().query.scope === "all" && (await G(() => document.querySelector(".glb-per")?.textContent)) === (nl ? "Meest gespeeld · altijd" : "Most played · all time"), `${tag}: Most played: all time, and it says so`);
+  ok(await G(() => { const r = document.querySelector(".glb-menu-b").getBoundingClientRect(), c = document.querySelector(".glb-dot.on").getBoundingClientRect(); return r.right <= innerWidth && r.width >= 40 && c.right <= r.left + 1 && c.left >= 0; }), `${tag}: Most played: the ⋯ still there, the current chip in view`);
   await shot(page, `${tag}-6-most-played.png`);
   // the You page (last): tiles from Past games; a tile opens its game
   await drag(page, W0 - 50, y, 50, y, { steps: 8, ms: 240 }); await sleep(300);
@@ -188,6 +204,10 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   await page.waitForSelector(".glb-tiles", { timeout: 5000 }).catch(() => {});
   const you = await G(() => ({ tiles: [...document.querySelectorAll(".glb-tile")].map((t) => t.querySelector(".glb-tl-h")?.textContent.trim()), taps: [...document.querySelectorAll(".glb-tile.tap")].map((t) => t.dataset.glbGame), streak: document.querySelector(".glb-tile.hot .glb-tl-v")?.textContent.trim(), bars: document.querySelectorAll(".glb-sb").length }));
   ok(you.tiles.length >= 8 && you.taps.length >= 3 && (nl ? /3 op rij/ : /3 in a row/).test(you.streak || "") && you.bars >= 3, `${tag}: You: tiles (streak, win rate, week, time, toughest, fastest, accuracy, rival, by level)`, you);
+  const yl = await G(() => ({ names: [...document.querySelectorAll(".glb-sb-k small")].map((e) => [e.textContent, Math.round(e.getBoundingClientRect().height), parseFloat(getComputedStyle(e).lineHeight)]), sub: document.querySelector(".glb-lvls .glb-tl-h + .glb-lv-sub")?.textContent, foot: document.querySelector(".glb-you .glb-foot")?.textContent.trim(), fc: getComputedStyle(document.querySelector(".glb-you .glb-foot") || document.body).color, hc: getComputedStyle(document.querySelector(".glb-tl-v") || document.body).color, wk: document.querySelector(".glb-tl-src")?.textContent }));
+  ok(yl.names.length >= 3 && yl.names.every(([t, h, lh]) => !/\u00ad|-/.test(t) && h <= lh + 2) && yl.sub === (nl ? "De sterkste bot aan tafel" : "The strongest bot at the table"), `${tag}: You: the chart's subtitle under its title; every level name whole on one line`, yl.names);
+  ok(yl.foot === (nl ? "Uit eerdere spellen op deze telefoon" : "From past games on this phone") && yl.fc !== yl.hc, `${tag}: You: the footer, in muted ink`, [yl.foot, yl.fc, yl.hc]);
+  ok((nl ? /^Op deze telefoon · \d+ op de ranglijst$/ : /^On this phone · \d+ on the leaderboard$/).test(yl.wk || ""), `${tag}: You: the week tile says what it counts (this phone) and what the board has`, yl.wk);
   ok(you.tiles.includes(nl ? "Je rivaal" : "Your rival") && you.tiles.includes(nl ? "Sterkste bot verslagen" : "Toughest bot beaten"), `${tag}: a rival and the toughest bot beaten`, you.tiles);
   s = await sizes(G); o = await overflow(G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: You: sizes, no overflow`, { s, o });
   await shot(page, `${tag}-7-you.png`);
@@ -219,7 +239,8 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   await page.click(".glb [data-glb=board]"); await waitBody(page); await sleep(150);
   // the (i): points explained in plain words
   await page.click(".glb [data-glb-i=self]"); await sleep(100);
-  ok((nl ? /Winst: 10 \+ de sterkte van elke bot/ : /A win: 10 \+ the strength of each bot/).test(await G(() => document.querySelector("#glbM-self").textContent)), `${tag}: the (i) says how points work`);
+  const inf = await G(() => ({ h: document.querySelector("#glbM-self .glb-more-h")?.textContent, li: [...document.querySelectorAll("#glbM-self li")].map((e) => e.textContent), t: document.querySelector("#glbM-self").textContent }));
+  ok(inf.h === (nl ? "Zo verdien je punten" : "How you earn points") && inf.li.length === 6 && inf.li.some((t) => (nl ? /^Winst: 10, plus de sterkte van elke bot/ : /^A win: 10, plus the strength of each bot/).test(t)) && !/:[^:.]*:/.test(inf.t.split(".")[0] + "."), `${tag}: the (i): how you earn points, as a list; no double colon`, inf);
   await shot(page, `${tag}-9-info.png`);
   ok(errs.length === 0, `${tag}: no page errors`, errs); await ctx.close();
 
@@ -230,6 +251,9 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   await two.page.click(".sh-tabs [data-tab=board]"); await waitBody(two.page); await sleep(400);
   const e2 = await two.G(() => ({ pd: [...document.querySelectorAll(".glb-pd")].map((e) => e.className), free: document.querySelector(".glb-pd.free .glb-pd-n")?.textContent, crown: getComputedStyle(document.querySelector(".glb-pd1 .glb-crown")).animationName }));
   ok(e2.pd.length === 3 && e2.pd.filter((c) => c.includes("free")).length === 1 && e2.free === (nl ? "Nog vrij" : "Free spot") && e2.crown === "none", `${tag}: two players: the podium with a free step; reduced motion: no animation`, e2);
+  const inv = await two.G(() => ({ t: document.querySelector(".glb-inv b")?.textContent, b: document.querySelector(".glb-inv [data-glb=play]")?.textContent, me: !!document.querySelector(".glb-pd.me"), hint: document.querySelector(".glb-hint2")?.textContent.trim(), lead: !!document.querySelector(".glb-bar.lead s"), av: [document.querySelector(".glb-pd1 .glb-av").getBoundingClientRect().width, document.querySelector(".glb-pd2 .glb-av").getBoundingClientRect().width] }));
+  ok(inv.b === (nl ? "Spelen" : "Play") && (inv.me ? (nl ? /^Plek 3 is nog vrij/ : /^Spot 3 is still free/) : (nl ? /^Speel een potje om plek 3 te pakken$/ : /^Play a game to take spot 3$/)).test(inv.t || ""), `${tag}: two players: an invitation to take spot 3, with Play`, inv);
+  ok(inv.av[0] > inv.av[1] + 12, `${tag}: #1's avatar is the biggest`, inv.av);
   s = await sizes(two.G); o = await overflow(two.G); ok(!s.small.length && !s.tiny.length && o.page <= 0 && !o.wide.length, `${tag}: two players: sizes, no overflow`, { s, o });
   await shot(two.page, `${tag}-10-two-players.png`);
   ok(two.errs.length === 0, `${tag}: no page errors (two players)`, two.errs); await two.ctx.close();

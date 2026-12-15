@@ -77,6 +77,7 @@ test("movement since yesterday: rolling and all time; new entries are marked", a
 });
 
 test("weekly champion: the top of a finished Mon-Sun week, a trophy per week won, kept once final", async () => {
+  const ce = (o = {}) => env({ CHAMP_FROM: "2026-11-02", ...o }); // the champion weeks start where the app setting says
   const s = memStore(); for (const [k, n] of [[1, "Anna"], [2, "Bram"]]) await join(s, k, n);
   // week of Mon 23 Nov: Bram wins it; week of Mon 30 Nov (this week, at NOW): not finished
   const wk1 = Date.parse("2026-11-25T12:00:00+01:00");
@@ -86,14 +87,17 @@ test("weekly champion: the top of a finished Mon-Sun week, a trophy per week won
   await res(s, 2, game({ end: wk1, bots: ["master", "master", "master"] }), { env: e1 }); // 34
   await res(s, 1, game({ end: NOW - 3600e3, bots: ["grandmaster", "grandmaster", "grandmaster"] })); // this week: Anna 52
   let b = await board(s, 1, { scope: "all" });
+  assert.equal(b.champ, undefined, "by default no trophies for weeks before the deploy week (14 Dec 2026)");
+  b = await board(s, 1, { scope: "all" }, { env: ce() });
   assert.deepEqual(b.champ && [b.champ.nick, b.champ.pts, b.champ.fin], ["Bram", 34, false], "Wednesday: not final yet");
   assert.equal(b.top.find((x) => x.nick === "Bram").cups, 1); assert.equal(b.top.find((x) => x.nick === "Anna").cups, undefined);
-  const e2 = env({ now: Date.parse("2026-12-03T12:00:00+01:00") }); // Thursday: final
+  assert.deepEqual(b.me.lead, { nick: "Bram", gap: 52 + 28 - 34, of: 80 }, "at #1: the lead over #2");
+  const e2 = ce({ now: Date.parse("2026-12-03T12:00:00+01:00") }); // Thursday: final
   b = await board(s, 1, { scope: "7d" }, { env: e2 }); assert.equal(b.champ.fin, true);
   const row = await s.get("GChamp", "w", "00327"); assert.equal(row.aid, H(2)); assert.equal(row.fin, 1);
   // next week: Anna wins the week of 30 Nov; Bram keeps his trophy; the final week is not recomputed
   await s.upsert("GChamp", { ...row, p: 999 });
-  const e3 = env({ now: Date.parse("2026-12-10T12:00:00+01:00") });
+  const e3 = ce({ now: Date.parse("2026-12-10T12:00:00+01:00") });
   b = await board(s, 2, { scope: "all" }, { env: e3 });
   assert.equal(b.champ.nick, "Anna"); assert.equal(b.top.find((x) => x.nick === "Anna").cups, 1); assert.equal(b.me.cups, 1);
   assert.equal((await s.get("GChamp", "w", "00327")).p, 999, "a final week stays as it was");

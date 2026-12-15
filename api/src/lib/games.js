@@ -37,7 +37,10 @@ function pointsOf(g) {
   if (g.acc != null && Number.isFinite(+g.acc)) p += Math.min(5, Math.max(0, Math.floor(+g.acc / 20)));
   return p;
 }
-const HEAL_MAX = 25, FIRST_MON = 306, FINAL_AFTER = 3; // FIRST_MON: Monday 2 Nov 2026, the first week with a champion; a week is final 3 days after its Sunday (live reports take up to 3 days)
+const HEAL_MAX = 25, FIRST_MON = 348, FINAL_AFTER = 3; // FIRST_MON: Monday 14 Dec 2026, the deploy week of the points: the first week with a champion
+// (no trophies for weeks before the points existed). App setting CHAMP_FROM (a date, YYYY-MM-DD) moves it: the week of that date is the first.
+// A week is final 3 days after its Sunday (live reports take up to 3 days).
+const firstMon = (env) => { const v = env && env.CHAMP_FROM, t = v ? Date.parse(v + "T12:00:00Z") : NaN; return Number.isFinite(t) ? range("week", dayIdOf(t))[0] : FIRST_MON; };
 const DAY_CAP = 40, HOUR_CAP = 60, BACKFILL_MAX = 100, ACC_WINDOW = 3 * 864e5, LIVE_AGE = 3 * 864e5, BACKFILL_AGE = 400 * 864e5, SKEW = 5 * 60e3;
 const TOP = 50;
 const GID = /^[0-9a-z]{6,24}$/;
@@ -283,12 +286,12 @@ async function deleteGamesMe(store, env, req) {
 }
 
 const pad5 = (d) => String(d).padStart(5, "0");
-/** w62 the weekly champions: GChamp w/<monday> = { aid, p, fin }. Weeks since FIRST_MON that ended are worked out once (at most 6 per call); the
+/** w62 the weekly champions: GChamp w/<monday> = { aid, p, fin }. Weeks since the first (FIRST_MON or CHAMP_FROM) that ended are worked out once (at most 6 per call); the
  *  last one again on every read until it is final (FINAL_AFTER days after its Sunday). Ties: more points, more wins, more games, then the name. */
-async function champions(store, now, nicks) {
+async function champions(store, now, nicks, first = FIRST_MON) {
   const today = dayIdOf(now), mon = range("week", today)[0], have = new Map((await store.list("GChamp", { pk: "w" })).map((r) => [+r.rowKey, r]));
   let n = 0;
-  for (let w = mon - 7; w >= FIRST_MON && n < 6; w -= 7) {
+  for (let w = mon - 7; w >= first && n < 6; w -= 7) {
     if (have.get(w)?.fin) continue;
     n += 1;
     let rows = await store.list("GStats", { pk: "W" + w + "|all" });
@@ -335,7 +338,7 @@ async function getGamesBoard(store, env, req) {
     before = new Map(rank(yRows.map(conv)).map((x) => [x.aid, x.rank]));
   }
   // w62 weekly champions: trophies per identity (points, all modes)
-  const ch = await champions(store, now, nicks), cups = new Map();
+  const ch = await champions(store, now, nicks, firstMon(env)), cups = new Map();
   for (const r of ch.values()) if (r.aid) cups.set(r.aid, (cups.get(r.aid) || 0) + 1);
   const row = (x) => ({ rank: x.rank ?? null, nick: x.nick, games: x.games, wins: x.wins, win: x.win, acc: x.acc, accN: x.accN, time: x.time, pts: x.pts, ...(cups.get(x.aid) ? { cups: cups.get(x.aid) } : {}), ...(before && x.rank ? (before.has(x.aid) ? { mv: before.get(x.aid) - x.rank } : { nw: true }) : {}), ...(x.aid === aid ? { me: true } : {}) });
   const from = scope === "all" ? null : roll ? today - roll + 1 : range(scope, today)[0];
@@ -347,6 +350,8 @@ async function getGamesBoard(store, env, req) {
     body.me = m ? { ...row(m), ok: ok(m) } : { rank: null, nick: await nickOf(store, aid), games: 0, wins: 0, win: 0, acc: null, accN: 0, time: 0, pts: 0, ...(cups.get(aid) ? { cups: cups.get(aid) } : {}), me: true, ok: false };
     // w62 the one just above you (the progress hint "6 points to pass Rosa"), when you are ranked and not first
     if (m && ok(m) && m.rank > 1) { const up = named.filter((y) => val(y) > val(m)).pop(); if (up) body.me.next = { nick: up.nick, gap: val(up) - val(m), rank: up.rank }; }
+    // w62 r2 at #1 alone: the lead over the next one (the hint "12 points ahead of Bram")
+    if (m && ok(m) && m.rank === 1) { const dn = named.find((y) => y.aid !== aid && val(y) < val(m)); if (dn) body.me.lead = { nick: dn.nick, gap: val(m) - val(dn), of: val(m) }; }
   }
   return out(200, body);
 }

@@ -68,7 +68,7 @@ const WHY = ["too_fast", "too_old", "day_cap", "bad_duration", "bad_turns", "bad
 /** w57 a refusal's reason as a short phrase ("played too fast"); anything else: "not accepted". */
 const whyText = (w) => GT(WHY.includes(w) ? "why_" + w : "why_other");
 // w62 the pages you swipe through (default: 7 days); a page = a server board (scope + sort) or "you" (from this phone's Past games)
-export const PAGES = [{ k: "week", scope: "7d", sort: "points", t: "pgWeek", ic: "clock" }, { k: "all", scope: "all", sort: "points", t: "pgAll", ic: "trophy" }, { k: "acc", scope: "all", sort: "acc", t: "pgAcc", ic: "target" }, { k: "played", scope: "7d", sort: "games", t: "pgPlayed", ic: "dice" }, { k: "you", t: "pgYou", ic: "bars" }];
+export const PAGES = [{ k: "week", scope: "7d", sort: "points", t: "pgWeek", sh: "shWeek", per: "perWeek", ic: "clock" }, { k: "all", scope: "all", sort: "points", t: "pgAll", sh: "shAll", per: "perAll", ic: "trophy" }, { k: "acc", scope: "all", sort: "acc", t: "pgAcc", sh: "shAcc", per: "perAcc", ic: "target" }, { k: "played", scope: "all", sort: "games", t: "pgPlayed", sh: "shPlayed", per: "perPlayed", ic: "dice" }, { k: "you", t: "pgYou", sh: "shYou", ic: "bars" }]; // r2: Most played is all time;
 const SW_SLOP = 10, SW_DIST = 0.25, SW_FLING = 0.4, SW_RUBBER = 0.3, SW_MS = 200, SW_EASE = "cubic-bezier(.2,.8,.3,1)"; // = src/post-install.js
 const MOMENT_MS = 2 * 864e5;
 const reduced = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) { return false; } };
@@ -76,6 +76,7 @@ const UP = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5 10 8.5H2
 const CUP = `<svg class="glb-cupi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0Z" fill="#F2C94C" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 5H4.5a2.5 2.5 0 0 0 3 3.6M17 5h2.5a2.5 2.5 0 0 1-3 3.6" fill="none" stroke="#9A6B00" stroke-width="1.6" stroke-linecap="round"/><path d="M12 13v4M8.5 20.5h7l-1-3.5h-5Z" fill="#E3B544" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 const CROWN = `<svg viewBox="0 0 32 20" aria-hidden="true"><path d="M3 17 1.5 4.5l8 6L16 1l6.5 9.5 8-6L29 17Z" fill="#F2C94C" stroke="#9A6B00" stroke-width="1.6" stroke-linejoin="round"/><circle cx="16" cy="12" r="2" fill="#C0392B"/></svg>`;
 const FLAME = `<svg class="glb-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 0-9Z" fill="#E8743B" stroke="#9A3A0B" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+const EQ = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const DOTS = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18.5" cy="12" r="2" fill="currentColor"/></svg>`;
 // an initial disc per name: one of 8 colours (picked from the name, the same on every phone), white text
 const AV_C = ["#2E7D6B", "#B5562B", "#5A62B8", "#9B4F96", "#3E7CB1", "#7A8B2F", "#B8455B", "#6D5A45"];
@@ -332,6 +333,7 @@ export class GamesBoard {
     sc.innerHTML = (this.view === "join" ? this.joinHtml() : this.view === "code" ? this.codeHtml() : this.view === "enter" ? this.enterHtml() : daily ? daily.cardHtml() : this.boardHtml());
     if (daily) daily.bind(sc);
     this.afterBody();
+    { const d = sc.querySelector(".glb-dots"), c = d?.querySelector(".glb-dot.on"); if (c) { const dr = d.getBoundingClientRect(), cr = c.getBoundingClientRect(); if (cr.left < dr.left) d.scrollLeft += cr.left - dr.left - 12; else if (cr.right > dr.right) d.scrollLeft += cr.right - dr.right + 12; } } // r2 the current page's chip in view
     if (this.view === "join" || this.view === "enter") setTimeout(() => { try { sc.querySelector("input[type=text]")?.focus({ preventScroll: true }); } catch (_) {} }, 30);
   }
   /** w53 the Daily puzzle board (src/leaderboard.js), when this app has one: the tab shows it too. */
@@ -354,13 +356,17 @@ export class GamesBoard {
 
   /** w53 an (i) tap: the details stay out of sight until asked for. `id` names the detail; it stays open across repaints. */
   infoBtn(id, cls = "", label = "") { const on = !!this.more?.[id]; return `<button type="button" class="glb-i${cls}" data-glb-i="${id}" aria-expanded="${on}" aria-controls="glbM-${id}"${label ? "" : ` aria-label="${esc(GT("info"))}"`}>${label ? `<span class="glb-tag">${esc(label)}</span>` : ""}${INFO}</button>`; }
-  infoHtml(id, key) { return `<p class="glb-more" id="glbM-${id}"${this.more?.[id] ? "" : " hidden"}>${[].concat(key).map((k) => esc(GT(k))).join("<br><br>")}</p>`; }
+  infoHtml(id, key, extra = "") { return `<div class="glb-more" id="glbM-${id}"${this.more?.[id] ? "" : " hidden"}>${[].concat(key).map((k) => `<p>${esc(GT(k))}</p>`).join("")}${extra}</div>`; }
+  /** r2 "How you earn points" as a short list (the (i) of the title row) */
+  ptsHtml() { return `<p class="glb-more-h">${esc(GT("ptsH"))}</p><ul class="glb-more-ul">${["ptsB1", "ptsB2", "ptsB3", "ptsB4", "ptsB5", "ptsB6"].map((k) => `<li>${esc(GT(k))}</li>`).join("")}</ul>`; }
   toggleInfo(b, root) { this.more = this.more || {}; const id = b.dataset.glbI, on = !this.more[id]; this.more[id] = on; b.setAttribute("aria-expanded", String(on)); const p = root.querySelector(`#glbM-${id}`); if (p) p.hidden = !on; }
-  /** the page indicator: the current page a pill with its name, the others an icon each (a tap goes there); the ⋯ menu at the end */
+  /** the page row: a short name per page (the current one a pill with its icon; a tap goes there), scrolling sideways when it does not fit;
+   *  the ⋯ menu pinned at the end (never scrolled away); dots under it say where you are (r2: the chips were bare icons) */
   pagerHtml() {
-    const on = this.mode !== "all";
-    const dots = PAGES.map((p) => { const cur = p.k === this.page; return `<button type="button" role="tab" class="glb-dot${cur ? " on" : ""}" data-glb-page="${p.k}" aria-selected="${cur}" aria-label="${esc(GT(p.t))}">${oicon(p.ic)}${cur ? `<span class="glb-dot-l">${esc(GT(p.t))}</span>` : ""}</button>`; }).join("");
-    return `<div class="glb-pager"><div class="glb-dots" role="tablist" aria-label="${esc(GT("pages"))}">${dots}</div><button type="button" class="glb-menu-b${on ? " on" : ""}" data-glb="menu" aria-expanded="${!!this.menuOpen}" aria-controls="glbMenu" aria-label="${esc(GT("menu"))}">${on ? oicon("sliders") : DOTS}</button></div>`;
+    const on = this.mode !== "all", i = PAGES.findIndex((p) => p.k === this.page);
+    const chips = PAGES.map((p) => { const cur = p.k === this.page; return `<button type="button" role="tab" class="glb-dot${cur ? " on" : ""}" data-glb-page="${p.k}" aria-selected="${cur}" aria-label="${esc(GT(p.t))}">${cur ? oicon(p.ic) : ""}<span class="glb-dot-l">${esc(GT(p.sh))}</span></button>`; }).join("");
+    const dots = `<div class="glb-pdots" role="img" aria-label="${esc(GT("pageN", { i: i + 1, n: PAGES.length }))}">${PAGES.map((p) => `<i${p.k === this.page ? ' class="on"' : ""}></i>`).join("")}</div>`;
+    return `<div class="glb-pager"><div class="glb-dots" role="tablist" aria-label="${esc(GT("pages"))}" data-noswipe>${chips}</div><button type="button" class="glb-menu-b${on ? " on" : ""}" data-glb="menu" aria-expanded="${!!this.menuOpen}" aria-controls="glbMenu" aria-label="${esc(GT("menu"))}">${on ? oicon("sliders") : DOTS}</button></div>${dots}`;
   }
   /** the ⋯ menu: the mode filter, and your entry (name, recovery code): out of the way, one tap away */
   menuHtml() {
@@ -374,7 +380,7 @@ export class GamesBoard {
     const chip = this.mode !== "all" ? `<div class="glb-mchips"><button type="button" class="glb-mchip" data-glb="modeall" aria-label="${esc(GT("modeClear", { m: GT(PICK_T.mode[this.mode]) }))}">${esc(GT(PICK_T.mode[this.mode]))}${XS}</button></div>` : "";
     const head = `<section class="glb-board2" aria-labelledby="glbBH"><h2 id="glbBH" class="glb-vh">${esc(GT("title"))}</h2>${this.pagerHtml()}${this.menuHtml()}${chip}
       <div class="glb-pages" data-glb-pages><div class="glb-page glb-pg-${this.page}" data-glb-body aria-live="polite">${this.bodyHtml()}</div></div></section>`;
-    return this.infoHtml("self", ["selfMore", "ptsMore"]) + (j ? head : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
+    return this.infoHtml("self", ["selfMore"], this.ptsHtml()) + (j ? head : this.ctaHtml(d) + head); // w53 not joined: the way in comes first
   }
   bodyHtml() {
     if (this.page === "you") return this.youHtml();
@@ -387,26 +393,28 @@ export class GamesBoard {
     const valU = (x) => (sort === "points" ? GT("ptShort") : sort === "games" ? "" : "");
     const gN = (n) => (n === 1 ? GT("games1") : GT("gamesN", { n }));
     const sub = (x) => (sort === "points" ? GT("subPts", { g: gN(x.games), w: x.win }) : sort === "acc" ? GT("revN", { n: x.accN | 0 }) : fmtTime(x.time));
-    const mv = (x) => (x.nw ? `<span class="glb-mv nw" title="${esc(GT("mvNewL"))}">${esc(GT("mvNew"))}</span>` : x.mv > 0 ? `<span class="glb-mv up" aria-label="${esc(GT("mvUp", { n: x.mv }))}">${UP}${x.mv}</span>` : x.mv < 0 ? `<span class="glb-mv dn" aria-label="${esc(GT("mvDown", { n: -x.mv }))}">${DN}${-x.mv}</span>` : `<span class="glb-mv" aria-hidden="true"></span>`);
+    const mv = (x) => (x.nw ? `<span class="glb-mv nw" title="${esc(GT("mvNewL"))}">${esc(GT("mvNew"))}</span>` : x.mv > 0 ? `<span class="glb-mv up" aria-label="${esc(GT("mvUp", { n: x.mv }))}">${UP}${x.mv}</span>` : x.mv < 0 ? `<span class="glb-mv dn" aria-label="${esc(GT("mvDown", { n: -x.mv }))}">${DN}${-x.mv}</span>` : x.mv === 0 ? `<span class="glb-mv eq" role="img" aria-label="${esc(GT("mvSame"))}">${EQ}</span>` : `<span class="glb-mv" aria-hidden="true"></span>`); // r2: no change shows too (every row on a moving board has a mark)
     const cup = (x) => (x.cups ? `<span class="glb-cup" role="img" aria-label="${esc(GT("cups", { n: x.cups }))}">${CUP}${x.cups > 1 ? `<i>×${x.cups}</i>` : ""}</span>` : "");
     const why = (x) => GT(sort === "acc" ? "fromRev" : "fromN", { n: b.min | 0, k: Math.max(1, (b.min | 0) - (sort === "acc" ? x.accN | 0 : x.games | 0)) });
-    const row = (x) => `<li class="glb-li${x.me ? " me" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="glb-rk2">${x.rank ?? "–"}</span>${avatar(x.nick, x.me)}<span class="glb-who"><span class="glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${cup(x)}${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${mv(x)}<b class="glb-v">${esc(valOf(x))}${valU(x) ? `<small>${esc(valU(x))}</small>` : ""}</b>${x.me && x.ok === false ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
+    const mo = this.momentShow, hit = (x) => !!(mo && x.nick && mo.passed.includes(x.nick) && this.page === "week" && this.mode === "all"); // r2 the one you passed lights up too
+    const accOut = sort === "acc" && !(me && me.ok !== false && me.rank); // r2 Accuracy without you on it: the foot says why
+    const row = (x) => `<li class="glb-li${x.me ? " me" : ""}${hit(x) ? " glb-hit" : ""}"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="glb-rk2">${x.rank ?? "–"}</span>${avatar(x.nick, x.me)}<span class="glb-who"><span class="glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${cup(x)}${x.me ? `<em class="plb-you">${esc(GT("you"))}</em>` : ""}</span><small>${esc(sub(x))}</small></span>${mv(x)}<b class="glb-v">${esc(valOf(x))}${valU(x) ? `<small>${esc(valU(x))}</small>` : ""}</b>${x.me && x.ok === false && sort !== "acc" ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</li>`;
     let html = "";
     // the moment: "+24 points · you passed Rosa!" (once, right after a game went in)
-    const mo = this.momentShow;
     if (mo && this.page === "week" && this.mode === "all") {
       const t = mo.passed.length ? GT(mo.passed.length > 1 ? "moPassedN" : "moPassed", { n: mo.passed[mo.passed.length - 1], k: mo.passed.length - 1 }) : mo.rank ? GT("moRank", { r: mo.rank }) : GT("moPlain");
       html += `<div class="glb-moment${mo.passed.length ? " big" : ""}" role="status"><span class="glb-conf" aria-hidden="true">${"<i></i>".repeat(14)}</span><b class="glb-mo-n" data-to="${mo.gp}">+${mo.gp}</b><span class="glb-mo-t">${esc(mo.gp === 1 ? t.replace(GT("ptN"), GT("pt1")) : t)}</span></div>`;
     }
     let card = "";
-    if (b.champ && sort === "points" && this.mode === "all") card += `<p class="glb-champ">${CUP}<span>${b.champ.me ? `<b>${esc(GT("champMe"))}</b>` : esc(GT("champ", { n: "\u0000" })).replace("\u0000", `<b>${esc(b.champ.nick)}</b>`)} <small>${b.champ.pts} ${esc(unit(b.champ.pts))}</small></span></p>`;
+    card += `<p class="glb-per">${esc(GT(this.pg().per))}</p>`;
+    if (b.champ && this.page === "week" && this.mode === "all") card += `<p class="glb-champ">${CUP}<span>${b.champ.me ? `<b>${esc(GT("champMe"))}</b>` : esc(GT("champ", { n: "\u0000" })).replace("\u0000", `<b>${esc(b.champ.nick)}</b>`)} <small>${b.champ.pts} ${esc(unit(b.champ.pts))}</small></span></p>`;
     if (!top.length) {
       card += `<p class="plb-msg glb-empty">${esc(this.mode === "all" ? GT(b.scope === "all" ? "empty" : "empty_" + b.scope) : GT("emptyMode", { t: GT(b.scope === "all" ? "empty" : "empty_" + b.scope), m: GT(PICK_T.mode[this.mode]) }))}</p>`;
       if (b.scope !== "all") card += `<button type="button" class="nm-b glb-show" data-glb-page="all">${esc(GT("showAll"))}</button>`;
     } else {
       // the podium: 2 · 1 · 3, a crown on #1, gold / silver / bronze steps; an empty step says it is free
       const pod = [1, 0, 2].map((i) => { const x = top[i]; const r = x ? x.rank : i + 1;
-        return x ? `<li class="glb-pd glb-pd${i + 1}${x.me ? " me" : ""}"${x.me && !inTop ? "" : ""}>${i === 0 ? `<span class="glb-crown" aria-hidden="true">${CROWN}</span>` : ""}${avatar(x.nick, x.me, true)}<b class="glb-pd-n">${esc(x.nick)}${cup(x)}</b><span class="glb-pd-v">${esc(valOf(x))}${valU(x) ? ` <small>${esc(valU(x))}</small>` : ""}</span>${mv(x)}<span class="glb-pd-b glb-r${Math.min(3, r)}" aria-label="#${r}">${r}</span></li>`
+        return x ? `<li class="glb-pd glb-pd${i + 1}${x.me ? " me" : ""}${hit(x) ? " glb-hit" : ""}">${i === 0 ? `<span class="glb-crown" aria-hidden="true">${CROWN}</span>` : ""}${avatar(x.nick, x.me, true)}<b class="glb-pd-n">${esc(x.nick)}${cup(x)}</b><span class="glb-pd-v">${esc(valOf(x))}${valU(x) ? ` <small>${esc(valU(x))}</small>` : ""}</span>${mv(x)}<span class="glb-pd-b glb-r${Math.min(3, r)}" aria-label="#${r}">${r}</span></li>`
           : `<li class="glb-pd glb-pd${i + 1} free"><span class="glb-av glb-av-l ghost" aria-hidden="true">?</span><b class="glb-pd-n">${esc(GT("free"))}</b><span class="glb-pd-v">&nbsp;</span><span class="glb-mv"></span><span class="glb-pd-b">${i + 1}</span></li>`; }).join("");
       card += `<ol class="glb-pod" aria-label="${esc(GT("podium"))}">${pod}</ol>`;
       card += this.hintHtml(b);
@@ -414,25 +422,35 @@ export class GamesBoard {
     html += `<section class="sh-card glb-podcard">${card}</section>`;
     let list = top.length > 3 ? `<ol class="glb-l" start="4">${top.slice(3).map(row).join("")}</ol>` : "";
     if (me && !inTop && me.nick && me.games > 0) list += `<ol class="glb-l glb-mine">${row(me)}</ol>`;
-    else if (j && !inTop && !(me && me.games > 0)) list += `<p class="glb-zero">${esc(GT("playToJoin"))}</p>`;
-    const min = b.min && sort === "acc" && !(me && !inTop && me.games > 0 && me.ok === false) ? GT("minNoteAcc", { n: b.min }) : "";
-    if (b.count | 0) list += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}${this.mode !== "all" ? ` · ${esc(GT(PICK_T.mode[this.mode]))}` : ""}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
+    else if (j && !inTop && !(me && me.games > 0) && !(top.length && top.length < 3 && sort !== "acc")) list += `<p class="glb-zero">${esc(GT("playToJoin"))}</p>`;
+    // r2 a podium with a free step: an invitation to take it (not on Accuracy: that needs reviewed games)
+    let inv = "";
+    if (top.length && top.length < 3 && sort !== "acc") inv = `<div class="glb-inv"><span class="glb-av glb-av-l ghost" aria-hidden="true">${top.length + 1}</span><b>${esc(GT(inTop ? "invFree" : "invTake", { n: top.length + 1 }))}</b><button type="button" class="btn sm glb-inv-b" data-glb="play">${esc(GT("invPlay"))}</button></div>`;
+    if (accOut) { const k = Math.max(1, (b.min | 0) - (me?.accN | 0)); list += `<p class="plb-note glb-foot glb-acc-why"><span>${esc(k === 1 ? GT("accJoin1") : GT("accJoin", { k }))}</span></p>`; }
+    const min = b.min && sort === "acc" && !accOut ? GT("minNoteAcc", { n: b.min }) : "";
+    if ((b.count | 0) && !accOut) list += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}${this.mode !== "all" ? ` · ${esc(GT(PICK_T.mode[this.mode]))}` : ""}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
+    list = inv + list; // the invitation and the player count in one card
     if (list) html += `<section class="sh-card glb-lcard">${list}</section>`;
     return html;
   }
-  /** your progress line: "6 points to pass Rosa · 18 to #1" with a bar; #1: "You lead by 12" */
+  /** your progress line: "6 points to pass Rosa · 18 to #1" with a bar (how close you are to the one above); #1: "12 points ahead of Bram"
+   *  with the bar split into Bram's part and your lead. The fill follows from the numbers alone (no grow animation: r2). */
   hintHtml(b) {
     const me = b.me, top = b.top || [];
     if (!me || me.ok === false || !me.rank || this.sort === "acc") return "";
     const v = (x) => (this.sort === "points" ? x.pts | 0 : x.games | 0), u = (n) => (this.sort === "points" ? `${n} ${GT(n === 1 ? "pt1" : "ptN")}` : n === 1 ? GT("games1") : GT("gamesN", { n }));
-    let t, frac;
-    if (me.rank === 1) { const two = top.find((x) => !x.me && x.rank > 1); t = two ? GT("lead", { g: u(v(me) - v(two)) }) : GT("leadAlone"); frac = 1; }
-    else if (me.next) {
+    const pc = (f) => Math.round(Math.max(0.04, Math.min(1, f)) * 1000) / 10;
+    let t, bar;
+    if (me.rank === 1) {
+      const two = me.lead || (() => { const x = top.find((y) => !y.me && v(y) < v(me)); return x ? { nick: x.nick, gap: v(me) - v(x) } : null; })();
+      if (!two) { t = GT("leadAlone"); bar = ""; }
+      else { t = GT("leadOn", { g: u(two.gap), n: two.nick }); const f = pc((v(me) - two.gap) / Math.max(1, v(me))); bar = `<span class="glb-bar lead" aria-hidden="true"><i style="width:${f}%"></i><s style="width:${Math.round((100 - f) * 10) / 10}%"></s></span>`; }
+    } else if (me.next) {
       const g = me.next.gap + 1, first = top[0], toTop = first ? v(first) - v(me) + 1 : null;
       t = me.next.rank === 1 ? GT("toNextTop", { g: u(g), n: me.next.nick }) : GT("toNext", { g: u(g), n: me.next.nick }) + (toTop ? ` · ${GT("toTop", { g: toTop })}` : "");
-      frac = Math.max(0.04, Math.min(1, v(me) / Math.max(1, v(me) + g)));
+      bar = `<span class="glb-bar" aria-hidden="true"><i style="width:${pc(v(me) / Math.max(1, v(me) + g))}%"></i></span>`;
     } else return "";
-    return `<div class="glb-hint2"><span class="glb-hint-r">#${me.rank}</span><span class="glb-hint-t">${esc(t)}</span><span class="glb-bar" aria-hidden="true"><i style="width:${Math.round(frac * 100)}%"></i></span></div>`;
+    return `<div class="glb-hint2${bar ? "" : " nobar"}"><span class="glb-hint-r">#${me.rank}</span><span class="glb-hint-t">${esc(t)}</span>${bar}</div>`;
   }
 
   // ── w62 the "You" page: fun numbers from this phone's own Past games (never sent; nothing from the server) ──
@@ -452,7 +470,8 @@ export class GamesBoard {
     if (S.n >= 3) tiles.push(tap(null, T(GT("stStreak"), S.cur ? `${FLAME}${esc(GT("stStreakV", { n: S.cur }))}` : esc(GT("stNoStreak")), esc(GT("stBest", { n: S.best }))), S.cur >= 3 ? " hot" : ""));
     tiles.push(tap(null, `<span class="glb-ring" style="--p:${S.winP}" aria-hidden="true"><i>${S.winP}%</i></span>` + T(GT("stWin"), `${S.winP}%`, esc(GT("stWinV", { w: S.wins, n: S.n }))), " ring"));
     const dW = S.wk - S.pw;
-    tiles.push(tap(null, T(GT("stWeek"), esc(S.wk === 1 ? GT("games1") : GT("gamesN", { n: S.wk })), `${dW > 0 ? `<span class="up">${UP}</span>` : dW < 0 ? `<span class="dn">${DN}</span>` : ""}${esc(dW > 0 ? GT("stWeekUp", { d: dW }) : dW < 0 ? GT("stWeekDown", { d: -dW }) : GT("stWeekSame"))}`)));
+    const lb = this.cache["7d|all|points"]?.me, lbN = lb && this.joined() ? lb.games | 0 : null; // r2 the board counts only what reached the server: say both
+    tiles.push(tap(null, T(GT("stWeek"), esc(S.wk === 1 ? GT("games1") : GT("gamesN", { n: S.wk })), `<span>${dW > 0 ? `<span class="up">${UP}</span>` : dW < 0 ? `<span class="dn">${DN}</span>` : ""}${esc(dW > 0 ? GT("stWeekUp", { d: dW }) : dW < 0 ? GT("stWeekDown", { d: -dW }) : GT("stWeekSame"))}</span>`) + `<small class="glb-tl-s glb-tl-src">${esc(GT("stWeekPh"))}${lbN != null ? ` · ${esc(GT("stWeekLb", { n: lbN }))}` : ""}</small>`));
     tiles.push(tap(null, T(GT("stTime"), esc(fmtTime(S.ms)), esc(S.n === 1 ? GT("games1") : GT("gamesN", { n: S.n })))));
     if (S.tough) tiles.push(tap(S.tough.id, T(GT("stTough"), esc(lv(S.tough.k)), `<span class="glb-lvi">${profileMini(S.tough.k, 15)}</span>${esc(when(S.tough.end))}`)));
     if (S.fast) tiles.push(tap(S.fast.id, T(GT("stFast"), esc(fmtTime(S.fast.ms)), esc(GT("turnsN", { n: S.fast.turns | 0 })))));
@@ -460,7 +479,8 @@ export class GamesBoard {
     if (S.rival) tiles.push(tap(null, T(GT("stRival"), esc(lv(S.rival.k)), `<span class="glb-lvi">${profileMini(S.rival.k, 15)}</span>${esc(GT("stRivalV", { n: S.rival.n }))}`), " rival"));
     let strip = "";
     if (S.levels.length) {
-      strip = `<div class="glb-tile glb-lvls"><span class="glb-tl-h">${esc(GT("stLevels"))}</span><div class="glb-strip">${S.levels.map((l) => `<span class="glb-sb" role="img" aria-label="${esc(lv(l.k))}: ${l.w}/${l.n}"><span class="glb-sb-c"><i style="height:${Math.max(4, Math.round((100 * l.w) / l.n))}%"></i></span><b>${Math.round((100 * l.w) / l.n)}%</b><small>${esc(lv(l.k))}</small><small class="glb-sb-n">${l.w}/${l.n}</small></span>`).join("")}</div><small class="glb-tl-s">${esc(GT("stLevelsSub"))}</small></div>`;
+      // r2 one row per level (name · bar · % · won/played): the names stay whole on one line
+      strip = `<div class="glb-tile glb-lvls"><span class="glb-tl-h">${esc(GT("stLevels"))}</span><small class="glb-tl-s glb-lv-sub">${esc(GT("stLevelsSub"))}</small><ul class="glb-strip">${S.levels.map((l) => `<li class="glb-sb" role="img" aria-label="${esc(lv(l.k))}: ${l.w}/${l.n}"><span class="glb-sb-k"><span class="glb-lvi">${profileMini(l.k, 13)}</span><small>${esc(lv(l.k))}</small></span><span class="glb-sb-c"><i style="width:${Math.max(3, Math.round((100 * l.w) / l.n))}%"></i></span><b>${Math.round((100 * l.w) / l.n)}%</b><small class="glb-sb-n">${l.w}/${l.n}</small></li>`).join("")}</ul></div>`;
     }
     return `<div class="glb-you"><h3 class="glb-vh">${esc(GT("youT"))}</h3><div class="glb-tiles">${tiles.join("")}</div>${strip}<p class="plb-note glb-foot"><span>${esc(GT("youSrc"))}</span></p></div>`;
   }
@@ -610,6 +630,7 @@ export class GamesBoard {
     const k = a.dataset.glb;
     if (k === "close") this.close();
     else if (k === "me") { const r = this.el.querySelector("#glbMe"); if (r) { r.scrollIntoView({ block: "center", behavior: matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); r.classList.remove("flash"); void r.offsetWidth; r.classList.add("flash"); } }
+    else if (k === "play") { const g = this.game; this.close(true); try { g?.home?.chrome?.go?.("play"); } catch (_) {} } // r2 the invitation's Play
     else if (k === "retry") { this.state[this.key()] = null; this.paintBody(); this.flush().then(() => this.load()); }
     else if (k === "join" || k === "enter" || k === "board" || k === "code") { this.freshCode = false; this.menuOpen = false; this.go(k); }
     else if (k === "modeall") { this.mode = "all"; this.remember(); this.paint(); if (this.page !== "you") this.load(); try { this.el?.querySelector("[data-glb=menu]")?.focus({ preventScroll: true }); } catch (_) {} } // R6 the mode chip's ✕

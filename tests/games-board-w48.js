@@ -50,7 +50,7 @@ async function open(browser, { lang = "en", pal = "night", lb = true, keep = nul
 const pick = async (page, name, v) => { if (name === "scope") await page.click(`.glb-filt [data-glb-scope=${v}]`); else await page.selectOption(`[data-glb-sel=${name}]`, v); }; // w54 Period: a segmented row; Mode: a compact picker on it
 const shot = async (page, f) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, f) }); };
 const waitBody = (page) => page.waitForFunction(() => { const b = document.querySelector("[data-glb-body]"); return b && !/Loading|Laden/.test(b.textContent); }, null, { timeout: 10000 }).catch(() => {});
-const overflow = (G) => G(() => ({ page: document.documentElement.scrollWidth - innerWidth, wide: [...document.querySelectorAll(".glb *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }));
+const overflow = (G) => G(() => ({ page: document.documentElement.scrollWidth - innerWidth, wide: [...document.querySelectorAll(".glb *")].filter((e) => { if (e.closest(".glb-dots")) return false; /* w62 r2 the chip row scrolls sideways */ const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0, 4).map((e) => e.className?.baseVal ?? e.className) }));
 /** text >= 11.5 px and taps >= 40 px inside the games-board screens (and its Settings group) */
 const sizes = (G, sel = ".glb, .glb-set, .glb-link") => G((sel) => {
   const small = [], tiny = [];
@@ -100,7 +100,7 @@ async function flow(browser, { lang, pal, tag }) {
   const inf = await G(() => [...document.querySelectorAll(".glb .glb-more")].map((p) => p.hidden));
   ok(inf.length >= 2 && inf.every(Boolean), `${tag}: the details are hidden behind (i)`, inf);
   await page.click(".glb [data-glb-i=self]"); await sleep(100);
-  ok(await G((nl) => { const p = document.querySelector("#glbM-self"); return !p.hidden && (nl ? /^Zelf gemeld: .*eigen uitslagen/.test(p.textContent) : /^Self-reported: .*report their own/.test(p.textContent)) && document.querySelector("[data-glb-i=self]").getAttribute("aria-expanded") === "true"; }, nl), `${tag}: (i) in the bar opens what self-reported means`);
+  ok(await G((nl) => { const p = document.querySelector("#glbM-self"); return !p.hidden && (nl ? /^Zelf gemeld\. Spelers melden hun eigen uitslagen/.test(p.textContent) : /^Self-reported\. Players report their own/.test(p.textContent)) && document.querySelector("[data-glb-i=self]").getAttribute("aria-expanded") === "true"; }, nl), `${tag}: (i) in the bar opens what self-reported means`);
   await page.click(".glb [data-glb-i=cta]"); await sleep(100);
   ok(await G((nl) => { const p = document.querySelector("#glbM-cta"); return !p.hidden && (nl ? /datum, spelvorm, spelers, botniveaus/ : /date, mode, players, bot levels/).test(p.textContent) && /(No moves|Geen zetten)/.test(p.textContent) && (nl ? /uit Eerdere spellen tellen mee/ : /from Past games are included/).test(p.textContent); }, nl), `${tag}: (i) on the card lists exactly what is sent, and that Past games come along`);
   await page.click(".glb [data-glb-i=self]"); await page.click(".glb [data-glb-i=cta]"); await sleep(100);
@@ -150,9 +150,9 @@ async function flow(browser, { lang, pal, tag }) {
   }
   core._hits.clear();
   await page.click(".glb-dot[data-glb-page=acc]"); await waitBody(page); await sleep(250);
-  // Accuracy needs 10 reviewed games: your row says what it takes, in full
-  const nr = await G(() => { const r = document.querySelector(".glb .glb-li.me"), w = r?.querySelector(".glb-why"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 : true }; });
-  ok((nl ? /^Vanaf 10 beoordeeld \(nog \d+\)$/ : /^From 10 reviewed \(\d+ to go\)$/).test(nr.why) && !nr.cut, `${tag}: not ranked on Accuracy: "from 10 reviewed (N to go)", never cut`, nr);
+  // Accuracy needs 10 reviewed games: the foot says what it takes (w62 r2: instead of the player count), in full
+  const nr = await G(() => { const w = document.querySelector(".glb .glb-acc-why span"); return { why: w?.textContent || "", cut: w ? w.scrollWidth > w.clientWidth + 1 : true, count: [...document.querySelectorAll(".glb .glb-foot")].some((e) => /spelers|players/.test(e.textContent)) }; });
+  ok((nl ? /^Nog \d+ beoordeelde potjes om mee te doen$|^Nog 1 beoordeeld potje om mee te doen$/ : /^(\d+ more reviewed games|1 more reviewed game) to join$/).test(nr.why) && !nr.cut && !nr.count, `${tag}: not ranked on Accuracy: "N more reviewed games to join", never cut, no player count`, nr);
   await shot(page, `${tag}-6-board-acc.png`);
   await page.click(".glb-dot[data-glb-page=week]"); await waitBody(page); await sleep(250);
   // w53 the board refreshes while open: a new result elsewhere shows when the app comes back to the front (and every minute)
