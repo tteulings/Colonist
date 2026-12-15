@@ -145,7 +145,7 @@ export const GLB_TX = {
   removed: ["Removed. Your games are no longer on the leaderboard.", "Gewist. Je spellen staan niet meer op de ranglijst."],
   // w62 points, pages you swipe through, podium, movement, the weekly champion, the "+24 points" moment, your own stats
   pgWeek: ["7 days", "7 dagen"], pgAll: ["All time", "Altijd"], pgAcc: ["Accuracy", "Precisie"], pgPlayed: ["Most played", "Meest gespeeld"],
-  shWeek: ["7 days", "7 dagen"], shAll: ["All time", "Altijd"], shAcc: ["Accuracy", "Precisie"], shPlayed: ["Played", "Gespeeld"],
+  shWeek: ["7 days", "7 dagen"], shAll: ["All time", "Altijd"], shAcc: ["Accuracy", "Precisie"], shPlayed: ["Played", "Potjes"],
   perWeek: ["Points · last 7 days", "Punten · laatste 7 dagen"], perAll: ["Points · all time", "Punten · altijd"], perAcc: ["Accuracy · all time", "Precisie · altijd"], perPlayed: ["Most played · all time", "Meest gespeeld · altijd"],
   pageN: ["Page {i} of {n}", "Pagina {i} van {n}"],
   pages: ["Boards", "Lijsten"], podium: ["Top 3", "Top 3"], swipeHint: ["Swipe for more boards", "Veeg voor meer lijsten"],
@@ -177,15 +177,18 @@ export const GLB_TX = {
   // w62 your own numbers (w64: on Past games, src/past-stats.js)
   stStreak: ["Win streak", "Winstreeks"], stStreakV: ["{n} in a row", "{n} op rij"], stBest: ["Best: {n}", "Beste: {n}"], stNoStreak: ["Next win starts one", "De volgende winst begint er een"],
   stWeek: ["Last 7 days", "Laatste 7 dagen"], stWeekUp: ["{d} more than the 7 days before", "{d} meer dan de 7 dagen ervoor"], stWeekDown: ["{d} fewer than the 7 days before", "{d} minder dan de 7 dagen ervoor"], stWeekSame: ["As many as the 7 days before", "Net zoveel als de 7 dagen ervoor"],
-  stTough: ["Toughest bot beaten", "Sterkste bot verslagen"], stFast: ["Fastest win", "Snelste winst"], stAcc: ["Best accuracy", "Beste precisie"],
-  stTime: ["Time played", "Speeltijd"], stLevels: ["Won by strongest bot", "Winst per sterkste bot"], stLevelsSub: ["The strongest bot at the table", "De sterkste bot aan tafel"],
+  stTough: ["Toughest beaten", "Sterkste verslagen"], stFast: ["Fastest win", "Snelste winst"], stAcc: ["Best accuracy", "Beste precisie"],
+  stTime: ["Time played", "Speeltijd"], stLevels: ["Wins vs each bot level", "Winst per botniveau"], stLevelsSub: ["when it was the strongest bot at the table", "als dit de sterkste bot aan tafel was"],
   stRival: ["Your rival", "Je rivaal"], stRivalV: ["beat you {n} times", "versloeg je {n} keer"],
   stOpen: ["Open this game", "Open dit spel"], turnsN: ["{n} turns", "{n} beurten"],
   lv_simple: ["Simple", "Simpel"], lv_beginner: ["Easy", "Makkelijk"], lv_intermediate: ["Medium", "Gemiddeld"], lv_trader: ["Trader", "Handelaar"], lv_shark: ["Shark", "Haai"], lv_builder: ["Builder", "Bouwer"],
   lv_expert: ["Hard", "Moeilijk"], lv_master: ["Master", "Meester"], lv_super: ["Super Expert", "Superexpert"], lv_superplus: ["Super Expert+", "Superexpert+"], lv_grandmaster: ["Grandmaster", "Grootmeester"],
   // w64 the ranked table under the podium (short column heads; the full word is their label), a board without points, Past games highlights
-  thRankL: ["Place", "Plaats"], thName: ["Player", "Speler"], thPts: ["Pts", "Ptn"], thGames: ["Games", "Spellen"], thWon: ["Won", "Gew."], thWin: ["Win", "Winst"], thAcc: ["Acc.", "Prec."],
+  thRankL: ["Place", "Plaats"], thName: ["Player", "Speler"], thPts: ["Pts", "Ptn"], thGames: ["Games", "Spellen"], thWin: ["Won", "Winst"], thWinL: ["Won of played, win %", "Gewonnen van gespeeld, winstpercentage"], thAcc: ["Acc.", "Prec."],
+  scopeL: ["Counts games sent to the leaderboard", "Telt potjes die naar de ranglijst gingen"],
   perWeekG: ["Games · last 7 days", "Spellen · laatste 7 dagen"],
   linkG: ["7 days: #{r} · {g}", "7 dagen: #{r} · {g}"], linkGN: ["7 days: {g}", "7 dagen: {g}"],
-  pxfT: ["Your highlights", "Jouw hoogtepunten"],
+  pxfT: ["Your highlights", "Jouw hoogtepunten"], pxfAll: ["Show all", "Toon alles"], pxfLess: ["Show less", "Toon minder"], pxfRec: ["Record!", "Record!"],
+  pxfBots: ["{n} finished vs bots", "{n} uitgespeeld tegen bots"], pxfBots1: ["1 finished vs bots", "1 uitgespeeld tegen bots"], pxfWkSame: ["same as the 7 days before", "net zoveel als de 7 dagen ervoor"], pxfWkD: ["vs the 7 days before", "t.o.v. de 7 dagen ervoor"],
+  pxfH2H: ["You {w}, {b} {l}", "Jij {w}, {b} {l}"], pxfH2Hs: ["you vs {b}, games with it", "jij tegen {b}, potjes samen"],
 };

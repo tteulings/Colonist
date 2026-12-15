@@ -638,7 +638,7 @@ html[data-palette="night"], html[data-palette="dusk"] { --glb-r1: #E3B544; --glb
 .glb-pd-b.glb-r1 { --glb-rb: linear-gradient(180deg, var(--glb-r1), var(--glb-r1-ring)); --glb-ri: var(--glb-r1-ink); }
 .glb-pd-b.glb-r2 { --glb-rb: linear-gradient(180deg, var(--glb-r2), var(--glb-r2-ring)); --glb-ri: var(--glb-r2-ink); }
 .glb-pd-b.glb-r3 { --glb-rb: linear-gradient(180deg, var(--glb-r3), var(--glb-r3-ring)); --glb-ri: var(--glb-r3-ink); }
-html[data-palette="night"] .glb-pd-b.glb-r1, html[data-palette="dusk"] .glb-pd-b.glb-r1 { --glb-rb: linear-gradient(180deg, color-mix(in srgb, var(--glb-r1) 72%, #12161b), color-mix(in srgb, var(--glb-r1) 48%, #12161b)); } /* r3 dark: the steps quieter than #1's glow */
+html[data-palette="night"] .glb-pd-b.glb-r1, html[data-palette="dusk"] .glb-pd-b.glb-r1 { --glb-rb: linear-gradient(180deg, #F3C443, #C98A12); --glb-ri: #2A1C00; } /* w64 r2 dark: a saturated gold (the darkened mix read olive) */
 html[data-palette="night"] .glb-pd-b.glb-r2, html[data-palette="dusk"] .glb-pd-b.glb-r2 { --glb-rb: linear-gradient(180deg, color-mix(in srgb, var(--glb-r2) 62%, #12161b), color-mix(in srgb, var(--glb-r2) 42%, #12161b)); --glb-ri: #F1F3F6; }
 html[data-palette="night"] .glb-pd-b.glb-r3, html[data-palette="dusk"] .glb-pd-b.glb-r3 { --glb-rb: linear-gradient(180deg, color-mix(in srgb, var(--glb-r3) 66%, #12161b), color-mix(in srgb, var(--glb-r3) 44%, #12161b)); --glb-ri: #FBEDE3; }
 .glb-pd1 .glb-pd-b { height: 64px; } .glb-pd2 .glb-pd-b { height: 46px; } .glb-pd3 .glb-pd-b { height: 34px; }
@@ -672,37 +672,48 @@ html[data-palette="night"] .glb-mv.dn, html[data-palette="dusk"] .glb-mv.dn { co
 .glb-hint2.nobar .glb-hint-r { grid-row: auto; }
 /* the list from #4 */
 .glb-lcard { padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; }
-/* w64 the ranked table: one grid (rows are subgrids, so every column lines up); place + movement, avatar, name, the page's number in bold,
-   then small columns. Below 380 px the Won column goes (win % says it). */
-.glb-t { display: grid; grid-template-columns: 32px 26px minmax(0, 1fr) repeat(var(--glb-nc, 5), auto); column-gap: 7px; align-items: center; }
+/* w64 the ranked table: one grid (rows are subgrids, so every column lines up); rows of one height. Place with its change beside it, avatar,
+   name over a thin bar scaled to the leader, the page's number in bold (tabular, fixed width), points, and the record "2/3" over its win %. */
+.glb-t { display: grid; grid-template-columns: 46px 30px minmax(0, 1fr) repeat(var(--glb-nc, 2), auto); column-gap: 8px; align-items: center; }
 .glb-th, .glb-li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
-.glb-th { min-height: 30px; padding: 0 6px; border-bottom: 1px solid var(--line, rgba(0,0,0,.1)); }
+.glb-th { min-height: 30px; padding: 0 8px; border-bottom: 1px solid var(--line, rgba(0,0,0,.1)); }
 .glb-th > span { font: 700 12px/1.1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
-.glb-th .glb-tc-rk { text-align: center; }
+.glb-th .glb-tc-rk { text-align: left; padding-left: 8px; }
 .glb-th-nm { grid-column: 2 / 4; }
 .glb-th .glb-tc.on { color: var(--heading); font-weight: 800; }
-.glb-tc { text-align: right; font: 600 13px/1.1 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.glb-li { min-height: 46px; padding: 3px 6px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
+.glb-tc { text-align: right; font: 650 13px/1.1 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.glb-tc-rec { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 40px; }
+.glb-rec-n { font: 700 13.5px/1.1 var(--font-body); color: var(--ink); }
+.glb-rec-p { font: 600 12px/1.1 var(--font-body); color: var(--ink-soft); }
+.glb-li { height: 60px; box-sizing: border-box; padding: 0 8px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); }
+.glb-li:has(.glb-why) { height: auto; min-height: 60px; padding: 6px 8px; }
 .glb-th + .glb-li { border-top: 0; }
-.glb-rkc { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.glb-rkc .glb-mv { min-width: 0; justify-content: center; font-size: 11.5px; }
-.glb-rkc .glb-mv:empty { display: none; }
-.glb-rkc .glb-mv.nw { padding: 1px 2px; font-size: 11.5px; letter-spacing: 0; text-transform: none; } /* "new" may reach into the gap: the place column stays narrow */
-.glb-li .glb-av { width: 26px; height: 26px; font-size: 12.5px; }
+.glb-rkc { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.glb-rkc .glb-rk2 { min-width: 24px; }
+.glb-rkc .glb-mv { min-width: 0; flex: none; justify-content: flex-start; font-size: 11.5px; }
+.glb-rkc .glb-mv svg { flex: none; width: 9px; height: 9px; }
+.glb-rkc .glb-mv:empty:not(.nw) { display: none; }
+.glb-rkc .glb-mv.nw { width: 8px; height: 8px; padding: 0; border-radius: 50%; background: var(--sh-teal-ink); } /* new since yesterday: a dot (labelled) */
+.glb-li .glb-av { width: 30px; height: 30px; font-size: 13.5px; }
 .glb-li .glb-av.me { box-shadow: 0 0 0 2px var(--sh-teal-soft, #fff), 0 0 0 3.5px var(--sh-teal-ink); }
-.glb-li .glb-nick { display: flex; align-items: center; gap: 3px; min-width: 0; }
-.glb-li .glb-nm { min-width: 0; overflow-wrap: anywhere; font: 700 14px/1.2 var(--font-body); color: var(--ink); } /* a long name takes two lines, never cut (w48) */
-.glb-li .glb-who { display: flex; flex-direction: column; align-items: flex-start; }
-.glb-li .glb-sub { font: 600 12px/1.25 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.glb-li .glb-who { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+.glb-li .glb-nick { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.glb-li .glb-nm { min-width: 0; max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 14px/1.2 var(--font-body); color: var(--ink); }
 .glb-li.me .glb-nm { color: var(--heading); font-weight: 800; }
-.glb-li .glb-cup { flex: none; }
-.glb-li .glb-passed { display: inline-block; margin: 2px 0 0; }
-.glb-li .glb-v { min-width: 0; font-size: 15.5px; }
+.glb-li .glb-cup, .glb-acct, .glb-li .glb-passed { flex: none; }
+.glb-acct { padding: 1px 5px; border-radius: 6px; background: color-mix(in srgb, var(--sh-teal-ink) 14%, transparent); color: var(--sh-teal-ink); font: 750 11.5px/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.glb-li .glb-passed { margin: 0; }
+.glb-li .glb-sub { font: 600 12px/1.2 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.glb-rbar { display: block; height: 4px; max-width: 150px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); overflow: hidden; }
+.glb-rbar i { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--sh-teal-ink) 75%, transparent); }
+.glb-li.me .glb-rbar i { background: var(--sh-teal-ink); }
+.glb-li .glb-v { min-width: 3.2ch; font-size: 16px; font-variant-numeric: tabular-nums; }
 .glb-rk2.glb-r1, .glb-rk2.glb-r2, .glb-rk2.glb-r3 { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-weight: 800; font-size: 13px; background: var(--glb-rb); color: var(--glb-ri); box-shadow: inset 0 0 0 1.5px var(--glb-rr); }
 .glb-rk2.glb-r1 { --glb-rb: var(--glb-r1); --glb-rr: var(--glb-r1-ring); --glb-ri: var(--glb-r1-ink); }
 .glb-rk2.glb-r2 { --glb-rb: var(--glb-r2); --glb-rr: var(--glb-r2-ring); --glb-ri: var(--glb-r2-ink); }
 .glb-rk2.glb-r3 { --glb-rb: var(--glb-r3); --glb-rr: var(--glb-r3-ring); --glb-ri: var(--glb-r3-ink); }
-@media (max-width: 379px) { .glb-t.has-w { --glb-nc: 4 !important; } .glb-t .glb-tc-wins { display: none; } .glb-t { column-gap: 6px; } }
+.glb-scope { margin: 2px 0 4px; padding: 0 8px; font: 600 12px/1.3 var(--font-body); color: var(--ink-soft); }
+.glb-hint-s { display: block; margin-top: 2px; font: 600 12.5px/1.25 var(--font-body); color: var(--ink-soft); }
 .glb-li.me { border-radius: 12px; border-top-color: transparent; background: var(--sh-teal-soft); box-shadow: inset 0 0 0 1.5px var(--sh-teal-ink); }
 .glb-li.me + .glb-li { border-top-color: transparent; }
 .glb-li.me.flash { animation: glb-flash 1.2s ease-out; }

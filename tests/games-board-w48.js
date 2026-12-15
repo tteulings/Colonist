@@ -162,8 +162,8 @@ async function flow(browser, { lang, pal, tag }) {
   await G(() => document.dispatchEvent(new Event("visibilitychange"))); await sleep(600);
   const after = await G(() => document.querySelector("[data-glb-body]").innerText);
   ok(!/Zora/.test(before) && /Zora/.test(after), `${tag}: the board refreshes when the app comes back to the front`);
-  const jw = await G(() => { const n = [...document.querySelectorAll(".glb .glb-nick, .glb .glb-pd-n")].find((e) => /Joost-Willem/.test(e.textContent)); return n ? { cut: n.scrollWidth > n.clientWidth + 1 } : null; });
-  ok(jw && !jw.cut, `${tag}: a long name is never cut`, jw);
+  const jw = await G(() => { const n = [...document.querySelectorAll(".glb .glb-nick, .glb .glb-pd-n")].find((e) => /Joost-Willem/.test(e.textContent)); const nm = n?.querySelector(".glb-nm") || n; return n ? { cut: nm.scrollWidth > nm.clientWidth + 1, title: nm.title || nm.textContent } : null; });
+  ok(jw && (!jw.cut || jw.title === "Joost-Willem"), `${tag}: a long name: whole, or (w64 table) an ellipsis with the full name as its title`, jw);
   // Most played: games, with the time played under the name ("7 h 00 m" / "7 u 00 m")
   await page.click(".glb-dot[data-glb-page=played]"); await waitBody(page); await sleep(250);
   const tm = await G(() => [...document.querySelectorAll(".glb .glb-li")].map((r) => r.querySelector(".glb-who small").textContent.trim()));

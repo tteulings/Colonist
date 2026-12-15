@@ -1,7 +1,8 @@
 // w64 YOUR HIGHLIGHTS on Past games (Review tab): the fun numbers that were the leaderboard's "You" page (w62), now under "Your progress".
 // Computed from this device's own game history (src/history.js metas), never from the server: they work offline and count every finished
 // game against bots on this device (not pass & play). Streak, last 7 days, time played, toughest bot beaten, fastest win, best accuracy,
-// your rival (the bot that beat you most), and wins per strongest bot. A tile with a game opens it (Review).
+// your rival (the bot that beat you most, head to head), and wins per bot level. A tile with a game opens it (Review). w64 r2: a part of
+// the "Your progress" card, 4 tiles and "Show all"; an icon and an accent per tile.
 // Text: GLB_TX in src/leaderboard-text.js (EN + NL), so the block is data-i18n-skip. Styles: themes/post.css (.pxf-*).
 import { GLB_TX } from "./leaderboard-text.js";
 import { isNL } from "./i18n.js";
@@ -12,8 +13,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const GT = (k, vars) => { const v = GLB_TX[k] ? GLB_TX[k][isNL() ? 1 : 0] : k; return vars ? v.replace(/\{(\w+)\}/g, (_, x) => vars[x] ?? "") : v; };
 const when = (t) => { try { return new Date(t).toLocaleDateString(isNL() ? "nl-NL" : "en-GB", { day: "numeric", month: "short" }); } catch (_) { return ""; } };
 const CHEV = `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 5 7 7-7 7"/></svg>`;
-const FLAME = `<svg class="pxf-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 0-9Z" fill="#E8743B" stroke="#9A3A0B" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
-const UP = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5 10 8.5H2Z" fill="currentColor"/></svg>`, DN = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 9.5 2 3.5h8Z" fill="currentColor"/></svg>`;
 
 /** w53 time played: "12 h 40 m" / "12 u 40 m" (minutes as two digits: "5 u 09 m"); under an hour "35 m"; unknown "–". */
 export function fmtTime(ms) {
@@ -42,25 +41,47 @@ export function youStats(metas, now) {
   const lv = new Map(); for (const m of gs) { const k = top(m); if (!k) continue; const o = lv.get(k) || { k, n: 0, w: 0 }; o.n += 1; if (won(m)) o.w += 1; lv.set(k, o); }
   S.levels = gs.length >= 3 ? [...lv.values()].sort((a, b) => LV_ORDER.indexOf(a.k) - LV_ORDER.indexOf(b.k)).slice(-6) : [];
   const riv = new Map(); for (const m of gs) { if (won(m)) continue; const w = m.seats[m.winner]; if (w && !w.you && !w.custom && LV_ORDER.includes(w.prof)) riv.set(w.prof, (riv.get(w.prof) || 0) + 1); }
-  const r = [...riv.entries()].sort((a, b) => b[1] - a[1] || LV_ORDER.indexOf(b[0]) - LV_ORDER.indexOf(a[0]))[0]; if (r && r[1] >= 2) S.rival = { k: r[0], n: r[1] };
+  const r = [...riv.entries()].sort((a, b) => b[1] - a[1] || LV_ORDER.indexOf(b[0]) - LV_ORDER.indexOf(a[0]))[0]; if (r && r[1] >= 2) { const met = gs.filter((m) => m.seats.some((x) => !x.you && !x.custom && x.prof === r[0])); S.rival = { k: r[0], n: r[1], w: met.filter(won).length, g: met.length }; } // w64 head to head: your wins in the games with it at the table, its wins over you
   return S;
 }
 
-/** The "Your highlights" card for Past games (or "" without a finished game against bots). A tile with a game carries data-pxfgame. */
-export function pastStatsHtml(metas, now = Date.now()) {
+// w64 an icon and an accent per tile (24-unit line icons, currentColor)
+const SV = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const IC = {
+  streak: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 0-9Z" fill="currentColor"/></svg>`,
+  week: SV(`<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>`),
+  time: SV(`<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`),
+  tough: SV(`<path d="M7 4h10v4a5 5 0 0 1-10 0Z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 3 3M17 6h2.5a2.5 2.5 0 0 1-3 3M12 13v4M8.5 20h7"/>`),
+  fast: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L10 22l9-12h-6.2Z" fill="currentColor"/></svg>`,
+  acc: SV(`<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>`),
+  rival: SV(`<path d="M4 4l9 9M4 4h4M4 4v4M20 4l-9 9M20 4h-4M20 4v4M7 15l-3 3 2 2 3-3M17 15l3 3-2 2-3-3"/>`),
+};
+const ACC = { streak: "#E8743B", week: "#1F8A8A", time: "#3E7CB1", tough: "#C99A1E", fast: "#7A5BC4", acc: "#2E8B57", rival: "#C0392B" };
+const MINUS = "−";
+
+/** "Your highlights" for Past games, as a part of the "Your progress" card (or "" without a finished game against bots). The first 4 tiles,
+ *  the rest behind "Show all" (`all`: shown). A tile with a game carries data-pxfgame; the toggle data-pxfall. */
+export function pastStatsHtml(metas, now = Date.now(), { all = false } = {}) {
   const S = youStats(metas, now); if (!S) return "";
   const lv = (k) => GT("lv_" + k), tiles = [];
   const long = (v) => String(v).replace(/<[^>]*>/g, "").length > 10; // "Grootmeester", "Superexpert+": a size smaller, never broken mid-word
-  const T = (h, v, s = "") => `<span class="pxf-h">${esc(h)}</span><b class="pxf-v${long(v) ? " l" : ""}">${v}</b>${s ? `<small class="pxf-s">${s}</small>` : ""}`;
-  const tile = (id, inner, cls = "") => (id ? `<button type="button" class="pxf-t tap${cls}" data-pxfgame="${esc(id)}" aria-label="${esc(GT("stOpen"))}">${inner}${CHEV}</button>` : `<div class="pxf-t${cls}">${inner}</div>`);
-  if (S.n >= 3) tiles.push(tile(null, T(GT("stStreak"), S.cur ? `${FLAME}${esc(GT("stStreakV", { n: S.cur }))}` : esc(GT("stNoStreak")), esc(GT("stBest", { n: S.best }))), S.cur >= 3 ? " hot" : ""));
-  const dW = S.wk - S.pw;
-  tiles.push(tile(null, T(GT("stWeek"), esc(S.wk === 1 ? GT("games1") : GT("gamesN", { n: S.wk })), `${dW > 0 ? `<span class="up">${UP}</span>` : dW < 0 ? `<span class="dn">${DN}</span>` : ""}<span>${esc(dW > 0 ? GT("stWeekUp", { d: dW }) : dW < 0 ? GT("stWeekDown", { d: -dW }) : GT("stWeekSame"))}</span>`)));
-  tiles.push(tile(null, T(GT("stTime"), esc(fmtTime(S.ms)), esc(S.n === 1 ? GT("games1") : GT("gamesN", { n: S.n })))));
-  if (S.tough) tiles.push(tile(S.tough.id, T(GT("stTough"), esc(lv(S.tough.k)), `<span class="pxf-lvi">${profileMini(S.tough.k, 14)}</span>${esc(when(S.tough.end))}`)));
-  if (S.fast) tiles.push(tile(S.fast.id, T(GT("stFast"), esc(fmtTime(S.fast.ms)), esc(GT("turnsN", { n: S.fast.turns | 0 })))));
-  if (S.acc) tiles.push(tile(S.acc.id, T(GT("stAcc"), `${esc(isNL() ? S.acc.acc.toFixed(1).replace(".", ",") : S.acc.acc.toFixed(1))}%`, esc(when(S.acc.end)))));
-  if (S.rival) tiles.push(tile(null, T(GT("stRival"), esc(lv(S.rival.k)), `<span class="pxf-lvi">${profileMini(S.rival.k, 14)}</span>${esc(GT("stRivalV", { n: S.rival.n }))}`), " rival"));
+  const T = (k, h, v, s = "") => `<span class="pxf-top"><span class="pxf-ic">${IC[k]}</span><span class="pxf-h">${esc(h)}</span></span><b class="pxf-v${long(v) ? " l" : ""}">${v}</b>${s ? `<small class="pxf-s">${s}</small>` : ""}`;
+  const tile = (k, id, inner, cls = "", label = "") => (id ? `<button type="button" class="pxf-t tap${cls}" style="--a:${ACC[k]}" data-pxf="${k}" data-pxfgame="${esc(id)}" aria-label="${esc(label)}${label ? ". " : ""}${esc(GT("stOpen"))}">${inner}${CHEV}</button>` : `<div class="pxf-t${cls}" style="--a:${ACC[k]}" data-pxf="${k}">${inner}</div>`);
+  if (S.n >= 3) { const rec = S.cur > 0 && S.cur === S.best; tiles.push(tile("streak", null, T("streak", GT("stStreak"), S.cur ? esc(GT("stStreakV", { n: S.cur })) : esc(GT("stNoStreak")), rec ? `<span class="pxf-badge">${esc(GT("pxfRec"))}</span>` : esc(GT("stBest", { n: S.best }))), S.cur >= 3 ? " hot" : "")); }
+  if (S.tough) { const v = esc(lv(S.tough.k)), su = `<span class="pxf-lvi">${profileMini(S.tough.k, 14)}</span>${esc(when(S.tough.end))}`; tiles.push(tile("tough", S.tough.id, T("tough", GT("stTough"), v, su), "", `${GT("stTough")}: ${lv(S.tough.k)}, ${when(S.tough.end)}`)); }
+  if (S.rival) {
+    const b = lv(S.rival.k); // head to head: you won w of the g games with it at the table; it beat you n times
+    const v = `<span class="pxf-av">${profileMini(S.rival.k, 15)}</span><span class="pxf-h2h">${S.rival.w}–${S.rival.n}</span>`;
+    tiles.push(tile("rival", null, T("rival", GT("stRival"), v, esc(b)), " rival").replace('data-pxf="rival">', `data-pxf="rival" role="group" aria-label="${esc(GT("stRival"))}: ${esc(GT("pxfH2H", { w: S.rival.w, b, l: S.rival.n }))}">`));
+  }
+  if (S.acc) { const a = `${isNL() ? S.acc.acc.toFixed(1).replace(".", ",") : S.acc.acc.toFixed(1)}%`; tiles.push(tile("acc", S.acc.id, T("acc", GT("stAcc"), esc(a), esc(when(S.acc.end))), "", `${GT("stAcc")}: ${a}, ${when(S.acc.end)}`)); }
+  if (S.fast) tiles.push(tile("fast", S.fast.id, T("fast", GT("stFast"), esc(fmtTime(S.fast.ms)), esc(GT("turnsN", { n: S.fast.turns | 0 }))), "", `${GT("stFast")}: ${fmtTime(S.fast.ms)}`));
+  { const d = S.wk - S.pw, chip = d > 0 ? `+${d}` : d < 0 ? `${MINUS}${-d}` : "=";
+    const v = `${esc(S.wk === 1 ? GT("games1") : GT("gamesN", { n: S.wk }))}<span class="pxf-d${d > 0 ? " up" : d < 0 ? " dn" : ""}" aria-label="${esc(d > 0 ? GT("stWeekUp", { d }) : d < 0 ? GT("stWeekDown", { d: -d }) : GT("stWeekSame"))}">${chip}</span>`;
+    tiles.push(tile("week", null, T("week", GT("stWeek"), v, esc(GT(d ? "pxfWkD" : "pxfWkSame"))))); }
+  tiles.push(tile("time", null, T("time", GT("stTime"), esc(fmtTime(S.ms)), esc(S.n === 1 ? GT("pxfBots1") : GT("pxfBots", { n: S.n })))));
   const strip = S.levels.length ? `<div class="pxf-lvls"><p class="pxf-lh"><b>${esc(GT("stLevels"))}</b><small>${esc(GT("stLevelsSub"))}</small></p><ul class="pxf-strip">${S.levels.map((l) => { const p = Math.round((100 * l.w) / l.n); return `<li class="pxf-sb" role="img" aria-label="${esc(lv(l.k))}: ${l.w}/${l.n}"><span class="pxf-sb-k"><span class="pxf-lvi">${profileMini(l.k, 13)}</span><small>${esc(lv(l.k))}</small></span><span class="pxf-sb-c"><i style="width:${Math.max(3, p)}%"></i></span><b>${p}%</b><small class="pxf-sb-n">${l.w}/${l.n}</small></li>`; }).join("")}</ul></div>` : "";
-  return `<section class="px-card rv-card pxf" aria-labelledby="pxfH" data-i18n-skip><div class="rv-gt"><b id="pxfH">${esc(GT("pxfT"))}</b></div><div class="pxf-tiles">${tiles.join("")}</div>${strip}</section>`;
+  const more = tiles.length > 4 || !!strip, shown = all || !more ? tiles : tiles.slice(0, 4);
+  const btn = more ? `<button type="button" class="pxf-more" data-pxfall aria-expanded="${all}" aria-controls="pxfBody">${esc(GT(all ? "pxfLess" : "pxfAll"))}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${all ? "m6.5 14.5 5.5-5.5 5.5 5.5" : "m6.5 9.5 5.5 5.5 5.5-5.5"}"/></svg></button>` : "";
+  return `<div class="pxf" role="group" aria-labelledby="pxfH" data-i18n-skip><h4 class="pxf-hd" id="pxfH">${esc(GT("pxfT"))}</h4><div class="pxf-tiles" id="pxfBody">${shown.join("")}</div>${all ? strip : ""}${btn}</div>`;
 }

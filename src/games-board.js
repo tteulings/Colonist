@@ -370,16 +370,20 @@ export class GamesBoard {
     const rk = (r) => (r == null ? "–" : rc.get(r) > 1 ? "=" + r : String(r)); // r3 a shared place says so: "=7"
     const up = (x) => !!(mo && x.me && this.page === "week" && this.mode === "all"); // r3 the moment: your own place celebrates
     const accOut = sort === "acc" && !(me && me.ok !== false && me.rank); // r2 Accuracy without you on it: the foot says why
-    // w64 the ranked table under the podium: every player (the podium too), the page's own number in bold, then games, won, win %, accuracy
-    // (the other pages: points too). Below 380 px the Won column goes (win % says it). Movement under the place; your row lit; Most played:
-    // the time played under the name (w53).
+    // w64 the ranked table under the podium: every player (the podium too). Place with its change beside it, avatar, name (an accuracy tag
+    // when there is one) over a thin bar scaled to the leader, the page's own number in bold, points (Accuracy and Played pages), and the
+    // record: "2/3" won of played with the win % under it. Rows of one height; your row lit. Most played: the time played under the name.
     const main = byPts ? "pts" : sort === "acc" ? "acc" : "games";
-    const cols = ["pts", "games", "wins", "win", "acc"].filter((c) => c !== main && (c !== "pts" || hasPts));
-    const NUL = "—"; // an empty cell
-    const cell = (c, x) => (c === "pts" ? (x.pts ?? NUL) : c === "games" ? x.games | 0 : c === "wins" ? x.wins ?? NUL : c === "win" ? (x.games ? `${x.win | 0}%` : NUL) : x.acc == null ? NUL : c === main ? `${accTxt(x.acc)}%` : `${Math.round(x.acc)}%`);
-    const TH = { pts: "thPts", games: "thGames", wins: "thWon", win: "thWin", acc: "thAcc" }, THL = { pts: "ptN", games: "gmUN", wins: "won", win: "sWin", acc: "sAcc" };
+    const cols = (main !== "pts" && hasPts ? ["pts"] : []).concat(["rec"]);
+    const NUL = "\u2014"; // an empty cell
+    const num = (x) => (main === "pts" ? +x.pts || 0 : main === "acc" ? +x.acc || 0 : x.games | 0), lead = Math.max(1, ...top.map(num));
+    const pc = (n) => (isNL() ? String(n).replace(".", ",") : String(n));
+    const cell = (c, x) => (c === "pts" ? esc(x.pts ?? NUL) : c === "acc" ? (x.acc == null ? NUL : esc(`${accTxt(x.acc)}%`)) : c === "games" ? String(x.games | 0) : x.games ? `<span class="glb-rec-n">${x.wins | 0}/${x.games | 0}</span><small class="glb-rec-p">${x.win | 0}%</small>` : NUL);
+    const TH = { pts: "thPts", games: "thGames", acc: "thAcc", rec: "thWin" }, THL = { pts: "ptN", games: "gmUN", acc: "sAcc", rec: "thWinL" };
     const th = (c) => `<span class="glb-tc glb-tc-${c}${c === main ? " on" : ""}" role="columnheader" aria-label="${esc(GT(THL[c]))}">${esc(GT(TH[c]))}</span>`;
-    const row = (x, mine = false) => `<div class="glb-li${x.me ? " me" : ""}${mine ? " glb-mine" : ""}${hit(x) ? " glb-hit" : ""}${up(x) ? " glb-up" : ""}" role="row"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="glb-rkc" role="cell"><span class="glb-rk2${x.rank >= 1 && x.rank <= 3 ? " glb-r" + x.rank : ""}">${rk(x.rank)}</span>${mv(x)}</span>${avatar(x.nick, x.me)}<span class="glb-who" role="rowheader"><span class="glb-nick"><span class="glb-nm">${esc(x.nick || "")}</span>${cup(x)}${x.me ? `<span class="glb-vh"> (${esc(GT("you"))})</span>` : ""}</span>${sort === "games" ? `<small class="glb-sub">${esc(fmtTime(x.time))}</small>` : ""}${hit(x) ? `<em class="glb-passed">${esc(GT("mvPassed"))}</em>` : ""}</span><b class="glb-v glb-tc glb-tc-${main}" role="cell">${esc(cell(main, x))}</b>${cols.map((c) => `<span class="glb-tc glb-tc-${c}" role="cell">${esc(cell(c, x))}</span>`).join("")}${x.me && x.ok === false && sort !== "acc" ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</div>`;
+    const mvT = (x) => (x.nw ? `<span class="glb-mv nw" role="img" aria-label="${esc(GT("mvNewL"))}"></span>` : mv(x)); // in the table "new" is a dot (the place column stays narrow)
+    const accTag = (x) => (main !== "acc" && x.acc != null ? `<span class="glb-acct" aria-label="${esc(GT("sAcc"))} ${esc(pc(Math.round(x.acc)))}%">${Math.round(x.acc)}%</span>` : "");
+    const row = (x, mine = false) => `<div class="glb-li${x.me ? " me" : ""}${mine ? " glb-mine" : ""}${hit(x) ? " glb-hit" : ""}${up(x) ? " glb-up" : ""}" role="row"${x.me ? ' aria-current="true" id="glbMe"' : ""}><span class="glb-rkc" role="cell"><span class="glb-rk2${x.rank >= 1 && x.rank <= 3 ? " glb-r" + x.rank : ""}">${rk(x.rank)}</span>${mvT(x)}</span>${avatar(x.nick, x.me)}<span class="glb-who" role="rowheader"><span class="glb-nick"><span class="glb-nm" title="${esc(x.nick || "")}">${esc(x.nick || "")}</span>${cup(x)}${accTag(x)}${x.me ? `<span class="glb-vh"> (${esc(GT("you"))})</span>` : ""}${hit(x) ? `<em class="glb-passed">${esc(GT("mvPassed"))}</em>` : ""}</span>${sort === "games" ? `<small class="glb-sub">${esc(fmtTime(x.time))}</small>` : ""}<span class="glb-rbar" aria-hidden="true"><i style="width:${Math.min(100, Math.max(2, Math.round((1000 * num(x)) / lead) / 10))}%"></i></span></span><b class="glb-v glb-tc glb-tc-${main}" role="cell">${cell(main, x)}</b>${cols.map((c) => `<span class="glb-tc glb-tc-${c}" role="cell">${cell(c, x)}</span>`).join("")}${x.me && x.ok === false && sort !== "acc" ? `<small class="glb-why">${esc(why(x))}</small>` : ""}</div>`;
     let html = "";
     // the moment: "+24 points · you passed Rosa!" (once, right after a game went in)
     if (mo && this.page === "week" && this.mode === "all") {
@@ -402,7 +406,7 @@ export class GamesBoard {
     }
     html += `<section class="sh-card glb-podcard">${card}</section>`;
     const mine = me && !inTop && me.nick && me.games > 0 && !accOut;
-    let list = top.length ? `<div class="glb-t glb-l${cols.includes("wins") ? " has-w" : ""}" role="table" aria-label="${esc(GT(this.pg().per))}" style="--glb-nc:${cols.length + 1}"><div class="glb-th" role="row"><span class="glb-tc glb-tc-rk" role="columnheader" aria-label="${esc(GT("thRankL"))}">#</span><span class="glb-th-nm" role="columnheader">${esc(GT("thName"))}</span>${th(main)}${cols.map(th).join("")}</div>${top.map((x) => row(x)).join("")}${mine ? row(me, true) : ""}</div>` : "";
+    let list = top.length ? `<div class="glb-t glb-l" role="table" aria-label="${esc(GT(this.pg().per))}" style="--glb-nc:${cols.length + 1}"><div class="glb-th" role="row"><span class="glb-tc glb-tc-rk" role="columnheader" aria-label="${esc(GT("thRankL"))}">#</span><span class="glb-th-nm" role="columnheader">${esc(GT("thName"))}</span>${th(main)}${cols.map(th).join("")}</div>${top.map((x) => row(x)).join("")}${mine ? row(me, true) : ""}</div>` : "";
     if (!mine && j && !inTop && !accOut && !(me && me.games > 0) && !(top.length && top.length < 3 && sort !== "acc")) list += `<p class="glb-zero">${esc(GT("playToJoin"))}</p>`;
     // r2 a podium with a free step: an invitation to take it (not on Accuracy: that needs reviewed games)
     let inv = "";
@@ -411,6 +415,7 @@ export class GamesBoard {
     if (accOut) { const n = Math.max(1, b.min | 0), a = Math.min(n, me?.accN | 0), k = Math.max(1, n - a); inv = `<div class="glb-inv glb-inv-acc"><div class="glb-inv-t"><b>${esc(k === 1 ? GT("accJoin1") : GT("accJoin", { k }))}</b><span class="glb-inv-p"><span class="glb-bar" aria-hidden="true"><i style="width:${Math.round((1000 * a) / n) / 10}%"></i></span><small>${esc(GT("accOf", { a, n }))}</small></span></div><button type="button" class="btn primary sm glb-inv-b" data-glb="play">${esc(GT("invPlay"))}</button></div>`; }
     const min = b.min && sort === "acc" && !accOut ? GT("minNoteAcc", { n: b.min }) : "";
     if ((b.count | 0) && !accOut) list += `<p class="plb-note glb-foot"><span>${b.count | 0} ${esc(GT((b.count | 0) === 1 ? "player" : "players"))}${this.mode !== "all" ? ` · ${esc(GT(PICK_T.mode[this.mode]))}` : ""}</span>${min ? `<span>${esc(min)}</span>` : ""}</p>`;
+    if (top.length) list += `<p class="glb-scope">${esc(GT("scopeL"))}</p>`; // w64 the board counts what reached the server; Past games counts every game on this phone
     list = inv + list; // the invitation and the player count in one card
     if (list) html += `<section class="sh-card glb-lcard">${list}</section>`;
     return html;
@@ -422,17 +427,17 @@ export class GamesBoard {
     if (!me || me.ok === false || !me.rank || this.sort === "acc" || (this.sort === "points" && (!hasPts || me.pts == null))) return ""; // w64 a server without points: no "0 points to pass"
     const v = (x) => (this.sort === "points" ? x.pts | 0 : x.games | 0), u = (n) => (this.sort === "points" ? `${n} ${GT(n === 1 ? "pt1" : "ptN")}` : n === 1 ? GT("games1") : GT("gamesN", { n }));
     const pc = (f) => Math.round(Math.max(0.04, Math.min(1, f)) * 1000) / 10;
-    let t, bar;
+    let t, bar, t2 = "";
     if (me.rank === 1) {
       const two = me.lead || (() => { const x = top.find((y) => !y.me && v(y) < v(me)); return x ? { nick: x.nick, gap: v(me) - v(x) } : null; })();
       if (!two) { t = GT("leadAlone"); bar = ""; }
       else { t = GT("leadOn", { g: u(two.gap), n: two.nick }); const f = pc((v(me) - two.gap) / Math.max(1, v(me))); bar = `<span class="glb-bar lead" aria-hidden="true"><i style="width:${f}%"></i><s style="width:${Math.round((100 - f) * 10) / 10}%"></s></span>`; }
     } else if (me.next) {
       const g = me.next.gap + 1, first = top[0], toTop = first ? v(first) - v(me) + 1 : null;
-      t = me.next.rank === 1 ? GT("toNextTop", { g: u(g), n: me.next.nick }) : GT("toNext", { g: u(g), n: me.next.nick }) + (toTop ? ` · ${GT("toTop", { g: toTop })}` : "");
+      t = me.next.rank === 1 ? GT("toNextTop", { g: u(g), n: me.next.nick }) : GT("toNext", { g: u(g), n: me.next.nick }); if (me.next.rank !== 1 && toTop) t2 = GT("toTop", { g: toTop }); // w64 "47 to #1" on a line of its own
       bar = `<span class="glb-bar" aria-hidden="true"><i style="width:${pc(v(me) / Math.max(1, v(me) + g))}%"></i></span>`;
     } else return "";
-    return `<div class="glb-hint2${bar ? "" : " nobar"}"><span class="glb-hint-r">#${me.rank}</span><span class="glb-hint-t">${esc(t)}</span>${bar}</div>`;
+    return `<div class="glb-hint2${bar ? "" : " nobar"}"><span class="glb-hint-r">#${me.rank}</span><span class="glb-hint-t">${esc(t)}${t2 ? `<small class="glb-hint-s">${esc(t2)}</small>` : ""}</span>${bar}</div>`;
   }
 
   setPage(k, from = null) {
