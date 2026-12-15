@@ -241,3 +241,93 @@ deploys items 1–2. If the API should go live later than the app (or the other 
   - The mode picker's face is a word ("Alle ⌄" / "All ⌄"). A chosen mode becomes a removable chip under the period row ("Rush ✕"); the face then turns into a teal sliders icon. Your chip names it: "Rush: #3" / "Rush: nog 2".
   - Empty period: the dashed line no longer repeats the period ("Jij, altijd: #37 · 4 spellen", with no-break spaces).
   - Period row: one text weight whether selected or not, 44 px taps, and its own teal selection (the sort row keeps the accent ring). The first player stays at 239 px.
+
+## 12. W62: points, rolling 7 days, a podium, the weekly champion, swipe pages, the You page
+
+### Points (server, `api/src/lib/games.js` `pointsOf`; the same words behind the board's (i))
+
+Every accepted game earns points; the boards rank by their sum.
+
+| | points |
+|---|---|
+| **win** | 10 + the strength of every bot at the table |
+| **loss** | 2 + 2 for every player you finished ahead of (`place`, when known) |
+| **accuracy** (final review only) | + 1 per full 20 % (0 to 5) |
+
+Bot strength (`LV_W`, in steps of the measured ratings of `src/bot-stats.js` RATING): Easy (`beginner`) and Simple 2 · Medium (`intermediate`),
+Trader, Builder, Shark and custom 4 · Hard (`expert`) 6 · Master 8 · Super Expert 10 · Super Expert+ 12 · Grandmaster 14.
+Examples: a win against 3 Hard bots 28; against 3 Grandmasters 52; against 2 Hard bots (3 players) 22; 2nd of 4 = 6, 4th of 4 = 2; a
+reviewed win at 85 % against 3 Hard bots 32. More opponents and stronger opponents give more; a loss still gives a little.
+
+- `place` is a new optional field of a reported game (1 = the winner; a win must be 1, a loss 2…n; else `400 bad_place`). The app sends it
+  from 2.0.69 on (`summaryOf`: 1 + the seats with more points than you, the winner always ahead). A server from before w62 ignores it; games
+  reported without it get no place bonus.
+- Points are never stored per game: `GStats` rows hold their sum `p`, recomputed from the `Games` rows by `refresh()`. Changing the formula
+  later = a rebuild, no data loss.
+- `POST games/result` now also answers `gp` (this game's points) and, when a later report adds the accuracy, `gpAdd`.
+
+### Rebuild of old rows (no migration needed)
+
+Rows written before w62 have no `p`. They heal by themselves: a board read rebuilds every identity whose rows on that board lack `p` (all its
+`GStats` rows, every period it ever played in, `healPts`, at most 25 identities per read); `GET games/me` and every accepted game or backfill
+of an identity from before do the same for their own identity; so does the champion pass for the weeks it reads. To make the first reads
+cheap, the owner can run once (idempotent, touches only `GStats`): `cd api && TABLES_CONNECTION=… node scripts/rebuild-points.js`.
+
+### Board API (backward compatible: every field and query of 2.0.68 stays)
+
+`GET games/board?scope=…&mode=…&sort=…`
+- new scopes `7d` and `30d`: rolling, today and the 6 (29) days before (Amsterdam days), the sum of the day rows `D<day>|<mode>`
+  (7 or 30 partition reads, in parallel). Minimum for Win %/accuracy: 5 (7d), 10 (30d). `today`/`week`/`month`/`all` unchanged.
+- new sort `points`; it is the default when `sort` is missing (2.0.68 always sends one). Ties: more wins, more games, the name.
+- every row (and `me`) also carries `pts` (points in the period), `cups` (weekly championships, when > 0), and on points boards of `7d`,
+  `30d`, `all`: `mv` (places gained since yesterday, + up, − down) or `nw: true` (not on yesterday's board). Yesterday's board is computed
+  from the same rows: rolling = the window one day earlier (one extra day partition), all time = `A` minus today's `D` row. No snapshot table.
+- `me.next = { nick, gap, rank }`: the player just above you (the "17 points to pass Rosa" hint).
+- `me.lead = { nick, gap, of }` when you are #1 and someone is below you: the next one and your lead (the "12 points ahead of Bram" hint).
+- Movement on a moving board: every ranked row has `mv` (0 = same place as yesterday; the client marks only a change) or `nw`.
+- `champ = { nick, pts, week, fin, me? }`: last week's champion.
+
+### Weekly champion
+
+Table `GChamp`, PK `w`, RK the Monday's day id (5 digits): `{ aid, p, fin }`. The champion of a Mon–Sun week (Amsterdam) is #1 of that week's
+`W<monday>|all` points board (ties: wins, games, name). It is worked out on board reads: weeks since the deploy week of the points, Monday 14 Dec 2026 (`FIRST_MON` = day 348; no
+trophies for weeks before the points existed), at most 6
+per read; a week is shown from its Monday and fixed (`fin: 1`, never recomputed) 3 days after its Sunday, when no live report can reach it any
+more. The first week can be moved with the app setting `CHAMP_FROM` (a date, `YYYY-MM-DD`: the week of that date is the first; set it to
+the deploy date when the deploy is not in the week of 14 Dec 2026). The first trophy therefore appears on Monday 21 Dec (for the week of 14
+Dec) at the earliest. "Remove me" blanks the weeks the removed identity had won (no trace left; a fixed week then has no champion).
+
+### Client (`src/games-board.js`, texts `GLB_TX` w62 block, styles `themes/daily.css` w62 block)
+
+- **Pages** you swipe through, a chip each with a short name (7 days · All time · Accuracy · Played · You; the current one a pill with its
+  icon), in a row that scrolls sideways when it does not fit (a soft fade before the ⋯, and at the start once scrolled), the ⋯ pinned at its end, and page dots under it: **7 days** (points, the
+  default; every open starts here) · **All time** (points) · **Accuracy** (all time) · **Most played** (all time) · **You**. Each board card
+  starts with what it ranks and over which period ("Points · last 7 days", "Most played · all time"). Swipe: the page follows the finger after a
+  10 px axis lock (vertical stays the browser's scroll), goes on past 25 % of the width or a flick (> 0.4 px/ms), rubber band at the ends,
+  the screen edges left to the system (the pattern of `bindTabSwipe` in `src/post-install.js`). The pages beside the current one are fetched
+  quietly. The sort buttons, the period row and the mode picker are gone; the mode and your entry (name, recovery code) sit in the ⋯ menu,
+  and a chosen mode shows as a removable chip.
+- **Podium** for the top 3 (2 · 1 · 3): initial discs (a colour per name), a crown on #1, gold / silver / bronze steps of different height, a
+  free step when fewer than 3. Then the list from #4: rank, disc, name (+ trophy ×n, "you"), games · win %, movement (▲2 / ▼1 / NEW), points.
+  Your row lit; when you are below the top 50 your row follows the list. A progress line: "17 points to pass Rosa · 47 to #1" with a bar
+  ("12 points ahead of Bram" at #1, the bar split into #2's part and your lead). The bar's fill follows from the numbers only (no grow
+  animation). On the 7 days page only: "Champion last week: Rosa 🏆". #1's disc is the biggest, with a soft gold glow. A podium with a free
+  step gets an invitation card under it ("Play a game to take spot 3", or "Spot 3 is still free" when you are on it) with a Play button (not
+  on Accuracy). Accuracy without you on it shows no placeholder row but an invitation: "3 more reviewed games until you join", a 7/10 bar
+  and Play. A shared place shows as "=7" on every row (and podium step) that has it. Most played shows its unit ("13 games"). Only a
+  change of place is marked (no mark when it stayed the same). In dark palettes the podium steps are toned down below #1's glow.
+- **The moment**: when a reported game earns points (`gp`), the phone keeps `moment = { gp, snap }` (`snap` = your place and who was above
+  you on the last 7-day board seen). The next time the 7-day board shows, a gold card says "+24 points · you passed Rosa!" (or "and 2 more",
+  or "you are #3 now"), counting up, with confetti in the card's edges only (never over the text); your own row or podium place pulses 3 times with a gold
+  ring, and the one you passed gets a soft red "passed" tag; once. The Play card says "+24 points! See where you are" until then, and otherwise
+  "7 days: #5 · 84 points". `prefers-reduced-motion`: no count-up, no confetti, no crown or bar animation.
+- **You** (this phone only, nothing sent): from Past games (finished games against bots with you at the table): win streak (current, best;
+  from 3 games), win rate (a ring), games in the last 7 days vs the 7 before, time played, toughest bot beaten, fastest win (from 2 wins),
+  best accuracy (final reviews), your rival (the bot level that beat you most, from 2 losses), and wins by the strongest bot at the table (a
+  row per level: name, bar, %, won/played; the names stay whole on one line; from 3 games). The 7-day tile counts this phone's games and
+  says so, with the leaderboard's count beside it ("on this phone · 4 on the leaderboard": the board only has what reached the server:
+  not games from before you joined, refused ones or games from another phone). Both count the same period as the 7 days board: today and
+  the 6 days before, Amsterdam days. The tiles of a row are equal height with their content in the middle; only a tile that opens a game
+  has a chevron. The (i) leads with "How you earn points" (a list), then the self-reported note. The ⋯ entry's subline is your games
+  count; the recovery code is one tap further. A tile of a game (toughest, fastest, best accuracy) opens it in Review. Opening, resources and builds are
+  not in the Past-games entries, so there are no tiles for them.

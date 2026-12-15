@@ -1,5 +1,6 @@
 // Azure Functions (Node 20, programming model v4): /api/answer, /api/board, /api/nick, /api/me, and (w48) /api/games/*. The logic is in src/lib/core.js.
-// App settings: TABLES_CONNECTION (storage connection string), PEPPER (a long random string), ALLOWED_ORIGIN (comma list of origins).
+// App settings: TABLES_CONNECTION (storage connection string), PEPPER (a long random string), ALLOWED_ORIGIN (comma list of origins),
+// CHAMP_FROM (optional, YYYY-MM-DD: the week of that date is the first with a weekly champion; default Monday 14 Dec 2026).
 "use strict";
 const { app } = require("@azure/functions");
 const { handle, ROUTES, maxBody } = require("../lib/http.js");
@@ -17,7 +18,7 @@ for (const [route, methods] of byRoute) {
       let body = null;
       if (req.method !== "GET" && req.method !== "OPTIONS") { const t = await req.text(); if (t.length > maxBody(route)) return { status: 413 }; try { body = t ? JSON.parse(t) : null; } catch (_) { body = undefined; } }
       if (!process.env.TABLES_CONNECTION || !process.env.PEPPER) return { status: 503, jsonBody: { error: "not_configured" } };
-      const res = await handle(getStore(), { PEPPER: process.env.PEPPER, ALLOWED_ORIGIN: process.env.ALLOWED_ORIGIN }, {
+      const res = await handle(getStore(), { PEPPER: process.env.PEPPER, ALLOWED_ORIGIN: process.env.ALLOWED_ORIGIN, CHAMP_FROM: process.env.CHAMP_FROM }, {
         method: req.method, route, origin: req.headers.get("origin"), query: Object.fromEntries(req.query.entries()), body,
         deviceId: req.headers.get("x-device-id"), ip: (req.headers.get("x-forwarded-for") || "").split(",")[0].trim(),
       });
