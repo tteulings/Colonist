@@ -37,6 +37,7 @@ import { ReviewAiPageMixin } from "./review-ai-page.js"; // v1.83 the AI tab's d
 import { ReviewLedgerMixin } from "./review-ledger.js"; // v1.90 the step ledger: refinement, progress credit, the card block and the round view
 import { LessonsMixin, installLessons } from "./lessons.js"; // v1.71 Lessons
 import { ReviewRefineMixin } from "./review-refine.js"; // v1.81 refine close / lean decisions with more futures
+import { ReviewDepthMixin, installDepth } from "./review-depth.js"; // w67 the review depth: Standard / Deep / Super deep, who plays the futures
 import { ReviewReasonsMixin } from "./review-reasons.js"; // v1.82 why A beats B, from the futures
 import { ReviewAgainMixin } from "./review-again.js"; // v1.41 … Review again (a saved game with today's engine)
 import { AnalysisMixin, LabMixin } from "./ai-analysis.js";
@@ -51,7 +52,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2075"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2076"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -7714,7 +7715,7 @@ Object.assign(ColonistFullGame.prototype, StatsMixin, StatsUiMixin);
 installStats(ColonistFullGame);
 Object.assign(ColonistFullGame.prototype, LiveStatsMixin); // live stats during the game (src/live-stats.js)
 installLiveStats(ColonistFullGame);
-Object.assign(ColonistFullGame.prototype, ReviewMixin, ReviewUiMixin, ReviewGameMixin, ReviewLuckMixin, ReviewTurnMixin, ReviewAgainMixin, ReviewRefineMixin, ReviewReasonsMixin, ReviewRecapMixin, VdAiMixin, ReviewExplainMixin, ReviewAiMixin, ReviewAiPageMixin, ReviewLedgerMixin, LessonsMixin); // v1.02/1.03 post-game review (src/review*.js)
+Object.assign(ColonistFullGame.prototype, ReviewMixin, ReviewUiMixin, ReviewGameMixin, ReviewLuckMixin, ReviewTurnMixin, ReviewAgainMixin, ReviewRefineMixin, ReviewReasonsMixin, ReviewRecapMixin, VdAiMixin, ReviewExplainMixin, ReviewAiMixin, ReviewAiPageMixin, ReviewLedgerMixin, ReviewDepthMixin, LessonsMixin); // v1.02/1.03 post-game review (src/review*.js)
 installReview(ColonistFullGame);
 installReviewUi(ColonistFullGame);
 installReviewGame(ColonistFullGame);
@@ -7722,6 +7723,7 @@ Object.assign(ColonistFullGame.prototype, ScreenGuardMixin); // w45 the error ca
 Object.defineProperties(ColonistFullGame.prototype, Object.getOwnPropertyDescriptors(HistoryMixin)); // v1.07 (keeps the `hist` getter a getter)
 Object.assign(ColonistFullGame.prototype, BotsPageMixin); // v1.23
 installHistory(ColonistFullGame);
+installDepth(ColonistFullGame); // w67 a Deep run after every game (an option), in the background
 installLessons(ColonistFullGame);
 installPost(ColonistFullGame); // v1.99 last: it replaces review, scorecard, Terugblik and Bots screens
 installDaily(ColonistFullGame, { normalizeSettings, loadLast: () => ColonistFullGame.loadLastSettings(), createBoardGeometry, assignTiles }); // v1.99.5 outermost: the daily puzzle

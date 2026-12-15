@@ -259,7 +259,7 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 
 /* ── round 6: two-line texts, margins on rows, scorecard markers, luck groups, quieter "what the others did" ── */
 .px-hl2 { font: 650 14px/1.35 var(--font-body); }
-.px-pm { margin-left: 4px; font: 700 11.5px/1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
+.px-pm { margin-left: 4px; font: 700 12px/1 var(--font-body); color: var(--ink); white-space: nowrap; }
 .px-dp { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; } .px-dp .px-pm { margin: 0; }
 .px-ne2 .px-pm { margin-left: 2px; }
 .px-dk { margin: 8px 0 4px; }
@@ -1073,3 +1073,43 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .sb-tg { display: flex; justify-content: flex-end; margin-top: 2px; } .sb-tg .sb-tog { margin-left: auto; }
 .svd .svd-c > .svd-pp { margin-left: -8px; } /* (the row's flex gap: "−7 pp" keeps only its thin space) */
 .sb-ot { margin-right: 5px; }
+/* w67 the review depth (src/review-depth.js): Standard / Deep / Super deep under the win chance line, its status line, who plays the futures; and the step view's block */
+.dp-ctl, .dp-step { --dp-soft: color-mix(in srgb, var(--ink) 8%, transparent); margin: 8px 0 4px; font: 650 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
+.dp-row { display: flex; align-items: center; gap: 6px; }
+.dp-seg { display: flex; flex: 1 1 auto; min-width: 0; padding: 3px; gap: 2px; border-radius: 12px; background: var(--dp-soft); }
+.dp-seg button { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 4px 4px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); font: 750 12.5px/1.1 var(--font-body); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.dp-seg button b { font-weight: 800; white-space: nowrap; } .dp-seg button small { font: 650 11.5px/1.15 var(--font-body); text-align: center; opacity: .9; }
+.dp-seg button.on { background: var(--chip, #fff); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.dp-more { flex: none; width: 46px; min-height: 46px; border: 0; border-radius: 12px; background: var(--dp-soft); color: var(--heading); font: 800 18px/1 var(--font-body); cursor: pointer; } .dp-more.on { background: var(--chip, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.dp-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; min-height: 20px; }
+.dp-st:empty { display: none; }
+.dp-pm { font-weight: 800; color: var(--heading); white-space: nowrap; }
+.dp-gpm { font: 700 12.5px/1 var(--font-body); color: var(--ink); white-space: nowrap; }
+.dp-st .rv-btn { min-height: 44px; padding: 0 14px; font-size: 13px; }
+.dp-go-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1 1 100%; }
+.dp-i { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -12px -10px; padding: 0; border: 0; background: none; color: var(--heading); cursor: pointer; }
+.dp-i span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.6px solid currentColor; font: italic 800 12px/1 Georgia, serif; } .dp-i.on span { background: var(--dp-soft); }
+.dp-info { margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: var(--dp-soft); color: var(--ink); } .dp-info p { margin: 0 0 4px; font: 600 12.5px/1.35 var(--font-body); } .dp-info .px-fn { margin: 4px 0 0; }
+.dp-hint { flex: 1 1 100%; color: var(--ink); }
+.dp-note { margin: 2px 0 6px; font: 650 12.5px/1.35 var(--font-body); color: var(--ink); } .dp-note small { font-size: 12px; color: var(--ink-soft); }
+.pin.dp-pend { opacity: .5; } .px-km.dp-pend .t { opacity: .75; } .dp-tag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 10%, transparent); font: 700 11.5px/1.3 var(--font-body); color: var(--ink-soft); }
+.dp-run { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.dp-bar { position: relative; flex: 1 1 60px; min-width: 60px; max-width: 120px; height: 8px; border-radius: 4px; background: var(--dp-soft); overflow: hidden; }
+.dp-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 4px; background: var(--accent, #2E6F8E); transition: width .3s; }
+.dp-pol { display: grid; gap: 6px; margin-top: 8px; padding: 10px; border-radius: 12px; background: var(--dp-soft); }
+.dp-pol b { color: var(--heading); font-weight: 800; }
+.dp-pol label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dp-pol select { min-height: 40px; max-width: 58%; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); background: var(--chip, #fff); color: var(--heading); font: 700 13px/1 var(--font-body); padding: 0 8px; }
+.dp-pol small { font: 600 12px/1.35 var(--font-body); }
+.dp-step { padding: 8px 10px; border-radius: 12px; background: var(--dp-soft); }
+.dp-wc { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin: 0; } .dp-wc b { color: var(--heading); } .dp-wc small { font-size: 11.5px; }
+.dp-step .dp-st { margin-top: 4px; } .dp-sup { font-weight: 800; } .dp-w { font-size: 11.5px; }
+.dp-auto { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); font: 700 13px/1.3 var(--font-body); } .dp-auto input { width: 22px; height: 22px; flex: none; accent-color: var(--accent, #2E6F8E); }
+/* w67 the Deep run outside the review: a small pill (tap: that game's review) */
+.dp-badge { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 70; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--chip, #fff); color: var(--heading, #222); box-shadow: 0 2px 10px rgba(0,0,0,.22); font: 800 13px/1 var(--font-body, system-ui); cursor: pointer; } /* (its bottom: set by the page, above whatever is fixed at the bottom) */
+.dp-badge.done { background: var(--accent, #2E6F8E); color: #fff; }
+.dp-more.set { position: relative; } .dp-more .dp-dot { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, #2E6F8E); box-shadow: 0 0 0 2px var(--chip, #fff); pointer-events: none; } /* (a real element: every button's ::after is the ripple) */
+/* w67 a close call: a neutral sign and colour; the cost on its own line under the title, never wrapped */
+.dp-cci { display: inline-grid; place-items: center; width: var(--s, 26px); height: var(--s, 26px); flex: none; border-radius: 50%; background: var(--chip-2, rgba(127,127,127,.18)); color: var(--ink, #333); font: 900 17px/1 var(--font-body, system-ui); font-style: normal; }
+.rs-h.dp-cch { flex-wrap: wrap; row-gap: 4px; } .rs-h.dp-cch em, .rs .rs-h.dp-cch em.neu { flex-basis: 100%; margin-left: 33px; white-space: nowrap; color: var(--ink, #333); } .rs-h.dp-cch em .dp-gpm { color: inherit; }
+.dp-st > span { white-space: normal; } .dp-st .dp-nw { white-space: nowrap; }

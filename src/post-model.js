@@ -69,7 +69,7 @@ export function tableOf(g) {
   let L = null; try { L = g._rvLuck(me); } catch (_) { L = null; }
   const seats = g.players.map((p) => {
     const s = (() => { try { return g._rvSeat(p.id); } catch (_) { return { st: "none" }; } })();
-    const rv = R?.revs?.[p.id];
+    const rv = (() => { try { return g._dpRvOr?.(p.id); } catch (_) { return null; } })() || R?.revs?.[p.id]; // w67 the depth's view
     let moves = null, cls = null;
     if (s.sum && rv?.results?.length) { try { moves = totals(decide(rv.results.filter((x) => !x.skip || x.skip === "trivial"), n, p.id)).moves; } catch (_) { moves = null; } cls = s.sum.cls || null; }
     const d = L && !L.na ? L.all?.[p.id] : null, cards = d && Number.isFinite(d.luck) ? r0(d.luck) : null;
@@ -115,13 +115,13 @@ const revTag = (o) => { let t = REV_TAGS.get(o); if (!t) { t = ++revN; REV_TAGS.
 export function modelOf(g, pid) {
   const R = g._rv, st = g._st;
   if (!R?.revs || !st) return null;
-  const rv = R.revs[pid];
+  const rv = (() => { try { return g._dpRvOr?.(pid); } catch (_) { return null; } })() || R.revs[pid]; // w67 Deep / Super deep: the decisions with a W gap read it (src/review-depth.js)
   if (!rv?.results?.length) return null;
   const tab = tableOf(g);
   // v2.0.36 the key covers EVERY seat's review (the table, the Result card and the facts read them all): a bot's review that Review again replaced (same number of
   // results, a new object) or a quick result made deep in place gives a new model (live v2.0.35: Geelen kept "~37" after its re-check finished)
   const seatSig = g.players.map((p) => { const r = R.revs[p.id]; if (!r?.results) return "-"; let deep = 0, rf = 0; r.results.forEach((x) => { if (x.eng !== "m100") deep += 1; if (x.refined) rf += 1; }); return `${revTag(r)}.${r.results.length}.${deep}.${rf}`; }).join(",");
-  const key = [lang(), R.recs?.length, rv.results.length, rv.results.filter((x) => x.refined).length, tab.LK.j ?? "", tab.LK.done ? 1 : 0, pid, g._rvSeat(pid).done ? 1 : 0, g.winner?.id ?? "-", seatSig, R.luck?.id ?? "", R.luck ? revTag(R.luck) : ""].join("|");
+  const key = [lang(), R.recs?.length, rv.results.length, rv.results.filter((x) => x.refined).length, tab.LK.j ?? "", tab.LK.done ? 1 : 0, pid, g._rvSeat(pid).done ? 1 : 0, g.winner?.id ?? "-", seatSig, R.luck?.id ?? "", R.luck ? revTag(R.luck) : "", (() => { try { return g._dpSig?.() ?? ""; } catch (_) { return ""; } })()].join("|");
   const cache = (R.__pm ||= Object.create(null));
   if (cache[pid]?.key === key) return cache[pid].m;
   const m = build(g, pid, rv, tab);
