@@ -178,7 +178,7 @@ export const GLB_TX = {
   stStreak: ["Win streak", "Winstreeks"], stStreakV: ["{n} in a row", "{n} op rij"], stBest: ["Best: {n}", "Beste: {n}"], stNoStreak: ["Next win starts one", "De volgende winst begint er een"],
   stWeek: ["Last 7 days", "Laatste 7 dagen"], stWeekUp: ["{d} more than the 7 days before", "{d} meer dan de 7 dagen ervoor"], stWeekDown: ["{d} fewer than the 7 days before", "{d} minder dan de 7 dagen ervoor"], stWeekSame: ["As many as the 7 days before", "Net zoveel als de 7 dagen ervoor"],
   stTough: ["Toughest beaten", "Zwaarste bot"], stFast: ["Fastest win", "Snelste winst"], stAcc: ["Best accuracy", "Beste precisie"],
-  stTime: ["Time played", "Speeltijd"], stLevels: ["Wins vs each bot level", "Winst per botniveau"], stLevelsSub: ["when it was the strongest bot at the table", "als dit de sterkste bot aan tafel was"],
+  stTime: ["Time played", "Speeltijd"], stLong: ["Longest game", "Langste potje"], pxfWon: ["won", "gewonnen"], pxfLost: ["lost", "verloren"], stLevels: ["Wins vs each bot level", "Winst per botniveau"], stLevelsSub: ["when it was the strongest bot at the table", "als dit de sterkste bot aan tafel was"],
   stRival: ["Your rival", "Je rivaal"], stRivalV: ["beat you {n} times", "versloeg je {n} keer"],
   stOpen: ["Open this game", "Open dit spel"], turnsN: ["{n} turns", "{n} beurten"],
   lv_simple: ["Simple", "Simpel"], lv_beginner: ["Easy", "Makkelijk"], lv_intermediate: ["Medium", "Gemiddeld"], lv_trader: ["Trader", "Handelaar"], lv_shark: ["Shark", "Haai"], lv_builder: ["Builder", "Bouwer"],
