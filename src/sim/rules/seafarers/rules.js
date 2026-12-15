@@ -139,6 +139,20 @@ export class Seafarers {
     return e.nodes.some((n) => !this._ownBuilding(player, n) && !this.geo.nodes[n].edgeIds.some((id) => id !== edgeId && this.geo.edges[id].owner === player.id));
   }
 
+  /** w69 Why one of your ships can't be moved now (null: it can). The reason the player is told, in the order the rules ask:
+   *  "moved" (one move a turn), "notNow" (not your turn / before the roll), "built" (built this turn), "pirate" (next to the pirate),
+   *  "closed" (both ends touch your own ships or buildings: a closed route or a ring), "noTarget" (an open end with nowhere to go). Read only. */
+  shipStuckWhy(player, edgeId) {
+    const e = this.geo.edges[edgeId];
+    if (!e || e.owner !== player.id || !e.ship) return null;
+    if (this.moved.has(player.id)) return "moved";
+    if (!this.canMoveNow(player)) return "notNow";
+    if (this.builtThisTurn.has(edgeId)) return "built";
+    if (this.pirateTouches(edgeId)) return "pirate";
+    if (!this.isShipMovable(player, edgeId)) return "closed";
+    return this.moveTargets(player, edgeId).length ? null : "noTarget";
+  }
+
   /** Where a movable ship may go: every legal ship spot once it has left its own place. */
   moveTargets(player, fromEdge) {
     if (!this.isShipMovable(player, fromEdge)) return [];

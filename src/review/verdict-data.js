@@ -6,7 +6,7 @@
 //   stats    the game's stats digest (g._st): discards and the cards collected per resource
 import { kindOfDecision, kindOf, bestKindOf, phaseLimits } from "./coach-rules.js";
 import { mechRaw, stateAt, reachOf, isLegal, robberLosses, R5 } from "./ai-mech.js";
-import { PIPS } from "../sim/index.js";
+import { PIPS, PIECE_LIMITS, limitsOf } from "../sim/index.js";
 import { stratOf, handLog, ptsByTurn } from "./ai-strat.js";
 import { TH } from "./verdict.js";
 
@@ -69,19 +69,19 @@ const piecesOf = (st, q) => { let s = 0, c = 0; st.own.forEach(([o, m]) => { if 
 const lastTurn = (raw) => raw.ev.reduce((a, e) => Math.max(a, e[0]), 0);
 
 /** boxed: { n: turns with no free spot within TH.boxRoads roads while a settlement was still left to place, T: turns }. */
-export function boxedIn(raw, q) {
+export function boxedIn(raw, q, lim = PIECE_LIMITS) { // lim: the variant's pieces (w69; the island: 5 settlements)
   if (!raw?.ev?.length) return null; const T = lastTurn(raw); if (T < 1) return null;
-  let n = 0; for (let t = 1; t <= T; t++) { const st = stateAt(raw, t); if (piecesOf(st, q).s >= 5) continue; if (!freeSpots(raw, st, q, TH.boxRoads)) n += 1; }
+  let n = 0; for (let t = 1; t <= T; t++) { const st = stateAt(raw, t); if (piecesOf(st, q).s >= lim.settlement) continue; if (!freeSpots(raw, st, q, TH.boxRoads)) n += 1; }
   return { n, T };
 }
-/** ceiling: the most points seat q could still reach on any turn of the end phase from the board: buildings + free spots within TH.ceilRoads roads (at most 5 settlements and 4 cities,
+/** ceiling: the most points seat q could still reach on any turn of the end phase from the board: buildings + free spots within TH.ceilRoads roads (at most 5 settlements and 4 cities on the island, the variant's limits elsewhere,
  *  every building a city where pieces allow) + what it held besides buildings (awards, point cards). vp[t]: q's points at the end of turn t (the game's own record). { max, T }. */
-export function ceilingOf(raw, q, vp) {
+export function ceilingOf(raw, q, vp, lim = PIECE_LIMITS) { // lim: the variant's pieces (w69; the island: 5 / 4)
   if (!raw?.ev?.length || !Array.isArray(vp)) return null; const T = lastTurn(raw), L = phaseLimits(T), [a, b] = L.end; if (b < a) return null;
   let max = -1;
   for (let t = a; t <= b; t++) {
     const st = stateAt(raw, t), { s, c } = piecesOf(st, q), held = (vp[t] ?? vp[vp.length - 1] ?? 0) - s - 2 * c;
-    const B = s + c + Math.min(freeSpots(raw, st, q, TH.ceilRoads), 5 - s), pts = Math.min(B, 9) + Math.min(4, B) + Math.max(0, held);
+    const B = s + c + Math.min(freeSpots(raw, st, q, TH.ceilRoads), lim.settlement - s), pts = Math.min(B, lim.settlement + lim.city) + Math.min(lim.city, B) + Math.max(0, held);
     max = Math.max(max, pts);
   }
   return max < 0 ? null : { max, T };
@@ -106,8 +106,8 @@ export function measureThemes(g, m, { scale = 1 } = {}) {
   const n = g.players.length, sks = Array.from({ length: n }, (_, p) => tryv(() => stratOf(g, p, null))), sk = sks[q], other = (f) => Math.max(0, ...sks.map((x, p) => (p === q || !x ? 0 : f(x, p))));
   return {
     mv: tryv(() => moveThemes(m.ds, scale)),
-    box: tryv(() => boxedIn(raw, q)),
-    ceil: tryv(() => ceilingOf(raw, q, vp)),
+    box: tryv(() => boxedIn(raw, q, limitsOf(g))),
+    ceil: tryv(() => ceilingOf(raw, q, vp, limitsOf(g))),
     stuck: sk ? { n: sk.idleN, T: sk.turns, res: sk.waitRes || null, next: other((x) => x.idleN) } : null,
     disc: tryv(() => (Number.isFinite(st.discarded[q]) ? { n: st.discarded[q], next: Math.max(0, ...st.discarded.filter((_, p) => p !== q)) } : null)),
     rob: tryv(() => robbedOf(raw, n, q)),

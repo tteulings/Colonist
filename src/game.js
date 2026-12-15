@@ -52,7 +52,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2076"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2077"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -1390,7 +1390,7 @@ class ColonistFullGame extends GameCore {
     const robberMode = this.pendingAction === "robber";
     if (!this._buildPhase() && !(robberMode && (this.phase === "pre_roll" || this.phase === "seven"))) {
       // v2.0.37 a tap on a corner before the roll: say so (it used to do nothing, as if the spot could not be built on)
-      if (this.phase === "pre_roll" && !robberMode && !this.pendingDiscard) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y); if (this.findNodeAt(w.x, w.y, () => true) != null) this._flashPrompt("Roll the dice first, then build."); }
+      if (this.phase === "pre_roll" && !robberMode && !this.pendingDiscard) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y); const n = this.findNodeAt(w.x, w.y, () => true), sw = this._seaShipWhy?.(player, w.x, w.y, n); if (sw) this._flashPrompt(sw, 4500, "ship"); else if (n != null) this._flashPrompt("Roll the dice first, then build."); } // w69 your own ship (nearer than the corner): why it can't move yet
       return;
     }
     if (this.pendingDiscard || this.robberVictimOptions?.length > 0) return;
@@ -1452,7 +1452,7 @@ class ColonistFullGame extends GameCore {
       // No build mode: a tap on a spot you could build selects it (Place / ✓ confirms) —
       // a stray tap while looking around never spends cards.
       const target = this._autoDetectTarget(player, x, y);
-      if (!target) { const why = this._tapWhy(player, x, y); if (why) { this._flashPrompt(why); this.sfx.error?.(); this.render(); } return; } // v2.0.37 a tap on a corner that can't take a piece says why
+      if (!target) { const sw = this._seaShipWhy?.(player, x, y, this.findNodeAt(x, y, () => true)), why = sw || this._tapWhy(player, x, y); /* w69 a tap on your own ship that can't move says why (a longer line: 4.5 s) */ if (why) { this._flashPrompt(why, sw ? 4500 : undefined, sw ? "ship" : null); this.sfx.error?.(); this.render(); } return; } // v2.0.37 a tap on a corner that can't take a piece says why
       if (target.both) { this._seaChoosePiece(player, target, x, y, true); return; } // ⚓ v0.98: Road or Ship?
       this.pendingAction = target.type;
       this.confirmBuild = target;
@@ -5419,7 +5419,7 @@ class ColonistFullGame extends GameCore {
       window.clearTimeout(this._tickerDwellTimer); this._tickerShown = null; // a prompt takes the line (the log line comes back after it)
       if (prompt && this.tickerText) {
         this.tickerText.innerHTML = sbpLine || `<span class="tk-main">${prompt}</span>${stepChip ? `<span class="tk-step">${stepChip}</span>` : ""}`;
-        const ic = { gold: "gold", thief: "robber", moveShip: "ship", moved: "ship", setupPiece: "ship", island: "island" }[tray?.mode] // ⚓
+        const ic = (this._flash && this._flash.until > Date.now() && this._flash.text === prompt && this._flash.ic) || { gold: "gold", thief: "robber", moveShip: "ship", moved: "ship", setupPiece: "ship", island: "island" }[tray?.mode] // ⚓
           || (this.sea && this.pendingAction === "robber" && this.confirmBuild && this._seaHexKind(this.confirmBuild.id) === "pirate" ? "pirate" : null)
           || (this.pendingDiscard || this.pendingAction === "robber" || tray?.mode === "victims" ? "robber"
           : tray?.mode === "cards" || tray?.mode === "pick" ? "devcard" : this.confirmBuild?.type || (this.pendingAction !== "build" && this.pendingAction) || this.setupAction || "build");
@@ -5512,7 +5512,7 @@ class ColonistFullGame extends GameCore {
       setButtonState(this.buildShipBtn, !!this.sea && canBuildNow && T.ship.ok,
         this.sea && this.piecesLeft(human, "ship") <= 0 ? "No ships left" : shipMissing ? `Need ${shipMissing}` : "Not available now", "Build a ship (4)");
       const left = this.buildShipBtn.querySelector(".left");
-      if (left) left.textContent = this.sea ? `${this.piecesLeft(human, "ship")} left` : "";
+      if (left) left.textContent = this.sea ? this._piecesLeftText(human, "ship") : "";
       const need = this.buildShipBtn.querySelector(".need");
       if (need) { const have = { ...human.resources }; need.querySelectorAll("[data-r]").forEach((ic) => { const r = ic.dataset.r; const ok = have[r] > 0; if (ok) have[r] -= 1; ic.classList.toggle("miss", !ok); }); }
       this.buildShipBtn.classList.toggle("selected-action", this.pendingAction === "ship");
@@ -5529,7 +5529,7 @@ class ColonistFullGame extends GameCore {
     [["road", this.buildRoadBtn], ["settlement", this.buildSettlementBtn], ["city", this.buildCityBtn], ["development", this.buyDevBtn]].forEach(([type, btn]) => {
       if (!btn) return;
       const left = btn.querySelector(".left");
-      if (left) left.textContent = type === "development" ? `${this.devDeck.length} in deck` : `${this.piecesLeft(human, type)} left`;
+      if (left) left.textContent = type === "development" ? `${this.devDeck.length} in deck` : this._piecesLeftText(human, type);
       const need = btn.querySelector(".need");
       if (need) {
         const have = { ...human.resources };
@@ -6023,9 +6023,10 @@ class ColonistFullGame extends GameCore {
     const lbw = this._lbOf?.(this.players.indexOf(player)); // v1.99.9 the live win chance, with the model it comes from
     if (lbw) html += row(tr("Win chance"), `<b>${lbw.pct}</b> <small>${this._lbModel()}</small>`) + (this._lbSumNote() ? `<div class="vp-tooltip-row"><small>${this._lbSumNote()}</small></div>` : "");
     html += '<div class="vp-tooltip-section" style="margin-top:0.35rem">Points</div>';
+    const lim = this.variant?.limits ?? PIECE_LIMITS; // w69 the variant's pieces (the Big board: 7 / 5 / 20), as the engine's piecesLeft counts them; was a fixed 5 / 4 / 15
     const vpRows = [
-      { label: `Settlements (${settlements}/5)`, value: settlements },
-      { label: `Cities (${cities}/4)`, value: `${cities} × 2 = ${cities * 2}` },
+      { label: `Settlements ${settlements} of ${lim.settlement} built`, value: settlements }, // w69 "built" (the build card counts what is left)
+      { label: `Cities ${cities} of ${lim.city} built`, value: `${cities} × 2 = ${cities * 2}` },
     ];
     if (devVP > 0) vpRows.push({ label: "Dev points", value: devVP });
     if (longestRoad) vpRows.push({ label: this.sea ? "Longest trade route" : "Longest road", value: 2 }); // ⚓
@@ -6034,8 +6035,8 @@ class ColonistFullGame extends GameCore {
     vpRows.push({ label: "Total", value: total, total: true });
     html += vpRows.map((r) => row(r.label, r.value, r.total ? " vp-tooltip-total" : "")).join("");
     html += '<div class="vp-tooltip-section" style="margin-top:0.35rem">Pieces</div>';
-    html += row("Roads", `${roads}/15`);
-    if (this.sea) html += row("Ships", `${player.ships.size}/15`); // ⚓
+    html += row("Roads", `${roads} of ${lim.road} built`);
+    if (this.sea) html += row("Ships", `${player.ships.size} of ${player.ships.size + this.piecesLeft(player, "ship")} built`); // ⚓
     if (opts?.profile) html += `<button type="button" class="vp-tooltip-prof">Bot profile<span aria-hidden="true"> ›</span></button>`;
     tip.innerHTML = html;
     tip.querySelector(".vp-tooltip-prof")?.addEventListener("click", (ev) => { ev.stopPropagation(); this._hideVPTooltip(); openProfileSheet(this, { player }); });
@@ -6584,8 +6585,8 @@ class ColonistFullGame extends GameCore {
   }
 
   /** A short line in the ticker / turn banner (e.g. why a tile can't take the robber). */
-  _flashPrompt(text, ms = 2600) {
-    this._flash = { text, until: Date.now() + ms };
+  _flashPrompt(text, ms = 2600, ic = null) {
+    this._flash = { text, until: Date.now() + ms, ic }; // ic: the ticker icon for this line (w69: the ship on a stuck-ship line), else the usual one
     document.querySelector("#ticker")?.classList.add("flash"); // v1.99.2: a refusal reason wraps to two lines (never cut off with "…")
     this.renderStatusAndControls();
     window.clearTimeout(this._flashTimer);
@@ -6854,6 +6855,12 @@ class ColonistFullGame extends GameCore {
     return null;
   }
 
+  /** w69 "5 of 7 left": the pieces of type t player p still has, out of the variant's limit (the Big board: 7 / 5 / 20; was "5 left", read as the total). */
+  _piecesLeftText(p, t) {
+    const n = this.piecesLeft(p, t), built = t === "ship" ? p.ships?.size || 0 : t === "road" ? p.roads.size : t === "city" ? p.cities.size : p.settlements.size;
+    return `${n} of ${n + built} left`;
+  }
+
   /** v0.84 phones: why a piece can't be built now (null = it can), for the build card and its taps. */
   _buildWhy(human, t) {
     if (!this._buildPhase()) return { short: "not now", text: "Build after rolling, on your turn" };
@@ -6898,7 +6905,7 @@ class ColonistFullGame extends GameCore {
     const row = (t, label) => {
       const w = this._buildWhy(human, t);
       const free = this.freeRoadsRemaining > 0 && (t === "road" || t === "ship");
-      const foot = !w ? `<span class="bc-n">${free ? "free" : `${this.piecesLeft(human, t)} left`}</span>`
+      const foot = !w ? `<span class="bc-n">${free ? "free" : this._piecesLeftText(human, t)}</span>`
         : w.miss ? `<span class="bc-need"><b>need</b>${w.miss.map(([r, n]) => `<span class="bc-miss">${n}<i class="mini-card"><svg viewBox="0 0 250 350" aria-hidden="true"><use href="#cardm-${r}"/></svg></i>${RESOURCE_LABEL[r]}</span>`).join("")}</span>`
         : `<span class="bc-need">${w.short}</span>`;
       return `<button type="button" class="bc-row${pa === t ? " sel" : ""}${w ? " off" : ""}" data-bc="${t}" aria-pressed="${pa === t}" aria-disabled="${!!w}" aria-label="${label}${w ? `: ${w.text}` : ""}">`
