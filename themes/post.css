@@ -656,6 +656,8 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .ln-ti .ci { width: 20px; height: 20px; }
 /* v2.0.35 Move quality: a rough Accuracy (few moves scored) reads "~37" in a softer colour; Moves scored shows "4" over "of 19" */
 .qt tfoot td.few b.prov { color: var(--ink-soft); font-weight: 700; } .qt tr.mv td small { display: block; margin-top: 1px; font: 600 11.5px/1.1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
+/* w73 the reason under a rough Accuracy ("6 moves · few real choices"): small, wraps inside its column */
+.qt tfoot td small.qt-why { display: block; margin: 2px 2px 0; font: 600 11.5px/1.15 var(--font-body); color: var(--ink-soft); white-space: normal; overflow-wrap: anywhere; }
 .qt tr.mv td, .qt tr.mv th { height: 38px; }
 /* v2.0.39 the set-up band of the win chance line: the fair share is a dashed reference, your set-up picks are dots */
 .px-tl .fair { stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; } .px-tl text.su { font-size: 11.5px; font-weight: 700; }
