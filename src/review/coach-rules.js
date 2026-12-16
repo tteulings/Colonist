@@ -8,7 +8,7 @@
 //  Scope (v1.99): nothing here reads ports, the longest road / largest army race, trades or the robber's target.
 import { R5, incomeAt } from "./ai-mech.js";
 import { kindOf } from "../lessons-row.js";
-import { SEVERE, GRADES, starOf as starOfResult } from "../sim/index.js";
+import { SEVERE, GRADES, starOf as starOfResult, scoreLimitsFor } from "../sim/index.js";
 
 /** Rule thresholds, RELATIVE to the target points (so a game to 8 or to 12 reads the same). A separate calibration pass will tune these on more games. */
 export const THRESHOLDS = { half: 0.5, lastGap: 2 };
@@ -170,33 +170,45 @@ export function tallyKinds(ds) {
 // ── w42 the QUALITY rows of the per-player table (Great / Good / Weaker / Mistake / Blunder, score.js GRADES): ONE place, built on the kinds above so the rows add up to the scored decisions
 //   Great     kind strong of class great (the best move, the next option 8+ points behind)
 //   Good      kinds strong and close: the old Best, Good and Close rows in one (their 1-3 point limits sat inside the noise of a gap); a star (starOf) only when the move was CLEARLY the best
-//   Weaker    kind could: every other weaker move that is not a clear error; also a set-up pick or an out-of-scope move that was a mistake / blunder / missed (they are counted elsewhere: Start picks, outside this analysis)
-//   Mistake   kind err (a REAL error: clear gap, in scope) of class could / mistake / missed (a missed chance is a mistake of omission)
+//   Weaker    kind could: every other weaker move that is not a clear error; also an out-of-scope move that was a mistake / blunder / missed, and (w73) any move Accuracy scored below the Weaker line (accLow)
+//   Mistake   kind err (a REAL error: clear gap, in scope) of class could / mistake / missed (a missed chance is a mistake of omission); w73 also a clear set-up pick error (pickGradeOf)
 //   Blunder   kind err of class blunder
-// So Mistake + Blunder = the real errors of the screens ("Echte fout"), and the five rows add up to the scored decisions (no triv).
+// So Mistake + Blunder = the real errors of the screens ("Echte fout") plus the clear set-up pick errors (w73), and the five rows add up to the scored decisions (no triv).
 export const QUALITY = GRADES;
 /** A quality key of an older build (v2.1-w41: best / close rows) in today's rows: best, good, close -> good. null for an unknown key. */
 export const QUALITY_OLD = { best: "good", close: "good", good: "good", great: "great", weak: "weak", mistake: "mistake", blunder: "blunder" };
 export const normQuality = (k) => QUALITY_OLD[k] || null;
 const GOODCLS = ["best", "great", "good", "close", "lean"];
+// w73 (user: "0 mistakes but Accuracy 53?") the rows must add up around Accuracy, which weighs every scored move by its RAW gap (evaluate.js accuracyOf(lossRaw)):
+//  - a set-up pick gets its own row by its own limits (score.js SETUP_LIMITS: 10+ Mistake, 18+ Blunder when the gap is clear; pickGradeOf), no longer at most Weaker;
+//  - a move that Accuracy scored below the Weaker line is never Good: Great / Good only while its raw gap (the one Accuracy reads) is under the Good limit of its
+//    kind (3 points, set-up 5), i.e. its own accuracy is at least accuracyOf(that limit) (73, set-up 59). A noisy big gap (lean / close) or an out-of-scope gap
+//    then reads Weaker. Mistake / Blunder stay the CLEAR errors (isClearError, unchanged): the teaching errors, the rules and the Moves tiles do not move.
+/** Did Accuracy score this move below the Weaker line? (its raw gap at or over the Good limit of its kind; only moves that are in Accuracy, x.acc set) */
+export const accLow = (d) => d?.x?.acc != null && Number.isFinite(d.x.lossRaw) && d.x.lossRaw * 100 >= scoreLimitsFor(d.k)[1][0] - 1e-9;
 export function qualityOf(d) {
   const k = kindOfDecision(d);
   if (k === "triv") return null;
+  if (k === "start") return pickGradeOf(d);
   if (k === "err") return d.cls === "blunder" ? "blunder" : "mistake";
-  if (k === "strong") return d.cls === "great" ? "great" : "good";
-  if (k === "close") return "good";
-  if (k === "could") return "weak";
-  // start picks and out-of-scope moves: by their class, but never an "error" row
-  if (GOODCLS.includes(d.cls)) return d.cls === "great" && !(d.gp > 0) ? "great" : "good";
-  return "weak";
+  let q;
+  if (k === "strong") q = d.cls === "great" ? "great" : "good";
+  else if (k === "close") q = "good";
+  else if (k === "could") q = "weak";
+  // out-of-scope moves: by their class, but never an "error" row
+  else q = GOODCLS.includes(d.cls) ? (d.cls === "great" && !(d.gp > 0) ? "great" : "good") : "weak";
+  return (q === "good" || q === "great") && accLow(d) ? "weak" : q;
 }
 /** w45 THE CLASS OF A SET-UP PICK on the Start tab: the Move quality class the pick gets as a move (qualityOf on the pick's own class, score.js SETUP_LIMITS), with the
- *  error rows allowed: qualityOf keeps start picks out of Mistake / Blunder (they are counted on the Start row), so a pick 27 points behind the best spot would read
- *  Weaker there. Here: a clear error (SEVERE class, gap >= 1, a better spot, verdict clear) is a Mistake or a Blunder, exactly as an in-scope move of that class
+ *  error rows allowed (w73: qualityOf of a set-up pick IS this, so the Move quality table and the Start tab agree; before, qualityOf kept start picks out of Mistake / Blunder and a pick 27 points behind would read
+ *  Weaker there). Here: a clear error of class mistake / blunder (gap 10+ / 18+, a better spot, verdict clear) is a Mistake or a Blunder (w73: a clear could, 5-9, is Weaker)
  *  (= qualityOf of the same decision outside the set-up); Great / Good / Weaker as qualityOf. null: no real choice. */
 export function pickGradeOf(d) {
   if (!d || d.cls === "triv") return null;
-  if (SEVERE.includes(d.cls) && d.gp >= 1 && !!d.x?.best && d.vc === "clear") return d.cls === "blunder" ? "blunder" : "mistake";
+  // w73 the pick's own limits (score.js SETUP_LIMITS): a clear gap of 10+ (class mistake) is a Mistake, 18+ (blunder) a Blunder; 5-9 (could) is Weaker, as its class says
+  // (before w73 a clear 5-9 point pick read Mistake here, while the table showed every pick at most as Weaker)
+  if ((d.cls === "mistake" || d.cls === "blunder") && d.gp >= 1 && !!d.x?.best && d.vc === "clear") return d.cls === "blunder" ? "blunder" : "mistake";
+  if (accLow(d)) return "weak"; // w73 as qualityOf: Accuracy scored it below the Weaker line
   if (d.cls === "best" || d.cls === "great" || d.cls === "good") return d.gp > 0 ? "good" : d.cls === "great" ? "great" : "good";
   if (d.cls === "close" || d.cls === "lean") return "good";
   return "weak";

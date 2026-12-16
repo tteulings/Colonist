@@ -266,6 +266,8 @@ export function buildFacts(g, m, tab) {
  *  placeholder of the theme's words to its fact. */
 function verdictFacts(S, g, m) {
   const me = m.pid, line = m.timeline?.lines?.[me]; S.data.vd = null;
+  // w73 the real errors in the Move quality table (Mistake + Blunder, start picks included) of you and the winner: "the winner played well" only when the winner made no more
+  const errsOf = (a, b, val) => { const e = (q) => (S.has(`q.n:${q}`) ? (val(`q.mistake:${q}`) ?? 0) + (val(`q.blunder:${q}`) ?? 0) : null); const err = e(a), werr = b === a ? null : e(b); return err != null && werr != null ? { err, werr } : {}; };
   if (!line?.length || !S.has(`fair:${me}`) || !S.has(`moveCost:${me}`) || g.winner?.id == null) return;
   S.put("vd.after", me, "wc", r0(line[0][1] * 100), "fact.vdAfter", "win chance"); S.put("vd.peak", me, "wc", r0(Math.max(...line.map((q) => q[1])) * 100), "fact.vdPeak", "win chance");
   const w = g.winner.id, others = g.players.map((p) => p.id).filter((q) => q !== me), v = (r) => S.v(r);
@@ -273,7 +275,7 @@ function verdictFacts(S, g, m) {
   const cost = S.cost, scale = cost?.raw ? cost.moves / cost.raw : 1;
   let mt = null; try { mt = measureThemes(g, m, { scale }); } catch (e) { mt = null; }
   const vd = whyVerdict({ thin, won: w === me, n: g.players.length, fair: v(`fair:${me}`), after: v(`vd.after:${me}`), peak: v(`vd.peak:${me}`), luck: v(`luck:${me}`), seat: v(`lkSeat:${me}`), prior: v(`su.anchor:${me}`), moves: v(`moveCost:${me}`),
-    pts: v(`pts:${me}`), target: v("target:-"), second: others.length ? Math.max(...others.map((q) => v(`pts:${q}`) ?? 0)) : null, acc: thin ? null : v(`acc:${me}`), wacc: w === me ? null : v(`acc:${w}`), ...(mt || {}) });
+    pts: v(`pts:${me}`), target: v("target:-"), second: others.length ? Math.max(...others.map((q) => v(`pts:${q}`) ?? 0)) : null, acc: thin ? null : v(`acc:${me}`), wacc: w === me ? null : v(`acc:${w}`), ...errsOf(me, w, v), ...(mt || {}) });
   if (vd) {
     vd.winner = w; vd.hasLuck = S.has(`luck:${me}`); vd.refs = {}; vd.res = {};
     const P = (id, unit, val, src) => (S.put(`vd.${id}`, me, unit, val, `fact.vd.${id.replace(/\..*$/, "")}`, src) ? `vd.${id}:${me}` : null);

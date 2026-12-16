@@ -22,6 +22,7 @@
 //   moves        Your moves cost the most / Je zetten kostten het meest  lost; moves <= -10 and the biggest cost, and NO concrete move theme below explains them     (review)
 //   close        Close game, decided at the end / Nipt: beslist aan het eind  lost: your points >= target - 2; won: the runner-up >= target - 1                  (points)
 //   outplayed    Outplayed: the winner played well / Afgetroefd           lost; the winner's Accuracy >= yours + 5                                                 (review)
+//                (w73 the winner has more Mistakes + Blunders than you: "Outplayed on Accuracy" / "Afgetroefd op precisie", soft)
 //   start        A hard start / Een lastige start                       lost; start <= -F/3                                                                       (round line, luck run)
 //   even         No single clear cause / Geen één duidelijke oorzaak     lost; headline only, when nothing else fires
 //   lucky        Luck helped / Geluk hielp mee (Dikke mazzel)           won; luck >= 10 (headline: and >= the start advantage)
@@ -164,7 +165,10 @@ export function whyVerdict(v) {
   }
   const hide = new Set([kind, ...(SAME[bk.kind] || [])]);
   const sec = all.filter((t) => !hide.has(t.id)).slice(0, TH.sec);
-  return { kind, base: bk.kind, tone, strong, won: !!v.won, thin: !!v.thin, start: b.start, show, themes: all, sec };
+  // w73 "Outplayed: the winner played well" only when the winner made no more real errors than you (Mistake + Blunder rows, start picks included); else the neutral "Outplayed on Accuracy"
+  //  (softOut: the same for the theme when it is only an "Also" line: the AI's theme title)
+  const softOut = fin(v.err) && fin(v.werr) && v.werr > v.err, soft = kind === "outplayed" && softOut;
+  return { kind, base: bk.kind, tone, strong, ...(soft ? { soft: true } : {}), ...(softOut ? { softOut: true } : {}), won: !!v.won, thin: !!v.thin, start: b.start, show, themes: all, sec };
 }
 
 /** the tone of a theme line: what hurt is "bad" in a loss and "mid" in a win; what helped is "good" */
@@ -178,7 +182,7 @@ export const VD_WORDS = {
   en: {
     head: {
       hopeless: "No chance from the start", badluck: "Bad luck", "badluck!": "Really bad luck", moves: "Your moves cost the most", close: "Close game, decided at the end",
-      outplayed: "Outplayed: the winner played well", start: "A hard start", even: "No single clear cause",
+      outplayed: "Outplayed: the winner played well", "outplayed~": "Outplayed on Accuracy", start: "A hard start", even: "No single clear cause",
       lucky: "Luck helped", "lucky!": "Lucky win", despiteLuck: "Won despite bad luck", despiteStart: "Won despite a weak start", strong: "Won from a strong start",
       play: "Won by your play", loose: "Won, though your moves cost a lot",
     },
@@ -209,7 +213,7 @@ export const VD_WORDS = {
   nl: {
     head: {
       hopeless: "Kansloos vanaf het begin", badluck: "Pech gehad", "badluck!": "Dikke pech", moves: "Je zetten kostten het meest", close: "Nipt: beslist aan het eind",
-      outplayed: "Afgetroefd: de winnaar speelde sterk", start: "Een lastige start", even: "Geen één duidelijke oorzaak",
+      outplayed: "Afgetroefd: de winnaar speelde sterk", "outplayed~": "Afgetroefd op precisie", start: "Een lastige start", even: "Geen één duidelijke oorzaak",
       lucky: "Geluk hielp mee", "lucky!": "Dikke mazzel", despiteLuck: "Gewonnen ondanks pech", despiteStart: "Gewonnen ondanks zwakke start", strong: "Gewonnen vanuit een sterke start",
       play: "Gewonnen door je spel", loose: "Gewonnen, al kostten je zetten veel",
     },
@@ -249,7 +253,7 @@ export function themeTitle(id, lang = "en", o = {}) {
 export const vdHead = (vd, lang = "en", o = {}) => {
   if (!vd) return "";
   if (CONCRETE.includes(vd.kind)) return themeTitle(vd.kind, lang, o);
-  return LG(lang).head[`${vd.kind}${vd.strong && VD_WORDS.en.head[`${vd.kind}!`] ? "!" : ""}`];
+  return LG(lang).head[`${vd.kind}${vd.soft && VD_WORDS.en.head[`${vd.kind}~`] ? "~" : vd.strong && VD_WORDS.en.head[`${vd.kind}!`] ? "!" : ""}`];
 };
 /** the supporting parts of a base headline, in order: [key, ...] (the UI words each with VD_WORDS[lang][key] and fills the facts). hasLuck: the luck run is there. A concrete headline: its own line, then the moves (or the luck when the moves are not judged). */
 export const vdParts = (vd, hasLuck) => (!vd ? [] : vd.show === "theme" ? ["theme", ...(vd.thin ? (hasLuck ? ["luck"] : []) : ["moves"])] : [vd.show === "close" ? "pts" : vd.show === "acc" ? "acc" : "after", ...(hasLuck ? ["luck"] : []), ...(vd.thin ? [] : ["moves"])]);
@@ -261,6 +265,6 @@ export function themesForAI(vd, val, base = {}) {
   const refs = vd.refs || {}, nums = (id) => ({ ...(CONCRETE.includes(id) ? {} : base), ...Object.fromEntries(Object.entries(refs[id] || {}).filter(([, r]) => r).map(([k, r]) => [k, val(r)]).filter(([, v]) => v != null)) });
   const evw = (n) => (VD_WORDS.en.ev[vd.ev?.kind] || "").replace("{roll}", n.roll ?? "");
   const fill = (t, n) => t.replace(/\{(\w+)\}/g, (m, k) => (k === "num" ? [n.num1, n.num2].filter((x) => x != null).join(" and ") : k === "ev" ? evw(n) : n[k] ?? "")).replace(/\s+/g, " ").trim();
-  const one = (t, head) => { const n = nums(t.id), tt = head && vd.show !== "theme" ? vdHead(vd, "en") : CONCRETE.includes(t.id) ? themeTitle(t.id, "en", { res: vd.res?.[t.id], two: n.num2 != null, up: !!vd.ev?.up && t.id === "event" }) : VD_WORDS.en.head[t.id] || themeTitle(t.id, "en"); return { id: t.id, title: fill(tt, n), role: head ? "headline" : "also", composed: COMPOSED.includes(t.id), numbers: n }; };
+  const one = (t, head) => { const n = nums(t.id), tt = head && vd.show !== "theme" ? vdHead(vd, "en") : CONCRETE.includes(t.id) ? themeTitle(t.id, "en", { res: vd.res?.[t.id], two: n.num2 != null, up: !!vd.ev?.up && t.id === "event" }) : VD_WORDS.en.head[t.id === "outplayed" && vd.softOut ? "outplayed~" : t.id] || themeTitle(t.id, "en"); return { id: t.id, title: fill(tt, n), role: head ? "headline" : "also", composed: COMPOSED.includes(t.id), numbers: n }; };
   return [one({ id: vd.kind }, true), ...(vd.sec || []).map((t) => one(t, false))];
 }
