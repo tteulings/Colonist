@@ -45,7 +45,7 @@ ok(HONEST.nl === "eerlijk gemeten, 2.0.74, dec 2026" && /2\.0\.74/.test(SETUPS.v
 ok(level("grandmaster", "superplus") && !level("super", "superplus") && !level("super", "grandmaster") && !level("master", "super"), "statistically level: GM and Super+ only");
 const { mountain } = await import("../src/bots-mountain.js");
 const M = mountain(["grandmaster", "superplus", "super", "master", "expert", "builder", "trader", "shark", "intermediate", "beginner", "simple"]);
-ok(JSON.stringify(M.groups) === JSON.stringify([["superplus", "grandmaster"], ["super"], ["master"]]) && M.base === "expert" && M.foot.join() === "builder,trader,shark,intermediate,beginner,simple", "mountain: shared summit Super+ / GM, then Super, Master, base camp Hard, foothills by rating", M);
+ok(JSON.stringify(M.groups) === JSON.stringify([["grandmaster", "superplus"], ["super"], ["master"]]) && M.base === "expert" && M.foot.join() === "builder,trader,shark,intermediate,beginner,simple", "mountain: shared summit GM / Super+ (GM won their duel), then Super, Master, base camp Hard, foothills by rating", M);
 ok(byStrength(["simple", "grandmaster", "superplus", "expert"]).join() === "grandmaster,superplus,expert,simple", "picker order unchanged (byStrength)");
 console.log(fails ? `\n${fails} FAILED` : "\nALL OK");
 process.exit(fails ? 1 : 0);

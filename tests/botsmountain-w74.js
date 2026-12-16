@@ -40,14 +40,27 @@ const look = (G) => G(() => {
   const rows = [...mt.querySelectorAll(".px-mt-row")].map((r) => ({ k: r.dataset.open, rk: T(r.querySelector(".rk")), v: T(r.querySelector(".v")), ci: T(r.querySelector(".px-mt-ci")), you: T(r.querySelector(".px-mt-you")), camp: r.closest(".px-mt-camp")?.className }));
   const low = [...mt.querySelectorAll(".px-mt-low")].map((r) => ({ k: r.dataset.open, you: T(r.querySelector(".px-mt-you")), rt: T(r.querySelector(".px-mt-rt")) }));
   const pill = mt.querySelector(".px-mt-pill");
-  return { title: T(mt.querySelector(".rv-gt b")), hon: T(mt.querySelector(".px-mt-hon")), rows, low, pill: T(pill), lv: T(mt.querySelector(".px-mt-lv")), summit: [...mt.querySelectorAll(".px-mt-camp.top .px-mt-row")].map((r) => r.dataset.open),
+  const px = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const srgb = /^color\(srgb/.test(s); const c = v.slice(0, 3).map((x) => (srgb ? x * 255 : x)); return [...c, v.length > 3 ? v[3] : 1]; };
+  const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+  const bgEff = (e) => { const L = []; for (; e; e = e.parentElement) { const c = px(getComputedStyle(e).backgroundColor); if (c[3] > 0) { L.push(c); if (c[3] >= 1) break; } } let acc = [255, 255, 255, 1]; for (const c of L.reverse()) acc = over(c, acc); return acc; };
+  const eff = (col, e) => { const c = px(col); return c[3] >= 1 ? c : over(c, bgEff(e)); };
+  const css = (c) => `rgb(${c.slice(0, 3).map(Math.round).join(", ")})`;
+  const bgOf = (e) => css(bgEff(e));
+  const ciEl = mt.querySelector(".wh .ci"), whEl = mt.querySelector(".px-mt-row .wh");
+  const seg = document.querySelector(".px-seg.wide button.on");
+  return { sub: T(mt.querySelector(".rv-gt small")), tick: T(mt.querySelector(".px-mt-tk")), legCi: T(mt.querySelector(".px-mt-leg .px-mt-ci")), legs: mt.querySelectorAll(".px-mt-leg").length,
+    chev: !!mt.querySelector(".px-mt-nums summary .px-mt-chev"), sumH: Math.round(mt.querySelector(".px-mt-nums summary").getBoundingClientRect().height),
+    ciC: css(eff(getComputedStyle(ciEl).backgroundColor, whEl)), trackC: bgOf(whEl),
+    rkC: [...mt.querySelectorAll(".px-mt-row .rk")].map((e) => [css(eff(getComputedStyle(e).borderTopColor, e.parentElement)), bgOf(e.parentElement)]),
+    seg: seg && { text: T(seg), shadow: getComputedStyle(seg).boxShadow },
+    title: T(mt.querySelector(".rv-gt b")), hon: T(mt.querySelector(".px-mt-hon")), rows, low, pill: T(pill), lv: T(mt.querySelector(".px-mt-lv")), summit: [...mt.querySelectorAll(".px-mt-camp.top .px-mt-row")].map((r) => r.dataset.open),
     det: mt.querySelector(".px-mt-nums")?.open, sum: T(mt.querySelector(".px-mt-nums summary")), fh: T(mt.querySelector(".px-mt-fh")), txt: mt.innerText,
     pillC: pill && [getComputedStyle(pill).color, getComputedStyle(pill).backgroundColor] };
 });
 const nums = (G) => G(() => {
   const T = (e) => (e?.innerText || "").replace(/\s+/g, " ").trim();
   const [t1, t2] = [...document.querySelectorAll(".px-mt-nums table")];
-  return { head: [...t1.querySelectorAll("thead th")].map(T), bots: [...t1.querySelectorAll("tbody tr")].map((r) => [...r.children].map(T)), duels: [...t2.querySelectorAll("tbody tr")].map((r) => [...r.children].map(T)), foot: [...document.querySelectorAll(".px-mt-nums .bpg-foot")].map(T) };
+  return { nowrap: [...document.querySelectorAll(".px-mt-nums td")].every((d) => getComputedStyle(d).whiteSpace === "nowrap"), head: [...t1.querySelectorAll("thead th")].map(T), bots: [...t1.querySelectorAll("tbody tr")].map((r) => [...r.children].map(T)), duels: [...t2.querySelectorAll("tbody tr")].map((r) => [...r.children].map(T)), foot: [...document.querySelectorAll(".px-mt-nums .bpg-foot")].map(T) };
 });
 const checks = (G) => G(() => {
   const small = [], tiny = [], wide = [];
@@ -71,21 +84,25 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   await page.locator("[data-tab=bots]").first().tap(); await page.waitForSelector(".px-mt", { timeout: 15000 }).catch(() => {}); await sleep(700);
   const c = await look(G);
   ok(c && c.title === (nl ? "De berg" : "The mountain"), `${tag}: the Classic strength view is the mountain`, c?.title);
-  ok(c && (nl ? /^Eerlijk gemeten: de bots zien alleen wat jij ziet \(v2\.0\.74, december 2026\)\.$/ : /^Honestly measured: the bots see only what you see \(v2\.0\.74, December 2026\)\.$/).test(c.hon), `${tag}: says it is honestly measured (v2.0.74, Dec 2026)`, c?.hon);
-  ok(c && c.rows.map((r) => r.k).join() === "superplus,grandmaster,super,master,expert", `${tag}: the climb: Super Expert+, Grandmaster, Super Expert, Master, base camp Hard`, c?.rows.map((r) => r.k));
-  ok(c && c.summit.join() === "superplus,grandmaster" && c.rows[0].rk === "1" && c.rows[1].rk === "1" && c.rows[2].rk === "3" && c.pill === (nl ? "Gedeelde top: statistisch gelijk" : "Shared summit: statistically level"), `${tag}: Super Expert+ and Grandmaster share the summit (both 1), the pill says statistically level`, c && { summit: c.summit, pill: c.pill, rk: c.rows.map((r) => r.rk) });
-  ok(c && (nl ? /^Superexpert\+ en Grootmeester zijn statistisch gelijk: hun bereiken overlappen, en onderling wonnen ze 73 en 75 van 200 potjes\.$|^Grootmeester en Superexpert\+ zijn statistisch gelijk: hun bereiken overlappen, en onderling wonnen ze 75 en 73 van 200 potjes\.$/ : /^Grandmaster and Super Expert\+ are statistically level: their ranges overlap, and head to head they won 75 and 73 of 200 games\.$/).test(c.lv), `${tag}: the note under the summit: statistically level, with their duel`, c?.lv);
-  const V = nl ? ["61,0%", "60,5%", "49,0%", "35,5%", "25%"] : ["61.0%", "60.5%", "49.0%", "35.5%", "25%"];
+  ok(c && (nl ? c.hon === "Eerlijk gemeten: de bots zien alleen wat jij ziet." : c.hon === "Honestly measured: the bots see only what you see.") && c.sub === (nl ? "winsten per 100 potjes tegen drie Moeilijke bots" : "wins per 100 games against three Hard bots"), `${tag}: says it is honestly measured; the subtitle: per 100 games against three Hard bots`, c && [c.hon, c.sub]);
+  ok(c && c.rows.map((r) => r.k).join() === "grandmaster,superplus,super,master,expert", `${tag}: the climb: Grandmaster, Super Expert+, Super Expert, Master, base camp Hard`, c?.rows.map((r) => r.k));
+  ok(c && c.summit.join() === "grandmaster,superplus" && c.rows[0].rk === "1" && c.rows[1].rk === "1" && c.rows[2].rk === "3" && c.pill === (nl ? "Gedeelde top: statistisch gelijk" : "Shared summit: statistically level"), `${tag}: Grandmaster and Super Expert+ share the summit (both 1), the pill says statistically level`, c && { summit: c.summit, pill: c.pill, rk: c.rows.map((r) => r.rk) });
+  ok(c && c.lv === (nl ? "Grootmeester en Superexpert+ zijn statistisch gelijk. Grootmeester staat eerst: die was de sterkste in hun duel, 75 tegen 73, van 200 potjes." : "Grandmaster and Super Expert+ are statistically level. Grandmaster stands first: it won their duel 75 to 73, out of 200 games."), `${tag}: the note under the summit: level, and why the Grandmaster stands first`, c?.lv);
+  const V = nl ? ["60,5%", "61,0%", "49,0%", "35,5%", "25%"] : ["60.5%", "61.0%", "49.0%", "35.5%", "25%"];
   ok(c && c.rows.map((r) => r.v).join() === V.join(), `${tag}: honest win rates against 3 Hard bots`, c?.rows.map((r) => r.v));
-  const CI = (a, b) => (nl ? `waarschijnlijk ${a} tot ${b}%` : `likely ${a} to ${b}%`);
-  ok(c && c.rows[0].ci === CI(54, 68) && c.rows[1].ci === CI(54, 67) && c.rows[2].ci === CI(42, 56) && c.rows[3].ci === CI(29, 42) && c.rows[4].ci === (nl ? "Basiskamp: een eerlijk deel" : "Base camp: an even share"), `${tag}: each with its 95% range, simply ("likely a to b"); the Hard bot is the base camp`, c?.rows.map((r) => r.ci));
-  const Y = (w, n) => (nl ? `Jij: ${w} van ${n} gewonnen` : `You: won ${w} of ${n}`), NONE = nl ? "Jij: nog geen potjes" : "You: no games yet";
-  ok(c && c.rows.map((r) => r.you).join("|") === [Y(1, 3), Y(2, 7), NONE, NONE, Y(3, 6)].join("|"), `${tag}: your own score per bot next to it (from this device's games)`, c?.rows.map((r) => r.you));
-  ok(c && c.low.map((r) => r.k).join() === "builder,trader,shark,intermediate,beginner,simple" && c.low[0].you === Y(0, 2) && c.low[0].rt === (nl ? "waardering 1096" : "rating 1096") && c.low[1].you === NONE && /(three|drie) (Moeilijke|Hard) bots/.test(c.fh), `${tag}: below the base camp: the other bots by rating, with your score`, c && { low: c.low.slice(0, 2), fh: c.fh });
-  ok(c && c.det === false && c.sum === (nl ? "De harde cijfers" : "The hard numbers"), `${tag}: the hard numbers are folded`, c && { det: c.det, sum: c.sum });
-  ok(c && !/\u2014/.test(c.txt) && (!nl || !/\b(likely|won|games|You|rating|summit|level|Base camp|even share|hard numbers|Honestly|measured)\b/.test(c.txt)), `${tag}: no em dash${nl ? "; no English of ours" : ""}`, nl ? c?.txt.match(/\b(likely|won|games|You|rating|summit|level|Base camp|even share|hard numbers|Honestly|measured)\b/g) : "");
+  const CI = (a, b) => (nl ? `waarschijnlijk ${a}–${b}%` : `likely ${a}–${b}%`);
+  ok(c && c.rows[0].ci === CI(54, 67) && c.rows[1].ci === CI(54, 68) && c.rows[2].ci === CI(42, 56) && c.rows[3].ci === CI(29, 42) && c.rows[4].ci === (nl ? "Basiskamp: een eerlijk deel" : "Base camp: an even share"), `${tag}: each with its 95% range, simply ("likely a–b%"); the Hard bot is the base camp`, c?.rows.map((r) => r.ci));
+  ok(c && c.tick === (nl ? "25% = toeval" : "25% = chance") && c.legCi === CI(54, 67) && c.legs === 1, `${tag}: the first bar carries the legend: "25% = chance" under the tick, the range by the line`, c && [c.tick, c.legCi, c.legs]);
+  const Y = (w, n, few) => (nl ? `Jij tegen deze bot: ${w} van ${n} gewonnen (eerlijk deel 25%)${few ? " te weinig potjes om iets te zeggen" : ""}` : `You vs this bot: won ${w} of ${n} (even share 25%)${few ? " too few games to tell" : ""}`), NONE = nl ? "Jij tegen deze bot: nog geen potjes" : "You vs this bot: no games yet";
+  ok(c && c.rows.map((r) => r.you).join("|") === [Y(2, 7), Y(1, 3, 1), NONE, NONE, Y(3, 6)].join("|"), `${tag}: your own score per bot next to it, with the even share; under 5 games "too few games to tell"`, c?.rows.map((r) => r.you));
+  ok(c && c.low.map((r) => r.k).join() === "builder,trader,shark,intermediate,beginner,simple" && c.low[0].you === Y(0, 2, 1) && c.low.every((r) => !r.rt) && c.low[1].you === NONE && c.fh === (nl ? "Onder het basiskamp: op waardering" : "Below the base camp: by rating"), `${tag}: below the base camp: one line "by rating", no numbers, your score`, c && { low: c.low.slice(0, 2), fh: c.fh });
+  ok(c && c.det === false && c.sum === (nl ? "De harde cijfers" : "The hard numbers") && c.chev && c.sumH >= 44, `${tag}: the hard numbers are folded behind a 44 px row with a chevron`, c && { det: c.det, sum: c.sum, chev: c.chev, h: c.sumH });
+  ok(c && !/—/.test(c.txt) && (!nl || !/\b(likely|won|games|You|rating|summit|level|Base camp|even share|hard numbers|Honestly|measured|chance|too few)\b/.test(c.txt)), `${tag}: no em dash${nl ? "; no English of ours" : ""}`, nl ? c?.txt.split("\n").filter((l) => /\b(likely|won|games|You|rating|summit|level|Base camp|even share|hard numbers|Honestly|measured|chance|too few)\b/.test(l)) : "");
   const cr = c?.pillC ? contrast(c.pillC[0], c.pillC[1]) : 0;
   ok(cr >= 4.5, `${tag}: the summit pill is readable (contrast ${cr.toFixed(2)})`, c?.pillC);
+  const lc = contrast(c.ciC, c.trackC), rc = Math.min(...c.rkC.map(([a, b]) => contrast(a, b)));
+  ok(lc >= 3 && rc >= 3, `${tag}: the range line against its track ${lc.toFixed(2)}, the rank rings against the card ${rc.toFixed(2)} (>= 3)`, { ci: c.ciC, track: c.trackC });
+  ok(c.seg && /inset/.test(c.seg.shadow) && c.seg.text === (nl ? "Sterkte" : "Strength"), `${tag}: the chosen view (Strength) is marked with an accent outline`, c.seg);
   let k = await checks(G);
   ok(!k.small.length && !k.tiny.length && !k.wide.length && k.page <= 0, `${tag}: text >= 11.5 px, taps >= 44 px, no sideways overflow`, k);
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `mountain-${tag}.png`) }); }
@@ -97,7 +114,10 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   const hard = n.bots.find((r) => /^(Hard|Moeilijk)$/.test(r[0]));
   ok(hard && hard[1] === "25%" && hard[2] === "–" && hard[4] === "1124 ±15", `${tag}: the Hard bot: 25 by construction, rating 1124 ±15`, hard);
   ok(n.duels.length === 2 && n.duels[0].slice(1).join("|") === (nl ? "75 / 73|200|+1,0 ±11,0" : "75 / 73|200|+1.0 ±11.0") && n.duels[1].slice(1).join("|") === (nl ? "73 / 84|200|−5,5 ±12,5" : "73 / 84|200|−5.5 ±12.5"), `${tag}: the duels: wins, games, gap ±`, n.duels);
-  ok(n.foot.length === 4 && n.foot.some((t) => /2\.0\.73/.test(t)), `${tag}: the set-ups, and why the older figures are left out`, n.foot.length);
+  ok(n.foot.length === 6 && n.foot[0] === (nl ? "Gemeten op v2.0.74, december 2026." : "Measured on v2.0.74, December 2026.") && n.foot.some((t) => /2\.0\.73/.test(t)) && n.foot.some((t) => /^±:/.test(t)), `${tag}: the version stamp, the set-ups, what ± means, why the older figures are left out`, n.foot);
+  ok(JSON.stringify(n.head) === JSON.stringify(nl ? ["Bot", "tegen Moeilijk", "Bereik", "Potjes", "Waardering"] : ["Bot", "vs Hard", "Range", "Games", "Rating"]) && n.nowrap, `${tag}: short headers, number cells do not wrap`, n.head);
+  const med = n.bots.find((r) => /^(Medium|Gemiddeld)$/.test(r[0]));
+  ok(med && med[4] === (nl ? "1000 (ijkpunt)" : "1000 (anchor)"), `${tag}: Medium is the anchor: 1000 (anchor)`, med);
   const fc = await G(() => { let e = document.querySelector(".px-mt"), bg = "rgba(0, 0, 0, 0)"; for (; e && /rgba\(0, 0, 0, 0\)|transparent/.test(bg); e = e.parentElement) bg = getComputedStyle(e).backgroundColor; return [getComputedStyle(document.querySelector(".px-mt-nums .bpg-foot")).color, getComputedStyle(document.querySelector(".px-mt-nums td")).color, bg]; });
   ok(contrast(fc[0], fc[2]) >= 4.5 && contrast(fc[1], fc[2]) >= 4.5, `${tag}: the notes and the table are readable on the card (contrast ${contrast(fc[0], fc[2]).toFixed(2)}, ${contrast(fc[1], fc[2]).toFixed(2)})`, fc);
   k = await checks(G);

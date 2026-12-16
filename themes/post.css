@@ -1144,3 +1144,18 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .px-mt-nums .bpg-foot { color: var(--ink-soft); font: 600 12.5px/1.4 var(--font-body); margin: 8px 0 0; } .px-mt-nums .bpg-foot b { color: var(--ink); }
 .px-mt-nums table { color: var(--ink); } .px-mt-nums thead th, .px-mt-nums tbody th { white-space: normal; vertical-align: bottom; } .px-mt-nums tbody th { vertical-align: middle; text-align: left; } .px-mt-nums th span { white-space: nowrap; }
 .px-mt-nums th, .px-mt-nums td { padding: 5px 3px; } .px-mt-nums td:last-child { white-space: normal; min-width: 3.2em; } .px-mt-nums th:first-child { padding-left: 0; }
+/* w74 round 2 (critic): legend on the first bar, your score secondary, readable line and rank rings, a real fold, the chosen view marked */
+.px-mt-row { grid-template-areas: "rk em nm v" "rk em wh wh" "rk em leg leg" "rk em sub sub"; } .px-mt-row:not(.first) { grid-template-areas: "rk em nm v" "rk em wh wh" "rk em sub sub"; }
+.px-mt-leg { grid-area: leg; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font: 700 12px/1.3 var(--font-body); color: var(--ink); }
+.px-mt-tk { position: relative; padding-top: 3px; white-space: nowrap; transform: translateX(-50%); } .px-mt-tk::before { content: ""; position: absolute; left: 50%; top: -3px; height: 5px; border-left: 2px solid var(--ink); opacity: .55; }
+.px-mt-leg .px-mt-ci { margin-left: auto; color: var(--ink); white-space: nowrap; }
+.px-mt-row .wh .ci { opacity: 1; background: var(--ink-soft); top: 4px; bottom: 4px; }
+.px-mt-sub { align-items: baseline; } .px-mt-ci { white-space: nowrap; } .px-mt-you, .px-mt-you.none { color: var(--ink-soft); font-weight: 600; } .px-mt-few { display: block; font-style: italic; }
+.px-mt-row .rk { border-color: var(--ink-soft); } .px-mt-camp.top .rk { border-color: var(--accent); }
+.px-mt-low .nm .px-mt-you { color: var(--ink-soft); }
+.px-mt-nums summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; } .px-mt-nums summary::-webkit-details-marker { display: none; }
+.px-mt-chev { width: 20px; height: 20px; flex: none; transition: transform .2s; } .px-mt-nums[open] .px-mt-chev { transform: rotate(90deg); }
+.px-mt-nums td, .px-mt-nums td:last-child { white-space: nowrap; min-width: 0; }
+.px-bots .px-seg.wide button.on { background: color-mix(in srgb, var(--accent) 16%, var(--chip, transparent)); color: var(--heading, var(--ink)); box-shadow: inset 0 0 0 2px var(--accent); }
+.px-mt-row .rk { border-color: var(--ink); }
+.px-mt-camp.top .px-mt-row .rk { border-color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
