@@ -682,7 +682,7 @@ export const ReviewGameMixin = {
   _rvLogGame(pid) {
     const rv = this._rvOf(pid);
     if (!rv || !this.winner || !this.players[pid]?.isHuman || !this._rvReviewComplete(pid)) return this._rvHistory(); // (a bot's review never goes into your record)
-    const sum = summarize(rv.results);
+    const sum = summarize((this._dpRvOr?.(pid) || rv).results); // w75 the Accuracy the review shows (at the chosen depth), as the games list
     const w = this.hotseat ? this.players[pid]?.name : undefined; // pass & play: one entry per person
     return this._rvHistory(sum.acc != null ? { id: w ? `${this._rv.id}:${pid}` : this._rv.id, ...(w ? { w } : {}), acc: sum.acc, n: sum.n, at: Date.now(), eng: REVIEW_ENGINE, midCheck: !!rv.midCheck, k: ACC.id, eid: rv.engId || null } : null);
   },
@@ -992,6 +992,7 @@ export const ReviewGameMixin = {
     const bd = this._pxBoardEl;
     if ((bd && this._rvEl && bd.parentNode === this._rvEl) || this._scScrub) { this._rvDrawHeld = { selI: selI ?? this._rvDrawHeld?.selI ?? null }; return; } // (w48 also while a finger scrubs the Start chart: the draw runs when it lifts)
     this._rvDrawHeld = null;
+    this._histAccSync?.(); // w75 an older entry (or a depth result from a run in the background) takes the review's Accuracy when the review opens
     try { return this._rvDrawReviewRaw(selI); } catch (e) {
       errLog(e, "review draw");
       try { this._rvDrawFail(e); } catch (e2) { errLog(e2, "review fallback"); this._rvBlankGuard(); }

@@ -181,6 +181,20 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .pxf-sb-n { min-width: 30px; text-align: right; font: 700 12px/1.1 var(--font-body); color: var(--ink); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .pxf-t.hot .pxf-ic svg { animation: none; } .pxf-t.tap:active { transform: none; } }
 .px-hh { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font-family: var(--font-body); } .px-hh .mn { flex: 1 1 auto; min-width: 0; } .px-hh b { display: block; font: 800 15px/1.2 var(--font-body); } .px-hh small { display: block; font: 600 12px/1.3 var(--font-body); color: var(--ink-soft); } .px-hg.open .px-chev { transform: rotate(180deg); }
+/* w75 the games list row: the title and its line truncate (never wrap); the Accuracy chip sits in a fixed slot at the right, so the numbers line up row under row;
+   the depth a game was judged at ("Diep" / "Super diep") is a small muted pill on the second line, never on the number */
+.px-hg, .px-hg > .hs-row { min-width: 0; max-width: 100%; } .px-hh { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.px-hh .mn b, .px-hh .mn2 > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.px-hh .mn2 { display: flex; align-items: center; gap: 6px; min-width: 0; } .px-hh .mn2 > small { flex: 0 1 auto; min-width: 0; }
+.px-hh .px-chip { flex: none; box-sizing: border-box; width: 8.8em; justify-content: flex-end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.px-hh .px-chip b { display: inline-block; width: 3ch; text-align: right; font-variant-numeric: tabular-nums; } /* a box sized for "100": the labels line up too */
+/* at phone width the label goes ABOVE the number in small caps: the title gets the width back */
+@media (max-width: 380px) {
+  .px-hh .px-chip { width: auto; min-width: 4.6em; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1px; padding: 4px 10px; }
+  .px-hh .px-chip small { font-variant-caps: all-small-caps; letter-spacing: .05em; line-height: 1; }
+  .px-hh .px-chip b { line-height: 1.05; }
+}
+.px-hh .px-had { flex: none; padding: 0 6px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink-soft); font: 650 11.5px/1.45 var(--font-body); white-space: nowrap; }
 .px-hb { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 12px 10px; } .px-hps { display: flex; gap: 10px; flex-wrap: wrap; } .px-hp { display: inline-flex; align-items: center; gap: 5px; font: 800 14px/1 var(--font-body); } .px-hp i { width: 12px; height: 12px; border-radius: 50%; background: var(--pc); }
 /* Bots */
 .px-seg.wide { display: flex; margin: 0 0 10px; background: var(--panel, #fff); } .px-seg.wide button { color: var(--ink-soft); } .px-seg.wide button { flex: 1 1 0; }
