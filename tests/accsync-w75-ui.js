@@ -35,7 +35,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const L1 = await listAcc(), M1 = await page.evaluate((id) => (window.__colonistGame.hist.metas.find((x) => x.id === id) || {}), gid);
     ok(T1.acc === L1 && String(M1.acc) === L1 && M1.ad === "deep" && T1.acc !== L0, `${tag} Diep: the list = the review's new number (was ${L0}), the entry says Diep`, { table: T1.acc, list: L1, entry: [M1.acc, M1.ad] });
     const mk = await page.evaluate((id) => document.querySelector(`[data-pxhg="${id}"] .px-had`)?.textContent || "", gid); ok(mk === (lang === "nl" ? "Diep" : "Deep"), `${tag} Diep: the list names the depth`, mk);
-    if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.locator(`[data-pxhg="${gid}"]`).screenshot({ path: path.join(SHOTS, `accsync-list-${lang}-${w}.png`) }).catch(() => {}); }
+    // a list of mixed depths (critic): copies of this game's entry with Super diep, Standaard and a very long winner's name; the depth is a pill on the
+    // second line, the Accuracy chip is in one slot at the right (the numbers line up), titles truncate, nothing wraps or overflows
+    await page.evaluate(async ({ ex, gid }) => { const g = window.__colonistGame, H = g.hist, m0 = H.metas.find((x) => x.id === gid), { meta, format, v, ...rec } = ex;
+      const long = (m) => ({ ...m, seats: m.seats.map((q, i) => (i === m.winner ? { ...q, name: "Bartholomeus van der Heijden-Oosterhout" } : q)) });
+      for (const [k, o] of [["s", { ad: "super", acc: 100, end: m0.end - 1 }], ["n", { ad: undefined, acc: 8, end: m0.end - 2 }], ["l", { ad: "deep", acc: 61, end: m0.end - 3 }]]) await H.put(long({ ...m0, ...o, id: `${gid}${k}` }), rec, { quiet: true }); }, { ex, gid });
+    await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(900);
+    const rows = await page.evaluate(() => [...document.querySelectorAll("[data-pxhg]")].map((b) => { const c = b.querySelector(".px-chip"), n = c?.querySelector("b"), t = b.querySelector(".mn > b"), sm = b.querySelector(".mn2"), r = (e) => e?.getBoundingClientRect();
+      return { id: b.dataset.pxhg, chipR: Math.round(r(c)?.right ?? -1), chipL: Math.round(r(c)?.left ?? -1), numR: Math.round(r(n)?.right ?? -1), chipH: Math.round(r(c)?.height ?? 0), pill: b.querySelector(".px-had")?.textContent || "", pillIn2: !!sm?.querySelector(".px-had"), titleCut: t ? t.scrollWidth > t.clientWidth : false, titleOneLine: t ? r(t).height < 24 : true, rowOver: r(b).right > innerWidth + 1, fs: n ? parseFloat(getComputedStyle(b.querySelector(".px-had") || n).fontSize) : 99 }; }));
+    const withAcc = rows.filter((r) => r.chipR > 0);
+    ok(withAcc.length >= 4 && new Set(withAcc.map((r) => r.numR)).size === 1 && new Set(withAcc.map((r) => r.chipL)).size === 1, `${tag} list: the Accuracy chips sit in one slot, the numbers line up`, withAcc.map((r) => [r.chipL, r.numR]));
+    ok(withAcc.every((r) => r.chipH <= 32), `${tag} list: a chip never wraps`, withAcc.map((r) => r.chipH));
+    const want = { [`${gid}`]: lang === "nl" ? "Diep" : "Deep", [`${gid}s`]: lang === "nl" ? "Super diep" : "Super deep", [`${gid}n`]: "", [`${gid}l`]: lang === "nl" ? "Diep" : "Deep" };
+    ok(Object.entries(want).every(([id, p]) => { const r = rows.find((x) => x.id === id); return r && r.pill === p && (!p || r.pillIn2); }), `${tag} list: the depth is a pill on the second line (Diep, Super diep, none)`, rows.map((r) => [r.id.slice(-2), r.pill]));
+    ok(rows.every((r) => r.titleOneLine && !r.rowOver) && rows.some((r) => r.titleCut), `${tag} list: a long title is cut with an ellipsis on one line, no row overflows`, rows.map((r) => [r.titleCut, r.rowOver]));
+    ok(rows.every((r) => r.fs >= 11.5), `${tag} list: text >= 11.5px`, rows.map((r) => r.fs));
+    if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); const lst = page.locator(".hs-list, ul:has([data-pxhg])").first(); await lst.screenshot({ path: path.join(SHOTS, `accsync-list-${lang}-${w}.png`) }).catch(async () => page.screenshot({ path: path.join(SHOTS, `accsync-list-${lang}-${w}.png`) })); }
+    await page.evaluate(async (gid) => { const H = window.__colonistGame.hist; for (const k of ["s", "n", "l"]) await H.remove(`${gid}${k}`, true); }, gid).catch(() => {});
     // Review again (Snel: the quick model, so the run is short): the numbers change again; the list follows once it is done
     await openRev(); await sleep(800);
     await page.evaluate(() => { const g = window.__colonistGame; g._dpStop?.(); g._raStart("quick"); }); await sleep(1000);
