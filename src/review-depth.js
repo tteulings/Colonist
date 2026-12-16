@@ -404,6 +404,7 @@ export const ReviewDepthMixin = {
   /** everything that shows a depth number is drawn again (the model's cache key reads _dpSig) */
   _dpRefresh() {
     this._dpC = null; this._dpLd = null; this._pgMemo = null; this._dpV = (this._dpV || 0) + 1;
+    this._histAccSync?.(); // w75 the review's Accuracy at this depth goes into the games list entry (src/history.js)
     if (!this._rvEl || !this._rv) return;
     tryv(() => (this._rvStep != null ? this._rvDrawReview(this._rvStep) : this._rvDrawReview()));
   },

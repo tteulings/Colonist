@@ -29,7 +29,7 @@ import * as MG from "./themes/manager.js"; // namespace: a stale manager.js with
 const seatAv = (m, i, cls, live) => (MG.avatarChar ? MG.avatarChar((m.look || [0, 1, 2, 3, 4, 5])[i] ?? i, cls, live) : live ? avatarLive(i, cls) : avatarSvg(i, cls));
 import { BOT_PROFILES, profileMini } from "./bot-profiles.js";
 import { profileOf } from "./bot-profile-ui.js";
-import { summarize, clsOf, ACC, FMT, rescoreReview, reviewStatus } from "./sim/index.js";
+import { summarize, clsOf, ACC, FMT, rescoreReview, reviewStatus, needsFull } from "./sim/index.js";
 import { reviewAvailable } from "./master.js";
 import { packRecs, unpackRecs } from "./review/pack.js";
 import { Names, dispName } from "./names.js";
@@ -258,7 +258,12 @@ export const HistoryMixin = {
   },
   /** What the review has so far (quick round: provisional; deep round done: final): accuracy, class counts, kinds of mistake. */
   _histRev(rv, pid, prev = null, recs = this._rv?.recs) {
-    const o = revMeta(recs, rv, pid, prev), lk = this._histLk?.(pid);
+    // w75 ONE Accuracy per game (user: the review said 67, Past games 53): the entry carries what the review shows, i.e. the review at the chosen depth
+    // (Diep / Super diep re-judge moves from their W gap, src/review-depth.js _dpRv) once a depth result exists; `ad` says which depth it came from
+    let v = rv, ad;
+    try { if (rv && this._rv?.revs?.[pid] === rv) { const d = this._dpRv?.(pid); if (d?.results?.length) { v = d; ad = this._dpDepth?.(); } } } catch (_) { v = rv; ad = undefined; }
+    const o = revMeta(recs, v, pid, prev), lk = this._histLk?.(pid);
+    o.ad = ad === "deep" || ad === "super" ? ad : undefined;
     if (lk != null) o.lk = lk; else if (prev?.lk != null) o.lk = prev.lk; // v2.0.14 the win-chance luck of the user, once it is known (done, 90% of the rolls covered)
     return o;
   },
@@ -271,6 +276,19 @@ export const HistoryMixin = {
     if (!this.winner || this._replay || this.labMode) return;
     if (this._histT) return; // finding 3: a throttle, not a debounce: a running review saves every few results, a debounce that restarts each time never fired until the run ended
     this._histT = setTimeout(() => { this._histT = 0; (this._histView ? this.histUpdateView() : this.histArchive()); }, 500);
+  },
+  /** w75 the review's Accuracy changed (a Diep / Super diep run, the depth chosen, Review again): the stored entry follows, so the games list, Past
+   *  games and the history average show the review's number. Cheap: it looks only when the depth's signature or the number of results moved. */
+  _histAccSync() {
+    try {
+      if (!this.winner || this._replay || this.labMode || !this.hist?.metas) return;
+      const R = this._rv, id = this._histView?.id ?? R?.id, m = id && this.hist.metas.find((x) => x.id === id);
+      if (!m || m.me == null || m.hn || R?.id !== id) return;
+      const rv = R.revs?.[m.me]; if (!rv?.results?.length) return;
+      const k = `${id}|${this._dpSig?.() || ""}|${rv.results.length}|${rv.results.filter((x) => !needsFull(x)).length}`; if (this._histAccK === k) return; this._histAccK = k;
+      const o = this._histRev(rv, m.me, m);
+      if (o.acc != null && (o.acc !== m.acc || (o.ad || null) !== (m.ad || null) || !!o.prov !== !!m.prov)) this._histSoon();
+    } catch (_) { /* best effort: the entry follows at the next save */ }
   },
   /** finding 7: write the entry of the game on screen NOW when its review has results the stored entry does not know yet (the Lessons list only has games with an accuracy) */
   async _histNow() {

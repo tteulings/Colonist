@@ -19,7 +19,7 @@ import { pastStatsHtml, fmtTime } from "./past-stats.js";
 import { mountainHtml } from "./bots-mountain.js"; // w74 the Classic strength view: the mountain (honest figures against 3 Hard bots) // w64 Your highlights (the leaderboard's old You page) under Your progress
 
 const KEYS = listBots({ order: "page" }).map((e) => e.id);
-const accWord = "Accuracy";
+const accWord = "Accuracy"; // (w75 a game's Accuracy is the review's at the depth it was judged at: m.ad = deep / super adds that depth's name to the chip)
 
 // ── the door ──
 const door = (on) => `<div class="px-door" role="group" aria-label="Terugblik"><button type="button" class="${on === "games" ? "on" : ""}" aria-pressed="${on === "games"}" data-pxdoor="games">Games</button><button type="button" class="${on === "lessons" ? "on" : ""}" aria-pressed="${on === "lessons"}" data-pxdoor="lessons">Lessons</button></div>`;
@@ -92,7 +92,7 @@ function gameRow(g, m) {
       <button type="button" role="menuitem" data-pxhm="star" aria-pressed="${!!m.star}" class="${m.star ? "on" : ""}">${HIST_IC.STAR(m.star)}<span>${m.star ? "Unstar" : "Keep with a star"}</span></button>
       <button type="button" role="menuitem" data-pxhm="export">${HIST_IC.DOWN}<span>Export file</span><small>${kb(m.kb || 0)}</small></button>
       <button type="button" role="menuitem" data-pxhm="delete" class="del${sure ? " sure" : ""}">${HIST_IC.TRASH}<span>${sure ? "Delete for good?" : "Delete"}</span></button></div>` : "";
-  return `<li class="px-hg${open ? " open" : ""}"><div class="hs-row ${m.result}"><button type="button" class="px-hh" data-pxhg="${m.id}" aria-expanded="${open}"><span class="mn"><b>${t}</b><small>${new Date(m.end).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" })} · ${kind}</small></span>${m.star ? `<span class="px-hstar" title="Starred">${HIST_IC.STAR(true)}</span>` : ""}${m.acc != null ? `<span class="px-chip"><small>${accWord}</small><b>${X.n(`h.acc.${m.id}`)}</b></span>` : ""}<svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  return `<li class="px-hg${open ? " open" : ""}"><div class="hs-row ${m.result}"><button type="button" class="px-hh" data-pxhg="${m.id}" aria-expanded="${open}"><span class="mn"><b>${t}</b><small>${new Date(m.end).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" })} · ${kind}</small></span>${m.star ? `<span class="px-hstar" title="Starred">${HIST_IC.STAR(true)}</span>` : ""}${m.acc != null ? `<span class="px-chip"><small>${accWord}</small><b>${X.n(`h.acc.${m.id}`)}</b>${m.ad ? `<small class="px-had">${m.ad === "super" ? "Super deep" : "Deep"}</small>` : ""}</span>` : ""}<svg class="px-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     ${open ? `<div class="px-hb"><div class="px-hps">${pts}</div><div class="px-hbtn"><button type="button" class="px-btn pri" data-pxhopen="${m.id}">Open</button><button type="button" class="px-btn px-hmore${more ? " on" : ""}" data-pxhmore="${m.id}" aria-haspopup="menu" aria-expanded="${more}" aria-controls="pxhm-${m.id}" aria-label="More for this game"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.9" fill="currentColor"/><circle cx="10" cy="10" r="1.9" fill="currentColor"/><circle cx="16" cy="10" r="1.9" fill="currentColor"/></svg></button></div>${menu}</div>` : ""}</div></li>`;
 }
 
