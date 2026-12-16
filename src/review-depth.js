@@ -88,11 +88,11 @@ export const ReviewDepthMixin = {
     return D.pairGap(A, Bq, R.recs[i].pid, C.n, F);
   },
   /** Map i -> gap for the seat's decisions at the chosen depth (Super deep: the 1024 gap where there is one, else the 256 one) */
-  _dpGaps(pid) {
+  _dpGaps(pid, C = this._dpCx()) {
     const { depth, pol } = this._dpPref(), out = new Map(); if (depth === "std") return out;
-    for (const i of this._dpTargets(pid)) {
-      const s = depth === "super" ? this._dpGap(i, D.DEPTHS.super.F, pol) : null;
-      const g = s ? { ...s, depth: "super" } : (() => { const x = this._dpGap(i, D.DEPTHS.deep.F, pol); return x ? { ...x, depth: "deep" } : null; })();
+    for (const i of this._dpTargets(pid, C.R)) {
+      const s = depth === "super" ? this._dpGap(i, D.DEPTHS.super.F, pol, C) : null;
+      const g = s ? { ...s, depth: "super" } : (() => { const x = this._dpGap(i, D.DEPTHS.deep.F, pol, C); return x ? { ...x, depth: "deep" } : null; })();
       if (g) out.set(i, g);
     }
     return out;
@@ -105,6 +105,12 @@ export const ReviewDepthMixin = {
     const gaps = tryv(() => this._dpGaps(pid), new Map());
     const v = gaps.size ? Object.assign(Object.create(Object.getPrototypeOf(rv)), rv, { results: D.overlayResults(rv.results, gaps) }) : null;
     C.set(pid, { sig, src: rv.results, R, rv: v }); return v;
+  },
+  /** w76 the same view for a review that is no longer on screen (a Deep run that ends in the background), with the run's own context C */
+  _dpRvOff(pid, C) {
+    const rv = C?.R?.revs?.[pid]; if (!rv?.results?.length || this._dpDepth() === "std") return null;
+    const gaps = tryv(() => this._dpGaps(pid, C), new Map());
+    return gaps.size ? Object.assign(Object.create(Object.getPrototypeOf(rv)), rv, { results: D.overlayResults(rv.results, gaps) }) : null;
   },
   /** the review the screens draw for seat pid */
   _dpRvOr(pid) { return this._dpRv(pid) || this._rv?.revs?.[pid] || null; },
@@ -171,7 +177,7 @@ export const ReviewDepthMixin = {
     return this._dpSide(job, "b", i, ak.me, F, x.best.label);
   },
   /** Stop (the user's): the job ends, what is computed stays; a Deep run of that game does not resume by itself on the next open */
-  _dpStop() { const j = this._dpJob; if (j) { j.stop = true; this._dpJob = null; (this._dpStopped ||= new Set()).add(j.C.R.id); this._dpSave(j.C.R); this._dpBadge(); this._dpRefresh(); } },
+  _dpStop() { const j = this._dpJob; if (j) { j.stop = true; this._dpJob = null; (this._dpStopped ||= new Set()).add(j.C.R.id); this._dpSave(j.C.R, j.C); this._dpBadge(); this._dpRefresh(); } },
   /** wait while the page is hidden (battery: nothing runs in a hidden tab); false: the job ended meanwhile */
   async _dpAwake(job) {
     const root = job.root || job;
@@ -180,16 +186,21 @@ export const ReviewDepthMixin = {
   },
   /** keep what a job computed: the review on screen saves as before; a review no longer on screen (the user went on to another game,
    *  or Home) is written into its history entry (its luck.dp only) */
-  _dpSave(R) {
+  _dpSave(R, C = null) {
     if (!R) return;
     if (R === this._rv || (this._rv && this._rv.id === R.id)) { this._rvSave?.(); if (this._histView) this.histUpdateView?.(); return; }
     const H = this.hist; if (!H?.get || !R.id || !R.luck?.dp) return;
     const id = R.id, dp = R.luck.dp;
     (this._dpSaveQ = (this._dpSaveQ || Promise.resolve()).then(async () => {
       try {
-        const e = await H.get(id), m = H.metas?.find((x) => x.id === id); if (!e?.rv || !m) return;
+        const e = await H.get(id), m0 = H.metas?.find((x) => x.id === id); if (!e?.rv || !m0) return;
         e.rv.luck = { ...(e.rv.luck || R.luck), dp };
-        await H.put(m, e, { quiet: true });
+        // w76 (user, live 2.0.81: "Lijst update nog steeds niet"): a Deep run goes on after Back; when it ends here, off screen, the games list
+        // entry takes the review's Accuracy at this depth too (it kept the number of the moment the person left, until the review was opened again)
+        const v = C && m0.me != null && !m0.hn ? tryv(() => this._dpRvOff(m0.me, C)) : null;
+        const o = v ? tryv(() => this._histRevOf?.(R.recs, v, m0.me, m0, this._dpDepth())) : null;
+        const m = o?.acc != null ? { ...m0, ...o } : m0, moved = m !== m0 && (m.acc !== m0.acc || (m.ad || null) !== (m0.ad || null) || !!m.prov !== !!m0.prov);
+        await H.put(m, e, { quiet: !moved });
       } catch (err) { console.warn("deep review save", err); }
     }));
   },
@@ -215,7 +226,7 @@ export const ReviewDepthMixin = {
           try { if (t.d != null) await this._dpDecision(j, t.d, F); else await this._dpSide(j, "l", t.c, vw, F); } catch (e) { console.warn("deep review", e); }
           if (!job.live()) break;
           job.done += 1; if (t.d != null) job.decDone += 1;
-          if (++n % 4 === 0) this._dpSave(R);
+          if (++n % 4 === 0) this._dpSave(R, C);
           this._dpPaint(t.d != null);
         }
       };
@@ -223,7 +234,7 @@ export const ReviewDepthMixin = {
       const fin = job.live();
       if (this._dpJob === job) this._dpJob = null;
       if (fin) { job.done = job.n; this._dpDoneId = R.id; }
-      this._dpSave(R); this._dpBadge();
+      this._dpSave(R, C); this._dpBadge();
       if (this._rv && this._rv.id === R.id) this._dpRefresh();
     })();
     return job.promise;
@@ -243,7 +254,7 @@ export const ReviewDepthMixin = {
     job.promise = (async () => {
       try { await this._dpDecision(job, i, F); } catch (e) { console.warn("super deep", e); }
       if (this._dpJob === job) this._dpJob = null;
-      this._dpSave(R); this._dpBadge();
+      this._dpSave(R, C); this._dpBadge();
       if (this._rv && this._rv.id === R.id) this._dpRefresh();
     })();
     return job.promise;

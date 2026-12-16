@@ -262,9 +262,16 @@ export const HistoryMixin = {
     // (Diep / Super diep re-judge moves from their W gap, src/review-depth.js _dpRv) once a depth result exists; `ad` says which depth it came from
     let v = rv, ad;
     try { if (rv && this._rv?.revs?.[pid] === rv) { const d = this._dpRv?.(pid); if (d?.results?.length) { v = d; ad = this._dpDepth?.(); } } } catch (_) { v = rv; ad = undefined; }
-    const o = revMeta(recs, v, pid, prev), lk = this._histLk?.(pid);
-    o.ad = ad === "deep" || ad === "super" ? ad : undefined;
-    if (lk != null) o.lk = lk; else if (prev?.lk != null) o.lk = prev.lk; // v2.0.14 the win-chance luck of the user, once it is known (done, 90% of the rolls covered)
+    const o = this._histRevOf(recs, v, pid, prev, ad), lk = this._histLk?.(pid);
+    if (lk != null) o.lk = lk; // v2.0.14 the win-chance luck of the user, once it is known (done, 90% of the rolls covered)
+    return o;
+  },
+  /** the entry's review fields of review v (at depth ad: "deep" | "super" | else Standard); also for a review no longer on screen (w76 a Deep run
+   *  that ends in the background, src/review-depth.js _dpSave) */
+  _histRevOf(recs, v, pid, prev = null, ad = undefined) {
+    const o = revMeta(recs, v, pid, prev);
+    o.ad = v?.results?.length && (ad === "deep" || ad === "super") ? ad : undefined;
+    if (prev?.lk != null) o.lk = prev.lk;
     return o;
   },
   /** the user's luck in win chance as a fraction (4 decimals), or null while it is not known */
@@ -289,6 +296,20 @@ export const HistoryMixin = {
       const o = this._histRev(rv, m.me, m);
       if (o.acc != null && (o.acc !== m.acc || (o.ad || null) !== (m.ad || null) || !!o.prov !== !!m.prov)) this._histSoon();
     } catch (_) { /* best effort: the entry follows at the next save */ }
+  },
+  /** w76 leaving a past game (Back to the list, another game): what the review shows goes into its entry NOW. A change in the last half second
+   *  (the throttle of _histSoon) was lost: its timer fired after Back, when there was no past game on screen any more (histArchive: nothing). */
+  _histFlush() {
+    try {
+      const v = this._histView, R = this._rv; this._histAccK = null; // (opened again: the check runs again)
+      if (!v || !R || R.id !== v.id || !this.winner || this._replay || this.labMode) return null;
+      const m = this.hist?.metas?.find((x) => x.id === v.id); if (!m) return null;
+      let due = !!this._histT;
+      if (!due && m.me != null && !m.hn && R.revs?.[m.me]?.results?.length) { const o = this._histRev(R.revs[m.me], m.me, m); due = o.acc != null && (o.acc !== m.acc || (o.ad || null) !== (m.ad || null) || !!o.prov !== !!m.prov); }
+      if (!due) return null;
+      clearTimeout(this._histT); this._histT = 0;
+      return this.histUpdateView().catch(() => false); // (it takes the game and its review now, before they are let go; the write finishes on its own)
+    } catch (_) { return null; }
   },
   /** finding 7: write the entry of the game on screen NOW when its review has results the stored entry does not know yet (the Lessons list only has games with an accuracy) */
   async _histNow() {
@@ -377,6 +398,7 @@ export const HistoryMixin = {
     this.histClose();
     this.menu?.close(); this.home?.close();
     if (!same) {
+      this._histFlush(); // w76 a past game on screen (another opened over it): its entry first
       const fromEnd = !!this.winner && !this.home?.open;
       if (!this._histView && !this.onboardingHold && !this.winner) this.saveToStorage(); // the running game is safe in localStorage
       this._cancelPendingWork?.();
@@ -411,6 +433,7 @@ export const HistoryMixin = {
   async histExit({ list = true } = {}) {
     if (this._labBack) { location.href = "./lab.html#tournament"; return; } // lab-131: a lab game opened from the AI Lab goes back there (v2.0.22: to the Tournament page)
     const from = this._histView?.fromEnd;
+    this._histFlush(); // w76 the review's Accuracy into the entry before the game is let go
     this._rpExit?.(true);
     this._rvCloseReview?.();
     this.removeGameOverOverlay?.();
