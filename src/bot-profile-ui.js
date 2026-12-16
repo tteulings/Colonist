@@ -4,7 +4,7 @@
 import { BOT_PROFILES as P, profileArt, profileMini, levelFrame } from "./bot-profiles.js";
 import { oicon, uicon } from "./ui-icons.js";
 import { avatarSvg, avatarLive } from "./themes/manager.js";
-import { winOf, BOT_STATS } from "./bot-stats.js";
+import { winOf, BOT_STATS, VS_EXPERTS } from "./bot-stats.js";
 export { byStrength } from "./bot-stats.js"; // lab-131: picker order
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -27,6 +27,8 @@ export function strengthLine(key) {
   const w = winOf(key); // bot-125: the search bots read their measured figure from bot-stats.js
   const h = BOT_STATS[key]?.h2h; // v1.39 Grandmaster: measured head to head with the Super Expert+
   if (key === "grandmaster" && w.label !== "measured" && h?.gm != null) return `<span class="bp-win">Wins <b>${Math.round(h.gm)}%</b> head to head vs the Super Expert+ (${Math.round(h.sp)}%) <span class="bp-fair">(+${Math.round(h.diff)} pts ±${Math.round(h.diffci)})</span></span>`;
+  const he = VS_EXPERTS[key]; // w74 the search bots: their honest figure (public information only, 2.0.74) is against 3 Hard bots
+  if (he?.honest) return `<span class="bp-win">Wins <b>${Math.round(he.v)}</b> of 100 games vs 3 Hard bots <span class="bp-fair">(25 = even)</span></span>`;
   if (key === "master" || isSuperKey(key)) return w.label === "measured" ? `<span class="bp-win">Wins <b>${Math.round(w.v)}</b> of 100 games vs 3 Medium bots <span class="bp-fair">(25 = even)</span></span>` : `<span class="bp-win">Win figure <b>not measured yet</b></span>`;
   return p.win ? `<span class="bp-win">Wins <b>${Math.round(p.win.p)}</b> of 100 games vs 3 Medium bots <span class="bp-fair">(25 = even)</span></span>` : "";
 }
@@ -86,7 +88,8 @@ function soFar(game, pid) {
 function details(key) {
   const p = P[key];
   const w = winOf(key);
-  const src = w.label === "measured" ? `Measured: ${w.n} games against 3 Medium bots (likely range ${Math.max(0, Math.round((w.v - w.ci) * 10) / 10)}–${Math.round((w.v + w.ci) * 10) / 10} wins out of 100).${p.note ? ` ${p.note}` : ""}` : p.note || "";
+  const he = VS_EXPERTS[key]; // w74 honest: against 3 Hard bots, Wilson 95% range
+  const src = he?.honest ? `Honestly measured: ${he.n} games against 3 Hard bots (likely range ${he.lo}–${he.hi} wins out of 100).${p.note ? ` ${p.note}` : ""}` : w.label === "measured" ? `Measured: ${w.n} games against 3 Medium bots (likely range ${Math.max(0, Math.round((w.v - w.ci) * 10) / 10)}–${Math.round((w.v + w.ci) * 10) / 10} wins out of 100).${p.note ? ` ${p.note}` : ""}` : p.note || "";
   return `<p class="bp-style">${p.style}</p>
     <div class="bp-rows">${row("good", "+", "Good at", p.good)}${row("weak", "−", "Weak spot", p.weak)}
     ${row("trade", uicon("trade"), "Trading", p.trades)}${row("rob", uicon("robber"), "Robber", p.robber)}${row("card", uicon("devcard"), "Dev cards", p.cards)}</div>

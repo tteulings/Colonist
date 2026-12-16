@@ -8,6 +8,10 @@
 // Super Expert+ (MODE_STATS); every other bot there is "not measured".
 // To re-measure (the scoring bots' figures are from the v1.03 code; Master and the Super Experts from bot-125): replace the entry, keep the set-up text honest, change code/date.
 // Review accuracy lives in review/bands.js (one source with the review screen); its SE and n are read from there.
+// w74 HONEST (eerlijk gemeten, 2.0.74, dec 2026): since v2.0.73 the search bots see only public information. Master, Super Expert,
+// Super Expert+ and Grandmaster were measured again against 3 Hard bots (VS_EXPERTS) and in two duels (DUELS); RATING was refitted.
+// Raw runs: ~/colonist-stats-out/honest (E-*, H-*), kept per game in tests/fixtures/honest-2074.json; numbers: scripts/bot-stats-honest.mjs.
+// Their figures against 3 Medium bots (BOT_STATS.win, leak: true) are older and were not measured again; they only order the pickers.
 import { botBand } from "./sim/index.js";
 
 export const SETUPS = {
@@ -17,9 +21,10 @@ export const SETUPS = {
   vs3intFixed: "One bot against 3 Medium bots, Classic island, 4 players, 10 points. 400 games (100 boards x 4 seats, paired seeds, seat rotated). Searched WITHOUT a time limit, with a fixed budget (1000 futures, 14 turns deep, 18 in set-up, early stop), so the machine's speed does not change the result; in the app the search stops at 3 s. 95% interval.",
   vs3intApp: "One bot against 3 Medium bots, Classic island, 4 players, 10 points. 200 games (50 boards x 4 seats, paired seeds, seat rotated). Searched with the app's budgets counted in futures (Super Expert and Super Expert+ 545 a move, Grandmaster 1090, 14 turns deep, 18 in set-up, early stop) on the app's clock rules, so the figure is what the app plays. 95% interval.",
   h2h: "Super Expert, Super Expert+ and 2 Hard bots at one table, Classic island, 4 players, 10 points; per board 8 games (4 seat orders, the two Supers swapped). Both without a time limit. 95% interval.",
+  duel: "Two search bots and 2 Hard bots at one table, Classic island, 4 players, 10 points, the app's budgets (Super Expert and Super Expert+ 545 futures a move, Grandmaster 1090): 100 deals played twice, the second time with the two bots swapped (200 games). Honest: every bot sees only public information. Code 2.0.74, December 2026. 95% interval.",
   review: "The bot's own moves scored by the deep review check (k 0.10), 300 positions, the seat plays on as Hard. Bootstrap standard error (SE).",
-  vsExperts: "One bot against 3 Hard bots (the best bot without a search), Classic island, 4 players, 10 points: 50 boards x 4 seats, seat rotated, the same boards as against the Medium bots; the search bots with the app's budgets (Master 100 futures a move, Super Expert and Super Expert+ 545, Grandmaster 1090). A fair share is 25%; the Hard bot itself is 25 by construction. 95% interval.",
-  rating: "One number from every table measured in Classic (against 3 Medium bots, against 3 Hard bots, the head to heads Super Expert / Super Expert+ and Grandmaster / Super Expert+): the chance to win a game is the softmax of the players' ratings (Plackett-Luce, Bradley-Terry for one winner), Elo scale (+400 = 10x the odds), Medium = 1000, ± 95% bootstrap over the games. The search bots at the app's budgets.",
+  vsExperts: "One bot against 3 Hard bots (the best bot without a search), Classic island, 4 players, 10 points: 200 games, seat rotated, the app's budgets (Master 100 futures a move, Super Expert and Super Expert+ 545, Grandmaster 1090). Honest: every bot sees only public information. Code 2.0.74, December 2026. A fair share is 25%; the Hard bot itself is 25 by construction. 95% interval (Wilson).",
+  rating: "One number from every valid Classic table: the scoring bots against 3 Medium bots (2000 games each) and the honest search bot runs (each against 3 Hard bots, the duels Grandmaster / Super Expert+ and Super Expert / Super Expert+; code 2.0.74, December 2026). The chance to win a game is the softmax of the players' ratings (Plackett-Luce, Bradley-Terry for one winner), Elo scale (+400 = 10x the odds), Medium = 1000, ± 95% bootstrap over the games. The search bots' older tables, played while they could see hidden cards, are left out.",
   // v1.34 the other game types (scratchpad eng130/h/rate: gm.mjs runs, one jsonl line per game). Expert, Master and Super Expert+ played the
   // same boards and seats, so each is also compared with the Expert in the same seat (paired).
   modeRush: "One bot against 3 Medium bots, island, 4 players, 10 points, Rush searched as turn-by-turn play (the way the bots see Rush): 50 boards x 4 seats, seat rotated. The search gets what a phone does in a quarter of a second (about 20 futures, an estimate), the set-up its full budget. Not modelled: the clock itself. 95% interval.",
@@ -42,25 +47,27 @@ export const BOT_STATS = {
   // limit (fixed budget), so machine load did not change their strength; in the app they stop at 3 s. Master as in the app (0.5 s cap).
   // Expert keeps its 2000-game figure; on the same 800 boards as the Master it won 40.9% (±3.4).
   master: {
-    win: { v: 55.6, ci: 3.4, n: 800, setup: "vs3intMaster", code: "v1.28 engine (bot-125)", date: "2026-11-09", label: "measured",
-      src: "On the same 800 boards and seats as the Hard bot (40.9%): +14.8 pp (±4.3)." },
+    win: { v: 55.6, ci: 3.4, n: 800, setup: "vs3intMaster", code: "v1.28 engine (bot-125)", date: "2026-11-09", label: "measured", leak: true,
+      src: "On the same 800 boards and seats as the Hard bot (40.9%): +14.8 pp (±4.3). Measured before 2.0.73, when the search bots could see hidden cards (they now see only public information, like you); not measured again. The honest figure: against 3 Hard bots (VS_EXPERTS)." },
     vsExpert: { v: 8.4, ci: 5.4, n: 500, setup: "vsExpert", code: "v0.91", date: "2026-11-04", label: "measured", own: { v: 33.4, ci: 4.1 } },
   },
   super: {
     // v1.43 replaced: the figure of the app's budget (545 futures), 200 games (scratchpad eng130/runs/rate-classic-X5.jsonl)
-    win: { v: 64.0, ci: 6.7, n: 200, setup: "vs3intApp", code: "v1.31 engine (eng-131)", date: "2026-11-11", label: "measured",
-      src: "Measured at the app's 545 futures a move. Paired with the Hard bot on the same boards: +23.0 pp (±9.3). Earlier, at 1000 futures a move (no time limit): 71.0% (±4.4, 400 games)." },
+    win: { v: 64.0, ci: 6.7, n: 200, setup: "vs3intApp", code: "v1.31 engine (eng-131)", date: "2026-11-11", label: "measured", leak: true,
+      src: "Measured at the app's 545 futures a move. Paired with the Hard bot on the same boards: +23.0 pp (±9.3). Earlier, at 1000 futures a move (no time limit): 71.0% (±4.4, 400 games). Measured before 2.0.73, when the search bots could see hidden cards (they now see only public information, like you); not measured again. The honest figure: against 3 Hard bots (VS_EXPERTS)." },
   },
   grandmaster: {
     // v1.43 measured against 3 Intermediates at the app's 1090 futures; also head to head with the Super Expert+ (eng-130 E1 v2, scratchpad eng130/h/gm-app2)
-    win: { v: 70.0, ci: 6.4, n: 200, setup: "vs3intApp", code: "v1.31 engine (eng-131)", date: "2026-11-11", label: "measured",
-      src: "Measured at the app's 1090 futures a move. Paired with the Hard bot on the same boards: +29.0 pp (±8.3). Head to head with the Super Expert+ and 2 Hard bots at one table, Classic island, 4 players, 10 points, every seat order with the two swapped (100 games), both at the app setting counted in futures (Grandmaster 1090, Super Expert+ 545 a move): Grandmaster won 48.0% (±9.8), Super Expert+ 25.0% (±8.5), the Hard bots 13.5% a seat; Grandmaster minus Super Expert+ +23.0 pp (±14.9 over 50 seat-swapped pairs); it finished above the Super Expert+ in 59.0% (±9.6)." },
-    h2h: { n: 100, gm: 48.0, gmci: 9.8, sp: 25.0, spci: 8.5, diff: 23.0, diffci: 14.9, higher: 59.0, higherci: 9.6, setup: "h2hGM", code: "v1.31 engine (eng-130)", date: "2026-11-10", label: "measured" },
+    win: { v: 70.0, ci: 6.4, n: 200, setup: "vs3intApp", code: "v1.31 engine (eng-131)", date: "2026-11-11", label: "measured", leak: true,
+      src: "Measured at the app's 1090 futures a move. Paired with the Hard bot on the same boards: +29.0 pp (±8.3). Measured before 2.0.73, when the search bots could see hidden cards (they now see only public information, like you); not measured again. The honest figure: against 3 Hard bots (VS_EXPERTS)." },
+    // w74 honest duel (DUELS["grandmaster-superplus"]); before 2.0.73 (hidden cards visible): 48.0% against 25.0%, 100 games
+    h2h: { n: 200, gm: 37.5, gmci: 6.7, sp: 36.5, spci: 6.7, diff: 1.0, diffci: 11.0, higher: 50.2, higherci: 6.1, setup: "duel", code: "2.0.74", date: "2026-12-16", label: "measured", honest: true },
   },
   superplus: {
-    win: { v: 69.0, ci: 6.4, n: 200, setup: "vs3intApp", code: "v1.31 engine (eng-131)", date: "2026-11-11", label: "measured",
-      src: "Measured at the app's 545 futures a move. Paired with the Hard bot on the same boards: +28.0 pp (±8.7). Earlier, at 1000 futures a move (no time limit): 71.5% (±4.4, 400 games), a tie with the Super Expert at that setting (+0.5 pp, ±5.4). Head to head (Super Expert, Super Expert+ and 2 Hard bots at one table, every seat order with the two Supers swapped, 112 games, 1000 futures, no time limit): Super Expert+ won 41.1% (±9.1), Super Expert 28.6% (±8.4), the Hard bots 30.4%. Super Expert+ finished above Super Expert in 58.0% of the games (±9.0; 50% = equal). Per seat-swapped pair: +12.5 pp (±14.0). A slight lean toward Super Expert+, not significant." },
-    h2h: { n: 112, sg: 41.1, sgci: 9.1, se: 28.6, seci: 8.4, higher: 58.0, higherci: 9.0, diff: 12.5, diffci: 14.0, setup: "h2h", code: "v1.28 engine (bot-125)", date: "2026-11-09", label: "measured" },
+    win: { v: 69.0, ci: 6.4, n: 200, setup: "vs3intApp", code: "v1.31 engine (eng-131)", date: "2026-11-11", label: "measured", leak: true,
+      src: "Measured at the app's 545 futures a move. Paired with the Hard bot on the same boards: +28.0 pp (±8.7). Earlier, at 1000 futures a move (no time limit): 71.5% (±4.4, 400 games), a tie with the Super Expert at that setting (+0.5 pp, ±5.4). Measured before 2.0.73, when the search bots could see hidden cards (they now see only public information, like you); not measured again. The honest figure: against 3 Hard bots (VS_EXPERTS). Head to head with the Super Expert, honest (2 Hard bots at the table, 200 games): see DUELS." },
+    // w74 honest duel with the Super Expert (DUELS["super-superplus"]); before 2.0.73 (hidden cards visible, 1000 futures): 41.1% against 28.6%, 112 games
+    h2h: { n: 200, sg: 42.0, sgci: 6.8, se: 36.5, seci: 6.7, higher: 50.0, higherci: 7.1, diff: 5.5, diffci: 12.5, setup: "duel", code: "2.0.74", date: "2026-12-16", label: "measured", honest: true },
   },
 };
 
@@ -119,11 +126,35 @@ export const MODE_STATS = {
 };
 
 /** v1.43 Classic, two more measures. VS_EXPERTS: one bot against 3 Hard bots (the best bot without a search), the same boards and
- *  seats as the runs against Medium bots (50 boards x 4 seats), the app's budgets; a fair share is 25%, the Hard bot itself is 25 by
- *  construction. RATING: one number from every table measured (Plackett-Luce: the chance to win a game is the softmax of the seats'
- *  ratings; Elo scale, Medium = 1000; ± 95% bootstrap over the games). Generated from the runs (scratchpad eng130/h/bt.py). */
-export const VS_EXPERTS = {"expert": {"v": 25.0, "ci": 0.0, "n": 0, "note": "fair share by construction"}, "master": {"v": 30.5, "ci": 6.4, "n": 200}, "super": {"v": 41.0, "ci": 6.8, "n": 200}, "superplus": {"v": 56.0, "ci": 6.9, "n": 200}, "grandmaster": {"v": 58.5, "ci": 6.8, "n": 200}};
-export const RATING = {"grandmaster": {"v": 1374, "ci": 31, "games": 504}, "superplus": {"v": 1332, "ci": 34, "games": 504}, "super": {"v": 1277, "ci": 37, "games": 400}, "master": {"v": 1222, "ci": 21, "games": 1000}, "expert": {"v": 1136, "ci": 16, "games": 2027}, "builder": {"v": 1096, "ci": 15, "games": 2000}, "trader": {"v": 1036, "ci": 17, "games": 2000}, "shark": {"v": 1034, "ci": 18, "games": 2000}, "intermediate": {"v": 1000, "ci": 0, "games": 13200}, "beginner": {"v": 831, "ci": 23, "games": 2000}, "simple": {"v": 668, "ci": 37, "games": 2000}};
+ *  seats rotated (200 games), the app's budgets; a fair share is 25%, the Hard bot itself is 25 by construction. RATING: one number from
+ *  every valid Classic table (Plackett-Luce: the chance to win a game is the softmax of the seats' ratings; Elo scale, Medium = 1000;
+ *  ± 95% bootstrap over the games). w74: both from the honest runs, generated by scripts/bot-stats-honest.mjs (was eng130/h/bt.py). */
+// w74 honest (eerlijk gemeten, 2.0.74, dec 2026): k wins in n games, v ± ci (normal), lo-hi = Wilson 95%. Before 2.0.73 (hidden cards visible): Master 30.5,
+// Super Expert 41.0, Super Expert+ 56.0, Grandmaster 58.5.
+export const VS_EXPERTS = {
+  expert: { v: 25.0, ci: 0.0, n: 0, note: "fair share by construction" },
+  master: { v: 35.5, ci: 6.6, lo: 29.2, hi: 42.3, n: 200, k: 71, setup: "vsExperts", code: "2.0.74", date: "2026-12-16", label: "measured", honest: true },
+  super: { v: 49.0, ci: 6.9, lo: 42.2, hi: 55.9, n: 200, k: 98, setup: "vsExperts", code: "2.0.74", date: "2026-12-16", label: "measured", honest: true },
+  superplus: { v: 61.0, ci: 6.8, lo: 54.1, hi: 67.5, n: 200, k: 122, setup: "vsExperts", code: "2.0.74", date: "2026-12-16", label: "measured", honest: true },
+  grandmaster: { v: 60.5, ci: 6.8, lo: 53.6, hi: 67.0, n: 200, k: 121, setup: "vsExperts", code: "2.0.74", date: "2026-12-16", label: "measured", honest: true },
+};
+/** w74 the honest duels (SETUPS.duel): x and y with 2 Hard bots, both halves pooled. kx/ky wins of 200, xv/yv %, ± ci and Wilson lo-hi; hard = a Hard
+ *  bot's share a seat; diff = x minus y per swapped pair (pp, ± 95%); higher = how often x finished above y (%, ± 95%). */
+export const DUELS = {
+  "grandmaster-superplus": { x: "grandmaster", y: "superplus", n: 200, pairs: 100, kx: 75, ky: 73, xv: 37.5, xci: 6.7, xlo: 31.1, xhi: 44.4, yv: 36.5, yci: 6.7, ylo: 30.1, yhi: 43.4, hard: 13.0, diff: 1.0, diffci: 11.0, higher: 50.2, higherci: 6.1, setup: "duel", code: "2.0.74", date: "2026-12-16", label: "measured", honest: true },
+  "super-superplus": { x: "super", y: "superplus", n: 200, pairs: 100, kx: 73, ky: 84, xv: 36.5, xci: 6.7, xlo: 30.1, xhi: 43.4, yv: 42.0, yci: 6.8, ylo: 35.4, yhi: 48.9, hard: 10.8, diff: -5.5, diffci: 12.5, higher: 50.0, higherci: 7.1, setup: "duel", code: "2.0.74", date: "2026-12-16", label: "measured", honest: true },
+};
+/** w74 where the honest figures come from (the Bots page shows it). */
+export const HONEST = { code: "2.0.74", date: "2026-12-16", nl: "eerlijk gemeten, 2.0.74, dec 2026", en: "honestly measured, 2.0.74, Dec 2026" };
+/** w74 statistically level: the gap between two bots' win rates against 3 Hard bots is within its 95% error (two independent runs:
+ *  ±sqrt(ci1² + ci2²)) AND, when they met in a duel, the duel's gap is within its own ±. (Overlapping ranges alone are not enough.) */
+export function level(a, b) {
+  const A = VS_EXPERTS[a], B = VS_EXPERTS[b], d = DUELS[`${a}-${b}`] || DUELS[`${b}-${a}`];
+  return !!(A?.honest && B?.honest && Math.abs(A.v - B.v) <= Math.hypot(A.ci, B.ci) && (!d || Math.abs(d.diff) <= d.diffci));
+}
+// w74 refitted (scripts/bot-stats-honest.mjs). Before (v1.43, with the search bots' leaky tables): Grandmaster 1374 ±31, Super Expert+ 1332 ±34, Super Expert
+// 1277 ±37, Master 1222 ±21, Hard 1136 ±16, Builder 1096 ±15, Trader 1036 ±17, Shark 1034 ±18, Easy 831 ±23, Simple 668 ±37.
+export const RATING = {"grandmaster": {"v": 1358, "ci": 35, "games": 400}, "superplus": {"v": 1354, "ci": 33, "games": 600}, "super": {"v": 1314, "ci": 38, "games": 400}, "master": {"v": 1206, "ci": 50, "games": 200}, "expert": {"v": 1124, "ci": 15, "games": 3200}, "builder": {"v": 1096, "ci": 15, "games": 2000}, "trader": {"v": 1036, "ci": 16, "games": 2000}, "shark": {"v": 1034, "ci": 17, "games": 2000}, "intermediate": {"v": 1000, "ci": 0, "games": 12000}, "beginner": {"v": 832, "ci": 24, "games": 2000}, "simple": {"v": 669, "ci": 41, "games": 2000}};
 /** The Classic figure a list shows for a bot: "win" (vs 3 Medium bots), "vse" (vs 3 Hard bots) or "rating". */
 export function metricOf(key, metric = "win") {
   if (metric === "vse") { const x = VS_EXPERTS[key]; return x ? { ...x, label: "measured" } : { v: null, ci: null, label: "unknown" }; }

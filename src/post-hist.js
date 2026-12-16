@@ -15,7 +15,8 @@ import { listBots } from "./bots/registry.js";
 import { HIST_IC, kb } from "./history.js";
 import { scatterSvg, YOU_MIN } from "./bots-page.js";
 import { dateLocale } from "./i18n.js"; // w51 the Past games dates in the app's language (was the browser's: "Dec 13" in Dutch)
-import { pastStatsHtml, fmtTime } from "./past-stats.js"; // w64 Your highlights (the leaderboard's old You page) under Your progress
+import { pastStatsHtml, fmtTime } from "./past-stats.js";
+import { mountainHtml } from "./bots-mountain.js"; // w74 the Classic strength view: the mountain (honest figures against 3 Hard bots) // w64 Your highlights (the leaderboard's old You page) under Your progress
 
 const KEYS = listBots({ order: "page" }).map((e) => e.id);
 const accWord = "Accuracy";
@@ -169,7 +170,7 @@ function botsDraw(g, keep) {
   const youN = mine.length, youWon = mine.filter((m) => m.result === "won").length, youPct = youN >= YOU_MIN ? Math.round((100 * youWon) / youN) : null;
   const sc = (v) => Math.max(0, Math.min(100, v * 2)); // 0..50% on the bar
   const levels = youN ? youVsLevels(mine) : [], X = botsFacts(rows, { n: youN, pct: youPct }, levels, YOU_MIN);
-  const ladder = !measured ? `<section class="px-card rv-card"><b>Not measured yet</b><p class="px-l">There is no ranking for this game type yet.</p></section>` : (() => {
+  const ladder = !measured ? `<section class="px-card rv-card"><b>Not measured yet</b><p class="px-l">There is no ranking for this game type yet.</p></section>` : tab === "classic" ? mountainHtml(X, levels, KEYS) : (() => {
     const you = youPct != null ? sorted.findIndex((r) => r.win.v < youPct) : -1, list = sorted.map((r) => r);
     if (youPct != null) list.splice(you < 0 ? list.length : you, 0, { you: true });
     const body = list.map((r, i) => r.you ? `<div class="px-bl you"><span class="rk">–</span><i class="dia" aria-hidden="true"></i><span class="nm"><b>You</b><small>${X.ph("{n} games", { n: ["you.n:-"] })}</small></span><span class="wh"><i class="fair" style="left:${sc(fair)}%"></i><i class="me" style="left:${sc(youPct)}%"></i></span><b class="v">${X.n("you.pct:-")}</b></div>`
