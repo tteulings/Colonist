@@ -70,7 +70,7 @@ export function mountainHtml(X, levels, keys) {
   let rk = 0, first = true;
   const camps = M.groups.map((g, gi) => {
     const r0 = rk + 1; rk += g.length;
-    const rows = g.map((k) => { const h = climbRow(X, lv, k, r0, first); first = false; return h; }).join("");
+    const rows = g.map((k) => { const h = climbRow(X, lv, k, g.length > 1 ? `${r0}=` : r0, first); first = false; return h; }).join("");
     if (g.length < 2) return `<div class="px-mt-camp${gi === 0 ? " top" : ""}">${rows}</div>`;
     const d = duelOf(g[0], g[1]), id = d ? `${d.x}-${d.y}` : "", wx = d && d.kx >= d.ky;
     const why = d ? `<p class="px-mt-lv">${X.ph("{x} and {y} are statistically level. {z} stands first: it won their duel {n} to {n2}, out of {n3} games.", { x: name(g[0]), y: name(g[1]), z: name(g[0]), n: [`du.${wx ? "kx" : "ky"}.${id}`], n2: [`du.${wx ? "ky" : "kx"}.${id}`], n3: [`du.n.${id}`] })}</p>` : "";
@@ -89,14 +89,14 @@ export function mountainHtml(X, levels, keys) {
 
 /** The hard numbers, folded: per bot (win rate, 95% range, games, rating ±) and the duels (wins, games, the gap per swapped pair ±). */
 function numbersHtml(X, M) {
-  const all = [...M.climb, ...(M.base ? [M.base] : []), ...M.foot];
+  const all = [...M.groups.flat(), ...(M.base ? [M.base] : []), ...M.foot]; // the cards' order: a shared rank by its duel
   const rt = (k) => (!RATING[k] ? "–" : k === "intermediate" ? X.ph("{n} (anchor)", { n: [`mt.rt.${k}`] }) : X.ph("{n} ±{n2}", { n: [`mt.rt.${k}`], n2: [`mt.rtci.${k}`] }));
   const row = (k) => { const e = VS_EXPERTS[k], h = e?.honest;
-    return `<tr><th scope="row">${name(k)}</th><td>${h || k === M.base ? X.n(`mt.v.${k}`) : "–"}</td><td>${h ? X.ph("{n}–{n2}", { n: [`mt.lo1.${k}`, { bare: true }], n2: [`mt.hi1.${k}`, { bare: true }] }) : "–"}</td><td>${h ? X.n(`mt.n.${k}`) : "–"}</td><td>${rt(k)}</td></tr>`; };
-  const duels = Object.entries(DUELS).map(([id, d]) => `<tr><th scope="row"><span>${name(d.x)}</span><span aria-hidden="true"> / </span><span>${name(d.y)}</span></th><td>${X.ph("{n} / {n2}", { n: [`du.kx.${id}`], n2: [`du.ky.${id}`] })}</td><td>${X.n(`du.n.${id}`)}</td><td>${X.ph("{d} ±{n}", { d: [`du.d.${id}`], n: [`du.dci.${id}`] })}</td></tr>`).join("");
+    return `<tr><th scope="row">${name(k)}</th><td>${h || k === M.base ? X.n(`mt.v.${k}`) : "–"}</td><td>${h ? X.ph("{n}–{n2}", { n: [`mt.lo1.${k}`, { bare: true }], n2: [`mt.hi1.${k}`, { bare: true }] }) : "–"}</td><td${k === "intermediate" ? ' class="px-mt-anc"' : ""}>${rt(k)}</td></tr>`; };
+  const duels = Object.entries(DUELS).map(([id, d]) => `<tr><th scope="row"><span>${name(d.x)}</span><span class="sep" aria-hidden="true"> / </span><span>${name(d.y)}</span></th><td>${X.ph("{n} / {n2}", { n: [`du.kx.${id}`], n2: [`du.ky.${id}`] })}</td><td>${X.n(`du.n.${id}`)}</td><td>${X.ph("{d} ±{n}", { d: [`du.d.${id}`], n: [`du.dci.${id}`] })}</td></tr>`).join("");
   return `<details class="bpg-nums px-mt-nums"><summary><span>The hard numbers</span>${CHEV}</summary>
-    <p class="bpg-foot">${X.ph("Measured on v2.0.74, December {n}.", { n: ["mt.year"] })}</p>
-    <div class="bpg-tw" tabindex="0"><table><caption class="sr">Win rate against three Hard bots and rating per bot</caption><thead><tr><th scope="col">Bot</th><th scope="col">vs Hard</th><th scope="col">Range</th><th scope="col">Games</th><th scope="col">Rating</th></tr></thead><tbody>${all.map(row).join("")}</tbody></table></div>
+    <p class="bpg-foot">${X.ph("Measured on v2.0.74, December {n}; {n2} games per bot against three Hard bots, {n3} per duel.", { n: ["mt.year"], n2: [`mt.n.${M.climb[0]}`], n3: [`du.n.${Object.keys(DUELS)[0]}`] })}</p>
+    <div class="bpg-tw" tabindex="0"><table><caption class="sr">Win rate against three Hard bots and rating per bot</caption><thead><tr><th scope="col">Bot</th><th scope="col">vs Hard</th><th scope="col">Range</th><th scope="col">Rating</th></tr></thead><tbody>${all.map(row).join("")}</tbody></table></div>
     <div class="bpg-tw" tabindex="0"><table><caption class="sr">Duels: two bots and two Hard bots at one table</caption><thead><tr><th scope="col">Duel</th><th scope="col">Wins</th><th scope="col">Games</th><th scope="col">Gap</th></tr></thead><tbody>${duels}</tbody></table></div>
     <p class="bpg-foot"><b>vs Hard:</b> one bot against three Hard bots, Classic, four players, ten points, seat rotated, the app's thinking time. ${X.ph("Range: the {x} interval (Wilson).", { x: ["mt.conf"] })}</p>
     <p class="bpg-foot"><b>Duels:</b> two bots with two Hard bots at one table; every deal played twice, the second time with the two bots swapped. Gap: first minus second, in percentage points, per swapped pair.</p>

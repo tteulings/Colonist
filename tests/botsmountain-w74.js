@@ -60,7 +60,7 @@ const look = (G) => G(() => {
 const nums = (G) => G(() => {
   const T = (e) => (e?.innerText || "").replace(/\s+/g, " ").trim();
   const [t1, t2] = [...document.querySelectorAll(".px-mt-nums table")];
-  return { nowrap: [...document.querySelectorAll(".px-mt-nums td")].every((d) => getComputedStyle(d).whiteSpace === "nowrap"), head: [...t1.querySelectorAll("thead th")].map(T), bots: [...t1.querySelectorAll("tbody tr")].map((r) => [...r.children].map(T)), duels: [...t2.querySelectorAll("tbody tr")].map((r) => [...r.children].map(T)), foot: [...document.querySelectorAll(".px-mt-nums .bpg-foot")].map(T) };
+  return { fits: [...document.querySelectorAll(".px-mt-nums .bpg-tw")].every((w) => w.scrollWidth <= w.clientWidth + 1), nowrap: [...document.querySelectorAll(".px-mt-nums td:not(.px-mt-anc)")].every((d) => getComputedStyle(d).whiteSpace === "nowrap"), head: [...t1.querySelectorAll("thead th")].map(T), bots: [...t1.querySelectorAll("tbody tr")].map((r) => [...r.children].map(T)), duels: [...t2.querySelectorAll("tbody tr")].map((r) => [...r.children].map(T)), foot: [...document.querySelectorAll(".px-mt-nums .bpg-foot")].map(T) };
 });
 const checks = (G) => G(() => {
   const small = [], tiny = [], wide = [];
@@ -86,7 +86,7 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   ok(c && c.title === (nl ? "De berg" : "The mountain"), `${tag}: the Classic strength view is the mountain`, c?.title);
   ok(c && (nl ? c.hon === "Eerlijk gemeten: de bots zien alleen wat jij ziet." : c.hon === "Honestly measured: the bots see only what you see.") && c.sub === (nl ? "winsten per 100 potjes tegen drie Moeilijke bots" : "wins per 100 games against three Hard bots"), `${tag}: says it is honestly measured; the subtitle: per 100 games against three Hard bots`, c && [c.hon, c.sub]);
   ok(c && c.rows.map((r) => r.k).join() === "grandmaster,superplus,super,master,expert", `${tag}: the climb: Grandmaster, Super Expert+, Super Expert, Master, base camp Hard`, c?.rows.map((r) => r.k));
-  ok(c && c.summit.join() === "grandmaster,superplus" && c.rows[0].rk === "1" && c.rows[1].rk === "1" && c.rows[2].rk === "3" && c.pill === (nl ? "Gedeelde top: statistisch gelijk" : "Shared summit: statistically level"), `${tag}: Grandmaster and Super Expert+ share the summit (both 1), the pill says statistically level`, c && { summit: c.summit, pill: c.pill, rk: c.rows.map((r) => r.rk) });
+  ok(c && c.summit.join() === "grandmaster,superplus" && c.rows[0].rk === "1=" && c.rows[1].rk === "1=" && c.rows[2].rk === "3" && c.pill === (nl ? "Gedeelde top: statistisch gelijk" : "Shared summit: statistically level"), `${tag}: Grandmaster and Super Expert+ share the summit (both 1=), the pill says statistically level`, c && { summit: c.summit, pill: c.pill, rk: c.rows.map((r) => r.rk) });
   ok(c && c.lv === (nl ? "Grootmeester en Superexpert+ zijn statistisch gelijk. Grootmeester staat eerst: die was de sterkste in hun duel, 75 tegen 73, van 200 potjes." : "Grandmaster and Super Expert+ are statistically level. Grandmaster stands first: it won their duel 75 to 73, out of 200 games."), `${tag}: the note under the summit: level, and why the Grandmaster stands first`, c?.lv);
   const V = nl ? ["60,5%", "61,0%", "49,0%", "35,5%", "25%"] : ["60.5%", "61.0%", "49.0%", "35.5%", "25%"];
   ok(c && c.rows.map((r) => r.v).join() === V.join(), `${tag}: honest win rates against 3 Hard bots`, c?.rows.map((r) => r.v));
@@ -109,15 +109,16 @@ async function run(browser, { lang, pal, vw, vh, tag }) {
   // the hard numbers
   await page.locator(".px-mt-nums summary").tap(); await sleep(300);
   const n = await nums(G);
+  ok(n.bots.slice(0, 2).map((r) => r[0]).join() === (nl ? "Grootmeester,Superexpert+" : "Grandmaster,Super Expert+"), `${tag}: the table in the cards' order (Grandmaster first)`, n.bots.slice(0, 2).map((r) => r[0]));
   const sp = n.bots.find((r) => /Super ?[Ee]xpert\+/.test(r[0]));
-  ok(n.bots.length === 11 && sp && sp.slice(1).join("|") === (nl ? "61,0%|54,1–67,5|200|1354 ±33" : "61.0%|54.1–67.5|200|1354 ±33"), `${tag}: per bot: win rate, range, games, rating ±`, sp);
+  ok(n.bots.length === 11 && sp && sp.slice(1).join("|") === (nl ? "61,0%|54,1–67,5|1354 ±33" : "61.0%|54.1–67.5|1354 ±33"), `${tag}: per bot: win rate, range, games, rating ±`, sp);
   const hard = n.bots.find((r) => /^(Hard|Moeilijk)$/.test(r[0]));
-  ok(hard && hard[1] === "25%" && hard[2] === "–" && hard[4] === "1124 ±15", `${tag}: the Hard bot: 25 by construction, rating 1124 ±15`, hard);
+  ok(hard && hard[1] === "25%" && hard[2] === "–" && hard[3] === "1124 ±15", `${tag}: the Hard bot: 25 by construction, rating 1124 ±15`, hard);
   ok(n.duels.length === 2 && n.duels[0].slice(1).join("|") === (nl ? "75 / 73|200|+1,0 ±11,0" : "75 / 73|200|+1.0 ±11.0") && n.duels[1].slice(1).join("|") === (nl ? "73 / 84|200|−5,5 ±12,5" : "73 / 84|200|−5.5 ±12.5"), `${tag}: the duels: wins, games, gap ±`, n.duels);
-  ok(n.foot.length === 6 && n.foot[0] === (nl ? "Gemeten op v2.0.74, december 2026." : "Measured on v2.0.74, December 2026.") && n.foot.some((t) => /2\.0\.73/.test(t)) && n.foot.some((t) => /^±:/.test(t)), `${tag}: the version stamp, the set-ups, what ± means, why the older figures are left out`, n.foot);
-  ok(JSON.stringify(n.head) === JSON.stringify(nl ? ["Bot", "tegen Moeilijk", "Bereik", "Potjes", "Waardering"] : ["Bot", "vs Hard", "Range", "Games", "Rating"]) && n.nowrap, `${tag}: short headers, number cells do not wrap`, n.head);
+  ok(n.foot.length === 6 && n.foot[0] === (nl ? "Gemeten op v2.0.74, december 2026; 200 potjes per bot tegen drie Moeilijke bots, 200 per duel." : "Measured on v2.0.74, December 2026; 200 games per bot against three Hard bots, 200 per duel.") && n.foot.some((t) => /2\.0\.73/.test(t)) && n.foot.some((t) => /^±:/.test(t)), `${tag}: the version stamp, the set-ups, what ± means, why the older figures are left out`, n.foot);
+  ok(JSON.stringify(n.head) === JSON.stringify(nl ? ["Bot", "tegen Moeilijk", "Bereik", "Waardering"] : ["Bot", "vs Hard", "Range", "Rating"]) && n.nowrap && n.fits, `${tag}: short headers, number cells do not wrap, both tables fit without scrolling`, n.head);
   const med = n.bots.find((r) => /^(Medium|Gemiddeld)$/.test(r[0]));
-  ok(med && med[4] === (nl ? "1000 (ijkpunt)" : "1000 (anchor)"), `${tag}: Medium is the anchor: 1000 (anchor)`, med);
+  ok(med && med[3] === (nl ? "1000 (ijkpunt)" : "1000 (anchor)"), `${tag}: Medium is the anchor: 1000 (anchor)`, med);
   const fc = await G(() => { let e = document.querySelector(".px-mt"), bg = "rgba(0, 0, 0, 0)"; for (; e && /rgba\(0, 0, 0, 0\)|transparent/.test(bg); e = e.parentElement) bg = getComputedStyle(e).backgroundColor; return [getComputedStyle(document.querySelector(".px-mt-nums .bpg-foot")).color, getComputedStyle(document.querySelector(".px-mt-nums td")).color, bg]; });
   ok(contrast(fc[0], fc[2]) >= 4.5 && contrast(fc[1], fc[2]) >= 4.5, `${tag}: the notes and the table are readable on the card (contrast ${contrast(fc[0], fc[2]).toFixed(2)}, ${contrast(fc[1], fc[2]).toFixed(2)})`, fc);
   k = await checks(G);
