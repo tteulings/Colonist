@@ -123,7 +123,12 @@ export function harbourBadges(game, s = 1) {
   // v0.86: the coast clearance is chosen by the board fit (game._hClear, see _fitTarget): enough that the harbour
   // dot on each pier sits in free sea between the build-spot ring and the pill
   const clear = Math.max(30, game._hClear || 30);
-  const key = [s, clear, (game._hMinFontArt || 0).toFixed(2), !!game.sea, g.hexSize.toFixed(3), g.centerX.toFixed(2), g.centerY.toFixed(2), ports.map((p) => p.edgeId + p.type).join(","), land.map((h) => h.id).join(".")].join("|");
+  // w78 Roar Special (the 38-hex Big board): on a phone its hexes are small, so the 12 px pills are wider than a hex. Two harbours that face
+  // each other across a flat stretch of coast (the bottom row's outer sides) then collide, and the one that gave way slid far out along its
+  // normal (a long dock to a pill below the island, which cost the fit its height). There a pill first TILTS its way out (up to 36 deg off
+  // the normal, the same coast gap, still out at sea and clear of land), and only then slides out. Every other board lays out as before.
+  const ROAR = !SEA && game.settings?.board === "double";
+  const key = [s, clear, (game._hMinFontArt || 0).toFixed(2), !!game.sea, ROAR, g.hexSize.toFixed(3), g.centerX.toFixed(2), g.centerY.toFixed(2), ports.map((p) => p.edgeId + p.type).join(","), land.map((h) => h.id).join(".")].join("|");
   if (layoutCache.has(key)) { const hit = layoutCache.get(key); layoutCache.delete(key); layoutCache.set(key, hit); return hit; }
   const centers = land.map((h) => A(h.center));
   const coastNodes = g.nodes.filter((n) => n.adjacentHexes.some((id) => g.hexes[id] && g.hexes[id].resource !== "sea")).map((n) => ({ ...A(n), id: n.id }));
@@ -189,11 +194,13 @@ export function harbourBadges(game, s = 1) {
       const sa = (a.x - mx) * tx + (a.y - my) * ty < 0 ? -1 : 1;
       // a pill of size factor fz (compact: the floor-size ratio in a tighter pill), its centre `d` out along the normal
       const dims = (fz, compact) => { const k = s * fz, cw = compact ? 0.92 : 1; return { k, cw, w: (any ? (SEA ? 42 : 48) : (SEA ? 59 : 70)) * k * cw, h: (SEA ? 27 : 31) * k }; };
-      const pillAt = (D, d) => {
-        const x = mx + nx * d, y = my + ny * d, hw = D.w / 2, hh = D.h / 2;
+      // (w78 `tilt`, radians: the pill's direction out from the edge midpoint, turned off the normal; 0 everywhere but Roar Special)
+      const pillAt = (D, d, tilt = 0) => {
+        const c = Math.cos(tilt), sn = Math.sin(tilt), ux = nx * c - ny * sn, uy = nx * sn + ny * c, vx = -uy, vy = ux;
+        const x = mx + ux * d, y = my + uy * d, hw = D.w / 2, hh = D.h / 2;
         // pier ends: under the pill, mirrored about the normal, so both piers are equally long
-        const lat = (Math.abs(tx) * hw + Math.abs(ty) * hh) * 0.45;
-        const end = (sg) => [x + sg * tx * lat, y + sg * ty * lat];
+        const lat = (Math.abs(vx) * hw + Math.abs(vy) * hh) * 0.45;
+        const end = (sg) => [x + sg * vx * lat, y + sg * vy * lat];
         const straight = [[a, end(sa)], [b, end(-sa)]];
         const P3 = ([c, e, kn]) => (kn ? [c, { x: kn[0], y: kn[1] }, { x: e[0], y: e[1] }] : [c, { x: e[0], y: e[1] }]);
         const pierOk = (prs) => prs.every((pr) => pierClear(P3(pr)) && !nearAny(P3(pr)));
@@ -209,7 +216,7 @@ export function harbourBadges(game, s = 1) {
         return { x, y, hw, hh, piers, pOk, landX };
       };
       // the centre distance that leaves exactly `cl` between the pill and its own land hex (the coast gap)
-      const d0 = (D, cl) => { let d = 0; while (d < 400 && boxHexDist(mx + nx * d, my + ny * d, D.w / 2, D.h / 2, hc) < cl) d += 1; return d; };
+      const d0 = (D, cl, tilt = 0) => { const ux = nx * Math.cos(tilt) - ny * Math.sin(tilt), uy = nx * Math.sin(tilt) + ny * Math.cos(tilt); let d = 0; while (d < 400 && boxHexDist(mx + ux * d, my + uy * d, D.w / 2, D.h / 2, hc) < cl) d += 1; return d; };
       // the coast gap `cl` is kept to the harbour's OWN land hex (the room its piers need for the dot); the neighbouring land
       // (the next hex of a convex coast, the far side of a bay) only needs the beach band and a corner piece clear (30, as
       // up to v0.85), so a harbour on an ordinary coast is never pushed out by the hex next door
@@ -222,7 +229,13 @@ export function harbourBadges(game, s = 1) {
       // (largest size that fits at each step); 3. a narrow strait: the compact pill closer to the coast, still on the normal;
       // 4. nothing fits cleanly: the compact pill along the normal by most room, piers never over land
       function* spots() {
-        for (let dd = 0; dd <= SLIDE; dd += step) {
+        if (ROAR) { // w78 full size first, at the default gap: straight out, then turned a little further off the normal each way
+          for (const deg of [0, 12, -12, 24, -24, 36, -36]) {
+            const t = (deg * Math.PI) / 180;
+            for (const fz of FS) { const D = dims(fz, false), p = pillAt(D, d0(D, clear, t), t); if (p.pOk && landOk(p, clear)) yield { D, p, st: deg ? "tilt" : fz < 1 ? "shrink" : "default" }; }
+          }
+        }
+        for (let dd = ROAR ? step : 0; dd <= SLIDE; dd += step) {
           for (const fz of FS) { const D = dims(fz, false), p = pillAt(D, d0(D, clear) + dd); if (p.pOk && landOk(p, clear)) yield { D, p, st: dd ? "slide" : fz < 1 ? "shrink" : "default" }; }
         }
         const D = dims(fC, true);
@@ -263,7 +276,7 @@ export function harbourBadges(game, s = 1) {
   // v1.00: ONE coast gap for the whole board. On a cramped board (Seafarers at the landscape Fit, ~17 px hexes) the full
   // dot-room gap pushes many pills out or into their compact form; there the board's gap steps down (never under 30,
   // the beach band and a corner piece) until at most two harbours leave the common default, so they all still match.
-  const offDefault = (o) => o.filter((q) => q.fit !== "default" && q.fit !== "shrink").length;
+  const offDefault = (o) => o.filter((q) => q.fit !== "default" && q.fit !== "shrink" && q.fit !== "tilt").length; // (w78 a tilted pill keeps the gap)
   let out = layoutAt(clear);
   for (let G = clear - 6; offDefault(out) > 2 && G >= Math.max(30, clear * 0.6) - 0.01; G -= 6) {
     const o2 = layoutAt(G);
