@@ -65,27 +65,67 @@ function shuffled(list, rand) {
   return a;
 }
 
-/** 15 harbours evenly spaced round the coast (by angle from the centre), none on the four tip hexes of the 6-wide rows; a harbour never shares a corner with another one. */
+/** The coast sides in order round the island (a walk from side to side over shared corners), starting at the side right of the top
+ *  (the smallest angle from the centre, so a seed always deals the same). */
+function coastWalk(geometry, cx, cy) {
+  const coast = geometry.edges.filter((e) => e.hexIds.length === 1);
+  const ang = (e) => { const a = geometry.nodes[e.nodes[0]], b = geometry.nodes[e.nodes[1]]; return Math.atan2((a.y + b.y) / 2 - cy, (a.x + b.x) / 2 - cx); };
+  const at = new Map(); coast.forEach((e) => e.nodes.forEach((n) => { if (!at.has(n)) at.set(n, []); at.get(n).push(e); }));
+  const first = coast.reduce((m, e) => (ang(e) < ang(m) ? e : m), coast[0]);
+  const out = [first], seen = new Set([first.id]);
+  // walk clockwise on screen (y down: increasing angle)
+  let node = ang({ nodes: [first.nodes[1], first.nodes[1]] }) > ang({ nodes: [first.nodes[0], first.nodes[0]] }) ? first.nodes[1] : first.nodes[0];
+  while (out.length < coast.length) {
+    const nx = (at.get(node) || []).find((e) => !seen.has(e.id));
+    if (!nx) break;
+    out.push(nx); seen.add(nx.id); node = nx.nodes[0] === node ? nx.nodes[1] : nx.nodes[0];
+  }
+  return out.length === coast.length ? out : coast.sort((a, b) => ang(a) - ang(b));
+}
+
+/** The best ways to put `n` harbours on a ring of `L` coast sides: only on `ok` sides, never two side by side (they would share a corner),
+ *  the gaps along the coast as even as the allowed sides let them be (least sum of squared differences from L / n). Every best set, sorted. */
+export function evenCoastPicks(L, n, ok) {
+  const want = L / n, cost = (g) => (g - want) * (g - want);
+  let best = Infinity; const sets = new Map();
+  for (let s0 = 0; s0 < L; s0 += 1) {
+    if (!ok[s0]) continue;
+    // dp[c][j]: least cost with c + 1 picks, the first at s0 and the last at s0 + j (j < L), every gap >= 2
+    const dp = Array.from({ length: n }, () => new Array(L).fill(Infinity)), from = Array.from({ length: n }, () => new Array(L).fill(-1));
+    dp[0][0] = 0;
+    for (let c = 1; c < n; c += 1) for (let j = 2 * c; j < L; j += 1) {
+      if (!ok[(s0 + j) % L]) continue;
+      for (let i = 2 * (c - 1); i <= j - 2; i += 1) { const v = dp[c - 1][i] + cost(j - i); if (v < dp[c][j]) { dp[c][j] = v; from[c][j] = i; } }
+    }
+    for (let j = 2 * (n - 1); j <= L - 2; j += 1) {
+      const v = dp[n - 1][j] + cost(L - j);
+      if (v > best + 1e-9) continue;
+      if (v < best - 1e-9) { best = v; sets.clear(); }
+      const pick = []; for (let c = n - 1, k = j; c >= 0; k = from[c][k], c -= 1) pick.push((s0 + k) % L);
+      pick.sort((a, b) => a - b); sets.set(pick.join(), pick);
+    }
+  }
+  return [...sets.values()].sort((a, b) => (a.join() < b.join() ? -1 : 1));
+}
+
+/** 15 harbours evenly spaced along the coast (about every 3rd of its 44 sides, measured along the coast, as on the base island), none on the
+ *  four tip hexes of the 6-wide rows; a harbour never shares a corner with another one. Of the evenest layouts the seed picks one.
+ *  w77: the spacing used to step through the 32 allowed sides sorted by angle: a harbour on every 2nd side at both ends and a 9-side
+ *  gap down each long flank (no harbour from the 3rd to the 6th row); now the flanks get one in the notch of the 5-wide row (gaps 4). */
 export function assignDoublePorts(geometry, rand = Math.random) {
   let cx = 0, cy = 0;
   geometry.hexes.forEach((h) => { cx += h.center.x; cy += h.center.y; });
   cx /= geometry.hexes.length; cy /= geometry.hexes.length;
   // no harbour on the four tip hexes of the two 6-wide rows: a pill there sticks out a hex further than any other and was cut off by
-  // the screen edge at a 360 px fit (it leaves 32 of the 44 coast sides)
+  // the screen edge at a 360 px fit
   const far = Math.max(...geometry.hexes.map((h) => Math.abs(h.center.x - cx))) - geometry.hexSize * 0.5;
-  const coast = geometry.edges.filter((e) => e.hexIds.length === 1 && Math.abs(geometry.hexes[e.hexIds[0]].center.x - cx) < far);
-  const ang = new Map(coast.map((e) => { const a = geometry.nodes[e.nodes[0]], b = geometry.nodes[e.nodes[1]]; return [e.id, Math.atan2((a.y + b.y) / 2 - cy, (a.x + b.x) / 2 - cx)]; }));
-  coast.sort((a, b) => ang.get(a.id) - ang.get(b.id));
-  const n = PORTS.length, step = coast.length / n;
-  const offset = Math.floor(rand() * Math.floor(step));
+  const coast = coastWalk(geometry, cx, cy), L = coast.length, n = PORTS.length;
+  const sets = evenCoastPicks(L, n, coast.map((e) => Math.abs(geometry.hexes[e.hexIds[0]].center.x - cx) < far));
+  const pick = sets[Math.floor(rand() * sets.length)];
   const types = shuffled(PORTS, rand);
-  const used = new Set(), ports = [];
-  for (let i = 0; i < n; i += 1) {
-    let k = Math.floor(offset + i * step);
-    for (let t = 0; t < coast.length && coast[k % coast.length].nodes.some((x) => used.has(x)); t += 1) k += 1;
-    const e = coast[k % coast.length];
-    e.nodes.forEach((x) => { used.add(x); geometry.nodes[x].ports.push(types[i]); });
-    ports.push({ edgeId: e.id, type: types[i], nodes: e.nodes });
-  }
-  return ports;
+  return pick.map((k, i) => {
+    const e = coast[k];
+    e.nodes.forEach((x) => geometry.nodes[x].ports.push(types[i]));
+    return { edgeId: e.id, type: types[i], nodes: e.nodes };
+  });
 }
