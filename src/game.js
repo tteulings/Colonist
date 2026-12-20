@@ -1221,6 +1221,10 @@ class ColonistFullGame extends GameCore {
     const pills = harbourBadges(this, harbourScale(this)).map((q) => { const x = g.centerX + q.x * u, y = g.centerY + q.y * u; return { x0: x - q.w / 2 * u, x1: x + q.w / 2 * u, y0: y - q.h / 2 * u, y1: y + q.h / 2 * u, near: lit.some((n) => Math.hypot(n.x - x, n.y - y) < hs * 2.2) }; });
     const land = g.hexes.filter((h) => h.resource !== "sea").map((h) => h.center);
     const inF = (x, y) => x >= F.l && x <= F.l + F.W && y >= F.t && y <= F.t + F.H;
+    // w77 the whole island (every land hex with its beach and every harbour pill: the fit frame's own box) stays between the HUD and the
+    // hand: on a S24 in Chrome (360 x ~700-740 visible) the 1.08x opening cut the top and bottom rows and harbours off. Where Fit is
+    // height-bound (any phone shorter than ~760 px) no zoom keeps that, and the set-up stays at Fit.
+    const VF = this._viewFrame(), whole = (X, Y) => X(VF.box.minX) >= VF.vp.l - 1 && X(VF.box.maxX) <= VF.vp.l + VF.vp.W + 1 && Y(VF.box.minY) >= VF.vp.t - 1 && Y(VF.box.maxY) <= VF.vp.t + VF.vp.H + 1;
     const BW = this.boardWidth, BH = this.boardHeight, cv = this.canvas.getBoundingClientRect(), kk = cv.width ? BW / cv.width : 1;
     const tools = ["fitBoardBtn", "zoomInBtn", "zoomOutBtn", "lastDiceDisplay"].map((id) => document.getElementById(id)?.getBoundingClientRect()).filter((q) => q?.width && q.height).map((q) => ({ l: (q.left - cv.left) * kk - 3, r: (q.right - cv.left) * kk + 3, t: (q.top - cv.top) * kk - 3, b: (q.bottom - cv.top) * kk + 3 }));
     tools.push({ l: 0, r: BW, t: F.t + F.H, b: BH }); // the hand
@@ -1233,7 +1237,7 @@ class ColonistFullGame extends GameCore {
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
         const ox = F.l + F.W / 2 - cx * scale + (sx * i) / 4, oy = F.t + F.H / 2 - cy * scale + (sy * j) / 4, X = (x) => ox + x * scale, Y = (y) => oy + y * scale;
         const cut = pills.some((q) => { const a = X(q.x0), b = X(q.x1), c = Y(q.y0), d = Y(q.y1); return hits(a, b, c, d) || (q.near && !(inF(a, c) && inF(b, d))); });
-        if (cut) continue;
+        if (cut || !whole(X, Y)) continue;
         const sc2 = land.filter((c) => inF(X(c.x), Y(c.y))).length - (Math.abs(i) + Math.abs(j)) * 0.01;
         if (!best || sc2 > best.sc) best = { sc: sc2, ox, oy, scale };
       }
@@ -1243,6 +1247,17 @@ class ColonistFullGame extends GameCore {
     const t = this._clampView({ scale, offsetX: best.ox, offsetY: best.oy });
     this._userZoomed = true; this._nudgeView = t.scale;
     window.setTimeout(() => { if (this.setupPhase && this.setupAction === "settlement") this._animateView(t, 420); }, 350);
+  }
+
+  /** w77 phones (portrait): how far below the top of the hand's fan (--fan-h) its cards really start, css px: measured (the tilted cards'
+   *  highest corner, less 2 px), at most HAND_LIP. HAND_LIP (16) was assumed, but the cards start ~4 px down: a height-bound fit (a S24 in
+   *  Chrome, 360 x ~700-740) put the bottom harbour pills right against the cards, with none of the BOARD_MARGIN of sea. */
+  _handLip() {
+    const strip = this.resourceCardStrip, st = strip?.getBoundingClientRect?.();
+    if (!st?.height) return HAND_LIP;
+    let top = Infinity;
+    strip.querySelectorAll(".card").forEach((c) => { const r = c.getBoundingClientRect(); if (r.height > 8) top = Math.min(top, r.top); });
+    return Number.isFinite(top) ? clamp(Math.floor(top - st.top) - 2, 0, HAND_LIP) : HAND_LIP;
   }
 
   /** w51 r4 phones: the board's free area (the fit frame: strip, ticker, hand, an open card) below the floating tools (Fit, zoom, last roll). */
@@ -1964,9 +1979,9 @@ class ColonistFullGame extends GameCore {
     const boardTop = parseFloat(cs.getPropertyValue("--board-top")) || 0;
     let ins;
     if (this.labMode) ins = { t: 8, r: 8, b: 8, l: 8 }; // AI Lab board: its own frame, nothing over it
-    // portrait: the hand's cards start HAND_LIP px below the top of its fan; landscape: the hand sits in the right column
+    // portrait: the hand's cards start _handLip() px below the top of its fan; landscape: the hand sits in the right column
     else if (this.isLandscapePhone) ins = { t: boardTop + M - 6 + (this._chromeTopPad || 0), r: M, b: M, l: M };
-    else ins = { t: boardTop + M + (this._chromeTopPad || 0), r: M, b: fan - HAND_LIP + M + (this._trayUp || 0), l: M };
+    else ins = { t: boardTop + M + (this._chromeTopPad || 0), r: M, b: fan - this._handLip() + M + (this._trayUp || 0), l: M };
     ins.b += this._chromeBotPad || 0; // w66 a harbour label lifted off the hand's card-count chip (see _labelBotPad)
     const vp = { l: ins.l, t: ins.t, W: Math.max(50, this.boardWidth - ins.l - ins.r), H: Math.max(50, this.boardHeight - ins.t - ins.b) };
     const withPills = (s) => {
@@ -6922,7 +6937,7 @@ class ColonistFullGame extends GameCore {
     // v2.0.37 the card lies over the bottom of the board: that room comes off the board's frame (the spot you meant to build on hid under it)
     const cv = this.canvas?.getBoundingClientRect?.(), fan = parseFloat(getComputedStyle(this.app || document.body).getPropertyValue("--fan-h")) || 112;
     const cardTop = el.getBoundingClientRect().top;
-    this._setBuildCardUp(cv?.height ? Math.max(0, Math.round(cv.bottom - (fan - HAND_LIP) - cardTop + 6)) : 0);
+    this._setBuildCardUp(cv?.height ? Math.max(0, Math.round(cv.bottom - (fan - this._handLip()) - cardTop + 6)) : 0);
   }
 
   /** v2.0.37 phones: the room (css px) the open build card takes off the bottom of the board's frame, 0 when closed. */
@@ -7359,10 +7374,10 @@ class ColonistFullGame extends GameCore {
     let top = 0;
     [document.getElementById("fitBoardBtn"), this.lastDiceDisplay].forEach((el) => { const r = el?.getBoundingClientRect?.(); if (r?.height) top = Math.max(top, r.bottom - cv.top); });
     if (!top) return null;
-    let bot = this.boardHeight - (fan - HAND_LIP) - (this._trayUp || 0);
+    let bot = this.boardHeight - (fan - this._handLip()) - (this._trayUp || 0);
     const ht = this.handTotalEl && !this.handTotalEl.hidden ? this.handTotalEl.getBoundingClientRect() : null;
     if (ht?.height && ht.top < cv.bottom) bot = Math.min(bot, ht.top - cv.top);
-    if (this.isRush() && !this.winner) bot = Math.min(bot, this.boardHeight - (fan - HAND_LIP + BOARD_MARGIN) - OFFER_ROOM);
+    if (this.isRush() && !this.winner) bot = Math.min(bot, this.boardHeight - (fan - this._handLip() + BOARD_MARGIN) - OFFER_ROOM);
     return { top, bot };
   }
 
