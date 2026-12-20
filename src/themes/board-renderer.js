@@ -217,11 +217,24 @@ export class SvgBoardRenderer {
   nodeArt(id) { const n = this.game.geometry.nodes[id]; return this.toArt(n.x, n.y); }
 
   artBounds() {
-    const hs = this.game.geometry.hexes.map((h) => this.hexArt(h));
+    const G = this.game, hs = G.geometry.hexes.map((h) => this.hexArt(h));
     const xs = hs.map((h) => h.x), ys = hs.map((h) => h.y);
     const m = 175;
-    const minX = Math.min(...xs) - 100 - m, maxX = Math.max(...xs) + 100 + m;
-    const minY = Math.min(...ys) - 100 - m, maxY = Math.max(...ys) + 100 + m;
+    let minX = Math.min(...xs) - 100 - m, maxX = Math.max(...xs) + 100 + m;
+    let minY = Math.min(...ys) - 100 - m, maxY = Math.max(...ys) + 100 + m;
+    // w78 the layer also reaches every harbour (pill, ship, pier knees, with the bake's 16-unit box margin): on a phone a pill can lie
+    // further out than the fixed 175 (Roar Special's 12 px pills are wider than its small hexes), and a pill past the layer's edge was
+    // baked off it: cut in half, or gone with only its piers left running out to sea (a 2:1 harbour nobody could see)
+    const hk = [G.geometry, G.geometry.hexSize, harbourScale(G), G._hClear || 30, G._hMinFontArt || 0, (G.ports || []).map((p) => p.edgeId + p.type).join()].join("|");
+    if (this._abKey !== hk || this._abGeo !== G.geometry) {
+      this._abKey = hk; this._abGeo = G.geometry;
+      const e = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }, M = 16;
+      const add = (x, y, hw = 0, hh = 0) => { e.x0 = Math.min(e.x0, x - hw - M); e.x1 = Math.max(e.x1, x + hw + M); e.y0 = Math.min(e.y0, y - hh - M); e.y1 = Math.max(e.y1, y + hh + M); };
+      if (G.ports?.length) harbourBadges(G, harbourScale(G)).forEach((q) => { add(q.x, q.y, q.w / 2, q.h / 2); if (q.ship) add(q.ship.x, q.ship.y, q.ship.w / 2, q.ship.h / 2); q.piers.forEach(([, , kn]) => { if (kn) add(kn[0], kn[1]); }); });
+      this._abExt = e;
+    }
+    const e = this._abExt;
+    minX = Math.min(minX, e.x0); maxX = Math.max(maxX, e.x1); minY = Math.min(minY, e.y0); maxY = Math.max(maxY, e.y1);
     return { minX, minY, W: maxX - minX, H: maxY - minY };
   }
 
