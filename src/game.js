@@ -81,7 +81,7 @@ const BROWSER_HOST = {
 const currentPalette = () => { const p = document.documentElement.dataset.palette; return p === "vivid" || p === "night" || p === "dusk" ? p : "light"; };
 const RESOURCE_SHORT = { wood: "Wd", brick: "Br", sheep: "Sh", wheat: "Wh", ore: "Or" };
 // Glossary names (shared/glossary.md): cards are Lumber / Brick / Wool / Grain / Ore
-import { RES_EN as RESOURCE_LABEL, RES_NL, RES_ICON_URL } from "./resources.js";
+import { RES_EN as RESOURCE_LABEL, RES_NL } from "./resources.js";
 import { oicon, cicon, uicon } from "./ui-icons.js";
 import { installShakeRoll } from "./shake-roll.js"; // v2.0.34 shake the phone to roll
 import { installHaptics, buzz } from "./haptics.js"; // w71 vibration (Settings > Vibration)
@@ -6415,17 +6415,13 @@ class ColonistFullGame extends GameCore {
   // board says what to do. Desktop uses the same tray in its action area.
 
   /** v0.86 "Steal from…" with 3+ victims: a two-column grid of rows (full names, "cards · VP"); an odd last one spans both. */
-  /** v2.00 One "Steal from…" button's content and aria-label: portrait, name, "N cards · X pts" and what the human can KNOW of the hand (public tracker,
-   *  certain cards first, then "?×k"); the real hidden hand is never read for the icons. known + unknown = the hand size. */
+  /** One "Steal from…" button's content and aria-label: portrait, name, "N cards · X pts". w79: only the card COUNT, as at a real table; the
+   *  v2.00 chips of the public tracker ("2 lumber, 1 grain, ?") read as seeing the victim's hand and are gone. */
   _victimInner(p) {
-    const n = sumResources(p.resources), pts = this.displayVictoryPoints(p), h = this._publicHand(p), nl = langNow() === "nl";
-    const kinds = Object.keys(h.known).filter((r) => h.known[r] > 0);
-    const chips = kinds.map((r) => `<i class="vr" data-res="${r}"><img src="${RES_ICON_URL[r]}" alt="" draggable="false"><b>${h.known[r]}</b></i>`).join("")
-      + (h.unknown > 0 ? `<i class="vr vq" data-unknown="${h.unknown}"><b>?${kinds.length || h.unknown > 9 ? h.unknown : "×" + h.unknown}</b></i>` : "");
-    const words = kinds.map((r) => `${h.known[r]} ${(nl ? RES_NL : RESOURCE_LABEL)[r].toLowerCase()}`);
-    if (h.unknown > 0) words.push(`${h.unknown} ${nl ? "onbekend" : "unknown"}`);
-    const aria = `${p.name}: ${words.length ? words.join(", ") + ", " : nl ? "geen kaarten, " : "no cards, "}${pts} ${nl ? (pts === 1 ? "punt" : "punten") : (pts === 1 ? "point" : "points")}`.replace(/"/g, "&quot;");
-    return { aria, html: `${this._av(p)}<span class="vn"><b class="who pc-${p.id}">${p.name}</b><small>${n} card${n === 1 ? "" : "s"} · ${pts} pts</small>${n ? `<span class="vh" aria-hidden="true">${chips}</span>` : ""}</span>` };
+    const n = sumResources(p.resources), pts = this.displayVictoryPoints(p), nl = langNow() === "nl";
+    const cards = nl ? `${n} ${n === 1 ? "kaart" : "kaarten"}` : `${n} card${n === 1 ? "" : "s"}`;
+    const aria = `${p.name}: ${cards}, ${pts} ${nl ? (pts === 1 ? "punt" : "punten") : (pts === 1 ? "point" : "points")}`.replace(/"/g, "&quot;");
+    return { aria, html: `${this._av(p)}<span class="vn"><b class="who pc-${p.id}">${p.name}</b><small>${n} card${n === 1 ? "" : "s"} · ${pts} pts</small></span>` };
   }
 
   _victimGrid(btns) {
