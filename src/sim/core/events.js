@@ -29,7 +29,7 @@
 //   discarded    {seat, n, reason?}
 //   robberMoved  {seat, hex, pirate:bool}
 //   noVictim     {seat}
-//   stole        {seat, victim, res}                                 (res is the omniscient truth; hot-seat text hides it)
+//   stole        {seat, victim, res}                                 (res is the omniscient truth; the text names it only for the thief or victim at the screen)
 //   bankTraded   {seat, give, get, rate}
 //   traded       {seat, partner, gave:{..}, got:{..}, style:"human"|"ai"|"api"|"incoming"|"rush"}   a player-to-player swap
 //   offered      {seat, to?, give, want, style:"hotseat"|"rush"|"api"}
@@ -131,7 +131,10 @@ export function eventText(ev, g) {
     case "discarded": return `${name(ev.seat)} discard${s(ev.seat)} ${ev.n} cards${ev.reason ? ` after ${ev.reason}` : ""}.`;
     case "robberMoved": return ev.pirate ? `${name(ev.seat)} moved the pirate.` : `${name(ev.seat)} moved robber to ${g._hexLabel(g.geometry.hexes[ev.hex])}.`;
     case "noVictim": return "No one to steal from.";
-    case "stole": return g.hotseat ? `${name(ev.seat)} stole a card from ${name(ev.victim)}.` : `${name(ev.seat)} stole 1 ${label(ev.res)} from ${name(ev.victim)}.`;
+    case "stole": { // w79 the card is named only where the person at the screen saw it: their own steal or a steal from them (a table of bots only, e.g. the Lab: all)
+      const humans = g.players.filter((p) => p.isHuman), seen = !g.hotseat && (!humans.length || P(ev.seat).isHuman || P(ev.victim).isHuman);
+      return seen ? `${name(ev.seat)} stole 1 ${label(ev.res)} from ${name(ev.victim)}.` : `${name(ev.seat)} stole a card from ${name(ev.victim)}.`;
+    }
     case "bankTraded": return `${name(ev.seat)} traded ${ev.rate} ${label(ev.give)} for 1 ${label(ev.get)}.`;
     case "traded": {
       const a = name(ev.seat), b = name(ev.partner);
