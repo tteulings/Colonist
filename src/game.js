@@ -6118,7 +6118,8 @@ class ColonistFullGame extends GameCore {
 
   _initTheme() {
     this.theme = THEMES[storedThemeId()];
-    document.documentElement.dataset.theme = this.theme.id;
+    document.documentElement.dataset.theme = this.theme.chrome || this.theme.id;
+    document.documentElement.dataset.board = this.theme.id;
     applyMotionAttr();
     try { document.documentElement.dataset.handCounts = localStorage.getItem("colonist.handCounts") || "stack"; } catch (_) { /* private mode */ }
     this.theme.setPalette?.(currentPalette());
@@ -7482,7 +7483,8 @@ class ColonistFullGame extends GameCore {
     window.setTimeout(() => root.classList.remove("theme-switching"), 420);
     this.theme = T;
     saveThemeId(id);
-    root.dataset.theme = id;
+    root.dataset.theme = T.chrome || id;
+    root.dataset.board = id;
     T.setPalette?.(currentPalette());
     installSprite(T);
     if (T.canvasArt) {

@@ -36,6 +36,7 @@
         if (lab) { if (lab[1] === "watch") d.dataset.labwatch = "1"; else d.dataset.lab = lab[1]; var S = Storage.prototype; S.setItem = S.removeItem = S.clear = function () {}; }
         try { t = localStorage.getItem("colonist.theme") || "A"; m = localStorage.getItem("colonist.motion") || "system"; pal = palOf(localStorage); } catch (e) {}
         d.dataset.palette = pal;
+        if (t === "paper") { d.dataset.board = t; t = "A"; } // the Paper board style wears Sunny Island's chrome
         if (t !== "A" && t !== "B" && t !== "C" && t !== "classic") t = "A";
         // status bar / launch colour: stays the manifest colour (#297785, = the Android launch splash) while the splash fades to the palette, then follows it (splash script)
         window.__tcFinal = t === "A" && pal === "night" ? "#0E1B22" : t === "A" && pal === "dusk" ? "#1D1828" : "#2d6888";
@@ -120,6 +121,7 @@
     <link rel="modulepreload" href="./src/themes/wood/art.js" />
     <link rel="modulepreload" href="./src/themes/silhouette/art.js" />
     <link rel="modulepreload" href="./src/themes/classic/art.js" />
+    <link rel="modulepreload" href="./src/themes/paper/art.js" />
     <link rel="modulepreload" href="./src/themes/seats.js" />
     <link rel="modulepreload" href="./src/themes/portraits.js" />
     <link rel="modulepreload" href="./src/seafarers/art.js" />
@@ -296,6 +298,7 @@
     <link rel="stylesheet" href="./themes/review-ai.css?v=2086" />
     <link rel="stylesheet" href="./themes/sunny-night.css?v=2086" />
     <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2086" />
+    <link rel="stylesheet" href="./themes/theme-paper.css?v=2086" />
     <link rel="stylesheet" href="./themes/profiles.css?v=2086" />
     <link rel="stylesheet" href="./themes/history.css?v=2086" />
     <link rel="stylesheet" href="./themes/lessons.css?v=2086" />

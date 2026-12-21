@@ -23,6 +23,7 @@
         }
         try { t = localStorage.getItem("colonist.theme") || "A"; d.dataset.palette = palOf(localStorage); } catch (e) { d.dataset.palette = "light"; }
         if (t !== "A" && t !== "B" && t !== "C" && t !== "classic") t = "A";
+        if (t === "paper") { d.dataset.board = t; t = "A"; }
         d.dataset.theme = t;
       })();
     </script>
@@ -34,6 +35,7 @@
     <link rel="stylesheet" href="./themes/lab.css?v=2086" />
     <link rel="stylesheet" href="./themes/sunny-night.css?v=2086" />
     <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2086" />
+    <link rel="stylesheet" href="./themes/theme-paper.css?v=2086" />
   </head>
   <body class="lab" data-pane="home" data-page="home">
     <header class="lb-top">

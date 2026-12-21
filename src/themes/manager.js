@@ -1,21 +1,22 @@
 // Theme registry + persistence + lazy fonts + motion preference + DOM sprite.
 // A theme = CSS tokens on [data-theme="<id>"] (themes/*.css) + one art module (src/themes/<name>/art.js).
-// Themes: A Sunny Island, B Wooden Board Game, C Silhouette, Classic.
+// Themes: A Sunny Island, B Wooden Board Game, C Silhouette, Classic, Paper.
 import { timePhase, estimatePlace } from "./daylight.js";
 import sunny from "./sunny/art.js";
 import wood from "./wood/art.js";
 import silhouette from "./silhouette/art.js";
 import classic from "./classic/art.js";
+import paper from "./paper/art.js";
 import { RESOURCE_KEYS, DEV_KEYS } from "./art-util.js";
 import { addExtraSeats, applyExtraSeatTokens, applySeatTokens, cleanLook, currentLook, setSeatLook, permuteSeats } from "./seats.js";
 import { SEAT_PERSONAS } from "./portraits.js";
 import { seaIcons } from "../seafarers/art.js"; // ⚓ Seafarers icons (themes may draw their own)
 import { CI_SPRITE, ciSymbol } from "../ui-icons.js"; // v2.0.32 the one flat icon set for the chip concepts
 
-export const THEMES = { A: sunny, B: wood, C: silhouette, classic };
+export const THEMES = { A: sunny, B: wood, C: silhouette, classic, paper };
 Object.values(THEMES).forEach(addExtraSeats); // seats 5–6 (5–6 player games)
 applyExtraSeatTokens();
-export const THEME_ORDER = ["A", "B", "C", "classic"];
+export const THEME_ORDER = ["A", "B", "C", "classic", "paper"];
 export const DEFAULT_THEME = "A";
 const THEME_KEY = "colonist.theme";
 const MOTION_KEY = "colonist.motion";
