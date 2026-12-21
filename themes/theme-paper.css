@@ -2,12 +2,12 @@
    changes: flat sheets of blue paper with a faint torn wave line. */
 [data-theme="A"][data-board="paper"] {
   --sea-bg: #27728F;
-  --sea-image: radial-gradient(ellipse 85% 70% at 50% 46%, #3D90A9 0%, #2F809D 55%, #246C89 100%);
+  --sea-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.09' numOctaves='4' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.3 0 0 0 -.55'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.2'/%3E%3C/svg%3E"), radial-gradient(ellipse 85% 70% at 50% 46%, #3D90A9 0%, #2F809D 55%, #246C89 100%);
   --ripple-image: none;
 }
 [data-theme="A"][data-board="paper"][data-palette="night"], [data-theme="A"][data-board="paper"][data-palette="dusk"] {
   --sea-bg: #0B2236;
-  --sea-image: radial-gradient(ellipse 85% 70% at 50% 46%, #143A52 0%, #0F2E45 55%, #0A2134 100%);
+  --sea-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.09' numOctaves='4' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.3 0 0 0 -.55'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.2'/%3E%3C/svg%3E"), radial-gradient(ellipse 85% 70% at 50% 46%, #143A52 0%, #0F2E45 55%, #0A2134 100%);
 }
 /* disabled actions stay readable: the icon keeps its shape and some colour (not a flat grey blob), the label near white */
 @media (max-width: 900px), (max-height: 500px) {

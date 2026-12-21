@@ -206,6 +206,7 @@ const liveArt = (ch) => (LIVE[ch] ??= (() => { try { return LIVE_T?.avatar?.(SEA
 export function buildSprite(T) {
   LIVE_T = T; LIVE.length = 0;
   UI_ICON_SET.setCiSkin?.(T.ci);
+  UI_ICON_SET.setOiSkin?.(T.oi);
   let s = `<svg id="themeSprite" class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${T.uiDefs ? T.uiDefs() : ""}`;
   // the Menu glyph: three lines unless the theme draws its own; the default ⚓ ship icon in neutral ink (a build icon is UI, not a seat colour)
   const icons = { menu: `<path d="M-30 -22H30M-30 0H30M-30 22H30" stroke="currentColor" stroke-width="9" stroke-linecap="round" fill="none"/>`, ...seaIcons(T.youPc || { base: "#22313A", dark: "#16222A", light: "#4A5A64", line: "#0E161B" }, T.palette?.ink), ...T.icons };
