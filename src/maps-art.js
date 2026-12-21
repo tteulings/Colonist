@@ -18,8 +18,9 @@ export function lakeTile() {
 /** w81 Fog: the tile of a hex under the fog (radius 100, like a terrain tile): a pale, slightly blue haze with soft cloud banks drifting across it,
  *  so it reads as "not seen yet" next to the terrain in every theme. Drawn by src/themes/board-renderer.js where a hex's resource is "fog". */
 export function fogTile() {
-  const c = isNight() ? { a: "#6E7C8B", b: "#4E5B69", cloud: "rgba(205,214,224,.55)", cloud2: "rgba(230,236,242,.35)", rim: "#3C4753" }
-    : { a: "#E9EEF3", b: "#C6D0DA", cloud: "rgba(255,255,255,.9)", cloud2: "rgba(255,255,255,.6)", rim: "#A9B5C2" };
+  // (w81 r2: lighter, with a faint warm land tone under the haze: unknown land, not sea)
+  const c = isNight() ? { a: "#A3B0BD", b: "#8693A1", cloud: "rgba(236,241,246,.6)", cloud2: "rgba(244,247,250,.4)", rim: "#6B7887" }
+    : { a: "#F6F7F4", b: "#E1E6E4", cloud: "rgba(255,255,255,.92)", cloud2: "rgba(255,255,255,.65)", rim: "#B9C3CB" };
   const bank = (x, y, w, f) => `<path d="M${x - w},${y} a${w * 0.42},${w * 0.42} 0 0 1 ${w * 0.62},-${w * 0.34} a${w * 0.55},${w * 0.55} 0 0 1 ${w * 0.95},-${w * 0.08} a${w * 0.4},${w * 0.4} 0 0 1 ${w * 0.43},${w * 0.42} z" fill="${f}"/>`;
   return `<defs><linearGradient id="fg-g" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="${c.a}"/><stop offset="1" stop-color="${c.b}"/></linearGradient><clipPath id="fg-c"><path d="${hexPath(0, 0, 100)}"/></clipPath></defs>
     <g clip-path="url(#fg-c)"><path d="${hexPath(0, 0, 100)}" fill="url(#fg-g)"/>

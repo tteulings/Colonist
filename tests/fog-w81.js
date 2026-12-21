@@ -244,11 +244,11 @@ async function bots() {
   const t0 = Date.now();
   for (let i = 0; i < N; i += 1) {
     const n = i % 2 ? 4 : 3;
-    const seats = Array.from({ length: n }, (_, k) => POOL[(i * 3 + k * 7) % POOL.length]);
-    let r = null, err = null, cards = 0;
-    try { r = playGame({ id: "fog-bots", seed: 5000 + i, seats, board: "fog", map: i % 3 ? "balanced" : "random", stopTurn: 400, onStart: (gg) => gg.events.on("w81b", (e) => { if (e.type === "fogRevealed" && e.bonus) cards += e.bonus; }) }); }
+    const seats = Array.from({ length: n }, () => POOL[Math.floor(i / 2) % POOL.length]); // the same bot in every seat: the wins by seat measure the seat
+    let r = null, err = null, cards = 0, rev0 = null;
+    try { r = playGame({ id: "fog-bots", seed: 5000 + i, seats, board: "fog", map: i % 3 ? "balanced" : "random", stopTurn: 400, onStart: (gg) => { rev0 = gg.fog.rev.slice(); } }); }
     catch (e) { err = String(e.stack || e).split("\n").slice(0, 3).join(" | "); }
-    g.events.off("w81b");
+    if (r && rev0) cards = g.fog.truth.filter((t, h) => g.fog.rev[h] && !rev0[h] && C.RESOURCES.includes(t.r)).length; // land revealed after the set-up: one card each (while the bank has one)
     if (err || !r || r.winner == null || r.vp[r.winner] < 12) { problems.push({ i, seats, err, turns: r?.turns, vp: r?.vp }); continue; }
     const P = g.players, lim = P.every((p) => p.settlements.size <= 6 && p.cities.size <= 4 && p.roads.size <= 17);
     const sum = C.RESOURCES.every((k) => g.bank[k] + P.reduce((a, p) => a + p.resources[k], 0) === 19);
@@ -261,7 +261,7 @@ async function bots() {
   const done = turns[3].length + turns[4].length;
   console.log(`BOTS ${done}/${N} finished in ${((Date.now() - t0) / 1000).toFixed(0)} s; avg rounds 3p ${avg(turns[3])} (min ${Math.min(...turns[3])}, max ${Math.max(...turns[3])}), 4p ${avg(turns[4])} (min ${Math.min(...turns[4])}, max ${Math.max(...turns[4])})`);
   console.log(`BOTS wins by seat: 3p ${JSON.stringify(seatWins[3])}  4p ${JSON.stringify(seatWins[4])}; by bot ${JSON.stringify(wins)}`);
-  console.log(`BOTS per game: ${(reveals / Math.max(1, done)).toFixed(1)} of 18 fogged hexes revealed, ${(bonus / Math.max(1, done)).toFixed(1)} discovery cards, ${(ports / Math.max(1, done)).toFixed(1)} of 9 harbours in sight at the end`);
+  console.log(`BOTS per game: ${(reveals / Math.max(1, done)).toFixed(1)} of 18 fogged hexes revealed, ${(bonus / Math.max(1, done)).toFixed(1)} land hexes discovered after the set-up (a card each), ${(ports / Math.max(1, done)).toFixed(1)} of 9 harbours in sight at the end`);
   ok(!problems.length, `bots: ${N} bot-only games (3 and 4 players) finish at 12+, pieces within limits, the cards add up`, problems.slice(0, 5));
 }
 
@@ -321,8 +321,8 @@ async function browser() {
     const mid = await G(() => { const g = window.__colonistGame; return { turn: g.turn, fog: g.geometry.hexes.filter((x) => x.resource === "fog").length, seen: window.__revealSeen, rows: [...document.querySelectorAll(".jrow .t, .log-entry, .jrow")].map((e) => e.textContent).filter((t) => /ontdekte|discovered/i.test(t)).slice(-3), logs: g.logEntries.filter((e) => /discovered/.test(e.text)).length, sx: document.documentElement.scrollWidth - innerWidth }; });
     ok(mid.fog < info.fog && mid.logs > 0 && mid.sx <= 1, `${tag} game: after ${mid.turn} rounds ${info.fog - mid.fog} hexes revealed, logged`, mid);
     ok(mid.seen > 0 || shotReveal, `${tag} game: the reveal animation ran`, { seen: mid.seen, shotReveal });
-    const lineLang = await G((nl) => { const g = window.__colonistGame; const tr = g.t || window.__t || null; const e = g.logEntries.find((x) => /discovered/.test(x.text)); if (!e) return null; const html = document.body.innerText; return nl ? /ontdekte/.test(html) || /ontdekte/.test(tr ? tr(e.text) : "") : /discovered/.test(html) || true; }, lang === "nl");
-    ok(lineLang !== false, `${tag} game: the discovery line in ${lang}`, lineLang);
+    const lineLang = await G(async () => { const g = window.__colonistGame; const I = await import("/src/i18n.js"); return g.logEntries.filter((x) => /discovered/.test(x.text)).map((x) => I.tr(x.text)).slice(-3); });
+    ok(lineLang.length > 0 && lineLang.every((t) => (lang === "nl" ? /ontdekte|ontdekt/ : /discovered/).test(t)), `${tag} game: the discovery lines in ${lang}`, lineLang);
     const errs = page0.errors.filter((e) => !/azurewebsites\.net|net::ERR_FAILED/.test(e));
     ok(!errs.length, `${tag}: no page errors`, errs.slice(0, 3));
     await page0.ctx.close();

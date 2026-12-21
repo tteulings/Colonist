@@ -330,6 +330,7 @@ export class SvgBoardRenderer {
       ctx.drawImage(sprites[sk], ...at(c.x - S, c.y - S), 2 * S * k, 2 * S * k);
     }
     ctx.setTransform(k, 0, 0, k, -b.minX * k, -b.minY * k);
+    if (this.game.fog) this.bakeFogCoast(ctx); // w81 Fog: the island's outline stays readable through the fog
     // number tokens
     this.game.geometry.hexes.forEach((hex) => {
       if (!hex.number) return;
@@ -418,6 +419,17 @@ export class SvgBoardRenderer {
     if (prev.robber != null && cur.robber !== prev.robber) this.anims.push({ kind: "robber", from: prev.robber, to: cur.robber, start: now, dur: 1400 * M.k });
     if (cur.roll && cur.roll !== prev.roll && cur.roll.number) this.anims.push({ kind: "glow", number: cur.roll.number, start: now, dur: 2500 });
     if (prev.fog && cur.fog) prev.fog.forEach((id) => { if (!cur.fog.has(id)) this.anims.push({ kind: "reveal", id, start: now, dur: 1700 }); }); // w81 the fog lifts
+  }
+
+  /** w81 Fog: the coastline drawn over the tiles (a dark line under a sand line), so the shape of the island reads where the fog covers it. */
+  bakeFogCoast(ctx) {
+    const G = this.game.geometry, night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
+    const coast = G.edges.filter((e) => e.hexIds.length === 1 && !G.hexes[e.hexIds[0]].lake);
+    const line = (w, col) => { ctx.beginPath(); coast.forEach((e) => { const [a, b] = e.nodes.map((n) => this.nodeArt(n)); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.lineCap = "round"; ctx.stroke(); };
+    ctx.save();
+    line(13, night ? "rgba(10,30,40,.55)" : "rgba(40,80,90,.35)"); // (art units: a hex is 100 from centre to corner)
+    line(6, night ? "#D9C79A" : "#E8D3A2");
+    ctx.restore();
   }
 
   animFor(kind, id) { return this.anims.find((a) => a.kind === kind && a.id === id); }
