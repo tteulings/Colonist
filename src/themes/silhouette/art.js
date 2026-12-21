@@ -408,9 +408,9 @@ function thumb() {
 
 const tokenStyle = {
   r: 25, fill: PA, ring: "#3A3633", inner: "rgba(0,0,0,0)", ink: B, hot: K.red,
-  font: "'Kalam', cursive", weight: "700", size: 24, hotSize: 27, dy: 6, hotDy: 7, pipY: 16, pipR: 2, pipGap: 5.2,
-  pipStyle: "brush", // ink dabs
-  labelFont: "'Kalam', cursive",
+  font: "'Kalam', cursive", weight: "700", size: 24, hotSize: 27, dy: 6, hotDy: 7, pipY: 16, pipR: 2.2, pipGap: 5.6,
+  pipStyle: "dot", // w82 round dots: the brush dabs ran together into one smudge on a phone
+  labelFont: "'Alegreya Sans', sans-serif", // w82 harbour rates: Kalam's "1" read as "!" ("2:!")
 };
 
 const silhouette = {
@@ -429,7 +429,7 @@ const silhouette = {
   palette: P,
   canvasArt: true,
   boardDefs, island, tile, glow, port, tokenStyle,
-  dimFill: "rgba(255,253,246,.6)",
+  dimFill: "rgba(28,26,25,.34)", // w82 an ink shade: the old white wash faded the number under the robber away
   pieces: { settlement: house, city: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4 },
   road: { shadow: "rgba(28,26,25,.22)", outer: 14, inner: 10, hi: 0.01, trim: 21, rim: "rgba(255,253,246,.7)", rimW: 2.5 },
   rim: "rgba(255,253,246,.7)", rimW: 2.5,

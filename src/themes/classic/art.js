@@ -78,6 +78,43 @@ const avatar = (preset, rig) => sunny.avatar(preset, rig);
 const PIPS = { 1: [[0, 0]], 2: [[-14, -14], [14, 14]], 3: [[-14, -14], [0, 0], [14, 14]], 4: [[-14, -14], [14, -14], [-14, 14], [14, 14]], 5: [[-14, -14], [14, -14], [0, 0], [-14, 14], [14, 14]], 6: [[-14, -16], [14, -16], [-14, 0], [14, 0], [-14, 16], [14, 16]] };
 const die = (n) => `<rect x="-36" y="-36" width="72" height="72" rx="14" fill="#fffdf8" stroke="#8a7a5a" stroke-width="3"/>${PIPS[n].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6.4" fill="#18212c"/>`).join("")}`;
 
+// w82 the island edge on the Classic board: foam, a dark waterline and a sand beach round every land tile (drawn
+// under the tiles, so only the outer coast shows)
+const poly = (ctx, c) => { ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); };
+function drawCoast(ctx, hexes, size) {
+  const land = hexes.filter((h) => h.resource !== "sea" && !h.lake);
+  ctx.save();
+  ctx.lineJoin = "round";
+  for (const [w, col] of [[0.4, "rgba(222,244,250,.7)"], [0.28, "#6f5a33"], [0.22, "#efdca6"]]) {
+    ctx.lineWidth = w * size; ctx.strokeStyle = col;
+    land.forEach((h) => { poly(ctx, h.corners); ctx.stroke(); });
+  }
+  ctx.restore();
+}
+
+// w82 the robber: the tile is shaded and a large pawn with a cream edge stands beside the number (it used to sit
+// small on top of the token, hiding the number)
+function drawRobber(ctx, hex, size) {
+  ctx.save();
+  poly(ctx, hex.corners);
+  ctx.fillStyle = "rgba(10,25,35,.3)";
+  ctx.fill();
+  const s = (size / 74) * 1.1;
+  ctx.translate(hex.center.x + size * 0.55, hex.center.y + size * 0.04);
+  ctx.beginPath();
+  ctx.moveTo(-16 * s, 18 * s);
+  ctx.quadraticCurveTo(-13 * s, -2 * s, -6 * s, -9 * s);
+  ctx.arc(0, -18 * s, 11 * s, Math.PI * 0.7, Math.PI * 2.3);
+  ctx.quadraticCurveTo(13 * s, -2 * s, 16 * s, 18 * s);
+  ctx.closePath();
+  ctx.lineJoin = "round";
+  ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 8 * s;
+  ctx.strokeStyle = "#fff6e2"; ctx.lineWidth = 7 * s; ctx.stroke();
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "#1a2030"; ctx.fill();
+  ctx.restore();
+}
+
 const classic = {
   id: "classic",
   name: "Classic",
@@ -92,6 +129,7 @@ const classic = {
   youPc: YOU_PC,
   textColors: null, // seat colours are used as-is
   canvasArt: false, // legacy canvas renderer in game.js
+  drawCoast, drawRobber,
   // v0.79: the legacy canvas draws the Sunny Island piece shapes (a lit 3-D house, a city with a tower) in the seat's
   // own piece shades (seatPc: base / light / dark / line) instead of its flat single-colour glyphs, so a seat looks
   // the same on the Classic board as on the themed boards and in the chips (game.js drawStructures / drawRoads).
