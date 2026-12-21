@@ -1,9 +1,9 @@
 // THEME "Paper" (NL "Papier"): a paper cut-out island. Stacked sheets of coloured paper with torn edges (the white paper
 // core shows along each tear), a soft shadow under every layer, a light paper grain and flat resource motifs. All art is
-// SVG made here; the UI chrome, cards, icons, dice and portraits are Sunny Island's (chrome: "A"), only the board differs.
-import { f, rng, hexPath, pipCount, pierD } from "../art-util.js";
+// SVG made here (board, pieces, cards, resource icons); the UI chrome, dice and portraits are Sunny Island's (chrome: "A").
+import { f, rng, hexPath, pipCount, pierD, wrap, RES_NAME, DEV_NAME, CARD_TEXT } from "../art-util.js";
 import sunny from "../sunny/art.js";
-import { shipSpec, pirateSpec } from "../../seafarers/art.js";
+import { pirateSpec } from "../../seafarers/art.js";
 import { SEAT_PC_DAY, SEAT_PC_NIGHT, SEAT_TEXT_DAY, SEAT_TEXT_NIGHT, seatSet } from "../seats.js";
 
 const PALETTES = {
@@ -216,27 +216,54 @@ function port(p) {
   return { svg, labels: [{ x: q.text.x, y: q.text.y, text: p.ratio, size: q.text.size, color: P.token.ink, weight: 800 }], tick: { fill: tone, line: "rgba(40,30,20,.65)" } };
 }
 
-/* ---------------------------------------------------------------- pieces: folded card models with a lit left, a shaded right and a cast shadow */
-const WIN = "#FFF8E6";
+/* ---------------------------------------------------------------- pieces: folded card houses with thickness, a lit roof, a door and windows */
+const CREAM = "#FFF3D6", WOOD = "#7A4E2C";
+/** Door / window paper: cream, or brown on a pale (ivory) house. `trim` marks them for the night lamps. */
+const trim = (c) => (parseInt(c.base.slice(1, 3), 16) + parseInt(c.base.slice(3, 5), 16) + parseInt(c.base.slice(5, 7), 16) > 620 ? WOOD : CREAM);
+const win = (c, d) => ({ d, fill: trim(c), stroke: c.line, sw: 1.4, trim: true });
 const home = (c) => [
-  { d: "M-14,16 L14,16 L34,21 L32,10 L13,2Z", fill: SH, op: 0.36, shadow: true },
-  { d: "M5,17 V-4 L17,-10 V11Z", fill: c.dark, stroke: c.line, sw: 2.2, body: true },
-  { d: "M-17,17 V-4 L-6,-19 L5,-4 V17Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
-  { d: "M-6,-21 L6,-27 L20,-9 L8,-3Z", fill: c.light, stroke: c.line, sw: 2.2, body: true },
-  { d: "M-20,-3 L-6,-21 L8,-3 L4,0 L-6,-14 L-16,0Z", fill: c.base, stroke: c.line, sw: 1.6, body: true },
-  { d: "M-10,17 V6 H-2 V17Z", fill: WIN, stroke: c.line, sw: 1.2 },
+  { d: "M-12,17 L20,17 L38,23 L36,8 L18,0Z", fill: SH, op: 0.34, shadow: true },
+  // the card's thickness: the outline once more, a step behind
+  { d: "M-15,20 V-4 L-1,-20 L11,-26 L26,-8 L24,-6 V14 L13,20Z", fill: c.line, stroke: c.line, sw: 2, body: true },
+  { d: "M10,17 V-7 L22,-12 V11Z", fill: c.dark, stroke: c.line, sw: 1.8, body: true },
+  { d: "M13,-22 V-31 H19 V-16Z", fill: c.base, stroke: c.line, sw: 1.8, body: true },
+  { d: "M-18,17 V-8 L-4,-23 L10,-8 V17Z", fill: c.base, stroke: c.line, sw: 2, body: true },
+  { d: "M-4,-26 L9,-30 L26,-10 L12,-6Z", fill: c.light, stroke: c.line, sw: 2, body: true },
+  { d: "M-23,-5 L-4,-27 L14,-6 L9,-2 L-4,-18 L-18,-1Z", fill: c.dark, stroke: c.line, sw: 1.8, body: true },
+  { d: "M-21,-5.5 L-4,-25 L-3,-23 L-19,-4Z", fill: c.light },
+  win(c, "M-12,17 V2 Q-7.5,-3 -3,2 V17Z"),
+  win(c, "M0,0 H7.5 V8 H0Z"),
+  { d: "M3.75,0 V8 M0,4 H7.5", stroke: c.line, sw: 1.1 },
 ];
+// a city is a long hall with a tall pointed tower and a pennant: a different silhouette, not just a bigger house
 const cityArt = (c) => [
-  { d: "M-26,19 L22,19 L46,24 L44,8 L22,-4Z", fill: SH, op: 0.36, shadow: true },
-  { d: "M-29,19 V2 H-2 V19Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
-  { d: "M-31,3 L-22,-6 H3 L-2,3Z", fill: c.light, stroke: c.line, sw: 2.2, body: true },
-  { d: "M16,19 V-14 L29,-20 V12Z", fill: c.dark, stroke: c.line, sw: 2.2, body: true },
-  { d: "M-4,19 V-14 L6,-30 L16,-14 V19Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
-  { d: "M6,-32 L19,-38 L32,-19 L19,-13Z", fill: c.light, stroke: c.line, sw: 2.2, body: true },
-  { d: "M-7,-13 L6,-32 L19,-13 L15,-10 L6,-25 L-3,-10Z", fill: c.base, stroke: c.line, sw: 1.6, body: true },
-  { d: "M2,-12 h8 v8 h-8Z M2,7 h8 v12 h-8Z M-23,7 h7 v7 h-7Z M-13,7 h7 v7 h-7Z", fill: WIN, stroke: c.line, sw: 1.2 },
+  { d: "M-24,19 L30,19 L50,26 L48,6 L28,-6Z", fill: SH, op: 0.34, shadow: true },
+  { d: "M-28,22 V3 L-22,-9 H2 L14,-33 L22,-36 L36,-18 L33,-16 V16 L25,22Z", fill: c.line, stroke: c.line, sw: 2, body: true },
+  { d: "M23,19 V-17 L32,-21 V14Z", fill: c.dark, stroke: c.line, sw: 1.8, body: true },
+  { d: "M20,-32 V-45", stroke: c.line, sw: 2.6, cap: "round" },
+  { d: "M20,-45 L34,-41.5 L20,-37.5Z", fill: c.light, stroke: c.line, sw: 1.6, body: true },
+  { d: "M-31,19 V-1 H3 V19Z", fill: c.base, stroke: c.line, sw: 2, body: true },
+  { d: "M-34,1 L-26,-12 H4 L2,1Z", fill: c.light, stroke: c.line, sw: 2, body: true },
+  { d: "M0,19 V-18 L11.5,-31 L23,-18 V19Z", fill: c.base, stroke: c.line, sw: 2, body: true },
+  { d: "M11.5,-33 L20,-37 L36,-19 L26,-15Z", fill: c.light, stroke: c.line, sw: 2, body: true },
+  { d: "M-4,-16 L11.5,-35 L27,-16 L23,-13 L11.5,-27 L0,-13Z", fill: c.dark, stroke: c.line, sw: 1.8, body: true },
+  win(c, "M-26,5 H-18 V13 H-26Z M-13,5 H-5 V13 H-13Z"),
+  win(c, "M7,-14 Q11.5,-21 16,-14 V-6 H7Z"),
+  win(c, "M6,19 V7 Q11.5,1 17,7 V19Z"),
+  { d: "M-22,5 V13 M-9,5 V13", stroke: c.line, sw: 1.1 },
 ];
-const litWin = (spec) => spec.map((s) => (s.fill === WIN ? { ...s, fill: "#FFD27A" } : s));
+const litWin = (spec) => spec.map((s) => (s.trim ? { ...s, fill: "#FFD27A" } : s));
+/** A folded paper boat: thick hull, two big sails and a pennant in the seat's colour. */
+const paperShip = (c) => [
+  { el: "ellipse", cx: 4, cy: 17, rx: 28, ry: 5, fill: SH, op: 0.34, shadow: true },
+  { d: "M-25,4 H29 L19,19 H-15Z", fill: c.line, stroke: c.line, sw: 2, body: true },
+  { d: "M-28,1 H26 L16,15 H-18Z", fill: c.base, stroke: c.line, sw: 2, body: true },
+  { d: "M-28,1 H26 L22,6 H-24Z", fill: c.light },
+  { d: "M-1,1 V-34", stroke: c.line, sw: 2.6, cap: "round" },
+  { d: "M2,-30 L23,-3 H2Z", fill: "#FFFBEF", stroke: c.line, sw: 1.8, body: true },
+  { d: "M-4,-24 L-20,-3 H-4Z", fill: c.base, stroke: c.line, sw: 1.8, body: true },
+  { d: "M-1,-34 L-13,-31 L-1,-27Z", fill: c.base, stroke: c.line, sw: 1.4 },
+];
 const robberSpec = [
   { d: "M-10,32 L14,32 L40,36 L38,24 L14,18Z", fill: SH, op: 0.36, shadow: true },
   { d: "M-16,32 Q-17,10 -8,0 Q-15,-7 -12,-18 Q-9,-33 0,-33 Q9,-33 12,-18 Q15,-7 8,0 Q17,10 16,32Z", fill: "#50575F", stroke: "#F6F1E2", sw: 2.6, body: true },
@@ -245,6 +272,59 @@ const robberSpec = [
   { el: "circle", cx: -4, cy: -11, r: 1.9, fill: "#FFF4D8" },
   { el: "circle", cx: 4, cy: -11, r: 1.9, fill: "#FFF4D8" },
 ];
+
+/* ---------------------------------------------------------------- cards: torn paper pictures on card stock (names and counts stay as they are) */
+const RES = ["wood", "brick", "sheep", "wheat", "ore"];
+// one big motif per resource, standing at (0,0), roughly 190 wide and 170 high
+const HERO = {
+  wood: () => pine(-42, 4, 1.9, P.wood[2]) + pine(34, 14, 2.3, P.wood[1]),
+  brick: () => kiln(-8, -14, 2.35) + bricks(40, 30, 1.85),
+  sheep: () => sheep(-4, 12, 3.3),
+  wheat: () => tuft(-48, -2, 1.75) + tuft(48, -2, 1.75) + tuft(0, 16, 2.4),
+  ore: () => peak(-34, 0, 2, P.ore[1], 34, 54) + peak(26, 12, 2.3, P.ore[2], 36, 60),
+};
+const paperPiece = (body) => `<g filter="url(#p-pop)">${body}</g>`;
+const DEV_ART = {
+  knight: () => paperPiece(`<path d="M36,-92L52,-78L-30,26L-46,30L-42,14Z" fill="#D7DEE6"/><path d="M-55,-52H45Q45,30 -5,62Q-55,30 -55,-52Z" fill="#2F66B0"/><path d="M-5,-52H45Q45,30 -5,62Z" fill="#0C1A24" opacity=".25"/><path d="M-14,-40H4V-12H30V6H4V40H-14V6H-40V-12H-14Z" fill="${CREAM}"/>`),
+  roadBuilding: () => paperPiece(`<path d="M-92,44L-22,-4L-6,20L-76,68Z" fill="#B07B4C"/><path d="M-6,-12L78,30L66,56L-18,14Z" fill="#C89463"/><path d="M-70,42L-30,15M2,6L60,35" stroke="${CREAM}" stroke-width="6" stroke-dasharray="12 9" fill="none"/><path d="M-38,-12V-54L-6,-86L26,-54V-12Z" fill="#D9623E"/><path d="M-46,-50L-6,-92L34,-50L24,-44L-6,-74L-36,-44Z" fill="#8E3322"/><path d="M-16,-12V-36H4V-12Z" fill="${CREAM}"/>`),
+  yearOfPlenty: () => paperPiece(`<circle cx="-30" cy="-22" r="30" fill="#D9493A"/><circle cx="24" cy="-32" r="28" fill="#F0B43C"/><path d="M2,-60Q22,-92 46,-76Q30,-52 2,-60Z" fill="#5C9A55"/><path d="M-72,-8H72L54,58H-54Z" fill="#C08A50"/><path d="M-78,-16H78V2H-78Z" fill="#DDAE70"/><path d="M-40,8L-32,52M0,8V54M40,8L32,52M-62,28H62" stroke="#7A4E2C" stroke-width="6" fill="none"/>`),
+  monopoly: () => paperPiece(`<path d="M-72,40L-84,-52L-42,-14L0,-74L42,-14L84,-52L72,40Z" fill="#F2BE3A"/><path d="M0,-74L42,-14L84,-52L72,40H0Z" fill="#7A4A08" opacity=".22"/><path d="M-74,30H74V58H-74Z" fill="#D89A1C"/><circle cx="-40" cy="44" r="8" fill="#D9493A"/><circle cx="0" cy="44" r="8" fill="#2F66B0"/><circle cx="40" cy="44" r="8" fill="#2F8A56"/>`),
+  victoryPoint: () => paperPiece(`<path d="M-44,18L-62,82L-34,70L-18,92L-2,30ZM44,18L62,82L34,70L18,92L2,30Z" fill="#C8452F"/><circle cx="0" cy="-12" r="66" fill="#F2BE3A"/><circle cx="0" cy="-12" r="50" fill="${CREAM}"/><path d="M0,-52L11,-27L38,-24L18,-5L24,22L0,8L-24,22L-18,-5L-38,-24L-11,-27Z" fill="#D89A1C"/>`),
+};
+const DEV_TONE = { knight: ["#BFD6E8", "#8FB4D2"], roadBuilding: ["#F1D9B0", "#A9C47A"], yearOfPlenty: ["#F6E3A8", "#A9C47A"], monopoly: ["#E7CDE4", "#B795C0"], victoryPoint: ["#BFE0D2", "#86BFA8"] };
+function card(k, mini) {
+  const res = RES.includes(k), id = "pc" + k + (mini ? "m" : ""), name = RES_NAME[k] || DEV_NAME[k], nt = night();
+  const W = mini ? { x: 16, y: 16, w: 218, h: 254 } : { x: 20, y: 20, w: 210, h: 194 };
+  const cx = W.x + W.w / 2, base = W.y + (mini ? 158 : W.h - 36), s = mini ? 0.82 : 0.8; // small hand cards: the count and name lie over the lower half
+  const [bg, ground] = res ? (k === "sheep" ? [night() ? "#2E5560" : "#BFE2EC", P.sheep[1]] : k === "ore" ? [P.ore[3], P.ore[1]] : [P[k][3], P[k][0]]) : DEV_TONE[k];
+  const edgeD = torn([[W.x, W.y], [W.x + W.w, W.y], [W.x + W.w, W.y + W.h], [W.x, W.y + W.h]], 3.4, k.length * 31 + 2, 9);
+  const hill = sheet(0, 10, ground, k.length + 3);
+  const art = res ? HERO[k]() : DEV_ART[k]();
+  const stock = nt ? "#22323A" : "#FFFBEF", ink = nt ? "#F3E8DE" : "#33302B", tone = res ? TONE[k] : "#6A5A44", ty = mini ? 318 : 268;
+  return `<defs><clipPath id="${id}"><path d="${edgeD}"/></clipPath></defs>
+    <rect x="2" y="2" width="246" height="346" rx="14" fill="${stock}" stroke="${nt ? "#3A4C55" : "#CDBB94"}" stroke-width="3"/>
+    <path d="${edgeD}" transform="translate(4 5)" fill="${SH}" opacity=".3"/><path d="${edgeD}" fill="${P.core}" stroke="${P.core}" stroke-width="7"/>
+    <g clip-path="url(#${id})"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="${bg}"/><g transform="translate(${cx} ${base - 4}) scale(1.25 1)">${hill}</g>
+      <g transform="translate(${cx} ${res ? base : base - (mini ? 56 : 48)}) scale(${s})">${art}</g>
+      <rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" filter="url(#p-grain)" opacity="${f(P.grain * 0.55)}"/>${fibres(k.length * 13 + k.charCodeAt(1), 24, W.x, W.y, W.w, W.h)}</g>
+    <rect x="${W.x + 6}" y="${ty - 34}" width="${W.w - 12}" height="5" rx="2.5" fill="${tone}"/>
+    ${mini ? `<text x="125" y="${ty + 10}" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="700" font-size="${name.length > 11 ? 27 : 36}" fill="${ink}">${name}</text>`
+      : `<text x="125" y="248" text-anchor="middle" font-family="Figtree, system-ui, sans-serif" font-weight="700" font-size="10" letter-spacing="2.6" fill="${tone}">${res ? "RESOURCE" : "DEVELOPMENT"}</text>
+    <text x="125" y="${ty + 8}" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="700" font-size="${name.length > 11 ? 25 : 30}" fill="${ink}">${name}</text>
+    <text x="125" y="${ty + 36}" text-anchor="middle" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="13" fill="${nt ? "#AEBABD" : "#5E5A50"}">${wrap(CARD_TEXT[k], 30).map((l, i, a) => `<tspan x="125" dy="${i ? 16 : 0}">${l}${i < a.length - 1 ? " " : ""}</tspan>`).join("")}</text>`}`;
+}
+/** Card back: stacked sea sheets around a little paper island. */
+function cardBack() {
+  const [c0, c1, c2] = P.coast, hex = (r, fill, seed) => cut(torn(corners(125, 175, r), 4, seed), fill, 4, 6);
+  return `<rect x="1" y="1" width="248" height="348" rx="14" fill="${P.core}"/><rect x="10" y="10" width="230" height="330" rx="9" fill="${c0}"/>
+    ${hex(104, c1, 3)}${hex(84, c2, 4)}${hex(64, P.core, 5)}${hex(56, P.wood[0], 6)}<g transform="translate(122 208)">${pine(-4, 0, 1.35, P.wood[2])}</g>
+    <rect x="10" y="10" width="230" height="330" filter="url(#p-grain)" opacity="${P.grain}"/>`;
+}
+/** Resource icons (bank, costs, rates): the same cut-outs, small. */
+const resIcons = () => ({
+  wood: pine(0, 36, 1.05, P.wood[1]), brick: bricks(-1, 24, 1.45), sheep: sheep(-2, 30, 1.35),
+  wheat: tuft(0, 36, 1.12), ore: peak(-14, 26, 0.95, P.ore[1], 28, 48) + peak(11, 30, 1.05, P.ore[2], 30, 56),
+});
 
 const paper = {
   id: "paper",
@@ -270,23 +350,23 @@ const paper = {
   get seaColors() { return [P.coast[2], P.coast[1], P.coast[0]]; },
   pieces: { settlement: (c) => (night() ? litWin(home(c)) : home(c)), city: (c) => (night() ? litWin(cityArt(c)) : cityArt(c)), plainSettlement: home, plainCity: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4 },
   sea: {
-    ship: (c) => shipSpec(c, { sail: "#FFFBEF", sail2: "#EFE4C8" }),
+    ship: (c) => paperShip(c),
     pirate: pirateSpec(),
     goldTile: () => tile("gold"),
     seaMark: { line: "rgba(255,255,255,.16)", wave: "rgba(240,252,248,.45)" },
     lane: "rgba(255,255,255,.9)",
     chip: { fill: "#F3D27A", ring: "#8A6A2C", ink: "#4A3A12" },
   },
-  get road() { return night() ? { shadow: "rgba(0,8,12,.55)", outer: 14, inner: 10, hi: 2.2, trim: 21, rim: "rgba(255,240,205,.7)", rimW: 3 } : { shadow: "rgba(16,26,32,.4)", outer: 14, inner: 10, hi: 2.2, trim: 21, rim: "rgba(255,253,244,.9)", rimW: 3 }; },
+  get road() { return night() ? { shadow: "rgba(0,8,12,.55)", outer: 15, inner: 10.5, hi: 3, dash: [9, 8], trim: 21, rim: "rgba(255,240,205,.7)", rimW: 3 } : { shadow: "rgba(16,26,32,.45)", outer: 15, inner: 10.5, hi: 3, dash: [9, 8], trim: 21, rim: "rgba(255,253,244,.9)", rimW: 3 }; },
   get rim() { return night() ? "rgba(255,240,205,.8)" : "rgba(255,253,244,.92)"; },
   rimW: 4,
   get hint() { return night() ? { halo: "rgba(255,214,140,.35)", fill: "#EDE4CC", ring: "#F0B45C", dot: "#F0B45C" } : { halo: "rgba(255,250,230,.45)", fill: "#FFFBEF", ring: "#D9623E", dot: "#D9623E" }; },
   get confirm() { return night() ? { fill: "#F0B45C", ring: "#1A2A30" } : { fill: "#D9714E", ring: "#FFF9F2" }; },
   robberDx: 46, robberDy: -12, tokenDy: 6,
-  get icons() { return sunny.icons; },
-  card: sunny.card, cardBack: sunny.cardBack, avatar: sunny.avatar, avatarTone: sunny.avatarTone, die: sunny.die,
+  get icons() { return { ...sunny.icons, ...resIcons() }; },
+  card, cardBack, avatar: sunny.avatar, avatarTone: sunny.avatarTone, die: sunny.die,
   swatch: () => `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="${P.coast[0]}"/><path d="M0,15 L9,11 L18,17 L27,10 L36,14 V36 H0Z" fill="${P.coast[2]}"/><path d="M0,23 L10,18 L19,24 L28,19 L36,23 V36 H0Z" fill="#FFFDF4"/><path d="M0,26 L10,21 L19,27 L28,22 L36,26 V36 H0Z" fill="${P.wood[0]}"/></svg>`,
-  uiDefs: () => sunny.uiDefs(),
+  uiDefs: () => sunny.uiDefs() + boardDefs(), // the card and icon cut-outs use the paper filters
   pipCount,
 };
 
