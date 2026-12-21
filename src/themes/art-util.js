@@ -115,11 +115,14 @@ const segNearBox = (ax, ay, bx, by, q, m) => {
   return false;
 };
 export function harbourBadges(game, s = 1) {
+  // w81 r4 Fog: the frame's hexes are small on a phone, so a full-size pill no longer fits a one-hex bay and would turn compact there while
+  // the others stay big: every pill takes the size of the readable floor (12 px ratio at Fit), so they all match
+  if (game.fog && game._hMinFontArt > 0) s = Math.min(s, game._hMinFontArt / 25);
   const SEA = !!game.sea; // v1.18 Seafarers: a tighter pill (same text size): the harbours were too big against its small hexes
   const g = game.geometry, ports = game.ports || [];
   if (!g || !ports.length) return [];
   const u = g.hexSize / 100, A = (p) => ({ x: (p.x - g.centerX) / u, y: (p.y - g.centerY) / u });
-  const land = g.hexes.filter((h) => h.resource !== "sea");
+  const land = g.hexes.filter((h) => h.resource !== "sea" && !(game.fog && h.resource === "fog")); // w81 r3 Fog: the fog is no land a pill must clear (every pill one size; it is drawn over the fog)
   // v0.86: the coast clearance is chosen by the board fit (game._hClear, see _fitTarget): enough that the harbour
   // dot on each pier sits in free sea between the build-spot ring and the pill
   const clear = Math.max(30, game._hClear || 30);
@@ -166,7 +169,7 @@ export function harbourBadges(game, s = 1) {
   const gap = 5 * Math.min(s, 1.6);
   const minFont = game._hMinFontArt > 0 ? game._hMinFontArt : 25 * s; // art units of ratio text that read 12.3 css px at Fit
   const fMin = Math.min(1, Math.max(0.84, minFont / (25 * s))), fC = Math.min(1, minFont / (25 * s));
-  const FS = [1]; for (let f2 = 0.96; f2 > fMin + 0.005; f2 -= 0.04) FS.push(f2); if (fMin < 1) FS.push(fMin);
+  const FS = [1]; if (!game.fog) { for (let f2 = 0.96; f2 > fMin + 0.005; f2 -= 0.04) FS.push(f2); if (fMin < 1) FS.push(fMin); } // (w81 r4 Fog: one pill size; a pill slides out over the fog instead of shrinking)
   const nearAny = (pts) => { // does a pier (corner → [knee →] end) cross a land hex (past its own beach) or pass another corner?
     let walked = 0;
     for (let i = 0; i + 1 < pts.length; i += 1) {
@@ -223,7 +226,7 @@ export function harbourBadges(game, s = 1) {
       const other = (cl) => Math.min(cl, Math.max(30, clear * 0.5));
       const landOk = (p, cl) => near.every((c) => boxHexDist(p.x, p.y, p.hw, p.hh, c) >= (c.x === hc.x && c.y === hc.y ? cl : other(cl)) - 0.01);
       // (an outward slide is kept short: at most ~16 css px at the fit, past that the compact pill closer in reads better)
-      const SLIDE = Math.min(72 * s, game._hMinFontArt > 0 ? (16 * game._hMinFontArt) / (PILL_FONT_PX * 1.01) : 72 * s), step = Math.min(3 * s, SLIDE / 8);
+      const SLIDE = game.fog ? 170 * s : Math.min(72 * s, game._hMinFontArt > 0 ? (16 * game._hMinFontArt) / (PILL_FONT_PX * 1.01) : 72 * s), step = Math.min(3 * s, SLIDE / 8); // (w81 r4 Fog: out over the fog, at full size)
       // every spot this harbour may take, best first, each clear of the land and with clean piers (other pills are
       // resolved below): 1. the default gap at full size, then a little smaller; 2. only then outward along the normal
       // (largest size that fits at each step); 3. a narrow strait: the compact pill closer to the coast, still on the normal;

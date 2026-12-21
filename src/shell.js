@@ -179,7 +179,7 @@ export function reviewEntryHtml(game) {
 // ── the quick picks (Home card and New game sheet share these, so both always agree) ──
 /** Map picker: small cards, thumbnail on top and the name below (Home and the New game sheet; the sheet adds the one-line subtitle). Every map but the classic Island is for 2-4 players:
  *  with 5-6 they are disabled and the reason sits on the thumbnail. `attrs(id)` gives the data attributes of a card (Home: data-q, sheet: data-set). */
-export const MAPS = [["island", "Island", "One big island"], ["double", "Roar Special", "38 tiles · 13 pt"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
+export const MAPS = [["island", "Island", "One big island"], ["fog", "Fog", "Explore the island: part of it lies under the fog"], ["double", "Roar Special", "38 tiles · 13 pt"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
 // w51 maps: one card for Home and the sheet: the board's true shape in a fixed box, the name, and one fact line drawn as icons (tiles · points to win · players)
 // with a legend beside the "Map" heading and read out in words; a card the player count rules out says why instead ("Up to 4 players"), in the same words as its facts.
 // Roar Special carries a small "New" tag beside its name; the chosen map a check before its name (neither covers the thumbnail).
@@ -192,7 +192,7 @@ const MAP_IC = {
 export const mapLegend = () => `<span class="hm-mleg" aria-hidden="true"><span>${MAP_IC.hex}tiles</span><span>${MAP_IC.pts}points</span><span>${MAP_IC.ppl}players</span></span>`;
 const mapFacts = (id, players) => {
   const V = VARIANTS[id] || {}, [a, b] = V.players || [2, 6], pts = V.winPoints?.def ?? 10;
-  const tiles = id === "double" ? 38 : id === "island" ? (players >= 5 ? 30 : 19) : isSeaBoard(id) ? null : 19;
+  const tiles = id === "double" ? 38 : id === "fog" ? 30 : id === "island" ? (players >= 5 ? 30 : 19) : isSeaBoard(id) ? null : 19;
   const it = (ic, t) => `<span class="ft">${MAP_IC[ic]}${t}</span>`;
   return `<span class="fts" aria-hidden="true">${tiles ? it("hex", tiles) : ""}${it("pts", pts)}${it("ppl", `${a}–${b}`)}</span><span class="sr-only">${tiles ? `${tiles} tiles · ` : ""}${pts} points · ${a}–${b} players</span>`;
 };
@@ -204,15 +204,18 @@ const OK_HTML = () => `<span class="hm-map-ok" aria-hidden="true">${oicon("check
 const NEW_HTML = '<i class="hm-map-new" data-nl="Nieuw">New</i>';
 export const mapCardsHtml = (board, players, attrs, group = false) => {
   const card = ([id, name], inFold = false) => { const on = board === id, off = !seatsFit(id, players);
-    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}</span><span class="hm-map-n"><span class="hm-map-nm">${on ? OK_HTML() : ""}<b>${name}</b>${id === "double" ? NEW_HTML : ""}</span><small class="hm-map-f${off && !inFold ? " why" : ""}">${mapLine(id, players, inFold)}</small></span></button>`; };
+    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}</span><span class="hm-map-n"><span class="hm-map-nm">${on ? OK_HTML() : ""}<b>${name}</b>${id === "double" || id === "fog" ? NEW_HTML : ""}</span><small class="hm-map-f${off && !inFold ? " why" : ""}">${mapLine(id, players, inFold)}</small></span></button>`; };
   if (!group) return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.map((m) => card(m)).join("")}</div>`;
   // w51 the New game sheet: the Island and Roar Special always in view; the other maps fold away under one heading ("More maps", or at 5-6 players "Up to 4 players"),
   // open when the chosen map is one of them
-  const top = MAPS.filter(([id]) => id === "island" || id === "double"), rest = MAPS.filter((m) => !top.includes(m)), allOff = rest.every(([id]) => !seatsFit(id, players));
+  const top = MAPS.filter(([id]) => id === "island" || id === "double" || id === "fog"), rest = MAPS.filter((m) => !top.includes(m)), allOff = rest.every(([id]) => !seatsFit(id, players));
   const open = rest.some(([id]) => id === board);
   return `<div class="hm-maps" role="radiogroup" aria-label="Map">${top.map((m) => card(m)).join("")}</div>
     <details class="hm-more"${open ? " open" : ""}><summary><span>${allOff ? `Maps for up to ${SEA_MAX_BOTS + 1} players` : "More maps"}</span><small>${rest.length}</small></summary><div class="hm-maps" role="radiogroup" aria-label="Map">${rest.map((m) => card(m, allOff)).join("")}</div></details>`;
 };
+/** w81 Fog: the one line that says what the map is (Home under the map row, the New game sheet under the opponents). */
+const FOG_LINE = () => MAPS.find((m) => m[0] === "fog")[2] + ".";
+const fogNoteHtml = (board) => `<p class="hm-qnote hm-fognote"${board === "fog" ? "" : " hidden"}>${FOG_LINE()}</p>`;
 /** w51 Home at 5-6 players: the maps that need 2-4 leave the row and one tile says so; a tap on it sets 4 players and brings them back. */
 const MAPS_FEW_N = () => MAPS.filter(([id]) => fewMap(id)).length;
 const mapMoreHtml = (players) => `<button type="button" class="hm-map-more" data-home="maps4"${MAPS.some(([id]) => !seatsFit(id, players)) ? "" : " hidden"} aria-label="More maps for up to ${SEA_MAX_BOTS + 1} players: play with ${SEA_MAX_BOTS + 1}"><b>+${MAPS_FEW_N()}</b><small>Up to ${SEA_MAX_BOTS + 1} players</small></button>`;
@@ -341,7 +344,7 @@ export class Home {
     return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}
       <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>
       ${seg("players", "Players", [3, 4, 5, 6].map((n) => [n, `<span class="hm-pp" aria-hidden="true">${PERSON_IC.repeat(n)}</span><b class="hm-pn" aria-hidden="true">${n}</b>`]), last.numBots + 1, sea ? [5, 6] : [], (v) => `${v} players`)}
-      <p class="hm-qnote"${note ? "" : " hidden"}>${note}</p></div>`;
+      <p class="hm-qnote"${note ? "" : " hidden"}>${note}</p>${fogNoteHtml(last.board)}</div>`;
   }
 
   render() {
@@ -370,9 +373,14 @@ export class Home {
   revealMap() {
     const row = this.el?.querySelector(".hm-qmap .hm-maps"), c = row?.querySelector(".hm-map.on");
     if (!row || !c) { this.mapFade(row); return; }
-    const l = c.offsetLeft - row.offsetLeft - 2, r = l + c.offsetWidth;
-    if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 2);
-    else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 6;
+    // w81 r2: the row snaps to card starts (scroll-snap mandatory), so it scrolls to the first card start that shows the chosen card whole (an
+    // in-between offset snapped back and left the card cut off)
+    const cards = [...row.querySelectorAll(".hm-map, .hm-map-more")], x = (e) => e.offsetLeft - row.offsetLeft;
+    const l = x(c), r = l + c.offsetWidth;
+    if (l < row.scrollLeft || r > row.scrollLeft + row.clientWidth) {
+      const j = cards.find((k) => r - x(k) <= row.clientWidth + 1 && x(k) <= l) || c;
+      row.scrollLeft = Math.max(0, x(j) - 2);
+    }
     this.mapFade(row);
   }
   /** w51 r5 the map row fades at an edge where more cards wait (the cue that it scrolls); the listener is set once per rendered row. */
@@ -459,8 +467,9 @@ export class Home {
       }
     });
     const mm = root.querySelector(".hm-map-more"); if (mm) mm.hidden = !MAPS.some(([id]) => !seatsFit(id, last.numBots + 1));
-    const nt = root.querySelector(".hm-qnote"), note = hot ? "Classic only with a friend" : ""; // w51 the note follows the picks too
+    const nt = root.querySelector(".hm-qnote:not(.hm-fognote)"), note = hot ? "Classic only with a friend" : ""; // w51 the note follows the picks too
     if (nt) { nt.hidden = !note; nt.textContent = note; }
+    const fn = root.querySelector(".hm-fognote"); if (fn) fn.hidden = last.board !== "fog"; // w81 Fog: what the map is
     const rw = root.querySelector(".hm-rwhy"); if (rw) rw.hidden = !(co && !hot); // w51 Roar Special: "Classic only" inside the Rush button
     this.revealMap();
     const sum = root.querySelector(".hm-sum");
@@ -573,7 +582,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
       <section class="sh-sec"><div class="sh-lab-row"><h3 class="sh-lab" id="shOppL">Opponents</h3><span class="sh-chip" aria-live="polite">${nBots === 1 ? "1 bot" : `${nBots} bots`}</span></div>
         <div class="sh-bots" role="group" aria-labelledby="shOppL">${avatars()}</div>
         ${mePlays()}
-        ${sea() ? `<p class="sh-help">Seafarers is for up to 4 players.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is for up to 4 players.</p>` : d.board === "double" ? (d.mode === "rush" ? "" : `<p class="sh-chips" aria-label="Roar Special"><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>`) : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
+        ${d.board === "fog" ? `<p class="sh-help">${FOG_LINE()} 3–4 players, 12 points.</p>` : sea() ? `<p class="sh-help">Seafarers is for up to 4 players.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is for up to 4 players.</p>` : d.board === "double" ? (d.mode === "rush" ? "" : `<p class="sh-chips" aria-label="Roar Special"><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>`) : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
       <section class="sh-sec"><h3 class="sh-lab">Level</h3>
         ${seg("level", LEVELS, inMain ? lv : "", "Bot level")}
         ${inMain ? "" : `<p class="sh-help">Now: <b>${esc(levelSummary())}</b></p>`}
@@ -614,7 +623,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
           <p class="sh-help">${{ random: "Two independent dice, every roll a fresh throw.", balanced: "Real dice odds, but long streaks and droughts are smoothed out.", deck: "All 36 dice results drawn from a deck, reshuffled when empty." }[d.dice]}</p></section>
         <section class="sh-sec"><h3 class="sh-lab">Board layout</h3>
           ${seg("map", [["random", "Random"], ["balanced", "Balanced"], ["beginner", "Beginner (fixed)"]], d.map, "Board layout")}
-          <p class="sh-help">${D.isBigTable(d.numBots + 1) && d.map === "beginner" ? "There is no official 5–6 player starter layout, so you get a balanced island." : d.map === "beginner" && ["lake", "isthmus", "shape", "randsea", "double"].includes(d.board) ? "There is no official starter layout for this map, so you get a balanced board." : { random: "Tiles and numbers shuffled freely.", balanced: "No adjacent 6/8 or equal numbers, every resource on fair numbers.", beginner: "The official fixed starter layout." }[d.map]}</p></section>
+          <p class="sh-help">${D.isBigTable(d.numBots + 1) && d.map === "beginner" ? "There is no official 5–6 player starter layout, so you get a balanced island." : d.map === "beginner" && ["lake", "isthmus", "shape", "randsea", "double", "fog"].includes(d.board) ? "There is no official starter layout for this map, so you get a balanced board." : { random: "Tiles and numbers shuffled freely.", balanced: "No adjacent 6/8 or equal numbers, every resource on fair numbers.", beginner: "The official fixed starter layout." }[d.map]}</p></section>
         <section class="sh-sec"><div class="sh-row sh-row-sw"><span class="sh-row-t"><b>Friendly robber</b><small>Can't block or rob players with 2 points or fewer</small></span>${sw("friendly", d.friendlyRobber, "Friendly robber")}</div></section>
         <section class="sh-sec"><h3 class="sh-lab">Discard limit</h3>
           ${stepper("discardLimit", limit, rush ? D.RUSH_DISCARD_LIMIT : 7, 12, "Discard limit")}
@@ -801,7 +810,7 @@ export class GameMenu {
     const statsOk = !!(g.liveStatsAvailable?.() && !g._lsNeedsBoard?.());
     const row = (k, ic, t, sub, off = false) => `<button type="button" class="sh-row sh-row-pause" data-menu="${k}"${off ? ` disabled aria-disabled="true"` : ""}><span class="sh-row-ic" aria-hidden="true">${ic}</span><span class="sh-row-t"><b>${t}</b><small>${sub}</small></span>${CHEV}</button>`;
     el.innerHTML = `<div class="sh-sheet sh-sheet-pause" role="document"><div class="sh-grab" aria-hidden="true"></div>
-      <header class="sh-sheet-head"><h2 id="shPauseT" tabindex="-1">Pause${g.settings?.board === "double" ? ` <small class="sh-mode">${g.settings?.mode === "rush" ? "Rush · " : ""}Roar Special · ${g.winPoints} pt</small>` : ""}</h2><button type="button" class="sh-x" data-menu-x aria-label="Close">${oicon("close")}</button></header>
+      <header class="sh-sheet-head"><h2 id="shPauseT" tabindex="-1">Pause${g.settings?.board === "double" ? ` <small class="sh-mode">${g.settings?.mode === "rush" ? "Rush · " : ""}Roar Special · ${g.winPoints} pt</small>` : g.settings?.board === "fog" ? ` <small class="sh-mode">Fog · ${g.winPoints} pt</small>` : ""}</h2><button type="button" class="sh-x" data-menu-x aria-label="Close">${oicon("close")}</button></header>
       <div class="sh-sheet-body">
         ${sr ? `<div class="sh-speed"><div class="sh-lab-row"><h3 class="sh-lab">Bots</h3>${g._botLevelLabel?.() ? `<span class="sh-chip">${esc(g._botLevelLabel())}</span>` : ""}</div>
           <div class="sh-speed-row"><span id="shSpT">Bot speed</span><div class="sh-seg sh-seg-sm" role="radiogroup" aria-labelledby="shSpT"><button type="button" role="radio" data-speed="slow" aria-checked="${!fast}" class="${fast ? "" : "on"}">Slow</button><button type="button" role="radio" data-speed="fast" aria-checked="${fast}" class="${fast ? "on" : ""}">Fast</button></div></div></div>` : ""}

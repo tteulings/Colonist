@@ -56,8 +56,9 @@ const puzzleNick = () => { try { return JSON.parse(ls()?.getItem(LB.KEY || "colo
 export function summaryOf(m) {
   if (!m || m.hot || m.me == null || (m.result !== "won" && m.result !== "lost") || !Array.isArray(m.seats) || !m.id) return null;
   const you = m.seats.find((s) => s.you); if (!you) return null;
-  const mode = m.board === "double" ? "big" : /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic"; // w51 the Big board: its own mode
+  const mode = m.board === "fog" ? "fog" : m.board === "double" ? "big" : /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic"; // w51 the Big board: its own mode
   if (mode === "big" && !bigOn()) return null; // not sent until the server knows the mode (src/leaderboard-config.js GAMES_BIG)
+  if (mode === "fog" && !fogOn()) return null; // w81 the same for Fog (GAMES_FOG)
   const g = { id: String(m.id), end: m.end, mode, n: m.seats.length, bots: m.seats.filter((s) => !s.you).map((s) => (s.custom ? "custom" : s.prof || "custom")), pts: m.pts, vp: you.vp | 0, won: m.result === "won", ms: Math.round(m.ms || 0), turns: m.turns | 0 };
   if (m.acc != null && !m.prov && Number.isFinite(+m.acc)) g.acc = Math.round(m.acc * 10) / 10; // only a final review's accuracy
   { const wi = m.seats[m.winner], ahead = m.seats.filter((s, i) => !s.you && ((s.vp | 0) > g.vp || s === wi)).length; g.place = g.won ? 1 : Math.min(g.n, Math.max(2, 1 + ahead)); } // w62 your place (the points' place bonus); a server from before w62 ignores it
@@ -83,10 +84,11 @@ const AV_C = ["#2E7D6B", "#B5562B", "#5A62B8", "#9B4F96", "#3E7CB1", "#7A8B2F", 
 const avC = (n) => { let h = 0; for (const ch of String(n || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0; return AV_C[h % AV_C.length]; };
 function avatar(nick, me = false, big = false) { const c = [...String(nick || "?").trim()][0] || "?"; return `<span class="glb-av${big ? " glb-av-l" : ""}${me ? " me" : ""}" style="--av:${avC(nick)}" aria-hidden="true">${esc(c.toLocaleUpperCase())}</span>`; }
 const bigOn = () => CFG.GAMES_BIG === true;
-const MODES_ALL = ["all", "classic", "rush", "seafarers", "big"], MODES = { includes: (k) => modesOn().includes(k) };
-const modesOn = () => MODES_ALL.filter((k) => k !== "big" || bigOn()); // w51 "big" (Roar Special) only once the server takes it
-const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
-const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
+const fogOn = () => CFG.GAMES_FOG === true;
+const MODES_ALL = ["all", "classic", "rush", "seafarers", "big", "fog"], MODES = { includes: (k) => modesOn().includes(k) };
+const modesOn = () => MODES_ALL.filter((k) => (k !== "big" || bigOn()) && (k !== "fog" || fogOn())); // w81 "fog" the same way (GAMES_FOG) // w51 "big" (Roar Special) only once the server takes it
+const PICK_T = { mode: { all: "pmAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig", fog: "mFog" }, scope: { today: "pToday", week: "pWeek", month: "pMonth", all: "pAll" } };
+const MODE_T = { all: "mAll", classic: "mClassic", rush: "mRush", seafarers: "mSea", big: "mBig", fog: "mFog" }, SORT_T = { games: "sGames", time: "sTime", win: "sWin", acc: "sAcc" };
 export class GamesBoard {
   constructor() {
     this.cache = {}; this.state = {}; this.el = null; this.view = "board"; this.busy = null; this.game = null; this.me = null;

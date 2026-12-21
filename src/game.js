@@ -52,7 +52,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2087"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2088"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -463,7 +463,7 @@ class ColonistFullGame extends GameCore {
   _savedSummary() {
     if (!this._homeSave || this.winner || !this.players?.length) return null;
     return {
-      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : ""), // ⚓ (w51 the Big board)
+      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : this.settings?.board === "fog" ? " · Fog" : ""), // ⚓ (w51 the Big board, w81 Fog)
       turn: this.turn || 1,
       players: this.players.map((p) => ({ name: p.name, seat: p.id, vp: p.isHuman && !this.hotseat ? p.victoryPoints : (p.publicVictoryPoints ?? p.victoryPoints) })),
     };
@@ -1029,6 +1029,16 @@ class ColonistFullGame extends GameCore {
         default:
       }
     });
+    // w81 Fog: the game is won, the fog lifts from the whole island (the review shows it all; never inside a look-ahead or a probe)
+    // and on the Classic board (no art renderer) a revealed hex gets its lift: the clouds part, a gold ring (the art themes animate it themselves)
+    bus.on("fogEnd", (e) => {
+      if (!this.fog || this.__hypo || this.__probing) return;
+      if (e.type === "won") { this.rules?.liftAll?.(this); this.render?.(); }
+      else if (e.type === "fogRevealed" && !this.boardRenderer && !motionReduced()) {
+        const now = performance.now(), step = e.hexes.length > 8 ? 40 : 150;
+        this._fogLifts = [...(this._fogLifts || []), ...e.hexes.map((id, i) => ({ id, start: now + step * i, dur: 1300 }))];
+      }
+    });
     // the pop-in animation of a piece that appears on the board
     bus.on("anim", (e) => {
       if (e.type !== "placed") return;
@@ -1047,7 +1057,7 @@ class ColonistFullGame extends GameCore {
     // Rush is busy: the feed carries the play-by-play, toasts only for the big moments
     if (this.rush) return /(\bwins?\b|moved robber)/i.test(text);
     if (this._sbpQuiet) return false; // bots building between turns: one summary line instead
-    return /(rolled|built|upgraded|traded|played|stole|\bwins?\b|moved robber|\bcollects?\b)/i.test(text);
+    return /(rolled|built|upgraded|traded|played|stole|\bwins?\b|moved robber|\bcollects?\b|explored the fog|\bin the fog:)/i.test(text); // (w81 Fog: "explored the fog", "found +1 Ore in the fog:")
   }
 
   pushToast(text, cls = "") {
@@ -1218,7 +1228,7 @@ class ColonistFullGame extends GameCore {
     const top = Math.min(this._maxScale(), this._fitScale * 1.25, (F.W - 2 * M) / (box.r - box.l), (F.H - 2 * M) / (box.b - box.t));
     const cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2;
     const pills = harbourBadges(this, harbourScale(this)).map((q) => { const x = g.centerX + q.x * u, y = g.centerY + q.y * u; return { x0: x - q.w / 2 * u, x1: x + q.w / 2 * u, y0: y - q.h / 2 * u, y1: y + q.h / 2 * u, near: lit.some((n) => Math.hypot(n.x - x, n.y - y) < hs * 2.2) }; });
-    const land = g.hexes.filter((h) => h.resource !== "sea").map((h) => h.center);
+    const land = g.hexes.filter((h) => h.resource !== "sea" || this.fog).map((h) => h.center); // (w81 Fog: the whole frame)
     const inF = (x, y) => x >= F.l && x <= F.l + F.W && y >= F.t && y <= F.t + F.H;
     // w77 the whole island (every land hex with its beach and every harbour pill: the fit frame's own box) stays between the HUD and the
     // hand: on a S24 in Chrome (360 x ~700-740 visible) the 1.08x opening cut the top and bottom rows and harbours off. Where Fit is
@@ -1904,9 +1914,10 @@ class ColonistFullGame extends GameCore {
       e.n += n.structure === "city" ? 2 : 1; e.city = e.city || n.structure === "city";
       by.set(n.owner, e);
     });
-    const title = hex.resource === "sea" ? "Sea" + (this._seaStyle?.() ? " · " + this.seaLabel().split(" · ")[1] : "") : hex.lake ? "Lake" : `${TERRAIN_NAME[hex.resource] || hex.resource}${hex.number ? ` · ${hex.number}` : ""}`;
+    const title = hex.resource === "sea" ? "Sea" + (this._seaStyle?.() ? " · " + this.seaLabel().split(" · ")[1] : "") : hex.lake ? "Lake" : hex.resource === "fog" ? "Fog" : `${TERRAIN_NAME[hex.resource] || hex.resource}${hex.number ? ` · ${hex.number}` : ""}`;
     let pays;
     if (hex.resource === "sea") pays = "";
+    else if (hex.resource === "fog") pays = `<div class="hc-row hc-none">Unexplored: build a road or settlement next to it to look</div>`; // w81 Fog
     else if (hex.resource === "desert" || !hex.number) pays = `<div class="hc-row hc-none">Pays nobody</div>`;
     else if (!by.size) pays = `<div class="hc-row hc-none">No one builds here yet</div>`;
     else pays = `<div class="hc-row"><span class="hc-lbl">${robber ? "Would pay" : "Pays"}</span>${[...by.entries()].sort((a, b) => b[1].n - a[1].n || a[0] - b[0]).map(([pid, e]) => {
@@ -1941,7 +1952,7 @@ class ColonistFullGame extends GameCore {
 
   // ── View: limits, clamping, motion ──────────────────────────────────────
   _minScale() { return this._fitScale; }
-  _maxScale() { return this._fitScale * (this.sea ? 3.4 : this.bigBoard || this.settings?.board === "double" ? 3 : 2.5); } // ⚓ the Seafarers map is bigger: zoom in further
+  _maxScale() { return this._fitScale * (this.sea ? 3.4 : this.bigBoard || this.settings?.board === "double" || this.settings?.board === "fog" ? 3 : 2.5); } // ⚓ the Seafarers map is bigger: zoom in further
 
   /** Island bounds (world) and the visible board area (screen), shared by fit and clamping. */
   _viewFrame() {
@@ -1969,10 +1980,11 @@ class ColonistFullGame extends GameCore {
    *  offer card floats over the lowest coast while it is up (z-order above the board; offers never move the board). */
   _phoneFrame() {
     const g = this.geometry, hs = g.hexSize, u = hs / 100;
-    const land = g.hexes.filter((h) => h.resource !== "sea");
+    const land = g.hexes.filter((h) => h.resource !== "sea" || this.fog); // w81 Fog: the whole fixed frame (revealed sea too: the board never jumps, the shape stays hidden)
     const hexes = land.length ? land : g.hexes;
     const xs = hexes.map((h) => h.center.x), ys = hexes.map((h) => h.center.y);
-    const box0 = { minX: Math.min(...xs) - LAND_BEACH_X * hs, maxX: Math.max(...xs) + LAND_BEACH_X * hs, minY: Math.min(...ys) - LAND_BEACH_Y * hs, maxY: Math.max(...ys) + LAND_BEACH_Y * hs };
+    const BX = this.fog ? 0.9 : LAND_BEACH_X, BY = this.fog ? 1.02 : LAND_BEACH_Y; // w81 Fog: the frame's outer fog has no beach
+    const box0 = { minX: Math.min(...xs) - BX * hs, maxX: Math.max(...xs) + BX * hs, minY: Math.min(...ys) - BY * hs, maxY: Math.max(...ys) + BY * hs };
     const cs = getComputedStyle(this.app), M = BOARD_MARGIN;
     const fan = parseFloat(cs.getPropertyValue("--fan-h")) || 112;
     const boardTop = parseFloat(cs.getPropertyValue("--board-top")) || 0;
@@ -3744,8 +3756,73 @@ class ColonistFullGame extends GameCore {
     ctx.closePath();
   }
 
+  /** w81 Fog on the Classic board: the same pale haze with cloud banks and a soft dashed rim as the art themes' fog tile (src/maps-art.js fogTile),
+   *  no label. alpha < 1: the cover thinning while it lifts (the reveal), the clouds drifting apart by `part` (0..1). */
+  _drawClassicFog(hex, alpha = 1, part = 0) {
+    const ctx = this.ctx, R = this.geometry.hexSize, k = R / 100, { x: cx, y: cy } = hex.center;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    this.drawHexPath(hex.corners, true);
+    const gr = ctx.createLinearGradient(cx - R * 0.5, cy - R, cx + R * 0.3, cy + R);
+    gr.addColorStop(0, "#DCE6EC"); gr.addColorStop(1, "#C8D5DE");
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.clip();
+    const bank = (x, y, w, a, dir) => { // a cloud bank: three puffs on a flat base
+      const X = cx + (x + dir * part * 60) * k, Y = cy + y * k, W = w * k;
+      ctx.fillStyle = `rgba(244,248,251,${a})`;
+      ctx.beginPath(); ctx.arc(X - W * 0.45, Y - W * 0.12, W * 0.36, 0, Math.PI * 2); ctx.arc(X + W * 0.05, Y - W * 0.3, W * 0.48, 0, Math.PI * 2); ctx.arc(X + W * 0.55, Y - W * 0.08, W * 0.34, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(X - W * 0.8, Y - W * 0.12, W * 1.7, W * 0.12);
+    };
+    bank(-30, -30, 46, 0.5, -1); bank(40, -2, 40, 0.8, 1); bank(-40, 34, 52, 0.8, -1); bank(30, 62, 36, 0.5, 1); bank(-70, 2, 26, 0.5, -1);
+    this.drawHexPath(hex.corners, true);
+    ctx.setLineDash([14 * k, 10 * k]); ctx.strokeStyle = "rgba(159,175,188,.38)"; ctx.lineWidth = 5 * k; ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  /** w81 r3 water found in the fog on the Classic board: open sea (a deeper water tile with wave lines and a faint edge, so it reads as found sea,
+   *  not as a gap) or a lake (solid water in a sandy rim). */
+  _drawClassicFogWater(hex, lake) {
+    const ctx = this.ctx, R = this.geometry.hexSize, k = R / 100, { x: cx, y: cy } = hex.center;
+    ctx.save();
+    this.drawHexPath(hex.corners, true);
+    const gr = ctx.createLinearGradient(cx - R * 0.4, cy - R, cx + R * 0.3, cy + R);
+    gr.addColorStop(0, lake ? "#4FA6C2" : "#3C8DB0"); gr.addColorStop(1, lake ? "#2F82A3" : "#2A6F92");
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.clip();
+    ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 4 * k; ctx.lineCap = "round";
+    [[-34, -38, 44], [22, -2, 50], [-40, 36, 40], [30, 62, 34]].forEach(([x, y, w]) => {
+      ctx.beginPath(); ctx.moveTo(cx + (x - w) * k, cy + y * k);
+      for (let i = 0; i < 4; i += 1) ctx.quadraticCurveTo(cx + (x - w + w * (i + 0.25) / 2) * k, cy + (y + (i % 2 ? 7 : -7)) * k, cx + (x - w + w * (i + 1) / 2) * k, cy + y * k);
+      ctx.stroke();
+    });
+    this.drawHexPath(hex.corners, true);
+    ctx.strokeStyle = lake ? "#E6D3A3" : "rgba(255,255,255,.25)"; ctx.lineWidth = (lake ? 12 : 3) * k; ctx.stroke();
+    ctx.restore();
+  }
+
+  /** w81 the reveal on the Classic board, over the new tile: the clouds part and thin out (first 35%), then a brief gold ring (not on open sea). */
+  _drawClassicFogLifts() {
+    if (!this._fogLifts?.length) return;
+    const now = performance.now(), ctx = this.ctx;
+    this._fogLifts = this._fogLifts.filter((a) => now < a.start + a.dur);
+    for (const a of this._fogLifts) {
+      const hex = this.geometry.hexes[a.id]; if (!hex) continue;
+      const t = Math.max(0, (now - a.start) / a.dur);
+      if (t < 0.35) this._drawClassicFog(hex, 1 - t / 0.35, t / 0.35);
+      if (t > 0.3 && t < 1) { // every new hex, sea too; inset from the corners (a piece there keeps clear of it)
+        const u = (t - 0.3) / 0.7, { x: cx, y: cy } = hex.center;
+        ctx.save(); ctx.globalAlpha = Math.sin(u * Math.PI) * 0.95;
+        ctx.beginPath(); hex.corners.forEach((p, i) => { const x = cx + (p.x - cx) * 0.72, y = cy + (p.y - cy) * 0.72; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath();
+        ctx.strokeStyle = "#F2C14E"; ctx.lineWidth = this.geometry.hexSize * 0.08; ctx.lineJoin = "round"; ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
   drawHex(hex) {
     const ctx = this.ctx;
+    if (hex.resource === "fog") { this._drawClassicFog(hex); return; } // w81
+    if (this.fog && hex.lake) { this._drawClassicFogWater(hex, true); return; } // w81 r3: a lake found in the fog is solid water in a sandy rim
     const tileStyle = {
       wood: "#3a7d3a",
       brick: "#c86a42",
@@ -3753,6 +3830,7 @@ class ColonistFullGame extends GameCore {
       wheat: "#dab84e",
       ore: "#8a96a8",
       desert: "#dcc58a",
+      fog: "#cbd3dc", // w81 Fog
     };
     this.drawHexPath(hex.corners, true);
     ctx.save();
@@ -3830,7 +3908,7 @@ class ColonistFullGame extends GameCore {
       this.drawTokenPips(hex);
     }
 
-    const label = hex.lake ? "Lake" : hex.resource === "desert" ? "Desert" : RESOURCE_LABEL[hex.resource] || TERRAIN_NAME[hex.resource]; // ⚓ "Gold field"
+    const label = hex.lake ? "Lake" : hex.resource === "fog" ? "Fog" : hex.resource === "desert" ? "Desert" : RESOURCE_LABEL[hex.resource] || TERRAIN_NAME[hex.resource]; // ⚓ "Gold field" (w81 "Fog")
     ctx.fillStyle = "rgba(44, 24, 16, 0.5)";
     ctx.font = `600 ${Math.round(hxs * 0.12)}px Inter, system-ui, sans-serif`;
     ctx.textAlign = "center";
@@ -4050,6 +4128,9 @@ class ColonistFullGame extends GameCore {
       let bx = g.centerX + q.x * u, by = g.centerY + q.y * u;
       // zoomed in: keep the whole pill on screen (its piers follow)
       const shift = this._keepOnScreen(bx - W / 2, by - H / 2, W, H);
+      // r4 never onto a number token: a pill that would have to slide over one stays where it is (offshore, partly off screen; Fit shows it whole)
+      const tokR = g.hexSize * 0.4, overTok = (x, y) => g.hexes.some((h) => h.number && Math.max(Math.abs(h.center.x - x) - W / 2, 0) ** 2 + Math.max(Math.abs(h.center.y - y) - H / 2, 0) ** 2 < tokR * tokR);
+      if ((shift.x || shift.y) && !overTok(bx, by) && overTok(bx + shift.x, by + shift.y)) { shift.x = 0; shift.y = 0; }
       bx += shift.x; by += shift.y;
       const P = (x, y) => [bx + (x - q.x) * u, by + (y - q.y) * u];
       const color = portColor[port.type] || portColor.any;
@@ -4097,7 +4178,7 @@ class ColonistFullGame extends GameCore {
       }
       const [tx, ty] = P(q.text.x, q.text.y);
       ctx.fillStyle = "#1a3a52"; ctx.font = `800 ${q.text.size * u}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-      ctx.fillText(port.type === "any" ? "3:1" : "2:1", tx, ty, Math.max(1, 2 * (bx + W / 2 - tx - s * u))); // w82 never past the pill (the Seafarers pill is narrow: the "1" ran into its dark rim)
+      ctx.fillText(port.type === "any" ? "3:1" : "2:1", tx, ty, Math.max(1, 2 * (bx + W / 2 - tx - s * u - 2.5 / (this.view.scale || 1)))); // (r4: and 2.5 px clear of its right edge) // w82 never past the pill (the Seafarers pill is narrow: the "1" ran into its dark rim)
       ctx.restore();
     });
   }
@@ -4946,7 +5027,7 @@ class ColonistFullGame extends GameCore {
     });
     const changed = this._patchSeats("sb", this.scoreboard, rows, avRow);
     const goal = this.scoreboard.parentElement?.querySelector("h2 .sub");
-    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : ""}`; // ⚓ 14 at sea (w51 and Roar Special by name)
+    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : this.settings?.board === "fog" ? " · Fog" : ""}`; // ⚓ 14 at sea (w51 and Roar Special by name)
     if (this.playerStrip) {
       // 5–6 players: six compact chips in one row (src/six-ui.js)
       changed.push(...this._patchSeats("st", this.playerStrip, chips, avChip));
@@ -5077,12 +5158,39 @@ class ColonistFullGame extends GameCore {
     // w51 r4: a small callout hanging from the player strip (over the ticker for a few seconds), never over the board; gone after ~6 s or the first tap
     const el = document.createElement("div");
     el.id = "chipHint"; el.className = "chip-hint callout"; el.setAttribute("role", "status");
-    el.style.top = `${Math.round(r.bottom + 4)}px`;
+    // w81 r3: under the ticker (the log line) and the board's zoom buttons, covering neither (no arrow: it no longer hangs from the strip)
+    el.style.top = `${this._calloutTop(r.bottom)}px`; el.classList.add("nb");
     el.innerHTML = `<span class="chip-hint-t">Tap a player to see what the numbers mean</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
     el.querySelector("button").addEventListener("click", () => this._dismissChipHint());
     document.body.appendChild(el);
     this._chipHintGone = window.setTimeout(() => this._dismissChipHint(), 6000);
     window.setTimeout(() => document.addEventListener("pointerdown", () => this._dismissChipHint(), { once: true, capture: true }), 300);
+  }
+  /** w81 Fog: once (the first time your pieces stand next to the fog on your turn): a small callout under the ticker that building toward the fog
+   *  finds land. Stored once seen; gone after ~6 s or the first tap. */
+  _fogHintOnce() {
+    if (!this.fog || this.onboardingHold || document.getElementById("chipHint")) return false; // (later: the other callout first)
+    if (document.getElementById("fogHint")) return true;
+    let seen = false; try { seen = localStorage.getItem("colonist.fogHint") === "1"; } catch (_) { /* private mode */ }
+    if (seen) return true;
+    try { localStorage.setItem("colonist.fogHint", "1"); } catch (_) { /* private mode */ }
+    const sr = this.playerStrip?.getBoundingClientRect();
+    if (!sr) return true;
+    const el = document.createElement("div");
+    el.id = "fogHint"; el.className = "chip-hint callout nb"; el.setAttribute("role", "status");
+    el.style.top = `${this._calloutTop(sr.bottom)}px`;
+    el.innerHTML = `<span class="chip-hint-t">Build toward the fog to discover land</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
+    const gone = () => { const x = document.getElementById("fogHint"); if (x) { x.classList.add("out"); window.setTimeout(() => x.remove(), 260); } };
+    el.querySelector("button").addEventListener("click", gone);
+    document.body.appendChild(el);
+    window.setTimeout(gone, 6000);
+    window.setTimeout(() => document.addEventListener("pointerdown", gone, { once: true, capture: true }), 300);
+    return true;
+  }
+  /** w81 r3: where a first-game callout goes: below the ticker and the board's zoom buttons (whichever ends lower), so it covers neither. */
+  _calloutTop(min) {
+    const low = ["#ticker", ".board-tools"].map((q) => document.querySelector(q)?.getBoundingClientRect()).filter((b) => b && b.height).reduce((a, b) => Math.max(a, b.bottom), min);
+    return Math.round(low + 6);
   }
   _dismissChipHint() {
     window.clearTimeout(this._chipHintGone);
@@ -5204,7 +5312,11 @@ class ColonistFullGame extends GameCore {
       const payout = (e) => rush && /\bcollects?\b|^Bank is short/.test(e.text);
       // v0.96: once the newest line has expired (a Rush trade notice) the ticker shows what happens next, never an
       // older line again (a stale "Dice rolled 8." used to come back 2–4 s after the trade line replaced it)
-      const top = setupDone ? null : [...this.logEntries].reverse().find((e) => !NOISE.test(e.text.replace(/^Turn \d+: /, "")) && !payout(e));
+      let top = setupDone ? null : [...this.logEntries].reverse().find((e) => !NOISE.test(e.text.replace(/^Turn \d+: /, "")) && !payout(e));
+      // w81 Fog: a road or settlement that lifted the fog logs the look first and the piece after it; the ticker shows the look (what was found)
+      // (r4: also past the line of a Road Building card, whose roads log their looks before it)
+      const pieceLine = /\b(placed|built) a (free )?(road|settlement)\b|\bplayed Road Building\b/;
+      if (this.fog && top && pieceLine.test(top.text)) { for (let i = this.logEntries.indexOf(top) - 1, k = 0; i >= 0 && k < 4; i -= 1, k += 1) { const e = this.logEntries[i]; if (/explored the fog|\bin the fog:/.test(e.text)) { top = e; break; } if (!pieceLine.test(e.text)) break; } }
       const real = top && !stale(top) ? top : null;
       if (rush && real && TRADE_LINE.test(real.text)) {
         window.clearTimeout(this._tradeNoticeTimer);
@@ -7640,6 +7752,7 @@ class ColonistFullGame extends GameCore {
     this.ctx.scale(this.view.scale, this.view.scale);
     this.theme.drawCoast?.(this.ctx, this.geometry.hexes, this.geometry.hexSize); // w82 the island edge (Classic)
     this.geometry.hexes.forEach((hex) => { if (hex.resource !== "sea") this.drawHex(hex); }); // ⚓ sea hexes: open water
+    if (this.fog) { this.geometry.hexes.forEach((hex) => { if (hex.resource === "sea" && this.fog.found[hex.id] >= 0) this._drawClassicFogWater(hex, false); }); this._drawClassicFogLifts(); } // w81 (r3: found sea gets its water tile)
     this.drawRobberModeOverlay();
     this.drawRollHighlight();
     this._dimForPlacement(); // v0.81

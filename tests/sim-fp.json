@@ -56,6 +56,6 @@
   "b_randsea_202": "7a88fac1716c",
   "b_randsea_303": "0765230bd65d",
   "makeBoard": "same as the game's reset",
-  "makeBoardRefuses": "seafarers:5 lake:6 island:7 island:1 fog:4"
+  "makeBoardRefuses": "seafarers:5 lake:6 island:7 island:1 nowhere:4 fog:5"
  }
 }

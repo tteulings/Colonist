@@ -122,7 +122,8 @@ export function withoutAgents(g, fn) {
   const T = globalThis, st = T.setTimeout, si = T.setInterval, quiet = !g._searchTimers;
   g.players.forEach((p) => { p.agent = null; });
   if (quiet) { T.setTimeout = NO_TIMER; T.setInterval = NO_TIMER; }
-  try { return fn(); } finally { if (quiet) { T.setTimeout = st; T.setInterval = si; } g.players.forEach((p, i) => { p.agent = keep[i]; }); }
+  g.__hypo = (g.__hypo || 0) + 1; // w81 a what-if is running (the fog's reveals play on a sampled world, src/sim/rules/fog.js)
+  try { return fn(); } finally { g.__hypo -= 1; if (quiet) { T.setTimeout = st; T.setInterval = si; } g.players.forEach((p, i) => { p.agent = keep[i]; }); }
 }
 
 // ── v1.10 leaf function 'fit': per-seat features and a conditional-logit (generalised softmax) over the seats ──

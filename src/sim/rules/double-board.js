@@ -67,7 +67,7 @@ function shuffled(list, rand) {
 
 /** The coast sides in order round the island (a walk from side to side over shared corners), starting at the side right of the top
  *  (the smallest angle from the centre, so a seed always deals the same). */
-function coastWalk(geometry, cx, cy) {
+export function coastWalk(geometry, cx, cy) {
   const coast = geometry.edges.filter((e) => e.hexIds.length === 1);
   const ang = (e) => { const a = geometry.nodes[e.nodes[0]], b = geometry.nodes[e.nodes[1]]; return Math.atan2((a.y + b.y) / 2 - cy, (a.x + b.x) / 2 - cx); };
   const at = new Map(); coast.forEach((e) => e.nodes.forEach((n) => { if (!at.has(n)) at.set(n, []); at.get(n).push(e); }));

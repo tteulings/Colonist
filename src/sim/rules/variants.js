@@ -2,7 +2,8 @@
 //
 // A variant is what settings.board names ("island", "lake", "isthmus", "shape", "seafarers", "randsea"). Its descriptor says everything the
 // rules, the bots and the win chance need to know about it, so code asks the descriptor instead of testing board ids:
-//   family     "classic" | "maps" | "seafarers" | "double" (the Big board: two base sets on one table, ./double-board.js)
+//   family     "classic" | "maps" | "seafarers" | "double" (the Big board: two base sets on one table, ./double-board.js) | "fog" (w81: an island
+//              explored under the fog, ./fog-board.js and ./fog.js; caps.fog)
 //   players    [min, max] seats the rules support (the 5-6 player island is the classic variant with a seat-count layout, see layoutFor)
 //   board      { kind } the makeBoard kind (./boards.js)
 //   caps       capabilities: pieces, thieves, ships, gold, islands, fog, harbors, beginnerLayout, randomShape, shipMove, setupOn
@@ -23,6 +24,7 @@ import { WIN_POINTS as SEA_WIN_POINTS } from "./seafarers/scenario.js";
 import { SEA_STYLES, SEA_STYLE_NAME, SEA_STYLE_NL } from "./seafarers/randsea.js";
 import { BIG_MIN_PLAYERS } from "./six-board.js";
 import { doubleAxialHexes, DOUBLE_WIN_POINTS, DOUBLE_BANK_SIZE, DOUBLE_DEV_DECK, DOUBLE_LIMITS } from "./double-board.js";
+import { fogAxialHexes, FOG_WIN_POINTS, FOG_LIMITS } from "./fog-board.js";
 import { mapLayout } from "./maps.js";
 import { layoutHexes } from "./seafarers/scenario.js";
 import { randSeaLayout } from "./seafarers/randsea.js";
@@ -59,6 +61,10 @@ export const VARIANTS = Object.freeze({
   double: def({ id: "double", family: "double", players: [3, 6], name: { en: "Roar Special", nl: "Roar Special" }, caps: Object.freeze({ ...CLASSIC_CAPS, harbors: "double", beginnerLayout: false }),
     winPoints: Object.freeze({ get def() { return DOUBLE_WIN_POINTS; }, edit: null }), terms: "classic",
     lazy: { bank: () => DOUBLE_BANK_SIZE, devDeck: () => DOUBLE_DEV_DECK, limits: () => DOUBLE_LIMITS } }),
+  // w81 Fog: 30 hexes, 12 in sight from the start, the rest under the fog until a road or settlement touches them (./fog.js). 3-4 players, 12 points, Classic only
+  fog: def({ id: "fog", family: "fog", players: [3, 4], name: { en: "Fog", nl: "Mist" }, caps: Object.freeze({ ...CLASSIC_CAPS, fog: true, harbors: "fog", beginnerLayout: false }),
+    winPoints: Object.freeze({ get def() { return FOG_WIN_POINTS; }, edit: null }), terms: "classic", rush: false,
+    lazy: { limits: () => FOG_LIMITS } }),
   randsea: def({ id: "randsea", family: "seafarers", players: [2, 4], name: { en: "Random Seafarers", nl: "Willekeurige Zeevaarders" }, caps: Object.freeze({ ...SEA_CAPS, randomShape: true }), winPoints: SEA_POINTS, terms: "sea", styles: () => SEA_STYLES }),
 });
 export const VARIANT_IDS = Object.freeze(Object.keys(VARIANTS));
@@ -98,6 +104,7 @@ export function layoutOf(V, shape = null) {
   if (V.caps.ships) return { hexes: V.scenario === "newShores" ? layoutHexes() : shape ? randSeaLayout(shape) : null, shaped: false };
   if (V.family === "maps") { const hexes = mapLayout(V.id, shape); return { hexes, shaped: !!hexes }; }
   if (V.family === "double") return { hexes: doubleAxialHexes(), shaped: true };
+  if (V.family === "fog") return { hexes: fogAxialHexes(), shaped: true }; // w81
   return { hexes: null, shaped: false };
 }
 /** The win target of a game of this variant with these settings (Seafarers: fixed 14; the others: settings.winPoints, default 10). */
@@ -120,6 +127,7 @@ export const variantShortName = (b) => (variantIsMap(b) ? VARIANTS[b].name.en : 
 export function variantLabel(m, lang = "en") {
   const nl = lang === "nl", V = variantById(m?.board);
   const head = V?.caps.ships ? (nl ? "Zeevaarders" : "Seafarers") : m?.mode === "rush" ? "Rush" : nl ? "Klassiek" : "Classic";
+  if (V?.family === "fog") return V.name[nl ? "nl" : "en"]; // w81 "Fog" / "Mist" (Classic only)
   if (V?.family === "double") return (m?.mode === "rush" ? "Rush · " : "") + V.name[nl ? "nl" : "en"]; // w66 Rush on the Big board: "Rush · Roar Special"
   if (V?.family === "maps") return head + " · " + V.name[nl ? "nl" : "en"];
   if (V?.id === "randsea") { const st = (nl ? SEA_STYLE_NL : SEA_STYLE_NAME)[m.sty]; return head + " · " + (nl ? "Willekeurig" : "Random") + (st ? " · " + st : ""); }
