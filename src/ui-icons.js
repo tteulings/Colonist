@@ -78,7 +78,11 @@ const C = {
 /** The flat glyphs (24-grid inner shapes, duotone). */
 export const CI = C;
 /** A flat glyph as an inline SVG string (body in currentColor, accent from --ci-*); `cls` adds classes next to `ci`. */
-export const cicon = (name, cls = "") => `<svg class="ic ci ci-${name}${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${C[name] || ""}</svg>`;
+let SKIN = null;
+/** A theme may draw some glyphs its own way (theme.ci: 24-grid shapes by name); null = the flat set. Called by manager.js installSprite. */
+export const setCiSkin = (s) => { SKIN = s || null; };
+const glyph = (name) => SKIN?.[name] || C[name] || "";
+export const cicon = (name, cls = "") => `<svg class="ic ci ci-${name}${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${glyph(name)}</svg>`;
 /** v2.0.32 the outline set's names that are concepts of the flat set (the same idea drawn twice): uicon() draws these flat, the rest
  *  (chrome: home, settings, clock, target, build hammer ...) as outline. For icon rows that mix concepts and chrome (lessons tiles, the
  *  bot profile, the build card). */
@@ -89,4 +93,4 @@ export const uicon = (name, cls = "") => (OI_TO_CI[name] ? cicon(OI_TO_CI[name],
  *  development card kinds keep the theme's art. */
 export const CI_SPRITE = { cards: "cards", devcard: "devcard", knight: "knight", largestArmy: "knight", longestRoad: "road", tradeRoute: "road", vp: "trophy", dice: "die", bank: "bank", trade: "trade" };
 /** The same glyph as the body of a sprite symbol (viewBox -50 -50 100 100). */
-export const ciSymbol = (name) => `<g class="ci-sym" fill="currentColor" stroke="none" transform="translate(-50 -50) scale(4.1667)">${C[name] || ""}</g>`;
+export const ciSymbol = (name) => `<g class="ci-sym" fill="currentColor" stroke="none" transform="translate(-50 -50) scale(4.1667)">${glyph(name)}</g>`;

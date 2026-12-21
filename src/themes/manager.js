@@ -11,7 +11,8 @@ import { RESOURCE_KEYS, DEV_KEYS } from "./art-util.js";
 import { addExtraSeats, applyExtraSeatTokens, applySeatTokens, cleanLook, currentLook, setSeatLook, permuteSeats } from "./seats.js";
 import { SEAT_PERSONAS } from "./portraits.js";
 import { seaIcons } from "../seafarers/art.js"; // ⚓ Seafarers icons (themes may draw their own)
-import { CI_SPRITE, ciSymbol } from "../ui-icons.js"; // v2.0.32 the one flat icon set for the chip concepts
+import { CI_SPRITE, ciSymbol } from "../ui-icons.js";
+import * as UI_ICON_SET from "../ui-icons.js"; // namespace: a stale cached ui-icons.js without setCiSkin must not stop the app // v2.0.32 the one flat icon set for the chip concepts
 
 export const THEMES = { A: sunny, B: wood, C: silhouette, classic, paper };
 Object.values(THEMES).forEach(addExtraSeats); // seats 5–6 (5–6 player games)
@@ -204,6 +205,7 @@ export function setLook(v) {
 const liveArt = (ch) => (LIVE[ch] ??= (() => { try { return LIVE_T?.avatar?.(SEAT_PRESETS[ch], true) || ""; } catch (_) { return ""; } })());
 export function buildSprite(T) {
   LIVE_T = T; LIVE.length = 0;
+  UI_ICON_SET.setCiSkin?.(T.ci);
   let s = `<svg id="themeSprite" class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${T.uiDefs ? T.uiDefs() : ""}`;
   // the Menu glyph: three lines unless the theme draws its own; the default ⚓ ship icon in neutral ink (a build icon is UI, not a seat colour)
   const icons = { menu: `<path d="M-30 -22H30M-30 0H30M-30 22H30" stroke="currentColor" stroke-width="9" stroke-linecap="round" fill="none"/>`, ...seaIcons(T.youPc || { base: "#22313A", dark: "#16222A", light: "#4A5A64", line: "#0E161B" }, T.palette?.ink), ...T.icons };

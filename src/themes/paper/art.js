@@ -1,6 +1,6 @@
 // THEME "Paper" (NL "Papier"): a paper cut-out island. Stacked sheets of coloured paper with torn edges (the white paper
 // core shows along each tear), a soft shadow under every layer, a light paper grain and flat resource motifs. All art is
-// SVG made here (board, pieces, cards, resource icons); the UI chrome, dice and portraits are Sunny Island's (chrome: "A").
+// SVG made here (board, pieces, cards, dice, icons); the UI chrome and portraits are Sunny Island's (chrome: "A").
 import { f, rng, hexPath, pipCount, pierD, wrap, RES_NAME, DEV_NAME, CARD_TEXT } from "../art-util.js";
 import sunny from "../sunny/art.js";
 import { pirateSpec } from "../../seafarers/art.js";
@@ -320,11 +320,66 @@ function cardBack() {
     ${hex(104, c1, 3)}${hex(84, c2, 4)}${hex(64, P.core, 5)}${hex(56, P.wood[0], 6)}<g transform="translate(122 208)">${pine(-4, 0, 1.35, P.wood[2])}</g>
     <rect x="10" y="10" width="230" height="330" filter="url(#p-grain)" opacity="${P.grain}"/>`;
 }
-/** Resource icons (bank, costs, rates): the same cut-outs, small. */
-const resIcons = () => ({
-  wood: pine(0, 36, 1.05, P.wood[1]), brick: bricks(-1, 24, 1.45), sheep: sheep(-2, 30, 1.35),
-  wheat: tuft(0, 36, 1.12), ore: peak(-14, 26, 0.95, P.ore[1], 28, 48) + peak(11, 30, 1.05, P.ore[2], 30, 56),
-});
+/* ---------------------------------------------------------------- icons: flat paper cut-outs on the -50..50 box.
+   Each icon is one cut shape: a shadow, a cream rim (so it reads on dark glass and on paper alike), then the coloured
+   sheets. No filters and no detail under ~6 units: they are drawn down to 11 px. */
+const IC = { ink: "#3B342C", red: "#C8452F", gold: "#F2BE3A", amber: "#D8940F", blue: "#2F66B0", green: "#3E8A50", teal: "#2F8A8A", slate: "#66758F", brown: "#96623A", tan: "#D9AE76", cream: "#FFF8E6" };
+/** parts = [[path, colour], ...], the first ones give the outline */
+function ic(parts, extra = "") {
+  const all = parts.map((q) => q[0]).join("");
+  const line = (w, c, t = "") => `<path d="${all}" fill="${c}" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"${t}/>`;
+  return `${line(12, SH, ' transform="translate(3 4)" opacity=".28"')}${line(10, IC.cream)}${parts.map(([d, c]) => `<path d="${d}" fill="${c}"/>`).join("")}${extra}`;
+}
+const disc = (x, y, r) => `M${x - r},${y}a${r},${r} 0 1 0 ${2 * r},0a${r},${r} 0 1 0 ${-2 * r},0Z`;
+const box = (x, y, w, h) => `M${x},${y}h${w}v${h}h${-w}Z`;
+const STAR = (x, y, r) => "M" + Array.from({ length: 10 }, (_, i) => { const a = (i * 36 - 90) * Math.PI / 180, q = i % 2 ? r * 0.45 : r; return `${f(x + q * Math.cos(a))},${f(y + q * Math.sin(a))}`; }).join("L") + "Z";
+const HOUSE = "M-28,32V-4L-6,-28L16,-4V32Z";
+const glass = (plus) => ic([["M8,8L18,0L40,24Q42,30 37,35Q32,40 26,36L2,16Z", IC.brown], [disc(-8, -8, 28), IC.blue]], `<circle cx="-8" cy="-8" r="19" fill="${IC.cream}"/><path d="${box(-20, -12, 24, 8)}${plus ? box(-12, -20, 8, 24) : ""}" fill="${IC.ink}"/>`);
+function paperIcons() {
+  return {
+    cards: ic([["M-36,-26L-8,-34L6,26L-22,34Z", IC.red], ["M-6,-34H34V30H-6Z", IC.gold]], `<path d="M-6,-34V30L-2,27Z" fill="${SH}" opacity=".3"/><path d="${box(4, -20, 20, 26)}" fill="${IC.cream}"/>`),
+    devcard: ic([["M-26,-38H26V38H-26Z", "#8A55A8"]], `<path d="${STAR(0, 0, 21)}" fill="${IC.gold}"/>`),
+    knight: ic([["M22,-40L38,-28L-20,34L-34,38L-32,22Z", "#BFC8D2"], ["M-32,-30H24Q26,18 -4,40Q-34,18 -32,-30Z", IC.blue]], `<path d="M-10,-22H2V-6H16V6H2V26H-10V6H-24V-6H-10Z" fill="${IC.cream}"/>`),
+    road: ic([["M-40,24L22,-38L40,-20L-22,40Z", IC.brown]], `<path d="M-24,24L24,-24" stroke="${IC.cream}" stroke-width="7" stroke-dasharray="14 9" fill="none"/>`),
+    trophy: ic([["M-24,-34H24V-12Q22,10 6,14V26H20V38H-20V26H-6V14Q-22,10 -24,-12Z", IC.gold], ["M-40,-28H-24V-18H-32Q-30,-8 -22,-4L-24,6Q-40,0 -40,-20Z", IC.amber], ["M40,-28H24V-18H32Q30,-8 22,-4L24,6Q40,0 40,-20Z", IC.amber]], `<path d="${STAR(0, -12, 13)}" fill="${IC.cream}"/>`),
+    crown: ic([["M-36,28L-40,-24L-18,-4L0,-36L18,-4L40,-24L36,28Z", IC.gold]], `<path d="${box(-36, 14, 72, 14)}" fill="${IC.amber}"/>`),
+    die: ic([["M-32,-26L-24,-36H36V26L28,34Z", "#8E2F22"], ["M-36,-30H28V34H-36Z", IC.red]], `<path d="${disc(-20, -14, 7)}${disc(-4, 2, 7)}${disc(12, 18, 7)}" fill="${IC.cream}"/>`),
+    bank: ic([["M0,-40L40,-16H-40Z", IC.amber], [box(-36, -12, 72, 9), IC.ink], [box(-30, 0, 13, 24) + box(-6, 0, 13, 24) + box(18, 0, 13, 24), "#C9B58C"], [box(-40, 26, 80, 12), IC.ink]]),
+    trade: ic([["M-38,-26H8V-40L40,-19L8,2V-12H-38Z", IC.amber], ["M38,12H-8V-2L-40,19L-8,40V26H38Z", IC.teal]]),
+    build: ic([["M-6,-8L8,4L-22,40L-36,28Z", IC.brown], ["M-22,-26L0,-42L38,-10L20,12L6,0L12,-8L2,-16L-6,-10Z", IC.slate]]),
+    settlement: ic([[HOUSE.replace(/-28,32V-4L-6,-28L16,-4V32/, "-28,36V-4L0,-32L28,-4V36"), "#8B97A8"], ["M-40,-2L0,-42L40,-2L32,6L0,-24L-32,6Z", IC.ink]], `<path d="${box(-9, 12, 18, 24)}" fill="${IC.cream}"/>`),
+    city: ic([[box(-40, 4, 42, 32), "#8B97A8"], ["M-2,36V-22L18,-40L38,-22V36Z", "#66758F"], ["M-42,6L-34,-12H-2V6Z", IC.ink]], `<path d="M-8,-18L18,-42L44,-18L38,-12L18,-30L-2,-12Z" fill="${IC.ink}"/><path d="${box(10, -12, 16, 14)}${box(10, 16, 16, 20)}${box(-32, 14, 9, 11)}${box(-17, 14, 9, 11)}" fill="${IC.cream}"/>`),
+    ship: ic([["M-40,12H40L24,36H-24Z", IC.brown], [box(-4, -40, 7, 52), IC.ink], ["M8,-32L34,4H8Z", IC.blue], ["M-9,-22L-30,4H-9Z", IC.red]]),
+    robber: ic([["M-24,40Q-24,14 -10,4Q-20,-4 -18,-18Q-16,-40 0,-40Q16,-40 18,-18Q20,-4 10,4Q24,14 24,40Z", "#50575F"]], `<path d="M-13,-22H13L10,-11Q0,-6 -10,-11Z" fill="#15181C"/><path d="${disc(-5, -16, 3)}${disc(5, -16, 3)}" fill="${IC.cream}"/>`),
+    island: ic([["M-38,14Q-22,-20 0,-18Q22,-20 38,14Z", IC.green], [box(-42, 18, 84, 18), IC.blue]]),
+    vpmark: ic([[STAR(0, 0, 42), IC.gold]], `<path d="${STAR(0, 0, 20)}" fill="${IC.cream}"/>`),
+    fit: ic([["M-38,-38H-10V-25H-25V-10H-38Z", IC.blue], ["M38,-38H10V-25H25V-10H38Z", IC.blue], ["M-38,38H-10V25H-25V10H-38Z", IC.blue], ["M38,38H10V25H25V10H38Z", IC.blue], ["M0,-17L15,-8V8L0,17L-15,8V-8Z", IC.gold]]),
+    zoomIn: glass(true), zoomOut: glass(false),
+    menu: ic([[box(-36, -30, 72, 14), IC.red], [box(-36, -7, 72, 14), IC.amber], [box(-36, 16, 72, 14), IC.teal]]),
+    log: ic([["M-28,-38H28V38H-28Z", "#F1E2BE"]], `<path d="${box(-18, -24, 36, 8)}${box(-18, -5, 36, 8)}${box(-18, 14, 24, 8)}" fill="${IC.ink}"/>`),
+    endTurn: ic([["M-32,-34L4,0L-32,34Z", IC.green], ["M0,-34L36,0L0,34Z", IC.green]]),
+    hint: ic([["M0,-40Q28,-38 28,-12Q28,0 14,12V20H-14V12Q-28,0 -28,-12Q-28,-38 0,-40Z", IC.gold], [box(-13, 25, 26, 15), IC.slate]]),
+    roadBuilding: `<g transform="translate(0 6) scale(.48)">${DEV_ART.roadBuilding()}</g>`,
+    yearOfPlenty: `<g transform="translate(0 4) scale(.52)">${DEV_ART.yearOfPlenty()}</g>`,
+    monopoly: ic([["M-36,28L-40,-24L-18,-4L0,-36L18,-4L40,-24L36,28Z", "#8A55A8"]], `<path d="${disc(0, 10, 9)}" fill="${IC.gold}"/>`),
+    victoryPoint: ic([["M-22,8L-30,42L-12,34L-2,44L4,10ZM22,8L30,42L12,34L2,44L-4,10Z", IC.red], [disc(0, -10, 30), IC.gold]], `<path d="${STAR(0, -10, 18)}" fill="${IC.cream}"/>`),
+    wood: pine(0, 36, 1.05, P.wood[1]), brick: bricks(-1, 24, 1.45), sheep: sheep(-2, 30, 1.35),
+    wheat: tuft(0, 36, 1.12), ore: peak(-14, 26, 0.95, P.ore[1], 28, 48) + peak(11, 30, 1.05, P.ore[2], 30, 56),
+  };
+}
+/** The sprite icons: the paper set, under the UI's other names too. */
+function spriteIcons() {
+  const I = paperIcons();
+  return { ...I, dice: I.die, vp: I.trophy, largestArmy: I.knight, longestRoad: I.road, tradeRoute: I.road };
+}
+/** The flat duotone glyphs of the chips and dialogs (src/ui-icons.js, 24-grid): the same cut-outs, scaled. */
+const ciSkin = () => Object.fromEntries(Object.entries(paperIcons()).filter(([k]) => ["cards", "devcard", "knight", "road", "trophy", "crown", "die", "bank", "trade", "settlement", "city", "ship", "robber", "island"].includes(k)).map(([k, v]) => [k, `<g transform="translate(12 12) scale(.245)" stroke="none">${v}</g>`]));
+/** A paper die: a thick cream card with dark torn-out dots. */
+const PIPS = { 1: [[0, 0]], 2: [[-13, -13], [13, 13]], 3: [[-14, -14], [0, 0], [14, 14]], 4: [[-13, -13], [13, -13], [-13, 13], [13, 13]], 5: [[-14, -14], [14, -14], [0, 0], [-14, 14], [14, 14]], 6: [[-13, -15], [13, -15], [-13, 0], [13, 0], [-13, 15], [13, 15]] };
+function die(n) {
+  const face = torn([[-34, -34], [30, -34], [30, 30], [-34, 30]], 1.6, n + 40, 8);
+  return `<path d="${face}" transform="translate(7 9)" fill="${SH}" opacity=".28"/><path d="${face}" transform="translate(5 5)" fill="#B59B6C"/><path d="${face}" fill="#FFFBEF" stroke="#A8906A" stroke-width="2"/>${PIPS[n].map(([x, y]) => `<circle cx="${x - 2}" cy="${y - 2}" r="6.4" fill="${n === 1 ? IC.red : IC.ink}"/>`).join("")}`;
+}
 
 const paper = {
   id: "paper",
@@ -363,8 +418,9 @@ const paper = {
   get hint() { return night() ? { halo: "rgba(255,214,140,.35)", fill: "#EDE4CC", ring: "#F0B45C", dot: "#F0B45C" } : { halo: "rgba(255,250,230,.45)", fill: "#FFFBEF", ring: "#D9623E", dot: "#D9623E" }; },
   get confirm() { return night() ? { fill: "#F0B45C", ring: "#1A2A30" } : { fill: "#D9714E", ring: "#FFF9F2" }; },
   robberDx: 46, robberDy: -12, tokenDy: 6,
-  get icons() { return { ...sunny.icons, ...resIcons() }; },
-  card, cardBack, avatar: sunny.avatar, avatarTone: sunny.avatarTone, die: sunny.die,
+  get icons() { return { ...sunny.icons, ...spriteIcons() }; },
+  get ci() { return ciSkin(); },
+  card, cardBack, avatar: sunny.avatar, avatarTone: sunny.avatarTone, die,
   swatch: () => `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="${P.coast[0]}"/><path d="M0,15 L9,11 L18,17 L27,10 L36,14 V36 H0Z" fill="${P.coast[2]}"/><path d="M0,23 L10,18 L19,24 L28,19 L36,23 V36 H0Z" fill="#FFFDF4"/><path d="M0,26 L10,21 L19,27 L28,22 L36,26 V36 H0Z" fill="${P.wood[0]}"/></svg>`,
   uiDefs: () => sunny.uiDefs() + boardDefs(), // the card and icon cut-outs use the paper filters
   pipCount,
