@@ -222,7 +222,7 @@ export const HistoryMixin = {
     const end = Date.now();
     return {
       id: S.id, v: 1, start: startOf(S.id), end: prev?.end || end,
-      mode: rush ? "rush" : "classic", board: sea ? (this.settings?.board === "randsea" ? "randsea" : "seafarers") : isMapBoard(this.settings?.board) || this.settings?.board === "double" ? this.settings.board : "island", ...(sea && this.settings?.board === "randsea" && this._seaStyle?.() ? { sty: this._seaStyle() } : {}), n: this.players.length, pts: this.winPoints, hot: !!this.hotseat,
+      mode: rush ? "rush" : "classic", board: sea ? (this.settings?.board === "randsea" ? "randsea" : "seafarers") : isMapBoard(this.settings?.board) || this.settings?.board === "double" || this.settings?.board === "fog" ? this.settings.board : "island", ...(sea && this.settings?.board === "randsea" && this._seaStyle?.() ? { sty: this._seaStyle() } : {}), n: this.players.length, pts: this.winPoints, hot: !!this.hotseat,
       seats: this.players.map((p) => ({ name: p.name, vp: p.victoryPoints, you: !!me && p.id === me.id, ...seatProf(p, this) })),
       look: Array.isArray(this.settings?.look) ? this.settings.look.slice() : undefined,
       me: me ? me.id : null, winner: win ? win.id : null,
@@ -370,7 +370,7 @@ export const HistoryMixin = {
         const winner = st.winnerId, me = (st.players || []).findIndex((p) => p.isHuman);
         const rush = st.settings?.mode === "rush";
         const seats = st.players.map((p, i) => ({ name: p.name, vp: p.victoryPoints, you: i === me, ...seatProf({ ...p, id: i }, null) }));
-        const meta = { id: st.stats.id, v: 1, start: startOf(st.stats.id), end: a?.at || Date.now(), mode: rush ? "rush" : "classic", board: st.sea ? (st.settings?.board === "randsea" ? "randsea" : "seafarers") : isMapBoard(st.settings?.board) || st.settings?.board === "double" ? st.settings.board : "island", ...(st.settings?.board === "randsea" && st.shapeSeed != null ? { sty: randSeaStyle(st.shapeSeed) } : {}), n: seats.length,
+        const meta = { id: st.stats.id, v: 1, start: startOf(st.stats.id), end: a?.at || Date.now(), mode: rush ? "rush" : "classic", board: st.sea ? (st.settings?.board === "randsea" ? "randsea" : "seafarers") : isMapBoard(st.settings?.board) || st.settings?.board === "double" || st.settings?.board === "fog" ? st.settings.board : "island", ...(st.settings?.board === "randsea" && st.shapeSeed != null ? { sty: randSeaStyle(st.shapeSeed) } : {}), n: seats.length,
           pts: st.settings?.winPoints || 10, hot: false, seats, look: Array.isArray(st.settings?.look) ? st.settings.look.slice() : undefined, me: me >= 0 ? me : null, winner,
           result: me < 0 ? "table" : winner === me ? "won" : "lost", turns: st.turn, ms: st.stats.ms || 0, acc: a?.acc ?? null, mid: !!a?.midCheck, star: false, rec: !!same, rd: same ? recs.filter((r) => r.pid === me).length : 0 };
         st.logEntries = [];
@@ -510,10 +510,10 @@ export const HistoryMixin = {
     const all = H.metas;
     const use = await H.usage();
     if (this._histEl !== el) return;
-    const fil = all.filter((m) => (F.res === "all" || m.result === F.res) && (!F.mode.size || F.mode.has(isSeaBoard(m.board) ? "seafarers" : m.board === "double" ? "big" : m.mode)) && (!F.rev || m.acc != null) && (!F.star || m.star));
+    const fil = all.filter((m) => (F.res === "all" || m.result === F.res) && (!F.mode.size || F.mode.has(isSeaBoard(m.board) ? "seafarers" : m.board === "double" ? "big" : m.board === "fog" ? "fog" : m.mode)) && (!F.rev || m.acc != null) && (!F.star || m.star));
     const n = (f) => all.filter(f).length;
     const seg = [["all", "All", all.length], ["won", "Won", n((m) => m.result === "won")], ["lost", "Lost", n((m) => m.result === "lost")]];
-    const chips = [["classic", "Classic"], ["rush", "Rush"], ["seafarers", "Seafarers"], ...(all.some((m) => m.board === "double") ? [["big", "Roar Special"]] : [])]; // w51 the Big board's chip once one is played
+    const chips = [["classic", "Classic"], ["rush", "Rush"], ["seafarers", "Seafarers"], ...(all.some((m) => m.board === "double") ? [["big", "Roar Special"]] : []), ...(all.some((m) => m.board === "fog") ? [["fog", "Fog"]] : [])]; // w51 the Big board's chip once one is played
     const scroll = el.querySelector(".hs-scroll")?.scrollTop || 0, HC = histCounts(seg.map(([k, , v]) => [k, v]));
     el.innerHTML = `<div class="hs-bar"><button type="button" class="hs-x" data-hclose aria-label="Back">${CHEV_L}</button><div><h3>Past games</h3><small>${all.length ? `${HC.ph("{n} on this device", { n: ["h.cnt.all:-"] })}${H.mode === "memory" ? " · until you close this tab" : ""}` : "Finished games are kept here"}</small></div></div>
       <div class="hs-scroll">

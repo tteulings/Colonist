@@ -84,12 +84,13 @@ function hooks(g) {
   return H;
 }
 
-const boardCache = new WeakMap();
-/** Immutable board data (shared by every view and clone of a game). */
+const boardCache = new WeakMap(), boardVer = new WeakMap();
+/** Immutable board data (shared by every view and clone of a game). w81 Fog: made again when the fog lifted from a hex (game.fog.ver). */
 function boardOf(g) {
-  const geo = g.geometry;
+  const geo = g.geometry, fv = g.fog ? g.fog.ver : 0;
   let b = boardCache.get(geo);
-  if (!b) {
+  if (!b || (fv && boardVer.get(geo) !== fv)) {
+    if (fv) boardVer.set(geo, fv);
     b = Object.freeze({
       hexes: geo.hexes.map((h) => ({ id: h.id, resource: h.resource, number: h.number ?? null, nodes: [...h.nodes], edges: [...(h.edges || [])] })),
       nodes: geo.nodes.map((n) => ({ id: n.id, neighbors: [...n.neighbors], edgeIds: [...n.edgeIds], hexes: [...n.adjacentHexes], ports: [...(n.ports || [])] })),

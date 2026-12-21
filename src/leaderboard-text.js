@@ -62,7 +62,7 @@ export const GLB_TX = {
   linkMe: ["This week: #{r} · {n} {g}", "Deze week: #{r} · {n} {g}"], linkMeN: ["This week: {n} {g}", "Deze week: {n} {g}"], linkNone: ["This week: no games yet", "Deze week: nog geen spellen"],
   back: ["Back", "Terug"],
   sort: ["Rank by", "Sorteer op"], sGames: ["Played", "Aantal"], sTime: ["Time", "Tijd"], hU: ["h", "u"], sWin: ["Win %", "Winst %"], sAcc: ["Accuracy", "Precisie"],
-  modeL: ["Mode", "Spelvorm"], mAll: ["All", "Alle"], mClassic: ["Classic", "Klassiek"], mRush: ["Rush", "Rush"], mSea: ["Seafarers", "Zeevaarders"], mBig: ["Roar Special", "Roar Special"],
+  modeL: ["Mode", "Spelvorm"], mAll: ["All", "Alle"], mClassic: ["Classic", "Klassiek"], mRush: ["Rush", "Rush"], mSea: ["Seafarers", "Zeevaarders"], mBig: ["Roar Special", "Roar Special"], mFog: ["Fog", "Mist"],
   scope: ["Period", "Periode"], today: ["Today", "Vandaag"], week: ["Week", "Week"], month: ["Month", "Maand"], all: ["All time", "Altijd"],
   // w53 the pickers say what they filter
   pmAll: ["All modes", "Alle spelvormen"], pToday: ["Today", "Vandaag"], pWeek: ["This week", "Deze week"], pMonth: ["This month", "Deze maand"], pAll: ["All time", "Altijd"],

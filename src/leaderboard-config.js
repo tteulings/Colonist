@@ -25,3 +25,7 @@ export const GAMES_ON = true;
 // w51 Roar Special games (board "double") (mode "big"). false until the API that knows the mode is deployed (api/src/lib/games.js MODES has "big" from w51):
 // an older server answers "bad_mode", so until then Roar Special games are not sent and the board shows no "Roar Special" chip. Turn on after the deploy.
 export const GAMES_BIG = true;
+
+// w81 Fog games (board "fog") (mode "fog"). false: the server does not know the mode yet (it would answer "bad_mode"), so Fog games are not sent and the
+// board shows no "Fog" chip. Turn on once api/src/lib/games.js MODES has "fog" and is deployed.
+export const GAMES_FOG = false;
