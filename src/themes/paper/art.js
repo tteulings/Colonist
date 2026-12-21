@@ -11,26 +11,24 @@ const PALETTES = {
     // sea sheets from deep to shallow, then foam and two sand sheets
     coast: ["#2F86A3", "#52AFC0", "#96D6CF", "#FBF8EE", "#E9CC8F", "#D7AE6C"],
     core: "#FFFDF4", shadow: ".34", grain: ".36", ink: "#33302B",
-    wood: ["#83B466", "#2F6E45", "#1E5236", "#A6CD7E"],
-    brick: ["#E58A5E", "#C0553A", "#9A3B29", "#F6B48A"],
-    sheep: ["#B5D566", "#98C052", "#7FAA42", "#CDE584"],
-    wheat: ["#F3C54B", "#E2A62E", "#C8861C", "#FADB7C"],
-    ore: ["#B9C3D1", "#6F7C93", "#4F5B74", "#D3DAE3"],
-    desert: ["#EAD3A0", "#DCBB7C", "#C49C5E", "#F5E5BE"],
-    wool: "#FFFDF6", wool2: "#E4DCC8", face: "#3A332E", trunk: "#7A5236", snow: "#FFFDF6",
+    wood: ["#3F7A48", "#1F4E30", "#2C5A35"],
+    brick: ["#D4734E", "#A23E2A", "#A8523A"],
+    sheep: ["#A9CD6A", "#F6F8E2", "#83A94C"],
+    wheat: ["#EFBE45", "#B87A12", "#C4922A"],
+    ore: ["#929DB1", "#4D5975", "#69748C"],
+    desert: ["#E7CD97", "#EFA53A", "#C2A46A"],
     token: { fill: "#FFFBEF", ring: "#FFFFFF", inner: "#E2D2AE", ink: "#33302B", hot: "#BC3A22" },
     pill: "#FFFBEF", pier: ["#8A6440", "#C79A66"],
   },
   night: {
     coast: ["#0F2E45", "#17475C", "#235F6B", "#7FA9A8", "#8F7B55", "#7A6644"],
     core: "#B9C2BC", shadow: ".55", grain: ".36", ink: "#1E2226",
-    wood: ["#3F6E4C", "#274C3A", "#1B392E", "#527F55"],
-    brick: ["#A4604A", "#8A4636", "#6F332A", "#BA765A"],
-    sheep: ["#7D9752", "#688244", "#546C38", "#91A862"],
-    wheat: ["#B8954A", "#9C7830", "#805F22", "#CCAC62"],
-    ore: ["#6B7690", "#4E5872", "#3A425A", "#8892AA"],
-    desert: ["#A8956C", "#937D54", "#7A6541", "#BBA880"],
-    wool: "#D9D8CC", wool2: "#B4B2A6", face: "#252322", trunk: "#4E3626", snow: "#D5DCE4",
+    wood: ["#2F5A3C", "#18382A", "#1F4030"],
+    brick: ["#995441", "#6E3025", "#733C2F"],
+    sheep: ["#86A45A", "#D8DEC0", "#678045"],
+    wheat: ["#B39245", "#7A5718", "#8A6E30"],
+    ore: ["#69748C", "#353E58", "#4C556C"],
+    desert: ["#A8936A", "#B88238", "#83714F"],
     token: { fill: "#EDE4CC", ring: "#F8F1DC", inner: "#CDBE98", ink: "#1E2226", hot: "#A8301C" },
     pill: "#EDE4CC", pier: ["#4A3826", "#80654A"],
   },
@@ -43,7 +41,7 @@ const tokenStyle = {
   labelFont: "'Figtree', system-ui, sans-serif",
 };
 let paletteId = null, palKey = null;
-const tornDisc = (r, amp, seed) => torn(Array.from({ length: 12 }, (_, i) => [r * Math.cos((i * Math.PI) / 6), r * Math.sin((i * Math.PI) / 6)]), amp, seed, 4.5);
+const tornDisc = (r, amp, seed) => torn(Array.from({ length: 12 }, (_, i) => [r * Math.cos((i * Math.PI) / 6), r * Math.sin((i * Math.PI) / 6)]), amp, seed, 6);
 function applyPalette(id) {
   const k = id === "night" || id === "dusk" ? "night" : "light";
   paletteId = id || "light";
@@ -54,7 +52,7 @@ function applyPalette(id) {
   for (const s of Object.keys(PC)) Object.assign(PC[s], pc[s]);
   Object.assign(TEXT, k === "night" ? SEAT_TEXT_NIGHT : SEAT_TEXT_DAY);
   Object.assign(tokenStyle, P.token);
-  tokenStyle.torn = [[tornDisc(28, 1.8, 31), P.core], [tornDisc(23.6, 1.9, 47), k === "night" ? P.token.fill : "#F4E7C8"]];
+  tokenStyle.torn = [[tornDisc(29.5, 3.6, 31), P.core], [tornDisc(24, 2.9, 47), k === "night" ? P.token.fill : "#F4E7C8"]];
   Object.assign(P, { forest: P.wood, terra: P.brick, pasture: P.sheep, slate: P.ore, sand: P.coast[4] }); // the names the renderer's first-frame fallback board reads
   return true;
 }
@@ -86,17 +84,6 @@ function torn(pts, amp, seed, step = 7) {
 const corners = (cx, cy, r) => Array.from({ length: 6 }, (_, i) => { const a = ((60 * i - 30) * Math.PI) / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
 /** A sheet lying a little above the one under it: soft shadow, then the sheet. */
 const cut = (d, fill, dx = 2, dy = 2.6) => `<path d="${d}" transform="translate(${f(dx)} ${f(dy)})" fill="${SH}" opacity="${P.shadow}"/><path d="${d}" fill="${fill}"/>`;
-/** Loose paper fibres: short hairs scattered over a box, light and dark. */
-function fibres(seed, n, x0, y0, w, h) {
-  const r = rng(seed);
-  let lt = "", dk = "";
-  for (let i = 0; i < n; i += 1) {
-    const x = x0 + r() * w, y = y0 + r() * h, a = r() * 6.28, l = 2.5 + r() * 6;
-    const seg = `M${f(x)},${f(y)}q${f(Math.cos(a) * l * 0.5 + (r() - 0.5) * 3)},${f(Math.sin(a) * l * 0.5 + (r() - 0.5) * 3)} ${f(Math.cos(a) * l)},${f(Math.sin(a) * l)}`;
-    if (i % 2) lt += seg; else dk += seg;
-  }
-  return `<path d="${lt}" fill="none" stroke="#FFFDF0" stroke-width=".9" opacity=".5"/><path d="${dk}" fill="none" stroke="#3A2A18" stroke-width=".8" opacity=".3"/>`;
-}
 /** A torn strip of ground from height y down, its ragged white core showing along the tear. */
 function sheet(y, lift, fill, seed) {
   const r = rng(seed), top = [], core = [];
@@ -111,64 +98,42 @@ function sheet(y, lift, fill, seed) {
 
 const tornBox = (x, y, w, h, amp, seed) => torn([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], amp, seed, 11);
 
-/* ---------------------------------------------------------------- pop-up motifs: (x, y) is where it stands */
-/** The shadow a standing silhouette (drawn around 0,0) lays on the ground, to the lower right. */
-const cast = (d, k = 1) => `<path d="${d}" transform="matrix(1 0 ${f(-0.72 * k)} ${f(-0.34 * k)} 0 0)" fill="${SH}" opacity="${f(P.shadow * 1.25)}"/>`;
-const POP = 1.22;
-const at = (x, y, s, ground, body) => `<g transform="translate(${f(x)} ${f(y)}) scale(${f(s * POP)})">${ground}<g filter="url(#p-pop)">${body}</g></g>`;
-const shade = (d, o = 0.24) => `<path d="${d}" fill="#0C1A24" opacity="${o}"/>`;
-const edge = (d, o = 0.75) => `<path d="${d}" fill="none" stroke="${P.core}" stroke-width="1.6" stroke-linejoin="round" opacity="${o}"/>`;
-function pine(x, y, s, c) {
-  const all = "M0,-62L12,-44L7,-43L18,-27L11,-27L23,-8L3,-9L3,0L-4,0L-4,-9L-23,-7L-11,-27L-18,-26L-7,-43L-12,-43Z";
-  return at(x, y, s, cast(all), `<path d="M-4,-10h7v10h-7Z" fill="${P.trunk}"/><path d="M0,-62L12,-44L7,-43L18,-27L11,-27L23,-8L-23,-7L-11,-27L-18,-26L-7,-43L-12,-43Z" fill="${c}"/>${shade("M0,-62L12,-44L7,-43L18,-27L11,-27L23,-8L2,-8Z", 0.3)}${edge("M0,-62L-12,-43L-7,-43L-18,-26L-11,-27L-23,-7", 0.55)}`);
-}
-function peak(x, y, s, c, w = 34, h = 58) {
-  const all = `M${-w},0L${f(-w * 0.55)},${f(-h * 0.5)}L${f(-w * 0.4)},${f(-h * 0.47)}L-2,${-h}L${f(w * 0.42)},${f(-h * 0.55)}L${w},-3L4,6Z`;
-  const cap = `M-2,${-h}L${f(w * 0.42)},${f(-h * 0.55)}L${f(w * 0.22)},${f(-h * 0.6)}L${f(w * 0.12)},${f(-h * 0.48)}L-3,${f(-h * 0.62)}L${f(-w * 0.2)},${f(-h * 0.52)}L${f(-w * 0.27)},${f(-h * 0.66)}Z`;
-  return at(x, y, s, cast(all, 0.8), `<path d="${all}" fill="${c}"/>${shade(`M-2,${-h}L${f(w * 0.42)},${f(-h * 0.55)}L${w},-3L4,6L-1,${f(-h * 0.3)}L5,${f(-h * 0.6)}Z`, 0.36)}<path d="${cap}" fill="${P.snow}"/>${shade(`M-2,${-h}L${f(w * 0.42)},${f(-h * 0.55)}L${f(w * 0.22)},${f(-h * 0.6)}L${f(w * 0.12)},${f(-h * 0.48)}L2,${f(-h * 0.7)}Z`, 0.18)}${edge(`M${-w},0L${f(-w * 0.55)},${f(-h * 0.5)}L${f(-w * 0.4)},${f(-h * 0.47)}L-2,${-h}`, 0.65)}`);
-}
-function sheep(x, y, s, flip = 1) {
-  const wool = "M-22,-18Q-27,-30 -15,-30Q-13,-40 -1,-35Q9,-42 15,-31Q27,-30 22,-19Q28,-9 16,-8Q10,-1 1,-7Q-9,0 -15,-8Q-27,-8 -22,-18Z";
-  return `<g transform="translate(${f(x)} ${f(y)}) scale(${f(s * flip * POP)} ${f(s * POP)})">${cast(wool, 0.75)}<g filter="url(#p-pop)"><path d="M-13,-10v10M-5,-10v11M7,-10v10M14,-10v9" stroke="${P.face}" stroke-width="4.4"/><path d="${wool}" fill="${P.wool}" stroke="${P.wool2}" stroke-width="1.6"/><path d="M-22,-18Q-8,-7 0,-15Q10,-6 22,-19Q28,-9 16,-8Q10,-1 1,-7Q-9,0 -15,-8Q-27,-8 -22,-18Z" fill="${P.wool2}"/><path d="M13,-32Q21,-40 29,-33Q32,-24 27,-17Q19,-14 16,-21Z" fill="${P.face}"/><path d="M16,-33Q8,-37 7,-29Q12,-28 17,-29Z" fill="${P.face}"/><circle cx="24" cy="-29" r="2" fill="${P.wool}"/></g></g>`;
-}
-/** A standing wheat tuft: a tied bundle with three heads of ears. */
-function tuft(x, y, s) {
-  const gold = night() ? "#D9BC6C" : "#FFE588", deep = P.wheat[2];
-  const all = "M-9,0L-6,-18L-20,-34L-13,-44L-6,-34L-6,-48L0,-56L6,-48L6,-34L13,-44L20,-34L6,-18L9,0Z";
-  return at(x, y, s, cast(all, 0.8), `<path d="${all}" fill="${gold}" stroke="${deep}" stroke-width="2" stroke-linejoin="round"/>${shade("M0,-56L6,-48L6,-34L13,-44L20,-34L6,-18L9,0L1,0Z", 0.2)}<path d="M-3,0L-3,-20L-13,-36M0,0V-48M3,0L3,-20L13,-36" fill="none" stroke="${deep}" stroke-width="2"/><path d="M-8,-19H8V-13H-8Z" fill="${P.brick[1]}"/>`);
-}
-/** A brick kiln: a domed oven with a chimney. */
-function kiln(x, y, s) {
-  const dome = "M-30,0V-18Q-28,-42 -2,-42Q24,-42 26,-18V0Z", chim = "M5,-36V-58H18V-30Z";
-  return at(x, y, s, cast(dome, 0.8) + cast(chim, 0.8), `<path d="${chim}" fill="${P.brick[1]}"/>${shade("M12,-58H18V-30L12,-33Z", 0.3)}<path d="M3,-62H20V-56H3Z" fill="${P.brick[3]}"/><path d="${dome}" fill="${P.brick[3]}"/>${shade("M-2,-42Q24,-42 26,-18V0H9Q13,-32 -2,-42Z", 0.28)}<path d="M-28,-22H24M-30,-11H26M-16,-33H14M-18,-22v11M0,-33v11M13,-22v11M-9,-11v11M17,-11v11" stroke="${P.brick[2]}" stroke-width="1.8" fill="none"/><path d="M-13,0V-10Q-12,-19 -3,-19Q6,-19 7,-10V0Z" fill="#35150E"/><path d="M-8,0Q-9,-9 -3,-12Q4,-8 2,0Z" fill="#FFB13B"/>${edge("M-30,0V-18Q-28,-42 -2,-42", 0.6)}`);
-}
-/** A stack of bricks: front, top and right face. */
-function bricks(x, y, s) {
-  const one = (bx, by) => `<path d="M${bx},${by}l7,-6h22l-7,6Z" fill="${P.brick[3]}"/><path d="M${bx + 22},${by}l7,-6v11l-7,6Z" fill="${P.brick[2]}"/><path d="M${bx},${by}h22v11h-22Z" fill="${P.brick[1]}" stroke="${P.core}" stroke-width="1" stroke-opacity=".7"/>`;
-  return at(x, y, s, cast("M-25,0V-22H23V0Z", 0.9), `${one(-25, -11)}${one(-1, -11)}${one(-13, -22)}`);
-}
-const cactus = (x, y, s) => {
-  const d = "M-6,0V-44Q-6,-52 0,-52Q7,-52 7,-44V-24H13V-34Q13,-39 17,-39Q22,-39 22,-34V-16H7V0ZM-6,-18H-21V-30Q-21,-35 -17,-35Q-12,-35 -12,-30V-26H-6Z";
-  return at(x, y, s, cast(d), `<path d="${d}" fill="${night() ? "#557A58" : "#6E9B62"}"/>${shade("M0,-52Q7,-52 7,-44V-24H13V-34Q13,-39 17,-39Q22,-39 22,-34V-16H7V0H0Z", 0.28)}`);
+/* ---------------------------------------------------------------- motifs: no drawings, just torn scraps of paper. The colour
+   of the tile says what it is; one rough shape confirms it (and keeps wood and wool apart without colour). */
+const oval = (rx, ry, n = 9) => Array.from({ length: n }, (_, i) => [rx * Math.cos((i * 2 * Math.PI) / n), ry * Math.sin((i * 2 * Math.PI) / n)]);
+const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+const SHAPES = {
+  wood: [[[0, -40], [43, 32], [-43, 32]]], // one triangle
+  sheep: [oval(46, 31)], // one round wad
+  brick: [rect(-46, 3, 44, 29), rect(3, 3, 44, 29), rect(-22, -32, 44, 29)], // three blocks
+  wheat: [[[-12, 37], [-44, -26], [-26, -36], [0, 34]], [[-10, 37], [-9, -42], [9, -42], [10, 37]], [[0, 34], [26, -36], [44, -26], [12, 37]]], // three strips
+  ore: [[[-45, 30], [-32, -10], [-8, -34], [20, -22], [45, 30]]], // one angular lump
+  desert: [oval(28, 28)],
+  gold: [[[0, -36], [36, 0], [0, 36], [-36, 0]]],
 };
-
-// few, large motifs in the ring outside the number disc (centre 0,6, radius about 38), back to front
-// The number disc (radius about 37 at 0,6) lies on top of the big piece: its outline stays clear all round it.
-const SCN = {
-  wood: () => sheet(20, 16, P.wood[3], 12) + pine(27, 50, 1.55, P.wood[2]) + pine(-22, 68, 1.82, P.wood[1]),
-  brick: () => sheet(30, 10, P.brick[1], 23) + kiln(3, -30, 1.04) + bricks(0, 79, 1.55),
-  sheep: () => sheet(26, 10, P.sheep[1], 33) + sheep(-4, -31, 1.3) + sheep(3, 79, 1.12, -1),
-  wheat: () => sheet(24, 14, P.wheat[1], 43) + tuft(0, 76, 2.25),
-  ore: () => sheet(30, 10, P.ore[3], 52) + peak(-2, 56, 2.1, P.ore[2], 36, 62),
-  desert: () => `<circle cx="30" cy="-42" r="24" fill="${night() ? "#E8E2C8" : "#F0A93C"}" filter="url(#p-pop)"/>` + sheet(6, 22, P.desert[1], 62) + sheet(48, -14, P.desert[2], 64) + cactus(-34, 52, 1.55),
-};
+/** A part's ragged colour sheet, and the wider torn white core under it. */
+function scrapPaths(pts, amp, seed, rim) {
+  const cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length;
+  const out = pts.map(([x, y]) => { const L = Math.hypot(x - cx, y - cy) || 1; return [x + ((x - cx) / L) * rim, y + ((y - cy) / L) * rim]; });
+  return [torn(out, amp * 1.25, seed + 7, 8), torn(pts, amp, seed, 8)];
+}
+function scraps(k, fill, x = 0, y = 0, s = 1) {
+  const body = SHAPES[k].map((pts, i) => {
+    const [core, top] = scrapPaths(pts, 3.6, k.length * 17 + i * 5 + 3, 7);
+    return `<path d="${core}" transform="translate(4 6)" fill="${SH}" opacity="${f(P.shadow * 0.85)}"/><path d="${core}" fill="${P.core}"/><path d="${top}" fill="${fill}"/>`;
+  }).join("");
+  return `<g transform="translate(${f(x)} ${f(y)}) scale(${f(s)})">${body}</g>`;
+}
+// above the number disc, one shape per tile; the rest of the tile is plain colour
+const SCN = Object.fromEntries(["wood", "brick", "sheep", "wheat", "ore", "desert"].map((k) => [k, () => scraps(k, P[k][1], 0, -54, k === "desert" ? 0.82 : 0.7)]));
+SCN.gold = () => scraps("gold", "#FFE690", 0, -54, 0.7);
 const BASE = (t) => P[t] || P.wheat;
 
 /* ---------------------------------------------------------------- board layers */
 const tear = (id, seed, freq, scale) => `<filter id="${id}" x="-12%" y="-12%" width="124%" height="124%"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="3" seed="${seed}"/><feDisplacementMap in="SourceGraphic" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/></filter>`;
-const boardDefs = () => `<clipPath id="p-hex"><path d="${torn(corners(0, 0, 88.2), 3, 9, 8)}"/></clipPath>
+const boardDefs = () => `<clipPath id="p-hex"><path d="${torn(corners(0, 0, 85.5), 5.6, 9, 9)}"/></clipPath>
   <filter id="p-grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="4" result="a"/><feTurbulence type="fractalNoise" baseFrequency=".34" numOctaves="2" seed="9" result="b"/><feComposite in="a" in2="b" operator="arithmetic" k2=".65" k3=".35" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 .25  0 0 0 0 .17  0 0 0 0 .08  -1.9 0 0 0 .95" result="dk"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 .99  0 0 0 0 .93  1.9 0 0 0 -.95" result="lt"/><feMerge result="m"><feMergeNode in="dk"/><feMergeNode in="lt"/></feMerge><feComposite in="m" in2="SourceAlpha" operator="in"/></filter>
-  ${tear("p-tear", 8, ".06", 17)}${tear("p-fine", 15, ".13", 9)}${tear("p-wave", 21, ".032", 32)}
+  ${tear("p-tear", 8, ".055", 30)}${tear("p-fine", 15, ".12", 17)}${tear("p-wave", 21, ".033", 46)}
   <filter id="p-pop" x="-35%" y="-35%" width="180%" height="180%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".13" numOctaves="3" seed="6" result="n"/><feMorphology in="SourceAlpha" operator="dilate" radius="3.1" result="m"/><feDisplacementMap in="m" in2="n" scale="6.5" xChannelSelector="R" yChannelSelector="G" result="mt"/><feFlood flood-color="${P.core}"/><feComposite in2="mt" operator="in" result="rim"/><feDropShadow in="rim" dx="3" dy="4.5" stdDeviation="1.4" flood-color="#14222A" flood-opacity=".42" result="s"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="g"/><feMerge><feMergeNode in="s"/><feMergeNode in="g"/></feMerge></filter>
   <filter id="p-soft" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="5"/></filter>
   <filter id="p-shadow" x="-20%" y="-20%" width="145%" height="160%"><feDropShadow dx="3.5" dy="4.5" stdDeviation="2" flood-color="#14222A" flood-opacity=".46"/></filter>
@@ -193,15 +158,15 @@ function island(centers) {
 }
 /** A tile: a thick torn card slab (side wall below), a ragged white core and the scene on top. */
 function tile(t) {
-  const b = BASE(t), top = torn(corners(0, 0, 90.5), 2.7, 5, 8), core = torn(corners(0, -0.5, 95.6), 3.1, 13, 7);
+  const b = BASE(t), top = torn(corners(0, 0, 90), 4.6, 5, 9), core = torn(corners(0, -0.5, 95.5), 5.4, 13, 8);
   let wall = "";
   for (let y = 6; y > 0; y -= 2) wall += `<path d="${top}" transform="translate(0 ${y})" fill="${b[2]}"/>`;
-  return `<path d="${top}" transform="translate(4 10)" fill="${SH}" opacity="${f(P.shadow * 0.8)}"/>${wall}<g opacity=".34">${wall.replace(new RegExp(b[2], "g"), "#0A1416")}</g><path d="${core}" fill="${P.core}"/><g clip-path="url(#p-hex)"><rect x="-103" y="-103" width="206" height="206" fill="${b[0]}"/>${(SCN[t] || (() => sheet(38, 8, b[2], 72)))()}<rect x="-103" y="-103" width="206" height="206" filter="url(#p-grain)" opacity="${P.grain}"/></g>`;
+  return `<path d="${top}" transform="translate(4 10)" fill="${SH}" opacity="${f(P.shadow * 0.8)}"/>${wall}<g opacity=".34">${wall.replace(new RegExp(b[2], "g"), "#0A1416")}</g><path d="${core}" fill="${P.core}"/><g clip-path="url(#p-hex)"><rect x="-103" y="-103" width="206" height="206" fill="${b[0]}"/>${SCN[t] ? SCN[t]() : ""}<rect x="-103" y="-103" width="206" height="206" filter="url(#p-grain)" opacity="${P.grain}"/></g>`;
 }
 const glow = () => `<path d="${hexPath(0, 0, 93)}" fill="none" stroke="#FFF2A8" stroke-width="16" filter="url(#p-glow)"/><path d="${hexPath(0, 0, 89)}" fill="#FFF6C8" opacity=".18" stroke="#FFFDF0" stroke-width="5"/>`;
 
 /* ---------------------------------------------------------------- harbours: a paper label, plank strips, a folded boat */
-const TONE = { wood: "#2F7A46", brick: "#C8552F", sheep: "#74A82C", wheat: "#D8940F", ore: "#66758F" };
+const TONE = { wood: "#2F6B40", brick: "#C8593A", sheep: "#7FA93C", wheat: "#D8991C", ore: "#66728E" };
 const MINI = {
   wood: () => resShape("wood"), brick: () => resShape("brick"), sheep: () => resShape("sheep"), wheat: () => resShape("wheat"), ore: () => resShape("ore"),
 };
@@ -209,10 +174,10 @@ const boat = (sh, flip) => `<g transform="translate(${f(sh.x)} ${f(sh.y + 13 * s
 function port(p) {
   const q = p.badge, s = p.s || 1, tone = p.res ? TONE[p.res] : "#8A7B62";
   const pier = (pr) => { const d = pierD(pr); return `<path d="${d}" fill="none" stroke="${P.pier[0]}" stroke-width="${f(7 * s)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${P.pier[1]}" stroke-width="${f(3.6 * s)}" stroke-dasharray="${f(5 * s)} ${f(2 * s)}" stroke-linejoin="round"/>`; };
-  const R = (fill, grow, seed, extra = "") => { const x = q.x - q.w / 2 - grow, y = q.y - q.h / 2 - grow, w = q.w + 2 * grow, h = q.h + 2 * grow; return `<path d="${torn([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], 1.25 * s, seed, 4.5 * s)}" fill="${fill}" ${extra}/>`; };
+  const R = (fill, grow, seed, extra = "") => { const x = q.x - q.w / 2 - grow, y = q.y - q.h / 2 - grow, w = q.w + 2 * grow, h = q.h + 2 * grow; return `<path d="${torn([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], 2.7 * s, seed, 6 * s)}" fill="${fill}" ${extra}/>`; };
   const ic = q.icon, n = Math.round(Math.abs(q.x * 7 + q.y * 3)) + 2;
   const svg = `<g><g filter="url(#p-shadow)">${p.piers.map(pier).join("")}</g>${q.ship && !p.noBoat ? boat(q.ship, q.ship.flip) : ""}
-    <g filter="url(#p-shadow)">${R(P.core, 2.6 * s, n)}${R(tone, 0.7 * s, n + 1)}${R(P.pill, -1.9 * s, n + 2)}</g>
+    <g filter="url(#p-shadow)">${R(P.core, 4.4 * s, n)}${R(tone, 1.2 * s, n + 1)}${R(P.pill, -2.2 * s, n + 2)}</g>
     ${ic ? `<g transform="translate(${f(ic.x)} ${f(ic.y)}) scale(${+(ic.size / 56).toFixed(4)})">${MINI[p.res]()}</g>` : ""}</g>`;
   return { svg, labels: [{ x: q.text.x, y: q.text.y, text: p.ratio, size: q.text.size, color: P.token.ink, weight: 800 }], tick: { fill: tone, line: "rgba(40,30,20,.65)" } };
 }
@@ -276,14 +241,6 @@ const robberSpec = [
 
 /* ---------------------------------------------------------------- cards: torn paper pictures on card stock (names and counts stay as they are) */
 const RES = ["wood", "brick", "sheep", "wheat", "ore"];
-// one big motif per resource, standing at (0,0), roughly 190 wide and 170 high
-const HERO = {
-  wood: () => pine(0, 34, 3.05, P.wood[1]),
-  brick: () => kiln(3, 24, 2.9),
-  sheep: () => sheep(-6, 24, 3.6),
-  wheat: () => tuft(0, 32, 2.75),
-  ore: () => peak(0, 24, 3.1, P.ore[2], 33, 58),
-};
 const paperPiece = (body) => `<g filter="url(#p-pop)">${body}</g>`;
 const DEV_ART = {
   knight: () => paperPiece(`<path d="M-55,-52H45Q45,30 -5,62Q-55,30 -55,-52Z" fill="#2F66B0"/><path d="M-5,-52H45Q45,30 -5,62Z" fill="#0C1A24" opacity=".25"/><path d="M-14,-40H4V-12H30V6H4V40H-14V6H-40V-12H-14Z" fill="${CREAM}"/>`),
@@ -296,17 +253,16 @@ const DEV_TONE = { knight: ["#BFD6E8", "#8FB4D2"], roadBuilding: ["#F1D9B0", "#A
 function card(k, mini) {
   const res = RES.includes(k), id = "pc" + k + (mini ? "m" : ""), name = RES_NAME[k] || DEV_NAME[k], nt = night();
   const W = mini ? { x: 16, y: 16, w: 218, h: 254 } : { x: 20, y: 20, w: 210, h: 194 };
-  const cx = W.x + W.w / 2, base = W.y + (mini ? 158 : W.h - 36), s = mini ? 0.82 : 0.8; // small hand cards: the count and name lie over the lower half
-  const [bg, ground] = res ? (k === "sheep" ? [night() ? "#2E5560" : "#BFE2EC", P.sheep[1]] : k === "ore" ? [P.ore[3], P.ore[1]] : [P[k][3], P[k][0]]) : DEV_TONE[k];
-  const edgeD = tornBox(W.x, W.y, W.w, W.h, 4.2, k.length * 31 + 2);
+  const cx = W.x + W.w / 2, base = W.y + (mini ? 158 : W.h - 36), s = mini ? 1.7 : 1.6; // small hand cards: the count and name lie over the lower half
+  const [bg, ground] = res ? [P[k][0], P[k][0]] : DEV_TONE[k];
+  const edgeD = tornBox(W.x, W.y, W.w, W.h, 7, k.length * 31 + 2);
   const hill = sheet(0, 12, ground, k.length + 3);
-  const art = res ? HERO[k]() : DEV_ART[k]();
+  const art = res ? scraps(k, P[k][1], cx, W.y + (mini ? 84 : 94), s) : DEV_ART[k]();
   const stock = nt ? "#22323A" : "#FFFBEF", ink = nt ? "#F3E8DE" : "#33302B", tone = res ? TONE[k] : "#6A5A44", ty = mini ? 318 : 268;
-  return `<defs><clipPath id="${id}"><path d="${edgeD}"/></clipPath><clipPath id="${id}-s"><path d="${tornBox(11, 11, 228, 328, 4, 8)}"/></clipPath></defs>
-    <path d="${tornBox(3, 3, 244, 344, 4.5, 5)}" fill="${P.core}" stroke="${nt ? "#3A4C55" : "#B39F74"}" stroke-width="3"/><path d="${tornBox(11, 11, 228, 328, 4, 8)}" fill="${stock}"/><rect x="2" y="2" width="246" height="346" rx="14" filter="url(#p-grain)" clip-path="url(#${id}-s)" opacity="${f(P.grain * 0.5)}"/>
+  return `<defs><clipPath id="${id}"><path d="${edgeD}"/></clipPath><clipPath id="${id}-s"><path d="${tornBox(12, 12, 226, 326, 6, 8)}"/></clipPath></defs>
+    <path d="${tornBox(4, 4, 242, 342, 7, 5)}" fill="${P.core}" stroke="${nt ? "#3A4C55" : "#B39F74"}" stroke-width="3"/><path d="${tornBox(12, 12, 226, 326, 6, 8)}" fill="${stock}"/><rect x="2" y="2" width="246" height="346" rx="14" filter="url(#p-grain)" clip-path="url(#${id}-s)" opacity="${f(P.grain * 0.5)}"/>
     <path d="${edgeD}" transform="translate(4 5)" fill="${SH}" opacity=".3"/><path d="${edgeD}" fill="${P.core}" stroke="${P.core}" stroke-width="11" stroke-linejoin="round"/>
-    <g clip-path="url(#${id})"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="${bg}"/><g transform="translate(${cx} ${base - 4}) scale(1.25 1)">${hill}</g>
-      <g transform="translate(${cx} ${res ? base : base - (mini ? 56 : 48)}) scale(${res ? s : s * 1.18})">${art}</g><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" filter="url(#p-grain)" opacity="${f(P.grain * 0.6)}"/></g>
+    <g clip-path="url(#${id})"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="${bg}"/>${res ? art : `<g transform="translate(${cx} ${base - 4}) scale(1.25 1)">${hill}</g><g transform="translate(${cx} ${base - (mini ? 56 : 48)}) scale(${mini ? 0.97 : 0.94})">${art}</g>`}<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" filter="url(#p-grain)" opacity="${f(P.grain * 0.6)}"/></g>
     <rect x="${W.x + 6}" y="${ty - 34}" width="${W.w - 12}" height="5" rx="2.5" fill="${tone}"/>
     ${mini ? `<text x="125" y="${ty + 10}" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="700" font-size="${name.length > 11 ? 27 : 36}" fill="${ink}">${name}</text>`
       : `<text x="125" y="248" text-anchor="middle" font-family="Figtree, system-ui, sans-serif" font-weight="700" font-size="10" letter-spacing="2.6" fill="${tone}">${res ? "RESOURCE" : "DEVELOPMENT"}</text>
@@ -315,9 +271,9 @@ function card(k, mini) {
 }
 /** Card back: stacked sea sheets around a little paper island. */
 function cardBack() {
-  const [c0, c1, c2] = P.coast, hex = (r, fill, seed) => cut(torn(corners(125, 175, r), 4, seed), fill, 4, 6);
-  return `<path d="${tornBox(3, 3, 244, 344, 4.5, 5)}" fill="${P.core}"/><path d="${tornBox(13, 13, 224, 324, 5, 11)}" fill="${c0}"/>
-    ${hex(104, c1, 3)}${hex(84, c2, 4)}${hex(64, P.core, 5)}${hex(56, P.wood[0], 6)}<g transform="translate(122 208)">${pine(-4, 0, 1.35, P.wood[2])}</g>
+  const [c0, c1, c2] = P.coast, hex = (r, fill, seed) => cut(torn(corners(125, 175, r), 7, seed, 10), fill, 4, 6);
+  return `<path d="${tornBox(4, 4, 242, 342, 7, 5)}" fill="${P.core}"/><path d="${tornBox(14, 14, 222, 322, 7.5, 11)}" fill="${c0}"/>
+    ${hex(104, c1, 3)}${hex(84, c2, 4)}${hex(64, P.core, 5)}${hex(56, P.wood[0], 6)}${scraps("wood", P.wood[1], 125, 176, 0.8)}
     <rect x="14" y="14" width="222" height="322" filter="url(#p-grain)" opacity="${P.grain}"/>`;
 }
 /* ---------------------------------------------------------------- icons: flat paper cut-outs on the -50..50 box.
@@ -337,20 +293,9 @@ const box = (x, y, w, h) => `M${x},${y}h${w}v${h}h${-w}Z`;
 const STAR = (x, y, r) => "M" + Array.from({ length: 10 }, (_, i) => { const a = (i * 36 - 90) * Math.PI / 180, q = i % 2 ? r * 0.45 : r; return `${f(x + q * Math.cos(a))},${f(y + q * Math.sin(a))}`; }).join("L") + "Z";
 const HOUSE = "M-28,32V-4L-6,-28L16,-4V32Z";
 const glass = (plus) => ic([["M8,8L18,0L40,24Q42,30 37,35Q32,40 26,36L2,16Z", IC.brown], [disc(-8, -8, 28), IC.blue]], `<circle cx="-8" cy="-8" r="19" fill="${IC.cream}"/><path d="${box(-20, -12, 24, 8)}${plus ? box(-12, -20, 8, 24) : ""}" fill="${IC.ink}"/>`);
-/** The five resources, two or three big pieces each (icons and harbour labels). */
-function resShape(k) {
-  if (k === "wood") return ic([["M0,-42L36,28H-36Z", IC.green], [box(-8, 28, 16, 14), IC.brown]], fold("M0,-42L36,28H0Z"));
-  if (k === "brick") return ic([[box(-40, 2, 80, 34), IC.red], [box(-24, -34, 48, 34), "#E06A4C"]], fold(box(-40, 24, 80, 12) + box(-24, -12, 48, 12)) + `<path d="M0,2V36" stroke="${IC.cream}" stroke-width="6"/>`);
-  if (k === "sheep") {
-    const wool = "M-36,4Q-42,-20 -20,-22Q-10,-40 6,-28Q28,-36 28,-12Q40,8 22,18Q8,30 -6,20Q-30,30 -36,4Z";
-    return ic([[box(-20, 14, 11, 24) + box(6, 14, 11, 24), IC.ink], [wool, "#FFFDF4"], [disc(27, -10, 16), IC.ink]], `<path d="${wool}" fill="none" stroke="${IC.ink}" stroke-width="5"/><path d="${disc(27, -10, 16)}" fill="${IC.ink}"/>`);
-  }
-  if (k === "wheat") {
-    const d = "M-10,40V8Q-40,-2 -36,-34Q-16,-30 -10,-12Q-20,-30 0,-44Q20,-30 10,-12Q16,-30 36,-34Q40,-2 10,8V40Z";
-    return ic([[d, IC.gold]], fold("M0,-44Q20,-30 10,-12Q16,-30 36,-34Q40,-2 10,8V40H0Z", 0.18) + `<path d="${box(-16, 12, 32, 10)}" fill="${IC.red}"/>`);
-  }
-  return ic([["M-44,32L-10,-36L44,32Z", IC.slate]], fold("M-10,-36L44,32H4Z", 0.3) + `<path d="M-10,-36L6,-16L-2,-19L-10,-10L-16,-17L-23,-10Z" fill="${IC.cream}"/>`);
-}
+/** The five resources (icons and harbour labels): the tile's shape in the tile's colour, roughly torn. */
+const RES_IC = { wood: "#2F6B40", brick: "#C8593A", sheep: "#98C254", wheat: "#E5AB2C", ore: "#66728E" };
+const resShape = (k) => ic(SHAPES[k].map((pts, i) => [torn(pts, 3.4, k.length * 13 + i * 5 + 1, 11), RES_IC[k]]));
 function paperIcons() {
   const gear = "M" + Array.from({ length: 24 }, (_, i) => { const a = (i * 15 - 7.5) * Math.PI / 180, r = i % 4 < 2 ? 40 : 28; return `${f(r * Math.cos(a))},${f(r * Math.sin(a))}`; }).join("L") + "Z";
   const I = {
@@ -449,7 +394,7 @@ const paper = {
   rimW: 4,
   get hint() { return night() ? { halo: "rgba(255,214,140,.35)", fill: "#EDE4CC", ring: "#F0B45C", dot: "#F0B45C" } : { halo: "rgba(255,250,230,.45)", fill: "#FFFBEF", ring: "#D9623E", dot: "#D9623E" }; },
   get confirm() { return night() ? { fill: "#F0B45C", ring: "#1A2A30" } : { fill: "#D9714E", ring: "#FFF9F2" }; },
-  robberDx: 46, robberDy: -12, tokenDy: 6,
+  robberDx: 46, robberDy: -12, tokenDy: 15,
   get icons() { return { ...sunny.icons, ...spriteIcons() }; },
   get ci() { return ciSkin(); },
   get oi() { return oiSkin(); },
