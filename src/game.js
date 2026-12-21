@@ -464,7 +464,7 @@ class ColonistFullGame extends GameCore {
   _savedSummary() {
     if (!this._homeSave || this.winner || !this.players?.length) return null;
     return {
-      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : ""), // ⚓ (w51 the Big board)
+      mode: (this.isRush() || this.settings?.mode === "rush" ? "Rush" : "Classic") + (this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : this.settings?.board === "fog" ? " · Fog" : ""), // ⚓ (w51 the Big board, w81 Fog)
       turn: this.turn || 1,
       players: this.players.map((p) => ({ name: p.name, seat: p.id, vp: p.isHuman && !this.hotseat ? p.victoryPoints : (p.publicVictoryPoints ?? p.victoryPoints) })),
     };
@@ -1048,7 +1048,7 @@ class ColonistFullGame extends GameCore {
     // Rush is busy: the feed carries the play-by-play, toasts only for the big moments
     if (this.rush) return /(\bwins?\b|moved robber)/i.test(text);
     if (this._sbpQuiet) return false; // bots building between turns: one summary line instead
-    return /(rolled|built|upgraded|traded|played|stole|\bwins?\b|moved robber|\bcollects?\b)/i.test(text);
+    return /(rolled|built|upgraded|traded|played|stole|\bwins?\b|moved robber|\bcollects?\b|\bdiscovered\b)/i.test(text); // (w81 Fog: "discovered")
   }
 
   pushToast(text, cls = "") {
@@ -1905,9 +1905,10 @@ class ColonistFullGame extends GameCore {
       e.n += n.structure === "city" ? 2 : 1; e.city = e.city || n.structure === "city";
       by.set(n.owner, e);
     });
-    const title = hex.resource === "sea" ? "Sea" + (this._seaStyle?.() ? " · " + this.seaLabel().split(" · ")[1] : "") : hex.lake ? "Lake" : `${TERRAIN_NAME[hex.resource] || hex.resource}${hex.number ? ` · ${hex.number}` : ""}`;
+    const title = hex.resource === "sea" ? "Sea" + (this._seaStyle?.() ? " · " + this.seaLabel().split(" · ")[1] : "") : hex.lake ? "Lake" : hex.resource === "fog" ? "Fog" : `${TERRAIN_NAME[hex.resource] || hex.resource}${hex.number ? ` · ${hex.number}` : ""}`;
     let pays;
     if (hex.resource === "sea") pays = "";
+    else if (hex.resource === "fog") pays = `<div class="hc-row hc-none">Unexplored: build a road or settlement next to it to look</div>`; // w81 Fog
     else if (hex.resource === "desert" || !hex.number) pays = `<div class="hc-row hc-none">Pays nobody</div>`;
     else if (!by.size) pays = `<div class="hc-row hc-none">No one builds here yet</div>`;
     else pays = `<div class="hc-row"><span class="hc-lbl">${robber ? "Would pay" : "Pays"}</span>${[...by.entries()].sort((a, b) => b[1].n - a[1].n || a[0] - b[0]).map(([pid, e]) => {
@@ -1942,7 +1943,7 @@ class ColonistFullGame extends GameCore {
 
   // ── View: limits, clamping, motion ──────────────────────────────────────
   _minScale() { return this._fitScale; }
-  _maxScale() { return this._fitScale * (this.sea ? 3.4 : this.bigBoard || this.settings?.board === "double" ? 3 : 2.5); } // ⚓ the Seafarers map is bigger: zoom in further
+  _maxScale() { return this._fitScale * (this.sea ? 3.4 : this.bigBoard || this.settings?.board === "double" || this.settings?.board === "fog" ? 3 : 2.5); } // ⚓ the Seafarers map is bigger: zoom in further
 
   /** Island bounds (world) and the visible board area (screen), shared by fit and clamping. */
   _viewFrame() {
@@ -3765,6 +3766,7 @@ class ColonistFullGame extends GameCore {
       wheat: "#dab84e",
       ore: "#8a96a8",
       desert: "#dcc58a",
+      fog: "#cbd3dc", // w81 Fog
     };
     this.drawHexPath(hex.corners, true);
     ctx.save();
@@ -3842,7 +3844,7 @@ class ColonistFullGame extends GameCore {
       this.drawTokenPips(hex);
     }
 
-    const label = hex.lake ? "Lake" : hex.resource === "desert" ? "Desert" : RESOURCE_LABEL[hex.resource] || TERRAIN_NAME[hex.resource]; // ⚓ "Gold field"
+    const label = hex.lake ? "Lake" : hex.resource === "fog" ? "Fog" : hex.resource === "desert" ? "Desert" : RESOURCE_LABEL[hex.resource] || TERRAIN_NAME[hex.resource]; // ⚓ "Gold field" (w81 "Fog")
     ctx.fillStyle = "rgba(44, 24, 16, 0.5)";
     ctx.font = `600 ${Math.round(hxs * 0.12)}px Inter, system-ui, sans-serif`;
     ctx.textAlign = "center";
@@ -4984,7 +4986,7 @@ class ColonistFullGame extends GameCore {
     });
     const changed = this._patchSeats("sb", this.scoreboard, rows, avRow);
     const goal = this.scoreboard.parentElement?.querySelector("h2 .sub");
-    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : ""}`; // ⚓ 14 at sea (w51 and Roar Special by name)
+    if (goal && /points wins/.test(goal.textContent)) goal.textContent = `First to ${this.winPoints} points wins${this.sea ? " · " + this.seaLabel() : this.settings?.board === "double" ? " · Roar Special" : this.settings?.board === "fog" ? " · Fog" : ""}`; // ⚓ 14 at sea (w51 and Roar Special by name)
     if (this.playerStrip) {
       // 5–6 players: six compact chips in one row (src/six-ui.js)
       changed.push(...this._patchSeats("st", this.playerStrip, chips, avChip));

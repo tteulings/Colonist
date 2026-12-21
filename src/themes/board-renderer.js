@@ -10,7 +10,7 @@
 //  * The sea is a CSS layer behind the (transparent) canvas, so idle water costs no canvas work.
 import { hexPath, pipCount, f, harbourBadges, harbourScale, pierDot, drawPierDot } from "./art-util.js";
 import { motionReduced } from "./manager.js";
-import { lakeTile } from "../maps-art.js"; // v1.99.3 the Lake map's water tile
+import { lakeTile, fogTile } from "../maps-art.js"; // v1.99.3 the Lake map's water tile; w81 the fog's tile
 // ⚓ Seafarers drawing (only used while game.sea is set)
 import { seaArt, portLandHex, bakeSeaMarks, bakeSeaGrid, drawShips, drawPirateAndChips, drawShipSpots, ghostShip, ghostPirate, drawSeaPreview } from "../seafarers/render.js";
 /** v0.82: the free gap (art units, per road end) between a road's rounded cap and its node. */
@@ -322,7 +322,7 @@ export class SvgBoardRenderer {
       if (h.resource === "sea") continue; // ⚓
       const sk = h.lake ? "lake" : h.resource;
       if (!sprites[sk]) {
-        const art = h.lake ? lakeTile() : h.resource === "gold" ? seaArt(T).goldTile() : T.tile(h.resource); // ⚓ gold field, v1.99.3 lake
+        const art = h.lake ? lakeTile() : h.resource === "fog" ? fogTile() : h.resource === "gold" ? seaArt(T).goldTile() : T.tile(h.resource); // ⚓ gold field, v1.99.3 lake
         sprites[sk] = await rasterize(svgOf(-S, -S, 2 * S, 2 * S, k, art), 2 * S * k, 2 * S * k);
         if (gen !== this.bakeGen) return;
       }
@@ -396,7 +396,8 @@ export class SvgBoardRenderer {
     const nodes = new Map();
     g.nodes.forEach((n) => { if (n.structure) nodes.set(n.id, n.structure + ":" + n.owner); });
     const edges = new Set(g.edges.filter((e) => e.owner != null).map((e) => e.id));
-    return { nodes, edges, robber: this.game.robberHexId, gen: this.game.gameGen, roll: this.game.highlightRoll };
+    const fog = this.game.fog ? new Set(g.hexes.filter((h) => h.resource === "fog").map((h) => h.id)) : null; // w81 Fog: the hexes still under the fog
+    return { nodes, edges, robber: this.game.robberHexId, gen: this.game.gameGen, roll: this.game.highlightRoll, fog };
   }
 
   detectChanges(now) {
@@ -416,6 +417,7 @@ export class SvgBoardRenderer {
     for (const id of cur.edges) if (!prev.edges.has(id)) this.anims.push({ kind: "road", id, start: now, dur: 700 * M.k });
     if (prev.robber != null && cur.robber !== prev.robber) this.anims.push({ kind: "robber", from: prev.robber, to: cur.robber, start: now, dur: 1400 * M.k });
     if (cur.roll && cur.roll !== prev.roll && cur.roll.number) this.anims.push({ kind: "glow", number: cur.roll.number, start: now, dur: 2500 });
+    if (prev.fog && cur.fog) prev.fog.forEach((id) => { if (!cur.fog.has(id)) this.anims.push({ kind: "reveal", id, start: now, dur: 1700 }); }); // w81 the fog lifts
   }
 
   animFor(kind, id) { return this.anims.find((a) => a.kind === kind && a.id === id); }
@@ -490,6 +492,9 @@ export class SvgBoardRenderer {
     } else {
       this.drawFallbackBoard(ctx, devK);
     }
+
+    // 1a. w81 Fog: a hex the fog just lifted from: the cloud cover thins and drifts apart, a light ring shows where
+    this.anims.forEach((a) => { if (a.kind === "reveal") this.drawReveal(ctx, a, now, reduced); });
 
     // 1b. harbour corners: a small accent tick where each pier meets the coast (under every piece and marker;
     //     none on a corner that holds a settlement / city)
@@ -594,6 +599,40 @@ export class SvgBoardRenderer {
     ctx.globalAlpha = a;
     ctx.fillStyle = this.theme.dimFill;
     ctx.fill(HEX_P(97));
+    ctx.restore();
+  }
+
+  /** w81 Fog: the reveal of one hex. The baked layer still shows the fog for a moment (it is baked again with the hex's tile), so the cover is drawn
+   *  over it: held for a beat, then it fades while four cloud puffs drift outward; a soft light ring widens over the hex. Reduced motion: the ring only. */
+  drawReveal(ctx, a, now, reduced) {
+    const h = this.game.geometry.hexes[a.id];
+    if (!h) return;
+    const t = clamp01((now - a.start) / a.dur), c = this.hexArt(h);
+    const night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
+    ctx.save(); ctx.translate(c.x, c.y);
+    if (!reduced) {
+      const cover = t < 0.18 ? 1 : 1 - clamp01((t - 0.18) / 0.5);
+      if (cover > 0) {
+        ctx.save(); ctx.globalAlpha = cover; ctx.fillStyle = night ? "#5F6C7A" : "#DCE3EA"; ctx.fill(HEX_P(97)); ctx.restore();
+      }
+      const e = easing("cubic-bezier(.2,.8,.3,1)")(clamp01((t - 0.12) / 0.75));
+      ctx.fillStyle = night ? "rgba(214,222,231,1)" : "rgba(255,255,255,1)";
+      [[-1, -0.55], [1, -0.4], [-0.9, 0.6], [0.85, 0.65]].forEach(([dx, dy], i) => {
+        const al = (1 - e) * 0.9;
+        if (al <= 0.01) return;
+        ctx.globalAlpha = al;
+        const x = dx * (22 + 70 * e), y = dy * (18 + 56 * e), r = 26 + 16 * e + i * 2;
+        ctx.beginPath(); ctx.ellipse(x, y, r * 1.35, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+      });
+    }
+    const rt = clamp01((t - 0.1) / 0.8);
+    if (rt > 0 && rt < 1) {
+      ctx.globalAlpha = (1 - rt) * 0.85;
+      ctx.lineWidth = 8 * (1 - rt) + 2;
+      ctx.strokeStyle = night ? "#FFE7A8" : "#FFF4C8";
+      ctx.lineJoin = "round";
+      ctx.stroke(HEX_P(70 + 34 * rt));
+    }
     ctx.restore();
   }
 

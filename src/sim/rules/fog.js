@@ -8,6 +8,8 @@
 // (the search's rollouts) see a SAMPLED world, never the truth: fogDeterminize deals the unrevealed tiles, numbers and harbour types afresh from
 // what is still unseen (the public pool minus what is revealed), and the snapshot puts the truth back afterwards.
 //
+// The set-up. Its settlements stand on a corner of the clear band (FOG_SETUP_IN_BAND), so everyone starts in sight; one on the band's edge lifts the
+// fog from the hexes it touches like any other piece.
 // When it lifts. A road or a settlement that touches a corner of a fogged hex reveals it (any piece: set-up ones too). The first player to reveal a
 // land hex takes FOG_BONUS card of its resource from the bank, if the bank has one (not in the set-up: FOG_BONUS_IN_SETUP); a desert or a lake gives
 // nothing. A harbour shows once every hex on its coast side is revealed. The robber only goes to revealed land (never a lake, never the fog).
@@ -15,7 +17,7 @@
 // What the bots think a fogged hex is worth (fogHexScore): the average pips of the numbers still unseen over the hexes still fogged, plus the
 // chance it is land times the discovery card. Public information only (the pools are fixed and known; the revealed hexes are on the board).
 import { RESOURCES } from "../core/constants.js";
-import { FOG_BONUS, FOG_BONUS_IN_SETUP, FOG_NUMBERS } from "./fog-board.js";
+import { FOG_BONUS, FOG_BONUS_IN_SETUP, FOG_NUMBERS, fogBandIds } from "./fog-board.js";
 
 export const FOG = "fog"; // the resource of a hex under the fog
 const pips = (n) => (n ? 6 - Math.abs(7 - n) : 0);
@@ -80,6 +82,11 @@ export function fogTouch(g, player, nodeIds, setup = false) {
   }
   return out;
 }
+
+/** May a set-up settlement stand on this corner? Only where it touches the clear band (FOG_SETUP_IN_BAND), so everyone starts in sight. */
+export const FOG_SETUP_IN_BAND = true;
+const BAND = new Set(fogBandIds());
+export const fogSetupNode = (g, nodeId) => !FOG_SETUP_IN_BAND || g.geometry.nodes[nodeId].adjacentHexes.some((id) => BAND.has(id));
 
 /** The hexes the robber may go to: revealed land (no fog, no lake), not where it stands; the friendly-robber rule as in the base game. */
 export function fogThiefHexes(g, mover) {

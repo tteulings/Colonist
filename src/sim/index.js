@@ -82,6 +82,8 @@ export { BIG_MIN_PLAYERS, BIG_HEX_COUNT, isBigTable, bigAxialHexes, BIG_CENTER_S
 export { BOARD_KINDS, boardKindFor, boardPlayers, makeBoard, createBoardGeometry, BEGINNER_LAYOUT, assignTiles, assignPorts, seaAssignBoard, seaAssignRand, seaPorts, seaPortsRand } from "./rules/boards.js";
 export { SeaAI, installSeaAI } from "./bots/seafarers-ai.js";
 export { DOUBLE_HEX_COUNT, DOUBLE_WIN_POINTS, DOUBLE_BANK_SIZE, DOUBLE_DEV_DECK, DOUBLE_LIMITS, doubleAxialHexes, assignDoubleTiles, assignDoublePorts } from "./rules/double-board.js"; // w51 the Big board
+export { FOG_HEX_COUNT, FOG_WIN_POINTS, FOG_LIMITS, FOG_ROWS, FOG_BONUS, fogAxialHexes, fogBandIds, assignFogTiles, assignFogPorts } from "./rules/fog-board.js";
+export { FOG, fogExpect, fogHexScore, fogFinds } from "./rules/fog.js";
 // </group boards>
 
 // rules: the variant registry (V0): one descriptor per board choice (family, seats, board kind, caps, win target); unsupported combinations refused
@@ -91,7 +93,7 @@ export { VARIANTS, VARIANT_IDS, DEFAULT_VARIANT, variantById, variantOf, isVaria
 
 // rules: the variants' rule modules behind GameCore's fixed hooks (V2)
 // <group rule-modules>
-export { CLASSIC_RULES, SEA_RULES, rulesFor } from "./rules/modules.js";
+export { CLASSIC_RULES, SEA_RULES, FOG_RULES, rulesFor } from "./rules/modules.js";
 // </group rule-modules>
 
 // W: the win-chance estimator (mc/w.js; v2.0.40, W1): to-the-end playouts, set-up finished, public hidden info, CRN seeds, adaptive N

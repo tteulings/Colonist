@@ -20,6 +20,7 @@
 //   turnEnded    {seat, turn}                                        (no log line)
 //   shipMoved    {seat, from?, to?}
 //   islandReached{seat, island}                                      Seafarers: +2 for a new island
+//   fogRevealed  {seat, hex, res, number, bonus}                     w81 Fog: the fog lifted from a hex (res "lake" for a lake; bonus: cards taken)
 //   rolled       {seat, turn, total, d1, d2}  |  {rush:true, rollNo, total, d1, d2}
 //   produced     {seat, gain:{res:n}}                                one per player paid on a roll
 //   payout       {roll, gains:[{res:n} per seat]}                    the whole roll's payout (the cards fly, the toasts)
@@ -124,6 +125,12 @@ export function eventText(ev, g) {
       return ev.piece === "city" ? `${n} upgraded to a city.` : `${n} built ${ARTICLE[ev.piece]}.`;
     }
     case "shipMoved": return `${name(ev.seat)} moved a ship.`;
+    case "fogRevealed": { // w81 Fog: the fog lifted from a hex
+      const who = ev.seat != null ? name(ev.seat) : "Someone";
+      if (ev.res === "lake") return `${who} discovered a lake.`;
+      if (ev.res === "desert") return `${who} discovered the desert.`;
+      return `${who} discovered ${label(ev.res)} (${ev.number})${ev.bonus ? `: +${ev.bonus} ${label(ev.res)}` : ""}.`;
+    }
     case "islandReached": return `${name(ev.seat)} reached ${ev.island}: +2 points for a new island.`;
     case "rolled": return ev.rush ? `Roll #${ev.rollNo}: rolled ${ev.total}.` : `Turn ${ev.turn}: ${name(ev.seat)} rolled ${ev.total}.`;
     case "produced": return `${name(ev.seat)} collect${s(ev.seat)} ${resourceString(ev.gain)}.`;
