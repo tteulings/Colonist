@@ -323,7 +323,7 @@ export class SvgBoardRenderer {
       if (h.resource === "sea") continue; // ⚓
       const sk = h.lake ? "lake" : h.resource;
       if (!sprites[sk]) {
-        const art = h.lake ? lakeTile(!!this.game.fog) : h.resource === "fog" ? fogTile() : h.resource === "gold" ? seaArt(T).goldTile() : T.tile(h.resource); // ⚓ gold field, v1.99.3 lake
+        const art = h.lake ? (this.game.fog ? lakeTile(true, this.fogNight()) : lakeTile()) : h.resource === "fog" ? fogTile(this.fogNight()) : h.resource === "gold" ? seaArt(T).goldTile() : T.tile(h.resource); // ⚓ gold field, v1.99.3 lake
         sprites[sk] = await rasterize(svgOf(-S, -S, 2 * S, 2 * S, k, art), 2 * S * k, 2 * S * k);
         if (gen !== this.bakeGen) return;
       }
@@ -428,6 +428,9 @@ export class SvgBoardRenderer {
       if (prev.ports && cur.ports) cur.ports.forEach((e) => { if (!prev.ports.has(e)) this.anims.push({ kind: "portPulse", edgeId: e, start: now + step * i + 500, dur: 1300 }); });
     }
   }
+
+  /** w81 the fog's night colours: only on a board drawn at night (Sunny Island's Night / Dusk art); Wood and Silhouette keep their daylight board. */
+  fogNight() { return this.theme.id === "A" && ["night", "dusk"].includes(document.documentElement.dataset.palette); }
 
   animFor(kind, id) { return this.anims.find((a) => a.kind === kind && a.id === id); }
 
@@ -620,7 +623,7 @@ export class SvgBoardRenderer {
     const h = this.game.geometry.hexes[a.id];
     if (!h) return;
     const t = (now - a.start) / a.dur, c = this.hexArt(h);
-    const night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
+    const night = this.fogNight();
     const base = night ? "#8E9BA9" : "#D6E1E8", puff = night ? "rgba(226,232,239,.95)" : "rgba(255,255,255,.95)";
     ctx.save(); ctx.translate(c.x, c.y);
     const part = clamp01(t / 0.35); // the cover parts in the first third
@@ -654,7 +657,7 @@ export class SvgBoardRenderer {
     if (t <= 0 || t >= 1) return;
     const i = (this.game.ports || []).findIndex((p) => p.edgeId === a.edgeId), q = i >= 0 ? this.portData()[i]?.badge : null;
     if (!q) return;
-    const night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
+    const night = this.fogNight();
     ctx.save();
     ctx.globalAlpha = (1 - t) * 0.95;
     ctx.lineWidth = 6 * (1 - t) + 2;
@@ -677,7 +680,7 @@ export class SvgBoardRenderer {
       e.nodes.forEach((m) => G.nodes[m].adjacentHexes.forEach((h) => { if (G.hexes[h].resource === "fog") near.add(h); }));
     }));
     if (!near.size) return;
-    const night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
+    const night = this.fogNight();
     ctx.save();
     ctx.strokeStyle = night ? "rgba(255,217,121,.75)" : "rgba(214,150,30,.7)";
     ctx.lineWidth = 5; ctx.setLineDash([16, 12]); ctx.lineJoin = "round";

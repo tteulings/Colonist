@@ -294,20 +294,20 @@ async function bots() {
     let r = null, err = null, cards = 0, rev0 = null;
     try { r = playGame({ id: "fog-bots", seed: 5000 + i, seats, board: "fog", map: i % 3 ? "balanced" : "random", stopTurn: 400, onStart: (gg) => { rev0 = gg.fog.rev.slice(); } }); }
     catch (e) { err = String(e.stack || e).split("\n").slice(0, 3).join(" | "); }
-    if (r && rev0) cards = g.fog.truth.filter((t, h) => g.fog.rev[h] && !rev0[h] && C.RESOURCES.includes(t.r)).length; // land revealed after the set-up: one card each (while the bank has one)
+    if (r && rev0) cards = g.fog.truth.filter((t, h) => g.fog.found[h] >= 0 && !rev0[h] && C.RESOURCES.includes(t.r)).length; // (found: a seat's look, not the lift at the end) // land revealed after the set-up: one card each (while the bank has one)
     if (err || !r || r.winner == null || r.vp[r.winner] < 12) { problems.push({ i, seats, err, turns: r?.turns, vp: r?.vp }); continue; }
     const P = g.players, lim = P.every((p) => p.settlements.size <= 6 && p.cities.size <= 4 && p.roads.size <= 17);
     const sum = C.RESOURCES.every((k) => g.bank[k] + P.reduce((a, p) => a + p.resources[k], 0) === 19);
     if (!lim || !sum) problems.push({ i, lim, sum });
     seatWins[n][r.winner] += 1; turns[n].push(r.turns);
     wins[seats[r.winner]] = (wins[seats[r.winner]] || 0) + 1;
-    reveals += g.fog.n; bonus += cards; ports += g.ports.length;
+    reveals += g.fog.n; bonus += cards; ports += g.fog.ports.filter((q) => g.geometry.edges[q.edgeId].hexIds.every((h) => rev0[h] || g.fog.found[h] >= 0)).length; // (what the seats found; the end of the game lifts the rest)
   }
   const avg = (a) => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : "-");
   const done = turns[3].length + turns[4].length;
   console.log(`BOTS ${done}/${N} finished in ${((Date.now() - t0) / 1000).toFixed(0)} s; avg rounds 3p ${avg(turns[3])} (min ${Math.min(...turns[3])}, max ${Math.max(...turns[3])}), 4p ${avg(turns[4])} (min ${Math.min(...turns[4])}, max ${Math.max(...turns[4])})`);
   console.log(`BOTS wins by seat: 3p ${JSON.stringify(seatWins[3])}  4p ${JSON.stringify(seatWins[4])}; by bot ${JSON.stringify(wins)}`);
-  console.log(`BOTS per game: ${(reveals / Math.max(1, done)).toFixed(1)} of 18 fogged hexes revealed, ${(bonus / Math.max(1, done)).toFixed(1)} land hexes discovered after the set-up (a card each), ${(ports / Math.max(1, done)).toFixed(1)} of 9 harbours in sight at the end`);
+  console.log(`BOTS per game: ${(reveals / Math.max(1, done)).toFixed(1)} of 42 fogged hexes revealed by the seats, ${(bonus / Math.max(1, done)).toFixed(1)} land hexes discovered after the set-up (a card each), ${(ports / Math.max(1, done)).toFixed(1)} of 9 harbours found`);
   ok(!problems.length, `bots: ${N} bot-only games (3 and 4 players) finish at 12+, pieces within limits, the cards add up`, problems.slice(0, 5));
 }
 

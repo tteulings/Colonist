@@ -1031,7 +1031,15 @@ class ColonistFullGame extends GameCore {
       }
     });
     // w81 Fog: the game is won, the fog lifts from the whole island (the review shows it all; never inside a look-ahead or a probe)
-    bus.on("fogEnd", (e) => { if (e.type === "won" && this.fog && !this.__hypo && !this.__probing) { this.rules?.liftAll?.(this); this.render?.(); } });
+    // and on the Classic board (no art renderer) a revealed hex gets its lift: the clouds part, a gold ring (the art themes animate it themselves)
+    bus.on("fogEnd", (e) => {
+      if (!this.fog || this.__hypo || this.__probing) return;
+      if (e.type === "won") { this.rules?.liftAll?.(this); this.render?.(); }
+      else if (e.type === "fogRevealed" && !this.boardRenderer && !motionReduced()) {
+        const now = performance.now(), step = e.hexes.length > 8 ? 40 : 150;
+        this._fogLifts = [...(this._fogLifts || []), ...e.hexes.map((id, i) => ({ id, start: now + step * i, dur: 1000 }))];
+      }
+    });
     // the pop-in animation of a piece that appears on the board
     bus.on("anim", (e) => {
       if (e.type !== "placed") return;
@@ -3760,8 +3768,50 @@ class ColonistFullGame extends GameCore {
     ctx.closePath();
   }
 
+  /** w81 Fog on the Classic board: the same pale haze with cloud banks and a soft dashed rim as the art themes' fog tile (src/maps-art.js fogTile),
+   *  no label. alpha < 1: the cover thinning while it lifts (the reveal), the clouds drifting apart by `part` (0..1). */
+  _drawClassicFog(hex, alpha = 1, part = 0) {
+    const ctx = this.ctx, R = this.geometry.hexSize, k = R / 100, { x: cx, y: cy } = hex.center;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    this.drawHexPath(hex.corners, true);
+    const gr = ctx.createLinearGradient(cx - R * 0.5, cy - R, cx + R * 0.3, cy + R);
+    gr.addColorStop(0, "#DCE6EC"); gr.addColorStop(1, "#C8D5DE");
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.clip();
+    const bank = (x, y, w, a, dir) => { // a cloud bank: three puffs on a flat base
+      const X = cx + (x + dir * part * 60) * k, Y = cy + y * k, W = w * k;
+      ctx.fillStyle = `rgba(244,248,251,${a})`;
+      ctx.beginPath(); ctx.arc(X - W * 0.45, Y - W * 0.12, W * 0.36, 0, Math.PI * 2); ctx.arc(X + W * 0.05, Y - W * 0.3, W * 0.48, 0, Math.PI * 2); ctx.arc(X + W * 0.55, Y - W * 0.08, W * 0.34, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(X - W * 0.8, Y - W * 0.12, W * 1.7, W * 0.12);
+    };
+    bank(-30, -30, 46, 0.5, -1); bank(40, -2, 40, 0.8, 1); bank(-40, 34, 52, 0.8, -1); bank(30, 62, 36, 0.5, 1); bank(-70, 2, 26, 0.5, -1);
+    this.drawHexPath(hex.corners, true);
+    ctx.setLineDash([14 * k, 10 * k]); ctx.strokeStyle = "rgba(159,175,188,.38)"; ctx.lineWidth = 5 * k; ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  /** w81 the reveal on the Classic board, over the new tile: the clouds part and thin out (first 35%), then a brief gold ring (not on open sea). */
+  _drawClassicFogLifts() {
+    if (!this._fogLifts?.length) return;
+    const now = performance.now(), ctx = this.ctx;
+    this._fogLifts = this._fogLifts.filter((a) => now < a.start + a.dur);
+    for (const a of this._fogLifts) {
+      const hex = this.geometry.hexes[a.id]; if (!hex) continue;
+      const t = Math.max(0, (now - a.start) / a.dur);
+      if (t < 0.35) this._drawClassicFog(hex, 1 - t / 0.35, t / 0.35);
+      if (t > 0.3 && t < 0.9 && hex.resource !== "sea") {
+        const u = (t - 0.3) / 0.6;
+        ctx.save(); ctx.globalAlpha = Math.sin(u * Math.PI) * 0.9;
+        this.drawHexPath(hex.corners, true); ctx.strokeStyle = "#F2C14E"; ctx.lineWidth = this.geometry.hexSize * 0.07; ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
   drawHex(hex) {
     const ctx = this.ctx;
+    if (hex.resource === "fog") { this._drawClassicFog(hex); return; } // w81
     const tileStyle = {
       wood: "#3a7d3a",
       brick: "#c86a42",
@@ -7705,6 +7755,7 @@ class ColonistFullGame extends GameCore {
     this.ctx.translate(this.view.offsetX, this.view.offsetY);
     this.ctx.scale(this.view.scale, this.view.scale);
     this.geometry.hexes.forEach((hex) => { if (hex.resource !== "sea") this.drawHex(hex); }); // ⚓ sea hexes: open water
+    if (this.fog) this._drawClassicFogLifts(); // w81
     this.drawRobberModeOverlay();
     this.drawRollHighlight();
     this._dimForPlacement(); // v0.81
