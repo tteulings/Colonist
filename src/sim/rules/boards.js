@@ -4,7 +4,7 @@
 //                                                                               hexes, ports, robber, pirate, rng }
 //
 // kind: "classic" (the 19-hex island; 5-6 players: the 30-hex island of the extension), "classic-double" (the Big board, 38 hexes, 3-6
-// players: ./double-board.js), "fog" (w81 Fog, 30 hexes, 3-4 players, ./fog-board.js: dealt face up, band = the clear hexes), "map:lake", "map:isthmus", "random-shape",
+// players: ./double-board.js), "fog" (w81 Fog, a 55-hex frame with a random 30-hex island, 3-4 players, ./fog-board.js: dealt face up, band = the clear hexes), "map:lake", "map:isthmus", "random-shape",
 // "sea:newShores" (the fixed Seafarers scenario "Heading for New Shores") or "sea-random" (Random Seafarers). The settings ids of the game
 // ("island", "lake", "isthmus", "shape", "seafarers", "randsea") are accepted too (boardKindFor maps them). map: "random" | "balanced" |
 // "beginner" (the tile mode of settings.map). players: 2-6 on the classic island, 2-4 on every other board (what normalizeSettings allows;
@@ -394,7 +394,7 @@ export function makeBoard({ kind = "classic", seed, rng, players = 4, map = "ran
   else mapSeed = null;
   const seaLayout = k === "sea:newShores" ? layoutHexes() : k === "sea-random" ? randSeaLayout(shape) : null;
   const dbl = k === "classic-double"; // the Big board (./double-board.js): 38 hexes, centred and scaled like a map board's shape
-  const fog = k === "fog"; // w81 Fog (./fog-board.js): 30 hexes, the true board (the game covers what lies under the fog, ./fog.js)
+  const fog = k === "fog"; // w81 Fog (./fog-board.js): a 55-hex frame, the true board (the game covers what lies under the fog, ./fog.js)
   const mapHexes = sea ? null : dbl ? doubleAxialHexes() : fog ? fogAxialHexes() : mapLayout(board, shape);
   const layout = seaLayout || mapHexes;
   const geometry = createBoardGeometry(width, height, layout, big, !!mapHexes);

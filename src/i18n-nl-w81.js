@@ -6,7 +6,9 @@ export const NL_W81 = [
   ["Explore the island: part of it lies under the fog.", "Ontdek het eiland: een deel ligt onder de mist."],
   ["Explore the island: part of it lies under the fog. 3–4 players, 12 points.", "Ontdek het eiland: een deel ligt onder de mist. 3–4 spelers, 12 punten."],
   ["Unexplored: build a road or settlement next to it to look", "Onontdekt: bouw er een weg of dorp naast om te kijken"],
-  ["{x} discovered a lake.", "{x} ontdekte een meer."], ["{x} discovered the desert.", "{x} ontdekte de woestijn."],
-  // the log line of a reveal: the resource keeps its capital here ("Blauw ontdekte Graan (8)"), the card it pays is lower case as elsewhere
-  ...RES.flatMap(([en, nl, low]) => [[`{x} discovered ${en} ({n}).`, `{x} ontdekte ${nl} ({n}).`], [`{x} discovered ${en} ({n}): +{n2} ${en}.`, `{x} ontdekte ${nl} ({n}): +{n2} ${low}.`]]),
+  // r2 the log line of a look under the fog: "Blauw verkende de mist: Erts 5, zee, een meer. Eerste blik: +1 erts." (the items: one sentence piece each)
+  ["{x} explored the fog: {y}.", "{x} verkende de mist: {y}."], ["{x} explored the fog: {y}. First look: {z}.", "{x} verkende de mist: {y}. Eerste blik: {z}."],
+  ["sea", "zee"], ["a lake", "een meer"], ["the desert", "de woestijn"], ["a 3:1 harbour", "een 3:1-haven"],
+  ...RES.flatMap(([en, nl, low]) => [[`${en} {n}`, `${nl} {n}`], [`+{n} ${en}`, `+{n} ${low}`], [`a ${en} harbour`, `een ${low}haven`]]),
+  ["Build toward the fog to discover land", "Bouw richting de mist om land te ontdekken"],
 ];

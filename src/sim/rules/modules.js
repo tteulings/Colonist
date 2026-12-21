@@ -45,7 +45,7 @@
 
 import { COSTS_SEA } from "../core/constants.js";
 import { hasResources } from "../core/state.js";
-import { fogDealt, fogTouch, fogThiefHexes, fogToJSON, fogSnap, fogRestore, fogDeterminize, fogSetupNode } from "./fog.js"; // w81 Fog
+import { fogDealt, fogTouch, fogThiefHexes, fogToJSON, fogSnap, fogRestore, fogDeterminize, fogNodeOk, fogRoadOk } from "./fog.js"; // w81 Fog
 
 export const CLASSIC_RULES = Object.freeze({
   id: "classic",
@@ -168,7 +168,8 @@ export const FOG_RULES = Object.freeze({
   ...CLASSIC_RULES,
   id: "fog",
   dealt: (g, B) => fogDealt(g, B),
-  nodeAllowed: (g, n, setup) => !setup || fogSetupNode(g, n), // the set-up's settlements stand at the clear band (a corner of one of its hexes)
+  roadRule: (g, p, e) => fogRoadOk(g, e), // not across open water (land or fog on a side); the classic rule decides the rest
+  nodeAllowed: (g, n, setup) => fogNodeOk(g, n, setup), // revealed land at the corner; the set-up's settlements stand at the clear band
   setupFilter: true,
   onPlaced: (g, p, nodes, setup) => { fogTouch(g, p, nodes, setup); },
   thiefHexes: (g, mover) => fogThiefHexes(g, mover),

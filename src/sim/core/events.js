@@ -20,7 +20,7 @@
 //   turnEnded    {seat, turn}                                        (no log line)
 //   shipMoved    {seat, from?, to?}
 //   islandReached{seat, island}                                      Seafarers: +2 for a new island
-//   fogRevealed  {seat, hex, res, number, bonus}                     w81 Fog: the fog lifted from a hex (res "lake" for a lake; bonus: cards taken)
+//   fogRevealed  {seat, hexes, tiles:[{hex,res,number}], bonus:{res:n}, ports}  w81 Fog: the fog lifted (res "lake" / "sea"; bonus: cards taken; ports: harbours now in sight)
 //   rolled       {seat, turn, total, d1, d2}  |  {rush:true, rollNo, total, d1, d2}
 //   produced     {seat, gain:{res:n}}                                one per player paid on a roll
 //   payout       {roll, gains:[{res:n} per seat]}                    the whole roll's payout (the cards fly, the toasts)
@@ -125,11 +125,12 @@ export function eventText(ev, g) {
       return ev.piece === "city" ? `${n} upgraded to a city.` : `${n} built ${ARTICLE[ev.piece]}.`;
     }
     case "shipMoved": return `${name(ev.seat)} moved a ship.`;
-    case "fogRevealed": { // w81 Fog: the fog lifted from a hex
+    case "fogRevealed": { // w81 Fog: the fog lifted (one line for the whole look: "Blue explored the fog: Ore 5, sea. First look: +1 Ore.")
       const who = ev.seat != null ? name(ev.seat) : "Someone";
-      if (ev.res === "lake") return `${who} discovered a lake.`;
-      if (ev.res === "desert") return `${who} discovered the desert.`;
-      return `${who} discovered ${label(ev.res)} (${ev.number})${ev.bonus ? `: +${ev.bonus} ${label(ev.res)}` : ""}.`;
+      const item = (t) => (t.res === "lake" ? "a lake" : t.res === "sea" ? "sea" : t.res === "desert" ? "the desert" : `${label(t.res)} ${t.number}`);
+      const b = Object.entries(ev.bonus || {}).filter(([, n]) => n > 0).map(([r, n]) => `+${n} ${label(r)}`);
+      const h = (ev.ports || []).map((t) => (t === "any" ? "a 3:1 harbour" : `a ${label(t)} harbour`));
+      return `${who} explored the fog: ${[...(ev.tiles || []).map(item), ...h].join(", ")}.${b.length ? ` First look: ${b.join(", ")}.` : ""}`;
     }
     case "islandReached": return `${name(ev.seat)} reached ${ev.island}: +2 points for a new island.`;
     case "rolled": return ev.rush ? `Roll #${ev.rollNo}: rolled ${ev.total}.` : `Turn ${ev.turn}: ${name(ev.seat)} rolled ${ev.total}.`;
