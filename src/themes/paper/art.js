@@ -214,6 +214,13 @@ const robberSpec = () => lay([
   { el: "circle", cx: -4, cy: -13, r: 2.2, fill: "#FFF4D8" },
   { el: "circle", cx: 4, cy: -13, r: 2.2, fill: "#FFF4D8" },
 ]);
+/** The ship on the sea (src/seafarers/render.js draws it): hull, deck and two sails as torn outlines. */
+const TORN_SHIP = {
+  hull: torn([[7.6, 0], [3.4, -3.6], [-7.5, -3.4], [-7.5, 3.4], [3.4, 3.6]], 0.55, 101, 2.2),
+  deck: torn([[4.6, 0], [2, -1.9], [-5.4, -1.8], [-5.4, 1.8], [2, 1.9]], 0.3, 102, 2),
+  main: torn([[-0.9, -12.6], [-6.8, -2.4], [-0.9, -2.4]], 0.55, 103, 2.2),
+  jib: torn([[0.9, -11], [5, -2.4], [0.9, -2.4]], 0.45, 104, 2.2),
+};
 /** A road: a torn strip from p to q, `width` across. */
 function tornRoad(p, q, width) {
   const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, h = width / 2, e = h * 0.6;
@@ -340,6 +347,16 @@ function die(n) {
   return `<path d="${face}" transform="translate(7 9)" fill="${SH}" opacity=".28"/><path d="${face}" transform="translate(5 5)" fill="#B59B6C"/><path d="${face}" fill="#FFFBEF" stroke="#A8906A" stroke-width="2"/>${PIPS[n].map(([x, y]) => `<circle cx="${x - 2}" cy="${y - 2}" r="6.4" fill="${n === 1 ? IC.red : IC.ink}"/>`).join("")}`;
 }
 
+function thumb() {
+  const pos = [[0, 0], [28, 0], [-28, 0], [14, 24.2], [-14, 24.2], [14, -24.2], [-14, -24.2]];
+  const kinds = ["desert", "wheat", "wood", "brick", "ore", "sheep", "wood"];
+  const tiles = pos.map(([x, y], i) => {
+    const k = kinds[i];
+    return `<path d="${torn(corners(x, y, 17.5), 1.1, i + 3, 5)}" fill="${P.core}"/><path d="${torn(corners(x, y, 14.6), 0.9, i + 21, 5)}" fill="${P[k][0]}"/>${k === "desert" ? "" : scraps(k, P[k][1], x, y, 0.17)}`;
+  }).join("");
+  return `<svg viewBox="-80 -45 160 90" preserveAspectRatio="xMidYMid slice"><rect x="-80" y="-45" width="160" height="90" fill="${P.coast[0]}"/><path d="${torn(corners(0, 0, 50), 3, 41, 6)}" fill="${P.coast[2]}"/><path d="${torn(corners(0, 0, 45), 2.4, 43, 6)}" fill="${P.coast[4]}"/>${tiles}</svg>`;
+}
+
 const paper = {
   id: "paper",
   chrome: "A", // <html data-theme>: the UI chrome is Sunny Island's; data-board="paper" tints the sea (themes/theme-paper.css)
@@ -365,6 +382,7 @@ const paper = {
   pieces: { settlement: (c) => (night() ? litWin(home(c)) : home(c)), city: (c) => (night() ? litWin(cityArt(c)) : cityArt(c)), plainSettlement: home, plainCity: cityArt, get robber() { return robberSpec(); }, settlementDy: -2, cityDy: -4 },
   sea: {
     ship: (c) => paperShip(c),
+    hull: TORN_SHIP,
     pirate: pirateSpec(),
     goldTile: () => tile("gold"),
     seaMark: { line: "rgba(255,255,255,.16)", wave: "rgba(240,252,248,.45)" },
@@ -384,6 +402,7 @@ const paper = {
   swatch: () => `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="${P.coast[0]}"/><path d="M0,15 L9,11 L18,17 L27,10 L36,14 V36 H0Z" fill="${P.coast[2]}"/><path d="M0,23 L10,18 L19,24 L28,19 L36,23 V36 H0Z" fill="#FFFDF4"/><path d="M0,26 L10,21 L19,27 L28,22 L36,26 V36 H0Z" fill="${P.wood[0]}"/></svg>`,
   uiDefs: () => sunny.uiDefs() + boardDefs(), // the card and icon cut-outs use the paper filters
   pipCount,
+  thumb, // the picker's preview: seven torn tiles on the sea
 };
 
 export default paper;
