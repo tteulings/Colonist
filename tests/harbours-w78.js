@@ -9,7 +9,10 @@
 //    lies out at sea and its docks end on its rules edge's two corners; Classic (19 hexes) and the 5-6 player island lay out exactly as before
 //    (no "tilt" there);
 // 2. the browser, Roar Special at 360 x 700 (Rush and Classic) and 360 x 780, the Classic island at 360 x 700: the renderer's baked layer
-//    reaches every harbour pill (and its ship), and the island with its pills lies inside the visible board area.
+//    reaches every harbour pill (and its ship), and the island with its pills lies inside the visible board area;
+// 3. w80 (the user chose option B: no offer room): Roar Special Rush at 360 x 700 in play keeps no room for a bot's offer above the hand: the
+//    fitted board is taller than with the old reserved band (OFFER_ROOM 86 px) and its bottom reaches into that former band; a bot's offer
+//    card then lies over the board, on top of it (the topmost element at its Accept button) and a tap on Accept takes the offer, not the board.
 const port = +process.argv[2] || 9181, ONLY = process.env.ONLY || "";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); if (!c) fails += 1; };
@@ -50,6 +53,42 @@ async function headless() {
   ok(!tiltElsewhere, "Classic island and the 5-6 player island: no pill tilts (laid out as before)", tiltElsewhere);
 }
 
+// w80: user chose no offer room (option B)
+const R80 = 86; // the old OFFER_ROOM (w66), only to measure against
+async function noOfferRoom(page, G, tag) {
+  await G(async () => { const g = window.__colonistGame, t0 = Date.now(); // finish the set-up (the human's picks made for it)
+    while (g.setupPhase && Date.now() - t0 < 90000) { const p = g.players[g.setupQueue?.[g.setupStep]] || g.currentPlayer;
+      if (p && p.isHuman) { try { if (g.setupAction === "settlement") g._commitSetup(p, { type: "settlement", id: g.getBestInitialSettlementNode(p) }); else if (g.setupAction === "road") { for (const e of g.geometry.edges.filter((x) => x.owner == null && x.nodes.includes(g.lastSetupNodeId))) { g._commitSetup(p, { type: "road", id: e.id }); if (g.setupAction !== "road") break; } } } catch (_) {} }
+      await new Promise((r) => setTimeout(r, 120)); } });
+  await page.waitForFunction(() => document.body.classList.contains("rush-live"), null, { timeout: 15000 }).catch(() => {});
+  await G(() => { const g = window.__colonistGame; g.rush.offers = []; g._lastOffersKey = null; g.render(); document.querySelectorAll("#dockTip").forEach((e) => (e.hidden = true)); g.fitView(); });
+  await sleep(1200);
+  const f = await G(() => { const g = window.__colonistGame, { box, vp } = g._viewFrame(), v = g.view, cv = g.canvas.getBoundingClientRect(), k = cv.width / g.boardWidth;
+    const bw = box.maxX - box.minX, bh = box.maxY - box.minY, fit = Math.min(vp.W / bw, vp.H / bh);
+    const slack = vp.H - bh * fit, R = 86, d = slack >= 2 * R ? 0 : slack >= R ? 2 * R - slack : R; // the w66 reservation (R: OFFER_ROOM), for comparison
+    const oldFit = Math.min(vp.W / bw, (vp.H - d) / bh);
+    const fan = parseFloat(getComputedStyle(g.app).getPropertyValue("--fan-h")) || 112;
+    const formerBand = cv.top + (g.boardHeight - (fan - g._handLip() + 12) - R) * k; // the old band's top edge (BOARD_MARGIN 12)
+    return { live: !g.setupPhase && document.body.classList.contains("rush-live"), scale: +v.scale.toFixed(4), fit: +fit.toFixed(4), oldFit: +oldFit.toFixed(4), hNow: +(bh * fit * k).toFixed(1), hOld: +(bh * oldFit * k).toFixed(1),
+      landBot: +(cv.top + (v.offsetY + box.maxY * v.scale) * k).toFixed(1), frameBot: +(cv.top + (vp.t + vp.H) * k).toFixed(1), formerBand: +formerBand.toFixed(1) }; });
+  console.log(`w80 ${tag}: ${JSON.stringify(f)}`);
+  ok(f.live && f.frameBot > f.formerBand + R80 / 2 && Math.abs(f.scale - f.fit) <= f.fit * 0.02 && f.fit > f.oldFit * 1.15, `${tag} w80: in play the Rush board's fit frame runs past the former offer band (no room kept), the board taller than with it`, f);
+  ok(f.landBot > f.formerBand + 4, `${tag} w80: the board's bottom reaches into the former offer band`, f);
+  await G(() => { const g = window.__colonistGame; g.players[1].resources.wood += 2; g._me().resources.brick += 2; const z = () => Object.fromEntries(Object.keys(g._me().resources).map((r) => [r, 0]));
+    g.rush.offers.push({ id: 980, fromId: 1, give: { ...z(), wood: 1 }, want: { ...z(), brick: 1 }, armed: true, expiresAt: g.rush.clockMs + 60000 }); g._lastOffersKey = null; g.render(); });
+  await sleep(700);
+  const o = await G(() => { const g = window.__colonistGame, a = document.querySelector('#rushOffers [data-accept="980"]'), r = a?.getBoundingClientRect(), c = document.querySelector("#rushOffers .rush-offer:last-child")?.getBoundingClientRect();
+    if (!r) return { none: true };
+    const x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y), cv = g.canvas.getBoundingClientRect(), k = cv.width / g.boardWidth, { box } = g._viewFrame();
+    const landBot = cv.top + (g.view.offsetY + box.maxY * g.view.scale) * k;
+    return { x, y, onTop: top === a || a.contains(top), over: !!c && c.top < landBot, cardTop: c && +c.top.toFixed(1), landBot: +landBot.toFixed(1), disabled: a.disabled, brick: g._me().resources.brick, wood: g._me().resources.wood }; });
+  ok(!o.none && o.onTop && !o.disabled && o.over, `${tag} w80: a bot's offer lies over the board's bottom, its Accept button the topmost element there`, o);
+  if (!o.none) await page.touchscreen.tap(o.x, o.y);
+  await sleep(600);
+  const t = await G(() => { const g = window.__colonistGame; return { left: g.rush.offers.some((x) => x.id === 980), brick: g._me().resources.brick, wood: g._me().resources.wood, confirm: !!g.confirmBuild, pending: g.pendingAction || null }; });
+  ok(!t.left && t.brick === o.brick - 1 && t.wood === o.wood + 1 && !t.confirm, `${tag} w80: a tap on Accept takes the offer (the board under the card gets no tap)`, { o, t });
+}
+
 async function browser() {
   const { chromium } = require("playwright");
   const T = require("./tlib-human.js");
@@ -84,6 +123,7 @@ async function browser() {
     });
     ok(!r.off.length, `${tag}: the baked layer reaches every harbour pill and ship (none baked off its edge)`, r);
     ok(!r.cut, `${tag}: every harbour pill inside the visible board area at Fit`, r);
+    if (mode === "rush" && h === 700 && seed === 4) await noOfferRoom(page, G, tag);
     ok(!errors.length, `${tag}: no page errors`, errors.slice(0, 3));
     await ctx.close();
   }
