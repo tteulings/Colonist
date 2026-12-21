@@ -1030,6 +1030,8 @@ class ColonistFullGame extends GameCore {
         default:
       }
     });
+    // w81 Fog: the game is won, the fog lifts from the whole island (the review shows it all; never inside a look-ahead or a probe)
+    bus.on("fogEnd", (e) => { if (e.type === "won" && this.fog && !this.__hypo && !this.__probing) { this.rules?.liftAll?.(this); this.render?.(); } });
     // the pop-in animation of a piece that appears on the board
     bus.on("anim", (e) => {
       if (e.type !== "placed") return;

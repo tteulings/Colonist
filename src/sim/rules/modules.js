@@ -45,7 +45,7 @@
 
 import { COSTS_SEA } from "../core/constants.js";
 import { hasResources } from "../core/state.js";
-import { fogDealt, fogTouch, fogThiefHexes, fogToJSON, fogSnap, fogRestore, fogDeterminize, fogNodeOk, fogRoadOk } from "./fog.js"; // w81 Fog
+import { fogDealt, fogTouch, fogThiefHexes, fogToJSON, fogSnap, fogRestore, fogDeterminize, fogNodeOk, fogRoadOk, fogLiftAll } from "./fog.js"; // w81 Fog
 
 export const CLASSIC_RULES = Object.freeze({
   id: "classic",
@@ -178,6 +178,7 @@ export const FOG_RULES = Object.freeze({
   restoreState: (g, x) => fogRestore(g, x),
   determinizeHidden: (g, rng) => fogDeterminize(g, rng),
   planKey: (g) => `|f${g.fog?.ver ?? 0}`,
+  liftAll: (g) => fogLiftAll(g), // the screen's game at its end (src/game.js): the review shows the whole island
 });
 
 /** The rule module of a variant descriptor. */

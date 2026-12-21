@@ -423,8 +423,9 @@ export class SvgBoardRenderer {
     // that comes into sight pulses once when its coast has shown
     if (prev.fog && cur.fog) {
       let i = 0;
-      prev.fog.forEach((id) => { if (!cur.fog.has(id)) this.anims.push({ kind: "reveal", id, start: now + 150 * i++, dur: 1000 * M.k }); });
-      if (prev.ports && cur.ports) cur.ports.forEach((e) => { if (!prev.ports.has(e)) this.anims.push({ kind: "portPulse", edgeId: e, start: now + 150 * i + 500, dur: 1300 }); });
+      const nRev = [...prev.fog].filter((id) => !cur.fog.has(id)).length, step = nRev > 8 ? 40 : 150; // the end of the game lifts it all: a quick ripple
+      prev.fog.forEach((id) => { if (!cur.fog.has(id)) this.anims.push({ kind: "reveal", id, start: now + step * i++, dur: 1000 * M.k }); });
+      if (prev.ports && cur.ports) cur.ports.forEach((e) => { if (!prev.ports.has(e)) this.anims.push({ kind: "portPulse", edgeId: e, start: now + step * i + 500, dur: 1300 }); });
     }
   }
 

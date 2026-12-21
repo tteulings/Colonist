@@ -96,6 +96,17 @@ export function fogTouch(g, player, nodeIds, setup = false) {
   return out;
 }
 
+/** The game is over: the fog lifts everywhere (no cards, no finder, no event), so the review shows the whole island and every harbour. */
+export function fogLiftAll(g) {
+  const F = g.fog;
+  if (!F || F.world !== F.truth) return;
+  let k = 0;
+  for (let i = 0; i < F.rev.length; i += 1) if (!F.rev[i]) { F.rev[i] = 1; applyHex(g, i); k += 1; }
+  if (!k) return;
+  F.ver += 1; g._aiBoardW = null;
+  showOpenPorts(g); syncPorts(g);
+}
+
 /** May a set-up settlement stand on this corner? Only where it touches the clear band (FOG_SETUP_IN_BAND), so everyone starts in sight. */
 export const FOG_SETUP_IN_BAND = true;
 const BAND = new Set(fogBandIds());
