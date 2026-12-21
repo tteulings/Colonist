@@ -36,6 +36,7 @@
         if (lab) { if (lab[1] === "watch") d.dataset.labwatch = "1"; else d.dataset.lab = lab[1]; var S = Storage.prototype; S.setItem = S.removeItem = S.clear = function () {}; }
         try { t = localStorage.getItem("colonist.theme") || "A"; m = localStorage.getItem("colonist.motion") || "system"; pal = palOf(localStorage); } catch (e) {}
         d.dataset.palette = pal;
+        if (t === "paper") { d.dataset.board = t; t = "A"; } // the Paper board style wears Sunny Island's chrome
         if (t !== "A" && t !== "B" && t !== "C" && t !== "classic") t = "A";
         // status bar / launch colour: stays the manifest colour (#297785, = the Android launch splash) while the splash fades to the palette, then follows it (splash script)
         window.__tcFinal = t === "A" && pal === "night" ? "#0E1B22" : t === "A" && pal === "dusk" ? "#1D1828" : "#2d6888";
@@ -83,7 +84,7 @@
     </script>
     <!-- v1.27: fetch the start-up modules in parallel (without these the browser only finds each import after parsing its parent: one round trip per level).
          Same URLs as the imports (game.js keeps its ?v=); a stale entry costs one extra fetch, a missing one only its head start. -->
-    <link rel="modulepreload" href="./src/game.js?v=2088" />
+    <link rel="modulepreload" href="./src/game.js?v=2089" />
     <link rel="modulepreload" href="./src/i18n.js" />
     <link rel="modulepreload" href="./src/i18n-nl.js" />
     <link rel="modulepreload" href="./src/themes/manager.js" />
@@ -120,6 +121,7 @@
     <link rel="modulepreload" href="./src/themes/wood/art.js" />
     <link rel="modulepreload" href="./src/themes/silhouette/art.js" />
     <link rel="modulepreload" href="./src/themes/classic/art.js" />
+    <link rel="modulepreload" href="./src/themes/paper/art.js" />
     <link rel="modulepreload" href="./src/themes/seats.js" />
     <link rel="modulepreload" href="./src/themes/portraits.js" />
     <link rel="modulepreload" href="./src/seafarers/art.js" />
@@ -280,32 +282,33 @@
     </script>
     <!-- v1.27: the stylesheets follow the splash, so the splash paints while they load (the app below still waits for them).
          Legacy styles sit in a low-priority cascade layer: the themed CSS below always wins -->
-    <style>@import url("./styles.css?v=2088") layer(legacy);</style>
-    <link rel="stylesheet" href="./themes/base.css?v=2088" />
-    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2088" />
-    <link rel="stylesheet" href="./themes/theme-wood.css?v=2088" />
-    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2088" />
-    <link rel="stylesheet" href="./themes/theme-classic.css?v=2088" />
-    <link rel="stylesheet" href="./themes/six.css?v=2088" />
-    <link rel="stylesheet" href="./themes/seafarers.css?v=2088" />
-    <link rel="stylesheet" href="./themes/hotseat.css?v=2088" />
-    <link rel="stylesheet" href="./themes/stats.css?v=2088" />
-    <link rel="stylesheet" href="./themes/avatar.css?v=2088" />
-    <link rel="stylesheet" href="./themes/avatar-detail.css?v=2088" />
-    <link rel="stylesheet" href="./themes/review.css?v=2088" />
-    <link rel="stylesheet" href="./themes/review-ai.css?v=2088" />
-    <link rel="stylesheet" href="./themes/sunny-night.css?v=2088" />
-    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2088" />
-    <link rel="stylesheet" href="./themes/profiles.css?v=2088" />
-    <link rel="stylesheet" href="./themes/history.css?v=2088" />
-    <link rel="stylesheet" href="./themes/lessons.css?v=2088" />
-    <link rel="stylesheet" href="./themes/bots.css?v=2088" />
-    <link rel="stylesheet" href="./themes/coherence.css?v=2088" />
-    <link rel="stylesheet" href="./themes/i18n.css?v=2088" />
-    <link rel="stylesheet" href="./themes/shell.css?v=2088" />
-    <link rel="stylesheet" href="./themes/daily.css?v=2088" />
-    <link rel="stylesheet" href="./themes/post.css?v=2088" />
-    <link rel="stylesheet" href="./themes/feedback.css?v=2088" />
+    <style>@import url("./styles.css?v=2089") layer(legacy);</style>
+    <link rel="stylesheet" href="./themes/base.css?v=2089" />
+    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2089" />
+    <link rel="stylesheet" href="./themes/theme-wood.css?v=2089" />
+    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2089" />
+    <link rel="stylesheet" href="./themes/theme-classic.css?v=2089" />
+    <link rel="stylesheet" href="./themes/six.css?v=2089" />
+    <link rel="stylesheet" href="./themes/seafarers.css?v=2089" />
+    <link rel="stylesheet" href="./themes/hotseat.css?v=2089" />
+    <link rel="stylesheet" href="./themes/stats.css?v=2089" />
+    <link rel="stylesheet" href="./themes/avatar.css?v=2089" />
+    <link rel="stylesheet" href="./themes/avatar-detail.css?v=2089" />
+    <link rel="stylesheet" href="./themes/review.css?v=2089" />
+    <link rel="stylesheet" href="./themes/review-ai.css?v=2089" />
+    <link rel="stylesheet" href="./themes/sunny-night.css?v=2089" />
+    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2089" />
+    <link rel="stylesheet" href="./themes/theme-paper.css?v=2089" />
+    <link rel="stylesheet" href="./themes/profiles.css?v=2089" />
+    <link rel="stylesheet" href="./themes/history.css?v=2089" />
+    <link rel="stylesheet" href="./themes/lessons.css?v=2089" />
+    <link rel="stylesheet" href="./themes/bots.css?v=2089" />
+    <link rel="stylesheet" href="./themes/coherence.css?v=2089" />
+    <link rel="stylesheet" href="./themes/i18n.css?v=2089" />
+    <link rel="stylesheet" href="./themes/shell.css?v=2089" />
+    <link rel="stylesheet" href="./themes/daily.css?v=2089" />
+    <link rel="stylesheet" href="./themes/post.css?v=2089" />
+    <link rel="stylesheet" href="./themes/feedback.css?v=2089" />
     <div class="app" id="app">
       <header class="topbar" id="topbar">
         <div class="brand">
@@ -539,7 +542,7 @@
     </div>
     <div id="fxLayer" aria-hidden="true"></div>
 
-    <script type="module" src="./src/game.js?v=2088"></script>
+    <script type="module" src="./src/game.js?v=2089"></script>
     <script>
       // Updates: sw.js and its imports are never taken from the HTTP cache (updateViaCache), the
       // registration is re-checked whenever the app comes back to the foreground, and a new

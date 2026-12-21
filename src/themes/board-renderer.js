@@ -393,10 +393,14 @@ export class SvgBoardRenderer {
     ctx.shadowBlur = 4.8 * k;
     ctx.shadowOffsetX = 2 * k;
     ctx.shadowOffsetY = 3 * k;
+    if (s.torn) { // a theme's own disc outline: [[path, colour], ...], bottom first (the Paper style's torn discs)
+      s.torn.forEach(([d, fill]) => { ctx.fillStyle = fill; ctx.fill(P2D(d)); ctx.shadowColor = "transparent"; });
+    } else {
     ctx.beginPath(); ctx.arc(0, 0, s.r, 0, Math.PI * 2); ctx.fillStyle = s.fill; ctx.fill();
     ctx.shadowColor = "transparent";
     ctx.lineWidth = 1.2; ctx.strokeStyle = s.ring; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, s.r - 4, 0, Math.PI * 2); ctx.lineWidth = 1; ctx.strokeStyle = s.inner; ctx.stroke();
+    }
     ctx.fillStyle = col;
     ctx.font = `${s.weight} ${hot ? s.hotSize : s.size}px ${s.font}`;
     ctx.textAlign = "center";
@@ -445,7 +449,7 @@ export class SvgBoardRenderer {
   }
 
   /** w81 the fog's night colours: only on a board drawn at night (Sunny Island's Night / Dusk art); Wood and Silhouette keep their daylight board. */
-  fogNight() { return this.theme.id === "A" && ["night", "dusk"].includes(document.documentElement.dataset.palette); }
+  fogNight() { return (this.theme.chrome || this.theme.id) === "A" && ["night", "dusk"].includes(document.documentElement.dataset.palette); }
 
   animFor(kind, id) { return this.anims.find((a) => a.kind === kind && a.id === id); }
 
@@ -786,6 +790,16 @@ export class SvgBoardRenderer {
     ctx.lineCap = "round";
     const list = Array.isArray(a) ? a : [[a, b]];
     const line = () => { ctx.beginPath(); list.forEach(([p, q]) => { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); }); };
+    if (R.torn) { // a theme's own road outline (the Paper style's torn strips), in the same layers
+      const px = 1 / (this.u * this.game.view.scale), outer = Math.max(R.outer * w, R.inner * w + 2 * PIECE_OUTLINE_PX * px);
+      const strip = (width) => { const path = new Path2D(); list.forEach(([p, q]) => path.addPath(new Path2D(R.torn(p, q, width)))); return path; };
+      if (on(0)) { ctx.save(); ctx.translate(2, 3.5); ctx.fillStyle = R.shadow; ctx.fill(strip(outer + 2)); ctx.restore(); }
+      if (on(1) && rim) { ctx.strokeStyle = pieceHalo(this.night); ctx.lineWidth = PIECE_HALO_PX * px; ctx.lineJoin = "round"; ctx.stroke(strip(outer)); }
+      if (on(2)) { ctx.fillStyle = c.line || c.dark; ctx.fill(strip(outer)); }
+      if (on(3)) { ctx.fillStyle = c.base; ctx.fill(strip(R.inner * w)); }
+      ctx.restore();
+      return;
+    }
     if (on(0)) { ctx.save(); ctx.translate(2, 3.5); line(); ctx.strokeStyle = R.shadow; ctx.lineWidth = R.outer * w + 2; ctx.stroke(); ctx.restore(); }
     // v0.96: the outline at least 1 css px each side of the body, in a soft 1.5 css px white (Night: cream) halo
     const px = 1 / (this.u * this.game.view.scale), outer = Math.max(R.outer * w, R.inner * w + 2 * PIECE_OUTLINE_PX * px);

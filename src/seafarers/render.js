@@ -206,8 +206,9 @@ function tracePath(ctx, r, rf) {
 const HULL_D = ("M7.5,0 C6.1,-2.5 3.6,-3.5 0.6,-3.5 L-6.3,-3.3 Q-7.5,-3.2 -7.5,-2.1 L-7.5,2.1 Q-7.5,3.2 -6.3,3.3 L0.6,3.5 C3.6,3.5 6.1,2.5 7.5,0Z");
 const DECK_D = ("M4.6,0 C3.8,-1.4 2.4,-1.9 0.6,-1.9 L-5.4,-1.8 L-5.4,1.8 L0.6,1.9 C2.4,1.9 3.8,1.4 4.6,0Z");
 const MAIN_D = "M-0.9,-12.6 Q-6.4,-8.2 -6.6,-2.4 L-0.9,-2.4Z", JIB_D = "M0.9,-11 Q4.6,-6.6 4.9,-2.4 L0.9,-2.4Z";
+let TORN = null; // a theme's own ship outlines (theme.sea.hull: { hull, deck, main, jib }, same coordinates), else the shared ones
 function drawHull(ctx, h, c, dp, o = {}) {
-  const HULL_P = path(HULL_D), DECK_P = path(DECK_D);
+  const HULL_P = path(TORN?.hull || HULL_D), DECK_P = path(TORN?.deck || DECK_D);
   const night = isNight(), halo = o.halo || (night ? "rgba(255,240,205,.92)" : "rgba(255,255,255,.95)");
   ctx.save(); ctx.translate(h.x, h.y + (o.dy || 0)); ctx.scale(dp * (o.s || 1), dp * (o.s || 1));
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
@@ -223,7 +224,7 @@ function drawHull(ctx, h, c, dp, o = {}) {
   ctx.restore();
   if (o.sail) { // upright on screen: a mast with a white mainsail and jib (the bow side), a seat-colour pennant on top
     const fx = h.dir.x >= -0.15 ? 1 : -1, line = c.line || c.dark, white = night ? "#FFF0D0" : "#FFFFFF";
-    const MAIN = path(MAIN_D), JIB = path(JIB_D);
+    const MAIN = path(TORN?.main || MAIN_D), JIB = path(TORN?.jib || JIB_D);
     ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.scale(fx * SAIL_K, SAIL_K);
     ctx.strokeStyle = halo; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(0, -0.5); ctx.lineTo(0, -13.8); ctx.stroke(); ctx.stroke(MAIN); ctx.stroke(JIB);
     ctx.strokeStyle = line; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, 0.4); ctx.lineTo(0, -13.8); ctx.stroke();
@@ -266,6 +267,7 @@ function svgEnv(R) {
 
 /** Ships: every route's course, then the hulls y-sorted (lead ships with their sail); the lifted ship while moving one. */
 export function drawShips(R, ctx, now, reduced) {
+  TORN = R.theme.sea?.hull || null;
   const g = R.game;
   const sel = g.pendingAction === "moveShip" ? g.sea.moveSel?.from : null;
   const geo = shipRoutes(svgEnv(R), R), dp = geo.dp;
@@ -384,6 +386,7 @@ export function drawPirateAndChips(R, ctx, now, reduced, devK, drawSpec) {
 /** Legal ship spots: a ghost hull in your colour on each legal edge (~55% by day, 35% at Night, a gentle pulse), the same boat as a
  *  built ship, so the hint shows exactly the edge the ship will take. `c` = the seat's piece colours. */
 export function drawShipSpots(R, ctx, ids, cb, pulse, c) {
+  TORN = R.theme.sea?.hull || null;
   const g = R.game, env = svgEnv(R), geo = shipRoutes(env, R);
   ghostHulls(ctx, g, ids.filter((id) => !(cb && cb.type === "ship" && cb.id === id)), geo, env.P, typeof c === "string" ? { base: c, line: "#1F1A17", dark: c, light: "#FFFFFF" } : c, pulse);
 }
@@ -419,6 +422,7 @@ function ghostHulls(ctx, g, ids, geo, P, c, pulse) {
 }
 
 export function ghostShip(R, ctx, id, c, alpha) {
+  TORN = R.theme.sea?.hull || null;
   const g = R.game, env = svgEnv(R), geo = shipRoutes(env, R), dp = geo.dp, e = g.geometry.edges[id];
   const p = geo.spot(e), h = { x: p.x, y: p.y, dir: ghostDir(g, e, env.P) };
   const px = 1 / (R.u * g.view.scale);
@@ -479,6 +483,7 @@ export function drawClassicSea(g, ctx) {
 // ── v1.31 (ux-132) the Build / Move ship chooser: piece icons for its tiles and the preview on the board ──
 /** Draw one chooser tile's piece (seat colour, as on the board) into a small canvas (CSS size w × h). */
 export function drawChoiceIcon(R, canvas, type, c, drawSpec, w = 44, h = 36) {
+  TORN = R.theme.sea?.hull || null;
   const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;

@@ -52,7 +52,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2088"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2089"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -6204,7 +6204,8 @@ class ColonistFullGame extends GameCore {
 
   _initTheme() {
     this.theme = THEMES[storedThemeId()];
-    document.documentElement.dataset.theme = this.theme.id;
+    document.documentElement.dataset.theme = this.theme.chrome || this.theme.id;
+    document.documentElement.dataset.board = this.theme.id;
     applyMotionAttr();
     try { document.documentElement.dataset.handCounts = localStorage.getItem("colonist.handCounts") || "stack"; } catch (_) { /* private mode */ }
     this.theme.setPalette?.(currentPalette());
@@ -7568,7 +7569,8 @@ class ColonistFullGame extends GameCore {
     window.setTimeout(() => root.classList.remove("theme-switching"), 420);
     this.theme = T;
     saveThemeId(id);
-    root.dataset.theme = id;
+    root.dataset.theme = T.chrome || id;
+    root.dataset.board = id;
     T.setPalette?.(currentPalette());
     installSprite(T);
     if (T.canvasArt) {
