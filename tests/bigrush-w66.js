@@ -85,7 +85,8 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
         return { l: Math.min(...xs), r: Math.max(...xs), w: innerWidth }; });
       ok(pb.l >= 0 && pb.r <= pb.w, `${tag} play: every harbour label inside the screen at Fit`, pb);
       const UNDER = () => window.__w66under();
-      // the land + labels box (screen) against the tools row's bottom, the free band's bottom (Rush: the offer slot) and the hand's header
+      // the land + labels box (screen) against the tools row's bottom, the free band's bottom and the hand's header
+      // (w80: user chose no offer room (option B): in Rush too the free band now ends at the hand's header, not at the offer slot)
       const GAPS = () => { const g = window.__colonistGame, cv = g.canvas.getBoundingClientRect(), k = cv.width / g.boardWidth, { box, vp } = g._viewFrame(), v = g.view;
         const top = cv.top + (v.offsetY + box.minY * v.scale) * k, bot = cv.top + (v.offsetY + box.maxY * v.scale) * k;
         const tools = Math.max(...["fitBoardBtn", "lastDiceDisplay"].map((id) => document.getElementById(id)?.getBoundingClientRect()).filter((r) => r && r.height).map((r) => r.bottom));
@@ -98,17 +99,18 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
       await G(() => { window.__w66under = async () => { const g = window.__colonistGame, A = await import("/src/themes/art-util.js"), cv = g.canvas.getBoundingClientRect(), k = cv.width / g.boardWidth, u = g.geometry.hexSize / 100, G2 = g.geometry, v = g.view;
         const X = (wx) => cv.left + (v.offsetX + wx * v.scale) * k, Y = (wy) => cv.top + (v.offsetY + wy * v.scale) * k;
         const labels = A.harbourBadges(g, A.harbourScale(g)).map((q) => ({ l: X(G2.centerX + (q.x - q.w / 2) * u), r: X(G2.centerX + (q.x + q.w / 2) * u), t: Y(G2.centerY + (q.y - q.h / 2) * u), b: Y(G2.centerY + (q.y + q.h / 2) * u) }));
-        const over = ["#fitBoardBtn", "#zoomInBtn", "#zoomOutBtn", "#lastDiceDisplay", "#handTotal", "#rushOffers .rush-offer:last-child", "#resourceCardStrip"].map((sel) => [sel, document.querySelector(sel)?.getBoundingClientRect()]).filter(([, r]) => r && r.width && r.height);
+        // (w80: user chose no offer room (option B): a bot's offer card may lie over the bottom coast, so it is no longer one of these overlays)
+        const over = ["#fitBoardBtn", "#zoomInBtn", "#zoomOutBtn", "#lastDiceDisplay", "#handTotal", "#resourceCardStrip"].map((sel) => [sel, document.querySelector(sel)?.getBoundingClientRect()]).filter(([, r]) => r && r.width && r.height);
         const hits = []; labels.forEach((p, i) => over.forEach(([sel, o]) => { if (p.l < o.right && p.r > o.left && p.t < o.bottom && p.b > o.top) hits.push([i, sel]); }));
         return hits; }; });
       let h0 = await G(UNDER); for (let i = 0; i < 8 && h0.length; i++) { await sleep(250); h0 = await G(UNDER); } // (an offer that just came: the board is still refitting above it)
       ok(!h0.length, `${tag} play: no harbour label under an overlay (Fit, zoom, dice, the hand and its chip)`, h0);
       const dn = await G(() => { const e = document.querySelector("#rushVoters .rush-dots-n"), r = e?.getBoundingClientRect(); return { t: e?.textContent || "", w: r?.width || 0, hid: e?.getAttribute("aria-hidden") }; });
       ok((lang === "nl" ? /^\d\/4 klaar$/ : /^\d\/4 ready$/).test(dn.t) && dn.w > 0 && dn.hid === "true", `${tag} play: a visible "n/4 ${lang === "nl" ? "klaar" : "ready"}" beside the dots`, dn);
-      // w66 r4 the gaps: the land with its labels centred in the free band (under the tools row, above the offer slot)
+      // w66 r4 the gaps: the land with its labels centred in the free band (under the tools row, above the hand's header: w80, no offer slot)
       const gp = await G(GAPS);
       console.log(`gaps ${tag} rush double: ${JSON.stringify(gp)}`);
-      ok(gp.wb ? Math.abs(gp.top - gp.bandBot) <= 2 : gp.top >= 0 && gp.bandBot >= -0.5, `${tag} play: the land sits centred between the tools row and the offer slot (width-bound) / inside it`, gp);
+      ok(gp.wb ? Math.abs(gp.top - gp.bandBot) <= 2 : gp.top >= 0 && gp.bandBot >= -0.5, `${tag} play: the land sits centred between the tools row and the hand's header (width-bound) / inside it`, gp);
       await G(() => { const g = window.__colonistGame; g.rush.offers = []; g._lastOffersKey = null; g.render(); }); await sleep(150); // (the screenshot without an offer)
       await shot(`play-${w}-${lang}.png`);
       const v0 = await G(() => { const v = window.__colonistGame.view; return { s: v.scale, x: v.offsetX, y: v.offsetY }; });
@@ -118,7 +120,11 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
       const ov = await G(() => { const o = document.querySelector("#rushOffers .rush-offer:last-child")?.getBoundingClientRect(), h = document.getElementById("handTotal")?.getBoundingClientRect(); return o && h ? { ob: o.bottom, ht: h.top, hb: h.bottom, ow: o.width } : { o: !!o, h: !!h, n: window.__colonistGame.rush.offers.length, html: (document.getElementById("rushOffers")?.outerHTML || "").slice(0, 200) }; });
       await sleep(700);
       const h1 = await G(UNDER);
-      ok(!h1.length, `${tag} play: with an offer up no harbour label is under it (its slot is kept free all game)`, h1);
+      ok(!h1.length, `${tag} play: with an offer up no harbour label is under the other overlays`, h1);
+      // w80: user chose no offer room (option B): the offer may lie over the bottom coast; it must be on top there (its Accept button the topmost element)
+      const top1 = await G(() => { const a = document.querySelector('#rushOffers [data-accept="966"]'), r = a?.getBoundingClientRect(); if (!r) return { none: true };
+        const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { onTop: e === a || a.contains(e), hit: e?.className || e?.tagName }; });
+      ok(!top1.none && top1.onTop, `${tag} play: the offer card lies on top of the board (its Accept button is the topmost element)`, top1);
       const v1 = await G(() => { const v = window.__colonistGame.view; return { s: v.scale, x: v.offsetX, y: v.offsetY }; });
       ok(Math.abs(v1.s - v0.s) < 1e-6 && Math.abs(v1.x - v0.x) < 0.01 && Math.abs(v1.y - v0.y) < 0.01, `${tag} play: an offer coming does not move or resize the board`, { v0, v1 });
       await shot(`play-offer-${w}-${lang}.png`);

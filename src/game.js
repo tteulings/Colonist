@@ -52,7 +52,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2085"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2087"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -171,7 +171,7 @@ const RUSH_OFFER_FADE_MS = 700; // v0.93: the last stretch of an offer: the card
 const RUSH_TRADE_NOTICE_MS = 3000;
 const RUSH_TICKER_DWELL_MS = 1600; // v0.93: a Rush ticker line stays at least this long (readable before the next one) // v0.93: a bot↔bot trade stays in the ticker at most this long
 const TRADE_LINE = /\btraded\b/; // "Blaauw traded 1 Wool with Groenewoud for 1 Ore." / "Blaauw traded 2 Lumber for 1 Ore." / "You traded with …"
-const RUSH_OFFER_ROOM = 78;     // v0.93 phones: the board keeps this room above the hand for the whole Rush game (offers never resize it)
+const RUSH_OFFER_ROOM = 78;     // v0.93 phones: Rush's fixed --offer-room / .offer-open marker (w80: the board fit no longer keeps room for offers, see _phoneFrame)
 // v0.96 phone board fit (see _phoneFrame)
 const LIVE_KEY = "colonist.live"; // v0.96 (sessionStorage): this tab is in a live game, so a reload resumes it
 const TAP_REACH_PX = 22;       // v2.0.1: a tap reaches the nearest legal corner / road within 22 css px (a 44 px target) at every zoom
@@ -183,8 +183,7 @@ const BANK_LOW = 5;             // v1.01: a hand card's bank label turns amber a
 const CORNER_ZONE_PX = 17;      // v2.0.38 css px around a legal corner where a tap means the corner, not the road beside it (half a ~34 px fingertip)
 const BUILD_FIT_MIN = 0.8;        // v2.0.37 phones: the board may shrink to this share of its size to fit above the open build card (else it pans)
 const HAND_LIP = 16;            // the hand's cards start this far below the top of its fan (--fan-h)
-const OFFER_ROOM = 86; // (w66 +12: the docked offer sits 12 px higher, clear of the hand's count chip; w66 r4 kept for the whole Rush game, see _phoneFrame)
-const PILL_MIN_FONT = 12.3;     // css px: a harbour pill's ratio ("2:1") never reads smaller than 12 px on a phone           // Rush: kept free of land above the hand's margin, where a trade offer card docks
+const PILL_MIN_FONT = 12.3;     // css px: a harbour pill's ratio ("2:1") never reads smaller than 12 px on a phone
 const LANDSCAPE_HEX_PX = 25, LANDSCAPE_MAX_ZOOM = 1.45, LANDSCAPE_ZOOM_BELOW = 20; // landscape phones: a land fitted under 20 css px per hex (Seafarers) opens zoomed in to about 25
 const SEA_TOKEN_MIN = 20;       // w66 r4 css px: a Seafarers map whose number tokens read at least this big at Fit opens on the whole map
 const LAND_BEACH_X = 0.98, LAND_BEACH_Y = 1.08; // a land hex with its beach, in hex radii from its centre
@@ -1977,8 +1976,8 @@ class ColonistFullGame extends GameCore {
   /** v0.96 phones: the LAND (land hexes with their beach, plus every harbour pill) is fitted into the free area between
    *  the HUD and the hand, with the same breathing room (BOARD_MARGIN css px) to the HUD, the hand and both screen
    *  edges. Seafarers fits its islands, not its sea frame (ships may sail past the fit; pan or zoom out to see them).
-   *  The trade-offer room above the hand is kept free only where the board has height to spare (it never shrinks the
-   *  board, and offers coming and going never move it). */
+   *  w80 (user's option B): Rush keeps no trade-offer room above the hand: the board takes the whole height, and a bot's
+   *  offer card floats over the lowest coast while it is up (z-order above the board; offers never move the board). */
   _phoneFrame() {
     const g = this.geometry, hs = g.hexSize, u = hs / 100;
     const land = g.hexes.filter((h) => h.resource !== "sea" || this.fog); // w81 Fog: the whole fixed frame (revealed sea too: the board never jumps, the shape stays hidden)
@@ -2027,17 +2026,6 @@ class ColonistFullGame extends GameCore {
       hS = need; box = withPills(hS);
     }
     this._hScale = hS;
-    if (!this.labMode && !this.isLandscapePhone && this.isRush() && !this.winner) {
-      // Rush (bots offer you trades all game): the docked offer card's room above the hand is kept free of land, so an
-      // offer never covers a tile and offers coming and going never move the board (v0.93). Where the land has height to
-      // spare (the island is width-bound on a phone) that room comes out of the spare height and costs the board nothing.
-      const slack = vp.H - (box.maxY - box.minY) * fitOf(box);
-      // (centred, the bottom gap is half the slack: take d off the bottom so that d + (slack - d) / 2 = OFFER_ROOM)
-      const R = OFFER_ROOM, d = slack >= 2 * R ? 0 : slack >= R ? 2 * R - slack : R;
-      // w66 the offer slot's whole room is kept free for the whole Rush game, offer or not: an offer never covers the lowest coast or its
-      // harbours, and offers coming and going never resize the board (refitting while one was up made the board pulse with every offer)
-      vp.H -= d;
-    }
     return { box, vp };
   }
 
@@ -3400,7 +3388,7 @@ class ColonistFullGame extends GameCore {
     return k ? names[k] : "";
   }
 
-  /** Phones: while an offer is up the board's fit area ends above it, so the card never covers tiles. */
+  /** Phones: offers step aside while a steal picker is up. */
   _offersYield() {
     return !!this.robberVictimOptions?.length || (this.pendingAction === "robber" && this.confirmBuild?.type === "robber" && this._stealVictims(this.confirmBuild.id, this.currentPlayer).length > 1);
   }
@@ -3409,7 +3397,7 @@ class ColonistFullGame extends GameCore {
     if (!this.app) return;
     const card = this.rushOffersEl?.querySelector(".rush-offer:last-child");
     const mobile = this.isMobileLayout;
-    // v0.93 Rush: a fixed room for the whole game (w66: on a board with no height to spare it grows to the whole card's room while one is up)
+    // v0.93 Rush: a fixed value for the whole game, so offers coming and going never refit (w80: the fit keeps no room for it, see _phoneFrame)
     const rushRoom = mobile && this.rush && !this.winner && !this.setupPhase;
     const room = rushRoom ? RUSH_OFFER_ROOM : mobile && card ? Math.ceil(card.getBoundingClientRect().height) + 18 : 0; // (w66 +12: the offer sits 12 px higher, clear of the hand's count chip)
     if (room === (this._offerRoom || 0)) return;
@@ -3925,35 +3913,9 @@ class ColonistFullGame extends GameCore {
     ctx.font = `600 ${Math.round(hxs * 0.12)}px Inter, system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, hex.center.x, hex.center.y + hxs * 0.43);
+    ctx.fillText(tr(label), hex.center.x, hex.center.y + hxs * 0.43);
 
-    if (hex.id === this.robberHexId) {
-      const s = (hxs / 74) * 0.75;
-      ctx.save();
-      ctx.translate(hex.center.x, hex.center.y);
-      ctx.shadowColor = "rgba(0,0,0,0.5)";
-      ctx.shadowBlur = 8 * s;
-      ctx.shadowOffsetY = 2 * s;
-      ctx.fillStyle = "#1a2030";
-      ctx.beginPath();
-      ctx.arc(0, -17 * s, 9 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-14 * s, 14 * s);
-      ctx.lineTo(-8 * s, -3 * s);
-      ctx.lineTo(0, -10 * s);
-      ctx.lineTo(8 * s, -3 * s);
-      ctx.lineTo(14 * s, 14 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "#8a95a5";
-      ctx.lineWidth = 1.5 * s;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, -17 * s, 9 * s, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
+    if (hex.id === this.robberHexId) this.theme.drawRobber?.(ctx, hex, hxs); // w82 art in themes/classic/art.js
   }
 
   drawTileArtwork(hex) {
@@ -4213,7 +4175,7 @@ class ColonistFullGame extends GameCore {
       }
       const [tx, ty] = P(q.text.x, q.text.y);
       ctx.fillStyle = "#1a3a52"; ctx.font = `800 ${q.text.size * u}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-      ctx.fillText(port.type === "any" ? "3:1" : "2:1", tx, ty);
+      ctx.fillText(port.type === "any" ? "3:1" : "2:1", tx, ty, Math.max(1, 2 * (bx + W / 2 - tx - s * u))); // w82 never past the pill (the Seafarers pill is narrow: the "1" ran into its dark rim)
       ctx.restore();
     });
   }
@@ -7370,10 +7332,9 @@ class ColonistFullGame extends GameCore {
     this._chromeTopPad = 0; this._chromeBotPad = 0;
     if (this.geometry && kp) { this._hClear = kp.hClear; this._hPx = kp.hPx; }
     else if (this.geometry) {
-      // (a docked trade offer is left out, so the pills don't move while one comes and goes)
-      this._hClear = 30; this._fitNoOffer = true;
+      this._hClear = 30;
       this._hPx = 0; // ⚓ Seafarers: the pill size follows the fitted hex size (see harbourScale), chosen from this first fit
-      const f0 = this._viewFrame(); this._fitNoOffer = false;
+      const f0 = this._viewFrame();
       const s0 = Math.min(f0.vp.W / (f0.box.maxX - f0.box.minX), f0.vp.H / (f0.box.maxY - f0.box.minY));
       if (this.sea) this._hPx = this.geometry.hexSize * s0;
       const pxArt = (this.geometry.hexSize / 100) * s0;
@@ -7469,7 +7430,7 @@ class ColonistFullGame extends GameCore {
   }
 
   /** w66 r4 phones (portrait): the free band the land is centred in: from under the floating tools row (Fit / zoom buttons, the dice) down to
-   *  the hand's header (its card-count chip) or, in Rush, the docked offer's slot. Canvas css px. */
+   *  the hand's header (its card-count chip). Canvas css px. (w80: Rush no longer ends it at the docked offer's slot.) */
   _freeBand() {
     const cv = this.canvas?.getBoundingClientRect?.();
     if (!cv?.height) return null;
@@ -7480,7 +7441,6 @@ class ColonistFullGame extends GameCore {
     let bot = this.boardHeight - (fan - this._handLip()) - (this._trayUp || 0);
     const ht = this.handTotalEl && !this.handTotalEl.hidden ? this.handTotalEl.getBoundingClientRect() : null;
     if (ht?.height && ht.top < cv.bottom) bot = Math.min(bot, ht.top - cv.top);
-    if (this.isRush() && !this.winner) bot = Math.min(bot, this.boardHeight - (fan - this._handLip() + BOARD_MARGIN) - OFFER_ROOM);
     return { top, bot };
   }
 
@@ -7783,6 +7743,7 @@ class ColonistFullGame extends GameCore {
     this.ctx.save();
     this.ctx.translate(this.view.offsetX, this.view.offsetY);
     this.ctx.scale(this.view.scale, this.view.scale);
+    this.theme.drawCoast?.(this.ctx, this.geometry.hexes, this.geometry.hexSize); // w82 the island edge (Classic)
     this.geometry.hexes.forEach((hex) => { if (hex.resource !== "sea") this.drawHex(hex); }); // ⚓ sea hexes: open water
     if (this.fog) { this.geometry.hexes.forEach((hex) => { if (hex.resource === "sea" && this.fog.found[hex.id] >= 0) this._drawClassicFogWater(hex, false); }); this._drawClassicFogLifts(); } // w81 (r3: found sea gets its water tile)
     this.drawRobberModeOverlay();
