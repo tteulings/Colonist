@@ -449,7 +449,7 @@ export class SvgBoardRenderer {
   }
 
   /** w81 the fog's night colours: only on a board drawn at night (Sunny Island's Night / Dusk art); Wood and Silhouette keep their daylight board. */
-  fogNight() { return this.theme.id === "A" && ["night", "dusk"].includes(document.documentElement.dataset.palette); }
+  fogNight() { return (this.theme.chrome || this.theme.id) === "A" && ["night", "dusk"].includes(document.documentElement.dataset.palette); }
 
   animFor(kind, id) { return this.anims.find((a) => a.kind === kind && a.id === id); }
 
