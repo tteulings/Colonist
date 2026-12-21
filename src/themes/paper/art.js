@@ -43,6 +43,7 @@ const tokenStyle = {
   labelFont: "'Figtree', system-ui, sans-serif",
 };
 let paletteId = null, palKey = null;
+const tornDisc = (r, amp, seed) => torn(Array.from({ length: 12 }, (_, i) => [r * Math.cos((i * Math.PI) / 6), r * Math.sin((i * Math.PI) / 6)]), amp, seed, 4.5);
 function applyPalette(id) {
   const k = id === "night" || id === "dusk" ? "night" : "light";
   paletteId = id || "light";
@@ -53,6 +54,7 @@ function applyPalette(id) {
   for (const s of Object.keys(PC)) Object.assign(PC[s], pc[s]);
   Object.assign(TEXT, k === "night" ? SEAT_TEXT_NIGHT : SEAT_TEXT_DAY);
   Object.assign(tokenStyle, P.token);
+  tokenStyle.torn = [[tornDisc(28, 1.8, 31), P.core], [tornDisc(23.6, 1.9, 47), k === "night" ? P.token.fill : "#F4E7C8"]];
   Object.assign(P, { forest: P.wood, terra: P.brick, pasture: P.sheep, slate: P.ore, sand: P.coast[4] }); // the names the renderer's first-frame fallback board reads
   return true;
 }
@@ -99,13 +101,15 @@ function fibres(seed, n, x0, y0, w, h) {
 function sheet(y, lift, fill, seed) {
   const r = rng(seed), top = [], core = [];
   for (let x = -104; x <= 104; x += 6.5) {
-    const py = y - lift * Math.sin(((x + 104) / 208) * Math.PI * (1 + (seed % 3) * 0.5)) + (r() - 0.5) * 6.5;
+    const py = y - lift * Math.sin(((x + 104) / 208) * Math.PI * (1 + (seed % 3) * 0.5)) + (r() - 0.5) * 9;
     top.push(`${f(x)},${f(py)}`);
-    core.push(`${f(x + (r() - 0.5) * 4)},${f(py - 2 - r() * 4.5)}`);
+    core.push(`${f(x + (r() - 0.5) * 5)},${f(py - 3.5 - r() * 6.5)}`);
   }
   const d = `M${top.join("L")}L104,110L-104,110Z`, c = `M${core.join("L")}L104,110L-104,110Z`;
   return `<path d="${c}" transform="translate(2 -3)" fill="${SH}" opacity="${f(P.shadow * 0.7)}"/><path d="${c}" fill="${P.core}" opacity=".95"/><path d="${d}" fill="${fill}"/>`;
 }
+
+const tornBox = (x, y, w, h, amp, seed) => torn([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], amp, seed, 11);
 
 /* ---------------------------------------------------------------- pop-up motifs: (x, y) is where it stands */
 /** The shadow a standing silhouette (drawn around 0,0) lays on the ground, to the lower right. */
@@ -152,8 +156,8 @@ const cactus = (x, y, s) => {
 // The number disc (radius about 37 at 0,6) lies on top of the big piece: its outline stays clear all round it.
 const SCN = {
   wood: () => sheet(20, 16, P.wood[3], 12) + pine(27, 50, 1.55, P.wood[2]) + pine(-22, 68, 1.82, P.wood[1]),
-  brick: () => sheet(26, 12, P.brick[1], 23) + kiln(3, 66, 1.95),
-  sheep: () => sheet(22, 14, P.sheep[1], 33) + sheep(-5, 60, 2.75),
+  brick: () => sheet(30, 10, P.brick[1], 23) + kiln(3, -30, 1.04) + bricks(0, 79, 1.55),
+  sheep: () => sheet(26, 10, P.sheep[1], 33) + sheep(-4, -31, 1.3) + sheep(3, 79, 1.12, -1),
   wheat: () => sheet(24, 14, P.wheat[1], 43) + tuft(0, 76, 2.25),
   ore: () => sheet(30, 10, P.ore[3], 52) + peak(-2, 56, 2.1, P.ore[2], 36, 62),
   desert: () => `<circle cx="30" cy="-42" r="24" fill="${night() ? "#E8E2C8" : "#F0A93C"}" filter="url(#p-pop)"/>` + sheet(6, 22, P.desert[1], 62) + sheet(48, -14, P.desert[2], 64) + cactus(-34, 52, 1.55),
@@ -162,10 +166,10 @@ const BASE = (t) => P[t] || P.wheat;
 
 /* ---------------------------------------------------------------- board layers */
 const tear = (id, seed, freq, scale) => `<filter id="${id}" x="-12%" y="-12%" width="124%" height="124%"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="3" seed="${seed}"/><feDisplacementMap in="SourceGraphic" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/></filter>`;
-const boardDefs = () => `<clipPath id="p-hex"><path d="${torn(corners(0, 0, 89.4), 1.8, 9, 22)}"/></clipPath>
+const boardDefs = () => `<clipPath id="p-hex"><path d="${torn(corners(0, 0, 88.2), 3, 9, 8)}"/></clipPath>
   <filter id="p-grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="4" result="a"/><feTurbulence type="fractalNoise" baseFrequency=".34" numOctaves="2" seed="9" result="b"/><feComposite in="a" in2="b" operator="arithmetic" k2=".65" k3=".35" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 .25  0 0 0 0 .17  0 0 0 0 .08  -1.9 0 0 0 .95" result="dk"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 .99  0 0 0 0 .93  1.9 0 0 0 -.95" result="lt"/><feMerge result="m"><feMergeNode in="dk"/><feMergeNode in="lt"/></feMerge><feComposite in="m" in2="SourceAlpha" operator="in"/></filter>
-  ${tear("p-tear", 8, ".032", 13)}${tear("p-fine", 15, ".09", 6)}${tear("p-wave", 21, ".013", 26)}
-  <filter id="p-pop" x="-30%" y="-30%" width="170%" height="170%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="2.6" result="m"/><feFlood flood-color="${P.core}"/><feComposite in2="m" operator="in" result="rim"/><feDropShadow in="rim" dx="3.5" dy="5" stdDeviation="1.6" flood-color="#14222A" flood-opacity=".42" result="s"/><feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  ${tear("p-tear", 8, ".06", 17)}${tear("p-fine", 15, ".13", 9)}${tear("p-wave", 21, ".032", 32)}
+  <filter id="p-pop" x="-35%" y="-35%" width="180%" height="180%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".13" numOctaves="3" seed="6" result="n"/><feMorphology in="SourceAlpha" operator="dilate" radius="3.1" result="m"/><feDisplacementMap in="m" in2="n" scale="6.5" xChannelSelector="R" yChannelSelector="G" result="mt"/><feFlood flood-color="${P.core}"/><feComposite in2="mt" operator="in" result="rim"/><feDropShadow in="rim" dx="3" dy="4.5" stdDeviation="1.4" flood-color="#14222A" flood-opacity=".42" result="s"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="g"/><feMerge><feMergeNode in="s"/><feMergeNode in="g"/></feMerge></filter>
   <filter id="p-soft" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="5"/></filter>
   <filter id="p-shadow" x="-20%" y="-20%" width="145%" height="160%"><feDropShadow dx="3.5" dy="4.5" stdDeviation="2" flood-color="#14222A" flood-opacity=".46"/></filter>
   <filter id="p-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>`;
@@ -181,7 +185,7 @@ function island(centers) {
     for (let y = lift; y > 0; y -= 3) wall += body(shift(grow, y), fill);
     return `<g filter="url(#p-soft)" opacity="${f(P.shadow * 1.5)}" transform="translate(${f(8 + lift * 0.4)} ${lift + 8})"><g filter="url(#${t})">${body(d, "#08202C")}</g></g>
       <g filter="url(#${t})">${wall}</g><g filter="url(#${t})" opacity=".3">${(() => { let w = ""; for (let y = lift; y > 0; y -= 3) w += body(shift(grow, y), "#0A1A22"); return w; })()}</g>
-      <g filter="url(#p-fine)" transform="translate(-1 -2)"><g filter="url(#${t})"><path d="${d}" fill="${P.core}" stroke="${P.core}" stroke-width="${sw + 7}" stroke-linejoin="round"/></g></g><g filter="url(#${t})" transform="translate(0 1)">${body(d, fill)}</g>
+      <g filter="url(#p-fine)" transform="translate(-1 -2)"><g filter="url(#${t})"><path d="${d}" fill="${P.core}" stroke="${P.core}" stroke-width="${sw + 9}" stroke-linejoin="round"/></g></g><g filter="url(#${t})" transform="translate(0 1)">${body(d, fill)}</g>
       <g filter="url(#${t})"><g filter="url(#p-grain)" opacity="${P.grain}">${body(d, "#000")}</g></g>`;
   };
   const [c0, c1, c2, c3, c4, c5] = P.coast;
@@ -189,7 +193,7 @@ function island(centers) {
 }
 /** A tile: a thick torn card slab (side wall below), a ragged white core and the scene on top. */
 function tile(t) {
-  const b = BASE(t), top = torn(corners(0, 0, 91), 1.8, 5, 22), core = torn(corners(0, -0.5, 95.2), 2.2, 13, 24);
+  const b = BASE(t), top = torn(corners(0, 0, 90.5), 2.7, 5, 8), core = torn(corners(0, -0.5, 95.6), 3.1, 13, 7);
   let wall = "";
   for (let y = 6; y > 0; y -= 2) wall += `<path d="${top}" transform="translate(0 ${y})" fill="${b[2]}"/>`;
   return `<path d="${top}" transform="translate(4 10)" fill="${SH}" opacity="${f(P.shadow * 0.8)}"/>${wall}<g opacity=".34">${wall.replace(new RegExp(b[2], "g"), "#0A1416")}</g><path d="${core}" fill="${P.core}"/><g clip-path="url(#p-hex)"><rect x="-103" y="-103" width="206" height="206" fill="${b[0]}"/>${(SCN[t] || (() => sheet(38, 8, b[2], 72)))()}<rect x="-103" y="-103" width="206" height="206" filter="url(#p-grain)" opacity="${P.grain}"/></g>`;
@@ -205,11 +209,11 @@ const boat = (sh, flip) => `<g transform="translate(${f(sh.x)} ${f(sh.y + 13 * s
 function port(p) {
   const q = p.badge, s = p.s || 1, tone = p.res ? TONE[p.res] : "#8A7B62";
   const pier = (pr) => { const d = pierD(pr); return `<path d="${d}" fill="none" stroke="${P.pier[0]}" stroke-width="${f(7 * s)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${P.pier[1]}" stroke-width="${f(3.6 * s)}" stroke-dasharray="${f(5 * s)} ${f(2 * s)}" stroke-linejoin="round"/>`; };
-  const R = (fill, extra = "", grow = 0) => `<rect x="${f(q.x - q.w / 2 - grow)}" y="${f(q.y - q.h / 2 - grow)}" width="${f(q.w + 2 * grow)}" height="${f(q.h + 2 * grow)}" rx="${f(5 * s)}" fill="${fill}" ${extra}/>`;
-  const ic = q.icon;
+  const R = (fill, grow, seed, extra = "") => { const x = q.x - q.w / 2 - grow, y = q.y - q.h / 2 - grow, w = q.w + 2 * grow, h = q.h + 2 * grow; return `<path d="${torn([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], 1.25 * s, seed, 4.5 * s)}" fill="${fill}" ${extra}/>`; };
+  const ic = q.icon, n = Math.round(Math.abs(q.x * 7 + q.y * 3)) + 2;
   const svg = `<g><g filter="url(#p-shadow)">${p.piers.map(pier).join("")}</g>${q.ship && !p.noBoat ? boat(q.ship, q.ship.flip) : ""}
-    <g filter="url(#p-shadow)">${R("#B59B6C", `transform="translate(0 ${f(3 * s)})"`)}${R(P.pill)}</g>${R("none", `stroke="${tone}" stroke-width="${f(2.6 * s)}"`, -1.3 * s)}
-    ${ic ? `<g transform="translate(${f(ic.x)} ${f(ic.y)}) scale(${+(ic.size / 52).toFixed(4)})">${MINI[p.res]()}</g>` : ""}</g>`;
+    <g filter="url(#p-shadow)">${R(P.core, 2.6 * s, n)}${R(tone, 0.7 * s, n + 1)}${R(P.pill, -1.9 * s, n + 2)}</g>
+    ${ic ? `<g transform="translate(${f(ic.x)} ${f(ic.y)}) scale(${+(ic.size / 56).toFixed(4)})">${MINI[p.res]()}</g>` : ""}</g>`;
   return { svg, labels: [{ x: q.text.x, y: q.text.y, text: p.ratio, size: q.text.size, color: P.token.ink, weight: 800 }], tick: { fill: tone, line: "rgba(40,30,20,.65)" } };
 }
 
@@ -294,13 +298,13 @@ function card(k, mini) {
   const W = mini ? { x: 16, y: 16, w: 218, h: 254 } : { x: 20, y: 20, w: 210, h: 194 };
   const cx = W.x + W.w / 2, base = W.y + (mini ? 158 : W.h - 36), s = mini ? 0.82 : 0.8; // small hand cards: the count and name lie over the lower half
   const [bg, ground] = res ? (k === "sheep" ? [night() ? "#2E5560" : "#BFE2EC", P.sheep[1]] : k === "ore" ? [P.ore[3], P.ore[1]] : [P[k][3], P[k][0]]) : DEV_TONE[k];
-  const edgeD = torn([[W.x, W.y], [W.x + W.w, W.y], [W.x + W.w, W.y + W.h], [W.x, W.y + W.h]], 1.6, k.length * 31 + 2, 16);
+  const edgeD = tornBox(W.x, W.y, W.w, W.h, 4.2, k.length * 31 + 2);
   const hill = sheet(0, 12, ground, k.length + 3);
   const art = res ? HERO[k]() : DEV_ART[k]();
   const stock = nt ? "#22323A" : "#FFFBEF", ink = nt ? "#F3E8DE" : "#33302B", tone = res ? TONE[k] : "#6A5A44", ty = mini ? 318 : 268;
-  return `<defs><clipPath id="${id}"><path d="${edgeD}"/></clipPath></defs>
-    <rect x="2" y="2" width="246" height="346" rx="14" fill="${stock}" stroke="${nt ? "#3A4C55" : "#CDBB94"}" stroke-width="3"/><rect x="2" y="2" width="246" height="346" rx="14" filter="url(#p-grain)" opacity="${f(P.grain * 0.5)}"/>
-    <path d="${edgeD}" transform="translate(4 5)" fill="${SH}" opacity=".3"/><path d="${edgeD}" fill="${P.core}" stroke="${P.core}" stroke-width="5"/>
+  return `<defs><clipPath id="${id}"><path d="${edgeD}"/></clipPath><clipPath id="${id}-s"><path d="${tornBox(11, 11, 228, 328, 4, 8)}"/></clipPath></defs>
+    <path d="${tornBox(3, 3, 244, 344, 4.5, 5)}" fill="${P.core}" stroke="${nt ? "#3A4C55" : "#B39F74"}" stroke-width="3"/><path d="${tornBox(11, 11, 228, 328, 4, 8)}" fill="${stock}"/><rect x="2" y="2" width="246" height="346" rx="14" filter="url(#p-grain)" clip-path="url(#${id}-s)" opacity="${f(P.grain * 0.5)}"/>
+    <path d="${edgeD}" transform="translate(4 5)" fill="${SH}" opacity=".3"/><path d="${edgeD}" fill="${P.core}" stroke="${P.core}" stroke-width="11" stroke-linejoin="round"/>
     <g clip-path="url(#${id})"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="${bg}"/><g transform="translate(${cx} ${base - 4}) scale(1.25 1)">${hill}</g>
       <g transform="translate(${cx} ${res ? base : base - (mini ? 56 : 48)}) scale(${res ? s : s * 1.18})">${art}</g><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" filter="url(#p-grain)" opacity="${f(P.grain * 0.6)}"/></g>
     <rect x="${W.x + 6}" y="${ty - 34}" width="${W.w - 12}" height="5" rx="2.5" fill="${tone}"/>
@@ -312,9 +316,9 @@ function card(k, mini) {
 /** Card back: stacked sea sheets around a little paper island. */
 function cardBack() {
   const [c0, c1, c2] = P.coast, hex = (r, fill, seed) => cut(torn(corners(125, 175, r), 4, seed), fill, 4, 6);
-  return `<rect x="1" y="1" width="248" height="348" rx="14" fill="${P.core}"/><rect x="10" y="10" width="230" height="330" rx="9" fill="${c0}"/>
+  return `<path d="${tornBox(3, 3, 244, 344, 4.5, 5)}" fill="${P.core}"/><path d="${tornBox(13, 13, 224, 324, 5, 11)}" fill="${c0}"/>
     ${hex(104, c1, 3)}${hex(84, c2, 4)}${hex(64, P.core, 5)}${hex(56, P.wood[0], 6)}<g transform="translate(122 208)">${pine(-4, 0, 1.35, P.wood[2])}</g>
-    <rect x="10" y="10" width="230" height="330" filter="url(#p-grain)" opacity="${P.grain}"/>`;
+    <rect x="14" y="14" width="222" height="322" filter="url(#p-grain)" opacity="${P.grain}"/>`;
 }
 /* ---------------------------------------------------------------- icons: flat paper cut-outs on the -50..50 box.
    Each icon is one cut shape: a shadow, a cream rim (so it reads on dark glass and on paper alike), then the coloured
@@ -372,7 +376,7 @@ function paperIcons() {
     endTurn: ic([["M-36,-36L4,0L-36,36Z", IC.green], ["M0,-36L40,0L0,36Z", "#59A96A"]]),
     hint: ic([["M0,-42Q30,-40 30,-12Q30,2 15,12V20H-15V12Q-30,2 -30,-12Q-30,-40 0,-42Z", IC.gold], [box(-15, 24, 30, 17), IC.slate]]),
     settings: ic([[gear, IC.slate]], `<path d="${disc(0, 0, 13)}" fill="${IC.cream}"/>`),
-    close: ic([["M-24,-38L0,-14L24,-38L38,-24L14,0L38,24L24,38L0,14L-24,38L-38,24L-14,0L-38,-24Z", IC.red]]),
+    close: `<g transform="scale(.72)">${ic([["M-24,-38L0,-14L24,-38L38,-24L14,0L38,24L24,38L0,14L-24,38L-38,24L-14,0L-38,-24Z", "#8B867A"]])}</g>`,
     check: ic([["M-42,2L-28,-13L-12,3L28,-37L43,-22L-12,33Z", IC.green]]),
     chevron: ic([["M-36,-18L-24,-30L0,-6L24,-30L36,-18L0,20Z", IC.ink]]),
     plus: ic([["M-11,-36H11V-11H36V11H11V36H-11V11H-36V-11H-11Z", IC.green]]),

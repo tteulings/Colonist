@@ -377,10 +377,14 @@ export class SvgBoardRenderer {
     ctx.shadowBlur = 4.8 * k;
     ctx.shadowOffsetX = 2 * k;
     ctx.shadowOffsetY = 3 * k;
+    if (s.torn) { // a theme's own disc outline: [[path, colour], ...], bottom first (the Paper style's torn discs)
+      s.torn.forEach(([d, fill]) => { ctx.fillStyle = fill; ctx.fill(P2D(d)); ctx.shadowColor = "transparent"; });
+    } else {
     ctx.beginPath(); ctx.arc(0, 0, s.r, 0, Math.PI * 2); ctx.fillStyle = s.fill; ctx.fill();
     ctx.shadowColor = "transparent";
     ctx.lineWidth = 1.2; ctx.strokeStyle = s.ring; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, s.r - 4, 0, Math.PI * 2); ctx.lineWidth = 1; ctx.strokeStyle = s.inner; ctx.stroke();
+    }
     ctx.fillStyle = col;
     ctx.font = `${s.weight} ${hot ? s.hotSize : s.size}px ${s.font}`;
     ctx.textAlign = "center";
