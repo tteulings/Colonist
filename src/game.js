@@ -3835,35 +3835,9 @@ class ColonistFullGame extends GameCore {
     ctx.font = `600 ${Math.round(hxs * 0.12)}px Inter, system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, hex.center.x, hex.center.y + hxs * 0.43);
+    ctx.fillText(tr(label), hex.center.x, hex.center.y + hxs * 0.43);
 
-    if (hex.id === this.robberHexId) {
-      const s = (hxs / 74) * 0.75;
-      ctx.save();
-      ctx.translate(hex.center.x, hex.center.y);
-      ctx.shadowColor = "rgba(0,0,0,0.5)";
-      ctx.shadowBlur = 8 * s;
-      ctx.shadowOffsetY = 2 * s;
-      ctx.fillStyle = "#1a2030";
-      ctx.beginPath();
-      ctx.arc(0, -17 * s, 9 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-14 * s, 14 * s);
-      ctx.lineTo(-8 * s, -3 * s);
-      ctx.lineTo(0, -10 * s);
-      ctx.lineTo(8 * s, -3 * s);
-      ctx.lineTo(14 * s, 14 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "#8a95a5";
-      ctx.lineWidth = 1.5 * s;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, -17 * s, 9 * s, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
+    if (hex.id === this.robberHexId) this.theme.drawRobber?.(ctx, hex, hxs); // w82 art in themes/classic/art.js
   }
 
   drawTileArtwork(hex) {
@@ -4123,7 +4097,7 @@ class ColonistFullGame extends GameCore {
       }
       const [tx, ty] = P(q.text.x, q.text.y);
       ctx.fillStyle = "#1a3a52"; ctx.font = `800 ${q.text.size * u}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-      ctx.fillText(port.type === "any" ? "3:1" : "2:1", tx, ty);
+      ctx.fillText(port.type === "any" ? "3:1" : "2:1", tx, ty, Math.max(1, 2 * (bx + W / 2 - tx - s * u))); // w82 never past the pill (the Seafarers pill is narrow: the "1" ran into its dark rim)
       ctx.restore();
     });
   }
@@ -7662,6 +7636,7 @@ class ColonistFullGame extends GameCore {
     this.ctx.save();
     this.ctx.translate(this.view.offsetX, this.view.offsetY);
     this.ctx.scale(this.view.scale, this.view.scale);
+    this.theme.drawCoast?.(this.ctx, this.geometry.hexes, this.geometry.hexSize); // w82 the island edge (Classic)
     this.geometry.hexes.forEach((hex) => { if (hex.resource !== "sea") this.drawHex(hex); }); // ⚓ sea hexes: open water
     this.drawRobberModeOverlay();
     this.drawRollHighlight();
