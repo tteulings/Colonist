@@ -157,7 +157,7 @@ async function boards() {
     if (!same) diff.push(`${kind}/${seed}`);
   }
   out.makeBoard = diff.length ? "differs: " + diff.join(" ") : "same as the game's reset";
-  const refused = [["seafarers", 5], ["lake", 6], ["island", 7], ["island", 1], ["fog", 4]].filter(([kind, players]) => { try { makeBoard({ kind, seed: 1, players }); return false; } catch (_) { return true; } });
+  const refused = [["seafarers", 5], ["lake", 6], ["island", 7], ["island", 1], ["nowhere", 4], ["fog", 5]] /* w81: "fog" is a board now (3-4 players); "nowhere" is the unknown kind */.filter(([kind, players]) => { try { makeBoard({ kind, seed: 1, players }); return false; } catch (_) { return true; } });
   out.makeBoardRefuses = refused.map((x) => x.join(":")).join(" ");
   return out;
 }

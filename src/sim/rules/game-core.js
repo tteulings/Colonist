@@ -24,7 +24,8 @@ import { mapLayout, assignMapTiles, assignMapPorts, newShapeSeed, randomShapeHex
 import { VARIANTS, layoutOf, variantOf, isVariant, DEFAULT_VARIANT, maxBotsOf, assertVariant, winPointsOf, rushOf, minPlayersOf } from "./variants.js"; // the variant descriptor (V0): seats, board kind, caps, target
 import { Seafarers } from "./seafarers/rules.js"; // the Seafarers rule module (game.sea)
 import { installSeaAI } from "../bots/seafarers-ai.js"; // its bots, installed where a Seafarers game is dealt
-import { CLASSIC_RULES, rulesFor } from "./modules.js"; // the variants' rule modules behind fixed hooks (V2)
+import { CLASSIC_RULES, rulesFor } from "./modules.js";
+import { fogFromJSON, fogHexScore } from "./fog.js"; // w81 Fog: the saved fog, the bots' value of a fogged hex // the variants' rule modules behind fixed hooks (V2)
 import { randSeaMap, randSeaSave } from "./seafarers/randsea.js";
 import { createBoardGeometry, assignTiles, assignPorts, makeBoard } from "./boards.js"; // the board dealer (S2b: makeBoard and its classic generators)
 import { bigAxialHexes, BIG_CENTER_SHIFT, isBigTable, assignBigTiles, assignBigPorts, createBigDevDeck } from "./six-board.js"; // the 5-6 player island
@@ -1555,6 +1556,7 @@ export class GameCore {
         put("placement", (DICE_WEIGHT[hex.number] / 6) * kNum);
         term("num", (DICE_WEIGHT[hex.number] / 6) * kNum);
       });
+      if (this.fog) { const v = this._fogNodeTerm(node, kNum); score += v; put("placement", v); term("num", v); }
       return score;
     }
 
@@ -1629,8 +1631,16 @@ export class GameCore {
         if (hex.number === 6 || hex.number === 8) { const m = 0.1 * DICE_WEIGHT[hex.number] / 5; score -= m; put("awareness", -m); term("magnet", -m); }
       });
     }
+    if (this.fog) { const v = this._fogNodeTerm(node, kNum); score += v; put("placement", v); term("num", v); } // w81 Fog: what an unseen hex is likely worth
 
     return score;
+  }
+
+  /** w81 Fog: the score the fogged hexes round a corner add (./fog.js fogHexScore: the expected pips of what is still unseen, the likely discovery card). */
+  _fogNodeTerm(node, kNum) {
+    let f = 0;
+    for (const id of node.adjacentHexes) if (this.geometry.hexes[id].resource === "fog") f += 1;
+    return f ? f * fogHexScore(this, kNum) : 0;
   }
 
   // speed: getNodeProductionScore without `parts` (the bots' own calls): the same score, the same additions in the same order, without the
@@ -1651,6 +1661,7 @@ export class GameCore {
         if (hex.resource === "desert" || !hex.number) continue;
         score += (DICE_WEIGHT[hex.number] / 6) * kNum;
       }
+      if (this.fog) score += this._fogNodeTerm(node, kNum);
       return score;
     }
     const income = incomeProfile || this.getResourceIncomeProfile(player);
@@ -1698,6 +1709,7 @@ export class GameCore {
         if (hex.number === 6 || hex.number === 8) { const m = 0.1 * DICE_WEIGHT[hex.number] / 5; score -= m; }
       }
     }
+    if (this.fog) score += this._fogNodeTerm(node, kNum); // w81 Fog
     return score;
   }
 
@@ -2744,6 +2756,7 @@ export class GameCore {
     this.geometry.edges[edgeId].owner = player.id;
     player.roads.add(edgeId);
     this.emit({ type: "placed", seat: player.id, piece: "road", at: edgeId }); // the placement animation is a subscriber
+    this.rules.onPlaced(this, player, this.geometry.edges[edgeId].nodes, !!this.setupPhase); // w81 Fog: the fog lifts where the road touches
     return true;
   }
 
@@ -2754,6 +2767,7 @@ export class GameCore {
     node.structure = "settlement";
     player.settlements.add(nodeId);
     this.emit({ type: "placed", seat: player.id, piece: "settlement", at: nodeId });
+    this.rules.onPlaced(this, player, [nodeId], setup || !!this.setupPhase); // w81 Fog
     return true;
   }
 
@@ -3171,6 +3185,8 @@ export class GameCore {
     const V = (this.variant = variantOf(this.settings));
     if (V.caps.ships) installSeaAI(Seafarers);
     this.sea = V.caps.ships ? new Seafarers(this, saved) : null;
+    this.fog = null; // w81 Fog: game.fog (./fog.js), made when the board is dealt (rules.dealt) or from the save
+    if (V.caps.fog && saved?.fog) fogFromJSON(this, saved);
     this.rules = rulesFor(V); // the hooks the rules below call (src/sim/rules/modules.js)
     this._uiVariant(V);
   }
@@ -3193,8 +3209,8 @@ export class GameCore {
     this.mapShape = B.shape; this.mapSeed = B.mapSeed;
     this.geometry = B.geometry;
     this.robberHexId = B.robber;
-    this.rules.dealt(this, B, randsea); // Seafarers: the pirate's sea hex
     this.ports = B.ports;
+    this.rules.dealt(this, B, randsea); // Seafarers: the pirate's sea hex; w81 Fog: covers what lies under the fog (game.ports: the harbours in sight)
     this.devDeck = V.devDeck ? shuffle(deckList(V.devDeck)) : this.bigBoard ? createBigDevDeck() : createDevelopmentDeck(); // w51 the Big board: its own 50
     this.bankSize = V.bank ?? (this.bigBoard ? BIG_BANK_SIZE : BANK_SIZE);
     this.bank = makeFullBank(this.bankSize);

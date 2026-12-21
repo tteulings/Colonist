@@ -74,6 +74,7 @@ export function determinize(g, me, rng, rngOf = null) { // (v2.0.41 rngOf(q): W'
     deal(p.devCards, c.vp);
   });
   g.devDeck = pool;
+  g.rules?.determinizeHidden?.(g, rd); // w81 Fog: the unrevealed tiles are dealt afresh from what nobody has seen (no draw on any other board)
 }
 
 /** v2.0.40 THE INFORMATION MODEL of an evaluation (`view`), one sample of what is hidden:

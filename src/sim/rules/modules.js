@@ -37,12 +37,15 @@
 //   dealt(g, board, seeded)  the board was dealt (Seafarers: the pirate's hex)
 //   toJSON(g) / shipEdges(g) / playerJSON(g, p)  the module's part of the saved game (null / undefined / {} without ships)
 //   snapState(g) / restoreState(g, x)  the module's part of a search snapshot (core/state.js snapshot / restore; null / nothing without ships)
+//   onPlaced(g, p, nodes, setup)  a road / settlement of p went on these corners (w81 Fog: the fog over the hexes they touch lifts)
+//   determinizeHidden(g, rng)    the search samples what nobody can see on the board (w81 Fog: the unrevealed tiles; mc/determinize.js)
 //   searchMoves(g, p)    sv-search: the module's own main-turn moves for the search's candidate list, as action data (Seafarers: every
 //                        affordable ship, every free ship move); [] without. playSearchMove(g, p, a) plays one of them (true / false;
 //                        undefined: not a move of this module). The search's own moves (builds, a card, bank trades) are the same for all.
 
 import { COSTS_SEA } from "../core/constants.js";
 import { hasResources } from "../core/state.js";
+import { fogDealt, fogTouch, fogThiefHexes, fogToJSON, fogSnap, fogRestore, fogDeterminize } from "./fog.js"; // w81 Fog
 
 export const CLASSIC_RULES = Object.freeze({
   id: "classic",
@@ -85,6 +88,8 @@ export const CLASSIC_RULES = Object.freeze({
   restoreState: () => {},
   searchMoves: () => [],
   playSearchMove: () => undefined,
+  onPlaced: () => {},
+  determinizeHidden: () => {},
 });
 const hexKind = (g, hexId) => (g.geometry.hexes[hexId]?.resource === "sea" ? "pirate" : "robber"); // = the page's _seaHexKind
 
@@ -158,5 +163,19 @@ export const SEA_RULES = Object.freeze({
   },
 });
 
+// w81 Fog: the classic rules plus the fog (./fog.js; its state is game.fog)
+export const FOG_RULES = Object.freeze({
+  ...CLASSIC_RULES,
+  id: "fog",
+  dealt: (g, B) => fogDealt(g, B),
+  onPlaced: (g, p, nodes, setup) => { fogTouch(g, p, nodes, setup); },
+  thiefHexes: (g, mover) => fogThiefHexes(g, mover),
+  toJSON: (g) => fogToJSON(g),
+  snapState: (g) => (g.fog ? fogSnap(g) : null),
+  restoreState: (g, x) => fogRestore(g, x),
+  determinizeHidden: (g, rng) => fogDeterminize(g, rng),
+  planKey: (g) => `|f${g.fog?.ver ?? 0}`,
+});
+
 /** The rule module of a variant descriptor. */
-export const rulesFor = (V) => (V?.caps?.ships ? SEA_RULES : CLASSIC_RULES);
+export const rulesFor = (V) => (V?.caps?.ships ? SEA_RULES : V?.caps?.fog ? FOG_RULES : CLASSIC_RULES);
