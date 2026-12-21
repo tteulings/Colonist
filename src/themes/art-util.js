@@ -119,7 +119,7 @@ export function harbourBadges(game, s = 1) {
   const g = game.geometry, ports = game.ports || [];
   if (!g || !ports.length) return [];
   const u = g.hexSize / 100, A = (p) => ({ x: (p.x - g.centerX) / u, y: (p.y - g.centerY) / u });
-  const land = g.hexes.filter((h) => h.resource !== "sea");
+  const land = g.hexes.filter((h) => h.resource !== "sea" && !(game.fog && h.resource === "fog")); // w81 r3 Fog: the fog is no land a pill must clear (every pill one size; it is drawn over the fog)
   // v0.86: the coast clearance is chosen by the board fit (game._hClear, see _fitTarget): enough that the harbour
   // dot on each pier sits in free sea between the build-spot ring and the pill
   const clear = Math.max(30, game._hClear || 30);

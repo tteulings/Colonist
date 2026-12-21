@@ -10,7 +10,7 @@
 //  * The sea is a CSS layer behind the (transparent) canvas, so idle water costs no canvas work.
 import { hexPath, pipCount, f, harbourBadges, harbourScale, pierDot, drawPierDot } from "./art-util.js";
 import { motionReduced } from "./manager.js";
-import { lakeTile, fogTile } from "../maps-art.js"; // v1.99.3 the Lake map's water tile; w81 the fog's tile
+import { lakeTile, fogTile, fogSeaTile } from "../maps-art.js"; // v1.99.3 the Lake map's water tile; w81 the fog's tile
 // ⚓ Seafarers drawing (only used while game.sea is set)
 import { seaArt, portLandHex, bakeSeaMarks, bakeSeaGrid, drawShips, drawPirateAndChips, drawShipSpots, ghostShip, ghostPirate, drawSeaPreview } from "../seafarers/render.js";
 /** v0.82: the free gap (art units, per road end) between a road's rounded cap and its node. */
@@ -286,6 +286,8 @@ export class SvgBoardRenderer {
     const sea = !!this.game.sea; // ⚓ Seafarers: beaches round the islands only; sea hexes get faint marks
     const fogGame = !!this.game.fog; // w81 Fog: beaches round the land in sight only (the fog covers land and sea alike: no coastline ahead)
     const centers = this.game.geometry.hexes.filter((h) => (fogGame ? h.resource !== "sea" && h.resource !== "fog" : !sea || h.resource !== "sea") && !h.lake).map((h) => this.hexArt(h)); // v1.99.3 the lake is water: no beach under it
+    // w81 r3 Fog on a board that is a frame of sea on a table (Wood): the frame holds the whole fog frame, one continuous sea under fog and water
+    const frameCenters = fogGame && T.id === "B" ? this.game.geometry.hexes.map((h) => this.hexArt(h)) : centers;
     const portData = this.portData();
     const ports = portData.map((p) => T.port(p));
     const defs = `<defs>${T.boardDefs()}</defs>`;
@@ -300,14 +302,25 @@ export class SvgBoardRenderer {
     ctx.imageSmoothingEnabled = true;
     const at = (x, y) => [(x - b.minX) * k, (y - b.minY) * k];
     if (sea) bakeSeaMarks(this, ctx, b, k);
+    // w81 r3 Fog: the sea that came out of the fog gets its own water tile; under the beach (its coast) where the theme draws one, else above the frame
+    const seaTiles = async () => {
+      const S = 103, F = this.game.fog, hs = this.game.geometry.hexes.filter((h) => h.resource === "sea" && F.found[h.id] >= 0); // (found by a seat: the lift at the game's end leaves open water)
+      if (!hs.length) return true;
+      const spr = await rasterize(svgOf(-S, -S, 2 * S, 2 * S, k, fogSeaTile(this.fogNight())), 2 * S * k, 2 * S * k);
+      if (gen !== this.bakeGen) return false;
+      hs.forEach((h) => { const c = this.hexArt(h); ctx.drawImage(spr, ...at(c.x - S, c.y - S), 2 * S * k, 2 * S * k); });
+      return true;
+    };
+    if (fogGame && T.id !== "B" && !(await seaTiles())) return;
     // 1. beach + shallows (blurry by design: half resolution is invisible, and much cheaper)
     const ki = Math.min(k, 1.2);
-    const isl = await rasterize(svgOf(b.minX, b.minY, b.W, b.H, ki, T.island(centers)), b.W * ki, b.H * ki);
+    const isl = await rasterize(svgOf(b.minX, b.minY, b.W, b.H, ki, T.island(frameCenters)), b.W * ki, b.H * ki);
     if (gen !== this.bakeGen) return;
     ctx.drawImage(isl, 0, 0, canvas.width, canvas.height);
+    if (fogGame && T.id === "B" && !(await seaTiles())) return;
     if (sea) bakeSeaGrid(this, ctx, b, k); // ⚓ v0.98: the faint sea grid, above the shallows, under the harbours
-    // 2. harbours, each in a box around its piers + badge
-    for (let i = 0; i < ports.length; i += 1) {
+    // 2. harbours, each in a box around its piers + badge (w81 r3 Fog: after the tiles, so a pill that reaches over the fog stays on top)
+    const drawPorts = async () => { for (let i = 0; i < ports.length; i += 1) {
       const { a, b: bb, badge: q } = portData[i], M = 16, sh = q.ship || q;
       const kx = q.piers.filter((p) => p[2]).map((p) => p[2][0]), ky = q.piers.filter((p) => p[2]).map((p) => p[2][1]); // v0.81: pier knees
       const x0 = Math.min(a.x, bb.x, q.x - q.w / 2, sh.x - sh.w / 2, ...kx) - M, x1 = Math.max(a.x, bb.x, q.x + q.w / 2, sh.x + sh.w / 2, ...kx) + M;
@@ -315,7 +328,8 @@ export class SvgBoardRenderer {
       const pc = await rasterize(svgOf(x0, y0, x1 - x0, y1 - y0, k, ports[i].svg), (x1 - x0) * k, (y1 - y0) * k);
       if (gen !== this.bakeGen) return;
       ctx.drawImage(pc, ...at(x0, y0), (x1 - x0) * k, (y1 - y0) * k);
-    }
+    } return true; };
+    if (!fogGame && !(await drawPorts())) return;
     // 3. tiles: one raster per terrain type
     const S = 103;
     const sprites = {};
@@ -330,6 +344,7 @@ export class SvgBoardRenderer {
       const c = this.hexArt(h);
       ctx.drawImage(sprites[sk], ...at(c.x - S, c.y - S), 2 * S * k, 2 * S * k);
     }
+    if (fogGame && !(await drawPorts())) return;
     ctx.setTransform(k, 0, 0, k, -b.minX * k, -b.minY * k);
     // number tokens
     this.game.geometry.hexes.forEach((hex) => {
@@ -424,7 +439,7 @@ export class SvgBoardRenderer {
     if (prev.fog && cur.fog) {
       let i = 0;
       const nRev = [...prev.fog].filter((id) => !cur.fog.has(id)).length, step = nRev > 8 ? 40 : 150; // the end of the game lifts it all: a quick ripple
-      prev.fog.forEach((id) => { if (!cur.fog.has(id)) this.anims.push({ kind: "reveal", id, start: now + step * i++, dur: 1000 * M.k }); });
+      prev.fog.forEach((id) => { if (!cur.fog.has(id)) this.anims.push({ kind: "reveal", id, start: now + step * i++, dur: 1300 * M.k }); });
       if (prev.ports && cur.ports) cur.ports.forEach((e) => { if (!prev.ports.has(e)) this.anims.push({ kind: "portPulse", edgeId: e, start: now + step * i + 500, dur: 1300 }); });
     }
   }
@@ -624,7 +639,7 @@ export class SvgBoardRenderer {
     if (!h) return;
     const t = (now - a.start) / a.dur, c = this.hexArt(h);
     const night = this.fogNight();
-    const base = night ? "#8E9BA9" : "#D6E1E8", puff = night ? "rgba(226,232,239,.95)" : "rgba(255,255,255,.95)";
+    const base = night ? "#7C8997" : "#D6E1E8", puff = night ? "rgba(226,232,239,.95)" : "rgba(255,255,255,.95)";
     ctx.save(); ctx.translate(c.x, c.y);
     const part = clamp01(t / 0.35); // the cover parts in the first third
     if (part < 1) {
@@ -640,13 +655,14 @@ export class SvgBoardRenderer {
       }
       ctx.restore();
     }
-    const rt = clamp01((t - 0.3) / 0.6);
-    if (rt > 0 && rt < 1 && h.resource !== "sea") {
-      ctx.globalAlpha = Math.sin(rt * Math.PI) * 0.9;
-      ctx.lineWidth = 7;
+    // r3: every new hex, sea too; inset from the corners so a piece standing there (the new settlement) keeps clear of it
+    const rt = clamp01((t - 0.3) / 0.7);
+    if (rt > 0 && rt < 1) {
+      ctx.globalAlpha = Math.sin(rt * Math.PI) * 0.95;
+      ctx.lineWidth = 8;
       ctx.strokeStyle = night ? "#FFD979" : "#F2C14E";
       ctx.lineJoin = "round";
-      ctx.stroke(HEX_P(93));
+      ctx.stroke(HEX_P(72));
     }
     ctx.restore();
   }
@@ -667,8 +683,8 @@ export class SvgBoardRenderer {
     ctx.restore();
   }
 
-  /** w81 Fog: where you could build into the fog (your turn, after the set-up): a soft dashed rim on every fogged hex one road away from your
-   *  pieces, so the way to explore is visible without words. Static (no redraws of its own). */
+  /** w81 Fog: the first time you could build into the fog (your turn, after the set-up: a fogged hex one road away from your pieces) the one-time
+   *  hint says so (r3: no outlines on the board any more). */
   drawFogFrontier(ctx) {
     const g = this.game, me = g.currentPlayer;
     if (!me?.isHuman || g.setupPhase || g.winner || g.phase === "robber" || !g.fog) return;
@@ -679,13 +695,7 @@ export class SvgBoardRenderer {
       const e = G.edges[eid]; if (e.owner != null) return;
       e.nodes.forEach((m) => G.nodes[m].adjacentHexes.forEach((h) => { if (G.hexes[h].resource === "fog") near.add(h); }));
     }));
-    if (!near.size) return;
-    const night = this.fogNight();
-    ctx.save();
-    ctx.strokeStyle = night ? "rgba(255,217,121,.75)" : "rgba(214,150,30,.7)";
-    ctx.lineWidth = 5; ctx.setLineDash([16, 12]); ctx.lineJoin = "round";
-    near.forEach((id) => { const c = this.hexArt(G.hexes[id]); ctx.save(); ctx.translate(c.x, c.y); ctx.stroke(HEX_P(86)); ctx.restore(); });
-    ctx.restore();
+    if (!near.size) return; // r3: no outlines (they read as unexplained); the one-time hint says it in words
     if (!this._fogHinted) { try { this._fogHinted = g._fogHintOnce?.() !== false; } catch (_) { this._fogHinted = true; /* a hint must not break the frame */ } }
   }
 

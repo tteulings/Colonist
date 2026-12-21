@@ -255,6 +255,7 @@
 .chip-hint.callout .chip-hint-x { width: 30px; height: 30px; }
 .chip-hint.callout::before { top: -4px; left: 30px; width: 10px; height: 10px; }
 .chip-hint.out { opacity: 0; transition: opacity .25s; }
+.chip-hint.callout.nb::before { display: none; } /* w81 r3 below the ticker and the zoom buttons: no arrow */
 .chip-hint-t { flex: 1; min-width: 0; }
 .chip-hint-x { pointer-events: auto; width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .chip-hint-x .ic { font-size: 16px; }

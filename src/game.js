@@ -1037,7 +1037,7 @@ class ColonistFullGame extends GameCore {
       if (e.type === "won") { this.rules?.liftAll?.(this); this.render?.(); }
       else if (e.type === "fogRevealed" && !this.boardRenderer && !motionReduced()) {
         const now = performance.now(), step = e.hexes.length > 8 ? 40 : 150;
-        this._fogLifts = [...(this._fogLifts || []), ...e.hexes.map((id, i) => ({ id, start: now + step * i, dur: 1000 }))];
+        this._fogLifts = [...(this._fogLifts || []), ...e.hexes.map((id, i) => ({ id, start: now + step * i, dur: 1300 }))];
       }
     });
     // the pop-in animation of a piece that appears on the board
@@ -3791,6 +3791,27 @@ class ColonistFullGame extends GameCore {
     ctx.restore();
   }
 
+  /** w81 r3 water found in the fog on the Classic board: open sea (a deeper water tile with wave lines and a faint edge, so it reads as found sea,
+   *  not as a gap) or a lake (solid water in a sandy rim). */
+  _drawClassicFogWater(hex, lake) {
+    const ctx = this.ctx, R = this.geometry.hexSize, k = R / 100, { x: cx, y: cy } = hex.center;
+    ctx.save();
+    this.drawHexPath(hex.corners, true);
+    const gr = ctx.createLinearGradient(cx - R * 0.4, cy - R, cx + R * 0.3, cy + R);
+    gr.addColorStop(0, lake ? "#4FA6C2" : "#3C8DB0"); gr.addColorStop(1, lake ? "#2F82A3" : "#2A6F92");
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.clip();
+    ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 4 * k; ctx.lineCap = "round";
+    [[-34, -38, 44], [22, -2, 50], [-40, 36, 40], [30, 62, 34]].forEach(([x, y, w]) => {
+      ctx.beginPath(); ctx.moveTo(cx + (x - w) * k, cy + y * k);
+      for (let i = 0; i < 4; i += 1) ctx.quadraticCurveTo(cx + (x - w + w * (i + 0.25) / 2) * k, cy + (y + (i % 2 ? 7 : -7)) * k, cx + (x - w + w * (i + 1) / 2) * k, cy + y * k);
+      ctx.stroke();
+    });
+    this.drawHexPath(hex.corners, true);
+    ctx.strokeStyle = lake ? "#E6D3A3" : "rgba(255,255,255,.25)"; ctx.lineWidth = (lake ? 12 : 3) * k; ctx.stroke();
+    ctx.restore();
+  }
+
   /** w81 the reveal on the Classic board, over the new tile: the clouds part and thin out (first 35%), then a brief gold ring (not on open sea). */
   _drawClassicFogLifts() {
     if (!this._fogLifts?.length) return;
@@ -3800,10 +3821,11 @@ class ColonistFullGame extends GameCore {
       const hex = this.geometry.hexes[a.id]; if (!hex) continue;
       const t = Math.max(0, (now - a.start) / a.dur);
       if (t < 0.35) this._drawClassicFog(hex, 1 - t / 0.35, t / 0.35);
-      if (t > 0.3 && t < 0.9 && hex.resource !== "sea") {
-        const u = (t - 0.3) / 0.6;
-        ctx.save(); ctx.globalAlpha = Math.sin(u * Math.PI) * 0.9;
-        this.drawHexPath(hex.corners, true); ctx.strokeStyle = "#F2C14E"; ctx.lineWidth = this.geometry.hexSize * 0.07; ctx.stroke();
+      if (t > 0.3 && t < 1) { // every new hex, sea too; inset from the corners (a piece there keeps clear of it)
+        const u = (t - 0.3) / 0.7, { x: cx, y: cy } = hex.center;
+        ctx.save(); ctx.globalAlpha = Math.sin(u * Math.PI) * 0.95;
+        ctx.beginPath(); hex.corners.forEach((p, i) => { const x = cx + (p.x - cx) * 0.72, y = cy + (p.y - cy) * 0.72; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath();
+        ctx.strokeStyle = "#F2C14E"; ctx.lineWidth = this.geometry.hexSize * 0.08; ctx.lineJoin = "round"; ctx.stroke();
         ctx.restore();
       }
     }
@@ -3812,6 +3834,7 @@ class ColonistFullGame extends GameCore {
   drawHex(hex) {
     const ctx = this.ctx;
     if (hex.resource === "fog") { this._drawClassicFog(hex); return; } // w81
+    if (this.fog && hex.lake) { this._drawClassicFogWater(hex, true); return; } // w81 r3: a lake found in the fog is solid water in a sandy rim
     const tileStyle = {
       wood: "#3a7d3a",
       brick: "#c86a42",
@@ -5170,9 +5193,8 @@ class ColonistFullGame extends GameCore {
     // w51 r4: a small callout hanging from the player strip (over the ticker for a few seconds), never over the board; gone after ~6 s or the first tap
     const el = document.createElement("div");
     el.id = "chipHint"; el.className = "chip-hint callout"; el.setAttribute("role", "status");
-    // w81 r2: under the ticker (the log line), not over it: the callout hangs from the ticker's bottom edge, its arrow still points up at the strip
-    const tk = document.querySelector("#ticker"), tr = tk?.getBoundingClientRect(), below = tr && tr.height && tr.top >= r.bottom - 2 && tr.top - r.bottom < 40 ? tr.bottom : r.bottom;
-    el.style.top = `${Math.round(below + 4)}px`;
+    // w81 r3: under the ticker (the log line) and the board's zoom buttons, covering neither (no arrow: it no longer hangs from the strip)
+    el.style.top = `${this._calloutTop(r.bottom)}px`; el.classList.add("nb");
     el.innerHTML = `<span class="chip-hint-t">Tap a player to see what the numbers mean</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
     el.querySelector("button").addEventListener("click", () => this._dismissChipHint());
     document.body.appendChild(el);
@@ -5187,11 +5209,11 @@ class ColonistFullGame extends GameCore {
     let seen = false; try { seen = localStorage.getItem("colonist.fogHint") === "1"; } catch (_) { /* private mode */ }
     if (seen) return true;
     try { localStorage.setItem("colonist.fogHint", "1"); } catch (_) { /* private mode */ }
-    const tk = document.querySelector("#ticker")?.getBoundingClientRect() || this.playerStrip?.getBoundingClientRect();
-    if (!tk) return true;
+    const sr = this.playerStrip?.getBoundingClientRect();
+    if (!sr) return true;
     const el = document.createElement("div");
-    el.id = "fogHint"; el.className = "chip-hint callout"; el.setAttribute("role", "status");
-    el.style.top = `${Math.round(tk.bottom + 4)}px`;
+    el.id = "fogHint"; el.className = "chip-hint callout nb"; el.setAttribute("role", "status");
+    el.style.top = `${this._calloutTop(sr.bottom)}px`;
     el.innerHTML = `<span class="chip-hint-t">Build toward the fog to discover land</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
     const gone = () => { const x = document.getElementById("fogHint"); if (x) { x.classList.add("out"); window.setTimeout(() => x.remove(), 260); } };
     el.querySelector("button").addEventListener("click", gone);
@@ -5199,6 +5221,11 @@ class ColonistFullGame extends GameCore {
     window.setTimeout(gone, 6000);
     window.setTimeout(() => document.addEventListener("pointerdown", gone, { once: true, capture: true }), 300);
     return true;
+  }
+  /** w81 r3: where a first-game callout goes: below the ticker and the board's zoom buttons (whichever ends lower), so it covers neither. */
+  _calloutTop(min) {
+    const low = ["#ticker", ".board-tools"].map((q) => document.querySelector(q)?.getBoundingClientRect()).filter((b) => b && b.height).reduce((a, b) => Math.max(a, b.bottom), min);
+    return Math.round(low + 6);
   }
   _dismissChipHint() {
     window.clearTimeout(this._chipHintGone);
@@ -5320,7 +5347,9 @@ class ColonistFullGame extends GameCore {
       const payout = (e) => rush && /\bcollects?\b|^Bank is short/.test(e.text);
       // v0.96: once the newest line has expired (a Rush trade notice) the ticker shows what happens next, never an
       // older line again (a stale "Dice rolled 8." used to come back 2–4 s after the trade line replaced it)
-      const top = setupDone ? null : [...this.logEntries].reverse().find((e) => !NOISE.test(e.text.replace(/^Turn \d+: /, "")) && !payout(e));
+      let top = setupDone ? null : [...this.logEntries].reverse().find((e) => !NOISE.test(e.text.replace(/^Turn \d+: /, "")) && !payout(e));
+      // w81 Fog: a road or settlement that lifted the fog logs the look first and the piece after it; the ticker shows the look (what was found)
+      if (this.fog && top && /\b(placed|built) a (free )?(road|settlement)\b/.test(top.text)) { const prev = this.logEntries[this.logEntries.indexOf(top) - 1]; if (prev && /explored the fog/.test(prev.text)) top = prev; }
       const real = top && !stale(top) ? top : null;
       if (rush && real && TRADE_LINE.test(real.text)) {
         window.clearTimeout(this._tradeNoticeTimer);
@@ -7755,7 +7784,7 @@ class ColonistFullGame extends GameCore {
     this.ctx.translate(this.view.offsetX, this.view.offsetY);
     this.ctx.scale(this.view.scale, this.view.scale);
     this.geometry.hexes.forEach((hex) => { if (hex.resource !== "sea") this.drawHex(hex); }); // ⚓ sea hexes: open water
-    if (this.fog) this._drawClassicFogLifts(); // w81
+    if (this.fog) { this.geometry.hexes.forEach((hex) => { if (hex.resource === "sea" && this.fog.found[hex.id] >= 0) this._drawClassicFogWater(hex, false); }); this._drawClassicFogLifts(); } // w81 (r3: found sea gets its water tile)
     this.drawRobberModeOverlay();
     this.drawRollHighlight();
     this._dimForPlacement(); // v0.81

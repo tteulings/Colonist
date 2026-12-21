@@ -355,12 +355,15 @@ async function browser() {
     // a few rounds; catch a reveal animation on the way
     await G(T.humanStepFn);
     await G(() => { const g = window.__colonistGame; window.__revealSeen = 0; const R = g.boardRenderer; if (!R) return; const push = R.anims.push.bind(R.anims); const watch = () => { if (R.anims.__w) return; const a = R.anims; const p = a.push; a.push = function (...x) { x.forEach((y) => { if (y && y.kind === "reveal") window.__revealSeen += 1; }); return p.apply(this, x); }; a.__w = 1; }; watch(); setInterval(watch, 50); });
-    await G(() => { const g = window.__colonistGame; window.__seaRev = 0; g.events.on("w81test", (e) => { if (e.type === "fogRevealed" && e.seat === g.players.findIndex((p) => p.isHuman) && e.tiles.some((t) => t.res === "sea")) window.__seaRev = performance.now(); }); });
+    await G(() => { const g = window.__colonistGame; window.__seaRev = 0; g.events.on("w81test", (e) => { if (e.type === "fogRevealed" && e.seat === g.players.findIndex((p) => p.isHuman) && e.tiles.some((t) => t.res === "sea")) window.__seaRev = performance.now(); }); // the banner when a look's line reaches the journal (main phase, any seat; not while the banner holds a prompt or calls you to roll: a toast shows the look then)
+      const rl = g.renderLog.bind(g); const seen = new Set(); window.__tick = [];
+      g.renderLog = function (...a) { const r = rl(...a); const L = g.logEntries, n = L.length; for (let i = Math.max(0, n - 2); i < n; i += 1) { const e = L[i]; if (!seen.has(e) && /explored the fog/.test(e.text) && !g.setupPhase && !g._tickerPrompt && !(g.currentPlayer?.isHuman && g.phase === "pre_roll")) { seen.add(e); window.__tick.push(document.querySelector("#tickerText")?.textContent || ""); if (!window.__tickShot) { window.__tickShot = 1; const st = window.setTimeout; window.__q = []; window.__rel = () => { window.setTimeout = st; window.__q.forEach(([f, ms, x]) => st(f, ms, ...x)); }; window.setTimeout = (f, ms, ...x) => { if ((ms || 0) < 100) return st(f, ms, ...x); window.__q.push([f, ms, x]); return 0; }; } /* the game holds still for the screenshot */ } } return r; }; });
     let shotReveal = false, shotSea = false, t0 = Date.now();
     for (let i = 0; i < 3000 && Date.now() - t0 < 240000; i += 1) {
       const r = await G(() => window.__humanStep());
       if (!shotReveal && await G(() => { const R = window.__colonistGame.boardRenderer; return !!R && R.anims.some((a) => a.kind === "reveal" && performance.now() - a.start < 700); })) { shotReveal = true; await sleep(250); await shot(`reveal-${w}-${lang}.png`); }
       if (!shotSea && await G(() => window.__seaRev && performance.now() - window.__seaRev < 400)) { shotSea = true; await sleep(700); await shot(`sea-${w}-${lang}.png`); }
+      if (await G(() => window.__tickShot === 1)) { await sleep(500); await shot(`look-${w}-${lang}.png`); await G(() => { window.__tickShot = 2; window.__rel(); }); }
       if (r === "over") break;
       if (await G(() => !window.__colonistGame.setupPhase && window.__colonistGame.turn >= 7)) break;
       await sleep(r === "wait" ? 40 : 15);
@@ -374,7 +377,7 @@ async function browser() {
     ok(lineLang.length > 0 && lineLang.every((t) => (lang === "nl" ? /verkende de mist/ : /explored the fog/).test(t)), `${tag} game: the reveal lines in ${lang}`, lineLang);
     if (TO_END) { // play on to the end: the fog lifts from the whole island
       const t1 = Date.now(); let r = null;
-      for (let i = 0; i < 20000 && Date.now() - t1 < 420000; i += 1) { r = await G(() => window.__humanStep()); if (r === "over" || await G(() => !!window.__colonistGame.winner)) break; if (!shotSea && await G(() => window.__seaRev && performance.now() - window.__seaRev < 400)) { shotSea = true; await sleep(700); await shot(`sea-${w}-${lang}.png`); } await sleep(r === "wait" ? 30 : 10); }
+      for (let i = 0; i < 20000 && Date.now() - t1 < 420000; i += 1) { r = await G(() => window.__humanStep()); if (r === "over" || await G(() => !!window.__colonistGame.winner)) break; if (!shotSea && await G(() => window.__seaRev && performance.now() - window.__seaRev < 400)) { shotSea = true; await sleep(700); await shot(`sea-${w}-${lang}.png`); } if (await G(() => window.__tickShot === 1)) { await sleep(500); await shot(`look-${w}-${lang}.png`); await G(() => { window.__tickShot = 2; window.__rel(); }); } await sleep(r === "wait" ? 30 : 10); }
       await sleep(4000);
       const end = await G(() => { const g = window.__colonistGame; return { winner: g.winner?.id ?? null, turn: g.turn, fog: g.geometry.hexes.filter((x) => x.resource === "fog").length, ports: g.ports.length }; });
       ok(end.winner != null && end.fog === 0 && end.ports === 9, `${tag} end: the game is won and the fog has lifted from the whole island (every harbour shows)`, end);
@@ -382,6 +385,8 @@ async function browser() {
       await G(() => { document.querySelectorAll(".modal, .overlay, [role=dialog]").forEach((e) => { if (/game over|gewonnen|wins|wint|won/i.test(e.textContent)) e.style.display = "none"; }); });
       await sleep(400); await shot(`review-${w}-${lang}.png`);
     }
+    const tick = await G(() => window.__tick || []); // (see the renderLog watch above)
+    ok((tick.length > 0 || !TO_END) && tick.every((t) => (lang === "nl" ? /verkende de mist/ : /explored the fog/).test(t)), `${tag} game: right after a look the banner says what it found (${tick.length} looks in play)`, tick.slice(0, 3));
     const errs = page0.errors.filter((e) => !/azurewebsites\.net|net::ERR_FAILED/.test(e));
     ok(!errs.length, `${tag}: no page errors`, errs.slice(0, 3));
     await page0.ctx.close();
