@@ -688,6 +688,16 @@ export class SvgBoardRenderer {
     ctx.lineCap = "round";
     const list = Array.isArray(a) ? a : [[a, b]];
     const line = () => { ctx.beginPath(); list.forEach(([p, q]) => { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); }); };
+    if (R.torn) { // a theme's own road outline (the Paper style's torn strips), in the same layers
+      const px = 1 / (this.u * this.game.view.scale), outer = Math.max(R.outer * w, R.inner * w + 2 * PIECE_OUTLINE_PX * px);
+      const strip = (width) => { const path = new Path2D(); list.forEach(([p, q]) => path.addPath(new Path2D(R.torn(p, q, width)))); return path; };
+      if (on(0)) { ctx.save(); ctx.translate(2, 3.5); ctx.fillStyle = R.shadow; ctx.fill(strip(outer + 2)); ctx.restore(); }
+      if (on(1) && rim) { ctx.strokeStyle = pieceHalo(this.night); ctx.lineWidth = PIECE_HALO_PX * px; ctx.lineJoin = "round"; ctx.stroke(strip(outer)); }
+      if (on(2)) { ctx.fillStyle = c.line || c.dark; ctx.fill(strip(outer)); }
+      if (on(3)) { ctx.fillStyle = c.base; ctx.fill(strip(R.inner * w)); }
+      ctx.restore();
+      return;
+    }
     if (on(0)) { ctx.save(); ctx.translate(2, 3.5); line(); ctx.strokeStyle = R.shadow; ctx.lineWidth = R.outer * w + 2; ctx.stroke(); ctx.restore(); }
     // v0.96: the outline at least 1 css px each side of the body, in a soft 1.5 css px white (Night: cream) halo
     const px = 1 / (this.u * this.game.view.scale), outer = Math.max(R.outer * w, R.inner * w + 2 * PIECE_OUTLINE_PX * px);
