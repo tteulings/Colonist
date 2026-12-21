@@ -16,6 +16,7 @@ const PALETTES = {
     sheep: ["#A9CD6A", "#F6F8E2", "#83A94C"],
     wheat: ["#EFBE45", "#B87A12", "#C4922A"],
     ore: ["#929DB1", "#4D5975", "#69748C"],
+    gold: ["#FFD91F", "#FFF08A", "#C28F00"],
     desert: ["#E7CD97", "#EFA53A", "#C2A46A"],
     token: { fill: "#FFFBEF", ring: "#FFFFFF", inner: "#E2D2AE", ink: "#33302B", hot: "#BC3A22" },
     pill: "#FFFBEF", pier: ["#8A6440", "#C79A66"],
@@ -28,6 +29,7 @@ const PALETTES = {
     sheep: ["#86A45A", "#D8DEC0", "#678045"],
     wheat: ["#B39245", "#7A5718", "#8A6E30"],
     ore: ["#69748C", "#353E58", "#4C556C"],
+    gold: ["#DDB016", "#F3D85C", "#8F6C00"],
     desert: ["#A8936A", "#B88238", "#83714F"],
     token: { fill: "#EDE4CC", ring: "#F8F1DC", inner: "#CDBE98", ink: "#1E2226", hot: "#A8301C" },
     pill: "#EDE4CC", pier: ["#4A3826", "#80654A"],
@@ -109,7 +111,7 @@ const SHAPES = {
   wheat: [[[-12, 37], [-44, -26], [-26, -36], [0, 34]], [[-10, 37], [-9, -42], [9, -42], [10, 37]], [[0, 34], [26, -36], [44, -26], [12, 37]]], // three strips
   ore: [[[-45, 30], [-32, -10], [-8, -34], [20, -22], [45, 30]]], // one angular lump
   desert: [oval(28, 28)],
-  gold: [[[0, -36], [36, 0], [0, 36], [-36, 0]]],
+  gold: [[[-43, 12], [-30, -13], [-7, -25], [17, -19], [43, 4], [30, 23], [-22, 25]]], // a nugget
 };
 /** A part's ragged colour sheet, and the wider torn white core under it. */
 function scrapPaths(pts, amp, seed, rim, step = 8) {
@@ -126,7 +128,14 @@ function scraps(k, fill, x = 0, y = 0, s = 1) {
 }
 // above the number disc, one shape per tile; the rest of the tile is plain colour
 const SCN = Object.fromEntries(["wood", "brick", "sheep", "wheat", "ore", "desert"].map((k) => [k, () => scraps(k, P[k][1], 0, -54, k === "desert" ? 0.82 : 0.7)]));
-SCN.gold = () => scraps("gold", "#FFE690", 0, -54, 0.7);
+// gold stands out from grain: a metallic yellow tile with a torn double rim, and a big dark-edged nugget with lit facets
+SCN.gold = () => {
+  const [, shine, deep] = P.gold, [edge, body] = scrapPaths(SHAPES.gold[0], 2.2, 91, 6);
+  const ring = (r, col, w, seed) => `<path d="${torn(corners(0, 0, r), 2.6, seed, 8)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  return ring(78, P.core, 6, 92) + ring(70, deep, 3.5, 93)
+    + `<g transform="translate(0 -52)"><path d="${edge}" transform="translate(4 6)" fill="${SH}" opacity="${P.shadow}"/><path d="${edge}" fill="#4A3300"/><path d="${body}" fill="${shine}"/>`
+    + `<path d="${torn([[-7, -25], [17, -19], [43, 4], [30, 23], [8, 2]], 1.6, 94, 8)}" fill="${deep}"/><path d="${torn([[-28, -10], [-7, -21], [-3, -6], [-21, 3]], 1.2, 95, 7)}" fill="#FFFDF0"/></g>`;
+};
 const BASE = (t) => P[t] || P.wheat;
 
 /* ---------------------------------------------------------------- board layers */
@@ -168,7 +177,7 @@ const glow = () => `<path d="${hexPath(0, 0, 93)}" fill="none" stroke="#FFF2A8" 
 /* ---------------------------------------------------------------- harbours: a paper label, plank strips, a folded boat */
 const TONE = { wood: "#2F6B40", brick: "#C8593A", sheep: "#7FA93C", wheat: "#D8991C", ore: "#66728E" };
 const MINI = {
-  wood: () => resShape("wood"), brick: () => resShape("brick"), sheep: () => resShape("sheep"), wheat: () => resShape("wheat"), ore: () => resShape("ore"),
+  wood: () => resShape("wood"), brick: () => resShape("brick"), sheep: () => `<g transform="translate(-6 0) scale(.8)">${sheepMark()}</g>`, wheat: () => resShape("wheat"), ore: () => resShape("ore"),
 };
 const boat = (sh, flip) => `<g transform="translate(${f(sh.x)} ${f(sh.y + 13 * sh.scale)}) scale(${f(flip * sh.scale)} ${f(sh.scale)})" filter="url(#p-shadow)"><path d="M-1,-40L22,-3H-1Z" fill="${night() ? "#D6D2C2" : "#FFFBEF"}"/><path d="M-5,-30L-19,-3H-5Z" fill="#E8694A"/><path d="M-3,-40V2" stroke="#6A4A30" stroke-width="2"/><path d="M-28,1H28L17,15H-18Z" fill="#B07B4C"/><path d="M-28,1H28L24,6H-25Z" fill="#D19D68"/></g>`;
 function port(p) {
@@ -285,6 +294,11 @@ const glass = (plus) => ic([["M8,8L18,0L40,24Q42,30 37,35Q32,40 26,36L2,16Z", IC
 /** The five resources (icons and harbour labels): the tile's shape in the tile's colour, roughly torn. */
 const RES_IC = { wood: "#2F6B40", brick: "#C8593A", sheep: "#98C254", wheat: "#E5AB2C", ore: "#66728E" };
 const resShape = (k) => ic(SHAPES[k].map((pts, i) => [torn(pts, 2.4, k.length * 13 + i * 5 + 1, 11), RES_IC[k]]));
+/** The wool harbour's mark: the wad of wool with legs and a dark head, so it reads as a sheep. */
+function sheepMark() {
+  const wool = "M-36,2Q-44,-18 -24,-20Q-20,-40 0,-30Q18,-42 24,-22Q42,-16 34,4Q42,22 18,22Q4,34 -10,22Q-34,30 -36,2Z";
+  return ic([[box(-22, 16, 11, 24) + box(6, 16, 11, 24), IC.ink], [wool, RES_IC.sheep], [disc(30, -10, 17), IC.ink]], `<path d="${disc(35, -14, 4)}" fill="${IC.cream}"/>`);
+}
 function paperIcons() {
   const gear = "M" + Array.from({ length: 24 }, (_, i) => { const a = (i * 15 - 7.5) * Math.PI / 180, r = i % 4 < 2 ? 40 : 28; return `${f(r * Math.cos(a))},${f(r * Math.sin(a))}`; }).join("L") + "Z";
   const I = {
