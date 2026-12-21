@@ -125,12 +125,13 @@ export function eventText(ev, g) {
       return ev.piece === "city" ? `${n} upgraded to a city.` : `${n} built ${ARTICLE[ev.piece]}.`;
     }
     case "shipMoved": return `${name(ev.seat)} moved a ship.`;
-    case "fogRevealed": { // w81 Fog: the fog lifted (one line for the whole look: "Blue explored the fog: Ore 5, sea. First look: +1 Ore.")
+    case "fogRevealed": { // w81 Fog: the fog lifted (one line for the whole look: "Blue found +1 Ore in the fog: Ore 5, sea." / "Blue explored the fog: sea." r4: the cards first, so a one-line banner always shows them)
       const who = ev.seat != null ? name(ev.seat) : "Someone";
       const item = (t) => (t.res === "lake" ? "a lake" : t.res === "sea" ? "sea" : t.res === "desert" ? "the desert" : `${label(t.res)} ${t.number}`);
       const b = Object.entries(ev.bonus || {}).filter(([, n]) => n > 0).map(([r, n]) => `+${n} ${label(r)}`);
       const h = (ev.ports || []).map((t) => (t === "any" ? "a 3:1 harbour" : `a ${label(t)} harbour`));
-      return `${who} explored the fog: ${[...(ev.tiles || []).map(item), ...h].join(", ")}.${b.length ? ` First look: ${b.join(", ")}.` : ""}`;
+      const what = [...(ev.tiles || []).map(item), ...h].join(", ");
+      return b.length ? `${who} found ${b.join(", ")} in the fog: ${what}.` : `${who} explored the fog: ${what}.`;
     }
     case "islandReached": return `${name(ev.seat)} reached ${ev.island}: +2 points for a new island.`;
     case "rolled": return ev.rush ? `Roll #${ev.rollNo}: rolled ${ev.total}.` : `Turn ${ev.turn}: ${name(ev.seat)} rolled ${ev.total}.`;

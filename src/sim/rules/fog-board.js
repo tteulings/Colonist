@@ -173,11 +173,11 @@ export function assignFogTiles(geometry, mapMode = "random", rand = Math.random)
   return H.find((h) => h.resource === "desert" && !h.lake && band.has(h.id)).id;
 }
 
-/** The coast of a board: the edges with land on one side and sea or the frame's outside on the other. kindOf(id): "land" | "sea" | "lake". */
+/** The coast a harbour may take: the edges with land on one side and a sea hex of the frame on the other (r4: not the frame's outer rim). kindOf(id): "land" | "sea" | "lake". */
 export function fogCoastEdges(geometry, kindOf) {
   return geometry.edges.filter((e) => {
     const k = e.hexIds.map(kindOf);
-    return k.filter((x) => x === "land").length === 1 && (k.length === 1 || k.includes("sea"));
+    return k.length === 2 && k.includes("land") && k.includes("sea"); // r4: a sea hex of the frame on the other side (never the frame's outer rim: its pill would lie off the board)
   });
 }
 

@@ -63,12 +63,12 @@ async function headless() {
     const types = B.ports.map((p) => p.type).sort().join();
     if (B.ports.length !== 9 || types !== [...FB.FOG_PORTS].sort().join()) note("harbours " + types);
     const isL = (id) => H[id].resource !== "sea" && !H[id].lake;
-    const used = new Set(); B.ports.forEach((p) => { const e = G.edges[p.edgeId], L = e.hexIds.filter(isL).length; if (L !== 1 || !(e.hexIds.length === 1 || e.hexIds.some((id) => H[id].resource === "sea"))) note("harbour off the coast"); p.nodes.forEach((n) => { if (used.has(n)) note("two harbours on a corner"); used.add(n); }); });
+    const used = new Set(); B.ports.forEach((p) => { const e = G.edges[p.edgeId], L = e.hexIds.filter(isL).length; if (L !== 1 || !(e.hexIds.length === 2 && e.hexIds.some((id) => H[id].resource === "sea"))) note("harbour off the coast (or on the frame's outer rim)"); p.nodes.forEach((n) => { if (used.has(n)) note("two harbours on a corner"); used.add(n); }); });
     const notSea = H.filter((h) => h.resource !== "sea").map((h) => h.id), seen = new Set([notSea[0]]), st = [notSea[0]];
     while (st.length) { const i = st.pop(); nb[i].forEach((j) => { if (H[j].resource !== "sea" && !seen.has(j)) { seen.add(j); st.push(j); } }); }
     if (seen.size !== 30) note("island not in one piece");
   }
-  ok(!Object.keys(bad).length, "boards: 200 seeds x random / balanced: the frame, band, 30 not-sea in one piece, lakes, terrain, tokens, 6/8 apart, 9 harbours on the coast, robber", bad);
+  ok(!Object.keys(bad).length, "boards: 200 seeds x random / balanced: the frame, band, 30 not-sea in one piece, lakes, terrain, tokens, 6/8 apart, 9 harbours on the coast (a sea hex of the frame in front, never its outer rim), robber", bad);
   ok(shapes.size >= 190, `boards: the island's shape varies by seed (${shapes.size} shapes from 200 seeds; a seed and its map mode share one)`);
   { const a = M.makeBoard({ kind: "fog", seed: 9, players: 4 }), b = M.makeBoard({ kind: "fog", seed: 9, players: 4 });
     ok(same(a.hexes.map((h) => [h.resource, h.number, !!h.lake]), b.hexes.map((h) => [h.resource, h.number, !!h.lake])) && same(a.ports.map((p) => [p.edgeId, p.type]), b.ports.map((p) => [p.edgeId, p.type])), "boards: a seed deals the same board"); }
@@ -135,11 +135,11 @@ async function headless() {
     ok(want.every((h) => F.found[h] === P.id), "reveal: the finder is remembered");
     const EV = await import("../src/sim/core/events.js");
     const logs = events.map((e) => EV.eventText(e, g)).filter(Boolean);
-    ok(events.length === 1 && events[0].tiles.length === want.length && logs.length === 1 && /^\w+ explored the fog: .+\. First look: \+1 [A-Z][a-z]+(, \+1 [A-Z][a-z]+)*\.$/.test(logs[0]), "reveal: one log line says who found what (with the card)", logs);
+    ok(events.length === 1 && events[0].tiles.length === want.length && logs.length === 1 && /^\w+ found \+1 [A-Z][a-z]+(, \+1 [A-Z][a-z]+)* in the fog: .+\.$/.test(logs[0]), "reveal: one log line says who found what (with the card)", logs);
     const I = await import("../src/i18n.js");
     I.setLang("nl"); for (let i = 0; i < 100 && I.tr("Wool") === "Wool"; i += 1) await sleep(20); // (the Dutch tables load on demand)
     const nlLines = logs.map((t) => I.tr(t)); I.setLang("en");
-    ok(nlLines.every((t) => /^\w+ verkende de mist: .+\. Eerste blik: \+1 [a-z]+(, \+1 [a-z]+)*\.$/.test(t)), "reveal: the log line in Dutch", nlLines);
+    ok(nlLines.every((t) => /^\w+ vond \+1 [a-z]+(, \+1 [a-z]+)* in de mist: .+\.$/.test(t)), "reveal: the log line in Dutch", nlLines);
     const ex = EV.eventText({ type: "fogRevealed", seat: 1, tiles: [{ res: "ore", number: 5 }, { res: "sea" }, { res: "lake" }], bonus: {}, ports: ["any"] }, g);
     I.setLang("nl"); const exNl = I.tr(ex); I.setLang("en");
     ok(/explored the fog: Ore 5, sea, a lake, a 3:1 harbour\.$/.test(ex) && /verkende de mist: Erts 5, zee, een meer, een 3:1-haven\.$/.test(exNl), "reveal: sea, a lake and a harbour in the line (en + nl)", [ex, exNl]);
@@ -357,7 +357,7 @@ async function browser() {
     await G(() => { const g = window.__colonistGame; window.__revealSeen = 0; const R = g.boardRenderer; if (!R) return; const push = R.anims.push.bind(R.anims); const watch = () => { if (R.anims.__w) return; const a = R.anims; const p = a.push; a.push = function (...x) { x.forEach((y) => { if (y && y.kind === "reveal") window.__revealSeen += 1; }); return p.apply(this, x); }; a.__w = 1; }; watch(); setInterval(watch, 50); });
     await G(() => { const g = window.__colonistGame; window.__seaRev = 0; g.events.on("w81test", (e) => { if (e.type === "fogRevealed" && e.seat === g.players.findIndex((p) => p.isHuman) && e.tiles.some((t) => t.res === "sea")) window.__seaRev = performance.now(); }); // the banner when a look's line reaches the journal (main phase, any seat; not while the banner holds a prompt or calls you to roll: a toast shows the look then)
       const rl = g.renderLog.bind(g); const seen = new Set(); window.__tick = [];
-      g.renderLog = function (...a) { const r = rl(...a); const L = g.logEntries, n = L.length; for (let i = Math.max(0, n - 2); i < n; i += 1) { const e = L[i]; if (!seen.has(e) && /explored the fog/.test(e.text) && !g.setupPhase && !g._tickerPrompt && !(g.currentPlayer?.isHuman && g.phase === "pre_roll")) { seen.add(e); window.__tick.push(document.querySelector("#tickerText")?.textContent || ""); if (!window.__tickShot) { window.__tickShot = 1; const st = window.setTimeout; window.__q = []; window.__rel = () => { window.setTimeout = st; window.__q.forEach(([f, ms, x]) => st(f, ms, ...x)); }; window.setTimeout = (f, ms, ...x) => { if ((ms || 0) < 100) return st(f, ms, ...x); window.__q.push([f, ms, x]); return 0; }; } /* the game holds still for the screenshot */ } } return r; }; });
+      g.renderLog = function (...a) { const r = rl(...a); const L = g.logEntries, n = L.length; for (let i = Math.max(0, n - 2); i < n; i += 1) { const e = L[i]; if (!seen.has(e) && /explored the fog|in the fog:/.test(e.text) && !g.setupPhase && !g._tickerPrompt && !(g.currentPlayer?.isHuman && g.phase === "pre_roll")) { seen.add(e); window.__tick.push(document.querySelector("#tickerText")?.textContent || ""); if (!window.__tickShot && /in the fog:/.test(e.text)) { window.__tickShot = 1; const st = window.setTimeout; window.__q = []; window.__rel = () => { window.setTimeout = st; window.__q.forEach(([f, ms, x]) => st(f, ms, ...x)); }; window.setTimeout = (f, ms, ...x) => { if ((ms || 0) < 100) return st(f, ms, ...x); window.__q.push([f, ms, x]); return 0; }; } /* the game holds still for the screenshot */ } } return r; }; });
     let shotReveal = false, shotSea = false, t0 = Date.now();
     for (let i = 0; i < 3000 && Date.now() - t0 < 240000; i += 1) {
       const r = await G(() => window.__humanStep());
@@ -370,11 +370,11 @@ async function browser() {
     }
     await sleep(600);
     await shot(`mid-${w}-${lang}.png`);
-    const mid = await G(() => { const g = window.__colonistGame; return { turn: g.turn, fog: g.geometry.hexes.filter((x) => x.resource === "fog").length, seen: window.__revealSeen, logs: g.logEntries.filter((e) => /explored the fog/.test(e.text)).length, sx: document.documentElement.scrollWidth - innerWidth }; });
+    const mid = await G(() => { const g = window.__colonistGame; return { turn: g.turn, fog: g.geometry.hexes.filter((x) => x.resource === "fog").length, seen: window.__revealSeen, logs: g.logEntries.filter((e) => /explored the fog|in the fog:/.test(e.text)).length, sx: document.documentElement.scrollWidth - innerWidth }; });
     ok(mid.fog < info.fog && mid.logs > 0 && mid.sx <= 1, `${tag} game: after ${mid.turn} rounds ${info.fog - mid.fog} hexes revealed, logged`, mid);
     ok(mid.seen > 0 || shotReveal, `${tag} game: the reveal animation ran`, { seen: mid.seen, shotReveal });
-    const lineLang = await G(async () => { const g = window.__colonistGame; const I = await import("/src/i18n.js"); return g.logEntries.filter((x) => /explored the fog/.test(x.text)).map((x) => I.tr(x.text)).slice(-3); });
-    ok(lineLang.length > 0 && lineLang.every((t) => (lang === "nl" ? /verkende de mist/ : /explored the fog/).test(t)), `${tag} game: the reveal lines in ${lang}`, lineLang);
+    const lineLang = await G(async () => { const g = window.__colonistGame; const I = await import("/src/i18n.js"); return g.logEntries.filter((x) => /explored the fog|in the fog:/.test(x.text)).map((x) => I.tr(x.text)).slice(-3); });
+    ok(lineLang.length > 0 && lineLang.every((t) => (lang === "nl" ? /verkende de mist|in de mist:/ : /explored the fog|in the fog:/).test(t)), `${tag} game: the reveal lines in ${lang}`, lineLang);
     if (TO_END) { // play on to the end: the fog lifts from the whole island
       const t1 = Date.now(); let r = null;
       for (let i = 0; i < 20000 && Date.now() - t1 < 420000; i += 1) { r = await G(() => window.__humanStep()); if (r === "over" || await G(() => !!window.__colonistGame.winner)) break; if (!shotSea && await G(() => window.__seaRev && performance.now() - window.__seaRev < 400)) { shotSea = true; await sleep(700); await shot(`sea-${w}-${lang}.png`); } if (await G(() => window.__tickShot === 1)) { await sleep(500); await shot(`look-${w}-${lang}.png`); await G(() => { window.__tickShot = 2; window.__rel(); }); } await sleep(r === "wait" ? 30 : 10); }
@@ -386,7 +386,7 @@ async function browser() {
       await sleep(400); await shot(`review-${w}-${lang}.png`);
     }
     const tick = await G(() => window.__tick || []); // (see the renderLog watch above)
-    ok((tick.length > 0 || !TO_END) && tick.every((t) => (lang === "nl" ? /verkende de mist/ : /explored the fog/).test(t)), `${tag} game: right after a look the banner says what it found (${tick.length} looks in play)`, tick.slice(0, 3));
+    ok((tick.length > 0 || !TO_END) && tick.every((t) => (lang === "nl" ? /verkende de mist|in de mist:/ : /explored the fog|in the fog:/).test(t)), `${tag} game: right after a look the banner says what it found (${tick.length} looks in play)`, tick.slice(0, 3));
     const errs = page0.errors.filter((e) => !/azurewebsites\.net|net::ERR_FAILED/.test(e));
     ok(!errs.length, `${tag}: no page errors`, errs.slice(0, 3));
     await page0.ctx.close();

@@ -1057,7 +1057,7 @@ class ColonistFullGame extends GameCore {
     // Rush is busy: the feed carries the play-by-play, toasts only for the big moments
     if (this.rush) return /(\bwins?\b|moved robber)/i.test(text);
     if (this._sbpQuiet) return false; // bots building between turns: one summary line instead
-    return /(rolled|built|upgraded|traded|played|stole|\bwins?\b|moved robber|\bcollects?\b|explored the fog)/i.test(text); // (w81 Fog: "explored the fog")
+    return /(rolled|built|upgraded|traded|played|stole|\bwins?\b|moved robber|\bcollects?\b|explored the fog|\bin the fog:)/i.test(text); // (w81 Fog: "explored the fog", "found +1 Ore in the fog:")
   }
 
   pushToast(text, cls = "") {
@@ -4128,6 +4128,9 @@ class ColonistFullGame extends GameCore {
       let bx = g.centerX + q.x * u, by = g.centerY + q.y * u;
       // zoomed in: keep the whole pill on screen (its piers follow)
       const shift = this._keepOnScreen(bx - W / 2, by - H / 2, W, H);
+      // r4 never onto a number token: a pill that would have to slide over one stays where it is (offshore, partly off screen; Fit shows it whole)
+      const tokR = g.hexSize * 0.4, overTok = (x, y) => g.hexes.some((h) => h.number && Math.max(Math.abs(h.center.x - x) - W / 2, 0) ** 2 + Math.max(Math.abs(h.center.y - y) - H / 2, 0) ** 2 < tokR * tokR);
+      if ((shift.x || shift.y) && !overTok(bx, by) && overTok(bx + shift.x, by + shift.y)) { shift.x = 0; shift.y = 0; }
       bx += shift.x; by += shift.y;
       const P = (x, y) => [bx + (x - q.x) * u, by + (y - q.y) * u];
       const color = portColor[port.type] || portColor.any;
@@ -4175,7 +4178,7 @@ class ColonistFullGame extends GameCore {
       }
       const [tx, ty] = P(q.text.x, q.text.y);
       ctx.fillStyle = "#1a3a52"; ctx.font = `800 ${q.text.size * u}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-      ctx.fillText(port.type === "any" ? "3:1" : "2:1", tx, ty, Math.max(1, 2 * (bx + W / 2 - tx - s * u))); // w82 never past the pill (the Seafarers pill is narrow: the "1" ran into its dark rim)
+      ctx.fillText(port.type === "any" ? "3:1" : "2:1", tx, ty, Math.max(1, 2 * (bx + W / 2 - tx - s * u - 2.5 / (this.view.scale || 1)))); // (r4: and 2.5 px clear of its right edge) // w82 never past the pill (the Seafarers pill is narrow: the "1" ran into its dark rim)
       ctx.restore();
     });
   }
@@ -5311,7 +5314,9 @@ class ColonistFullGame extends GameCore {
       // older line again (a stale "Dice rolled 8." used to come back 2–4 s after the trade line replaced it)
       let top = setupDone ? null : [...this.logEntries].reverse().find((e) => !NOISE.test(e.text.replace(/^Turn \d+: /, "")) && !payout(e));
       // w81 Fog: a road or settlement that lifted the fog logs the look first and the piece after it; the ticker shows the look (what was found)
-      if (this.fog && top && /\b(placed|built) a (free )?(road|settlement)\b/.test(top.text)) { const prev = this.logEntries[this.logEntries.indexOf(top) - 1]; if (prev && /explored the fog/.test(prev.text)) top = prev; }
+      // (r4: also past the line of a Road Building card, whose roads log their looks before it)
+      const pieceLine = /\b(placed|built) a (free )?(road|settlement)\b|\bplayed Road Building\b/;
+      if (this.fog && top && pieceLine.test(top.text)) { for (let i = this.logEntries.indexOf(top) - 1, k = 0; i >= 0 && k < 4; i -= 1, k += 1) { const e = this.logEntries[i]; if (/explored the fog|\bin the fog:/.test(e.text)) { top = e; break; } if (!pieceLine.test(e.text)) break; } }
       const real = top && !stale(top) ? top : null;
       if (rush && real && TRADE_LINE.test(real.text)) {
         window.clearTimeout(this._tradeNoticeTimer);
