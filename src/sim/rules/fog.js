@@ -123,7 +123,9 @@ export function fogDeterminize(g, rng) {
   const U = [];
   for (let i = 0; i < F.rev.length; i += 1) if (!F.rev[i]) U.push(i);
   if (U.length > 1) {
-    const tiles = U.map((id) => ({ r: F.truth[id].r, l: F.truth[id].l })), nums = U.map((id) => F.truth[id].n).filter((n) => n != null);
+    // sorted first: the sample depends on WHAT is unseen, never on where it lies
+    const tiles = U.map((id) => ({ r: F.truth[id].r, l: F.truth[id].l })).sort((a, b) => (a.r + a.l < b.r + b.l ? -1 : a.r + a.l > b.r + b.l ? 1 : 0));
+    const nums = U.map((id) => F.truth[id].n).filter((n) => n != null).sort((a, b) => a - b);
     shuffleIn(tiles, rng); shuffleIn(nums, rng);
     const world = F.truth.slice();
     let k = 0;
@@ -131,7 +133,7 @@ export function fogDeterminize(g, rng) {
     F.world = world;
   }
   const hid = F.ports.map((_, i) => i).filter((i) => !F.stype[i]);
-  if (hid.length > 1) { const types = hid.map((i) => F.ports[i].type); shuffleIn(types, rng); const w = F.wtypes.slice(); hid.forEach((i, j) => { w[i] = types[j]; }); F.wtypes = w; }
+  if (hid.length > 1) { const types = hid.map((i) => F.ports[i].type).sort(); shuffleIn(types, rng); const w = F.wtypes.slice(); hid.forEach((i, j) => { w[i] = types[j]; }); F.wtypes = w; }
 }
 function shuffleIn(a, rng) { for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
 

@@ -495,7 +495,7 @@ export function makeMaster(opts = {}) {
     const root = snapshot(g);
     const orig = Math.random;
     const out = [], seen = new Map();
-    const onWorld = (w) => { restore(g, root); if (worlds > 0) sampleView(g, "decider", p.id, mulberry32(0x5eed + 7919 * w)); Math.random = mulberry32(12345); };
+    const onWorld = (w) => { restore(g, root); if (worlds > 0) sampleView(g, "decider", p.id, mulberry32(0x5eed + 7919 * w)); else g.rules?.determinizeHidden?.(g, mulberry32(0x5eed)); Math.random = mulberry32(12345); }; // (w81 Fog: worlds 0 still never lifts the fog onto the truth)
     try {
       for (const c of cs) {
         onWorld(0);
@@ -563,6 +563,7 @@ export function makeMaster(opts = {}) {
       for (const node of nodes) {
         Math.random = mulberry32(12345);
         restore(g, root);
+        g.rules?.determinizeHidden?.(g, mulberry32(0xf06 + p.id)); // w81 Fog: a spot next to the fog lifts it on a sampled world, never the truth (classic: nothing)
         const okd = withoutAgents(g, () => playSpot(g, g.players[p.id], node));
         out.push({ node, prior: okd ? gbmProbs(g)[p.id] : 0 });
       }
