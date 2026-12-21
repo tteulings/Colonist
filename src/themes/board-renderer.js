@@ -690,7 +690,7 @@ export class SvgBoardRenderer {
     if (on(1) && rim) { line(); ctx.strokeStyle = pieceHalo(this.night); ctx.lineWidth = outer + PIECE_HALO_PX * px; ctx.stroke(); }
     if (on(2)) { line(); ctx.strokeStyle = c.line || c.dark; ctx.lineWidth = outer; ctx.stroke(); }
     if (on(3)) { line(); ctx.strokeStyle = c.base; ctx.lineWidth = R.inner * w; ctx.stroke(); }
-    if (on(4)) { ctx.save(); ctx.translate(-0.8, -1.4); ctx.globalAlpha = alpha * 0.85; if (R.dash) ctx.setLineDash(R.dash); line(); ctx.strokeStyle = c.light; ctx.lineWidth = R.hi * w; ctx.stroke(); ctx.restore(); }
+    if (on(4)) { ctx.save(); ctx.translate(-0.8, -1.4); ctx.globalAlpha = alpha * 0.85; line(); ctx.strokeStyle = c.light; ctx.lineWidth = R.hi * w; ctx.stroke(); ctx.restore(); }
     ctx.restore();
   }
 

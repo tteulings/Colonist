@@ -2,10 +2,16 @@
    changes: flat sheets of blue paper with a faint torn wave line. */
 [data-theme="A"][data-board="paper"] {
   --sea-bg: #27728F;
-  --sea-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'%3E%3Cpath d='M0 36 L13 32 L27 35 L41 29 L55 31 L68 27 L82 33 L95 31 L110 37 L124 34 L139 39 L150 35 L160 36 L160 42 L139 45 L124 40 L110 43 L95 37 L82 39 L68 33 L55 37 L41 35 L27 41 L13 38 L0 42Z' fill='%23fff' fill-opacity='.07'/%3E%3Cpath d='M0 42 L13 38 L27 41 L41 35 L55 37 L68 33 L82 39 L95 37 L110 43 L124 40 L139 45 L160 42' fill='none' stroke='%23062a3a' stroke-opacity='.16' stroke-width='3'/%3E%3C/svg%3E"), radial-gradient(ellipse 85% 70% at 50% 46%, #3D90A9 0%, #2F809D 55%, #246C89 100%);
+  --sea-image: radial-gradient(ellipse 85% 70% at 50% 46%, #3D90A9 0%, #2F809D 55%, #246C89 100%);
   --ripple-image: none;
 }
 [data-theme="A"][data-board="paper"][data-palette="night"], [data-theme="A"][data-board="paper"][data-palette="dusk"] {
   --sea-bg: #0B2236;
-  --sea-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'%3E%3Cpath d='M0 42 L13 38 L27 41 L41 35 L55 37 L68 33 L82 39 L95 37 L110 43 L124 40 L139 45 L160 42' fill='none' stroke='%23fff' stroke-opacity='.07' stroke-width='3'/%3E%3C/svg%3E"), radial-gradient(ellipse 85% 70% at 50% 46%, #143A52 0%, #0F2E45 55%, #0A2134 100%);
+  --sea-image: radial-gradient(ellipse 85% 70% at 50% 46%, #143A52 0%, #0F2E45 55%, #0A2134 100%);
+}
+/* disabled actions stay readable: the icon keeps its shape and some colour (not a flat grey blob), the label near white */
+@media (max-width: 900px), (max-height: 500px) {
+  [data-theme="A"][data-board="paper"] .app { --dis-ink: rgba(255,255,255,.86); --dis-line: rgba(255,255,255,.34); --dis-ic: saturate(.35); --dis-ic-op: .8; }
+  [data-theme="A"][data-board="paper"] .app .mbtn.mbuy.off { background: var(--dis-bg); border: 0; box-shadow: inset 0 0 0 1.5px var(--dis-line); }
+  [data-theme="A"][data-board="paper"] .app .mbtn.mbuy.off > .ic, [data-theme="A"][data-board="paper"] .app .mbtn.mbuy.off .mlbl { opacity: .85; filter: saturate(.35); color: var(--dis-ink); }
 }
