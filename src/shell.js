@@ -179,7 +179,7 @@ export function reviewEntryHtml(game) {
 // ── the quick picks (Home card and New game sheet share these, so both always agree) ──
 /** Map picker: small cards, thumbnail on top and the name below (Home and the New game sheet; the sheet adds the one-line subtitle). Every map but the classic Island is for 2-4 players:
  *  with 5-6 they are disabled and the reason sits on the thumbnail. `attrs(id)` gives the data attributes of a card (Home: data-q, sheet: data-set). */
-export const MAPS = [["island", "Island", "One big island"], ["double", "Roar Special", "38 tiles · 13 pt"], ["fog", "Fog", "Explore the island: part of it lies under the fog"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
+export const MAPS = [["island", "Island", "One big island"], ["fog", "Fog", "Explore the island: part of it lies under the fog"], ["double", "Roar Special", "38 tiles · 13 pt"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
 // w51 maps: one card for Home and the sheet: the board's true shape in a fixed box, the name, and one fact line drawn as icons (tiles · points to win · players)
 // with a legend beside the "Map" heading and read out in words; a card the player count rules out says why instead ("Up to 4 players"), in the same words as its facts.
 // Roar Special carries a small "New" tag beside its name; the chosen map a check before its name (neither covers the thumbnail).
@@ -373,9 +373,14 @@ export class Home {
   revealMap() {
     const row = this.el?.querySelector(".hm-qmap .hm-maps"), c = row?.querySelector(".hm-map.on");
     if (!row || !c) { this.mapFade(row); return; }
-    const l = c.offsetLeft - row.offsetLeft - 2, r = l + c.offsetWidth;
-    if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 2);
-    else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 6;
+    // w81 r2: the row snaps to card starts (scroll-snap mandatory), so it scrolls to the first card start that shows the chosen card whole (an
+    // in-between offset snapped back and left the card cut off)
+    const cards = [...row.querySelectorAll(".hm-map, .hm-map-more")], x = (e) => e.offsetLeft - row.offsetLeft;
+    const l = x(c), r = l + c.offsetWidth;
+    if (l < row.scrollLeft || r > row.scrollLeft + row.clientWidth) {
+      const j = cards.find((k) => r - x(k) <= row.clientWidth + 1 && x(k) <= l) || c;
+      row.scrollLeft = Math.max(0, x(j) - 2);
+    }
     this.mapFade(row);
   }
   /** w51 r5 the map row fades at an edge where more cards wait (the cue that it scrolls); the listener is set once per rendered row. */

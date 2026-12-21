@@ -284,7 +284,8 @@ export class SvgBoardRenderer {
     const t0 = performance.now();
     const b = this.artBounds();
     const sea = !!this.game.sea; // ⚓ Seafarers: beaches round the islands only; sea hexes get faint marks
-    const centers = this.game.geometry.hexes.filter((h) => (!sea || h.resource !== "sea") && !h.lake).map((h) => this.hexArt(h)); // v1.99.3 the lake is water: no beach under it
+    const fogGame = !!this.game.fog; // w81 Fog: beaches round the land in sight only (the fog covers land and sea alike: no coastline ahead)
+    const centers = this.game.geometry.hexes.filter((h) => (fogGame ? h.resource !== "sea" && h.resource !== "fog" : !sea || h.resource !== "sea") && !h.lake).map((h) => this.hexArt(h)); // v1.99.3 the lake is water: no beach under it
     const portData = this.portData();
     const ports = portData.map((p) => T.port(p));
     const defs = `<defs>${T.boardDefs()}</defs>`;
@@ -322,7 +323,7 @@ export class SvgBoardRenderer {
       if (h.resource === "sea") continue; // ⚓
       const sk = h.lake ? "lake" : h.resource;
       if (!sprites[sk]) {
-        const art = h.lake ? lakeTile() : h.resource === "fog" ? fogTile() : h.resource === "gold" ? seaArt(T).goldTile() : T.tile(h.resource); // ⚓ gold field, v1.99.3 lake
+        const art = h.lake ? lakeTile(!!this.game.fog) : h.resource === "fog" ? fogTile() : h.resource === "gold" ? seaArt(T).goldTile() : T.tile(h.resource); // ⚓ gold field, v1.99.3 lake
         sprites[sk] = await rasterize(svgOf(-S, -S, 2 * S, 2 * S, k, art), 2 * S * k, 2 * S * k);
         if (gen !== this.bakeGen) return;
       }
@@ -330,7 +331,6 @@ export class SvgBoardRenderer {
       ctx.drawImage(sprites[sk], ...at(c.x - S, c.y - S), 2 * S * k, 2 * S * k);
     }
     ctx.setTransform(k, 0, 0, k, -b.minX * k, -b.minY * k);
-    if (this.game.fog) this.bakeFogCoast(ctx); // w81 Fog: the island's outline stays readable through the fog
     // number tokens
     this.game.geometry.hexes.forEach((hex) => {
       if (!hex.number) return;
@@ -398,7 +398,8 @@ export class SvgBoardRenderer {
     g.nodes.forEach((n) => { if (n.structure) nodes.set(n.id, n.structure + ":" + n.owner); });
     const edges = new Set(g.edges.filter((e) => e.owner != null).map((e) => e.id));
     const fog = this.game.fog ? new Set(g.hexes.filter((h) => h.resource === "fog").map((h) => h.id)) : null; // w81 Fog: the hexes still under the fog
-    return { nodes, edges, robber: this.game.robberHexId, gen: this.game.gameGen, roll: this.game.highlightRoll, fog };
+    const ports = this.game.fog ? new Set((this.game.ports || []).map((p) => p.edgeId)) : null; // w81 Fog: the harbours in sight
+    return { nodes, edges, robber: this.game.robberHexId, gen: this.game.gameGen, roll: this.game.highlightRoll, fog, ports };
   }
 
   detectChanges(now) {
@@ -418,18 +419,13 @@ export class SvgBoardRenderer {
     for (const id of cur.edges) if (!prev.edges.has(id)) this.anims.push({ kind: "road", id, start: now, dur: 700 * M.k });
     if (prev.robber != null && cur.robber !== prev.robber) this.anims.push({ kind: "robber", from: prev.robber, to: cur.robber, start: now, dur: 1400 * M.k });
     if (cur.roll && cur.roll !== prev.roll && cur.roll.number) this.anims.push({ kind: "glow", number: cur.roll.number, start: now, dur: 2500 });
-    if (prev.fog && cur.fog) prev.fog.forEach((id) => { if (!cur.fog.has(id)) this.anims.push({ kind: "reveal", id, start: now, dur: 1700 }); }); // w81 the fog lifts
-  }
-
-  /** w81 Fog: the coastline drawn over the tiles (a dark line under a sand line), so the shape of the island reads where the fog covers it. */
-  bakeFogCoast(ctx) {
-    const G = this.game.geometry, night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
-    const coast = G.edges.filter((e) => e.hexIds.length === 1 && !G.hexes[e.hexIds[0]].lake);
-    const line = (w, col) => { ctx.beginPath(); coast.forEach((e) => { const [a, b] = e.nodes.map((n) => this.nodeArt(n)); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.lineCap = "round"; ctx.stroke(); };
-    ctx.save();
-    line(13, night ? "rgba(10,30,40,.55)" : "rgba(40,80,90,.35)"); // (art units: a hex is 100 from centre to corner)
-    line(6, night ? "#D9C79A" : "#E8D3A2");
-    ctx.restore();
+    // w81 the fog lifts: one clear sequence per hex (clouds part, the tile shows, a brief gold ring), the hexes of one look ~150 ms apart; a harbour
+    // that comes into sight pulses once when its coast has shown
+    if (prev.fog && cur.fog) {
+      let i = 0;
+      prev.fog.forEach((id) => { if (!cur.fog.has(id)) this.anims.push({ kind: "reveal", id, start: now + 150 * i++, dur: 1000 * M.k }); });
+      if (prev.ports && cur.ports) cur.ports.forEach((e) => { if (!prev.ports.has(e)) this.anims.push({ kind: "portPulse", edgeId: e, start: now + 150 * i + 500, dur: 1300 }); });
+    }
   }
 
   animFor(kind, id) { return this.anims.find((a) => a.kind === kind && a.id === id); }
@@ -506,7 +502,8 @@ export class SvgBoardRenderer {
     }
 
     // 1a. w81 Fog: a hex the fog just lifted from: the cloud cover thins and drifts apart, a light ring shows where
-    this.anims.forEach((a) => { if (a.kind === "reveal") this.drawReveal(ctx, a, now, reduced); });
+    if (g.fog) this.drawFogFrontier(ctx);
+    this.anims.forEach((a) => { if (a.kind === "reveal") this.drawReveal(ctx, a, now, reduced); else if (a.kind === "portPulse") this.drawPortPulse(ctx, a, now, reduced); });
 
     // 1b. harbour corners: a small accent tick where each pier meets the coast (under every piece and marker;
     //     none on a corner that holds a settlement / city)
@@ -614,38 +611,78 @@ export class SvgBoardRenderer {
     ctx.restore();
   }
 
-  /** w81 Fog: the reveal of one hex. The baked layer still shows the fog for a moment (it is baked again with the hex's tile), so the cover is drawn
-   *  over it: held for a beat, then it fades while four cloud puffs drift outward; a soft light ring widens over the hex. Reduced motion: the ring only. */
+  /** w81 Fog: the reveal of one hex, one sequence: until its turn (the hexes of one look are staggered) the hex stays fully covered; then the cover
+   *  parts in a short beat (two cloud halves slide apart and fade), the tile shows with its number, and a brief gold ring closes it. The baked layer
+   *  may still show the fog or already the tile under the cover: the cover is opaque until it parts, so nothing shows early. Reduced motion: the cover
+   *  fades, the ring shows. */
   drawReveal(ctx, a, now, reduced) {
     const h = this.game.geometry.hexes[a.id];
     if (!h) return;
-    const t = clamp01((now - a.start) / a.dur), c = this.hexArt(h);
+    const t = (now - a.start) / a.dur, c = this.hexArt(h);
     const night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
+    const base = night ? "#8E9BA9" : "#D6E1E8", puff = night ? "rgba(226,232,239,.95)" : "rgba(255,255,255,.95)";
     ctx.save(); ctx.translate(c.x, c.y);
-    if (!reduced) {
-      const cover = t < 0.18 ? 1 : 1 - clamp01((t - 0.18) / 0.5);
-      if (cover > 0) {
-        ctx.save(); ctx.globalAlpha = cover; ctx.fillStyle = night ? "#5F6C7A" : "#DCE3EA"; ctx.fill(HEX_P(97)); ctx.restore();
+    const part = clamp01(t / 0.35); // the cover parts in the first third
+    if (part < 1) {
+      const e = reduced ? part : easing("cubic-bezier(.4,0,.2,1)")(part);
+      ctx.save(); ctx.clip(HEX_P(100));
+      ctx.globalAlpha = 1 - e;
+      ctx.fillStyle = base; ctx.fill(HEX_P(100));
+      if (!reduced) {
+        ctx.fillStyle = puff;
+        [[-1, -0.35, 44], [1, 0.3, 40], [-0.7, 0.55, 30], [0.75, -0.6, 28]].forEach(([dx, dy, r]) => {
+          ctx.beginPath(); ctx.ellipse(dx * (20 + 90 * e), dy * (20 + 40 * e), r * 1.4, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+        });
       }
-      const e = easing("cubic-bezier(.2,.8,.3,1)")(clamp01((t - 0.12) / 0.75));
-      ctx.fillStyle = night ? "rgba(214,222,231,1)" : "rgba(255,255,255,1)";
-      [[-1, -0.55], [1, -0.4], [-0.9, 0.6], [0.85, 0.65]].forEach(([dx, dy], i) => {
-        const al = (1 - e) * 0.9;
-        if (al <= 0.01) return;
-        ctx.globalAlpha = al;
-        const x = dx * (22 + 70 * e), y = dy * (18 + 56 * e), r = 26 + 16 * e + i * 2;
-        ctx.beginPath(); ctx.ellipse(x, y, r * 1.35, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
-      });
+      ctx.restore();
     }
-    const rt = clamp01((t - 0.1) / 0.8);
-    if (rt > 0 && rt < 1) {
-      ctx.globalAlpha = (1 - rt) * 0.85;
-      ctx.lineWidth = 8 * (1 - rt) + 2;
-      ctx.strokeStyle = night ? "#FFE7A8" : "#FFF4C8";
+    const rt = clamp01((t - 0.3) / 0.6);
+    if (rt > 0 && rt < 1 && h.resource !== "sea") {
+      ctx.globalAlpha = Math.sin(rt * Math.PI) * 0.9;
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = night ? "#FFD979" : "#F2C14E";
       ctx.lineJoin = "round";
-      ctx.stroke(HEX_P(70 + 34 * rt));
+      ctx.stroke(HEX_P(93));
     }
     ctx.restore();
+  }
+
+  /** w81 Fog: a harbour that came into sight: one gold ring round its badge, widening and fading. */
+  drawPortPulse(ctx, a, now, reduced) {
+    const t = (now - a.start) / a.dur;
+    if (t <= 0 || t >= 1) return;
+    const i = (this.game.ports || []).findIndex((p) => p.edgeId === a.edgeId), q = i >= 0 ? this.portData()[i]?.badge : null;
+    if (!q) return;
+    const night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * 0.95;
+    ctx.lineWidth = 6 * (1 - t) + 2;
+    ctx.strokeStyle = night ? "#FFD979" : "#E7A92E";
+    const r = (Math.max(q.w || 60, q.h || 30) * 0.6) * (reduced ? 1 : 1 + 0.6 * t);
+    ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  /** w81 Fog: where you could build into the fog (your turn, after the set-up): a soft dashed rim on every fogged hex one road away from your
+   *  pieces, so the way to explore is visible without words. Static (no redraws of its own). */
+  drawFogFrontier(ctx) {
+    const g = this.game, me = g.currentPlayer;
+    if (!me?.isHuman || g.setupPhase || g.winner || g.phase === "robber" || !g.fog) return;
+    const G = g.geometry, near = new Set();
+    const mine = new Set([...me.settlements, ...me.cities]);
+    me.roads.forEach((e) => G.edges[e].nodes.forEach((n) => mine.add(n)));
+    mine.forEach((n) => G.nodes[n].edgeIds.forEach((eid) => {
+      const e = G.edges[eid]; if (e.owner != null) return;
+      e.nodes.forEach((m) => G.nodes[m].adjacentHexes.forEach((h) => { if (G.hexes[h].resource === "fog") near.add(h); }));
+    }));
+    if (!near.size) return;
+    const night = ["night", "dusk"].includes(document.documentElement.dataset.palette);
+    ctx.save();
+    ctx.strokeStyle = night ? "rgba(255,217,121,.75)" : "rgba(214,150,30,.7)";
+    ctx.lineWidth = 5; ctx.setLineDash([16, 12]); ctx.lineJoin = "round";
+    near.forEach((id) => { const c = this.hexArt(G.hexes[id]); ctx.save(); ctx.translate(c.x, c.y); ctx.stroke(HEX_P(86)); ctx.restore(); });
+    ctx.restore();
+    if (!this._fogHinted) { try { this._fogHinted = g._fogHintOnce?.() !== false; } catch (_) { this._fogHinted = true; /* a hint must not break the frame */ } }
   }
 
   /** Rolled number: a calm warm outline on the producing tiles that fades in and out (no glow, no flashing). */

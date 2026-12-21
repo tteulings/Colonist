@@ -21,7 +21,7 @@ const MAPS = {
   isthmus: rowsOf(isthmusHexes(), (c) => c.neck),
   shape: rowsOf(SHAPE_DEMO, (c) => c === SHAPE_DEMO[9]),
   double: rowsOf(doubleAxialHexes(), (c) => (c.r === -2 && c.q === 0) || (c.r === 1 && c.q === -1)), // w51 the Big board: its 38 hexes, two deserts
-  fog: rowsOf(fogAxialHexes(), (c) => c.r === 0 && c.q === -0.5, (c) => (!c.band ? "m" : c.r === 0 && c.q === -0.5 ? "d" : "fpwbo"[(((Math.round((c.q + c.r / 2) * 2) + c.r * 3) % 5) + 5) % 5])), // w81 Fog: the clear band in colour, the rest under the fog ("m")
+  fog: rowsOf(fogAxialHexes().filter((c) => Math.abs(c.r) <= 2), (c) => c.r === 0 && c.q === -1, (c) => (!c.band ? "m" : c.r === 0 && c.q === -1 ? "d" : "fpwbo"[(((c.q * 3 + c.r * 2) % 5) + 5) % 5])), // w81 Fog (r2): the middle of the frame, the clear band in colour, the rest under the fog ("m", clouds drawn below)
   randsea: [[0, "fw..o.p"], [1, "bdp..f."], [0, "pwb.o.."], [1, ".....pf"], [0, "o.w...."]], // v2.0.1 Random Seafarers: a home island, small islands across the sea and a "?"
 };
 const hexPts = (cx, cy, r) => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 180) * (60 * i - 30); return (cx + r * Math.cos(a)).toFixed(2) + "," + (cy + r * Math.sin(a)).toFixed(2); }).join(" ");

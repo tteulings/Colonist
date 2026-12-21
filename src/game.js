@@ -1048,7 +1048,7 @@ class ColonistFullGame extends GameCore {
     // Rush is busy: the feed carries the play-by-play, toasts only for the big moments
     if (this.rush) return /(\bwins?\b|moved robber)/i.test(text);
     if (this._sbpQuiet) return false; // bots building between turns: one summary line instead
-    return /(rolled|built|upgraded|traded|played|stole|\bwins?\b|moved robber|\bcollects?\b|\bdiscovered\b)/i.test(text); // (w81 Fog: "discovered")
+    return /(rolled|built|upgraded|traded|played|stole|\bwins?\b|moved robber|\bcollects?\b|explored the fog)/i.test(text); // (w81 Fog: "explored the fog")
   }
 
   pushToast(text, cls = "") {
@@ -1219,7 +1219,7 @@ class ColonistFullGame extends GameCore {
     const top = Math.min(this._maxScale(), this._fitScale * 1.25, (F.W - 2 * M) / (box.r - box.l), (F.H - 2 * M) / (box.b - box.t));
     const cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2;
     const pills = harbourBadges(this, harbourScale(this)).map((q) => { const x = g.centerX + q.x * u, y = g.centerY + q.y * u; return { x0: x - q.w / 2 * u, x1: x + q.w / 2 * u, y0: y - q.h / 2 * u, y1: y + q.h / 2 * u, near: lit.some((n) => Math.hypot(n.x - x, n.y - y) < hs * 2.2) }; });
-    const land = g.hexes.filter((h) => h.resource !== "sea").map((h) => h.center);
+    const land = g.hexes.filter((h) => h.resource !== "sea" || this.fog).map((h) => h.center); // (w81 Fog: the whole frame)
     const inF = (x, y) => x >= F.l && x <= F.l + F.W && y >= F.t && y <= F.t + F.H;
     // w77 the whole island (every land hex with its beach and every harbour pill: the fit frame's own box) stays between the HUD and the
     // hand: on a S24 in Chrome (360 x ~700-740 visible) the 1.08x opening cut the top and bottom rows and harbours off. Where Fit is
@@ -1971,10 +1971,11 @@ class ColonistFullGame extends GameCore {
    *  board, and offers coming and going never move it). */
   _phoneFrame() {
     const g = this.geometry, hs = g.hexSize, u = hs / 100;
-    const land = g.hexes.filter((h) => h.resource !== "sea");
+    const land = g.hexes.filter((h) => h.resource !== "sea" || this.fog); // w81 Fog: the whole fixed frame (revealed sea too: the board never jumps, the shape stays hidden)
     const hexes = land.length ? land : g.hexes;
     const xs = hexes.map((h) => h.center.x), ys = hexes.map((h) => h.center.y);
-    const box0 = { minX: Math.min(...xs) - LAND_BEACH_X * hs, maxX: Math.max(...xs) + LAND_BEACH_X * hs, minY: Math.min(...ys) - LAND_BEACH_Y * hs, maxY: Math.max(...ys) + LAND_BEACH_Y * hs };
+    const BX = this.fog ? 0.9 : LAND_BEACH_X, BY = this.fog ? 1.02 : LAND_BEACH_Y; // w81 Fog: the frame's outer fog has no beach
+    const box0 = { minX: Math.min(...xs) - BX * hs, maxX: Math.max(...xs) + BX * hs, minY: Math.min(...ys) - BY * hs, maxY: Math.max(...ys) + BY * hs };
     const cs = getComputedStyle(this.app), M = BOARD_MARGIN;
     const fan = parseFloat(cs.getPropertyValue("--fan-h")) || 112;
     const boardTop = parseFloat(cs.getPropertyValue("--board-top")) || 0;
@@ -5117,12 +5118,35 @@ class ColonistFullGame extends GameCore {
     // w51 r4: a small callout hanging from the player strip (over the ticker for a few seconds), never over the board; gone after ~6 s or the first tap
     const el = document.createElement("div");
     el.id = "chipHint"; el.className = "chip-hint callout"; el.setAttribute("role", "status");
-    el.style.top = `${Math.round(r.bottom + 4)}px`;
+    // w81 r2: under the ticker (the log line), not over it: the callout hangs from the ticker's bottom edge, its arrow still points up at the strip
+    const tk = document.querySelector("#ticker"), tr = tk?.getBoundingClientRect(), below = tr && tr.height && tr.top >= r.bottom - 2 && tr.top - r.bottom < 40 ? tr.bottom : r.bottom;
+    el.style.top = `${Math.round(below + 4)}px`;
     el.innerHTML = `<span class="chip-hint-t">Tap a player to see what the numbers mean</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
     el.querySelector("button").addEventListener("click", () => this._dismissChipHint());
     document.body.appendChild(el);
     this._chipHintGone = window.setTimeout(() => this._dismissChipHint(), 6000);
     window.setTimeout(() => document.addEventListener("pointerdown", () => this._dismissChipHint(), { once: true, capture: true }), 300);
+  }
+  /** w81 Fog: once (the first time your pieces stand next to the fog on your turn): a small callout under the ticker that building toward the fog
+   *  finds land. Stored once seen; gone after ~6 s or the first tap. */
+  _fogHintOnce() {
+    if (!this.fog || this.onboardingHold || document.getElementById("chipHint")) return false; // (later: the other callout first)
+    if (document.getElementById("fogHint")) return true;
+    let seen = false; try { seen = localStorage.getItem("colonist.fogHint") === "1"; } catch (_) { /* private mode */ }
+    if (seen) return true;
+    try { localStorage.setItem("colonist.fogHint", "1"); } catch (_) { /* private mode */ }
+    const tk = document.querySelector("#ticker")?.getBoundingClientRect() || this.playerStrip?.getBoundingClientRect();
+    if (!tk) return true;
+    const el = document.createElement("div");
+    el.id = "fogHint"; el.className = "chip-hint callout"; el.setAttribute("role", "status");
+    el.style.top = `${Math.round(tk.bottom + 4)}px`;
+    el.innerHTML = `<span class="chip-hint-t">Build toward the fog to discover land</span><button type="button" class="chip-hint-x" aria-label="Dismiss">${icon("close")}</button>`;
+    const gone = () => { const x = document.getElementById("fogHint"); if (x) { x.classList.add("out"); window.setTimeout(() => x.remove(), 260); } };
+    el.querySelector("button").addEventListener("click", gone);
+    document.body.appendChild(el);
+    window.setTimeout(gone, 6000);
+    window.setTimeout(() => document.addEventListener("pointerdown", gone, { once: true, capture: true }), 300);
+    return true;
   }
   _dismissChipHint() {
     window.clearTimeout(this._chipHintGone);
