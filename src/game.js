@@ -7756,12 +7756,12 @@ class ColonistFullGame extends GameCore {
     this.theme.drawCoast?.(this.ctx, this.geometry.hexes, this.geometry.hexSize); // w82 the island edge (Classic)
     this.geometry.hexes.forEach((hex) => { if (hex.resource !== "sea") this.drawHex(hex); }); // ⚓ sea hexes: open water
     if (this.fog) { this.geometry.hexes.forEach((hex) => { if (hex.resource === "sea" && this.fog.found[hex.id] >= 0) this._drawClassicFogWater(hex, false); }); this._drawClassicFogLifts(); } // w81 (r3: found sea gets its water tile)
+    this.boardLife?.drawPatchesWorld(this.ctx); // w80 worked patches by the towns (under the robber targets, highlights and pieces)
     this.drawRobberModeOverlay();
     this.drawRollHighlight();
     this._dimForPlacement(); // v0.81
     this.drawNodeDots();
     if (!this.sea) this.drawPorts();
-    this.boardLife?.drawPatchesWorld(this.ctx); // w80 worked patches by the towns
     this.drawRoads();
     if (this.sea) { drawClassicSea(this, this.ctx); this.drawPorts(); } // ⚓ ships, pirate, +2 chips, ship spots; v0.94: harbours above the ships
     this.drawStructures();

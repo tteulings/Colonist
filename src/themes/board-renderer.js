@@ -544,6 +544,9 @@ export class SvgBoardRenderer {
       this.dimHex(rob.to, clamp01((robT * 1400 - 900) / 500));
     } else this.dimHex(g.robberHexId, 1);
 
+    // 3b. w80 Living board: the worked patches beside the towns (static; under the placement dim, the robber targets, roads and pieces)
+    g.boardLife?.drawPatchesArt(ctx, this);
+
     // 4. robber-mode targets
     // 4b. build / setup placement: the board dims a touch so the legal spots (drawn on top, step 8) pop
     // (v0.82: before the robber's legal-tile outlines, so those stay at full strength)
@@ -551,9 +554,6 @@ export class SvgBoardRenderer {
     else this._dimFrom = null;
     if (g.pendingAction === "robber" && g.currentPlayer?.isHuman) this.drawRobberTargets(ctx, now, reduced);
 
-
-    // 4c. w80 Living board: the worked patches beside the towns (static, under roads and pieces)
-    g.boardLife?.drawPatchesArt(ctx, this);
 
     // 5. roads
     this.drawRoads(ctx, now, reduced);
