@@ -227,8 +227,8 @@ const SCN = {
 /** A brick chimney (x, y = bottom-left, hidden under the roof that is drawn after it; w wide, h tall), with a cap. Its top
  *  centre is listed in pieces.chimneys, where the living board's smoke starts. */
 const chimney = (c, x, y, w, h) => [
-  { d: `M${x},${y} V${y - h} H${x + w} V${y}Z`, fill: "#A0543C", stroke: c.line, sw: 2, body: true },
-  { d: `M${x - 1},${y - h} H${x + w + 1} V${y - h + 2.6} H${x - 1}Z`, fill: "#7A3A28", stroke: c.line, sw: 1.4 },
+  { d: `M${x},${y} V${y - h} H${x + w} V${y}Z`, fill: "#A0543C", stroke: c.line, sw: 2, body: true, chimney: true },
+  { d: `M${x - 1},${y - h} H${x + w + 1} V${y - h + 2.6} H${x - 1}Z`, fill: "#7A3A28", stroke: c.line, sw: 1.4, chimney: true },
 ];
 const home = (c) => [
   { el: "ellipse", cx: 4, cy: 16, rx: 21, ry: 5.5, fill: "#14201F", op: 0.34, shadow: true },

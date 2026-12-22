@@ -519,7 +519,7 @@ export class SvgBoardRenderer {
     const L = this.layer;
     if (L) {
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(L.canvas, L.minX, L.minY, L.W, L.H);
+      ctx.drawImage(g.boardLife?.landLayer(this) || L.canvas, L.minX, L.minY, L.W, L.H); // w80: the layer with the worked land in it
     } else {
       this.drawFallbackBoard(ctx, devK);
     }
@@ -860,7 +860,10 @@ export class SvgBoardRenderer {
     const drop = this.animFor("drop", node.id);
     const city = this.animFor("city", node.id);
     const isCity = node.structure === "city";
-    const spec = isCity ? T.pieces.city(c) : T.pieces.settlement(c);
+    // w80: a settlement you can upgrade right now wears its round marker; its chimney would poke out above it, so it is left off meanwhile
+    if (this._noChimAt !== now) { this._noChimAt = now; this._noChim = this.placementActive() ? new Set(this.legalSpots().cities || []) : null; }
+    let spec = isCity ? T.pieces.city(c) : T.pieces.settlement(c);
+    if (!isCity && this._noChim?.has(node.id)) spec = spec.filter((q) => !q.chimney);
     const dy = isCity ? T.pieces.cityDy : T.pieces.settlementDy;
     if (city && !reduced) {
       const t = now - city.start;

@@ -158,8 +158,8 @@ function port(p) {
 const DEP = [7, -6];
 /** A painted brick chimney (x, y = bottom-left, hidden under the roof drawn after it), with a cap; its top is in pieces.chimneys. */
 const chimney = (c, x, y, w, h) => [
-  { d: `M${x},${y} V${y - h} H${x + w} V${y}Z`, fill: "#9A5038", stroke: c.line, sw: 2, body: true },
-  { d: `M${x - 1},${y - h} H${x + w + 1} V${y - h + 2.6} H${x - 1}Z`, fill: "#6E3424", stroke: c.line, sw: 1.4 },
+  { d: `M${x},${y} V${y - h} H${x + w} V${y}Z`, fill: "#9A5038", stroke: c.line, sw: 2, body: true, chimney: true },
+  { d: `M${x - 1},${y - h} H${x + w + 1} V${y - h + 2.6} H${x - 1}Z`, fill: "#6E3424", stroke: c.line, sw: 1.4, chimney: true },
 ];
 function house(c) {
   const w = 14, eave = -1, peak = -16, base = 16, [dx, dy] = DEP;

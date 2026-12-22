@@ -212,8 +212,9 @@ const base = ([core, sheetD], c, fill) => [
 ];
 const lay = (spec) => spec.map((q) => (q.shift ? { ...q, d: q.d.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => `${f(+x + 5)},${f(+y + 5)}`) } : q));
 const door = (c, d) => ({ d, fill: trim(c), trim: true });
-const home = (c) => lay([...base(HOUSE_CH, c, c.dark), ...base(HOUSE_P, c, c.base), { d: HOUSE_ROOF, fill: c.dark }, door(c, DOOR)]);
-const cityArt = (c) => lay([...base(CITY_CH, c, c.dark), ...base(HALL_CH, c, c.dark), ...base(CITY_P, c, c.base), { d: CITY_ROOF, fill: c.dark }, { d: HALL_ROOF, fill: c.dark }, door(c, CITY_DOOR), door(c, CITY_WIN)]);
+const chim = (spec) => spec.map((q) => ({ ...q, chimney: true }));
+const home = (c) => lay([...chim(base(HOUSE_CH, c, c.dark)), ...base(HOUSE_P, c, c.base), { d: HOUSE_ROOF, fill: c.dark }, door(c, DOOR)]);
+const cityArt = (c) => lay([...chim(base(CITY_CH, c, c.dark)), ...chim(base(HALL_CH, c, c.dark)), ...base(CITY_P, c, c.base), { d: CITY_ROOF, fill: c.dark }, { d: HALL_ROOF, fill: c.dark }, door(c, CITY_DOOR), door(c, CITY_WIN)]);
 const litWin = (spec) => spec.map((s) => (s.trim ? { ...s, fill: "#FFD27A" } : s));
 /** A paper boat: one hull scrap and one sail scrap. */
 const HULL = scrap([[-25, 3], [26, 3], [16, 17], [-16, 17]], 81), SAIL = scrap([[-1, -30], [21, -5], [-19, -5]], 82);

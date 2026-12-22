@@ -1,14 +1,16 @@
 // w80 "Levend bord" / Living board: the 2D DRAWING of the board life simulated in board-life-sim.js (which holds what is where, in board
 // coordinates, so a 3D board can reuse it). Purely cosmetic: reads the game state, never writes it, never touches Math.random.
-//  * one overlay canvas (#boardLife) right above #board, pointer-events none, ONE requestAnimationFrame loop at <= 30 fps; the static board is
-//    never redrawn for it. It stops when the page is hidden, the setting is off or motion is reduced, and idles (a 250 ms poll, nothing drawn)
-//    while the board is covered (Home, Settings, a sheet), a pinch / pan runs, cards / dice fly, or you place a piece / move the robber (the legal
-//    spots and the robber targets always win).
-//  * never over a number token, a harbour pill or the robber / pirate: after each tier the overlay erases those areas (destination-out); boats,
-//    birds and sheep are also erased over buildings and ships.
-//  * worked patches (static): drawn into the main board canvas under the roads and pieces (drawPatchesArt / drawPatchesWorld), so they cost
-//    nothing per frame; they grow in when a town is placed and grey out under the robber. They show while the setting is on (also with reduced
-//    motion: they do not move).
+//  * one overlay canvas (#boardLife) right above #board, pointer-events none, ONE requestAnimationFrame loop at 20 fps (overlay at most 1.5
+//    device px per css px); the static board is never redrawn for it. It stops when the page is hidden, the setting is off or motion is reduced,
+//    or after a drawing failure (once), and idles (a 250 ms poll, nothing drawn) while the board is covered (Home, Settings, a sheet, the review /
+//    stats / replay), a replay runs, a pinch / pan runs, cards / dice fly, or you place a piece / move the robber (the legal spots and the robber
+//    targets always win).
+//  * never over a number token, a harbour pill, the robber / pirate or fog: every sprite fades out whole before it would touch one (clearance);
+//    boats, birds and sheep also keep off the buildings and ships. No per-frame erase.
+//  * worked patches: drawn in the main board canvas under the roads and pieces. Themed boards: from ONE cached bitmap at the board layer's size
+//    and scale (drawPatchesArt / landCache), rebuilt only when the towns, robber, fog, palette or the layer (theme, style, zoom level) change, and
+//    drawn as vectors only while a patch grows in; a pinch scales the bitmap. The Classic style's canvas draws them as vectors with the board
+//    (drawPatchesWorld). A drawing failure turns the land off, never the board. They show while the setting is on (also with reduced motion).
 import { motionReduced } from "./manager.js";
 import { harbourBadges, harbourScale } from "./art-util.js";
 import { LifeSim, clamp01 } from "./board-life-sim.js";
@@ -19,7 +21,7 @@ export function setBoardLifePref(on) { try { localStorage.setItem(KEY, on ? "on"
 /** The animations run: the setting is on and motion is not reduced. */
 export const boardLifeOn = () => boardLifePref() && !motionReduced();
 
-const FRAME_MS = 40; // 25 fps: smooth enough for slow wagons and smoke, and a third cheaper than 30
+const FRAME_MS = 50; // 20 fps: smooth for slow wagons (under half a css px a frame at phone size) and smoke, and a third cheaper than 30
 const TAU = Math.PI * 2;
 const RES_TINT = { wood: "#5E8F3A", brick: "#C0643A", sheep: "#F4F1E6", wheat: "#E9C04A", ore: "#9AA6B4" };
 
@@ -61,7 +63,7 @@ export class BoardLife {
 
   // ── the loop ──
   sync() {
-    if (!this.on || document.hidden) { this.stop(); return; }
+    if (!this.on || document.hidden || this.broken) { this.stop(); return; }
     if (!this.raf && !this.timer) { this.stats.running = true; this.last = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); }
   }
 
@@ -76,7 +78,8 @@ export class BoardLife {
   /** The setting changed: the loop and the patches (main canvas) follow. */
   changed() { this.sync(); this.g.boardRenderer?.requestDraw(); if (!this.g.boardRenderer) this.g.drawCanvasScene?.(); }
 
-  clear() { if (this.ctx && !this.cleared) { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.clearRect(0, 0, this.cv.width, this.cv.height); } this.cleared = true; }
+  /** Empty and hidden (display none: an idle transparent layer would still be composited with every board redraw, e.g. while panning). */
+  clear() { if (this.ctx && !this.cleared) { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.clearRect(0, 0, this.cv.width, this.cv.height); this.cv.style.display = "none"; } this.cleared = true; }
 
   tick(ts) {
     this.raf = 0;
@@ -88,7 +91,7 @@ export class BoardLife {
     const dt = this.last ? Math.min(100, ts - this.last) : FRAME_MS;
     this.last = ts;
     const t0 = performance.now();
-    try { this.frame(ts, dt / 1000); } catch (e) { console.warn("board life", e); }
+    try { this.frame(ts, dt / 1000); } catch (e) { console.warn("living board: stopped", e); this.broken = true; this.stop(); this.clear(); return; } // once, not 25x a second
     const ms = performance.now() - t0;
     this.stats.frames += 1; this.stats.drawMs += ms; if (ms > this.stats.maxMs) this.stats.maxMs = ms;
     this.raf = requestAnimationFrame((t) => this.tick(t));
@@ -98,6 +101,7 @@ export class BoardLife {
     const g = this.g;
     if (!g.geometry || !g.players?.length || !g.canvas) return "no game";
     if (g.viewMoving) return "view";
+    if (g._replay) return "replay"; // a replay redraws the board with its own state
     // you place a piece or move the robber: the legal spots / targets on the board win
     const me = g.currentPlayer?.isHuman && !g.winner;
     if (me && (g.setupPhase ? g.setupAction : g.pendingAction)) return "placing";
@@ -106,6 +110,7 @@ export class BoardLife {
     let why = "";
     const fxl = document.getElementById("fxLayer");
     if (document.body.classList.contains("home-open")) why = "home";
+    else if (document.querySelector(".rv, .gs-replay")) why = "review"; // the full-screen review / stats / replay cover the board
     else if (document.querySelector(".sh-settings")) why = "settings";
     else if (g.scrim && !g.scrim.hidden) why = "dialog";
     else if (fxl && fxl.childElementCount) why = "fx";
@@ -120,11 +125,26 @@ export class BoardLife {
       this.cv = document.getElementById("boardLife") || document.createElement("canvas");
       this.cv.id = "boardLife";
       this.cv.setAttribute("aria-hidden", "true");
-      this.cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block";
+      this.cv.style.cssText = "position:absolute;pointer-events:none;display:block";
       if (!this.cv.isConnected) g.canvas.after(this.cv);
       this.ctx = this.cv.getContext("2d");
     }
-    const d = Math.min(this.maxDpr, g.pixelRatio || 1), w = Math.round(g.boardWidth * d), h = Math.round(g.boardHeight * d);
+    // only as large as the board itself (its tiles and the sea ring, with a margin for smoke) on screen, not the whole play area: a smaller
+    // layer is cheaper to composite with every page frame
+    const G = g.geometry, v = g.view, hs = this.hs;
+    if (!this._wb || this._wb.n !== G.hexes.length || this._wb.hs !== hs) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      G.hexes.forEach((h) => { x0 = Math.min(x0, h.center.x); y0 = Math.min(y0, h.center.y); x1 = Math.max(x1, h.center.x); y1 = Math.max(y1, h.center.y); });
+      this._wb = { n: G.hexes.length, hs, x0: x0 - hs * 1.1, y0: y0 - hs * 1.6, x1: x1 + hs * 1.1, y1: y1 + hs * 1.1 };
+    }
+    const W = this._wb, bx = Math.max(0, Math.floor(W.x0 * v.scale + v.offsetX)), by = Math.max(0, Math.floor(W.y0 * v.scale + v.offsetY));
+    const bw = Math.max(1, Math.min(g.boardWidth, Math.ceil(W.x1 * v.scale + v.offsetX)) - bx), bh = Math.max(1, Math.min(g.boardHeight, Math.ceil(W.y1 * v.scale + v.offsetY)) - by);
+    const d = Math.min(this.maxDpr, g.pixelRatio || 1), w = Math.round(bw * d), h = Math.round(bh * d);
+    const ol = (g.canvas.offsetLeft || 0) + bx, ot = (g.canvas.offsetTop || 0) + by;
+    if (!this.box || this.box.x !== bx || this.box.y !== by || this.box.w !== bw || this.box.h !== bh || this.box.ol !== ol || this.box.ot !== ot) {
+      this.box = { x: bx, y: by, w: bw, h: bh, ol, ot };
+      Object.assign(this.cv.style, { left: `${ol}px`, top: `${ot}px`, width: `${bw}px`, height: `${bh}px` });
+    }
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     return d;
   }
@@ -180,66 +200,46 @@ export class BoardLife {
     S.step(now, dt);
     const ex = this.exclusions();
     const d = this.ensureCanvas(), ctx = this.ctx, v = g.view;
+    if (this.cv.style.display === "none") this.cv.style.display = "block";
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.cv.width, this.cv.height);
     this.cleared = false;
-    ctx.setTransform(v.scale * d, 0, 0, v.scale * d, v.offsetX * d, v.offsetY * d);
+    ctx.setTransform(v.scale * d, 0, 0, v.scale * d, (v.offsetX - this.box.x) * d, (v.offsetY - this.box.y) * d);
     const px = 1 / v.scale, night = this.night();
     // tier 1: boats, birds, sheep (erased over buildings, ships, tokens, pills, robber)
     S.boats.forEach((b) => this.drawBoat(ctx, b, now, px, night));
     S.wagons.forEach((w) => { if (w.kind === "ship") this.drawBoat(ctx, w, now, px, night); });
     this.drawSheep(ctx, now, px, night);
     this.drawBirds(ctx, now, px, night);
-    const near = this.spriteBoxes(now, false);
-    this.erase(ctx, [...ex.softL, ...ex.hardL], near);
+
     // tier 2: lamplight, wagons, smoke, sparks (erased over tokens, pills, robber)
     if (night) this.drawLamps(ctx, now);
     S.wagons.forEach((w) => { if (w.kind !== "ship") this.drawWagon(ctx, w, now, px, night); });
     this.drawPuffs(ctx, now, px, night);
     this.drawSparks(ctx, now, px);
     ctx.globalAlpha = 1;
-    this.erase(ctx, ex.hardL, near.concat(this.spriteBoxes(now, true)));
   }
 
-  /** World boxes [x0, y0, x1, y1] round the sprites (tier 1: boats, sheep, birds; tier 2: wagons, smoke, sparks, lamps), generous. */
-  spriteBoxes(now, tier2) {
-    const S = this.sim, hs = this.hs, out = [], m = 16 / (this.g.view?.scale || 1);
-    const add = (x, y, rx, ry = rx) => out.push([x - rx - m, y - ry - m, x + rx + m, y + ry + m]);
-    if (!tier2) {
-      S.boats.forEach((b) => { const p = S.at(b); add(p.x, p.y, hs * 0.4); });
-      S.wagons.forEach((w) => { if (w.kind === "ship") { const p = S.at(w); add(p.x, p.y, hs * 0.4); } });
-      S.sheep.forEach((s) => { const q = S.sheepAt(s, now); add(q.x, q.y, hs * 0.12); });
-      S.birds.forEach((fl) => S.flockAt(fl, now).birds.forEach((b) => add(b.x, b.y, hs * 0.1)));
-    } else {
-      S.wagons.forEach((w) => { if (w.kind !== "ship") { const p = S.at(w); add(p.x, p.y - hs * 0.1, hs * 0.42); } });
-      S.puffs.forEach((p) => add(p.x + p.dx * 0.7, p.y - hs * 0.3, hs * 0.45 + Math.abs(p.dx), hs * 0.6));
-      S.sparks.forEach((s) => add(s.x, s.y - hs * 0.1, hs * 0.5));
-      if (this.night()) S.model.blds.forEach((n) => add(n.x, n.y, hs * 0.55));
-    }
-    return out;
-  }
+  /** 0..1: how clear a round sprite (x, y, r: a circle round all of it, world units) is of the "never over" shapes: the number tokens, harbour
+   *  labels, robber / pirate and fog (soft: also the buildings and ships). 0 once it touches one, 1 at a gap of half its size: a sprite fades
+   *  out whole before it would reach one, so nothing is ever drawn over them and no per-frame erase (a costly composite) is needed. */
+  clearance(x, y, r, soft = false) { return clamp01((this.gapTo(x, y, soft) - r) / (r * 0.5)); }
 
-  /** Erase (destination-out) only the exclusion shapes some sprite box touches: far cheaper than filling every shape each frame. */
-  erase(ctx, shapes, boxes) {
-    if (!boxes.length) return;
-    const hit = new Path2D(); let n = 0;
-    shapes.forEach((q) => {
-      const x0 = q.r != null ? q.x - q.r : q.x, y0 = q.r != null ? q.y - q.r : q.y, x1 = q.r != null ? q.x + q.r : q.x + q.w, y1 = q.r != null ? q.y + q.r : q.y + q.h;
-      if (!boxes.some((b) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0)) return;
-      if (q.r != null) { hit.moveTo(q.x + q.r, q.y); hit.arc(q.x, q.y, q.r, 0, TAU); } else hit.rect(q.x, q.y, q.w, q.h);
-      n += 1;
-    });
-    if (!n) return;
-    ctx.globalCompositeOperation = "destination-out"; ctx.globalAlpha = 1; ctx.fillStyle = "#000"; ctx.fill(hit);
-    ctx.globalCompositeOperation = "source-over";
+  /** The distance from a point to the nearest "never over" shape's edge (world units; negative inside one). */
+  gapTo(x, y, soft = false) {
+    const ex = this.ex; if (!ex) return Infinity;
+    let gap = Infinity;
+    const scan = (L) => { for (const q of L) { const d = q.r != null ? Math.hypot(x - q.x, y - q.y) - q.r : Math.hypot(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h)); if (d < gap) gap = d; } };
+    scan(ex.hardL); if (soft) scan(ex.softL);
+    return gap;
   }
 
   /** An upright side-view covered wagon (like the houses, boats and robber): a light canvas hood with a stripe in the player's colour, a wooden
    *  bed, two wheels, a brown ox in front; thin outline; mirrored by the travel direction, tilted at most a little on a slanting road. */
   drawWagon(ctx, w, now, px, night) {
-    const S = this.sim, p = S.at(w), a = S.fade(w);
-    if (a <= 0) return;
-    const c = this.pc(w.seat), b = Math.max(this.hs * 0.155, 6.6 * px), lw = Math.max(0.75 * px, b * 0.065);
+    const S = this.sim, p = S.at(w), a = S.fade(w) * this.clearance(p.x, p.y - this.hs * 0.06, Math.max(this.hs * 0.34, 14 * px));
+    if (a <= 0.01) return;
+    const c = this.pc(w.seat), b = Math.max(this.hs * 0.18, 7.7 * px), lw = Math.max(0.75 * px, b * 0.065);
     const flip = Math.cos(p.ang) < 0 ? -1 : 1;
     let rel = flip > 0 ? p.ang : Math.PI - p.ang; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
     const tilt = Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0;
@@ -269,9 +269,9 @@ export class BoardLife {
   }
 
   drawBoat(ctx, bt, now, px, night) {
-    const S = this.sim, p = S.at(bt), a = S.fade(bt);
-    if (a <= 0) return;
-    const b = Math.max(this.hs * 0.13, 5.5 * px), flip = Math.cos(p.ang) < 0 ? -1 : 1, bob = Math.sin(now / 420 + (bt.phase || 0)) * b * 0.08;
+    const b = Math.max(this.hs * 0.13, 5.5 * px), S = this.sim, p = S.at(bt), a = S.fade(bt) * this.clearance(p.x, p.y - b * 0.4, b * 2.6, true);
+    if (a <= 0.01) return;
+    const flip = Math.cos(p.ang) < 0 ? -1 : 1, bob = Math.sin(now / 420 + (bt.phase || 0)) * b * 0.08;
     const sail = bt.seat != null ? this.pc(bt.seat).base : night ? "#E8E2D2" : "#FCF8EE";
     ctx.save();
     ctx.globalAlpha = a;
@@ -290,9 +290,9 @@ export class BoardLife {
   drawSheep(ctx, now, px, night) {
     const S = this.sim, b = Math.max(this.hs * 0.055, 2.6 * px);
     S.sheep.forEach((s, i) => {
-      const q = S.sheepAt(s, now);
-      if (q.alpha <= 0) return;
-      ctx.globalAlpha = q.alpha;
+      const q = S.sheepAt(s, now), a = q.alpha * this.clearance(q.x, q.y, b * 2.2, true);
+      if (a <= 0.01) return;
+      ctx.globalAlpha = a;
       drawSheep1(ctx, q.x, q.y, b, i % 2 ? 1 : -1, px, night);
     });
     ctx.globalAlpha = 1;
@@ -306,7 +306,8 @@ export class BoardLife {
       const f = S.flockAt(fl, now);
       ctx.globalAlpha = f.alpha * 0.9;
       if (ctx.globalAlpha <= 0) return;
-      f.birds.forEach(({ x, y, flap }) => { ctx.beginPath(); ctx.moveTo(x - w, y - flap * w); ctx.quadraticCurveTo(x - w * 0.4, y - flap * w * 0.2, x, y); ctx.quadraticCurveTo(x + w * 0.4, y - flap * w * 0.2, x + w, y - flap * w); ctx.stroke(); });
+      const fa = ctx.globalAlpha;
+      f.birds.forEach(({ x, y, flap }) => { ctx.globalAlpha = fa * this.clearance(x, y, w * 1.3, true); if (ctx.globalAlpha <= 0.01) return; ctx.beginPath(); ctx.moveTo(x - w, y - flap * w); ctx.quadraticCurveTo(x - w * 0.4, y - flap * w * 0.2, x, y); ctx.quadraticCurveTo(x + w * 0.4, y - flap * w * 0.2, x + w, y - flap * w); ctx.stroke(); });
     });
     ctx.globalAlpha = 1;
   }
@@ -318,10 +319,8 @@ export class BoardLife {
       const t = (now - p.t0) / p.life; if (t < 0 || t >= 1) return;
       // starts small, white and dense right at the chimney top, then grows, rises, drifts with the wind and thins out
       const r = (r0 + grow * Math.pow(t, 0.8)) * p.s, x = p.x + p.dx * t * t * 1.4 + Math.sin(t * 5 + p.ph) * hs * 0.012 * t, y = p.y - hs * 0.55 * t;
-      const a = Math.min(clamp01(t / 0.04), Math.pow(1 - t, 1.3));
-      ctx.globalAlpha = a * 0.8 * clamp01((t - 0.08) / 0.2);
-      ctx.fillStyle = night ? "rgba(40,52,66,.35)" : "rgba(70,70,70,.2)";
-      ctx.beginPath(); ctx.arc(x + r * 0.12, y + r * 0.14, r * 1.06, 0, TAU); ctx.fill(); // a soft shade, so the puff reads on pale tiles
+      // old puffs thin out sooner; a puff drifting onto a token (or the robber, a harbour label) fades away whole instead of being cut
+      const a = Math.min(clamp01(t / 0.04), Math.pow(1 - t, 2.2)) * this.clearance(x + r * 0.05, y + r * 0.1, r * 1.35);
       ctx.globalAlpha = a * (0.98 - 0.35 * t);
       ctx.fillStyle = night ? "#D2D8E2" : "#FFFFFF";
       const blob = new Path2D(); blob.arc(x, y, r, 0, TAU); if (t > 0.15) { blob.moveTo(x - r * 0.55 + r * 0.7, y + r * 0.25); blob.arc(x - r * 0.55, y + r * 0.25, r * 0.7, 0, TAU); blob.moveTo(x + r * 0.5 + r * 0.6, y + r * 0.3); blob.arc(x + r * 0.5, y + r * 0.3, r * 0.6, 0, TAU); }
@@ -335,7 +334,8 @@ export class BoardLife {
     const hs = this.hs;
     ctx.globalCompositeOperation = "lighter";
     this.sim.model.blds.forEach((n, i) => {
-      const city = n.structure === "city", r = hs * (city ? 0.5 : 0.36), k = 0.14 + 0.05 * Math.sin(now / 900 + i * 1.3) + (city ? 0.05 : 0);
+      const city = n.structure === "city", r0 = hs * (city ? 0.5 : 0.36), r = Math.min(r0, this.gapTo(n.x, n.y - hs * 0.05) - hs * 0.02), k = 0.14 + 0.05 * Math.sin(now / 900 + i * 1.3) + (city ? 0.05 : 0);
+      if (r <= hs * 0.05) return; // the glow stays off the tokens and labels
       const gr = ctx.createRadialGradient(n.x, n.y - hs * 0.05, 0, n.x, n.y - hs * 0.05, r);
       gr.addColorStop(0, `rgba(255,196,110,${k.toFixed(3)})`); gr.addColorStop(1, "rgba(255,196,110,0)");
       ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(n.x, n.y - hs * 0.05, r, 0, TAU); ctx.fill();
@@ -352,20 +352,64 @@ export class BoardLife {
       ctx.fillStyle = s.col || RES_TINT[s.res] || "#FFF";
       const x = s.kind === "ring" ? s.x + Math.cos(s.a) * hs * 0.38 * t : s.x + Math.cos(s.a) * hs * 0.1;
       const y = s.kind === "ring" ? s.y + Math.sin(s.a) * hs * 0.28 * t - hs * 0.1 * t : s.y - hs * 0.28 * t;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.globalAlpha *= this.clearance(x, y, r * 1.3);
+      if (ctx.globalAlpha > 0.01) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke(); }
     });
     ctx.globalAlpha = 1;
   }
 
   // ── worked patches (main canvas) ──
+  /** The board layer with the worked land painted in (one bitmap, the layer's own size): the renderer draws it instead of the bare layer, so the
+   *  land costs nothing per redraw. null: draw the bare layer (no land, a patch growing in, or the land failed). */
+  landLayer(R) {
+    const L = R.layer;
+    if (!L || !boardLifePref() || this._landBroken) { this._land = null; return null; }
+    if (boardLifeOn() && this.sim.grow.size) return null;
+    try { return this.landCache(L, R); } catch (e) { this._landBroken = true; this._land = null; console.warn("living board: land off", e); return null; }
+  }
+
+  /** Step 3b of the board draw: the land as vectors, only while a patch grows in (or before the first layer); otherwise it is in landLayer. */
   drawPatchesArt(ctx, R) {
-    const G = this.g.geometry; if (!G || !boardLifePref()) return;
+    const G = this.g.geometry; if (!G || !boardLifePref() || this._landBroken) return;
+    if (R.layer && !(boardLifeOn() && this.sim.grow.size)) return;
+    try { this.landLive(ctx, R); } catch (e) { this._landBroken = true; console.warn("living board: land off", e); } // never break the main board
+  }
+
+  landLive(ctx, R) {
+    const G = this.g.geometry;
     ctx.save(); ctx.scale(1 / R.u, 1 / R.u); ctx.translate(-G.centerX, -G.centerY);
-    this.drawPatchesWorld(ctx);
+    this.patchesWorld(ctx);
     ctx.restore();
   }
 
+  /** The layer + land bitmap, rebuilt only when the towns, the robber, the fog, the palette or the layer itself (theme, style, zoom level)
+   *  change; a pinch scales it like the layer. One canvas, reused (memory: one more layer-sized bitmap). */
+  landCache(L, R) {
+    const g = this.g, G = g.geometry;
+    const towns = G.nodes.filter((n) => n.structure).map((n) => n.id + (n.structure === "city" ? "c" : "s")).join(",");
+    const fog = g.fog ? G.hexes.filter((h) => h.resource === "fog").length : 0;
+    const key = `${L.key}|${L.canvas.width}x${L.canvas.height}|${towns}|${g.robberHexId}|${fog}|${this.night() ? 1 : 0}|${g.theme?.id}`;
+    if (this._land && this._land.key === key && this._land.src === L.canvas) return this._land.canvas;
+    const w = L.canvas.width, h = L.canvas.height, k = w / L.W;
+    const cv = this._land?.canvas || document.createElement("canvas");
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const x = cv.getContext("2d");
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.drawImage(L.canvas, 0, 0);
+    x.setTransform(k, 0, 0, k, -L.minX * k, -L.minY * k);
+    this.landLive(x, R);
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    this._land = { key, canvas: cv, src: L.canvas };
+    this.stats.landBakes = (this.stats.landBakes || 0) + 1;
+    return cv;
+  }
+
+  /** The Classic style's canvas draws the land here (world units), guarded: a failure turns the land off, never the board. */
   drawPatchesWorld(ctx) {
+    if (this._landBroken) return;
+    try { this.patchesWorld(ctx); } catch (e) { this._landBroken = true; console.warn("living board: land off", e); }
+  }
+
+  patchesWorld(ctx) {
     const g = this.g; if (!g.geometry || !boardLifePref()) return;
     const now = performance.now(), anim = boardLifeOn(), px = 1 / (g.view?.scale || 1), night = this.night(), S = this.sim;
     const paper = g.theme?.id === "paper";

@@ -20,8 +20,8 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks += 1; if (!c ||
 const OVER = () => {
   const g = window.__colonistGame, L = g.boardLife, cv = document.getElementById("boardLife");
   if (!cv || !L.sim.model) return { n: 0, hit: [] };
-  const ex = L.exclusions(), d = cv.width / g.boardWidth, c = cv.getContext("2d"), v = g.view, hit = [];
-  const px = (x, y) => { const sx = Math.round((x * v.scale + v.offsetX) * d), sy = Math.round((y * v.scale + v.offsetY) * d); if (sx < 0 || sy < 0 || sx >= cv.width || sy >= cv.height) return 0; return c.getImageData(sx, sy, 1, 1).data[3]; };
+  const ex = L.exclusions(), B = L.box, d = cv.width / B.w, c = cv.getContext("2d"), v = g.view, hit = [];
+  const px = (x, y) => { const sx = Math.round((x * v.scale + v.offsetX - B.x) * d), sy = Math.round((y * v.scale + v.offsetY - B.y) * d); if (sx < 0 || sy < 0 || sx >= cv.width || sy >= cv.height) return 0; return c.getImageData(sx, sy, 1, 1).data[3]; };
   let n = 0;
   L.sim.model.tokens.forEach((t) => { for (let k = 0; k < 9; k += 1) { const a = (k / 9) * Math.PI * 2, r = k === 0 ? 0 : t.r * 0.8; n += 1; const al = px(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r); if (al) hit.push({ what: "token", al }); } });
   ex.pills.forEach((q) => { [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.2], [0.5, 0.8]].forEach(([fx, fy]) => { n += 1; const al = px(q.x + q.w * fx, q.y + q.h * fy); if (al) hit.push({ what: "pill", al }); }); });
@@ -101,8 +101,34 @@ async function sampleRules(page, tag, frames = 24) {
       const f0 = await G(() => ({ ...window.__colonistGame.boardLife.stats, t: performance.now() })); await sleep(2000);
       const f1 = await G(() => ({ ...window.__colonistGame.boardLife.stats, t: performance.now() }));
       const fps = ((f1.frames - f0.frames) * 1000) / (f1.t - f0.t), avg = (f1.drawMs - f0.drawMs) / Math.max(1, f1.frames - f0.frames);
-      ok(fps > 10 && fps <= 26.5, `[${tag}] <= 25 fps (${fps.toFixed(1)})`, fps);
+      ok(fps > 10 && fps <= 21.5, `[${tag}] <= 20 fps (${fps.toFixed(1)})`, fps);
       ok(avg < 3, `[${tag}] a frame costs little (${avg.toFixed(2)} ms average, max ${f1.maxMs.toFixed(1)} ms)`, { avg, max: f1.maxMs });
+      // the main board: the worked land costs (almost) nothing per redraw (one cached bitmap), also while panning
+      const pan = async (on) => page.evaluate(async (on) => {
+        const g = window.__colonistGame, R = g.boardRenderer; localStorage.setItem("colonist.boardLife", on); g.boardLife.changed();
+        R.requestDraw(); await new Promise((r) => setTimeout(r, 700));
+        const s0 = { ...R.stats }, ox = g.view.offsetX; g.viewMoving = true; let n = 0; const t0 = performance.now();
+        while (performance.now() - t0 < 2500) { await new Promise((r) => requestAnimationFrame(r)); n += 1; g.view.offsetX = ox + 20 * Math.sin(n / 10); R.requestDraw(); }
+        g.view.offsetX = ox; g.viewMoving = false; R.requestDraw();
+        return { draw: (R.stats.drawMs - s0.drawMs) / Math.max(1, R.stats.frames - s0.frames), bakes: g.boardLife.stats.landBakes || 0 };
+      }, on);
+      const pOff = await pan("off"), pOn = await pan("on"), pOff2 = await pan("off"), pOn2 = await pan("on");
+      const dOff = (pOff.draw + pOff2.draw) / 2, dOn = (pOn.draw + pOn2.draw) / 2;
+      ok(dOn <= dOff * 1.1 + 0.1, `[${tag}] main board redraw while panning: land on ${dOn.toFixed(2)} ms vs off ${dOff.toFixed(2)} ms (within 10%)`, { pOff, pOn, pOff2, pOn2 });
+      await G(() => window.__colonistGame.boardLife.changed()); await sleep(800);
+      // the review / stats (full screen) and a replay cover the board: no frames meanwhile, and the overlay keeps its size; running again after
+      const cov = await G(async () => {
+        const g = window.__colonistGame, L = g.boardLife, cv = document.getElementById("boardLife"), size = cv && `${cv.width}x${cv.height}`, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const d = document.createElement("div"); d.className = "rv tm"; document.body.appendChild(d);
+        await wait(700); let f = L.stats.frames; await wait(1200); const rv = { frames: L.stats.frames - f, why: L.stats.paused };
+        d.remove(); await wait(900); f = L.stats.frames; await wait(600); const back1 = L.stats.frames - f;
+        const rc = document.createElement("canvas"); let rp = null;
+        try { g._rpOpen(rc, 300, 400); await wait(700); f = L.stats.frames; await wait(1200); rp = { frames: L.stats.frames - f, why: L.stats.paused, size: `${cv.width}x${cv.height}` }; } finally { g._rpClose?.(); }
+        await wait(900); f = L.stats.frames; await wait(600);
+        return { rv, back1, rp, back2: L.stats.frames - f, size };
+      });
+      ok(cov.rv.frames === 0 && cov.rv.why === "review" && cov.back1 > 3, `[${tag}] under the full-screen review no frames are drawn; closed, the life runs again`, cov);
+      ok(cov.rp && cov.rp.frames === 0 && cov.rp.why === "replay" && cov.rp.size === cov.size && cov.back2 > 3, `[${tag}] during a replay no frames, the overlay keeps its size; after it the life runs again`, cov);
       await sampleRules(page, `[${tag}] Classic board`);
       // the robber: no wagon drives on into its roads; the blocked towns' smoke stops
       const rob = await G(async () => {
@@ -226,6 +252,19 @@ async function perf(b) {
     const a = await metric(); await sleep(15000); const z = await metric();
     return { task: ((z.TaskDuration - a.TaskDuration) / (z.Timestamp - a.Timestamp)) * 100, script: ((z.ScriptDuration - a.ScriptDuration) / (z.Timestamp - a.Timestamp)) * 100 };
   };
+  // panning the main board at 4x throttle: frames per second with the land on vs off (the land is one cached bitmap)
+  const pan = async (on) => page.evaluate(async (on) => {
+    const g = window.__colonistGame, R = g.boardRenderer; localStorage.setItem("colonist.boardLife", on); g.boardLife.changed(); R.requestDraw();
+    await new Promise((r) => setTimeout(r, 800));
+    const s0 = { ...R.stats }, ox = g.view.offsetX; g.viewMoving = true; let n = 0; const t0 = performance.now();
+    while (performance.now() - t0 < 4000) { await new Promise((r) => requestAnimationFrame(r)); n += 1; g.view.offsetX = ox + 20 * Math.sin(n / 10); R.requestDraw(); }
+    const dt = performance.now() - t0; g.view.offsetX = ox; g.viewMoving = false; R.requestDraw();
+    return { fps: (n * 1000) / dt, draw: (R.stats.drawMs - s0.drawMs) / Math.max(1, R.stats.frames - s0.frames) };
+  }, on ? "on" : "off");
+  const pa = [await pan(false), await pan(true), await pan(false), await pan(true)];
+  const fOff = (pa[0].fps + pa[2].fps) / 2, fOn = (pa[1].fps + pa[3].fps) / 2;
+  console.log(`PERF pan@4x  land off: ${fOff.toFixed(1)} fps (draw ${((pa[0].draw + pa[2].draw) / 2).toFixed(1)} ms)   land on: ${fOn.toFixed(1)} fps (draw ${((pa[1].draw + pa[3].draw) / 2).toFixed(1)} ms)`);
+  ok(fOn >= fOff * 0.9, `perf: panning at 4x throttle with the land on keeps >= 90% of the frame rate with it off (${fOn.toFixed(1)} vs ${fOff.toFixed(1)} fps)`, pa);
   const off = await cpu(false), on = await cpu(true);
   const st = await page.evaluate(() => window.__colonistGame.boardLife.stats);
   console.log(`PERF cpu@4x  life off: ${off.task.toFixed(1)}% main thread (script ${off.script.toFixed(1)}%)   life on: ${on.task.toFixed(1)}% (script ${on.script.toFixed(1)}%)   frame avg ${(st.drawMs / st.frames).toFixed(2)} ms max ${st.maxMs.toFixed(1)} ms (throttled)`);

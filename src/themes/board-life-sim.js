@@ -178,7 +178,7 @@ export class LifeSim {
     const pts = this.trimmed(w.nodes, G.nodes[s].structure ? hs * 0.32 : hs * 0.42, endB ? hs * 0.32 : hs * 0.45, off); // an open road end: the wagon has faded before it (it is ~0.3 hex long)
     const p = this.path(pts, w.edges, { kind, seat, nodes: w.nodes, v: hs * (kind === "ship" ? 0.3 : 0.4 + this.R() * 0.12), phase: this.R() * TAU });
     if (p.L < hs * 0.35) return null;
-    if (this.wagons.some((o) => { const q = this.at(o); return Math.hypot(q.x - pts[0].x, q.y - pts[0].y) < hs * 0.4; })) return null; // not on top of another
+    if (this.wagons.some((o) => { const q = this.at(o); return Math.hypot(q.x - pts[0].x, q.y - pts[0].y) < hs * 0.5; })) return null; // not on top of another
     this.wagons.push(p);
     return p;
   }
@@ -233,7 +233,7 @@ export class LifeSim {
     this.wagons.forEach((w, i) => {
       if (w.holdUntil && now < w.holdUntil) return;
       let wait = false;
-      if (w.kind !== "ship" && (w.wait || 0) < 1500) pos.forEach((q, j) => { if (j === i || wait) return; const a = pos[i], dx = q.x - a.x, dy = q.y - a.y; if (Math.hypot(dx, dy) < hs * 0.3 && dx * Math.cos(a.ang) + dy * Math.sin(a.ang) > 0 && (j < i || this.wagons[j].wait)) wait = true; });
+      if (w.kind !== "ship" && (w.wait || 0) < 1500) pos.forEach((q, j) => { if (j === i || wait) return; const a = pos[i], dx = q.x - a.x, dy = q.y - a.y; if (Math.hypot(dx, dy) < hs * 0.45 && dx * Math.cos(a.ang) + dy * Math.sin(a.ang) > 0 && (j < i || this.wagons[j].wait)) wait = true; });
       if (wait) { w.wait = (w.wait || 0) + dt * 1000; return; }
       w.wait = 0;
       w.d += w.v * dt * k;

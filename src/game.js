@@ -1015,7 +1015,7 @@ class ColonistFullGame extends GameCore {
         default:
       }
     });
-    bus.on("life", (e) => { if (!this.__hypo && !this.__probing) this.boardLife?.onEvent(e); }); // w80 Living board reactions (cosmetic)
+    bus.on("life", (e) => { if (!this.__hypo && !this.__probing && !this._replay) this.boardLife?.onEvent(e); }); // not from bot probes or a replay // w80 Living board reactions (cosmetic)
     bus.on("fx", (e) => {
       const fx = this.fx;
       if (HAND_MOVERS.has(e.type)) this._softRender(); // v2.0.11 a bot's steal / Monopoly / trade / discard changes hands in the middle of its turn: the chips follow at once, not at the end of its move
@@ -4363,6 +4363,7 @@ class ColonistFullGame extends GameCore {
     // v0.79: the themed boards' pieces (Sunny Island house / city specs, drawn with the same drawSpec) in the seat's
     // piece shades, at the themed size (one art unit = 0.74·s here; the themed renderer's piece scale 1.34 / 1.12)
     const BP = this.theme.boardPieces;
+    const noChim = new Set(this._legalPlacementSpots?.()?.cities || []); // w80: an upgradeable settlement's chimney would poke out of its marker
     this.geometry.nodes.forEach((node) => {
       if (node.owner == null || node.structure == null) return;
       const pc = this._classicPc(node.owner);
@@ -4373,7 +4374,7 @@ class ColonistFullGame extends GameCore {
       ctx.scale(k, k);
       ctx.translate(0, isCity ? BP.cityDy : BP.settlementDy);
       const dk = Math.abs(ctx.getTransform().a), ap = (this.pixelRatio || 1) / dk; // art units per css px
-      drawSpec(ctx, outlined(isCity ? BP.city(pc) : BP.settlement(pc), PIECE_OUTLINE_PX * ap), { k: dk, rim: pieceHalo(false), rimW: PIECE_HALO_PX * ap });
+      drawSpec(ctx, outlined(isCity ? BP.city(pc) : BP.settlement(pc).filter((q) => !(q.chimney && noChim.has(node.id))), PIECE_OUTLINE_PX * ap), { k: dk, rim: pieceHalo(false), rimW: PIECE_HALO_PX * ap });
       ctx.restore();
     });
 
