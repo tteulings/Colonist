@@ -1,10 +1,10 @@
 // w81 3D board, first mockup: one island in three.js that you can turn and zoom. Not wired to the game; it reads one plain position (data.js) on
 // the game's own geometry (createBoardGeometry). Draw calls stay low: everything that stands still is merged, everything that repeats is instanced.
-import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshLambertMaterial, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, CircleGeometry, BufferGeometry, Float32BufferAttribute, CanvasTexture, DataTexture, RedFormat, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, DataUtils, BackSide, AdditiveBlending, Raycaster, Plane, Vector2, IcosahedronGeometry } from "three";
+import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshLambertMaterial, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, CircleGeometry, BufferGeometry, Float32BufferAttribute, CanvasTexture, DataTexture, RedFormat, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, DataUtils, BackSide, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry } from "three";
 import { createBoardGeometry } from "../../src/sim/rules/boards.js";
 import { SEAT_COLORS_3D as SEATS, P } from "./palette.js";
 import { BOARD, applyBoard } from "./data.js";
-import { Batch, M, rng, col, mixc, box, cone, cyl, ico, settlement, city, road, robber, wagonGeo, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, TOWN_YAW } from "./build3d.js";
+import { Batch, M, rng, col, mixc, box, cone, cyl, ico, settlement, city, road, robber, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, fence, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, TOWN_YAW } from "./build3d.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("c"), S3 = Math.sqrt(3), TAU = Math.PI * 2, TOP = 0.15, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -22,7 +22,7 @@ const colorOf = (seat) => SEATS[POS.players[seat].color];
 const inHexN = (x, z) => Math.max(Math.abs(x) / (S3 / 2), Math.abs(x * 0.5 + z * (S3 / 2)) / (S3 / 2), Math.abs(x * 0.5 - z * (S3 / 2)) / (S3 / 2)); // 0 centre, 1 side
 
 // ── the relief of a tile, local x, z ──
-const PIT = { x: -0.32, z: -0.38 };
+const PIT = { x: -0.28, z: -0.33 };
 function relief(h, x, z) {
   const e = 1 - inHexN(x, z), f = smooth(0.03, 0.4, e), s = h.id * 1.7;
   const n = Math.sin(x * 3.1 + s) * Math.cos(z * 2.7 - s) * 0.5 + Math.sin(x * 6.3 - z * 4.9 + s * 2) * 0.25;
@@ -98,7 +98,9 @@ function start() {
   const fan = (h, a, b, c0) => a.forEach((p, i) => { const j = (i + 1) % a.length; if (!b) land.tri([h.x, p[1], h.z], a[j], p, c0); else land.quad(p, a[j], b[j], b[i], c0); });
   HEX.forEach((h) => { // the beach: a flat sand plate under every tile that slopes into the water
     const a = ringPts(h, 1.19, 0.105, 6, 0.03), b = ringPts(h, 1.3, 0.05, 6, 0.05), c = ringPts(h, 1.42, -0.06, 6, 0.04);
-    fan(h, ringPts(h, 0.84, 0.105), a, col(P.sand)); fan(h, a, b, mixc(P.sand, P.sand2, 0.35)); fan(h, b, c, col(P.sand2));
+    // the plate, left out where it would lie under the middle of a tile (a clay pit is dug deeper than the beach)
+    const under = (x, z) => HEX.some((o) => inHexN(x - o.x, z - o.z) < 0.8), sand = col(P.sand);
+    a.forEach((p, i) => { const n = a[(i + 1) % a.length], at = (e, r) => [h.x + (e[0] - h.x) * r, 0.105, h.z + (e[2] - h.z) * r]; for (let k = 0; k < 6; k += 1) { const r0 = 0.68 + k * 0.32 / 6, r1 = r0 + 0.32 / 6, A = at(p, r0), B = at(n, r0), C = at(n, r1), D = at(p, r1); if (!under((A[0] + C[0]) / 2, (A[2] + C[2]) / 2)) land.quad(A, B, C, D, sand); } }); fan(h, a, b, mixc(P.sand, P.sand2, 0.35)); fan(h, b, c, col(P.sand2));
   });
   const TILE = { wood: P.forest, sheep: P.pasture, wheat: P.wheat, brick: P.terra, ore: P.slate, desert: P.desert };
   const K = 12, RT = 0.955;
@@ -149,6 +151,14 @@ function start() {
       scatter(h, 5, 0.12, 4, { used, side: 0.2 }).forEach((p) => sheep.push({ h, ...p }));
       scatter(h, 4, 0.05, 5, { used }).forEach((p) => decor.add(ico(0.05, 0), M(h.x + p.x, ground(h, p.x, p.z) + 0.015, h.z + p.z, p.a, [1.3, 0.8, 1]), dim("#7FA04C")));
     }
+    if (h.resource === "wood") {
+      scatter(h, 3, 0.05, 21, { used, mid: 0.3 }).forEach((p) => { decor.add(cyl(0.026, 0.034, 0.05, 7), M(h.x + p.x, ground(h, p.x, p.z) + 0.02, h.z + p.z), (x, y) => dim(y > 0.024 ? "#E3C796" : "#8A6440")); });
+      scatter(h, 1, 0.13, 22, { used, mid: 0.24, side: 0.2 }).forEach((p) => { const y = ground(h, p.x, p.z); [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1]].forEach(([i, j]) => decor.add(cyl(0.024, 0.024, 0.19, 7), M(h.x + p.x + i * 0.05, y + 0.024 + j * 0.041, h.z + p.z, [Math.PI / 2, 0, 0]), (x, Y) => dim(Math.abs(Y) > 0.094 ? "#EBCF9C" : "#A87748"))); });
+    }
+    if (h.resource === "sheep") {
+      scatter(h, 16, 0.035, 23, { used, mid: 0.12, side: 0.09 }).forEach((p, i) => { const y = ground(h, p.x, p.z), c = ["#FFFFFF", "#FFD95A", "#F08FA8", "#FFFFFF", "#C9A2F0"][i % 5]; [[0, 0], [0.035, 0.018], [-0.02, 0.032]].forEach(([a, b]) => { decor.add(cone(0.004, 0.036, 3), M(h.x + p.x + a, y + 0.016, h.z + p.z + b), dim("#6FA04A")); decor.add(cone(0.014, 0.014, 5), M(h.x + p.x + a, y + 0.036, h.z + p.z + b, [Math.PI, 0, 0]), dim(c)); }); });
+      scatter(h, 3, 0.06, 24, { used, mid: 0.25 }).forEach((p) => { decor.add(ico(0.04 + p.k * 0.02, 0), M(h.x + p.x, ground(h, p.x, p.z) + 0.01, h.z + p.z, p.a, [1.3, 0.75, 1]), dim("#B9B7A8")); decor.add(ico(0.024, 0), M(h.x + p.x + 0.055, ground(h, p.x, p.z) + 0.008, h.z + p.z + 0.02, p.a), dim("#A3A294")); });
+    }
     if (h.resource === "wheat") { // rows of standing grain, a mown strip, sheaves
       const an = (h.id % 3) * Math.PI / 3 + 0.12, cx = Math.cos(an), sz = Math.sin(an);
       const inField = (x, z, m = 0.1) => 1 - inHexN(x, z) > m && !townAt(h).some((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z) < 0.6);
@@ -166,6 +176,7 @@ function start() {
       used.push({ ...PIT, r: 0.3 });
       scatter(h, 3, 0.09, 7, { used, tall: 0.35 }).forEach((p) => put(pines, h, p, [0.7, 0.85 + p.k * 0.2, 0.7][0], 1.05));
       scatter(h, 5, 0.07, 8, { used }).forEach((p) => decor.add(ico(0.05 + p.k * 0.03, 0), M(h.x + p.x, ground(h, p.x, p.z) + 0.01, h.z + p.z, p.a, [1.2, 0.75, 1]), dim(p.k > 0.5 ? "#C0623F" : "#D8805C")));
+      scatter(h, 2, 0.12, 25, { used, mid: 0.24, side: 0.16 }).forEach((p, q) => { const y = ground(h, p.x, p.z); for (let j = 0; j < 3; j += 1) for (let i = 0; i < (j < 2 ? 8 : 3); i += 1) decor.add(box(0.066, 0.03, 0.033), M(h.x + p.x + ((i % 2) - 0.5) * 0.07, y + 0.012 + j * 0.032, h.z + p.z + (Math.floor(i / 2) - 1.5) * 0.037), dim((i * 3 + j + q) % 4 < 2 ? "#E08A5E" : (i + j) % 2 ? "#CB6A42" : "#B95434")); });
       // a ladder into the pit
       decor.add(box(0.02, 0.3, 0.012), M(h.x + PIT.x + 0.11, TOP - 0.03, h.z + PIT.z - 0.03, [0, 0, -0.5]), "#8A6038"); decor.add(box(0.02, 0.3, 0.012), M(h.x + PIT.x + 0.11, TOP - 0.03, h.z + PIT.z + 0.04, [0, 0, -0.5]), "#8A6038");
       for (let i = 0; i < 4; i += 1) decor.add(box(0.014, 0.012, 0.08), M(h.x + PIT.x + 0.06 + i * 0.033, TOP - 0.12 + i * 0.06, h.z + PIT.z + 0.005), "#A57A50");
@@ -173,10 +184,10 @@ function start() {
     if (h.resource === "ore") {
       const cand = [[-0.36, -0.46, 0.33, 0.92], [0.34, -0.5, 0.3, 0.78], [0.6, -0.12, 0.22, 0.5], [-0.6, 0.02, 0.22, 0.44], [-0.36, 0.46, 0.2, 0.32], [0.4, 0.44, 0.2, 0.34]];
       cand.forEach(([x, z, r, hh], i) => {
-        const near = Math.min(9, ...townAt(h).map((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z))); if (near < 0.42) return; if (hidesRoad(h.x + x, h.z + z, r * 0.6, hh * 0.55)) hh *= 0.6;
-        const f = near < 0.66 ? 0.72 : 1, g = cone(r * f, hh * f, 7, 4), a = g.attributes.position, H = hh * f;
-        for (let k = 0; k < a.count; k += 1) { const X = a.getX(k), Y = a.getY(k), Z = a.getZ(k), t = Math.atan2(Z, X), q = 1 + 0.2 * Math.sin(t * 3 + h.id + i * 2) * (Y > H * 0.45 ? 0.3 : 1) + 0.1 * Math.sin(Y * 25 + t * 5); a.setXYZ(k, X * q, Y, Z * q); }
-        decor.add(g, M(h.x + x, TOP + H / 2 - 0.03, h.z + z, i * 1.1 + h.id), (X, Y, Z) => { const t = Y / H + 0.5; return dim(t > 0.66 + 0.09 * Math.sin(Math.atan2(Z, X) * 3 + i) ? "#F7FAFC" : t > 0.42 ? "#A3B1C0" : t > 0.2 ? "#8D9DB0" : "#7F8FA2"); });
+        const near = Math.min(9, ...townAt(h).map((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z))); if (near < 0.64) return; if (hidesRoad(h.x + x, h.z + z, r * 0.6, hh * 0.55)) hh *= 0.6;
+        const f = near < 0.66 ? 0.72 : 1, g = cone(r * f, hh * f, 8, 9), a = g.attributes.position, H = hh * f;
+        for (let k = 0; k < a.count; k += 1) { const X = a.getX(k), Y = a.getY(k), Z = a.getZ(k), t = Math.atan2(Z, X), q = 1 + 0.2 * Math.sin(t * 3 + h.id + i * 2) * (Y > H * 0.45 ? 0.3 : 1) + 0.07 * Math.sin(Y * 25 + t * 5) + 0.07 * (k % 2 ? 1 : -1) * (Y < H * 0.42 ? 1 : 0) * (Math.floor((Y / H + 0.5) * 9.01) % 2 ? 1 : -0.4); a.setXYZ(k, X * q, Y, Z * q); }
+        decor.add(g, M(h.x + x, TOP + H / 2 - 0.03, h.z + z, i * 1.1 + h.id), (X, Y, Z) => { const t = Y / H + 0.5; return dim(t > 0.66 + 0.09 * Math.sin(Math.atan2(Z, X) * 3 + i) ? "#F7FAFC" : ["#76869A", "#8A9AAD", "#7D8DA0", "#98A7B8", "#8595A8", "#A8B5C4", "#93A2B4", "#B0BCC9", "#A3B1C0"][Math.min(8, Math.floor(t * 9))]); });
       });
       scatter(h, 6, 0.06, 9, { used: cand.map(([x, z, r]) => ({ x, z, r: r * 0.8 })), side: 0.09 }).forEach((p) => decor.add(ico(0.045 + p.k * 0.035, 0), M(h.x + p.x, ground(h, p.x, p.z) + 0.01, h.z + p.z, p.a, [1.2, 0.8, 1]), dim(p.k > 0.5 ? "#A9B5C2" : "#7C8B9C")));
     }
@@ -196,12 +207,20 @@ function start() {
     const rad = (a) => rho * (1 - 0.08 * Math.cos(a * 5 + n.id)), W = 0.9, k = 9;
     for (let i = 0; i < k; i += 1) for (let j = 0; j < 4; j += 1) { const a = -W + (i / k) * 2 * W, b = -W + ((i + 1) / k) * 2 * W, r = (q, f) => 0.16 + (rad(q) - 0.16) * f; land.quad(at(r(a, j / 4), a), at(r(b, j / 4), b), at(r(b, (j + 1) / 4), b), at(r(a, (j + 1) / 4), a), mixc(dim(base), "#fff", ((i + j) % 2) * 0.05)); }
     const on = (r, a, up = 0) => { const p = at(r, a); return [p[0], p[1] + up, p[2]]; };
+    { const T = (r, a, y = 0) => M(...on(r, a, -0.012), -a0 - a + y); if ((n.id + id) % 3 === 0) { barrel(decor, T(0.285, -0.55)); barrel(decor, T(0.3, -0.29), 0.85); } else if ((n.id + id) % 3 === 1) { crate(decor, T(0.29, 0.52, 0.3)); crate(decor, T(0.385, 0.6, 0.8), 0.8); } if (h.resource !== "sheep" && h.resource !== "ore") fence(decor, T(rho + 0.03, 0.5, Math.PI / 2), 4); }
     if (h.resource === "wheat") for (let i = 0; i < 6; i += 1) for (let j = 0; j < 8; j += 1) { const u = 0.2 + j * 0.052, v = (i - 2.5) * 0.085, r = Math.hypot(u, v), a = Math.atan2(v, u); if (r > rho - 0.03 || Math.abs(a) > 0.85) continue; decor.add(cone(0.02, 0.07, 4), M(...on(r, a, 0.03), rnd() * 3), dim("#FADD88")); }
     if (h.resource === "sheep") { for (let i = 0; i <= 13; i += 1) { if (i === 5 || i === 6) continue; const a = -W + (i / 13) * 2 * W; decor.add(ico(0.04 + rnd() * 0.015, 0), M(...on(rad(a), a, 0.02), rnd() * 6), dim(i % 2 ? "#5E8F3E" : "#6FA04A")); } sheep.push({ h, pen: 1, x: at(0.38, 0.1)[0] - h.x, z: at(0.38, 0.1)[2] - h.z, k: rnd(), a: rnd() * 6 }); }
     if (h.resource === "wood") { [[0.42, -0.5], [0.47, 0.1], [0.36, 0.62]].forEach(([r, a]) => { decor.add(cyl(0.028, 0.034, 0.05, 7), M(...on(r, a, 0.02)), (x, y) => dim(y > 0.024 ? "#E3C796" : "#8A6440")); });
       [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1], [0, 2]].forEach(([i, j]) => { const p = on(0.34, -0.05, 0.03 + j * 0.05), t = a0 + Math.PI / 2; decor.add(cyl(0.03, 0.03, 0.2, 7), M(p[0] + Math.cos(t) * i * 0.062, p[1], p[2] + Math.sin(t) * i * 0.062, [0, -a0, Math.PI / 2]), (x, y) => dim(Math.abs(y) > 0.099 ? "#EBCF9C" : "#A87748")); }); }
     if (h.resource === "brick") { [[0, 3], [1, 2], [2, 1]].forEach(([j, c]) => { for (let i = 0; i < c; i += 1) { const p = on(0.38, 0.1, 0.028 + j * 0.052), t = a0 + Math.PI / 2, o = (i - (c - 1) / 2) * 0.1; decor.add(box(0.07, 0.046, 0.092), M(p[0] + Math.cos(t) * o, p[1], p[2] + Math.sin(t) * o, -a0), dim((i + j) % 2 ? "#D9774E" : "#C25F38")); } }); }
-    if (h.resource === "ore") { const p = on(0.46, 0, 0), y = -a0 - Math.PI / 2; decor.add(ico(0.13, 1), M(p[0], p[1], p[2], y, [1.1, 0.95, 0.8]), dim("#8C96A0")); decor.add(box(0.1, 0.12, 0.04), M(p[0] - Math.cos(a0) * 0.1, p[1] + 0.05, p[2] - Math.sin(a0) * 0.1, y), "#1E1A18"); [-1, 1].forEach((s) => decor.add(box(0.022, 0.14, 0.03), M(p[0] - Math.cos(a0) * 0.115 - Math.sin(a0) * s * 0.058, p[1] + 0.06, p[2] - Math.sin(a0) * 0.115 + Math.cos(a0) * s * 0.058, y), "#8A6038")); decor.add(box(0.15, 0.025, 0.035), M(p[0] - Math.cos(a0) * 0.115, p[1] + 0.135, p[2] - Math.sin(a0) * 0.115, y), "#8A6038");
+    if (h.resource === "ore") { // a mine in the hillside by the town, its mouth to the open tile
+      const C = Math.cos(a0), D = Math.sin(a0), R1 = (r, side, up) => { const q = on(r, 0, up); return [q[0] - D * side, q[1], q[2] + C * side]; }, y = -a0 + Math.PI / 2, F = 0.445;
+      [[0.33, 0, 0.15, 1], [0.31, 0.11, 0.1, 0.8], [0.33, -0.12, 0.09, 0.85]].forEach(([r, w, k, u], i) => decor.add(ico(k, 1), M(...R1(r, w, 0), y + i, [1.05, u, 0.95]), (X, Y) => dim(Y > k * 0.45 ? "#A9B5C1" : Y > 0 ? "#8C96A0" : "#76808B")));
+      decor.add(box(0.088, 0.115, 0.05), M(...R1(F - 0.012, 0, 0.055), y), "#1E1A18"); [-1, 1].forEach((s) => decor.add(box(0.022, 0.135, 0.03), M(...R1(F + 0.012, s * 0.054, 0.06), y), "#8A6038")); decor.add(box(0.15, 0.026, 0.036), M(...R1(F + 0.012, 0, 0.135), y), "#A5754A");
+      { const O = 0.53; // rails and an ore cart
+        [-1, 1].forEach((s) => decor.add(box(0.2, 0.01, 0.009), M(...R1(F + 0.115, s * 0.027, 0.012), -a0), "#5A5F66")); for (let i = 0; i < 6; i += 1) decor.add(box(0.014, 0.008, 0.082), M(...R1(F + 0.035 + i * 0.032, 0, 0.003), -a0), "#8A6038");
+        decor.add(cyl(0.05, 0.036, 0.05, 4), M(...R1(O, 0, 0.055), -a0 + Math.PI / 4), "#7A5636"); decor.add(box(0.078, 0.01, 0.078), M(...R1(O, 0, 0.08), -a0), "#4E4A46"); [[0, 0, 0.026], [0.02, 0.014, 0.018], [-0.02, -0.012, 0.018]].forEach(([u, w, r]) => decor.add(ico(r, 0), M(...R1(O + u, w, 0.092), 1), dim("#C3CEDB")));
+        [-1, 1].forEach((s) => [-0.022, 0.022].forEach((u) => decor.add(cyl(0.013, 0.013, 0.008, 7), M(...R1(O + u, s * 0.03, 0.026), [Math.PI / 2, 0, a0]), "#3A3E44"))); }
       for (let i = 0; i < 9; i += 1) { const q = on(0.25 + rnd() * 0.3, (rnd() - 0.5) * 1.6, 0.008); decor.add(ico(0.014 + rnd() * 0.012), M(...q), dim("#9AA5B0")); } }
   }));
 
@@ -216,6 +235,7 @@ function start() {
   POS.ports.forEach((p) => {
     const [A, B] = p.nodes.map((i) => NODE[i]), h = HEX[G.edges[p.edgeId].hexIds[0]], mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, L = Math.hypot(mx - h.x, mz - h.z), nx = (mx - h.x) / L, nz = (mz - h.z) / L, ex = mx + nx * 0.66, ez = mz + nz * 0.66;
     [A, B].forEach((n) => { const s = 0.2; plank([n.x + nx * 0.1 + (mx - n.x) * 0.08, n.z + nz * 0.1 + (mz - n.z) * 0.08], [ex + (n.x - mx) * s, ez + (n.z - mz) * s]); });
+    { const q = POS.ports.indexOf(p), X = ex + nx * 0.02, Z = ez + nz * 0.02; for (let i = -2; i <= 2; i += 1) decor.add(box(0.075, 0.024, 0.2), M(X + (-nz) * i * 0.08, 0.128, Z + nx * i * 0.08, -Math.atan2(nx, -nz)), i % 2 ? "#B08A5C" : "#9C7850"); (q % 2 ? barrel : crate)(decor, M(X - nz * 0.13, 0.14, Z + nx * 0.13, 0.4)); crate(decor, M(X + nz * 0.12, 0.14, Z - nx * 0.12, 0.8), 0.85); }
     signs.push({ type: p.type, x: mx + nx * 0.78, z: mz + nz * 0.78 });
   });
 
@@ -230,11 +250,16 @@ function start() {
 
   // ── life: wagons between towns, boats, smoke; soft blobs as their shadow ──
   const walks = findWalks();
-  const wagons = walks.map((w, i) => { const m = new Mesh(wagonGeo(colorOf(w.seat)), lambert); scene.add(m); return { ...w, m, d: w.L * [0.3, 0.55, 0.72, 0.4][i % 4], dir: i % 2 ? -1 : 1 }; });
+  const wagons = walks.map((w, i) => { const m = new Mesh(wagonGeo(colorOf(w.seat), i), lambert); scene.add(m); return { ...w, m, d: w.L * [0.3, 0.55, 0.72, 0.4][i % 4], dir: i % 2 ? -1 : 1 }; });
+  const many = (geo, n) => { const m = new InstancedMesh(geo, lambert, n); m.frustumCulled = false; scene.add(m); return m; }, wheels = many(wheelGeo(), wagons.length * 4), legs = many(legGeo(), wagons.length * 4);
   const boats = [["#FCF8EE", 5.75, 0.5, 0.05], [SEATS.red.base, 6.0, -2.3, -0.04], ["#FCF8EE", 5.85, 2.62, 0.045], [SEATS.blue.base, 6.1, 1.35, -0.05]].map(([c, r, a, v]) => { const m = new Mesh(boatGeo(c), lambert); m.scale.setScalar(1.25); scene.add(m); return { m, r, a, v }; });
   const blobMat = new MeshBasicMaterial({ color: "#0F2A2A", transparent: true, opacity: 0.24, depthWrite: false }), blobGeo = new CircleGeometry(1, 14); blobGeo.rotateX(-Math.PI / 2);
   const blobs = new InstancedMesh(blobGeo, blobMat, sheep.length + wagons.length + boats.length); blobs.frustumCulled = false; blobs.renderOrder = 1; scene.add(blobs);
-  const PUFF = 4, smokeMat = new MeshLambertMaterial({ color: "#fff", emissive: "#A9B4B6", transparent: true, opacity: 0.6, depthWrite: false }), smoke = new InstancedMesh(new IcosahedronGeometry(0.09, 1), smokeMat, chimneys.length * PUFF); smoke.frustumCulled = false; smoke.renderOrder = 2; scene.add(smoke);
+  // smoke: soft puffs that face you (one instanced quad; the matrix carries place, size, fade and turn)
+  const PUFF = 6, pc2 = document.createElement("canvas"); pc2.width = pc2.height = 128;
+  { const x = pc2.getContext("2d"); [[64, 70, 44], [42, 62, 30], [84, 56, 32], [62, 42, 30], [88, 80, 26], [40, 84, 26]].forEach(([a, b, r]) => { const g = x.createRadialGradient(a, b, 0, a, b, r); g.addColorStop(0, "rgba(255,255,255,.55)"); g.addColorStop(0.5, "rgba(255,255,255,.28)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }); }
+  const smokeU = { map: { value: new CanvasTexture(pc2) }, uC: { value: new Color("#fff") }, uA: { value: 0.75 } };
+  const smoke = new InstancedMesh(new PlaneGeometry(1, 1), new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: smokeU, vertexShader: "varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = instanceMatrix[0][1]; float r = instanceMatrix[0][2]; vec4 p = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); p.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * instanceMatrix[0][0]; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main(){ float a = texture2D(map, vUv).a * vA * uA; gl_FragColor = vec4(uC, a);\n#include <colorspace_fragment>\n}" }), chimneys.length * PUFF); smoke.frustumCulled = false; smoke.renderOrder = 6; scene.add(smoke);
 
   function findWalks() { // town to town over one player's roads
     const out = [];
@@ -260,31 +285,36 @@ function start() {
     });
     flock.instanceMatrix.needsUpdate = true;
     wagons.forEach((w) => {
-      w.d += w.dir * dt * 0.16; if (w.d > w.L - 0.2) { w.d = w.L - 0.2; w.dir = -1; } if (w.d < 0.2) { w.d = 0.2; w.dir = 1; }
-      const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09), yaw = -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir), s = 1.6 * smooth(0.2, 0.42, Math.min(w.d, w.L - w.d));
-      w.m.visible = s > 0.02; w.m.position.set(p[0], TOP + 0.125 + Math.abs(Math.sin(t * 7 + w.seat)) * 0.006, p[1]); w.m.rotation.y = yaw; w.m.scale.setScalar(Math.max(s, 0.01));
-      blob(p[0], TOP + 0.05, p[1], yaw, 0.2 * s);
+      w.d += w.dir * dt * 0.13; if (w.d > w.L - 0.2) { w.d = w.L - 0.2; w.dir = -1; } if (w.d < 0.2) { w.d = 0.2; w.dir = 1; }
+      const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09), yaw = -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir), s = smooth(0.2, 0.36, Math.min(w.d, w.L - w.d));
+      w.m.visible = s > 0.02; w.m.position.set(p[0], TOP + 0.126, p[1]); w.m.rotation.y = yaw; w.m.scale.setScalar(Math.max(s, 0.01));
+      blob(p[0], TOP + 0.129, p[1], yaw, 0.12 * s);
+      const base = M(p[0], TOP + 0.126, p[1], yaw, Math.max(s, 0.01)), i = wagons.indexOf(w); w.roll = (w.roll || 0) + dt * 0.13; // turned by the way it went
+      WHEELS.forEach(([x, y, z], k) => wheels.setMatrixAt(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, -w.roll / WHEEL_R]))));
+      LEGS.forEach(([x, y, z, ph], k) => legs.setMatrixAt(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, Math.sin(w.roll * 42 + ph) * 0.42]))));
     });
+    wheels.instanceMatrix.needsUpdate = legs.instanceMatrix.needsUpdate = true;
     boats.forEach((w, i) => { const a = w.a + t * w.v * 0.35, r = w.r + Math.sin(a * 6 + i) * 0.12; w.m.position.set(Math.cos(a) * r, 0.02 + Math.sin(t * 1.3 + i) * 0.012, Math.sin(a) * r); w.m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, -a - (w.v > 0 ? Math.PI / 2 : -Math.PI / 2), 0); blob(w.m.position.x + 0.05, 0.012, w.m.position.z, w.m.rotation.y, 0.3); });
     blobs.instanceMatrix.needsUpdate = true;
-    chimneys.forEach((c, i) => { for (let k = 0; k < PUFF; k += 1) { const u = (t * 0.22 + k / PUFF + i * 0.37) % 1, s = (0.35 + u * 1.1) * smooth(0, 0.12, u) * (1 - smooth(0.7, 1, u)); smoke.setMatrixAt(i * PUFF + k, M(c.x + u * 0.2 + Math.sin(u * 6 + i) * 0.03, c.y + 0.03 + u * 0.5, c.z - u * 0.06, u * 2, Math.max(s, 0.001))); } });
+    chimneys.forEach((c, i) => { for (let k = 0; k < PUFF; k += 1) { const u = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.07 + u * 0.24; E[1] = smooth(0, 0.1, u) * (1 - smooth(0.35, 1, u)); E[2] = i + k * 2 + u; E[12] = c.x + u * u * 0.3 + Math.sin(u * 5 + i) * 0.02; E[13] = c.y + u * 0.55; E[14] = c.z - u * u * 0.08; smoke.setMatrixAt(i * PUFF + k, mm); } });
     smoke.instanceMatrix.needsUpdate = true;
   }
 
   // ── numbers and harbour signs: flat, always facing you, drawn last so nothing can cover them ──
   const lift = { value: 0.3 }, scr = { value: new Vector2(1, 1) }, dimU = { value: 1 };
-  const boardMat = (map, extra = {}) => new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: map }, uLift: lift, uScr: scr, uDim: dimU }, vertexShader: `attribute vec2 off; attribute float up; attribute vec4 lim; varying vec2 vUv; uniform float uLift; uniform vec2 uScr;
+  const boardMat = (map, extra = {}) => new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: map }, uLift: lift, uScr: scr, uDim: dimU }, vertexShader: `attribute vec2 off; attribute float up; attribute vec4 lim; attribute float side; varying vec2 vUv; uniform float uLift; uniform vec2 uScr;
     void main() { // lim: visible half height, its smallest and largest size in css px, 1 = keep it on the screen (a harbour sign near the edge)
       vUv = uv; vec4 p = viewMatrix * vec4(position + vec3(0., up * uLift, 0.), 1.); float px = projectionMatrix[1][1] * uScr.y * .5 / max(.1, -p.z);
       vec2 o = off; if (lim.x > 0.) o *= clamp(lim.x * px, lim.y, lim.z) / (lim.x * px);
       vec4 c = projectionMatrix * p; float sx = 0.;
       if (lim.w > .5) { float e = 1. - (abs(o.x) * px + 1.) / (uScr.x * .5) + .06, x = c.x / c.w; sx = -sign(x) * clamp(abs(x) - e, 0., .22); }
-      p.xy += o; gl_Position = projectionMatrix * p; gl_Position.x += sx * gl_Position.w;
+      float sy = side * abs(sx);
+      p.xy += o; gl_Position = projectionMatrix * p; gl_Position.x += sx * gl_Position.w; gl_Position.y += sy * gl_Position.w;
       #ifdef PULL
-      vec4 n = projectionMatrix * vec4(p.xy, p.z + .3, 1.); gl_Position.z = n.z / n.w * gl_Position.w;
+      vec4 n = projectionMatrix * vec4(p.xy, p.z + .55, 1.); gl_Position.z = n.z / n.w * gl_Position.w;
       #endif
     }`, fragmentShader: "varying vec2 vUv; uniform sampler2D map; uniform float uDim; void main(){ vec4 c = texture2D(map, vUv); if (c.a < .01) discard; gl_FragColor = vec4(c.rgb * uDim, c.a);\n#include <colorspace_fragment>\n}", ...extra });
-  const cards = (list) => { const p = [], o = [], u = [], up = [], lim = [], ix = []; list.forEach((c, i) => { [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => { p.push(c.x, c.y, c.z); o.push(a * c.w, b * c.h); up.push(c.up ?? 1); lim.push(...(c.lim || [0, 0, 0, 0])); u.push(c.u[0] + (a > 0 ? c.u[2] : 0), 1 - (c.u[1] + (b > 0 ? 0 : c.u[3]))); }); ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); }); const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(p, 3)); g.setAttribute("off", new Float32BufferAttribute(o, 2)); g.setAttribute("up", new Float32BufferAttribute(up, 1)); g.setAttribute("lim", new Float32BufferAttribute(lim, 4)); g.setAttribute("uv", new Float32BufferAttribute(u, 2)); g.setIndex(ix); return g; };
+  const cards = (list) => { const p = [], o = [], u = [], up = [], lim = [], ix = []; list.forEach((c, i) => { [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => { p.push(c.x, c.y, c.z); o.push(a * c.w, b * c.h); up.push(c.up ?? 1); lim.push(...(c.lim || [0, 0, 0, 0])); u.push(c.u[0] + (a > 0 ? c.u[2] : 0), 1 - (c.u[1] + (b > 0 ? 0 : c.u[3]))); }); ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); }); const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(p, 3)); g.setAttribute("off", new Float32BufferAttribute(o, 2)); g.setAttribute("up", new Float32BufferAttribute(up, 1)); g.setAttribute("side", new Float32BufferAttribute(new Float32Array(list.length * 4), 1)); g.setAttribute("lim", new Float32BufferAttribute(lim, 4)); g.setAttribute("uv", new Float32BufferAttribute(u, 2)); g.setIndex(ix); return g; };
   const atlas = drawAtlas();
   const tex = new CanvasTexture(atlas.cv); tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4; tex.minFilter = LinearMipmapLinearFilter; tex.premultiplyAlpha = false;
   const list = [...signs.map((s) => ({ x: s.x, y: 0.22, z: s.z, w: 0.56, h: 0.28, up: 0.25, lim: [0.19, 8.5, 17, 1], u: atlas.at(`p${s.type}`) })), ...HEX.filter((h) => h.number).map((h) => ({ x: h.x, y: TOP + 0.05, z: h.z, w: 0.375, h: 0.375, lim: [0.3, 11.5, 23, 0], u: atlas.at(robbed(h) ? "robbed" : `n${h.number}`) }))];
@@ -321,21 +351,33 @@ function start() {
   function setNight(on) {
     night = on;
     sun.color.set(on ? "#9DB9F0" : "#FFE9C4"); sun.intensity = on ? 0.62 : 2.75; sky.color.set(on ? "#5C78A8" : "#E4F2FF"); sky.groundColor.set(on ? "#2A3A4A" : "#D9C49A"); sky.intensity = on ? 0.95 : 1.65;
-    winMat.color.set(on ? "#FFD480" : "#2A2420"); rimMat.color.set(on ? "#8E9AA0" : "#FBF6EA"); smokeMat.opacity = on ? 0.28 : 0.5; smokeMat.emissive.set(on ? "#141C24" : "#A9B4B6"); blobMat.opacity = on ? 0.35 : 0.24; dimU.value = on ? 0.8 : 1; glow.visible = on;
+    winMat.color.set(on ? "#FFD480" : "#2A2420"); rimMat.color.set(on ? "#8E9AA0" : "#FBF6EA"); smokeU.uA.value = on ? 0.4 : 0.75; smokeU.uC.value.set(on ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = on ? 0.35 : 0.24; dimU.value = on ? 0.8 : 1; glow.visible = on;
     scene.background = new Color(on ? "#10323E" : "#2F939D"); document.body.classList.toggle("night", on); const b = $("night"); b.querySelector("path").setAttribute("d", on ? "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19" : "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"); b.setAttribute("aria-pressed", String(on)); b.querySelector("span").textContent = on ? "Dag" : "Nacht"; dirty = true;
   }
 
   // ── camera: a turntable round a point on the board ──
-  const cam = new PerspectiveCamera(46, 1, 0.5, 120), EL = [0.56, 1.45], v = { yaw: HOME.yaw, el: HOME.el, d: 20, x: 0, z: 0 }; let vel = { yaw: 0, el: 0 }, fit = 20, homeZ = 0, tween = null, dirty = true, W = 1, H = 1;
+  const cam = new PerspectiveCamera(46, 1, 0.3, 120), EL = [0.56, 1.45], v = { yaw: HOME.yaw, el: HOME.el, d: 20, x: 0, z: 0 }; let vel = { yaw: 0, el: 0 }, fit = 20, homeZ = 0, tween = null, dirty = true, W = 1, H = 1;
   // what the starting view must show: every number, town and road, and every tile (its outer 12 percent may touch the edge)
   const FIT = [...HEX.flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.88, TOP, h.z + Math.sin(a) * 0.88]; })), ...NODE.filter((n) => n.structure).flatMap((n) => [[-0.22, 0], [0.22, 0], [0, -0.22], [0, 0.22]].map(([a, b]) => [n.x + a, 0.4, n.z + b]))].map((p) => new Vector3(...p));
   function place(o = v) { const c = Math.cos(o.el); cam.position.set(o.x + Math.sin(o.yaw) * c * o.d, TOP + Math.sin(o.el) * o.d, o.z + Math.cos(o.yaw) * c * o.d); cam.lookAt(o.x, TOP, o.z); cam.updateMatrixWorld(); }
-  const DMIN = 4.6, dMax = () => fit * 1.3;
+  const DMIN = 2.6, dMax = () => fit * 1.3;
   function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = 4.3 * clamp(1.15 - (v.d - DMIN) / (fit - DMIN), 0.12, 1), l = Math.hypot(v.x, v.z - homeZ); if (l > r) { v.x *= r / l; v.z = homeZ + (v.z - homeZ) * r / l; } }
   function resize() {
     const atHome = Math.abs(v.d - fit) < 0.01; W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix();
     const q = new Vector3(), fits = (d) => { place({ ...HOME, x: 0, z: 0, d }); return FIT.every((p) => { q.copy(p).project(cam); return Math.abs(q.x) < 1 - 8 / W && Math.abs(q.y) < 1 - 140 / H; }); };
-    let a = 5, b = 60; for (let i = 0; i < 22; i += 1) { const m = (a + b) / 2; if (fits(m)) b = m; else a = m; } fit = b; if (atHome || resize.first === undefined) v.d = fit; resize.first = false; keep(); dirty = true;
+    let a = 5, b = 60; for (let i = 0; i < 22; i += 1) { const m = (a + b) / 2; if (fits(m)) b = m; else a = m; } fit = b; clearSigns(); if (atHome || resize.first === undefined) v.d = fit; resize.first = false; keep(); dirty = true;
+  }
+  /** A harbour sign that is held inside the screen in the starting view steps up or down along the edge, off the roads, towns and numbers there. */
+  function clearSigns() {
+    place({ ...HOME, x: 0, z: 0, d: fit }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [q.x * W / 2, -q.y * H / 2]; }, a = labels.geometry.attributes.side, ppu = H / (2 * Math.tan(cam.fov * Math.PI / 360) * fit);
+    const keepOff = [...roadPts.map(([x, z]) => [...at(x, TOP + 0.1, z), 5]), ...NODE.filter((n) => n.structure).flatMap((n) => [[...at(n.x, 0.3, n.z), 13], [...at(n.x, 0.6, n.z), 10]]), ...HEX.filter((h) => h.number).map((h) => [...at(h.x, TOP + 0.2, h.z), 14])];
+    const pos = signs.map((s) => at(s.x, 0.27, s.z)), hw = 0.5 * ppu, hh = 0.2 * ppu;
+    signs.forEach((s, i) => {
+      const e = W / 2 * 1.06 - 0.56 * ppu - 1, over = clamp(Math.abs(pos[i][0]) - e, 0, 0.11 * W), x = pos[i][0] - Math.sign(pos[i][0]) * over; let best = 0, low = 1e9;
+      if (over > 1) for (let dy = -90; dy <= 90; dy += 3) { const y = pos[i][1] + dy, hit = keepOff.filter(([a1, b1, r]) => Math.hypot(Math.max(0, Math.abs(a1 - x) - hw), Math.max(0, Math.abs(b1 - y) - hh)) < r).length + pos.filter((p, k) => k !== i && Math.abs(p[0] - x) < hw * 2 && Math.abs(p[1] - y) < hh * 2 + 2).length, c = hit * 200 + Math.abs(dy); if (c < low) { low = c; best = dy; } }
+      const v0 = over > 1 ? (-best / (H / 2)) / (over / (W / 2)) : 0; for (let k = 0; k < 4; k += 1) a.setX(i * 4 + k, v0);
+    });
+    a.needsUpdate = true;
   }
   const ray = new Raycaster(), flat = new Plane(new Vector3(0, 1, 0), -TOP), onGround = (px, py) => { place(); ray.setFromCamera(new Vector2(px / W * 2 - 1, 1 - py / H * 2), cam); return ray.ray.intersectPlane(flat, new Vector3()); };
   const zoomAt = (k, x0, y0, x1 = x0, y1 = y0) => { const a = onGround(x0, y0); v.d = clamp(v.d * k, DMIN, dMax()); const b = onGround(x1, y1); if (a && b) { v.x += clamp(a.x - b.x, -2, 2); v.z += clamp(a.z - b.z, -2, 2); } keep(); dirty = true; };
@@ -392,7 +434,7 @@ function start() {
 
   resize(); setNight(night); life(clock, 0); renderer.shadowMap.needsUpdate = true; draw(); run();
   setTimeout(gone, 7000);
-  window.board3d = { view: v, get fit() { return fit; }, setNight, frame(t, dt = 0) { clock = t; life(t, dt); draw(); return this.info(); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr }), position: POS, readable };
+  window.board3d = { view: v, get fit() { return fit; }, setNight, frame(t, dt = 0) { clock = t; life(t, dt); draw(); return this.info(); }, wagons, chimneys, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr }), position: POS, readable };
 }
 
 if (!renderer) fail("Deze telefoon of browser kan het 3D-bord niet tonen (WebGL ontbreekt). Het gewone bord werkt wel.");
