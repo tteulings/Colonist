@@ -5,7 +5,7 @@ import { createBoardGeometry } from "../../src/sim/rules/boards.js";
 import { SEAT_COLORS_3D as SEATS, P } from "./palette.js";
 import { BOARD, applyBoard } from "./data.js";
 import { Batch, M, rng, col, mixc, box, cone, cyl, ico, road, robber, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, fence, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo } from "./build3d.js";
-import { newStyle, place as buildPlace, workshop, villagerGeo, henGeo, catGeo, sailGeo, flagGeo } from "./towns.js";
+import { newPlaces, place as buildPlace, roadEnd, SIZE, workshop, villagerGeo, henGeo, catGeo, sailGeo, flagGeo } from "./towns.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("c"), S3 = Math.sqrt(3), TAU = Math.PI * 2, TOP = 0.15, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -208,7 +208,7 @@ function start() {
   });
 
   // each town gets one workshop of its surroundings, a city two (a mine is there anyway)
-  const mills = [], kilns = []; let farms = 0;
+  const mills = []; let farms = 0;
   NODE.filter((n) => n.structure).forEach((n) => { const c = n.adjacentHexes.filter((i) => HEX[i].resource !== "desert"), o = c.map((_, i) => c[(i + n.id) % c.length]).sort((a, b) => (HEX[a].resource === "ore") - (HEX[b].resource === "ore")); n.shop = o[0]; n.shop2 = n.structure === "city" ? o[1] : null; });
   // ── worked land: one patch per town and tile, in the corner toward the town (as in the 2D living board) ──
   NODE.filter((n) => n.structure).forEach((n) => n.adjacentHexes.forEach((id) => {
@@ -221,7 +221,7 @@ function start() {
     const on = (r, a, up = 0) => { const p = at(r, a); return [p[0], p[1] + up, p[2]]; };
     { const T = (r, a, y = 0) => M(...on(r, a, -0.012), -a0 - a + y); if (h.resource !== "sheep" && h.resource !== "ore") fence(decor, T(rho + 0.03, 0.5, Math.PI / 2), 4); }
     if (h.resource === "wheat") for (let i = 0; i < 9; i += 1) for (let j = 0; j < 8; j += 1) { const u = 0.36 + j * 0.045, v = (i - 4) * 0.068, r = Math.hypot(u, v), a = Math.atan2(v, u); if (r > rho - 0.03 || r < (big ? 0.47 : 0.4) || Math.abs(a) > 0.8 || (n.shop === id && Math.hypot(r * Math.cos(a - (big ? 0.5 : 0.12)) - 0.53, r * Math.sin(a - (big ? 0.5 : 0.12))) < 0.13)) continue; grain.push({ m: M(...on(r, a, -0.01), rnd() * 6, 0.62 + rnd() * 0.15), tint: 1.05 * (robbed(h) ? 0.62 : 1) }); }
-    if (n.shop === id || n.shop2 === id) { const p = on(h.resource === "ore" ? 0.5 : 0.53, h.resource === "ore" ? 0.62 : big ? 0.5 : 0.12, -0.012), w = workshop(decor, h.resource, M(p[0], p[1], p[2], HOME.yaw + ((n.id % 3) - 1) * 0.25), colorOf(n.owner), h.resource === "wheat" && farms++ % 2); if (w.sail) mills.push(w.sail); if (w.smoke) kilns.push(w.smoke); }
+    if (n.shop === id || n.shop2 === id) { const p = on(h.resource === "ore" ? 0.5 : 0.53, h.resource === "ore" ? 0.62 : big ? 0.5 : 0.12, -0.012), w = workshop(decor, h.resource, M(p[0], p[1], p[2], HOME.yaw + ((n.id % 3) - 1) * 0.25), colorOf(n.owner), h.resource === "wheat" && farms++ % 2); if (w.sail) mills.push(w.sail); }
     if (h.resource === "sheep") { for (let i = 0; i <= 13; i += 1) { if (i === 5 || i === 6) continue; const a = -W + (i / 13) * 2 * W; decor.add(ico(0.04 + rnd() * 0.015, 0), M(...on(rad(a), a, 0.02), rnd() * 6), dim(i % 2 ? "#5E8F3E" : "#6FA04A")); } sheep.push({ h, pen: 1, x: at(0.5, -0.32)[0] - h.x, z: at(0.5, -0.32)[2] - h.z, k: rnd(), a: rnd() * 6 }); }
     if (h.resource === "wood") { [[0.5, -0.62], [0.56, -0.12], [0.46, 0.72]].forEach(([r, a]) => { decor.add(cyl(0.028, 0.034, 0.05, 7), M(...on(r, a, 0.02)), (x, y) => dim(y > 0.024 ? "#E3C796" : "#8A6440")); });
       [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1], [0, 2]].forEach(([i, j]) => { const p = on(0.51, -0.36, 0.024 + j * 0.04), t = a0 + Math.PI / 2; decor.add(cyl(0.024, 0.024, 0.16, 7), M(p[0] + Math.cos(t) * i * 0.05, p[1], p[2] + Math.sin(t) * i * 0.05, [0, -a0, Math.PI / 2]), (x, y) => dim(Math.abs(y) > 0.079 ? "#EBCF9C" : "#A87748")); }); }
@@ -238,9 +238,9 @@ function start() {
   }));
 
   // ── pieces ──
-  const STY = { A: newStyle(), B: newStyle() }, towns = NODE.filter((n) => n.structure);
-  G.edges.forEach((e) => { if (e.owner == null) return; const [A, B] = e.nodes.map((i) => NODE[i]); road(piece, rim, M((A.x + B.x) / 2, TOP + 0.075, (A.z + B.z) / 2, -Math.atan2(B.z - A.z, B.x - A.x)), 0.8, colorOf(e.owner)); });
-  towns.forEach((n) => { n.side = NODE[n.neighbors[0]] && n.neighbors.some((i) => Math.abs(NODE[i].x - n.x) < 0.01 && NODE[i].z < n.z) ? 1 : -1; ["A", "B"].forEach((k) => buildPlace(STY[k], k, n, n.side, HOME.yaw, TOP + 0.012, colorOf(n.owner))); }); // side: which way its three roads point
+  const PL = newPlaces(), towns = NODE.filter((n) => n.structure);
+  G.edges.forEach((e) => { if (e.owner == null) return; const [A, B] = e.nodes.map((i) => NODE[i]); const a = roadEnd(A.structure), b = 1 - roadEnd(B.structure), m = (a + b) / 2; road(piece, rim, M(A.x + (B.x - A.x) * m, TOP + 0.075, A.z + (B.z - A.z) * m, -Math.atan2(B.z - A.z, B.x - A.x)), b - a, colorOf(e.owner)); });
+  towns.forEach((n) => { n.side = NODE[n.neighbors[0]] && n.neighbors.some((i) => Math.abs(NODE[i].x - n.x) < 0.01 && NODE[i].z < n.z) ? 1 : -1; buildPlace(PL, n, n.side, HOME.yaw, TOP + 0.012, colorOf(n.owner)); }); // side: which way its three roads point
   const rh = HEX[POS.robberHexId]; robber(piece, rim, M(rh.x + ROB.x, ground(rh, ROB.x, ROB.z) - 0.01, rh.z + ROB.z, 0.15));
 
   // ── harbours: two jetties from the corners to a landing, the sign floats above it ──
@@ -257,8 +257,9 @@ function start() {
   const lampMat = new MeshBasicMaterial({ color: "#FFF3C4" });
   const rimMat = new MeshBasicMaterial({ color: "#FBF6EA", side: BackSide }), winMat = new MeshBasicMaterial({ color: "#2A2420" });
   mk(rim, rimMat, false);
-  Object.values(STY).forEach((s) => { s.smoke.push(...kilns); s.mesh = [mk(s.b, lambert), mk(s.rim, rimMat, false), mk(s.win, winMat, false), mk(s.lamp, lampMat, false)]; });
-  let style = params.get("style") === "B" ? "B" : "A", chimneys = STY[style].smoke;
+  // the light rim of a house lies a little behind it, so it never shows through a bent roof
+  const rimMat2 = rimMat.clone(); rimMat2.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvec4 back = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - .07, 1.); gl_Position.z = back.z / back.w * gl_Position.w;"); };
+  mk(PL.b, lambert); mk(PL.rim, rimMat2, false); mk(PL.win, winMat, false); mk(PL.lamp, lampMat, false); const chimneys = PL.smoke;
   const inst = (geo, list, cast = true) => { const m = new InstancedMesh(geo, lambert, list.length); const c = new Color(); list.forEach((t, i) => { m.setMatrixAt(i, t.m); m.setColorAt(i, c.setScalar(t.tint ?? 1)); }); m.castShadow = cast; m.receiveShadow = cast; m.frustumCulled = false; scene.add(m); return m; };
   inst(pineGeo(), pines); inst(treeGeo(), trees); inst(grainGeo(), grain, false);
   sheep.forEach((s) => { s.m = M(); });
@@ -268,11 +269,11 @@ function start() {
   const people = towns.flatMap((n) => Array.from({ length: n.structure === "city" ? 4 : 2 }, (_, i) => ({ n, i, k: i * 0.37 + rng(n.id * 9)() }))), hens = towns.filter((n) => n.structure !== "city").flatMap((n) => [0, 1, 2].map((i) => ({ n, i, k: rng(n.id * 5 + i)() }))), cats = towns.filter((n) => n.id % 2 || n.structure === "city");
   const crowd = (geo, list, tint) => { const m = new InstancedMesh(geo, lambert, Math.max(1, list.length)), c = new Color(); list.forEach((o, i) => m.setColorAt(i, c.set(tint(o, i)))); m.frustumCulled = false; scene.add(m); return m; };
   const folk = crowd(villagerGeo(), people, (o, i) => ["#FFD9A0", "#BFE3F2", "#F6B8B0", "#D9F0B4", "#E3CCF5"][i % 5]), poultry = crowd(henGeo(), hens, (o) => (o.k > 0.5 ? "#FFFFFF" : "#D99A5E")), cat = crowd(catGeo(), cats, (o, i) => ["#E89A4C", "#5A5650", "#FFFFFF"][i % 3]), sails = crowd(sailGeo(), mills, () => "#fff");
-  const local = (n, x, z, y = 0) => { const c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw), X = x * n.side; return [n.x + X * c + z * s, TOP + 0.024 + y, n.z - X * s + z * c]; }; // a point of a town's own frame
+  const local = (n, x, z, y = 0) => { const c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw), X = x * n.side * SIZE, Z = z * SIZE; return [n.x + X * c + Z * s, TOP + 0.022 + y, n.z - X * s + Z * c]; }; // a point of a town's own frame
   cats.forEach((n, i) => cat.setMatrixAt(i, M(...local(n, n.structure === "city" ? -0.2 : 0.09, n.structure === "city" ? 0.245 : 0.1), 1 + n.id, 1.25)));
   const flagU = { value: 0 }, flagMat = new MeshLambertMaterial({ vertexColors: true });
   flagMat.onBeforeCompile = (s) => { s.uniforms.uT = flagU; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT;").replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat fw = position.x * 7.; transformed.z += sin(position.x * 48. - uT * 6. + instanceMatrix[3].x) * .016 * fw; transformed.y -= position.x * .12 + sin(position.x * 30. - uT * 5.) * .004 * fw;"); };
-  const flags = new InstancedMesh(flagGeo(), flagMat, Math.max(1, STY.A.flags.length)); flags.frustumCulled = false; scene.add(flags); { const c = new Color(); STY.A.flags.forEach(([, k], i) => flags.setColorAt(i, c.set(k))); }
+  const flags = new InstancedMesh(flagGeo(), flagMat, Math.max(1, PL.flags.length)); flags.frustumCulled = false; scene.add(flags); { const c = new Color(); PL.flags.forEach(([, k], i) => flags.setColorAt(i, c.set(k))); }
   const walks = findWalks();
   const wagons = walks.map((w, i) => { const m = new Mesh(wagonGeo(colorOf(w.seat), i), lambert); scene.add(m); return { ...w, m, d: w.L * [0.3, 0.55, 0.72, 0.4][i % 4], dir: i % 2 ? -1 : 1 }; });
   const many = (geo, n) => { const m = new InstancedMesh(geo, lambert, n); m.frustumCulled = false; scene.add(m); return m; }, wheels = many(wheelGeo(), wagons.length * 4), legs = many(legGeo(), wagons.length * 4);
@@ -283,7 +284,7 @@ function start() {
   const PUFF = 6, pc2 = document.createElement("canvas"); pc2.width = pc2.height = 128;
   { const x = pc2.getContext("2d"); [[64, 70, 44], [42, 62, 30], [84, 56, 32], [62, 42, 30], [88, 80, 26], [40, 84, 26]].forEach(([a, b, r]) => { const g = x.createRadialGradient(a, b, 0, a, b, r); g.addColorStop(0, "rgba(255,255,255,.55)"); g.addColorStop(0.5, "rgba(255,255,255,.28)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }); }
   const smokeU = { map: { value: new CanvasTexture(pc2) }, uC: { value: new Color("#fff") }, uA: { value: 0.75 } };
-  const smoke = new InstancedMesh(new PlaneGeometry(1, 1), new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: smokeU, vertexShader: "varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = instanceMatrix[0][1]; float r = instanceMatrix[0][2]; vec4 p = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); p.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * instanceMatrix[0][0]; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main(){ float a = texture2D(map, vUv).a * vA * uA; gl_FragColor = vec4(uC, a);\n#include <colorspace_fragment>\n}" }), Math.max(STY.A.smoke.length, STY.B.smoke.length) * PUFF); smoke.frustumCulled = false; smoke.renderOrder = 6; scene.add(smoke);
+  const smoke = new InstancedMesh(new PlaneGeometry(1, 1), new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: smokeU, vertexShader: "varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = instanceMatrix[0][1]; float r = instanceMatrix[0][2]; vec4 p = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); p.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * instanceMatrix[0][0]; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main(){ float a = texture2D(map, vUv).a * vA * uA; gl_FragColor = vec4(uC, a);\n#include <colorspace_fragment>\n}" }), chimneys.length * PUFF); smoke.frustumCulled = false; smoke.renderOrder = 6; scene.add(smoke);
 
   function findWalks() { // town to town over one player's roads
     const out = [];
@@ -300,7 +301,9 @@ function start() {
   }
   const along = (w, d) => { d = clamp(d, 0, w.L); let i = 0; while (i < w.cum.length - 2 && w.cum[i + 1] < d) i += 1; const t = (d - w.cum[i]) / (w.cum[i + 1] - w.cum[i]), A = w.pts[i], B = w.pts[i + 1]; return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; };
   const mm = new Matrix4();
+  const wagonSize = () => 1 + 0.38 * smooth(0.35, 0.95, v.d / fit); // seen from afar a wagon is drawn a little larger, close up it has its own size
   function life(t, dt) {
+    const big = wagonSize();
     let b = 0; const blob = (x, y, z, r, s = 1) => blobs.setMatrixAt(b++, mm.copy(M(x, y, z, r, [s, 1, s * 0.62])));
     sheep.forEach((s, i) => { // graze, take a few steps, turn
       const ph = t * 0.13 + s.k * 20, seg = Math.floor(ph), f = smooth(0.7, 1, ph - seg), dir = (n) => s.a + Math.sin(n * 12.9 + s.k * 50) * 1.6, off = (n) => [Math.sin(n * 7.3 + s.k * 9) * 0.05, Math.cos(n * 5.1 + s.k * 7) * 0.05], A = off(seg), B = off(seg + 1);
@@ -317,7 +320,7 @@ function start() {
     folk.instanceMatrix.needsUpdate = poultry.instanceMatrix.needsUpdate = sails.instanceMatrix.needsUpdate = true; flagU.value = t;
     wagons.forEach((w) => {
       w.d += w.dir * dt * 0.13; if (w.d > w.L - 0.3) { w.d = w.L - 0.3; w.dir = -1; } if (w.d < 0.3) { w.d = 0.3; w.dir = 1; }
-      const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09), yaw = -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir), s = smooth(0.3, 0.46, Math.min(w.d, w.L - w.d));
+      const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09), yaw = -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir), s = smooth(0.3, 0.46, Math.min(w.d, w.L - w.d)) * big;
       w.m.visible = s > 0.02; w.m.position.set(p[0], TOP + 0.126, p[1]); w.m.rotation.y = yaw; w.m.scale.setScalar(Math.max(s, 0.01));
       blob(p[0], TOP + 0.129, p[1], yaw, 0.12 * s);
       const base = M(p[0], TOP + 0.126, p[1], yaw, Math.max(s, 0.01)), i = wagons.indexOf(w); w.roll = (w.roll || 0) + dt * 0.13; // turned by the way it went
@@ -328,8 +331,7 @@ function start() {
     boats.forEach((w, i) => { const a = w.a + t * w.v * 0.35, r = w.r + Math.sin(a * 6 + i) * 0.12; w.m.position.set(Math.cos(a) * r, 0.02 + Math.sin(t * 1.3 + i) * 0.012, Math.sin(a) * r); w.m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, -a - (w.v > 0 ? Math.PI / 2 : -Math.PI / 2), 0); blob(w.m.position.x + 0.05, 0.012, w.m.position.z, w.m.rotation.y, 0.3); });
     blobs.instanceMatrix.needsUpdate = true;
     chimneys.forEach((c, i) => { for (let k = 0; k < PUFF; k += 1) { const u = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.07 + u * 0.24; E[1] = smooth(0, 0.1, u) * (1 - smooth(0.35, 1, u)); E[2] = i + k * 2 + u; E[12] = c.x + u * u * 0.3 + Math.sin(u * 5 + i) * 0.02; E[13] = c.y + u * 0.55; E[14] = c.z - u * u * 0.08; smoke.setMatrixAt(i * PUFF + k, mm); } });
-    for (let i = chimneys.length * PUFF; i < smoke.count; i += 1) { const E = mm.identity().elements; E[0] = 0; E[1] = 0; smoke.setMatrixAt(i, mm); }
-    smoke.instanceMatrix.needsUpdate = true;
+      smoke.instanceMatrix.needsUpdate = true;
   }
 
   // ── numbers and harbour signs: flat, always facing you, drawn last so nothing can cover them ──
@@ -376,22 +378,18 @@ function start() {
   // lamplight at night: one soft glow per town and per landing
   const gc = document.createElement("canvas"); gc.width = gc.height = 64; { const x = gc.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,196,110,.85)"); g.addColorStop(0.35, "rgba(255,170,80,.32)"); g.addColorStop(1, "rgba(255,150,60,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
   const gt = new CanvasTexture(gc); gt.colorSpace = SRGBColorSpace;
-  const glow = new Mesh(cards([...NODE.filter((n) => n.structure).map((n) => ({ x: n.x, y: TOP + 0.2, z: n.z, w: n.structure === "city" ? 0.85 : 0.65, h: n.structure === "city" ? 0.7 : 0.55, up: 0, u: [0, 0, 1, 1] })), ...STY.A.lamps.map((p) => ({ x: p.x, y: p.y, z: p.z, w: 0.13, h: 0.13, up: 0, u: [0, 0, 1, 1] })), ...signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), boardMat(gt, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 }, uniforms: { map: { value: gt }, uLift: { value: 0 }, uScr: scr, uDim: { value: 0.5 } } }));
+  const glow = new Mesh(cards([...NODE.filter((n) => n.structure).map((n) => ({ x: n.x, y: TOP + 0.2, z: n.z, w: n.structure === "city" ? 0.85 : 0.65, h: n.structure === "city" ? 0.7 : 0.55, up: 0, u: [0, 0, 1, 1] })), ...PL.lamps.map((p) => ({ x: p.x, y: p.y, z: p.z, w: 0.13, h: 0.13, up: 0, u: [0, 0, 1, 1] })), ...signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), boardMat(gt, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 }, uniforms: { map: { value: gt }, uLift: { value: 0 }, uScr: scr, uDim: { value: 0.5 } } }));
   glow.frustumCulled = false; glow.renderOrder = 5; glow.visible = false; scene.add(glow);
 
   let dirty = true, clock = 3, hintT = 0, night = params.has("night");
   function setNight(on) {
     night = on;
     sun.color.set(on ? "#9DB9F0" : "#FFE9C4"); sun.intensity = on ? 0.62 : 2.75; sky.color.set(on ? "#5C78A8" : "#E4F2FF"); sky.groundColor.set(on ? "#2A3A4A" : "#D9C49A"); sky.intensity = on ? 0.95 : 1.65;
-    winMat.color.set(on ? "#FFD480" : "#2A2420"); lampMat.color.set(on ? "#FFE7A6" : "#FFF3C4"); rimMat.color.set(on ? "#8E9AA0" : "#FBF6EA"); smokeU.uA.value = on ? 0.4 : 0.75; smokeU.uC.value.set(on ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = on ? 0.35 : 0.24; dimU.value = on ? 0.8 : 1; glow.visible = on;
+    winMat.color.set(on ? "#FFD480" : "#2A2420"); lampMat.color.set(on ? "#FFE7A6" : "#FFF3C4"); rimMat2.color.set(on ? "#8E9AA0" : "#FBF6EA"); rimMat.color.set(on ? "#8E9AA0" : "#FBF6EA"); smokeU.uA.value = on ? 0.4 : 0.75; smokeU.uC.value.set(on ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = on ? 0.35 : 0.24; dimU.value = on ? 0.8 : 1; glow.visible = on;
     scene.background = new Color(on ? "#10323E" : "#2F939D"); document.body.classList.toggle("night", on); const b = $("night"); b.querySelector("path").setAttribute("d", on ? "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19" : "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"); b.setAttribute("aria-pressed", String(on)); b.querySelector("span").textContent = on ? "Dag" : "Nacht"; dirty = true;
   }
 
-  function setStyle(k) {
-    style = k; chimneys = STY[k].smoke; Object.entries(STY).forEach(([n, s]) => s.mesh.forEach((m) => { m.visible = n === k; })); STY[k].flags.forEach(([p], i) => flags.setMatrixAt(i, M(p.x, p.y, p.z, HOME.yaw + 0.25, 1))); flags.instanceMatrix.needsUpdate = true;
-    ["A", "B"].forEach((n) => $(`st${n}`).setAttribute("aria-pressed", String(n === k))); if (clock) life(clock, 0); renderer.shadowMap.needsUpdate = true; dirty = true;
-  }
-  ["A", "B"].forEach((k) => { $(`st${k}`).onclick = () => { setStyle(k); const h = $("hint"); h.textContent = k === "A" ? "Stijl A: knus sprookjesdorp" : "Stijl B: net havenstadje"; h.classList.remove("off"); clearTimeout(hintT); hintT = setTimeout(gone, 2200); }; });
+  PL.flags.forEach(([p], i) => flags.setMatrixAt(i, M(p.x, p.y, p.z, HOME.yaw + 0.25, 0.9)));
 
   // ── camera: a turntable round a point on the board ──
   const cam = new PerspectiveCamera(46, 1, 0.3, 120), EL = [0.56, 1.45], v = { yaw: HOME.yaw, el: HOME.el, d: 20, x: 0, z: 0 }; let vel = { yaw: 0, el: 0 }, fit = 20, homeZ = 0, tween = null, W = 1, H = 1;
@@ -451,7 +449,7 @@ function start() {
     const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
     if (tween) { tween.t = Math.min(1, tween.t + dt / 0.6); const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; }
     else if (!fingers.size && !calm) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-dt * 5); vel.yaw *= f; vel.el *= f; keep(); }
-    if (!calm) { clock += dt; life(clock, dt); }
+    if (!calm) { clock += dt; life(clock, dt); } else life(clock, 0);
     if (active) { slow = gap > 30 ? slow + 1 : Math.max(0, slow - 1); if (slow > 25 && dpr > 1 && !params.has("test")) { dpr = Math.max(1, dpr - 0.35); slow = 0; resize(); } } // a slower phone gets fewer pixels, not fewer frames
     draw();
   }
@@ -466,13 +464,13 @@ function start() {
     const px = (p) => { q.copy(p).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2, H / (2 * Math.tan(cam.fov * Math.PI / 360) * -sunken.copy(p).applyMatrix4(cam.matrixWorldInverse).z)]; };
     const discs = HEX.filter((h) => h.number).map((h) => { const [x, y, u] = px(new Vector3(h.x, TOP + 0.05 + lift.value, h.z)); return [x, y, clamp(0.3 * u, 11.5, 23)]; });
     const seen = (pts) => { let ok = 0, tok = 0; pts.forEach((p) => { const [x, y] = px(p); if (discs.some((d) => Math.hypot(d[0] - x, d[1] - y) < d[2])) { tok += 1; return; } if (x < 0 || x > W || y < 0 || y > H) return; rc.set(cam.position, sunken.copy(p).sub(cam.position).normalize()); const hit = rc.intersectObjects(solid, false)[0]; if (!hit || hit.distance > cam.position.distanceTo(p) - 0.13) ok += 1; }); return [+(ok / pts.length).toFixed(2), +(tok / pts.length).toFixed(2)]; };
-    return { k, roads: G.edges.filter((e) => e.owner != null).map((e) => { const [A, B] = e.nodes.map((i) => NODE[i]); return [e.id, colorName(e.owner), ...seen(Array.from({ length: 13 }, (_, i) => { const t = 0.14 + i * 0.06; return new Vector3(A.x + (B.x - A.x) * t, TOP + 0.14, A.z + (B.z - A.z) * t); }))]; }), towns: NODE.filter((n) => n.structure).map((n) => [n.id, colorName(n.owner), ...seen([0.1, 0.25, 0.4, 0.5].flatMap((y) => [-0.1, 0, 0.1].map((a) => new Vector3(n.x + a * Math.cos(v.yaw) + Math.sin(v.yaw) * 0.2, TOP + y, n.z - a * Math.sin(v.yaw) + Math.cos(v.yaw) * 0.2))))]) };
+    return { k, roads: G.edges.filter((e) => e.owner != null).map((e) => { const [A, B] = e.nodes.map((i) => NODE[i]); return [e.id, colorName(e.owner), ...seen(Array.from({ length: 13 }, (_, i) => { const p = roadEnd(A.structure) + 0.03, r = 1 - roadEnd(B.structure) - 0.03, t = p + (r - p) * i / 12; return new Vector3(A.x + (B.x - A.x) * t, TOP + 0.14, A.z + (B.z - A.z) * t); }))]; }), towns: NODE.filter((n) => n.structure).map((n) => [n.id, colorName(n.owner), ...seen([0.1, 0.25, 0.4, 0.5].flatMap((y) => [-0.1, 0, 0.1].map((a) => new Vector3(n.x + a * Math.cos(v.yaw) + Math.sin(v.yaw) * 0.2, TOP + y, n.z - a * Math.sin(v.yaw) + Math.cos(v.yaw) * 0.2))))]) };
   }
   const colorName = (s) => POS.players[s].color;
 
-  resize(); setNight(night); setStyle(style); life(clock, 0); renderer.shadowMap.needsUpdate = true; draw(); run();
+  resize(); setNight(night); life(clock, 0); renderer.shadowMap.needsUpdate = true; draw(); run();
   hintT = setTimeout(gone, 7000);
-  window.board3d = { view: v, get fit() { return fit; }, setNight, setStyle, towns, mills, frame(t, dt = 0) { clock = t; life(t, dt); draw(); return this.info(); }, wagons, chimneys, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr }), position: POS, readable };
+  window.board3d = { view: v, get fit() { return fit; }, setNight, towns, mills, frame(t, dt = 0) { clock = t; life(t, dt); draw(); return this.info(); }, wagons, chimneys, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr }), position: POS, readable };
 }
 
 if (!renderer) fail("Deze telefoon of browser kan het 3D-bord niet tonen (WebGL ontbreekt). Het gewone bord werkt wel.");
