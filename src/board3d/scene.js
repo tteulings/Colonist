@@ -1,0 +1,237 @@
+// w81 3D board: the board you can turn and zoom. createBoard3D(canvas, options) draws a position (set) and keeps nothing of the game: it only reads the
+// plain object it gets. Few draw calls: what stands still is one mesh, what repeats is instanced. A new position rebuilds only the tiles it touches.
+//   position: { key, hexes: [{ id, x, z, resource, number, lake, nodes, edges }], nodes: [{ id, x, z, owner, structure, neighbors, adjacentHexes }],
+//               edges: [{ id, nodes, hexIds, owner, ship }], ports: [{ edgeId, type }], robber, pirate, seats: [{ base, dark, light, line }] }  (hex size = 1)
+//   options:  { yaw, calm(), onTap({ x, z }), onMove(), onSlow(), onLost(), pad: { x, y }, manual, traffic(t, dt) }
+//   traffic (optional) drives the wagons and boats from outside, e.g. the living board's own simulation: { wagons: [{ seat, x, z, ang, s }], boats: [{ x, z, ang, seat }] }.
+import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Vector4, CircleGeometry, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry } from "../vendor/three-board3d.js";
+import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WINDOW, LAMP, robberGeo, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, grainFarGeo } from "./geo.js";
+import { placeGeos, layoutPlace, sideAngles, flagAt, RADIUS, villagerGeo, henGeo, sailGeo, headWheelGeo, flagGeo } from "./places.js";
+import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
+import { U, boardMaterial, outlineMaterial } from "./material.js";
+import { makeSea } from "./sea.js";
+import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
+
+const TAU = Math.PI * 2, PUFF = 6, ROAD = 0.07, RISE = 1.3;
+export function createBoard3D(canvas, opt = {}) {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); // throws when there is no WebGL
+  let dpr = Math.min(devicePixelRatio || 1, 2), W = 1, H = 1, night = false, dirty = true, clock = 3, dead = false;
+  const calm = opt.calm || (() => false), scene = new Scene(), u = U(), HOME = { yaw: opt.yaw ?? 0, el: 0.84 }, off = new AbortController(), trash = [], own = (o) => { trash.push(o); return o; };
+  renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.shadowMap.autoUpdate = false; // shadows are baked when the position changes; what moves has a soft blob
+  const born = { value: new Vector4(0, 0, 0, 1) }, RISING = "if (uBorn.z > 0. && distance(position.xz, uBorn.xy) < uBorn.z && position.y > .165) transformed.y = mix(.15, position.y, uBorn.w);";
+  const mat = own(boardMaterial(u)), decorMat = own(boardMaterial(u, RISING)), line = own(outlineMaterial(u));
+  { const f = decorMat.onBeforeCompile; decorMat.onBeforeCompile = (s) => { f(s); s.uniforms.uBorn = born; s.vertexShader = "uniform vec4 uBorn;\n" + s.vertexShader; }; decorMat.customProgramCacheKey = () => "b3d-decor"; }
+  const flagMat = own(boardMaterial(u, "float fw = position.x * 7.; transformed.z += sin(position.x * 48. - uT * 6. + instanceMatrix[3].x) * .016 * fw; transformed.y -= position.x * .12 + sin(position.x * 30. - uT * 5.) * .004 * fw;")); flagMat.customProgramCacheKey = () => "b3d-flag"; mat.customProgramCacheKey = () => "b3d"; line.customProgramCacheKey = () => "b3d-line";
+  const sun = new DirectionalLight("#fff", 1), sky = new HemisphereLight("#fff", "#fff", 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; scene.add(sun, sky);
+  const sea = own(makeSea()); scene.add(sea.mesh);
+
+  // ── pools: one shape, any number of instances ──
+  const white = new Color(1, 1, 1), hidden = new Matrix4().makeScale(0, 0, 0);
+  function pool(geo, m = mat, { cast = false, order = 0, shadow = true } = {}) {
+    own(geo); let mesh = null, cap = 0; const P = {
+      get mesh() { return mesh; }, on: true, n: 0,
+      size(n) { if (n > cap || !mesh) { if (mesh) { scene.remove(mesh); mesh.dispose(); } cap = Math.max(4, Math.ceil(n * 1.4)); mesh = new InstancedMesh(geo, m, cap); mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = shadow; mesh.renderOrder = order; if (m !== line) mesh.setColorAt(0, white); scene.add(mesh); } P.n = mesh.count = n; P.show(); },
+      show() { if (mesh) mesh.visible = P.on && P.n > 0; }, at(i, mm, c) { mesh.setMatrixAt(i, mm); if (c && mesh.instanceColor) mesh.setColorAt(i, c); }, done(c) { mesh.instanceMatrix.needsUpdate = true; if (c && mesh.instanceColor) mesh.instanceColor.needsUpdate = true; },
+      fill(list) { P.size(list.length); list.forEach((o, i) => P.at(i, o.m, o.c || white)); P.done(true); }, free() { if (mesh) mesh.dispose(); },
+    }; pools.push(P); return P;
+  }
+  const pools = [], G = placeGeos(), near = {}, far = {}, both = {}, rims = {}, detail = {};
+  const LINE = { order: 1, shadow: false }, OVER = { order: 2, cast: true };
+  Object.entries(G.near).forEach(([k, g]) => { near[k] = pool(g, mat, OVER); far[k] = pool(G.far[k], mat, OVER); rims[k] = pool(outlineGeo(G.far[k]), line, LINE); });
+  Object.entries(G.both).forEach(([k, g]) => { both[k] = pool(g, mat, OVER); rims[k] = pool(outlineGeo(g), line, LINE); });
+  Object.entries(G.detail).forEach(([k, g]) => { detail[k] = pool(g, mat, { order: 2 }); });
+  const cottages = [pool(G.near.h1.clone(), mat, { cast: true }), pool(G.far.h1.clone(), mat, { cast: true })];
+  const roadGeo = (() => { const b = new Batch(), w = ROAD, t = 0.062, q = 0.05, f = (a, c, d, e, s) => b.quad(a, c, d, e, col("#fff").clone().multiplyScalar(s), SEAT); f([-0.5, t, q], [0.5, t, q], [0.5, t, -q], [-0.5, t, -q], 1); [1, -1].forEach((s) => { const A = [-0.5 * s, 0, s * w], B = [0.5 * s, 0, s * w], C = [0.5 * s, t, s * q], D = [-0.5 * s, t, s * q]; f(A, B, C, D, 0.72); const E = [-0.5 * s, -0.09, s * w], F = [0.5 * s, -0.09, s * w]; f(E, F, B, A, 0.6); }); return b.build(); })();
+  const jointGeo = (() => { const b = new Batch(); b.add(cyl(0.05, ROAD, 0.062, 12), M(0, 0.031, 0), (x, y) => (y > 0.03 ? 1 : 0.72), SEAT); b.add(cyl(ROAD, ROAD, 0.09, 12), M(0, -0.045, 0), 0.6, SEAT); return b.build(); })();
+  const roads = pool(roadGeo, mat, OVER), joints = pool(jointGeo, mat, OVER), roadRim = pool(outlineGeo(roadGeo), line, LINE), jointRim = pool(outlineGeo(jointGeo), line, LINE);
+  const thief = pool(robberGeo(), mat, OVER), thiefRim = pool(outlineGeo(robberGeo()), line, LINE);
+  const P = { pines: pool(pineGeo(), mat, { cast: true }), trees: pool(treeGeo(), mat, { cast: true }), grain: pool(grainGeo()), grainFar: pool(grainFarGeo()), sheep: pool(sheepGeo()), sails: pool(sailGeo()), wheels: pool(headWheelGeo()), flags: pool(flagGeo(), flagMat), folk: pool(villagerGeo()), hens: pool(henGeo()), wagons: pool(wagonGeo()), wagonWheels: pool(wheelGeo()), legs: pool(legGeo()), boats: pool(boatGeo()) };
+  const blobGeo = new CircleGeometry(1, 12); blobGeo.rotateX(-Math.PI / 2); const blobMat = own(new MeshBasicMaterial({ color: "#0F2A2A", transparent: true, opacity: 0.24, depthWrite: false })), blobs = pool(blobGeo, blobMat, { order: 3, shadow: false });
+  const puffTex = own(glowTexture([[0, "rgba(255,255,255,.75)"], [0.5, "rgba(255,255,255,.34)"], [1, "rgba(255,255,255,0)"]])), smokeU = { map: { value: puffTex }, uC: { value: new Color("#fff") }, uA: { value: 0.7 } };
+  const smoke = pool(new PlaneGeometry(1, 1), own(new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: smokeU, vertexShader: "varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = instanceMatrix[0][1]; vec4 p = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); p.xy += position.xy * instanceMatrix[0][0]; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main(){ float a = texture2D(map, vUv).a * vA * uA; gl_FragColor = vec4(uC, a);\n#include <colorspace_fragment>\n}" })), { order: 6, shadow: false });
+  const fixed = {}, still = (name, geo, m, o = {}) => { let e = fixed[name]; if (!e) { e = fixed[name] = new Mesh(geo, m); e.castShadow = e.receiveShadow = !o.flat; e.renderOrder = o.order || 0; e.frustumCulled = false; scene.add(e); } else { e.geometry.dispose(); e.geometry = geo; } e.visible = !!geo.attributes.position && geo.attributes.position.count > 0; return e; };
+  const cards = { lift: { value: 0.3 }, scr: { value: new Vector2(1, 1) }, dim: { value: 1 } }, atlas = makeAtlas(); own(atlas.tex);
+  const labelMat = own(cardMaterial(atlas.tex, cards)), glowTex = own(glowTexture([[0, "rgba(255,196,110,.85)"], [0.35, "rgba(255,170,80,.32)"], [1, "rgba(255,150,60,0)"]])), glowDim = { value: 0.5 }, glowMat = own(cardMaterial(glowTex, { lift: { value: 0 }, scr: cards.scr, dim: glowDim }, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 } }));
+
+  // ── the position ──
+  let B = null, T = null, tiles = new Map(), S = { sheep: [], chimneys: [], people: [], hens: [], walks: [], signs: [], sails: [], wheels: [], places: [] }, extent = 5.2, rise = null, riseDone = true;
+  const seatCol = (o) => (B.tint[o] || (B.tint[o] = col(B.seats[o].base))), roadPts = [];
+  /** Shows a position; what changed since the last one is worked out here. */
+  function set(p) {
+    const fresh = !B || B.key !== p.key, before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
+    const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
+    B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
+    if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
+    if (reshaped) { tiles = new Map(); const L = B.hexes.filter((h) => h.resource !== "sea"), solid = B.hexes.filter((h) => isLand(h) || h.lake); extent = Math.max(3, ...L.map((h) => Math.hypot(h.x, h.z) + 1)); sea.set(solid, extent + 3.6); const e = extent + 1.1; sun.position.set(-3.4, 9, 5.4).multiplyScalar(e / 6.4); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 22 * e / 6.4 }); sun.shadow.camera.updateProjectionMatrix(); }
+    // tiles
+    let land = reshaped; const skin = B.seats.map((s) => s.base).join(); B.hexes.forEach((h) => { const k = T.key(h) + skin; if (tiles.get(h.id)?.k !== k) { tiles.set(h.id, { k, ...T.buildTile(h) }); land = true; } });
+    const all = [...tiles.values()], gather = (n) => all.flatMap((t) => t[n]);
+    if (land) {
+      still("land", joined(all.filter((t) => t.frozen).map((t) => t.frozen[0])), mat); still("decor", joined(all.filter((t) => t.frozen).map((t) => t.frozen[1])), decorMat);
+      ["pines", "trees", "grain"].forEach((n) => { const l = gather(n).map((o) => ({ m: o.m, h: o.h, c: new Color(o.tint, o.tint, o.tint) })); if (n === "grain") S.grain = l; else P[n].fill(l); });
+      S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
+      S.huts = gather("houses");
+    }
+    ports(); pieces(); if (before) grown(before); live(); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
+    if (fresh) { fit(); Object.assign(v, HOME, { d: fitD, x: 0, z: 0 }); }
+  }
+  /** A place that was just built or became a city goes up in a second or so. */
+  function grown(before) { const n = B.nodes.find((q) => q.structure && before.get(q.id) !== q.structure); if (!n || calm()) return; rise = { n, t: 0, big: !!before.get(n.id) }; }
+
+  function pieces() {
+    const L = Object.fromEntries(Object.keys(rims).map((k) => [k, []])), D = { yard: [], market: [] }, view = Math.PI / 2 - HOME.yaw; S.places = B.nodes.filter((n) => n.structure); S.chimneys = []; const flags = [];
+    S.places.forEach((n) => {
+      n.dirs = sideAngles(n, B.nodes); const parts = layoutPlace(n, n.dirs, view, TOP), base = seatCol(n.owner), roof = [];
+      parts.forEach((o) => { const c = base.clone(); if (o.s > 0) c.lerp(white, o.s * 0.5); else c.multiplyScalar(1 + o.s); (D[o.g] || L[o.g]).push({ m: o.m, c, n: n.id, t: o.t }); if (o.g === "h1" || o.g === "h2") roof.push(o.m); });
+      roof.filter((_, i) => i % 3 === n.id % 3).slice(0, n.structure === "city" ? 3 : 1).forEach((m) => { const e = m.elements; S.chimneys.push({ x: e[12], y: e[13] + 0.18 * e[5], z: e[14] }); });
+      if (n.structure === "city") { const f = flagAt(n, n.dirs, view, TOP); flags.push({ m: M(f[0], f[1], f[2], HOME.yaw + 0.25, 0.9), c: base, n: n.id }); }
+    });
+    S.parts = { ...L, ...D }; S.now = {}; S.flags = flags; refill(); smoke.size(S.chimneys.length * PUFF);
+    // roads: up to the yard at a place, on to each other at a corner; where two players meet the one who passes through keeps the corner
+    const R = [], J = [], own = B.edges.filter((e) => e.owner != null && !e.ship), at = new Map(); own.forEach((e) => e.nodes.forEach((i) => at.set(i, [...(at.get(i) || []), e.owner]))); roadPts.length = 0;
+    const thru = (i, o) => { const l = at.get(i), mine = l.filter((k) => k === o).length; return l.length === mine || mine > 1; };
+    own.forEach((e) => {
+      const [A, C] = e.nodes.map((i) => B.nodes[i]), dx = C.x - A.x, dz = C.z - A.z, len = Math.hypot(dx, dz), c = seatCol(e.owner), end = (n) => (n.structure ? RADIUS[n.structure] - (n.owner === e.owner ? 0.015 : -0.02) : thru(n.id, e.owner) ? 0 : 0.14), a = end(A), b = len - end(C), pt = (d) => [A.x + dx * d / len, A.z + dz * d / len], [mx, mz] = pt((a + b) / 2);
+      R.push({ m: M(mx, TOP, mz, -Math.atan2(dz, dx), [b - a, 1, 1]), c }); [[A, a], [C, b]].forEach(([n, d]) => { if (!n.structure) { const [x, z] = pt(d); J.push({ m: M(x, TOP - 0.0005, z), c }); } }); [0.1, 0.3, 0.5, 0.7, 0.9].forEach((t) => roadPts.push(pt(t * len)));
+    });
+    roads.fill(R); roadRim.fill(R); joints.fill(J); jointRim.fill(J);
+    const ships = B.edges.filter((e) => e.owner != null && e.ship).map((e) => { const [A, C] = e.nodes.map((i) => B.nodes[i]); let x = (A.x + C.x) / 2, z = (A.z + C.z) / 2; const l = e.hexIds.map((i) => B.hexes[i]).filter((h) => h.resource !== "sea"); if (l.length === 1) { const d = Math.hypot(x - l[0].x, z - l[0].z); x += (x - l[0].x) / d * 0.36; z += (z - l[0].z) / d * 0.36; } return { m: M(x, -0.005, z, -Math.atan2(C.z - A.z, C.x - A.x) + (A.x > C.x ? Math.PI : 0), 1.25), c: seatCol(e.owner) }; });
+    if (B.pirate != null) { const h = B.hexes[B.pirate]; ships.push({ m: M(h.x, -0.005, h.z, 0.4, 1.9), c: col("#2A2530") }); } S.ships = ships;
+    const rh = B.robber != null ? B.hexes[B.robber] : null, rob = rh && isLand(rh) ? [{ m: M(rh.x + T.ROB.x, T.ground(rh, T.ROB.x, T.ROB.z) - 0.01, rh.z + T.ROB.z, 0.15, 0.88) }] : []; thief.fill(rob); thiefRim.fill(rob);
+  }
+  /** The houses of all places, the one that goes up at its own height. */
+  const lifted = new Matrix4(), grownBy = (t) => { const k = clamp((rise.t / RISE - t * 0.6) / 0.4, 0, 1), s = 1 - k; return Math.max(0.001, 1 + 1.4 * -(s ** 3) + 0.4 * s * s); };
+  function refill() {
+    const list = (l) => (rise ? l.map((o) => (o.n === rise.n.id && o.t > 0 ? { m: o.m.clone().multiply(lifted.makeScale(1, grownBy(o.t), 1)), c: o.c } : o)) : l);
+    Object.entries(S.parts).forEach(([k, l]) => { const a = list(l); if (rims[k]) rims[k].fill(a); if (both[k]) both[k].fill(a); else S.now[k] = a; }); P.flags.fill(rise ? S.flags.filter((f) => f.n !== rise.n.id) : S.flags); lod.near = null;
+  }
+
+  // ── harbours: two jetties to a landing; a place on the harbour adds warehouses on the quay ──
+  function ports() {
+    const sig = B.ports.map((p) => p.edgeId + p.type + B.edges[p.edgeId].nodes.map((i) => (B.nodes[i].structure || "") + (B.nodes[i].owner ?? "")).join()).join("|") + B.shape + B.seats[0].base; if (sig === B.portSig) return; B.portSig = sig; S.signs = [];
+    const b = new Batch(), plank = (A, C) => { const dx = C[0] - A[0], dz = C[1] - A[1], L = Math.hypot(dx, dz), n = Math.round(L / 0.075), y = -Math.atan2(dz, dx); for (let i = 0; i <= n; i += 1) b.add(box(0.06, 0.022, 0.11), M(A[0] + dx * i / n, 0.125, A[1] + dz * i / n, y), i % 2 ? "#B08A5C" : "#9C7850"); [0.35, 0.68, 1].forEach((t) => [-1, 1].forEach((s) => b.add(cyl(0.015, 0.018, 0.22, 5), M(A[0] + dx * t - (dz / L) * s * 0.06, 0.07, A[1] + dz * t + (dx / L) * s * 0.06), "#6E5238"))); };
+    B.ports.forEach((p, q) => {
+      const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z), nx = (mx - h.x) / L, nz = (mz - h.z) / L, ex = mx + nx * 0.66, ez = mz + nz * 0.66, rot = -Math.atan2(nx, -nz);
+      [A, C].forEach((n) => { const r = n.structure ? 0.3 : 0.12; plank([n.x + nx * r + (mx - n.x) * 0.08, n.z + nz * r + (mz - n.z) * 0.08], [ex + (n.x - mx) * 0.2, ez + (n.z - mz) * 0.2]); });
+      const X = ex + nx * 0.02, Z = ez + nz * 0.02; for (let i = -2; i <= 2; i += 1) b.add(box(0.075, 0.024, 0.2), M(X - nz * i * 0.08, 0.128, Z + nx * i * 0.08, rot), i % 2 ? "#B08A5C" : "#9C7850"); (q % 2 ? barrel : crate)(b, M(X - nz * 0.13, 0.14, Z + nx * 0.13, 0.4), 0.7); crate(b, M(X + nz * 0.12, 0.14, Z - nx * 0.12, 0.8), 0.62);
+      [A, C].forEach((n) => { if (!n.structure) return; const roof = mixc("#7E5238", B.seats[n.owner].base, 0.12); [0, 1].slice(0, n.structure === "city" ? 2 : 1).forEach((k) => { const x = n.x + (mx - n.x) * (0.3 + k * 0.34) + nx * 0.36, z = n.z + (mz - n.z) * (0.3 + k * 0.34) + nz * 0.36; b.add(box(0.13, 0.16, 0.1), M(x, 0.1, z, rot), "#B98F66"); b.add(gable(0.115, 0.006, 0.06, 0.145), M(x, 0.178, z, rot + Math.PI / 2), roof); [-1, 1].forEach((f) => b.add(box(0.03, 0.045, 0.104), M(x + Math.cos(rot) * f * 0.03, 0.115, z - Math.sin(rot) * f * 0.03, rot), "#2A2420", WINDOW)); }); });
+      b.add(box(0.014, 0.018, 0.014), M(X, 0.2, Z), "#FFE7A6", LAMP); b.add(cyl(0.004, 0.005, 0.07, 4), M(X, 0.165, Z), "#3A4046"); S.signs.push({ type: p.type, x: mx + nx * 0.78, z: mz + nz * 0.78 });
+    });
+    still("ports", b.build(), decorMat);
+  }
+
+  function labels() {
+    const list = [...S.signs.map((s) => ({ x: s.x, y: 0.22, z: s.z, w: 0.56, h: 0.28, up: 0.25, lim: [0.19, 8.5, 17, 1], u: atlas.at(`p${s.type}`) })), ...B.hexes.filter((h) => h.number && h.resource !== "sea" && h.resource !== "fog").map((h) => ({ x: h.x, y: TOP + 0.05, z: h.z, w: 0.375, h: 0.375, lim: [0.3, 11.5, 23, 0], u: atlas.at((h.id === B.robber ? "x" : "n") + h.number) })), ...B.bonus.map((i) => { const n = B.nodes[i]; return { x: n.x + 0.2, y: TOP + 0.1, z: n.z + 0.12, w: 0.17, h: 0.17, up: 0.3, lim: [0.13, 7, 12, 0], u: atlas.at("bonus") }; })];
+    still("labels", cardGeo(list), labelMat, { flat: true, order: 10 });
+    const g = still("glow", cardGeo([...S.places.map((n) => { const c = n.structure === "city"; return { x: n.x, y: TOP + 0.2, z: n.z, w: c ? 0.85 : 0.6, h: c ? 0.7 : 0.5, up: 0, u: [0, 0, 1, 1] }; }), ...S.signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), glowMat, { flat: true, order: 5 }); g.visible = night && g.visible; if (W > 1) clearSigns();
+  }
+
+  // ── life ──
+  function live() {
+    S.people = S.places.flatMap((n) => Array.from({ length: n.structure === "city" ? 6 : 3 }, (_, i) => ({ n, i, k: i * 0.37 + rng(n.id * 9)() }))); S.hens = S.places.filter((n) => n.structure !== "city").flatMap((n) => [0, 1].map((i) => ({ n, i, k: rng(n.id * 5 + i)() })));
+    P.folk.fill(S.people.map((o) => ({ m: hidden, c: col(["#FFD9A0", "#BFE3F2", "#F6B8B0", "#D9F0B4", "#E3CCF5"][o.i % 5]) }))); P.hens.fill(S.hens.map((o) => ({ m: hidden, c: col(o.k > 0.5 ? "#FFFFFF" : "#D99A5E") })));
+    const old = new Map((S.walks || []).map((w) => [w.seat, w])); S.walks = opt.traffic ? [] : walks().map((w, i) => { const o = old.get(w.seat); return { ...w, d: o && o.L === w.L ? o.d : w.L * [0.3, 0.55, 0.72, 0.4][i % 4], dir: o ? o.dir : i % 2 ? -1 : 1, roll: o?.roll || 0 }; });
+    S.sails0 = opt.traffic ? [] : [[null, 0.55, 0.5, 0.05], [0, 0.8, -2.3, -0.04], [null, 0.65, 2.62, 0.045], [1, 0.9, 1.35, -0.05]].map(([o, r, a, k]) => ({ r: extent + r, a, v: k * 5.2 / extent, c: o == null || !B.seats[o] ? col("#FCF8EE") : seatCol(o) }));
+  }
+  function walks() { // town to town over one player's roads, the longest such way (own passes: it ends at the first own place)
+    const out = []; B.seats.forEach((_, seat) => {
+      const adj = new Map(); B.edges.forEach((e) => { if (e.owner === seat && !e.ship) { const [a, b] = e.nodes; adj.set(a, [...(adj.get(a) || []), b]); adj.set(b, [...(adj.get(b) || []), a]); } }); let best = null, left = 3000; const mine = (i) => B.nodes[i].structure && B.nodes[i].owner === seat;
+      const go = (path) => { if ((left -= 1) < 0) return; const l = path[path.length - 1]; if (path.length > 1 && mine(l)) { if (!best || path.length > best.length) best = path; return; } if (B.nodes[l].structure && !mine(l)) return; (adj.get(l) || []).forEach((n) => { if (!path.includes(n)) go([...path, n]); }); }; [...adj.keys()].filter(mine).forEach((i) => go([i])); if (!best) return;
+      const pts = best.map((i) => [B.nodes[i].x, B.nodes[i].z]), cum = [0]; for (let i = 1; i < pts.length; i += 1) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); out.push({ seat, pts, cum, L: cum[cum.length - 1] });
+    }); return out;
+  }
+  const along = (w, d) => { d = clamp(d, 0, w.L); let i = 0; while (i < w.cum.length - 2 && w.cum[i + 1] < d) i += 1; const t = (d - w.cum[i]) / (w.cum[i + 1] - w.cum[i]), A = w.pts[i], C = w.pts[i + 1]; return [A[0] + (C[0] - A[0]) * t, A[1] + (C[1] - A[1]) * t]; }, mm = new Matrix4();
+  function life(t, dt) {
+    if (!B) return; const close = lod.close; // people, hens and wheels are only worth their triangles close up
+    if (rise) { rise.t += dt; const over = rise.t >= RISE; born.value.set(rise.n.x, rise.n.z, over ? 0 : 0.72, over ? 1 : smooth(0.15, 1, rise.t / RISE)); if (over) { rise = null; renderer.shadowMap.needsUpdate = true; } refill(); }
+    const blob = [], shade = (x, y, z, r, s) => blob.push(M(x, y, z, r, [s, 1, s * 0.62]));
+    S.sheep.forEach((s, i) => { // graze, take a few steps, turn
+      const ph = t * 0.13 + s.k * 20, seg = Math.floor(ph), f = smooth(0.7, 1, ph - seg), dir = (n) => s.a + Math.sin(n * 12.9 + s.k * 50) * 1.6, step = (n) => [Math.sin(n * 7.3 + s.k * 9) * 0.04, Math.cos(n * 5.1 + s.k * 7) * 0.04], A = step(seg), C = step(seg + 1), x = s.x + A[0] + (C[0] - A[0]) * f, z = s.z + A[1] + (C[1] - A[1]) * f, y = T.ground(s.h, x, z), yaw = dir(seg) + (dir(seg + 1) - dir(seg)) * f, k = (s.s || 1) * (0.52 + 0.33 * lod.far);
+      P.sheep.at(i, M(s.h.x + x, y + Math.abs(Math.sin(f * 9.4)) * 0.012, s.h.z + z, yaw, k)); shade(s.h.x + x + 0.02, y + 0.02, s.h.z + z, yaw, 0.09 * k);
+    }); if (S.sheep.length) P.sheep.done();
+    if (close) {
+      S.people.forEach((o, i) => { const q = (t * 0.045 + o.k) % 1, go = q < 0.5 ? smooth(0.06, 0.44, q) : 1 - smooth(0.56, 0.94, q), city = o.n.structure === "city", a = o.n.dirs[o.i % 3] + (o.i > 2 ? 0.09 : -0.07), r = city ? 0.21 + go * 0.105 : 0.07 + go * 0.2, X = o.n.x + Math.cos(a) * r, Z = o.n.z + Math.sin(a) * r, step = go > 0.01 && go < 0.99 ? Math.abs(Math.sin(t * 9 + o.k * 9)) * 0.004 : 0; P.folk.at(i, M(X, TOP + 0.013 + step, Z, -a + (q > 0.5 ? Math.PI : 0), 0.75)); shade(X, TOP + 0.016, Z, 0, 0.016); }); if (S.people.length) P.folk.done();
+      S.hens.forEach((o, i) => { const q = t * 0.3 + o.k * 9, sg = Math.floor(q), f = smooth(0.75, 1, q - sg), w = (n) => [0.03 + o.i * 0.03 + Math.sin(n * 7.1 + o.i) * 0.03, 0.09 + Math.cos(n * 4.3 + o.i * 2) * 0.03], A = w(sg), C = w(sg + 1), x = A[0] + (C[0] - A[0]) * f, z = A[1] + (C[1] - A[1]) * f, c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw); P.hens.at(i, M(o.n.x + x * c + z * s, TOP + 0.012, o.n.z - x * s + z * c, [0, sg * 2.4 + o.i, q - sg < 0.6 && Math.sin(t * 11 + o.i) > 0.3 ? -0.5 : 0], 0.75)); }); if (S.hens.length) P.hens.done();
+    }
+    S.sails.forEach((m, i) => P.sails.at(i, mm.copy(m).multiply(M(0, 0, 0, [0, 0, -t * 0.7 - i])))); if (S.sails.length) P.sails.done(); S.wheels.forEach((m, i) => P.wheels.at(i, mm.copy(m).multiply(M(0, 0, 0, [0, 0, Math.sin(t * 0.35 + i) * 5])))); if (S.wheels.length) P.wheels.done(); u.uT.value = t;
+    // wagons and boats
+    const big = 0.44 + 0.5 * lod.far, ext = opt.traffic?.(t, dt); let carts, boats;
+    if (ext) { carts = ext.wagons.map((w) => ({ x: w.x, z: w.z, yaw: -w.ang, s: (w.s ?? 1) * big, roll: t * 0.13, seat: w.seat })); boats = ext.boats.map((b, i) => ({ m: M(b.x, Math.sin(t * 1.3 + i) * 0.012, b.z, [Math.sin(t * 1.1 + i) * 0.05, -b.ang, 0], 1.1), c: b.seat == null ? col("#FCF8EE") : seatCol(b.seat) })); } else {
+      carts = S.walks.map((w) => { w.d += w.dir * dt * 0.13; if (w.d > w.L - 0.3) { w.d = w.L - 0.3; w.dir = -1; } if (w.d < 0.3) { w.d = 0.3; w.dir = 1; } w.roll += dt * 0.13; const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09); return { x: p[0], z: p[1], yaw: -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir), s: smooth(0.3, 0.46, Math.min(w.d, w.L - w.d)) * big, roll: w.roll, seat: w.seat }; });
+      boats = S.sails0.map((w, i) => { const a = w.a + t * w.v * 0.35, r = w.r + Math.sin(a * 6 + i) * 0.1, x = Math.cos(a) * r, z = Math.sin(a) * r; return { m: M(x, Math.sin(t * 1.3 + i) * 0.012, z, [Math.sin(t * 1.1 + i) * 0.05, -a - (w.v > 0 ? 1 : -1) * Math.PI / 2, 0], 1.1), c: w.c }; });
+    }
+    boats.push(...S.ships); P.boats.fill(boats); boats.forEach((o) => shade(o.m.elements[12] + 0.04, 0.012, o.m.elements[14], Math.atan2(-o.m.elements[2], o.m.elements[0]), 0.26)); P.wagons.fill(carts.map((c) => { shade(c.x, TOP + 0.064, c.z, c.yaw, 0.12 * c.s); return { m: M(c.x, TOP + 0.062, c.z, c.yaw, Math.max(0.01, c.s)), c: seatCol(c.seat) }; })); P.wagonWheels.size(carts.length * 4); P.legs.size(carts.length * 4);
+    carts.forEach((c, i) => { const base = M(c.x, TOP + 0.062, c.z, c.yaw, Math.max(0.01, c.s)); WHEELS.forEach(([x, y, z], k) => P.wagonWheels.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, -c.roll / WHEEL_R / c.s || 0])))); LEGS.forEach(([x, y, z, ph], k) => P.legs.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, Math.sin(c.roll * 60 + ph) * 0.42])))); }); if (carts.length) { P.wagonWheels.done(); P.legs.done(); } S.carts = carts;
+    blobs.size(blob.length); blob.forEach((m, i) => blobs.at(i, m)); if (blob.length) blobs.done();
+    S.chimneys.forEach((c, i) => { for (let k = 0; k < PUFF; k += 1) { const q = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.03 + q * 0.13; E[1] = smooth(0, 0.1, q) * (1 - smooth(0.35, 1, q)) * 0.55; E[12] = c.x + q * q * 0.22 + Math.sin(q * 5 + i) * 0.015; E[13] = c.y + q * 0.4; E[14] = c.z - q * q * 0.06; smoke.at(i * PUFF + k, mm); } }); if (S.chimneys.length) smoke.done();
+  }
+
+  // ── camera: a turntable round a point on the board ──
+  const cam = new PerspectiveCamera(46, 1, 0.3, 140), EL = [0.56, 1.45], v = { ...HOME, d: 20, x: 0, z: 0 }, lod = { near: null, close: false, far: 1 }; let vel = { yaw: 0, el: 0 }, fitD = 20, tween = null;
+  const place = (o = v) => { const c = Math.cos(o.el); cam.position.set(o.x + Math.sin(o.yaw) * c * o.d, TOP + Math.sin(o.el) * o.d, o.z + Math.cos(o.yaw) * c * o.d); cam.lookAt(o.x, TOP, o.z); cam.updateMatrixWorld(); };
+  const DMIN = 2.4, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
+  function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1), l = Math.hypot(v.x, v.z); if (l > r) { v.x *= r / l; v.z *= r / l; } }
+  function fit() {
+    if (!B) return; const pts = [...B.hexes.filter((h) => h.resource !== "sea").flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.88, TOP, h.z + Math.sin(a) * 0.88]; })), ...B.nodes.filter((n) => n.structure).flatMap((n) => [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].map(([a, b]) => [n.x + a, 0.45, n.z + b]))].map((p) => new Vector3(...p)), pad = opt.pad || { x: 4, y: 20 };
+    const q = new Vector3(), fits = (d) => { place({ ...HOME, x: 0, z: 0, d }); return pts.every((p) => { q.copy(p).project(cam); return Math.abs(q.x) < 1 - pad.x * 2 / W && Math.abs(q.y) < 1 - pad.y * 2 / H; }); }; let a = 5, b = 90; for (let i = 0; i < 22; i += 1) { const m = (a + b) / 2; if (fits(m)) b = m; else a = m; } fitD = b; clearSigns();
+  }
+  function resize() {
+    const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); fit(); if (home) v.d = fitD; keep(); dirty = true;
+  }
+  /** A harbour sign that is held inside the screen in the starting view steps up or down along the edge, off the roads, places and numbers there. */
+  function clearSigns() {
+    const e0 = fixed.labels; if (!e0 || !S.signs.length) return; place({ ...HOME, x: 0, z: 0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [q.x * W / 2, -q.y * H / 2]; }, a = e0.geometry.attributes.side, k0 = ppu(fitD);
+    const avoid = [...roadPts.map(([x, z]) => [...at(x, TOP + 0.05, z), 5]), ...S.places.flatMap((n) => [[...at(n.x, 0.25, n.z), 14], [...at(n.x, 0.5, n.z), 9]]), ...B.hexes.filter((h) => h.number).map((h) => [...at(h.x, TOP + 0.2, h.z), 14])], pos = S.signs.map((s) => at(s.x, 0.27, s.z)), hw = 0.5 * k0, hh = 0.2 * k0;
+    S.signs.forEach((s, i) => {
+      const e = W / 2 * 1.06 - 0.56 * k0 - 1, over = clamp(Math.abs(pos[i][0]) - e, 0, 0.11 * W), x = pos[i][0] - Math.sign(pos[i][0]) * over; let best = 0, low = 1e9;
+      if (over > 1) for (let dy = -90; dy <= 90; dy += 3) { const y = pos[i][1] + dy, hit = avoid.filter(([a1, b1, r]) => Math.hypot(Math.max(0, Math.abs(a1 - x) - hw), Math.max(0, Math.abs(b1 - y) - hh)) < r).length + pos.filter((p, k) => k !== i && Math.abs(p[0] - x) < hw * 2 && Math.abs(p[1] - y) < hh * 2 + 2).length, c = hit * 200 + Math.abs(dy); if (c < low) { low = c; best = dy; } }
+      const y0 = over > 1 ? (-best / (H / 2)) / (over / (W / 2)) : 0; for (let k = 0; k < 4; k += 1) a.setX(i * 4 + k, y0);
+    }); a.needsUpdate = true;
+  }
+  const ray = new Raycaster(), flat = new Plane(new Vector3(0, 1, 0), -TOP), xy = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, onGround = (px, py) => { place(); ray.setFromCamera(new Vector2(px / W * 2 - 1, 1 - py / H * 2), cam); return ray.ray.intersectPlane(flat, new Vector3()); };
+  const zoomAt = (k, x0, y0, x1 = x0, y1 = y0) => { const a = onGround(x0, y0); v.d = clamp(v.d * k, DMIN, dMax()); const b = onGround(x1, y1); if (a && b) { v.x += clamp(a.x - b.x, -2, 2); v.z += clamp(a.z - b.z, -2, 2); } keep(); dirty = true; };
+  const fingers = new Map(), sig = { signal: off.signal }, on = (n, f, o) => canvas.addEventListener(n, f, { ...sig, ...o }), span = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, l: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; }; let pinch = null, lastMove = 0, tap = null;
+  on("pointerdown", (e) => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* a made-up pointer */ } const [x, y] = xy(e); tap = fingers.size ? null : { x, y, t: performance.now() }; fingers.set(e.pointerId, { x, y, pan: e.button === 2 || e.shiftKey }); vel = { yaw: 0, el: 0 }; tween = null; pinch = fingers.size === 2 ? span() : null; });
+  on("pointermove", (e) => {
+    const f = fingers.get(e.pointerId); if (!f) return; const [x, y] = xy(e), dx = x - f.x, dy = y - f.y, ox = f.x, oy = f.y; if (tap) { if (Math.hypot(x - tap.x, y - tap.y) < 7) return; tap = null; } f.x = x; f.y = y; opt.onMove?.(); lastMove = performance.now();
+    if (fingers.size === 2 && pinch) { const n = span(); zoomAt(pinch.l / n.l, pinch.x, pinch.y, n.x, n.y); pinch = n; return; } if (fingers.size > 2) return; if (f.pan) { zoomAt(1, ox, oy, x, y); return; }
+    const k = 4.2 / Math.min(W, 620); v.yaw -= dx * k; v.el += dy * k * 0.8; vel = { yaw: vel.yaw * 0.5 - dx * k * 0.5, el: vel.el * 0.5 + dy * k * 0.4 }; keep(); dirty = true;
+  });
+  const up = (e) => { if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? span() : null; if (calm() || performance.now() - lastMove > 60 || fingers.size) vel = { yaw: 0, el: 0 }; if (tap && e.type === "pointerup" && performance.now() - tap.t < 450) { const g = onGround(tap.x, tap.y); if (g) opt.onTap?.({ x: g.x, z: g.z }); } tap = null; };
+  on("pointerup", up); on("pointercancel", up); on("contextmenu", (e) => e.preventDefault()); on("wheel", (e) => { e.preventDefault(); opt.onMove?.(); tween = null; zoomAt(Math.exp(clamp(e.deltaY, -80, 80) * 0.0022), ...xy(e)); }, { passive: false });
+  on("keydown", (e) => { const k = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key]; if (k) { v.yaw += k[0]; v.el += k[1]; keep(); dirty = true; e.preventDefault(); } else if (e.key === "+" || e.key === "=") zoomAt(0.88, W / 2, H / 2); else if (e.key === "-") zoomAt(1.14, W / 2, H / 2); else return; opt.onMove?.(); });
+  ["gesturestart", "gesturechange"].forEach((n) => on(n, (e) => e.preventDefault(), { passive: false })); // iOS page zoom
+  function home() { vel = { yaw: 0, el: 0 }; const to = { ...HOME, yaw: Math.round((v.yaw - HOME.yaw) / TAU) * TAU + HOME.yaw, d: fitD, x: 0, z: 0 }; if (calm()) { Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
+
+  function setNight(o) {
+    night = !!o; u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#9DB9F0" : "#FFE9C4"); sun.intensity = o ? 0.62 : 2.75; sky.color.set(o ? "#5C78A8" : "#E4F2FF"); sky.groundColor.set(o ? "#2A3A4A" : "#D9C49A"); sky.intensity = o ? 0.95 : 1.65;
+    line.color.set(o ? "#8E9AA0" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.8 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(o ? "#10323E" : "#2F939D"); dirty = true;
+  }
+
+  // ── the loop: full speed while you move the board, 30 a second for the life on it, nothing at all when stopped or (reduced motion) still ──
+  let raf = 0, last = 0, slow = 0, draws = 0;
+  function level() { // how much detail the zoom is worth
+    const p = ppu(); lod.far = 1 - smooth(58, 105, p); u.uFar.value = lod.far; glowDim.value = 0.5 - 0.28 * lod.far; u.uGrow.value = clamp((1.1 + 0.5 * (1 - lod.far)) / p, 0.004, 0.045); lod.stale ||= lod.near === null; lod.near = lod.close = p > 100;
+    split();
+  }
+  /** Close up only the places and fields you can see get their full shape, the others stay simple. */
+  function split() {
+    const n = lod.near, cut = new Vector4(), sees = (x, z, r, px) => { cut.set(x, TOP, z, 1).applyMatrix4(cam.matrixWorldInverse); const D = -cut.z; if (D < -r || ppu(Math.max(D, 0.5)) < px) return false; const t = Math.tan(cam.fov * Math.PI / 360) * Math.max(D, 0) + r * 1.5; return Math.abs(cut.y) < t && Math.abs(cut.x) < t * cam.aspect + r * 1.5; };
+    const P0 = new Set(n ? S.places.filter((q) => sees(q.x, q.z, 0.4, 108)).map((q) => q.id) : []), H0 = new Set(n ? B.hexes.filter((h) => sees(h.x, h.z, 0.8, 135)).map((h) => h.id) : []), key = `${n}|${[...P0]}|${[...H0]}`; if (key === lod.key && !lod.stale) return; lod.key = key; lod.stale = false;
+    const two = (l, a, b, has) => { const x = [], y = []; l.forEach((o) => (has(o) ? x : y).push(o)); a.fill(x); b.fill(y); }; Object.entries(S.now).forEach(([k, l]) => (detail[k] ? detail[k].fill(l.filter((o) => P0.has(o.n))) : two(l, near[k], far[k], (o) => P0.has(o.n)))); two(S.grain, P.grain, P.grainFar, (o) => H0.has(o.h)); two(S.huts, cottages[0], cottages[1], (o) => H0.has(o.h)); [P.folk, P.hens].forEach((q) => { q.on = n; q.show(); });
+  }
+  function draw() { place(); level(); cards.scr.value.set(W, H); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; renderer.render(scene, cam); dirty = false; draws += 1; }
+  function tick(ts) {
+    raf = requestAnimationFrame(tick); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
+    if (tween) { tween.t = Math.min(1, tween.t + dt / 0.6); const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-dt * 5); vel.yaw *= f; vel.el *= f; keep(); }
+    if (still0) { rise = null; born.value.z = 0; } else clock += dt; life(clock, still0 ? 0 : dt);
+    if (!still0) { slow = gap > (active ? 34 : 75) && gap < 1500 ? slow + 1 : Math.max(0, slow - 1); if (slow > 25 && !opt.manual) { slow = 0; if (dpr > 1) { dpr = Math.max(1, dpr - 0.35); resize(); } else if (gap > 75) opt.onSlow?.(); } } // a slower phone gets fewer pixels first, then the offer to go back to the flat board
+    draw();
+  }
+  function stop() { cancelAnimationFrame(raf); raf = 0; }
+  function start() { stop(); if (dead || opt.manual) return; last = performance.now(); slow = 0; dirty = true; raf = requestAnimationFrame(tick); }
+  on("webglcontextlost", (e) => { e.preventDefault(); stop(); if (!dead) opt.onLost?.(); });
+  function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
+  setNight(false); resize();
+  return { set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
+}
