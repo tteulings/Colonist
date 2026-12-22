@@ -12,7 +12,7 @@ const TAU = Math.PI * 2;
 export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const PATCH_RES = ["wheat", "ore", "brick", "wood", "sheep"];
-export const LIMITS = { wagonsPerSeat: 2, wagons: 6, boats: 4, puffs: 40, sparks: 80 };
+export const LIMITS = { wagonsPerSeat: 2, wagons: 6, boats: 3, puffs: 40, sparks: 80 };
 
 export class LifeSim {
   /** metrics(): { tokR, tokDy, robPos(hexId) -> {x,y}, pieceK } in world units, from the renderer (the token size / robber spot are art details). */
@@ -400,8 +400,8 @@ export class LifeSim {
     const nb = n.edgeIds.map((id) => G.edges[id]).filter((e) => e && e.hexIds.includes(h.id)).map((e) => G.nodes[e.nodes[0] === n.id ? e.nodes[1] : e.nodes[0]]);
     if (nb.length < 2) return null;
     const lerp = (A, B, t) => ({ x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t });
-    const fe = city ? 0.8 : 0.62;
-    let fd = city ? 0.6 : 0.5;
+    const fe = city ? 0.98 : 0.7; // a city works more land: nearly the whole of both sides
+    let fd = city ? 0.62 : 0.5;
     while (fd > 0.22 && Math.hypot(lerp(n, C, fd).x - T.x, lerp(n, C, fd).y - T.y) < m.tokR + hs * 0.05) fd -= 0.02;
     if (fd <= 0.22) return null;
     const E1 = lerp(n, nb[0], fe), E2 = lerp(n, nb[1], fe), D = lerp(n, C, fd);

@@ -193,35 +193,36 @@ export class BoardLife {
     ctx.globalAlpha = 1;
   }
 
-  /** An upright side-view covered wagon (like the houses, boats and robber): canvas hood in a dark outline, a bed in the player's colour, two
-   *  wheels, an ox in front; mirrored by the travel direction, tilted at most a little on a slanting road (steep roads stay upright). */
+  /** An upright side-view covered wagon (like the houses, boats and robber): a light canvas hood with a stripe in the player's colour, a wooden
+   *  bed, two wheels, a brown ox in front; thin outline; mirrored by the travel direction, tilted at most a little on a slanting road. */
   drawWagon(ctx, w, now, px, night) {
     const S = this.sim, p = S.at(w), a = S.fade(w);
     if (a <= 0) return;
-    const c = this.pc(w.seat), b = Math.max(this.hs * 0.13, 5.6 * px), lw = Math.max(1 * px, b * 0.12);
+    const c = this.pc(w.seat), b = Math.max(this.hs * 0.155, 6.6 * px), lw = Math.max(0.75 * px, b * 0.065);
     const flip = Math.cos(p.ang) < 0 ? -1 : 1;
     let rel = flip > 0 ? p.ang : Math.PI - p.ang; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
     const tilt = Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0;
     const jolt = Math.abs(Math.sin(now / 120 + (w.phase || 0))) * b * 0.05;
+    const ink = "rgba(40,28,18,.85)";
     ctx.save();
     ctx.globalAlpha = a;
     ctx.translate(p.x, p.y + b * 0.25 - jolt); ctx.scale(flip, 1); ctx.rotate(tilt);
-    ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = "#1A1410"; ctx.lineWidth = lw;
-    // the ox in front: body, head, legs
-    ctx.fillStyle = night ? "#7A5A40" : "#8B6446";
-    ctx.beginPath(); ctx.moveTo(0.95 * b, -0.05 * b); ctx.lineTo(1.25 * b, -0.05 * b); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(1.2 * b, 0.05 * b); ctx.lineTo(1.2 * b, 0.35 * b); ctx.moveTo(1.65 * b, 0.05 * b); ctx.lineTo(1.65 * b, 0.35 * b); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(1.43 * b, -0.12 * b, 0.36 * b, 0.24 * b, 0, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(1.86 * b, -0.24 * b, 0.16 * b, 0.13 * b, 0.4, 0, TAU); ctx.fill(); ctx.stroke();
-    // the bed in the player's colour, the hood over it
-    ctx.beginPath(); ctx.rect(-0.95 * b, -0.3 * b, 1.85 * b, 0.42 * b); ctx.fillStyle = c.base; ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-0.88 * b, -0.3 * b); ctx.bezierCurveTo(-0.95 * b, -1.25 * b, 0.82 * b, -1.25 * b, 0.75 * b, -0.3 * b); ctx.closePath();
-    ctx.fillStyle = night ? "#E8DFC9" : "#FBF4E2"; ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = "rgba(26,20,16,.4)"; ctx.lineWidth = lw * 0.7;
-    ctx.beginPath(); ctx.moveTo(-0.35 * b, -0.32 * b); ctx.lineTo(-0.38 * b, -0.95 * b); ctx.moveTo(0.25 * b, -0.32 * b); ctx.lineTo(0.27 * b, -0.95 * b); ctx.stroke();
-    // two wheels with a hub
-    ctx.strokeStyle = "#1A1410"; ctx.lineWidth = lw;
-    [-0.55, 0.5].forEach((x) => { ctx.beginPath(); ctx.arc(x * b, 0.14 * b, 0.27 * b, 0, TAU); ctx.fillStyle = "#5A3E28"; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(x * b, 0.14 * b, 0.07 * b, 0, TAU); ctx.fillStyle = "#1A1410"; ctx.fill(); });
+    ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = ink; ctx.lineWidth = lw;
+    // the ox: brown body, head, legs, the yoke pole
+    ctx.strokeStyle = "#6A4A30"; ctx.lineWidth = lw * 1.6;
+    ctx.beginPath(); ctx.moveTo(0.9 * b, -0.05 * b); ctx.lineTo(1.22 * b, -0.08 * b); ctx.moveTo(1.24 * b, 0.02 * b); ctx.lineTo(1.24 * b, 0.33 * b); ctx.moveTo(1.62 * b, 0.02 * b); ctx.lineTo(1.62 * b, 0.33 * b); ctx.stroke();
+    ctx.strokeStyle = ink; ctx.lineWidth = lw;
+    ctx.fillStyle = night ? "#9A7452" : "#B07E52";
+    ctx.beginPath(); ctx.ellipse(1.43 * b, -0.13 * b, 0.36 * b, 0.23 * b, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(1.86 * b, -0.25 * b, 0.15 * b, 0.12 * b, 0.4, 0, TAU); ctx.fill(); ctx.stroke();
+    // wooden bed, light hood with the player's stripe
+    ctx.beginPath(); ctx.rect(-0.95 * b, -0.3 * b, 1.85 * b, 0.36 * b); ctx.fillStyle = night ? "#8A6646" : "#A57A50"; ctx.fill(); ctx.stroke();
+    const hood = new Path2D(); hood.moveTo(-0.92 * b, -0.3 * b); hood.bezierCurveTo(-1.0 * b, -1.42 * b, 0.86 * b, -1.42 * b, 0.8 * b, -0.3 * b); hood.closePath();
+    ctx.fillStyle = night ? "#EFE8D6" : "#FFFBF0"; ctx.fill(hood);
+    ctx.save(); ctx.clip(hood); ctx.fillStyle = c.base; ctx.fillRect(-1.1 * b, -0.72 * b, 2.1 * b, 0.22 * b); ctx.restore();
+    ctx.stroke(hood);
+    // two wheels
+    [-0.55, 0.5].forEach((x) => { ctx.beginPath(); ctx.arc(x * b, 0.12 * b, 0.25 * b, 0, TAU); ctx.fillStyle = night ? "#6E5038" : "#7E5A3A"; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(x * b, 0.12 * b, 0.07 * b, 0, TAU); ctx.fillStyle = ink; ctx.fill(); });
     ctx.restore();
   }
 
@@ -321,7 +322,7 @@ export class BoardLife {
   drawPatchesWorld(ctx) {
     const g = this.g; if (!g.geometry || !boardLifePref()) return;
     const now = performance.now(), anim = boardLifeOn(), px = 1 / (g.view?.scale || 1), night = this.night(), S = this.sim;
-    const paper = g.theme?.id === "paper", variant = (typeof window !== "undefined" && window.__lifeVariant) || "A";
+    const paper = g.theme?.id === "paper";
     S.patches().forEach((p) => {
       const t0 = S.grow.get(p.node);
       let k = 1;
@@ -331,7 +332,7 @@ export class BoardLife {
       // grow out of the town's corner
       ctx.translate(p.N.x, p.N.y); ctx.scale(k, k); ctx.translate(-p.N.x, -p.N.y);
       if (p.idle) ctx.globalAlpha = 0.55;
-      drawLand(ctx, p, this.tileColour(p), { px, night, paper, variant, hs: this.hs });
+      drawLand(ctx, p, this.tileColour(p), { px, night, paper, hs: this.hs });
       ctx.restore();
     });
   }
@@ -378,7 +379,7 @@ const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(Math.max(0, Math.min(2
 
 /** One worked piece of land: a soft organic patch in the town's corner of the tile, in the tile's own colours (no outline). */
 function drawLand(ctx, p, tile, o) {
-  const { hs, night, paper, variant } = o, r = p.r;
+  const { hs, night, paper } = o;
   let seed = p.seed + 1;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   // the patch: from the corner along both hex sides, back round a rounded irregular inner edge; clipped to the tile
@@ -398,11 +399,11 @@ function drawLand(ctx, p, tile, o) {
   ctx.save(); ctx.clip(hex);
   const land = shape();
   let base;
-  if (p.res === "wheat") base = mix(tile, [128, 86, 44], 0.62);
+  if (p.res === "wheat") base = mix(tile, [118, 78, 40], 0.7);
   else if (p.res === "sheep") base = mix(mix(tile, [255, 255, 255], 0.3), [170, 226, 100], 0.4);
-  else if (p.res === "wood") base = mix(tile, [196, 178, 112], 0.62);
-  else if (p.res === "brick") base = mix(tile, [232, 160, 108], 0.55);
-  else base = mix(tile, [206, 200, 186], 0.6);
+  else if (p.res === "wood") base = mix(tile, [214, 198, 128], 0.75);
+  else if (p.res === "brick") base = mix(tile, [238, 172, 120], 0.7);
+  else base = mix(tile, [214, 208, 194], 0.72);
   if (night) base = mix(base, [20, 30, 40], 0.18);
   // a soft rim (blended edge), then the patch
   ctx.lineJoin = "round";
@@ -413,25 +414,32 @@ function drawLand(ctx, p, tile, o) {
   ctx.save(); ctx.clip(land);
   const dir = Math.atan2(p.D.y - p.N.y, p.D.x - p.N.x);
   if (p.res === "wheat") {
-    // furrows that follow the patch: arcs round the town's corner (A) or straight rows across it (B); some rows ripe gold
-    const ripe = mix(tile, [246, 206, 86], 0.55), dark = mix(base, [60, 40, 20], 0.35), green = mix(tile, [150, 178, 80], 0.45);
-    const rows = 9;
-    for (let i = 1; i <= rows; i += 1) {
-      const rad = (i / rows) * hs * 0.62;
-      ctx.beginPath();
-      if (variant === "B") { const q = { x: p.N.x + Math.cos(dir) * rad, y: p.N.y + Math.sin(dir) * rad }, nx = -Math.sin(dir), ny = Math.cos(dir); ctx.moveTo(q.x - nx * hs, q.y - ny * hs); ctx.lineTo(q.x + nx * hs, q.y + ny * hs); }
-      else ctx.arc(p.N.x, p.N.y, rad, dir - 1.6, dir + 1.6);
-      const kind = (i + p.seed) % 4;
-      ctx.strokeStyle = kind === 0 ? css(green, night ? 0.6 : 0.75) : kind === 1 ? css(dark, 0.45) : css(ripe, night ? 0.7 : 0.9);
-      ctx.lineWidth = kind === 1 ? hs * 0.02 : hs * 0.05;
-      ctx.stroke();
-    }
-    if (p.city) { // a second plot in another tone, a thin path between
-      ctx.fillStyle = css(mix(tile, [190, 160, 70], 0.3), 0.55);
-      ctx.beginPath(); ctx.moveTo(p.N.x, p.N.y); ctx.lineTo(p.E2.x, p.E2.y); ctx.lineTo(p.c2.x, p.c2.y); ctx.lineTo(p.D.x, p.D.y); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = css(mix(tile, [245, 232, 200], 0.6), 0.9); ctx.lineWidth = hs * 0.025;
-      ctx.beginPath(); ctx.moveTo(p.N.x, p.N.y); ctx.lineTo(p.D.x + (p.D.x - p.N.x) * 0.3, p.D.y + (p.D.y - p.N.y) * 0.3); ctx.stroke();
-    }
+    // straight furrows along a hex side; rows of ripe gold among the tilled soil. A city: a second plot (the other side's half) in another
+    // tone with its furrows along the other side, a thin path between
+    const ripe = mix(tile, [250, 204, 70], 0.75), dark = mix(base, [60, 40, 20], 0.4), green = mix(tile, [150, 178, 80], 0.45);
+    const furrows = (E, rows, tone) => {
+      const ux = (E.x - p.N.x), uy = (E.y - p.N.y), ul = Math.hypot(ux, uy) || 1, nx = -uy / ul, ny = ux / ul;
+      const sgn = (p.D.x - p.N.x) * nx + (p.D.y - p.N.y) * ny > 0 ? 1 : -1;
+      for (let i = 0; i <= rows; i += 1) {
+        const off = sgn * (i + 0.5) * hs * 0.075, x0 = p.N.x + nx * off - (ux / ul) * hs * 0.3, y0 = p.N.y + ny * off - (uy / ul) * hs * 0.3;
+        const kind = (i + p.seed) % 3;
+        ctx.strokeStyle = kind === 0 ? css(dark, 0.5) : kind === 1 ? css(ripe, night ? 0.75 : 0.95) : css(tone, night ? 0.6 : 0.8);
+        ctx.lineWidth = kind === 0 ? hs * 0.022 : hs * 0.045;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + (ux / ul) * hs * 1.4, y0 + (uy / ul) * hs * 1.4); ctx.stroke();
+      }
+    };
+    if (p.city) {
+      const half = new Path2D(); half.moveTo(p.N.x + (p.N.x - p.D.x), p.N.y + (p.N.y - p.D.y)); half.lineTo(p.D.x + (p.D.x - p.N.x) * 2, p.D.y + (p.D.y - p.N.y) * 2); half.lineTo(p.E1.x + (p.E1.x - p.N.x), p.E1.y + (p.E1.y - p.N.y)); half.closePath();
+      ctx.save(); ctx.clip(half); furrows(p.E1, 9, green); ctx.restore();
+      ctx.save(); ctx.fillStyle = css(mix(base, [200, 150, 60], 0.25), 0.9); const rest = new Path2D(); rest.rect(p.N.x - hs * 2, p.N.y - hs * 2, hs * 4, hs * 4); rest.addPath(half); ctx.clip(rest, "evenodd"); ctx.fill(land); furrows(p.E2, 9, mix(tile, [196, 170, 70], 0.5)); ctx.restore();
+      ctx.strokeStyle = css(mix(tile, [245, 232, 200], 0.6), 0.95); ctx.lineWidth = hs * 0.03;
+      ctx.beginPath(); ctx.moveTo(p.N.x, p.N.y); ctx.lineTo(p.D.x + (p.D.x - p.N.x) * 0.4, p.D.y + (p.D.y - p.N.y) * 0.4); ctx.stroke();
+    } else furrows(p.E1, 8, green);
+  } else if (p.res === "brick" || p.res === "ore" || p.res === "wood") {
+    // a clay terrace (steps), a gravel yard (grit), a clearing (grass tufts): texture inside the land
+    const dk = mix(base, [70, 50, 30], 0.35), lt = mix(base, [255, 255, 255], 0.35);
+    if (p.res === "brick") { [0.35, 0.6, 0.85].forEach((t) => { ctx.beginPath(); ctx.arc(p.N.x, p.N.y, t * hs * 0.6, dir - 1.6, dir + 1.6); ctx.strokeStyle = css(dk, 0.5); ctx.lineWidth = hs * 0.022; ctx.stroke(); ctx.beginPath(); ctx.arc(p.N.x, p.N.y, t * hs * 0.6 + hs * 0.025, dir - 1.6, dir + 1.6); ctx.strokeStyle = css(lt, 0.45); ctx.lineWidth = hs * 0.015; ctx.stroke(); }); }
+    else { for (let i = 0; i < 40; i += 1) { const t = rnd(), q = bez(p.E1, p.c1, p.c2, p.E2, t), a2 = rnd() * 0.9 + 0.05, x = p.N.x + (q.x - p.N.x) * a2, y = p.N.y + (q.y - p.N.y) * a2; ctx.fillStyle = css(i % 2 ? dk : lt, p.res === "ore" ? 0.6 : 0.45); ctx.beginPath(); ctx.arc(x, y, hs * (p.res === "ore" ? 0.014 : 0.02), 0, TAU); ctx.fill(); } }
   } else if (p.res === "sheep") {
     // a mown meadow: light mowing stripes; a low hedge (A) or a few loose posts with a rail (B) along the inner curve only; sheep grazing
     ctx.strokeStyle = css(mix(base, [255, 255, 255], 0.3), 0.6); ctx.lineWidth = hs * 0.05;
@@ -440,15 +448,9 @@ function drawLand(ctx, p, tile, o) {
   ctx.restore();
   // things standing on the land (not clipped to the patch: they may stand over its edge)
   const hedge = mix(tile, [40, 84, 34], 0.6);
-  if (p.res === "sheep") {
-    if (variant === "B") {
-      ctx.strokeStyle = night ? "#C9B48E" : "#7A5A3A"; ctx.lineCap = "round"; ctx.lineWidth = hs * 0.018;
-      ctx.beginPath(); for (let i = 0; i <= 10; i += 1) { const q = bez(p.E1, p.c1, p.c2, p.E2, 0.08 + i * 0.084); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); } ctx.stroke();
-      ctx.lineWidth = hs * 0.03; for (let i = 0; i <= 5; i += 1) { const q = bez(p.E1, p.c1, p.c2, p.E2, 0.08 + i * 0.168); ctx.beginPath(); ctx.moveTo(q.x, q.y + hs * 0.02); ctx.lineTo(q.x, q.y - hs * 0.045); ctx.stroke(); }
-    } else {
-      ctx.fillStyle = css(night ? mix(hedge, [10, 20, 30], 0.3) : hedge, 0.95);
-      for (let i = 0; i <= 14; i += 1) { const q = bez(p.E1, p.c1, p.c2, p.E2, 0.06 + i * 0.063); ctx.beginPath(); ctx.arc(q.x, q.y, hs * (0.03 + 0.012 * ((i * 7 + p.seed) % 3)), 0, TAU); ctx.fill(); }
-    }
+  if (p.res === "sheep") { // a low hedge along the inner curve only
+    ctx.fillStyle = css(night ? mix(hedge, [10, 20, 30], 0.3) : hedge, 0.95);
+    for (let i = 0; i <= 14; i += 1) { const q = bez(p.E1, p.c1, p.c2, p.E2, 0.06 + i * 0.063); ctx.beginPath(); ctx.arc(q.x, q.y, hs * (0.03 + 0.012 * ((i * 7 + p.seed) % 3)), 0, TAU); ctx.fill(); }
     const sx = p.spot.x, sy = p.spot.y, b = hs * 0.05;
     drawSheep1(ctx, sx, sy, b, 1, o.px, night);
     if (p.city) drawSheep1(ctx, sx + (p.other.x - sx) * 0.45, sy + (p.other.y - sy) * 0.45 + hs * 0.04, b * 0.95, -1, o.px, night);
