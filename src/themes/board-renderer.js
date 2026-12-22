@@ -552,6 +552,9 @@ export class SvgBoardRenderer {
     if (g.pendingAction === "robber" && g.currentPlayer?.isHuman) this.drawRobberTargets(ctx, now, reduced);
 
 
+    // 4c. w80 Living board: the worked patches beside the towns (static, under roads and pieces)
+    g.boardLife?.drawPatchesArt(ctx, this);
+
     // 5. roads
     this.drawRoads(ctx, now, reduced);
     if (g.sea) drawShips(this, ctx, now, reduced, devK, drawSpec); // ⚓ ships sail between roads and buildings

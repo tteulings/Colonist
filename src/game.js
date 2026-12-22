@@ -1,3 +1,4 @@
+import { BoardLife } from "./themes/board-life.js"; // w80 Living board
 import { THEMES, storedThemeId, saveThemeId, loadFonts, installSprite, applyMotionAttr, icon, avatarSvg, avatarLive, avatarAnimOn, dieSvg, cardSvg, motionReduced, SEAT_PRESETS, setLook, getLook, cleanLook, avatarChar, awardStat, paletteTick } from "./themes/manager.js";
 import { SvgBoardRenderer, drawSpec, PIECE_GROW, PIECE_OUTLINE_PX, PIECE_HALO_PX, pieceHalo, outlined } from "./themes/board-renderer.js";
 import { Fx } from "./themes/fx.js";
@@ -1014,6 +1015,7 @@ class ColonistFullGame extends GameCore {
         default:
       }
     });
+    bus.on("life", (e) => { if (!this.__hypo && !this.__probing) this.boardLife?.onEvent(e); }); // w80 Living board reactions (cosmetic)
     bus.on("fx", (e) => {
       const fx = this.fx;
       if (HAND_MOVERS.has(e.type)) this._softRender(); // v2.0.11 a bot's steal / Monopoly / trade / discard changes hands in the middle of its turn: the chips follow at once, not at the end of its move
@@ -6212,6 +6214,7 @@ class ColonistFullGame extends GameCore {
     installSprite(this.theme);
     this.app = document.querySelector("#app");
     this.fx = new Fx(this);
+    this.boardLife = new BoardLife(this); // w80 Living board (cosmetic overlay; reads the state only)
     initAvatarAnim(this);
     this.boardRenderer = this.theme.canvasArt ? new SvgBoardRenderer(this, this.theme) : null;
     this._fitScale = 1;
@@ -7758,6 +7761,7 @@ class ColonistFullGame extends GameCore {
     this._dimForPlacement(); // v0.81
     this.drawNodeDots();
     if (!this.sea) this.drawPorts();
+    this.boardLife?.drawPatchesWorld(this.ctx); // w80 worked patches by the towns
     this.drawRoads();
     if (this.sea) { drawClassicSea(this, this.ctx); this.drawPorts(); } // ⚓ ships, pirate, +2 chips, ship spots; v0.94: harbours above the ships
     this.drawStructures();
