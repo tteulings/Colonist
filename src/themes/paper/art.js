@@ -201,6 +201,7 @@ const scrap = (pts, seed, rim = 3.2, amp = 1.3) => scrapPaths(pts, amp, seed, ri
 const HOUSE_P = scrap([[-17, 17], [-17, -5], [0, -21], [17, -5], [17, 17]], 61), HOUSE_ROOF = torn([[-17, -5], [0, -21], [17, -5]], 1.3, 62, 7);
 const CITY_P = scrap([[-28, 19], [-28, -3], [-1, -3], [-1, -19], [13, -34], [27, -19], [27, 19]], 71), CITY_ROOF = torn([[-1, -19], [13, -34], [27, -19]], 1.3, 72, 7);
 const HALL_ROOF = torn([[-28, -3], [-1, -3], [-1, 5], [-28, 5]], 1, 73, 7);
+const HOUSE_CH = scrap([[6, -6], [6, -26], [13, -26], [13, -6]], 64, 2.8), CITY_CH = scrap([[19, -20], [19, -35], [26, -35], [26, -18]], 76, 2.8), HALL_CH = scrap([[-25, 0], [-25, -15], [-18, -15], [-18, 0]], 77, 2.8);
 const DOOR = torn([[-4, 17], [-4, 5], [4, 5], [4, 17]], 0.6, 63, 6), CITY_DOOR = torn([[9, 19], [9, 6], [17, 6], [17, 19]], 0.6, 74, 6);
 const CITY_WIN = torn([[-20, 9], [-12, 9], [-12, 16], [-20, 16]], 0.5, 75, 5);
 /** The shadow, then the white core with the piece's dark edge. */
@@ -211,8 +212,8 @@ const base = ([core, sheetD], c, fill) => [
 ];
 const lay = (spec) => spec.map((q) => (q.shift ? { ...q, d: q.d.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => `${f(+x + 5)},${f(+y + 5)}`) } : q));
 const door = (c, d) => ({ d, fill: trim(c), trim: true });
-const home = (c) => lay([...base(HOUSE_P, c, c.base), { d: HOUSE_ROOF, fill: c.dark }, door(c, DOOR)]);
-const cityArt = (c) => lay([...base(CITY_P, c, c.base), { d: CITY_ROOF, fill: c.dark }, { d: HALL_ROOF, fill: c.dark }, door(c, CITY_DOOR), door(c, CITY_WIN)]);
+const home = (c) => lay([...base(HOUSE_CH, c, c.dark), ...base(HOUSE_P, c, c.base), { d: HOUSE_ROOF, fill: c.dark }, door(c, DOOR)]);
+const cityArt = (c) => lay([...base(CITY_CH, c, c.dark), ...base(HALL_CH, c, c.dark), ...base(CITY_P, c, c.base), { d: CITY_ROOF, fill: c.dark }, { d: HALL_ROOF, fill: c.dark }, door(c, CITY_DOOR), door(c, CITY_WIN)]);
 const litWin = (spec) => spec.map((s) => (s.trim ? { ...s, fill: "#FFD27A" } : s));
 /** A paper boat: one hull scrap and one sail scrap. */
 const HULL = scrap([[-25, 3], [26, 3], [16, 17], [-16, 17]], 81), SAIL = scrap([[-1, -30], [21, -5], [-19, -5]], 82);
@@ -393,7 +394,7 @@ const paper = {
   get dimFill() { return night() ? "rgba(4,12,18,.5)" : "rgba(30,42,46,.38)"; },
   get seatPaper() { return sunny.seatPaper; },
   get seaColors() { return [P.coast[2], P.coast[1], P.coast[0]]; },
-  pieces: { settlement: (c) => (night() ? litWin(home(c)) : home(c)), city: (c) => (night() ? litWin(cityArt(c)) : cityArt(c)), plainSettlement: home, plainCity: cityArt, get robber() { return robberSpec(); }, settlementDy: -2, cityDy: -4 },
+  pieces: { settlement: (c) => (night() ? litWin(home(c)) : home(c)), city: (c) => (night() ? litWin(cityArt(c)) : cityArt(c)), plainSettlement: home, plainCity: cityArt, get robber() { return robberSpec(); }, settlementDy: -2, cityDy: -4, chimneys: { settlement: [[9.5, -27]], city: [[22.5, -36], [-21.5, -16]] } },
   sea: {
     ship: (c) => paperShip(c),
     hull: TORN_SHIP,

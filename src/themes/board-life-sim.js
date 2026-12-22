@@ -118,13 +118,26 @@ export class LifeSim {
   }
 
   /** 0..1: fades in over the first and out over the last 0.22 hex. */
-  fade(p) { const f = this.hs * 0.25; return clamp01(p.d / f) * clamp01((p.L - p.d) / f); }
+  fade(p) { const f = this.hs * 0.25; return (p.back ? 1 : clamp01(p.d / f)) * clamp01((p.L - p.d) / f); }
 
+  /** The robber (or pirate) blocks the way ahead: the wagon / boat stops, startles, mirrors and drives back the way it came, briskly; no fade-in. */
   turnBack(p) {
-    const i = this.seg(p), here = this.at(p);
+    const i = this.seg(p), here = this.at(p), now = performance.now();
     const pts = [{ x: here.x, y: here.y }], edges = [];
     for (let k = i; k >= 0; k -= 1) { pts.push(p.pts[k]); edges.push(p.edges[k]); }
-    Object.assign(p, this.path(pts, edges, { kind: p.kind, seat: p.seat, v: p.v * 1.2, back: true, phase: p.phase }));
+    // a short way home: it drives on past its town, onto another of its own roads away from the robber, so the player sees it go
+    const M = this.model, G = this.g.geometry, adj = p.kind === "road" ? M?.roadAdj.get(p.seat) : null;
+    let len = 0; for (let k = 1; k < pts.length; k += 1) len += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+    if (adj && p.nodes && len < this.hs * 0.9) {
+      const avoid = new Set(M.blocked); avoid.add(p.edges[0]);
+      const w = this.walk(adj, p.nodes[0], 2, () => false, avoid);
+      if (w.edges.length) {
+        const N = w.nodes.map((n) => ({ x: G.nodes[n].x, y: G.nodes[n].y })), Z = N[N.length - 1], Y = N[N.length - 2], dl = Math.hypot(Z.x - Y.x, Z.y - Y.y) || 1, cut = Math.min(this.hs * 0.45, dl * 0.6);
+        N[N.length - 1] = { x: Z.x - ((Z.x - Y.x) / dl) * cut, y: Z.y - ((Z.y - Y.y) / dl) * cut };
+        pts.push(...N); edges.push(p.edges[0], ...w.edges);
+      }
+    }
+    Object.assign(p, this.path(pts, edges, { kind: p.kind, seat: p.seat, nodes: null, v: p.v * 1.3, back: true, phase: p.phase, startle: now, holdUntil: now + 750 }));
   }
 
   walk(adj, start, maxE, stop, blocked, first = null) {
@@ -163,8 +176,9 @@ export class LifeSim {
     let off = null;
     if (kind === "ship") { const side = this.R() < 0.5 ? 1 : -1; off = (n) => { const v = M.nodeN.get(n); return v ? { x: v.x * hs * 0.3 * side, y: v.y * hs * 0.3 * side } : null; }; }
     const pts = this.trimmed(w.nodes, G.nodes[s].structure ? hs * 0.32 : hs * 0.42, endB ? hs * 0.32 : hs * 0.45, off); // an open road end: the wagon has faded before it (it is ~0.3 hex long)
-    const p = this.path(pts, w.edges, { kind, seat, v: hs * (kind === "ship" ? 0.3 : 0.4 + this.R() * 0.12), phase: this.R() * TAU });
+    const p = this.path(pts, w.edges, { kind, seat, nodes: w.nodes, v: hs * (kind === "ship" ? 0.3 : 0.4 + this.R() * 0.12), phase: this.R() * TAU });
     if (p.L < hs * 0.35) return null;
+    if (this.wagons.some((o) => { const q = this.at(o); return Math.hypot(q.x - pts[0].x, q.y - pts[0].y) < hs * 0.4; })) return null; // not on top of another
     this.wagons.push(p);
     return p;
   }
@@ -214,15 +228,27 @@ export class LifeSim {
       this.nextBoat = now + 2500 + R() * 4500;
     }
     const k = now < this.scatterUntil ? 1.3 : 1;
-    [...this.wagons, ...this.boats].forEach((p) => { p.d += p.v * dt * k; });
+    // keep a gap: a wagon close behind another (or meeting one at a junction) waits a moment (at most 1.5 s, then it goes on)
+    const pos = this.wagons.map((w) => this.at(w));
+    this.wagons.forEach((w, i) => {
+      if (w.holdUntil && now < w.holdUntil) return;
+      let wait = false;
+      if (w.kind !== "ship" && (w.wait || 0) < 1500) pos.forEach((q, j) => { if (j === i || wait) return; const a = pos[i], dx = q.x - a.x, dy = q.y - a.y; if (Math.hypot(dx, dy) < hs * 0.3 && dx * Math.cos(a.ang) + dy * Math.sin(a.ang) > 0 && (j < i || this.wagons[j].wait)) wait = true; });
+      if (wait) { w.wait = (w.wait || 0) + dt * 1000; return; }
+      w.wait = 0;
+      w.d += w.v * dt * k;
+    });
+    this.boats.forEach((p) => { if (!(p.holdUntil && now < p.holdUntil)) p.d += p.v * dt * k; });
     this.wagons = this.wagons.filter((p) => p.d < p.L);
     this.boats = this.boats.filter((p) => p.d < p.L);
+    let fresh = 0; // at most two new puffs a frame: after a pause the towns do not all puff at once
     M.blds.forEach((n) => {
       if (n.adjacentHexes.includes(M.robber)) return; // the robber blocks the tile: no smoke
       const due = this.nextPuff.get(n.id);
       if (due == null) { this.nextPuff.set(n.id, now + R() * 3000); return; }
       if (now < due) return;
-      if (now - due > 1500) { this.nextPuff.set(n.id, now + R() * 2500); return; }
+      if (now - due > 1500 || fresh >= 2) { this.nextPuff.set(n.id, now + 150 + R() * (fresh >= 2 ? 900 : 2500)); return; }
+      fresh += 1;
       const city = n.structure === "city";
       this.nextPuff.set(n.id, now + (city ? 1500 + R() * 1300 : 2800 + R() * 2400));
       this.addPuff(n, city);
@@ -249,9 +275,10 @@ export class LifeSim {
 
   /** A puff from the chimney (world units; big > 1 for a celebration). */
   addPuff(n, city, big = 1) {
-    const hs = this.hs, k = this.metrics().pieceK, u = hs / 100;
-    const cx = city ? (this.R() < 0.5 ? 4 : -16) : 9, cy = city ? -34 : -24;
-    this.puffs.push({ x: n.x + cx * k * u, y: n.y + (cy - 3) * k * u, t0: performance.now(), life: 2600 * big, s: big, dx: (0.08 + this.R() * 0.06) * hs, node: n.id });
+    const hs = this.hs, m = this.metrics(), C = m.chim?.[city ? "city" : "settlement"] || [{ x: 0, y: -hs * 0.3 }];
+    const c = C[Math.floor(this.R() * C.length)];
+    if (this.wind == null) this.wind = (this.R() < 0.5 ? -1 : 1) * hs * 0.13; // one wind for the whole board
+    this.puffs.push({ x: n.x + c.x, y: n.y + c.y, t0: performance.now(), life: 3400 * big, s: big, dx: this.wind * (0.85 + this.R() * 0.3), ph: this.R() * 6, node: n.id });
   }
 
   /** A sheep's place now: { x, y, alpha } (world units). */
@@ -389,33 +416,35 @@ export class LifeSim {
   }
 
   // ── worked patches ──
-  /** The worked land of town n on tile h: a soft patch hugging the town's corner of the tile. Board coordinates:
-   *  { N (the corner), C (tile centre), E1, E2 (where it ends along the two hex sides), D (its deepest point toward the centre, clear of the
-   *  token), c1, c2 (the inner curve's controls), spot (where its object stands: the lobe lower on screen, the town's roof hides the upper one),
-   *  hex corners (for clipping), seed }. null = not a worked resource or no room. */
+  /** The worked land of town n on tile h: a rounded lobe round the town's corner of the tile (between its two hex sides), its inner edge a
+   *  slightly irregular curve. Board coordinates: { N (the corner), C (tile centre), rho (its radius), inner: points of the inner edge from one
+   *  hex side to the other, E1 / E2 (its ends on the sides), D (its middle), spot / other (where its things stand: the lower lobe first, the
+   *  town's roof hides the upper one), corners (the hex, for clipping), seed }. A city works more land; several towns on one tile share at
+   *  most about a quarter of it, so the tile's own art stays dominant; always clear of the number token. null = none. */
   patchAt(n, h) {
     if (!n || !h || !PATCH_RES.includes(h.resource)) return null;
     const G = this.g.geometry, hs = this.hs, m = this.metrics(), city = n.structure === "city";
     const C = h.center, T = { x: C.x, y: C.y + m.tokDy };
-    const nb = n.edgeIds.map((id) => G.edges[id]).filter((e) => e && e.hexIds.includes(h.id)).map((e) => G.nodes[e.nodes[0] === n.id ? e.nodes[1] : e.nodes[0]]);
-    if (nb.length < 2) return null;
-    const lerp = (A, B, t) => ({ x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t });
-    const fe = city ? 0.98 : 0.7; // a city works more land: nearly the whole of both sides
-    let fd = city ? 0.62 : 0.5;
-    while (fd > 0.22 && Math.hypot(lerp(n, C, fd).x - T.x, lerp(n, C, fd).y - T.y) < m.tokR + hs * 0.05) fd -= 0.02;
-    if (fd <= 0.22) return null;
-    const E1 = lerp(n, nb[0], fe), E2 = lerp(n, nb[1], fe), D = lerp(n, C, fd);
+    const want = (o) => hs * (o.structure === "city" ? 0.98 : 0.65);
+    const towns = G.nodes.filter((o) => o.structure && o.adjacentHexes.includes(h.id));
+    const area = towns.reduce((t, o) => t + 1.05 * want(o) ** 2, 0), cap = 0.9 * hs * hs; // a 120-degree lobe: pi/3 * rho^2
+    let rho = want(n) * Math.min(1, Math.sqrt(cap / area));
+    const a0 = Math.atan2(C.y - n.y, C.x - n.x); // into the tile
     let seed = (n.id * 73856093) ^ (h.id * 19349663);
     const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-    const wob = (P) => ({ x: P.x + (rnd() - 0.5) * hs * 0.12, y: P.y + (rnd() - 0.5) * hs * 0.12 });
-    const c1 = wob(lerp(D, E1, 0.55)), c2 = wob(lerp(D, E2, 0.55));
-    // the inner curve, keeps clear of the token: pull a control in if it strays toward it
-    [c1, c2].forEach((c) => { const d = Math.hypot(c.x - T.x, c.y - T.y), min = m.tokR + hs * 0.05; if (d < min) { c.x = T.x + ((c.x - T.x) * min) / d; c.y = T.y + ((c.y - T.y) * min) / d; } });
-    const lobes = [lerp(lerp(n, E1, 0.75), D, 0.35), lerp(lerp(n, E2, 0.75), D, 0.35)];
-    const spot = lobes[0].y >= lobes[1].y ? lobes[0] : lobes[1], other = spot === lobes[0] ? lobes[1] : lobes[0];
+    const K = 10, wob = [];
+    for (let i = 0; i <= K; i += 1) wob.push(1 + (rnd() - 0.5) * 0.18);
+    const ptAt = (i, r) => { const a = a0 - Math.PI / 3 + ((2 * Math.PI) / 3) * (i / K); return { x: n.x + Math.cos(a) * r * wob[i], y: n.y + Math.sin(a) * r * wob[i] }; };
+    // clear of the token: shrink until every inner point is outside it
+    const clear = (r) => { for (let i = 0; i <= K; i += 1) { const q = ptAt(i, r); if (Math.hypot(q.x - T.x, q.y - T.y) < m.tokR + hs * 0.04) return false; } return true; };
+    while (rho > hs * 0.2 && !clear(rho)) rho -= hs * 0.02;
+    if (rho <= hs * 0.2) return null;
+    const inner = []; for (let i = 0; i <= K; i += 1) inner.push(ptAt(i, rho));
+    const lobe = (s) => ({ x: n.x + Math.cos(a0 + s * 0.72) * rho * 0.74, y: n.y + Math.sin(a0 + s * 0.72) * rho * 0.74 });
+    const l1 = lobe(-1), l2 = lobe(1), spot = l1.y >= l2.y ? l1 : l2, other = spot === l1 ? l2 : l1;
     const corners = G.nodes.filter((o) => o.adjacentHexes.includes(h.id)).map((o) => ({ x: o.x, y: o.y, a: Math.atan2(o.y - C.y, o.x - C.x) })).sort((p, q) => p.a - q.a);
-    return { N: { x: n.x, y: n.y }, C: { x: C.x, y: C.y }, E1, E2, D, c1, c2, spot, other, corners, r: hs * (city ? 0.13 : 0.11), res: h.resource, hex: h.id, node: n.id, city, idle: h.id === this.g.robberHexId, seed: (n.id * 31 + h.id * 7) % 997,
-      x: D.x, y: D.y };
+    const D = inner[K >> 1];
+    return { N: { x: n.x, y: n.y }, C: { x: C.x, y: C.y }, rho, inner, E1: inner[0], E2: inner[K], D, spot, other, corners, r: hs * (city ? 0.13 : 0.11), res: h.resource, hex: h.id, node: n.id, city, idle: h.id === this.g.robberHexId, seed: (n.id * 31 + h.id * 7) % 997, x: D.x, y: D.y };
   }
 
   patches() {

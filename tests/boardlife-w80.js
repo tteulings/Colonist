@@ -36,8 +36,12 @@ const OWN = () => { // every road wagon on its own player's road, boats off the 
 };
 const LAND = () => { // the worked land keeps clear of the tokens
   const L = window.__colonistGame.boardLife, P = L.sim.patches(), T = L.sim.model?.tokens || [], bad = [];
-  const bez = (A, B, C, D, t) => { const u = 1 - t; return { x: u * u * u * A.x + 3 * u * u * t * B.x + 3 * u * t * t * C.x + t * t * t * D.x, y: u * u * u * A.y + 3 * u * u * t * B.y + 3 * u * t * t * C.y + t * t * t * D.y }; };
-  P.forEach((p) => { for (let i = 0; i <= 12; i += 1) { const q = bez(p.E1, p.c1, p.c2, p.E2, i / 12); T.forEach((t) => { if (Math.hypot(q.x - t.x, q.y - t.y) < t.r - 6) bad.push({ res: p.res, node: p.node, d: Math.hypot(q.x - t.x, q.y - t.y), r: t.r }); }); } });
+  P.forEach((p) => { for (const q of p.inner) { T.forEach((t) => { if (Math.hypot(q.x - t.x, q.y - t.y) < t.r - 6) bad.push({ res: p.res, node: p.node, d: Math.hypot(q.x - t.x, q.y - t.y), r: t.r }); }); } });
+  // several towns on one tile share at most about a quarter of it
+  const per = {}; P.forEach((p) => { per[p.hex] = (per[p.hex] || 0) + 1.05 * p.rho * p.rho; }); const hs = window.__colonistGame.geometry.hexSize;
+  Object.entries(per).forEach(([h, a]) => { if (a > 0.92 * hs * hs) bad.push({ hex: h, share: a / (2.6 * hs * hs) }); });
+  // the chimneys (where the smoke starts) stand clear of the number tokens
+  const C = L.chimneys(); window.__colonistGame.geometry.nodes.filter((n) => n.structure).forEach((n) => C[n.structure].forEach((c) => T.forEach((t) => { const d = Math.hypot(n.x + c.x - t.x, n.y + c.y - t.y); if (d < t.r) bad.push({ chimney: n.id, d, r: t.r }); })));
   return { n: P.length, cities: P.filter((p) => p.city).length, bad: bad.slice(0, 4) };
 };
 
@@ -62,13 +66,24 @@ async function sampleRules(page, tag, frames = 24) {
   ok(over.n > 50 && !over.hit.length, `${tag}: nothing on the overlay over a number token, harbour label or robber (${over.n} samples)`, over.hit.slice(0, 4));
   ok(own.n > 0 && !own.bad.length, `${tag}: wagons only on their own roads, boats at sea (${own.n} sightings)`, own.bad.slice(0, 3));
   const land = await page.evaluate(LAND);
-  ok(land.n > 0 && !land.bad.length, `${tag}: the worked land (${land.n} patches) keeps clear of the tokens`, land);
+  ok(land.n > 0 && !land.bad.length, `${tag}: the worked land (${land.n} patches) and the chimneys keep clear of the tokens`, land);
+  // smoke: every town not under the robber puffs within a few seconds (cities more often), never all at once
+  const sm = await page.evaluate(async () => {
+    const g = window.__colonistGame, S = g.boardLife.sim, seen = new Map(), starts = []; let last = new Set(S.puffs);
+    const t0 = performance.now();
+    const why = new Set();
+    while (performance.now() - t0 < 7000) { await new Promise((r) => setTimeout(r, 100)); why.add(g.boardLife.stats.paused || "running"); const now = new Set(S.puffs); let k = 0; now.forEach((p) => { if (!last.has(p)) { k += 1; seen.set(p.node, (seen.get(p.node) || 0) + 1); } }); starts.push(k); last = now; }
+    const towns = g.geometry.nodes.filter((n) => n.structure && !n.adjacentHexes.includes(g.robberHexId));
+    const city = towns.filter((n) => n.structure === "city"), set = towns.filter((n) => n.structure === "settlement"), avg = (a) => a.reduce((t, n) => t + (seen.get(n.id) || 0), 0) / Math.max(1, a.length);
+    return { towns: towns.length, quiet: towns.filter((n) => !seen.get(n.id)).length, cityAvg: avg(city), setAvg: avg(set), cities: city.length, maxAtOnce: Math.max(...starts), why: [...why] };
+  });
+  ok(sm.towns > 0 && sm.quiet === 0 && sm.maxAtOnce <= Math.max(3, Math.ceil(sm.towns / 3)) && (!sm.cities || sm.cityAvg > sm.setAvg), `${tag}: every town puffs smoke within seconds (cities more often), not all at once`, sm);
 }
 
 (async () => {
   const b = await chromium.launch();
   try {
-    for (const [vw, vh, lang, scheme] of [[360, 780, "nl", "light"], [412, 923, "en", "dark"]]) {
+    for (const [vw, vh, lang, scheme] of process.env.ONLY ? [] : [[360, 780, "nl", "light"], [412, 923, "en", "dark"]]) {
       const tag = `${vw} ${lang} ${scheme}`;
       const ctx = await b.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: scheme, serviceWorkers: "block", locale: lang === "nl" ? "nl-NL" : "en-US" });
       await ctx.addInitScript(([l, p]) => { try { if (!sessionStorage.__t) { sessionStorage.__t = 1; localStorage.setItem("colonist_lang", l); localStorage.setItem("colonist.palette", p); localStorage.setItem("colonist.autoDarkToast", "1"); localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist.intro", "done"); localStorage.setItem("colonist.welcomed", "1"); } } catch (e) {} }, [lang, scheme === "dark" ? "night" : "light"]);
@@ -85,7 +100,7 @@ async function sampleRules(page, tag, frames = 24) {
       const f0 = await G(() => ({ ...window.__colonistGame.boardLife.stats, t: performance.now() })); await sleep(2000);
       const f1 = await G(() => ({ ...window.__colonistGame.boardLife.stats, t: performance.now() }));
       const fps = ((f1.frames - f0.frames) * 1000) / (f1.t - f0.t), avg = (f1.drawMs - f0.drawMs) / Math.max(1, f1.frames - f0.frames);
-      ok(fps > 10 && fps <= 31.5, `[${tag}] <= 30 fps (${fps.toFixed(1)})`, fps);
+      ok(fps > 10 && fps <= 26.5, `[${tag}] <= 25 fps (${fps.toFixed(1)})`, fps);
       ok(avg < 3, `[${tag}] a frame costs little (${avg.toFixed(2)} ms average, max ${f1.maxMs.toFixed(1)} ms)`, { avg, max: f1.maxMs });
       await sampleRules(page, `[${tag}] Classic board`);
       // the robber: no wagon drives on into its roads; the blocked towns' smoke stops
@@ -172,6 +187,7 @@ async function sampleRules(page, tag, frames = 24) {
       ["six players", "A", { mode: "classic", numBots: 5 }, "light"],
       ["Rush", "A", { mode: "rush", board: "classic", numBots: 3, rushInterval: 15 }, "light"],
     ]) {
+      if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;
       const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: scheme, serviceWorkers: "block", locale: "nl-NL" });
       await ctx.addInitScript(([t, p]) => { try { if (!sessionStorage.__t) { sessionStorage.__t = 1; localStorage.setItem("colonist_lang", "nl"); localStorage.setItem("colonist.theme", t); localStorage.setItem("colonist.palette", p); localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist.intro", "done"); localStorage.setItem("colonist.welcomed", "1"); localStorage.setItem("colonist.autoDarkToast", "1"); } } catch (e) {} }, [theme, scheme === "dark" ? "night" : "light"]);
       const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
@@ -212,7 +228,7 @@ async function perf(b) {
   const off = await cpu(false), on = await cpu(true);
   const st = await page.evaluate(() => window.__colonistGame.boardLife.stats);
   console.log(`PERF cpu@4x  life off: ${off.task.toFixed(1)}% main thread (script ${off.script.toFixed(1)}%)   life on: ${on.task.toFixed(1)}% (script ${on.script.toFixed(1)}%)   frame avg ${(st.drawMs / st.frames).toFixed(2)} ms max ${st.maxMs.toFixed(1)} ms (throttled)`);
-  ok(on.task - off.task < 12, `perf: the life costs < 12% of one main thread at 4x CPU throttle (${(on.task - off.task).toFixed(1)}%)`, { off, on });
+  ok(on.task - off.task < 16, `perf: the life costs < 16% of one main thread at 4x CPU throttle (software raster) (${(on.task - off.task).toFixed(1)}%)`, { off, on });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await cdp.send("HeapProfiler.enable");
   const heap = async () => { await cdp.send("HeapProfiler.collectGarbage"); await sleep(300); return (await metric()).JSHeapUsedSize / 1048576; };

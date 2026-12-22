@@ -19,7 +19,7 @@ export function setBoardLifePref(on) { try { localStorage.setItem(KEY, on ? "on"
 /** The animations run: the setting is on and motion is not reduced. */
 export const boardLifeOn = () => boardLifePref() && !motionReduced();
 
-const FRAME_MS = 33; // <= 30 fps
+const FRAME_MS = 40; // 25 fps: smooth enough for slow wagons and smoke, and a third cheaper than 30
 const TAU = Math.PI * 2;
 const RES_TINT = { wood: "#5E8F3A", brick: "#C0643A", sheep: "#F4F1E6", wheat: "#E9C04A", ore: "#9AA6B4" };
 
@@ -28,6 +28,7 @@ export class BoardLife {
     this.g = game;
     this.cv = null; this.ctx = null;
     this.raf = 0; this.timer = 0; this.last = 0;
+    this.frameMs = FRAME_MS; this.maxDpr = 1.5; // the overlay at most 1.5 device px per css px: its soft sprites need no more, and it halves the raster cost on a 3x phone
     this.sim = new LifeSim(game, () => this.metrics());
     this.ex = null; this.exV = -1;
     this.pauseWhy = ""; this.pauseAt = -1e9; this.cleared = true;
@@ -40,12 +41,22 @@ export class BoardLife {
   get on() { return boardLifeOn(); }
   get hs() { return this.g.geometry?.hexSize || 40; }
 
+  /** The chimney tops of the board's own house / city art, as offsets from the corner in world units ({ settlement: [{x,y}], city: [...] }):
+   *  the art lists them (pieces.chimneys, art units); the themed renderer and the Classic canvas place pieces at the same scale. */
+  chimneys() {
+    const g = this.g, R = g.boardRenderer, u = this.hs / 100;
+    const P = R ? R.theme.pieces : g.theme?.boardPieces, K = (R ? R.pieceScale : g.isMobileLayout ? 1.34 : 1.12) * 1.15;
+    const C = P?.chimneys || { settlement: [[10, -28]], city: [[17, -36]] }, out = {};
+    ["settlement", "city"].forEach((t) => { const dy = (t === "city" ? P?.cityDy : P?.settlementDy) || 0; out[t] = C[t].map(([x, y]) => ({ x: x * K * u, y: (R ? dy + y * K : (dy + y) * K) * u })); });
+    return out;
+  }
+
   /** Art metrics in world units (token size / offset, robber spot, piece scale). */
   metrics() {
     const g = this.g, R = g.boardRenderer, hs = this.hs, u = hs / 100, G = g.geometry;
-    if (!R) return { tokR: hs * 0.45, tokDy: 0, robPos: (id) => ({ ...G.hexes[id].center }), pieceK: 1.3 };
+    if (!R) return { tokR: hs * 0.45, tokDy: 0, robPos: (id) => ({ ...G.hexes[id].center }), pieceK: 1.3, chim: this.chimneys() };
     return { tokR: ((R.theme.tokenStyle?.r || 27) * R.tokenScale + 5) * u, tokDy: (R.theme.tokenDy || 0) * u,
-      robPos: (id) => { const p = R.robberPos(id); return { x: G.centerX + p.x * u, y: G.centerY + p.y * u }; }, pieceK: R.pieceScale * 1.15 };
+      robPos: (id) => { const p = R.robberPos(id); return { x: G.centerX + p.x * u, y: G.centerY + p.y * u }; }, pieceK: R.pieceScale * 1.15, chim: this.chimneys() };
   }
 
   // ── the loop ──
@@ -73,7 +84,7 @@ export class BoardLife {
     const why = this.pauseReason(ts);
     this.stats.paused = why;
     if (why) { this.clear(); this.last = 0; this.timer = setTimeout(() => { this.timer = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); }, 250); return; }
-    if (this.last && ts - this.last < FRAME_MS - 2) { this.raf = requestAnimationFrame((t) => this.tick(t)); return; }
+    if (this.last && ts - this.last < this.frameMs - 2) { this.raf = requestAnimationFrame((t) => this.tick(t)); return; }
     const dt = this.last ? Math.min(100, ts - this.last) : FRAME_MS;
     this.last = ts;
     const t0 = performance.now();
@@ -113,7 +124,7 @@ export class BoardLife {
       if (!this.cv.isConnected) g.canvas.after(this.cv);
       this.ctx = this.cv.getContext("2d");
     }
-    const d = Math.min(2, g.pixelRatio || 1), w = Math.round(g.boardWidth * d), h = Math.round(g.boardHeight * d);
+    const d = Math.min(this.maxDpr, g.pixelRatio || 1), w = Math.round(g.boardWidth * d), h = Math.round(g.boardHeight * d);
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     return d;
   }
@@ -122,8 +133,8 @@ export class BoardLife {
   exclusions() {
     const S = this.sim, M = S.model, g = this.g, G = g.geometry, hs = this.hs, u = hs / 100;
     if (this.ex && this.exV === S.version) return this.ex;
-    const hard = new Path2D(), soft = new Path2D(), pills = [];
-    const circ = (P, x, y, r) => { P.moveTo(x + r, y); P.arc(x, y, r, 0, TAU); };
+    const hard = new Path2D(), soft = new Path2D(), pills = [], hardL = [], softL = [];
+    const circ = (P, x, y, r) => { P.moveTo(x + r, y); P.arc(x, y, r, 0, TAU); (P === hard ? hardL : softL).push({ x, y, r }); };
     M.tokens.forEach((t) => circ(hard, t.x, t.y, t.r));
     G.hexes.forEach((h) => { if (h.resource === "fog") circ(hard, h.center.x, h.center.y, hs * 0.95); });
     if (M.robberAt) { circ(hard, M.robberAt.x, M.robberAt.y, hs * 0.44); const c = G.hexes[M.robber].center; circ(hard, c.x, c.y, hs * 0.4); }
@@ -132,12 +143,12 @@ export class BoardLife {
       harbourBadges(g, harbourScale(g)).forEach((q) => [q, q.ship].forEach((b) => {
         if (!b) return;
         const x = G.centerX + (b.x - b.w / 2 - 4) * u, y = G.centerY + (b.y - b.h / 2 - 4) * u, w = (b.w + 8) * u, h = (b.h + 8) * u;
-        hard.rect(x, y, w, h); pills.push({ x, y, w, h });
+        hard.rect(x, y, w, h); pills.push({ x, y, w, h }); hardL.push({ x, y, w, h });
       }));
     } catch (_) { /* no harbours */ }
     M.blds.forEach((n) => circ(soft, n.x, n.y - hs * 0.14, hs * 0.36));
     G.edges.forEach((e) => { if (e.owner != null && e.ship) { const A = G.nodes[e.nodes[0]], B = G.nodes[e.nodes[1]]; circ(soft, (A.x + B.x) / 2, (A.y + B.y) / 2, hs * 0.3); } });
-    this.ex = { hard, soft, pills }; this.exV = S.version;
+    this.ex = { hard, soft, pills, hardL, softL }; this.exV = S.version;
     return this.ex;
   }
 
@@ -179,18 +190,48 @@ export class BoardLife {
     S.wagons.forEach((w) => { if (w.kind === "ship") this.drawBoat(ctx, w, now, px, night); });
     this.drawSheep(ctx, now, px, night);
     this.drawBirds(ctx, now, px, night);
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.fillStyle = "#000"; ctx.fill(ex.soft); ctx.fill(ex.hard);
-    ctx.globalCompositeOperation = "source-over";
+    const near = this.spriteBoxes(now, false);
+    this.erase(ctx, [...ex.softL, ...ex.hardL], near);
     // tier 2: lamplight, wagons, smoke, sparks (erased over tokens, pills, robber)
     if (night) this.drawLamps(ctx, now);
     S.wagons.forEach((w) => { if (w.kind !== "ship") this.drawWagon(ctx, w, now, px, night); });
     this.drawPuffs(ctx, now, px, night);
     this.drawSparks(ctx, now, px);
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.fill(ex.hard);
-    ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
+    this.erase(ctx, ex.hardL, near.concat(this.spriteBoxes(now, true)));
+  }
+
+  /** World boxes [x0, y0, x1, y1] round the sprites (tier 1: boats, sheep, birds; tier 2: wagons, smoke, sparks, lamps), generous. */
+  spriteBoxes(now, tier2) {
+    const S = this.sim, hs = this.hs, out = [], m = 16 / (this.g.view?.scale || 1);
+    const add = (x, y, rx, ry = rx) => out.push([x - rx - m, y - ry - m, x + rx + m, y + ry + m]);
+    if (!tier2) {
+      S.boats.forEach((b) => { const p = S.at(b); add(p.x, p.y, hs * 0.4); });
+      S.wagons.forEach((w) => { if (w.kind === "ship") { const p = S.at(w); add(p.x, p.y, hs * 0.4); } });
+      S.sheep.forEach((s) => { const q = S.sheepAt(s, now); add(q.x, q.y, hs * 0.12); });
+      S.birds.forEach((fl) => S.flockAt(fl, now).birds.forEach((b) => add(b.x, b.y, hs * 0.1)));
+    } else {
+      S.wagons.forEach((w) => { if (w.kind !== "ship") { const p = S.at(w); add(p.x, p.y - hs * 0.1, hs * 0.42); } });
+      S.puffs.forEach((p) => add(p.x + p.dx * 0.7, p.y - hs * 0.3, hs * 0.45 + Math.abs(p.dx), hs * 0.6));
+      S.sparks.forEach((s) => add(s.x, s.y - hs * 0.1, hs * 0.5));
+      if (this.night()) S.model.blds.forEach((n) => add(n.x, n.y, hs * 0.55));
+    }
+    return out;
+  }
+
+  /** Erase (destination-out) only the exclusion shapes some sprite box touches: far cheaper than filling every shape each frame. */
+  erase(ctx, shapes, boxes) {
+    if (!boxes.length) return;
+    const hit = new Path2D(); let n = 0;
+    shapes.forEach((q) => {
+      const x0 = q.r != null ? q.x - q.r : q.x, y0 = q.r != null ? q.y - q.r : q.y, x1 = q.r != null ? q.x + q.r : q.x + q.w, y1 = q.r != null ? q.y + q.r : q.y + q.h;
+      if (!boxes.some((b) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0)) return;
+      if (q.r != null) { hit.moveTo(q.x + q.r, q.y); hit.arc(q.x, q.y, q.r, 0, TAU); } else hit.rect(q.x, q.y, q.w, q.h);
+      n += 1;
+    });
+    if (!n) return;
+    ctx.globalCompositeOperation = "destination-out"; ctx.globalAlpha = 1; ctx.fillStyle = "#000"; ctx.fill(hit);
+    ctx.globalCompositeOperation = "source-over";
   }
 
   /** An upright side-view covered wagon (like the houses, boats and robber): a light canvas hood with a stripe in the player's colour, a wooden
@@ -202,7 +243,8 @@ export class BoardLife {
     const flip = Math.cos(p.ang) < 0 ? -1 : 1;
     let rel = flip > 0 ? p.ang : Math.PI - p.ang; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
     const tilt = Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0;
-    const jolt = Math.abs(Math.sin(now / 120 + (w.phase || 0))) * b * 0.05;
+    const st = w.startle ? clamp01((now - w.startle) / 450) : 1;
+    const jolt = st < 1 ? Math.sin(st * Math.PI) * b * 0.45 : w.holdUntil && now < w.holdUntil ? 0 : Math.abs(Math.sin(now / 120 + (w.phase || 0))) * b * 0.05; // a startled hop when it turns back
     const ink = "rgba(40,28,18,.85)";
     ctx.save();
     ctx.globalAlpha = a;
@@ -271,16 +313,20 @@ export class BoardLife {
 
   /** Soft chimney puffs: a few overlapping discs that grow, rise, drift and fade; visible on light and dark boards. */
   drawPuffs(ctx, now, px, night) {
-    const hs = this.hs, r0 = Math.max(hs * 0.07, 3 * px);
+    const hs = this.hs, r0 = Math.max(hs * 0.05, 2.6 * px), grow = Math.max(hs * 0.2, 9 * px);
     this.sim.puffs.forEach((p) => {
       const t = (now - p.t0) / p.life; if (t < 0 || t >= 1) return;
-      const r = (r0 + hs * 0.12 * t) * p.s, x = p.x + p.dx * t + Math.sin(t * 5) * hs * 0.02, y = p.y - hs * 0.5 * t;
-      const a = Math.min(clamp01(t / 0.12), 1 - t);
-      ctx.globalAlpha = a * 0.85;
-      ctx.fillStyle = night ? "rgba(40,52,66,.35)" : "rgba(70,70,70,.22)";
+      // starts small, white and dense right at the chimney top, then grows, rises, drifts with the wind and thins out
+      const r = (r0 + grow * Math.pow(t, 0.8)) * p.s, x = p.x + p.dx * t * t * 1.4 + Math.sin(t * 5 + p.ph) * hs * 0.012 * t, y = p.y - hs * 0.55 * t;
+      const a = Math.min(clamp01(t / 0.04), Math.pow(1 - t, 1.3));
+      ctx.globalAlpha = a * 0.8 * clamp01((t - 0.08) / 0.2);
+      ctx.fillStyle = night ? "rgba(40,52,66,.35)" : "rgba(70,70,70,.2)";
       ctx.beginPath(); ctx.arc(x + r * 0.12, y + r * 0.14, r * 1.06, 0, TAU); ctx.fill(); // a soft shade, so the puff reads on pale tiles
-      ctx.fillStyle = night ? "#C6CEDA" : "#FAF8F3";
-      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.arc(x - r * 0.55, y + r * 0.25, r * 0.7, 0, TAU); ctx.arc(x + r * 0.5, y + r * 0.3, r * 0.6, 0, TAU); ctx.fill();
+      ctx.globalAlpha = a * (0.98 - 0.35 * t);
+      ctx.fillStyle = night ? "#D2D8E2" : "#FFFFFF";
+      const blob = new Path2D(); blob.arc(x, y, r, 0, TAU); if (t > 0.15) { blob.moveTo(x - r * 0.55 + r * 0.7, y + r * 0.25); blob.arc(x - r * 0.55, y + r * 0.25, r * 0.7, 0, TAU); blob.moveTo(x + r * 0.5 + r * 0.6, y + r * 0.3); blob.arc(x + r * 0.5, y + r * 0.3, r * 0.6, 0, TAU); }
+      ctx.strokeStyle = night ? "rgba(20,28,40,.5)" : "rgba(80,80,80,.4)"; ctx.lineWidth = Math.max(px * 0.9, hs * 0.012); ctx.stroke(blob); // a faint edge: reads as a puff on pale tiles too
+      ctx.fill(blob);
     });
     ctx.globalAlpha = 1;
   }
@@ -377,98 +423,90 @@ const PRESET = { wheat: [226, 190, 96], sheep: [150, 196, 96], wood: [92, 140, 7
 const mix = (c, d, t) => c.map((v, i) => v + (d[i] - v) * t);
 const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(",")},${a})`;
 
-/** One worked piece of land: a soft organic patch in the town's corner of the tile, in the tile's own colours (no outline). */
+/** A point along the patch's inner edge, t in 0..1. */
+function inAt(p, t) { const k = Math.max(0, Math.min(p.inner.length - 1.0001, t * (p.inner.length - 1))), i = Math.floor(k), f = k - i, A = p.inner[i], B = p.inner[i + 1]; return { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f }; }
+
+/** One worked piece of land: a soft rounded lobe in the town's corner of the tile, in the tile's own colours (no outline), clipped to the tile. */
 function drawLand(ctx, p, tile, o) {
   const { hs, night, paper } = o;
   let seed = p.seed + 1;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  // the patch: from the corner along both hex sides, back round a rounded irregular inner edge; clipped to the tile
-  const out = (P, k) => ({ x: p.N.x + (P.x - p.N.x) * k, y: p.N.y + (P.y - p.N.y) * k });
-  const shape = () => {
-    const P = new Path2D();
-    const n0 = out(p.C, -0.15);
-    P.moveTo(n0.x, n0.y); P.lineTo(p.E1.x + (p.E1.x - p.N.x) * 0.02, p.E1.y + (p.E1.y - p.N.y) * 0.02);
-    if (paper) { // torn paper: the inner edge in small ragged steps
-      const pts = []; for (let i = 0; i <= 18; i += 1) { const t = i / 18, a = bez(p.E1, p.c1, p.c2, p.E2, t); pts.push({ x: a.x + (rnd() - 0.5) * hs * 0.035, y: a.y + (rnd() - 0.5) * hs * 0.035 }); }
-      pts.forEach((q) => P.lineTo(q.x, q.y));
-    } else P.bezierCurveTo(p.c1.x, p.c1.y, p.c2.x, p.c2.y, p.E2.x, p.E2.y);
-    P.closePath();
-    return P;
-  };
+  const land = new Path2D();
+  const back = { x: p.N.x - (p.C.x - p.N.x) * 0.2, y: p.N.y - (p.C.y - p.N.y) * 0.2 };
+  land.moveTo(back.x, back.y);
+  const E1o = { x: p.E1.x + (p.E1.x - p.N.x) * 0.15, y: p.E1.y + (p.E1.y - p.N.y) * 0.15 }; land.lineTo(E1o.x, E1o.y); land.lineTo(p.inner[0].x, p.inner[0].y);
+  if (paper) p.inner.forEach((q, i) => { if (!i) return; const A = p.inner[i - 1]; for (let k = 1; k <= 3; k += 1) land.lineTo(A.x + (q.x - A.x) * (k / 3) + (rnd() - 0.5) * hs * 0.03, A.y + (q.y - A.y) * (k / 3) + (rnd() - 0.5) * hs * 0.03); });
+  else for (let i = 1; i < p.inner.length - 1; i += 1) { const A = p.inner[i], B = p.inner[i + 1], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2; if (i === p.inner.length - 2) land.quadraticCurveTo(A.x, A.y, B.x, B.y); else land.quadraticCurveTo(A.x, A.y, mx, my); }
+  const E2o = { x: p.E2.x + (p.E2.x - p.N.x) * 0.15, y: p.E2.y + (p.E2.y - p.N.y) * 0.15 }; land.lineTo(E2o.x, E2o.y);
+  land.closePath();
   const hex = new Path2D(); p.corners.forEach((c, i) => (i ? hex.lineTo(c.x, c.y) : hex.moveTo(c.x, c.y))); hex.closePath();
   ctx.save(); ctx.clip(hex);
-  const land = shape();
   let base;
-  if (p.res === "wheat") base = mix(tile, [118, 78, 40], 0.7);
-  else if (p.res === "sheep") base = mix(mix(tile, [255, 255, 255], 0.3), [170, 226, 100], 0.4);
-  else if (p.res === "wood") base = mix(tile, [214, 198, 128], 0.75);
-  else if (p.res === "brick") base = mix(tile, [238, 172, 120], 0.7);
-  else base = mix(tile, [214, 208, 194], 0.72);
-  if (night) base = mix(base, [20, 30, 40], 0.18);
-  // a soft rim (blended edge), then the patch
+  if (p.res === "wheat") base = mix(tile, [150, 108, 58], 0.38);
+  else if (p.res === "sheep") base = mix(mix(tile, [255, 255, 255], 0.22), [170, 226, 100], 0.3);
+  else if (p.res === "wood") base = mix(tile, [104, 128, 64], 0.45);
+  else if (p.res === "brick") base = mix(tile, [232, 164, 112], 0.5);
+  else base = mix(tile, [212, 206, 192], 0.55);
+  if (night) base = mix(base, [20, 30, 40], 0.15);
+  // the blended rim: wide faint strokes under the fill
   ctx.lineJoin = "round";
-  ctx.strokeStyle = css(base, 0.35); ctx.lineWidth = hs * 0.07; ctx.stroke(land);
-  ctx.strokeStyle = css(base, 0.5); ctx.lineWidth = hs * 0.035; ctx.stroke(land);
-  ctx.fillStyle = css(base, 0.96); ctx.fill(land);
-  if (paper) { ctx.strokeStyle = night ? "rgba(235,228,210,.55)" : "rgba(252,248,236,.9)"; ctx.lineWidth = Math.max(o.px * 1.2, hs * 0.018); ctx.stroke(land); }
+  [[0.11, 0.18], [0.07, 0.3], [0.035, 0.45]].forEach(([w, a]) => { ctx.strokeStyle = css(base, a); ctx.lineWidth = hs * w; ctx.stroke(land); });
+  ctx.fillStyle = css(base, 0.9); ctx.fill(land);
+  if (paper) { ctx.strokeStyle = night ? "rgba(235,228,210,.5)" : "rgba(252,248,236,.85)"; ctx.lineWidth = Math.max(o.px * 1.1, hs * 0.016); ctx.stroke(land); }
   ctx.save(); ctx.clip(land);
-  const dir = Math.atan2(p.D.y - p.N.y, p.D.x - p.N.x);
   if (p.res === "wheat") {
-    // straight furrows along a hex side; rows of ripe gold among the tilled soil. A city: a second plot (the other side's half) in another
-    // tone with its furrows along the other side, a thin path between
-    const ripe = mix(tile, [250, 204, 70], 0.75), dark = mix(base, [60, 40, 20], 0.4), green = mix(tile, [150, 178, 80], 0.45);
-    const furrows = (E, rows, tone) => {
-      const ux = (E.x - p.N.x), uy = (E.y - p.N.y), ul = Math.hypot(ux, uy) || 1, nx = -uy / ul, ny = ux / ul;
+    // fine furrows along a hex side, low contrast, small ears of grain along the rows; a city: its second plot along the other side
+    const soil = mix(base, [90, 62, 34], 0.25), ear = mix(tile, [246, 210, 96], 0.55);
+    const furrows = (E, rows) => {
+      const ux = E.x - p.N.x, uy = E.y - p.N.y, ul = Math.hypot(ux, uy) || 1, dx = ux / ul, dy = uy / ul, nx = -dy, ny = dx;
       const sgn = (p.D.x - p.N.x) * nx + (p.D.y - p.N.y) * ny > 0 ? 1 : -1;
       for (let i = 0; i <= rows; i += 1) {
-        const off = sgn * (i + 0.5) * hs * 0.075, x0 = p.N.x + nx * off - (ux / ul) * hs * 0.3, y0 = p.N.y + ny * off - (uy / ul) * hs * 0.3;
-        const kind = (i + p.seed) % 3;
-        ctx.strokeStyle = kind === 0 ? css(dark, 0.5) : kind === 1 ? css(ripe, night ? 0.75 : 0.95) : css(tone, night ? 0.6 : 0.8);
-        ctx.lineWidth = kind === 0 ? hs * 0.022 : hs * 0.045;
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + (ux / ul) * hs * 1.4, y0 + (uy / ul) * hs * 1.4); ctx.stroke();
+        const off = sgn * (i + 0.5) * hs * 0.07, x0 = p.N.x + nx * off - dx * hs * 0.3, y0 = p.N.y + ny * off - dy * hs * 0.3;
+        ctx.strokeStyle = css(soil, night ? 0.35 : 0.4); ctx.lineWidth = hs * 0.012;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + dx * hs * 1.4, y0 + dy * hs * 1.4); ctx.stroke();
+        ctx.fillStyle = css(ear, night ? 0.6 : 0.85);
+        for (let k = 0; k < 14; k += 1) { const t = (k + ((i * 3 + p.seed) % 2) * 0.5) * 0.1; ctx.beginPath(); ctx.ellipse(x0 + dx * hs * t + nx * sgn * hs * 0.03, y0 + dy * hs * t + ny * sgn * hs * 0.03, hs * 0.014, hs * 0.022, Math.atan2(dy, dx) + 0.5, 0, TAU); ctx.fill(); }
       }
     };
     if (p.city) {
       const half = new Path2D(); half.moveTo(p.N.x + (p.N.x - p.D.x), p.N.y + (p.N.y - p.D.y)); half.lineTo(p.D.x + (p.D.x - p.N.x) * 2, p.D.y + (p.D.y - p.N.y) * 2); half.lineTo(p.E1.x + (p.E1.x - p.N.x), p.E1.y + (p.E1.y - p.N.y)); half.closePath();
-      ctx.save(); ctx.clip(half); furrows(p.E1, 9, green); ctx.restore();
-      ctx.save(); ctx.fillStyle = css(mix(base, [200, 150, 60], 0.25), 0.9); const rest = new Path2D(); rest.rect(p.N.x - hs * 2, p.N.y - hs * 2, hs * 4, hs * 4); rest.addPath(half); ctx.clip(rest, "evenodd"); ctx.fill(land); furrows(p.E2, 9, mix(tile, [196, 170, 70], 0.5)); ctx.restore();
-      ctx.strokeStyle = css(mix(tile, [245, 232, 200], 0.6), 0.95); ctx.lineWidth = hs * 0.03;
-      ctx.beginPath(); ctx.moveTo(p.N.x, p.N.y); ctx.lineTo(p.D.x + (p.D.x - p.N.x) * 0.4, p.D.y + (p.D.y - p.N.y) * 0.4); ctx.stroke();
-    } else furrows(p.E1, 8, green);
+      ctx.save(); ctx.clip(half); furrows(p.E1, 9); ctx.restore();
+      const rest = new Path2D(); rest.rect(p.N.x - hs * 2, p.N.y - hs * 2, hs * 4, hs * 4); rest.addPath(half);
+      ctx.save(); ctx.clip(rest, "evenodd"); ctx.fillStyle = css(mix(base, [200, 170, 90], 0.2), 0.6); ctx.fill(land); furrows(p.E2, 9); ctx.restore();
+      ctx.strokeStyle = css(mix(tile, [245, 232, 200], 0.55), 0.8); ctx.lineWidth = hs * 0.022;
+      ctx.beginPath(); ctx.moveTo(p.N.x, p.N.y); ctx.lineTo(p.D.x + (p.D.x - p.N.x) * 0.3, p.D.y + (p.D.y - p.N.y) * 0.3); ctx.stroke();
+    } else furrows(p.E1, 8);
   } else if (p.res === "brick" || p.res === "ore" || p.res === "wood") {
-    // a clay terrace (steps), a gravel yard (grit), a clearing (grass tufts): texture inside the land
-    const dk = mix(base, [70, 50, 30], 0.35), lt = mix(base, [255, 255, 255], 0.35);
-    if (p.res === "brick") { [0.35, 0.6, 0.85].forEach((t) => { ctx.beginPath(); ctx.arc(p.N.x, p.N.y, t * hs * 0.6, dir - 1.6, dir + 1.6); ctx.strokeStyle = css(dk, 0.5); ctx.lineWidth = hs * 0.022; ctx.stroke(); ctx.beginPath(); ctx.arc(p.N.x, p.N.y, t * hs * 0.6 + hs * 0.025, dir - 1.6, dir + 1.6); ctx.strokeStyle = css(lt, 0.45); ctx.lineWidth = hs * 0.015; ctx.stroke(); }); }
-    else { for (let i = 0; i < 40; i += 1) { const t = rnd(), q = bez(p.E1, p.c1, p.c2, p.E2, t), a2 = rnd() * 0.9 + 0.05, x = p.N.x + (q.x - p.N.x) * a2, y = p.N.y + (q.y - p.N.y) * a2; ctx.fillStyle = css(i % 2 ? dk : lt, p.res === "ore" ? 0.6 : 0.45); ctx.beginPath(); ctx.arc(x, y, hs * (p.res === "ore" ? 0.014 : 0.02), 0, TAU); ctx.fill(); } }
-  } else if (p.res === "sheep") {
-    // a mown meadow: light mowing stripes; a low hedge (A) or a few loose posts with a rail (B) along the inner curve only; sheep grazing
-    ctx.strokeStyle = css(mix(base, [255, 255, 255], 0.3), 0.6); ctx.lineWidth = hs * 0.05;
-    for (let i = 1; i <= 5; i += 2) { ctx.beginPath(); ctx.arc(p.N.x, p.N.y, (i / 6) * hs * 0.6, dir - 1.6, dir + 1.6); ctx.stroke(); }
+    // a clay terrace (steps), a gravel yard (grit), a clearing (soft green with bare earth)
+    const dk = mix(base, [70, 50, 30], 0.35), lt = mix(base, [255, 255, 255], 0.3);
+    if (p.res === "brick") { const a0 = Math.atan2(p.D.y - p.N.y, p.D.x - p.N.x); [0.45, 0.72].forEach((t) => { ctx.beginPath(); ctx.arc(p.N.x, p.N.y, t * p.rho, a0 - 1.2, a0 + 1.2); ctx.strokeStyle = css(dk, 0.4); ctx.lineWidth = hs * 0.018; ctx.stroke(); ctx.beginPath(); ctx.arc(p.N.x, p.N.y, t * p.rho + hs * 0.022, a0 - 1.2, a0 + 1.2); ctx.strokeStyle = css(lt, 0.35); ctx.lineWidth = hs * 0.013; ctx.stroke(); }); }
+    else { const earth = p.res === "wood" ? mix(tile, [120, 92, 56], 0.5) : null; for (let i = 0; i < 34; i += 1) { const q = inAt(p, rnd()), a2 = rnd() * 0.85 + 0.08, x = p.N.x + (q.x - p.N.x) * a2, y = p.N.y + (q.y - p.N.y) * a2; ctx.fillStyle = earth && i % 3 === 0 ? css(earth, 0.5) : css(i % 2 ? dk : lt, p.res === "ore" ? 0.5 : 0.35); ctx.beginPath(); ctx.arc(x, y, hs * (p.res === "ore" ? 0.013 : 0.022), 0, TAU); ctx.fill(); } }
+  } else if (p.res === "sheep") { // mown stripes
+    const a0 = Math.atan2(p.D.y - p.N.y, p.D.x - p.N.x);
+    ctx.strokeStyle = css(mix(base, [255, 255, 255], 0.25), 0.45); ctx.lineWidth = hs * 0.045;
+    [0.3, 0.62].forEach((t) => { ctx.beginPath(); ctx.arc(p.N.x, p.N.y, t * p.rho, a0 - 1.2, a0 + 1.2); ctx.stroke(); });
   }
   ctx.restore();
-  // things standing on the land (not clipped to the patch: they may stand over its edge)
-  const hedge = mix(tile, [40, 84, 34], 0.6);
-  if (p.res === "sheep") { // a low hedge along the inner curve only
+  // things standing on the land
+  if (p.res === "sheep") { // a low hedge along the curved edge: bushes of varied size, a gap for the gate
+    const hedge = mix(tile, [40, 84, 34], 0.6);
     ctx.fillStyle = css(night ? mix(hedge, [10, 20, 30], 0.3) : hedge, 0.95);
-    for (let i = 0; i <= 14; i += 1) { const q = bez(p.E1, p.c1, p.c2, p.E2, 0.06 + i * 0.063); ctx.beginPath(); ctx.arc(q.x, q.y, hs * (0.03 + 0.012 * ((i * 7 + p.seed) % 3)), 0, TAU); ctx.fill(); }
+    const gate = 0.3 + (p.seed % 5) * 0.1;
+    for (let i = 0; i <= 22; i += 1) { const t = 0.04 + i * 0.042; if (Math.abs(t - gate) < 0.07) continue; const q = inAt(p, t); ctx.beginPath(); ctx.arc(q.x + (rnd() - 0.5) * hs * 0.015, q.y + (rnd() - 0.5) * hs * 0.015, hs * (0.018 + rnd() * 0.022), 0, TAU); ctx.fill(); }
     const sx = p.spot.x, sy = p.spot.y, b = hs * 0.05;
     drawSheep1(ctx, sx, sy, b, 1, o.px, night);
-    if (p.city) drawSheep1(ctx, sx + (p.other.x - sx) * 0.45, sy + (p.other.y - sy) * 0.45 + hs * 0.04, b * 0.95, -1, o.px, night);
-  } else if (p.res === "wood") { // a clearing: stumps, the log pile in it
-    const ink = night ? "#0E1418" : "#3A2C1E", lw = Math.max(o.px * 0.8, hs * 0.012), lr = hs * 0.04;
+    if (p.city) drawSheep1(ctx, sx + (p.other.x - sx) * 0.5, sy + (p.other.y - sy) * 0.5 + hs * 0.03, b * 0.95, -1, o.px, night);
+  } else if (p.res === "wood") { // stumps, the log pile in the clearing
+    const ink = night ? "#0E1418" : "#3A2C1E", lw = Math.max(o.px * 0.8, hs * 0.012), lr = hs * 0.038;
     ctx.lineWidth = lw; ctx.strokeStyle = ink;
-    [[0.35, 0.2], [0.6, 0.55]].forEach(([a, t]) => { const q = { x: p.other.x + (p.D.x - p.other.x) * a, y: p.other.y + (p.D.y - p.other.y) * a }; ctx.beginPath(); ctx.ellipse(q.x, q.y + t * 0, lr * 0.8, lr * 0.55, 0, 0, TAU); ctx.fillStyle = night ? "#A88A5E" : "#D9BC8C"; ctx.fill(); ctx.stroke(); });
-    [[-1, 0], [0, 0], [1, 0], [-0.5, -0.86], [0.5, -0.86], [0, -1.72]].forEach(([i, j]) => { const x = p.spot.x + i * lr * 2.02, y = p.spot.y + j * lr * 1.05; ctx.beginPath(); ctx.arc(x, y, lr, 0, TAU); ctx.fillStyle = night ? "#8E6B44" : "#B98A55"; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, lr * 0.45, 0, TAU); ctx.strokeStyle = "rgba(110,70,35,.6)"; ctx.stroke(); ctx.strokeStyle = ink; });
-  } else if (p.res === "brick") { // a dug terrace of bare clay with the brick stack in it
-    ctx.strokeStyle = css(mix(base, [90, 40, 20], 0.4), 0.6); ctx.lineWidth = hs * 0.02;
-    ctx.beginPath(); ctx.moveTo(p.c1.x, p.c1.y); ctx.quadraticCurveTo(p.D.x, p.D.y, p.c2.x, p.c2.y); ctx.stroke();
-    const bw = hs * 0.075, bh = hs * 0.042, ink = night ? "#0E1418" : "#3A2C1E";
+    [0.35, 0.7].forEach((a) => { const q = { x: p.other.x + (p.D.x - p.other.x) * a, y: p.other.y + (p.D.y - p.other.y) * a }; ctx.beginPath(); ctx.ellipse(q.x, q.y, lr * 0.8, lr * 0.55, 0, 0, TAU); ctx.fillStyle = night ? "#A88A5E" : "#D9BC8C"; ctx.fill(); ctx.stroke(); });
+    [[-1, 0], [0, 0], [1, 0], [-0.5, -0.86], [0.5, -0.86], [0, -1.72]].forEach(([i, j]) => { const x = p.spot.x + i * lr * 2.02, y = p.spot.y + j * lr * 1.05; ctx.beginPath(); ctx.arc(x, y, lr, 0, TAU); ctx.fillStyle = night ? "#8E6B44" : "#B98A55"; ctx.fill(); ctx.stroke(); });
+  } else if (p.res === "brick") {
+    const bw = hs * 0.072, bh = hs * 0.04, ink = night ? "#0E1418" : "#3A2C1E";
     ctx.fillStyle = night ? "#B2603A" : "#D27248"; ctx.strokeStyle = ink; ctx.lineWidth = Math.max(o.px * 0.8, hs * 0.012);
     [[0, 3], [1, 2], [2, 1]].forEach(([row, n]) => { for (let i = 0; i < n; i += 1) { ctx.beginPath(); ctx.rect(p.spot.x - (n * bw) / 2 + i * bw, p.spot.y + bh - (row + 1) * bh, bw, bh); ctx.fill(); ctx.stroke(); } });
-  } else if (p.res === "ore") { // a levelled gravel yard in front of the mine
-    ctx.fillStyle = css(mix(base, [60, 60, 60], 0.35), 0.6);
-    for (let i = 0; i < 14; i += 1) { const t = rnd(), q = bez(p.E1, p.c1, p.c2, p.E2, t), a = rnd() * 0.6 + 0.2; ctx.beginPath(); ctx.arc(p.N.x + (q.x - p.N.x) * a, p.N.y + (q.y - p.N.y) * a, hs * 0.012, 0, TAU); ctx.fill(); }
-    const r2 = hs * 0.11, x = p.spot.x, y = p.spot.y, ink = night ? "#0E1418" : "#3A2C1E";
+  } else if (p.res === "ore") {
+    const r2 = hs * 0.1, x = p.spot.x, y = p.spot.y, ink = night ? "#0E1418" : "#3A2C1E";
     ctx.lineWidth = Math.max(o.px * 0.8, hs * 0.012); ctx.strokeStyle = ink;
     ctx.beginPath(); ctx.moveTo(x - r2, y + r2 * 0.4); ctx.quadraticCurveTo(x - r2 * 0.75, y - r2 * 0.95, x, y - r2); ctx.quadraticCurveTo(x + r2 * 0.75, y - r2 * 0.95, x + r2, y + r2 * 0.4); ctx.closePath();
     ctx.fillStyle = night ? "#5D6670" : "#8C96A0"; ctx.fill(); ctx.stroke();
@@ -478,4 +516,3 @@ function drawLand(ctx, p, tile, o) {
   ctx.restore();
 }
 
-function bez(A, B, C, D, t) { const u = 1 - t; return { x: u * u * u * A.x + 3 * u * u * t * B.x + 3 * u * t * t * C.x + t * t * t * D.x, y: u * u * u * A.y + 3 * u * u * t * B.y + 3 * u * t * t * C.y + t * t * t * D.y }; }
