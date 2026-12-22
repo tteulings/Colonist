@@ -13,15 +13,19 @@ body.night{background:#10323E}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:grab}
 #c:active{cursor:grabbing}
 .bar{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;align-items:center;pointer-events:none}
-.bar h1{margin:0 auto 0 0;font-size:16px;font-weight:650;padding:0 14px;height:48px;line-height:48px;white-space:nowrap}
-.bar h1,.bar button,#hint{background:rgba(255,255,255,.82);border-radius:14px;box-shadow:0 1px 4px rgba(10,50,60,.18)}
+
+.bar button,#hint{background:rgba(255,255,255,.82);border-radius:14px;box-shadow:0 1px 4px rgba(10,50,60,.18)}
 .bar button{pointer-events:auto;min-width:48px;height:48px;border:0;padding:0 14px;font:600 15px/1 Outfit,system-ui,sans-serif;color:#22313A;display:flex;gap:7px;align-items:center;cursor:pointer}
 .bar button:active{transform:scale(.96)}
 .bar button:focus-visible{outline:3px solid #22313A;outline-offset:2px}
 .bar svg{width:20px;height:20px;flex:none}
+.seg{display:flex;margin-right:auto;border-radius:14px;overflow:hidden;box-shadow:0 1px 4px rgba(10,50,60,.18)}
+.bar .seg button{border-radius:0;box-shadow:none;justify-content:center;font-size:17px;font-weight:700}
+.bar .seg button[aria-pressed=true]{background:#22313A;color:#fff}
+body.night .bar .seg button[aria-pressed=true]{background:#F2EBDA;color:#22313A}
 #hint{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:11px 16px;font-size:15px;font-weight:500;text-align:center;width:max-content;max-width:calc(100% - 32px);transition:opacity .5s;pointer-events:none}
 #hint.off{opacity:0}
-body.night .bar h1,body.night .bar button,body.night #hint{background:rgba(20,40,50,.86);color:#F2EBDA}
+body.night .bar button,body.night #hint{background:rgba(20,40,50,.86);color:#F2EBDA}
 #msg{position:fixed;inset:0;display:none;place-items:center;padding:28px;text-align:center;font-size:18px;line-height:1.45;background:#DDF1EF;color:#22313A}
 #msg.on{display:grid}
 @media (prefers-reduced-motion:reduce){#hint{transition:none}}
@@ -29,7 +33,7 @@ body.night .bar h1,body.night .bar button,body.night #hint{background:rgba(20,40
 </head>
 <body>
 <canvas id="c" tabindex="0" role="img" aria-label="Het bord in 3D. Pijltjestoetsen draaien, plus en min zoomen."></canvas>
-<div class="bar"><h1>3D-bord</h1>
+<div class="bar"><div class="seg" role="group" aria-label="Stijl van de dorpen"><button id="stA" type="button" aria-pressed="true" aria-label="Stijl A, knus">A</button><button id="stB" type="button" aria-pressed="false" aria-label="Stijl B, haven">B</button></div>
 <button id="night" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg><span>Nacht</span></button>
 <button id="reset" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></svg><span>Herstel</span></button></div>
 <div id="hint">Sleep om te draaien, knijp om te zoomen</div>

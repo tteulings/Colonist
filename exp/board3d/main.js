@@ -4,7 +4,8 @@ import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, Me
 import { createBoardGeometry } from "../../src/sim/rules/boards.js";
 import { SEAT_COLORS_3D as SEATS, P } from "./palette.js";
 import { BOARD, applyBoard } from "./data.js";
-import { Batch, M, rng, col, mixc, box, cone, cyl, ico, settlement, city, road, robber, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, fence, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, TOWN_YAW } from "./build3d.js";
+import { Batch, M, rng, col, mixc, box, cone, cyl, ico, road, robber, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, fence, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo } from "./build3d.js";
+import { newStyle, place as buildPlace, workshop, villagerGeo, henGeo, catGeo, sailGeo, flagGeo } from "./towns.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("c"), S3 = Math.sqrt(3), TAU = Math.PI * 2, TOP = 0.15, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -22,9 +23,12 @@ const colorOf = (seat) => SEATS[POS.players[seat].color];
 const inHexN = (x, z) => Math.max(Math.abs(x) / (S3 / 2), Math.abs(x * 0.5 + z * (S3 / 2)) / (S3 / 2), Math.abs(x * 0.5 - z * (S3 / 2)) / (S3 / 2)); // 0 centre, 1 side
 
 // ── the relief of a tile, local x, z ──
-const PIT = { x: -0.28, z: -0.33 };
+const PITS = new Map(), pitOf = (h) => { // the clay pit lies in the corner farthest from any town
+  if (!PITS.has(h.id)) { const T = h.nodes.map((i) => NODE[i]).filter((n) => n.structure), c = [230, 170, 110, 50, 350, 290].map((d) => { const a = d * Math.PI / 180, x = Math.cos(a) * 0.43, z = Math.sin(a) * 0.43; return { x, z, q: Math.min(1.2, ...T.map((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z))) }; }); PITS.set(h.id, c.reduce((a, b) => (b.q > a.q + 0.01 ? b : a))); }
+  return PITS.get(h.id);
+};
 function relief(h, x, z) {
-  const e = 1 - inHexN(x, z), f = smooth(0.03, 0.4, e), s = h.id * 1.7;
+  const e = 1 - inHexN(x, z), PIT = pitOf(h), f = smooth(0.03, 0.4, e) * h.nodes.reduce((v, i) => (NODE[i].structure ? Math.min(v, smooth(0.42, 0.74, Math.hypot(h.x + x - NODE[i].x, h.z + z - NODE[i].z))) : v), 1), s = h.id * 1.7;
   const n = Math.sin(x * 3.1 + s) * Math.cos(z * 2.7 - s) * 0.5 + Math.sin(x * 6.3 - z * 4.9 + s * 2) * 0.25;
   switch (h.resource) {
     case "wood": return f * (0.06 + 0.07 * n);
@@ -56,7 +60,7 @@ function start() {
 
   // ── light ──
   const sun = new DirectionalLight("#fff", 1), sky = new HemisphereLight("#fff", "#fff", 1);
-  sun.position.set(-5.5, 9, 3.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025;
+  sun.position.set(-3.4, 9, 5.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025;
   Object.assign(sun.shadow.camera, { left: -6.4, right: 6.4, top: 6, bottom: -6, near: 1, far: 22 });
   scene.add(sun, sky);
 
@@ -93,7 +97,7 @@ function start() {
   const sea = new Mesh(seaGeo, seaMat); sea.position.y = -0.02; sea.receiveShadow = true; scene.add(sea);
 
   // ── land: beach, tiles, everything that stands still ──
-  const land = new Batch(), decor = new Batch(), piece = new Batch(), rim = new Batch(), win = new Batch();
+  const land = new Batch(), decor = new Batch(), piece = new Batch(), rim = new Batch();
   const ringPts = (h, r, y, k = 6, jag = 0) => { const out = [], rnd = rng(h.id * 31 + Math.round(r * 100)); for (let i = 0; i < k * 3; i += 1) { const a = (i / (k * 3)) * TAU - Math.PI / 6, f = i % 3 ? 0.94 : 1; const rr = r * f * (1 + (rnd() - 0.5) * jag); out.push([h.x + Math.cos(a) * rr, y, h.z + Math.sin(a) * rr]); } return out; };
   const fan = (h, a, b, c0) => a.forEach((p, i) => { const j = (i + 1) % a.length; if (!b) land.tri([h.x, p[1], h.z], a[j], p, c0); else land.quad(p, a[j], b[j], b[i], c0); });
   HEX.forEach((h) => { // the beach: a flat sand plate under every tile that slopes into the water
@@ -108,7 +112,7 @@ function start() {
   const tileCol = (h, lx, lz, y) => {
     const [base, dk, lt] = TILE[h.resource], n = Math.sin(lx * 17.3 + lz * 9.1 + h.id) * 0.5 + Math.sin(lz * 23.7 - lx * 5.3) * 0.5;
     let c = mixc(base, n > 0 ? lt : dk, Math.abs(n) * 0.13 + clamp((y - 0.07) * 1.6, 0, 0.3) * (n > 0 ? 1 : 0.4));
-    if (h.resource === "brick") { const r = Math.hypot((lx - PIT.x) / 1.15, lz - PIT.z); if (r < 0.13) c = col("#8A4528"); else if (r < 0.2) c = col("#A8502F"); else if (r < 0.27) c = col("#C0623F"); }
+    if (h.resource === "brick") { const PIT = pitOf(h), r = Math.hypot((lx - PIT.x) / 1.15, lz - PIT.z); if (r < 0.13) c = col("#8A4528"); else if (r < 0.2) c = col("#A8502F"); else if (r < 0.27) c = col("#C0623F"); }
     if (robbed(h)) c.lerp(col("#2B3438"), 0.42);
     return c;
   };
@@ -173,7 +177,7 @@ function start() {
       [[3, -0.3], [3, 0.35], [-4, 0.1]].forEach(([i, u]) => { const v = i * 0.093, x = cx * u - sz * v, z = sz * u + cx * v; if (1 - inHexN(x, z) > 0.12 && freeAt(h, x, z, 0, [], { mid: 0.3 })) decor.add(cone(0.045, 0.11, 6), M(h.x + x, ground(h, x, z) + 0.05, h.z + z), dim("#E5B85A")); });
     }
     if (h.resource === "brick") {
-      used.push({ ...PIT, r: 0.3 });
+      const PIT = pitOf(h); used.push({ ...PIT, r: 0.3 });
       scatter(h, 3, 0.09, 7, { used, tall: 0.35 }).forEach((p) => put(pines, h, p, [0.7, 0.85 + p.k * 0.2, 0.7][0], 1.05));
       scatter(h, 5, 0.07, 8, { used }).forEach((p) => decor.add(ico(0.05 + p.k * 0.03, 0), M(h.x + p.x, ground(h, p.x, p.z) + 0.01, h.z + p.z, p.a, [1.2, 0.75, 1]), dim(p.k > 0.5 ? "#C0623F" : "#D8805C")));
       scatter(h, 2, 0.12, 25, { used, mid: 0.24, side: 0.16 }).forEach((p, q) => { const y = ground(h, p.x, p.z); for (let j = 0; j < 3; j += 1) for (let i = 0; i < (j < 2 ? 8 : 3); i += 1) decor.add(box(0.066, 0.03, 0.033), M(h.x + p.x + ((i % 2) - 0.5) * 0.07, y + 0.012 + j * 0.032, h.z + p.z + (Math.floor(i / 2) - 1.5) * 0.037), dim((i * 3 + j + q) % 4 < 2 ? "#E08A5E" : (i + j) % 2 ? "#CB6A42" : "#B95434")); });
@@ -184,11 +188,16 @@ function start() {
     if (h.resource === "ore") {
       const cand = [[-0.36, -0.46, 0.33, 0.92], [0.34, -0.5, 0.3, 0.78], [0.6, -0.12, 0.22, 0.5], [-0.6, 0.02, 0.22, 0.44], [-0.36, 0.46, 0.2, 0.32], [0.4, 0.44, 0.2, 0.34]];
       cand.forEach(([x, z, r, hh], i) => {
-        const near = Math.min(9, ...townAt(h).map((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z))); if (near < 0.64) return; if (hidesRoad(h.x + x, h.z + z, r * 0.6, hh * 0.55)) hh *= 0.6;
+        const near = Math.min(9, ...townAt(h).map((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z))); if (near < 0.66) return; if (hidesRoad(h.x + x, h.z + z, r * 0.6, hh * 0.55)) hh *= 0.6;
         const f = near < 0.66 ? 0.72 : 1, g = cone(r * f, hh * f, 8, 9), a = g.attributes.position, H = hh * f;
         for (let k = 0; k < a.count; k += 1) { const X = a.getX(k), Y = a.getY(k), Z = a.getZ(k), t = Math.atan2(Z, X), q = 1 + 0.2 * Math.sin(t * 3 + h.id + i * 2) * (Y > H * 0.45 ? 0.3 : 1) + 0.07 * Math.sin(Y * 25 + t * 5) + 0.07 * (k % 2 ? 1 : -1) * (Y < H * 0.42 ? 1 : 0) * (Math.floor((Y / H + 0.5) * 9.01) % 2 ? 1 : -0.4); a.setXYZ(k, X * q, Y, Z * q); }
         decor.add(g, M(h.x + x, TOP + H / 2 - 0.03, h.z + z, i * 1.1 + h.id), (X, Y, Z) => { const t = Y / H + 0.5; return dim(t > 0.66 + 0.09 * Math.sin(Math.atan2(Z, X) * 3 + i) ? "#F7FAFC" : ["#76869A", "#8A9AAD", "#7D8DA0", "#98A7B8", "#8595A8", "#A8B5C4", "#93A2B4", "#B0BCC9", "#A3B1C0"][Math.min(8, Math.floor(t * 9))]); });
       });
+      // bare rock with some grain: slabs, cracks, moss and grit
+      const flatAt = (x, z, up) => [h.x + x, ground(h, x, z) + up, h.z + z], free = (x, z) => 1 - inHexN(x, z) > 0.06 && !townAt(h).some((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z) < 0.5), R2 = rng(h.id * 53 + 2), any = () => [(R2() * 2 - 1) * 0.84, (R2() * 2 - 1) * 0.92];
+      for (let i = 0; i < 26; i += 1) { const [x, z] = any(), r = 0.05 + R2() * 0.075, k = 6, a0 = R2() * 6; if (!free(x, z)) continue; const c = dim(["#A9B5C2", "#7F8FA3", "#9FAF9A", "#B4BECA", "#8796A9"][i % 5]), pt = (j) => { const a = a0 + (j / k) * TAU, q = r * (0.7 + 0.4 * Math.abs(Math.sin(j * 2.3 + i))); return flatAt(x + Math.cos(a) * q * 1.3, z + Math.sin(a) * q, 0.008); }; if (!free(x + r, z) || !free(x - r, z) || !free(x, z + r) || !free(x, z - r)) continue; for (let j = 0; j < k; j += 1) decor.tri(flatAt(x, z, 0.009 + (i % 5 === 3 ? 0.014 : 0)), pt(j + 1), pt(j), c); }
+      for (let i = 0; i < 9; i += 1) { let [x, z] = any(), a = R2() * 6; for (let j = 0; j < 4; j += 1) { const x2 = x + Math.cos(a) * 0.07, z2 = z + Math.sin(a) * 0.07, w = 0.006 * (1 - j / 5), nx = -Math.sin(a) * w, nz = Math.cos(a) * w; if (!free(x, z) || !free(x2, z2)) break; decor.quad(flatAt(x + nx, z + nz, 0.011), flatAt(x2 + nx, z2 + nz, 0.011), flatAt(x2 - nx, z2 - nz, 0.011), flatAt(x - nx, z - nz, 0.011), dim("#64748A")); x = x2; z = z2; a += (R2() - 0.5) * 1.5; } }
+      for (let i = 0; i < 70; i += 1) { const [x, z] = any(); if (free(x, z)) decor.add(cone(0.009 + R2() * 0.012, 0.016 + R2() * 0.012, 4), M(...flatAt(x, z, 0.006), R2() * 6), dim(i % 3 ? "#8493A6" : "#B9C3CE")); }
       scatter(h, 6, 0.06, 9, { used: cand.map(([x, z, r]) => ({ x, z, r: r * 0.8 })), side: 0.09 }).forEach((p) => decor.add(ico(0.045 + p.k * 0.035, 0), M(h.x + p.x, ground(h, p.x, p.z) + 0.01, h.z + p.z, p.a, [1.2, 0.8, 1]), dim(p.k > 0.5 ? "#A9B5C2" : "#7C8B9C")));
     }
     if (h.resource === "desert") {
@@ -198,36 +207,40 @@ function start() {
     }
   });
 
+  // each town gets one workshop of its surroundings, a city two (a mine is there anyway)
+  const mills = [], kilns = []; let farms = 0;
+  NODE.filter((n) => n.structure).forEach((n) => { const c = n.adjacentHexes.filter((i) => HEX[i].resource !== "desert"), o = c.map((_, i) => c[(i + n.id) % c.length]).sort((a, b) => (HEX[a].resource === "ore") - (HEX[b].resource === "ore")); n.shop = o[0]; n.shop2 = n.structure === "city" ? o[1] : null; });
   // ── worked land: one patch per town and tile, in the corner toward the town (as in the 2D living board) ──
   NODE.filter((n) => n.structure).forEach((n) => n.adjacentHexes.forEach((id) => {
-    const h = HEX[id], dx = h.x - n.x, dz = h.z - n.z, L = Math.hypot(dx, dz), a0 = Math.atan2(dz, dx), big = n.structure === "city", rho = big ? 0.62 : 0.54, rnd = rng(n.id * 71 + id);
+    const h = HEX[id], dx = h.x - n.x, dz = h.z - n.z, L = Math.hypot(dx, dz), a0 = Math.atan2(dz, dx), big = n.structure === "city", rho = big ? 0.68 : 0.6, rnd = rng(n.id * 71 + id);
     const at = (r, a) => { const X = n.x + Math.cos(a0 + a) * r, Z = n.z + Math.sin(a0 + a) * r; return [X, ground(h, X - h.x, Z - h.z) + 0.012, Z]; }, dim = (c) => (robbed(h) ? mixc(c, "#2B3438", 0.42) : col(c));
     const base = { wheat: mixc(P.wheat[0], "#966C3A", 0.38), sheep: "#C6E48E", wood: mixc(P.forest[0], "#A08A56", 0.5), brick: mixc(P.terra[0], "#E8A470", 0.55), ore: mixc(P.slate[0], "#D4CEC0", 0.6) }[h.resource];
     if (!base || L > 1.1) return;
     const rad = (a) => rho * (1 - 0.08 * Math.cos(a * 5 + n.id)), W = 0.9, k = 9;
     for (let i = 0; i < k; i += 1) for (let j = 0; j < 4; j += 1) { const a = -W + (i / k) * 2 * W, b = -W + ((i + 1) / k) * 2 * W, r = (q, f) => 0.16 + (rad(q) - 0.16) * f; land.quad(at(r(a, j / 4), a), at(r(b, j / 4), b), at(r(b, (j + 1) / 4), b), at(r(a, (j + 1) / 4), a), mixc(dim(base), "#fff", ((i + j) % 2) * 0.05)); }
     const on = (r, a, up = 0) => { const p = at(r, a); return [p[0], p[1] + up, p[2]]; };
-    { const T = (r, a, y = 0) => M(...on(r, a, -0.012), -a0 - a + y); if ((n.id + id) % 3 === 0) { barrel(decor, T(0.285, -0.55)); barrel(decor, T(0.3, -0.29), 0.85); } else if ((n.id + id) % 3 === 1) { crate(decor, T(0.29, 0.52, 0.3)); crate(decor, T(0.385, 0.6, 0.8), 0.8); } if (h.resource !== "sheep" && h.resource !== "ore") fence(decor, T(rho + 0.03, 0.5, Math.PI / 2), 4); }
-    if (h.resource === "wheat") for (let i = 0; i < 6; i += 1) for (let j = 0; j < 8; j += 1) { const u = 0.2 + j * 0.052, v = (i - 2.5) * 0.085, r = Math.hypot(u, v), a = Math.atan2(v, u); if (r > rho - 0.03 || Math.abs(a) > 0.85) continue; decor.add(cone(0.02, 0.07, 4), M(...on(r, a, 0.03), rnd() * 3), dim("#FADD88")); }
-    if (h.resource === "sheep") { for (let i = 0; i <= 13; i += 1) { if (i === 5 || i === 6) continue; const a = -W + (i / 13) * 2 * W; decor.add(ico(0.04 + rnd() * 0.015, 0), M(...on(rad(a), a, 0.02), rnd() * 6), dim(i % 2 ? "#5E8F3E" : "#6FA04A")); } sheep.push({ h, pen: 1, x: at(0.38, 0.1)[0] - h.x, z: at(0.38, 0.1)[2] - h.z, k: rnd(), a: rnd() * 6 }); }
-    if (h.resource === "wood") { [[0.42, -0.5], [0.47, 0.1], [0.36, 0.62]].forEach(([r, a]) => { decor.add(cyl(0.028, 0.034, 0.05, 7), M(...on(r, a, 0.02)), (x, y) => dim(y > 0.024 ? "#E3C796" : "#8A6440")); });
-      [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1], [0, 2]].forEach(([i, j]) => { const p = on(0.34, -0.05, 0.03 + j * 0.05), t = a0 + Math.PI / 2; decor.add(cyl(0.03, 0.03, 0.2, 7), M(p[0] + Math.cos(t) * i * 0.062, p[1], p[2] + Math.sin(t) * i * 0.062, [0, -a0, Math.PI / 2]), (x, y) => dim(Math.abs(y) > 0.099 ? "#EBCF9C" : "#A87748")); }); }
-    if (h.resource === "brick") { [[0, 3], [1, 2], [2, 1]].forEach(([j, c]) => { for (let i = 0; i < c; i += 1) { const p = on(0.38, 0.1, 0.028 + j * 0.052), t = a0 + Math.PI / 2, o = (i - (c - 1) / 2) * 0.1; decor.add(box(0.07, 0.046, 0.092), M(p[0] + Math.cos(t) * o, p[1], p[2] + Math.sin(t) * o, -a0), dim((i + j) % 2 ? "#D9774E" : "#C25F38")); } }); }
+    { const T = (r, a, y = 0) => M(...on(r, a, -0.012), -a0 - a + y); if (h.resource !== "sheep" && h.resource !== "ore") fence(decor, T(rho + 0.03, 0.5, Math.PI / 2), 4); }
+    if (h.resource === "wheat") for (let i = 0; i < 9; i += 1) for (let j = 0; j < 8; j += 1) { const u = 0.36 + j * 0.045, v = (i - 4) * 0.068, r = Math.hypot(u, v), a = Math.atan2(v, u); if (r > rho - 0.03 || r < (big ? 0.47 : 0.4) || Math.abs(a) > 0.8 || (n.shop === id && Math.hypot(r * Math.cos(a - (big ? 0.5 : 0.12)) - 0.53, r * Math.sin(a - (big ? 0.5 : 0.12))) < 0.13)) continue; grain.push({ m: M(...on(r, a, -0.01), rnd() * 6, 0.62 + rnd() * 0.15), tint: 1.05 * (robbed(h) ? 0.62 : 1) }); }
+    if (n.shop === id || n.shop2 === id) { const p = on(h.resource === "ore" ? 0.5 : 0.53, h.resource === "ore" ? 0.62 : big ? 0.5 : 0.12, -0.012), w = workshop(decor, h.resource, M(p[0], p[1], p[2], HOME.yaw + ((n.id % 3) - 1) * 0.25), colorOf(n.owner), h.resource === "wheat" && farms++ % 2); if (w.sail) mills.push(w.sail); if (w.smoke) kilns.push(w.smoke); }
+    if (h.resource === "sheep") { for (let i = 0; i <= 13; i += 1) { if (i === 5 || i === 6) continue; const a = -W + (i / 13) * 2 * W; decor.add(ico(0.04 + rnd() * 0.015, 0), M(...on(rad(a), a, 0.02), rnd() * 6), dim(i % 2 ? "#5E8F3E" : "#6FA04A")); } sheep.push({ h, pen: 1, x: at(0.5, -0.32)[0] - h.x, z: at(0.5, -0.32)[2] - h.z, k: rnd(), a: rnd() * 6 }); }
+    if (h.resource === "wood") { [[0.5, -0.62], [0.56, -0.12], [0.46, 0.72]].forEach(([r, a]) => { decor.add(cyl(0.028, 0.034, 0.05, 7), M(...on(r, a, 0.02)), (x, y) => dim(y > 0.024 ? "#E3C796" : "#8A6440")); });
+      [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1], [0, 2]].forEach(([i, j]) => { const p = on(0.51, -0.36, 0.024 + j * 0.04), t = a0 + Math.PI / 2; decor.add(cyl(0.024, 0.024, 0.16, 7), M(p[0] + Math.cos(t) * i * 0.05, p[1], p[2] + Math.sin(t) * i * 0.05, [0, -a0, Math.PI / 2]), (x, y) => dim(Math.abs(y) > 0.079 ? "#EBCF9C" : "#A87748")); }); }
+    if (h.resource === "brick") { [[0, 3], [1, 2], [2, 1]].forEach(([j, c]) => { for (let i = 0; i < c; i += 1) { const p = on(0.52, -0.38, 0.02 + j * 0.036), t = a0 + Math.PI / 2, o = (i - (c - 1) / 2) * 0.07; decor.add(box(0.05, 0.033, 0.065), M(p[0] + Math.cos(t) * o, p[1], p[2] + Math.sin(t) * o, -a0), dim((i + j) % 2 ? "#D9774E" : "#C25F38")); } }); }
     if (h.resource === "ore") { // a mine in the hillside by the town, its mouth to the open tile
-      const C = Math.cos(a0), D = Math.sin(a0), R1 = (r, side, up) => { const q = on(r, 0, up); return [q[0] - D * side, q[1], q[2] + C * side]; }, y = -a0 + Math.PI / 2, F = 0.445;
-      [[0.33, 0, 0.15, 1], [0.31, 0.11, 0.1, 0.8], [0.33, -0.12, 0.09, 0.85]].forEach(([r, w, k, u], i) => decor.add(ico(k, 1), M(...R1(r, w, 0), y + i, [1.05, u, 0.95]), (X, Y) => dim(Y > k * 0.45 ? "#A9B5C1" : Y > 0 ? "#8C96A0" : "#76808B")));
+      const C = Math.cos(a0), D = Math.sin(a0), R1 = (r, side, up) => { const q = on(r, 0, up); return [q[0] - D * side, q[1], q[2] + C * side]; }, y = -a0 + Math.PI / 2, F = 0.6;
+      [[0.52, 0, 0.115, 1.1], [0.51, 0.09, 0.08, 0.9], [0.52, -0.095, 0.075, 0.9]].forEach(([r, w, k, u], i) => decor.add(ico(k, 1), M(...R1(r, w, 0), y + i, [1.05, u, 0.95]), (X, Y) => dim(Y > k * 0.45 ? "#A9B5C1" : Y > 0 ? "#8C96A0" : "#76808B")));
       decor.add(box(0.088, 0.115, 0.05), M(...R1(F - 0.012, 0, 0.055), y), "#1E1A18"); [-1, 1].forEach((s) => decor.add(box(0.022, 0.135, 0.03), M(...R1(F + 0.012, s * 0.054, 0.06), y), "#8A6038")); decor.add(box(0.15, 0.026, 0.036), M(...R1(F + 0.012, 0, 0.135), y), "#A5754A");
-      { const O = 0.53; // rails and an ore cart
+      { const O = 0.68; // rails and an ore cart
         [-1, 1].forEach((s) => decor.add(box(0.2, 0.01, 0.009), M(...R1(F + 0.115, s * 0.027, 0.012), -a0), "#5A5F66")); for (let i = 0; i < 6; i += 1) decor.add(box(0.014, 0.008, 0.082), M(...R1(F + 0.035 + i * 0.032, 0, 0.003), -a0), "#8A6038");
         decor.add(cyl(0.05, 0.036, 0.05, 4), M(...R1(O, 0, 0.055), -a0 + Math.PI / 4), "#7A5636"); decor.add(box(0.078, 0.01, 0.078), M(...R1(O, 0, 0.08), -a0), "#4E4A46"); [[0, 0, 0.026], [0.02, 0.014, 0.018], [-0.02, -0.012, 0.018]].forEach(([u, w, r]) => decor.add(ico(r, 0), M(...R1(O + u, w, 0.092), 1), dim("#C3CEDB")));
         [-1, 1].forEach((s) => [-0.022, 0.022].forEach((u) => decor.add(cyl(0.013, 0.013, 0.008, 7), M(...R1(O + u, s * 0.03, 0.026), [Math.PI / 2, 0, a0]), "#3A3E44"))); }
-      for (let i = 0; i < 9; i += 1) { const q = on(0.25 + rnd() * 0.3, (rnd() - 0.5) * 1.6, 0.008); decor.add(ico(0.014 + rnd() * 0.012), M(...q), dim("#9AA5B0")); } }
+      for (let i = 0; i < 9; i += 1) { const q = on(0.45 + rnd() * 0.15, (rnd() - 0.5) * 1.6, 0.008); decor.add(ico(0.014 + rnd() * 0.012), M(...q), dim("#9AA5B0")); } }
   }));
 
   // ── pieces ──
-  const chimneys = [];
+  const STY = { A: newStyle(), B: newStyle() }, towns = NODE.filter((n) => n.structure);
   G.edges.forEach((e) => { if (e.owner == null) return; const [A, B] = e.nodes.map((i) => NODE[i]); road(piece, rim, M((A.x + B.x) / 2, TOP + 0.075, (A.z + B.z) / 2, -Math.atan2(B.z - A.z, B.x - A.x)), 0.8, colorOf(e.owner)); });
-  NODE.forEach((n) => { if (!n.structure) return; const m = M(n.x, TOP - 0.02, n.z, TOWN_YAW, 0.98); (n.structure === "city" ? city : settlement)(piece, rim, win, m, colorOf(n.owner)).forEach((p) => chimneys.push(p)); });
+  towns.forEach((n) => { n.side = NODE[n.neighbors[0]] && n.neighbors.some((i) => Math.abs(NODE[i].x - n.x) < 0.01 && NODE[i].z < n.z) ? 1 : -1; ["A", "B"].forEach((k) => buildPlace(STY[k], k, n, n.side, HOME.yaw, TOP + 0.012, colorOf(n.owner))); }); // side: which way its three roads point
   const rh = HEX[POS.robberHexId]; robber(piece, rim, M(rh.x + ROB.x, ground(rh, ROB.x, ROB.z) - 0.01, rh.z + ROB.z, 0.15));
 
   // ── harbours: two jetties from the corners to a landing, the sign floats above it ──
@@ -241,25 +254,36 @@ function start() {
 
   const mk = (b, mat, cast = true) => { const m = new Mesh(b.build(), mat); m.castShadow = cast; m.receiveShadow = cast; scene.add(m); return m; };
   mk(land, lambert); mk(decor, lambert); mk(piece, lambert);
+  const lampMat = new MeshBasicMaterial({ color: "#FFF3C4" });
   const rimMat = new MeshBasicMaterial({ color: "#FBF6EA", side: BackSide }), winMat = new MeshBasicMaterial({ color: "#2A2420" });
-  mk(rim, rimMat, false); mk(win, winMat, false);
+  mk(rim, rimMat, false);
+  Object.values(STY).forEach((s) => { s.smoke.push(...kilns); s.mesh = [mk(s.b, lambert), mk(s.rim, rimMat, false), mk(s.win, winMat, false), mk(s.lamp, lampMat, false)]; });
+  let style = params.get("style") === "B" ? "B" : "A", chimneys = STY[style].smoke;
   const inst = (geo, list, cast = true) => { const m = new InstancedMesh(geo, lambert, list.length); const c = new Color(); list.forEach((t, i) => { m.setMatrixAt(i, t.m); m.setColorAt(i, c.setScalar(t.tint ?? 1)); }); m.castShadow = cast; m.receiveShadow = cast; m.frustumCulled = false; scene.add(m); return m; };
   inst(pineGeo(), pines); inst(treeGeo(), trees); inst(grainGeo(), grain, false);
   sheep.forEach((s) => { s.m = M(); });
   const flock = inst(sheepGeo(), sheep, false);
 
   // ── life: wagons between towns, boats, smoke; soft blobs as their shadow ──
+  const people = towns.flatMap((n) => Array.from({ length: n.structure === "city" ? 4 : 2 }, (_, i) => ({ n, i, k: i * 0.37 + rng(n.id * 9)() }))), hens = towns.filter((n) => n.structure !== "city").flatMap((n) => [0, 1, 2].map((i) => ({ n, i, k: rng(n.id * 5 + i)() }))), cats = towns.filter((n) => n.id % 2 || n.structure === "city");
+  const crowd = (geo, list, tint) => { const m = new InstancedMesh(geo, lambert, Math.max(1, list.length)), c = new Color(); list.forEach((o, i) => m.setColorAt(i, c.set(tint(o, i)))); m.frustumCulled = false; scene.add(m); return m; };
+  const folk = crowd(villagerGeo(), people, (o, i) => ["#FFD9A0", "#BFE3F2", "#F6B8B0", "#D9F0B4", "#E3CCF5"][i % 5]), poultry = crowd(henGeo(), hens, (o) => (o.k > 0.5 ? "#FFFFFF" : "#D99A5E")), cat = crowd(catGeo(), cats, (o, i) => ["#E89A4C", "#5A5650", "#FFFFFF"][i % 3]), sails = crowd(sailGeo(), mills, () => "#fff");
+  const local = (n, x, z, y = 0) => { const c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw), X = x * n.side; return [n.x + X * c + z * s, TOP + 0.024 + y, n.z - X * s + z * c]; }; // a point of a town's own frame
+  cats.forEach((n, i) => cat.setMatrixAt(i, M(...local(n, n.structure === "city" ? -0.2 : 0.09, n.structure === "city" ? 0.245 : 0.1), 1 + n.id, 1.25)));
+  const flagU = { value: 0 }, flagMat = new MeshLambertMaterial({ vertexColors: true });
+  flagMat.onBeforeCompile = (s) => { s.uniforms.uT = flagU; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT;").replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat fw = position.x * 7.; transformed.z += sin(position.x * 48. - uT * 6. + instanceMatrix[3].x) * .016 * fw; transformed.y -= position.x * .12 + sin(position.x * 30. - uT * 5.) * .004 * fw;"); };
+  const flags = new InstancedMesh(flagGeo(), flagMat, Math.max(1, STY.A.flags.length)); flags.frustumCulled = false; scene.add(flags); { const c = new Color(); STY.A.flags.forEach(([, k], i) => flags.setColorAt(i, c.set(k))); }
   const walks = findWalks();
   const wagons = walks.map((w, i) => { const m = new Mesh(wagonGeo(colorOf(w.seat), i), lambert); scene.add(m); return { ...w, m, d: w.L * [0.3, 0.55, 0.72, 0.4][i % 4], dir: i % 2 ? -1 : 1 }; });
   const many = (geo, n) => { const m = new InstancedMesh(geo, lambert, n); m.frustumCulled = false; scene.add(m); return m; }, wheels = many(wheelGeo(), wagons.length * 4), legs = many(legGeo(), wagons.length * 4);
   const boats = [["#FCF8EE", 5.75, 0.5, 0.05], [SEATS.red.base, 6.0, -2.3, -0.04], ["#FCF8EE", 5.85, 2.62, 0.045], [SEATS.blue.base, 6.1, 1.35, -0.05]].map(([c, r, a, v]) => { const m = new Mesh(boatGeo(c), lambert); m.scale.setScalar(1.25); scene.add(m); return { m, r, a, v }; });
   const blobMat = new MeshBasicMaterial({ color: "#0F2A2A", transparent: true, opacity: 0.24, depthWrite: false }), blobGeo = new CircleGeometry(1, 14); blobGeo.rotateX(-Math.PI / 2);
-  const blobs = new InstancedMesh(blobGeo, blobMat, sheep.length + wagons.length + boats.length); blobs.frustumCulled = false; blobs.renderOrder = 1; scene.add(blobs);
+  const blobs = new InstancedMesh(blobGeo, blobMat, sheep.length + wagons.length + boats.length + people.length); blobs.frustumCulled = false; blobs.renderOrder = 1; scene.add(blobs);
   // smoke: soft puffs that face you (one instanced quad; the matrix carries place, size, fade and turn)
   const PUFF = 6, pc2 = document.createElement("canvas"); pc2.width = pc2.height = 128;
   { const x = pc2.getContext("2d"); [[64, 70, 44], [42, 62, 30], [84, 56, 32], [62, 42, 30], [88, 80, 26], [40, 84, 26]].forEach(([a, b, r]) => { const g = x.createRadialGradient(a, b, 0, a, b, r); g.addColorStop(0, "rgba(255,255,255,.55)"); g.addColorStop(0.5, "rgba(255,255,255,.28)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }); }
   const smokeU = { map: { value: new CanvasTexture(pc2) }, uC: { value: new Color("#fff") }, uA: { value: 0.75 } };
-  const smoke = new InstancedMesh(new PlaneGeometry(1, 1), new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: smokeU, vertexShader: "varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = instanceMatrix[0][1]; float r = instanceMatrix[0][2]; vec4 p = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); p.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * instanceMatrix[0][0]; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main(){ float a = texture2D(map, vUv).a * vA * uA; gl_FragColor = vec4(uC, a);\n#include <colorspace_fragment>\n}" }), chimneys.length * PUFF); smoke.frustumCulled = false; smoke.renderOrder = 6; scene.add(smoke);
+  const smoke = new InstancedMesh(new PlaneGeometry(1, 1), new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: smokeU, vertexShader: "varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = instanceMatrix[0][1]; float r = instanceMatrix[0][2]; vec4 p = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); p.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * instanceMatrix[0][0]; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main(){ float a = texture2D(map, vUv).a * vA * uA; gl_FragColor = vec4(uC, a);\n#include <colorspace_fragment>\n}" }), Math.max(STY.A.smoke.length, STY.B.smoke.length) * PUFF); smoke.frustumCulled = false; smoke.renderOrder = 6; scene.add(smoke);
 
   function findWalks() { // town to town over one player's roads
     const out = [];
@@ -284,9 +308,16 @@ function start() {
       flock.setMatrixAt(i, M(s.h.x + x, y + Math.abs(Math.sin(f * 9.4)) * 0.012, s.h.z + z, yaw, 1.15)); blob(s.h.x + x + 0.02, y + 0.02, s.h.z + z, yaw, 0.1);
     });
     flock.instanceMatrix.needsUpdate = true;
+    people.forEach((o, i) => { // to and fro through the yard (the open side between the roads), with a stop at each end
+      const u = (t * 0.045 + o.k) % 1, go = u < 0.5 ? smooth(0.06, 0.44, u) : 1 - smooth(0.56, 0.94, u), back = u > 0.5, city = o.n.structure === "city", side = city && o.i > 1, a = side ? -0.62 + go * 1.2 : 3.5 + go * 1.38 + o.i * 0.06, r = (city ? 0.352 : 0.3) - (o.i % 2) * 0.035, step = go > 0.01 && go < 0.99;
+      const p = local(o.n, Math.cos(a) * r, -Math.sin(a) * r, step ? Math.abs(Math.sin(t * 9 + o.k * 9)) * 0.006 : 0), h = a + (back ? -1 : 1) * Math.PI / 2, yaw = HOME.yaw + (o.n.side > 0 ? h : Math.PI - h); folk.setMatrixAt(i, M(p[0], p[1], p[2], yaw, 1.3)); blob(p[0], TOP + 0.027, p[2], 0, 0.028);
+    });
+    hens.forEach((o, i) => { const q = t * 0.3 + o.k * 9, sg = Math.floor(q), f = smooth(0.75, 1, q - sg), w = (n) => [0.02 + o.i * 0.035 + Math.sin(n * 7.1 + o.i) * 0.03, 0.26 + Math.cos(n * 4.3 + o.i * 2) * 0.025], A = w(sg), B = w(sg + 1), peck = q - sg < 0.6 && Math.sin(t * 11 + o.i) > 0.3 ? -0.5 : 0; poultry.setMatrixAt(i, M(...local(o.n, A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f), [0, sg * 2.4 + o.i, peck], 1.25)); });
+    mills.forEach((m, i) => sails.setMatrixAt(i, mm.copy(m).multiply(M(0, 0, 0, [0, 0, -t * 0.7 - i]))));
+    folk.instanceMatrix.needsUpdate = poultry.instanceMatrix.needsUpdate = sails.instanceMatrix.needsUpdate = true; flagU.value = t;
     wagons.forEach((w) => {
-      w.d += w.dir * dt * 0.13; if (w.d > w.L - 0.2) { w.d = w.L - 0.2; w.dir = -1; } if (w.d < 0.2) { w.d = 0.2; w.dir = 1; }
-      const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09), yaw = -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir), s = smooth(0.2, 0.36, Math.min(w.d, w.L - w.d));
+      w.d += w.dir * dt * 0.13; if (w.d > w.L - 0.3) { w.d = w.L - 0.3; w.dir = -1; } if (w.d < 0.3) { w.d = 0.3; w.dir = 1; }
+      const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09), yaw = -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir), s = smooth(0.3, 0.46, Math.min(w.d, w.L - w.d));
       w.m.visible = s > 0.02; w.m.position.set(p[0], TOP + 0.126, p[1]); w.m.rotation.y = yaw; w.m.scale.setScalar(Math.max(s, 0.01));
       blob(p[0], TOP + 0.129, p[1], yaw, 0.12 * s);
       const base = M(p[0], TOP + 0.126, p[1], yaw, Math.max(s, 0.01)), i = wagons.indexOf(w); w.roll = (w.roll || 0) + dt * 0.13; // turned by the way it went
@@ -297,6 +328,7 @@ function start() {
     boats.forEach((w, i) => { const a = w.a + t * w.v * 0.35, r = w.r + Math.sin(a * 6 + i) * 0.12; w.m.position.set(Math.cos(a) * r, 0.02 + Math.sin(t * 1.3 + i) * 0.012, Math.sin(a) * r); w.m.rotation.set(Math.sin(t * 1.1 + i) * 0.05, -a - (w.v > 0 ? Math.PI / 2 : -Math.PI / 2), 0); blob(w.m.position.x + 0.05, 0.012, w.m.position.z, w.m.rotation.y, 0.3); });
     blobs.instanceMatrix.needsUpdate = true;
     chimneys.forEach((c, i) => { for (let k = 0; k < PUFF; k += 1) { const u = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.07 + u * 0.24; E[1] = smooth(0, 0.1, u) * (1 - smooth(0.35, 1, u)); E[2] = i + k * 2 + u; E[12] = c.x + u * u * 0.3 + Math.sin(u * 5 + i) * 0.02; E[13] = c.y + u * 0.55; E[14] = c.z - u * u * 0.08; smoke.setMatrixAt(i * PUFF + k, mm); } });
+    for (let i = chimneys.length * PUFF; i < smoke.count; i += 1) { const E = mm.identity().elements; E[0] = 0; E[1] = 0; smoke.setMatrixAt(i, mm); }
     smoke.instanceMatrix.needsUpdate = true;
   }
 
@@ -344,19 +376,25 @@ function start() {
   // lamplight at night: one soft glow per town and per landing
   const gc = document.createElement("canvas"); gc.width = gc.height = 64; { const x = gc.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,196,110,.85)"); g.addColorStop(0.35, "rgba(255,170,80,.32)"); g.addColorStop(1, "rgba(255,150,60,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
   const gt = new CanvasTexture(gc); gt.colorSpace = SRGBColorSpace;
-  const glow = new Mesh(cards([...NODE.filter((n) => n.structure).map((n) => ({ x: n.x, y: TOP + 0.2, z: n.z, w: n.structure === "city" ? 0.85 : 0.65, h: n.structure === "city" ? 0.7 : 0.55, up: 0, u: [0, 0, 1, 1] })), ...signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), boardMat(gt, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 }, uniforms: { map: { value: gt }, uLift: { value: 0 }, uScr: scr, uDim: { value: 0.75 } } }));
+  const glow = new Mesh(cards([...NODE.filter((n) => n.structure).map((n) => ({ x: n.x, y: TOP + 0.2, z: n.z, w: n.structure === "city" ? 0.85 : 0.65, h: n.structure === "city" ? 0.7 : 0.55, up: 0, u: [0, 0, 1, 1] })), ...STY.A.lamps.map((p) => ({ x: p.x, y: p.y, z: p.z, w: 0.13, h: 0.13, up: 0, u: [0, 0, 1, 1] })), ...signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), boardMat(gt, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 }, uniforms: { map: { value: gt }, uLift: { value: 0 }, uScr: scr, uDim: { value: 0.5 } } }));
   glow.frustumCulled = false; glow.renderOrder = 5; glow.visible = false; scene.add(glow);
 
-  let night = params.has("night");
+  let dirty = true, clock = 3, hintT = 0, night = params.has("night");
   function setNight(on) {
     night = on;
     sun.color.set(on ? "#9DB9F0" : "#FFE9C4"); sun.intensity = on ? 0.62 : 2.75; sky.color.set(on ? "#5C78A8" : "#E4F2FF"); sky.groundColor.set(on ? "#2A3A4A" : "#D9C49A"); sky.intensity = on ? 0.95 : 1.65;
-    winMat.color.set(on ? "#FFD480" : "#2A2420"); rimMat.color.set(on ? "#8E9AA0" : "#FBF6EA"); smokeU.uA.value = on ? 0.4 : 0.75; smokeU.uC.value.set(on ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = on ? 0.35 : 0.24; dimU.value = on ? 0.8 : 1; glow.visible = on;
+    winMat.color.set(on ? "#FFD480" : "#2A2420"); lampMat.color.set(on ? "#FFE7A6" : "#FFF3C4"); rimMat.color.set(on ? "#8E9AA0" : "#FBF6EA"); smokeU.uA.value = on ? 0.4 : 0.75; smokeU.uC.value.set(on ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = on ? 0.35 : 0.24; dimU.value = on ? 0.8 : 1; glow.visible = on;
     scene.background = new Color(on ? "#10323E" : "#2F939D"); document.body.classList.toggle("night", on); const b = $("night"); b.querySelector("path").setAttribute("d", on ? "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19" : "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"); b.setAttribute("aria-pressed", String(on)); b.querySelector("span").textContent = on ? "Dag" : "Nacht"; dirty = true;
   }
 
+  function setStyle(k) {
+    style = k; chimneys = STY[k].smoke; Object.entries(STY).forEach(([n, s]) => s.mesh.forEach((m) => { m.visible = n === k; })); STY[k].flags.forEach(([p], i) => flags.setMatrixAt(i, M(p.x, p.y, p.z, HOME.yaw + 0.25, 1))); flags.instanceMatrix.needsUpdate = true;
+    ["A", "B"].forEach((n) => $(`st${n}`).setAttribute("aria-pressed", String(n === k))); if (clock) life(clock, 0); renderer.shadowMap.needsUpdate = true; dirty = true;
+  }
+  ["A", "B"].forEach((k) => { $(`st${k}`).onclick = () => { setStyle(k); const h = $("hint"); h.textContent = k === "A" ? "Stijl A: knus sprookjesdorp" : "Stijl B: net havenstadje"; h.classList.remove("off"); clearTimeout(hintT); hintT = setTimeout(gone, 2200); }; });
+
   // ── camera: a turntable round a point on the board ──
-  const cam = new PerspectiveCamera(46, 1, 0.3, 120), EL = [0.56, 1.45], v = { yaw: HOME.yaw, el: HOME.el, d: 20, x: 0, z: 0 }; let vel = { yaw: 0, el: 0 }, fit = 20, homeZ = 0, tween = null, dirty = true, W = 1, H = 1;
+  const cam = new PerspectiveCamera(46, 1, 0.3, 120), EL = [0.56, 1.45], v = { yaw: HOME.yaw, el: HOME.el, d: 20, x: 0, z: 0 }; let vel = { yaw: 0, el: 0 }, fit = 20, homeZ = 0, tween = null, W = 1, H = 1;
   // what the starting view must show: every number, town and road, and every tile (its outer 12 percent may touch the edge)
   const FIT = [...HEX.flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.88, TOP, h.z + Math.sin(a) * 0.88]; })), ...NODE.filter((n) => n.structure).flatMap((n) => [[-0.22, 0], [0.22, 0], [0, -0.22], [0, 0.22]].map(([a, b]) => [n.x + a, 0.4, n.z + b]))].map((p) => new Vector3(...p));
   function place(o = v) { const c = Math.cos(o.el); cam.position.set(o.x + Math.sin(o.yaw) * c * o.d, TOP + Math.sin(o.el) * o.d, o.z + Math.cos(o.yaw) * c * o.d); cam.lookAt(o.x, TOP, o.z); cam.updateMatrixWorld(); }
@@ -401,7 +439,7 @@ function start() {
   $("night").onclick = () => setNight(!night);
 
   // ── the loop: full speed while you move the board, 30 a second for the life on it, nothing at all when hidden or (reduced motion) still ──
-  let raf = 0, last = 0, clock = 3, slow = 0;
+  let raf = 0, last = 0, slow = 0;
   function draw() {
     place(); scr.value.set(W, H); lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el));
     seaU.uT.value = clock; renderer.render(scene, cam); dirty = false;
@@ -432,9 +470,9 @@ function start() {
   }
   const colorName = (s) => POS.players[s].color;
 
-  resize(); setNight(night); life(clock, 0); renderer.shadowMap.needsUpdate = true; draw(); run();
-  setTimeout(gone, 7000);
-  window.board3d = { view: v, get fit() { return fit; }, setNight, frame(t, dt = 0) { clock = t; life(t, dt); draw(); return this.info(); }, wagons, chimneys, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr }), position: POS, readable };
+  resize(); setNight(night); setStyle(style); life(clock, 0); renderer.shadowMap.needsUpdate = true; draw(); run();
+  hintT = setTimeout(gone, 7000);
+  window.board3d = { view: v, get fit() { return fit; }, setNight, setStyle, towns, mills, frame(t, dt = 0) { clock = t; life(t, dt); draw(); return this.info(); }, wagons, chimneys, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr }), position: POS, readable };
 }
 
 if (!renderer) fail("Deze telefoon of browser kan het 3D-bord niet tonen (WebGL ontbreekt). Het gewone bord werkt wel.");

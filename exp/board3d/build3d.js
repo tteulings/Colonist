@@ -63,68 +63,12 @@ export function gable(w, wall, ridge, d) {
   const g = new ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return g;
 }
 
-/** Sizes in hex units (hexSize = 1), read off the 2D art. Chimney tops are what the smoke uses. */
-export const TOWN_YAW = 0.06;
-const HOUSE = { w: 0.36, wall: 0.31, ridge: 0.55, d: 0.36 }, HALL = { w: 0.38, wall: 0.5, ridge: 0.8, d: 0.44 };
-const chimney = (b, rim, m, x, z, y0, y1) => {
-  const g = box(0.075, y1 - y0, 0.075), cap = box(0.1, 0.035, 0.1);
-  b.add(g, m.clone().multiply(M(x, (y0 + y1) / 2, z)), "#A9523A"); b.add(cap, m.clone().multiply(M(x, y1, z)), "#7E3524");
-  rim.add(grown(g, 0.02), m.clone().multiply(M(x, (y0 + y1) / 2, z)), "#fff"); rim.add(grown(cap, 0.02), m.clone().multiply(M(x, y1, z)), "#fff");
-  return new Vector3(x, y1 + 0.03, z).applyMatrix4(m);
-};
-function gabled(b, rim, m, S, pc) {
-  const { w, wall, ridge, d } = S, g = gable(w, wall, ridge, d);
-  b.add(g, m, (x, y, z) => (z > d / 2 - 0.01 ? pc.base : mixc(pc.base, pc.dark, 0.5)));
-  rim.add(grown(g, 0.026), m, "#fff");
-  const run = w / 2, rise = ridge - wall, len = Math.hypot(run, rise) + 0.045, an = Math.atan2(rise, run);
-  const slab = box(len, 0.035, d + 0.07);
-  [-1, 1].forEach((s) => { const r = m.clone().multiply(M(s * (run / 2 + 0.012), wall + rise / 2 + 0.006, 0, [0, 0, -s * an])); b.add(slab, r, pc.light); rim.add(grown(slab, 0.026), r, "#fff"); });
-}
-/** Rows of tiles: thin darker lines along both roof slopes and a ridge cap. */
-function tiles(b, m, S, pc) {
-  const { w, wall, ridge, d } = S, run = w / 2, rise = ridge - wall, an = Math.atan2(rise, run), line = mixc(pc.light, pc.base, 0.55);
-  [-1, 1].forEach((s) => [0.2, 0.45, 0.7, 0.93].forEach((t) => b.add(box(0.014, 0.012, d + 0.075), m.clone().multiply(M(s * (run * t + 0.022), ridge - rise * t + 0.022, 0, [0, 0, -s * an])), line)));
-  b.add(box(0.045, 0.03, d + 0.085), m.clone().multiply(M(0, ridge + 0.028, 0)), mixc(pc.light, "#fff", 0.25));
-}
 const FRAME = "#F3E9D2";
 /** A framed window on a wall: side 0 = in the front (normal z), +-1 = in a side wall (normal x). */
-function pane(b, win, at, x, y, z, w, h, side) {
+export function pane(b, win, at, x, y, z, w, h, side) {
   const o = side ? [box(0.012, h, w), box(0.02, 0.016, w + 0.03), box(0.02, 0.016, w + 0.045), box(0.02, h, 0.014), box(0.018, h, 0.01)] : [box(w, h, 0.012), box(w + 0.03, 0.016, 0.02), box(w + 0.045, 0.016, 0.02), box(0.014, h, 0.02), box(0.01, h, 0.018)];
   win.add(o[0], at(x, y, z), "#fff"); b.add(o[1], at(x, y + h / 2, z), FRAME); b.add(o[2], at(x, y - h / 2, z), FRAME);
   [-1, 1].forEach((k) => b.add(o[3], side ? at(x, y, z + k * w / 2) : at(x + k * w / 2, y, z), FRAME)); b.add(o[4], at(x, y, z), FRAME);
-}
-function door(b, at, z, w, h, pc) {
-  b.add(box(w, h, 0.012), at(0, h / 2, z), pc.line); [-1, 1].forEach((k) => b.add(box(0.018, h + 0.01, 0.02), at(k * (w / 2 + 0.006), h / 2, z), FRAME));
-  b.add(box(w + 0.045, 0.02, 0.026), at(0, h + 0.012, z), FRAME); b.add(box(w + 0.05, 0.022, 0.05), at(0, 0.018, z + 0.02), "#B9AE98"); b.add(box(0.014, 0.014, 0.012), at(w * 0.28, h * 0.5, z + 0.008), "#E7C15A");
-}
-export function settlement(b, rim, win, m, pc) {
-  const S = HOUSE, f = S.d / 2 + 0.004, at = (...a) => m.clone().multiply(M(...a));
-  gabled(b, rim, m, S, pc); tiles(b, m, S, pc); door(b, at, f, 0.1, 0.17, pc);
-  [-1, 1].forEach((s) => pane(b, win, at, s * (S.w / 2 + 0.003), 0.18, 0, 0.1, 0.1, s));
-  win.add(cyl(0.04, 0.04, 0.012, 8), at(0, 0.34, f, [Math.PI / 2, 0, 0]), "#fff"); b.add(new TorusGeometry(0.043, 0.008, 4, 10), at(0, 0.34, f), FRAME);
-  return [chimney(b, rim, m, 0.1, -0.08, 0.36, 0.64)];
-}
-export function city(b, rim, win, m, pc) {
-  const S = HALL, f = S.d / 2 + 0.004, at = (...a) => m.clone().multiply(M(0.1, 0, 0).multiply(M(...a)));
-  gabled(b, rim, at(), S, pc); tiles(b, at(), S, pc); door(b, at, f, 0.12, 0.2, pc);
-  win.add(cyl(0.056, 0.056, 0.012, 10), at(0, 0.54, f, [Math.PI / 2, 0, 0]), "#fff"); b.add(new TorusGeometry(0.06, 0.01, 4, 12), at(0, 0.54, f), FRAME);
-  [-0.09, 0.09].forEach((x) => pane(b, win, at, x, 0.36, f, 0.07, 0.1, 0));
-  [-1, 1].forEach((s) => [-0.1, 0.1].forEach((z) => pane(b, win, at, s * (S.w / 2 + 0.003), 0.33, z, 0.08, 0.12, s)));
-  // the low wing on the left
-  const w = 0.28, h = 0.28, d = 0.34, wing = box(w, h, d), W = (...a) => m.clone().multiply(M(-0.22, 0, 0).multiply(M(...a)));
-  b.add(wing, W(0, h / 2, 0), (x, y, z) => (z > d / 2 - 0.01 ? pc.base : mixc(pc.base, pc.dark, 0.5)));
-  const roof = new Shape(); roof.moveTo(-w / 2 - 0.02, h); roof.lineTo(w / 2, h); roof.lineTo(w / 2, h + 0.13); roof.closePath();
-  const rg = new ExtrudeGeometry(roof, { depth: d + 0.05, bevelEnabled: false }); rg.translate(0, 0, -(d + 0.05) / 2);
-  b.add(rg, W(), pc.light); rim.add(grown(wing, 0.026), W(0, h / 2, 0), "#fff"); rim.add(grown(rg, 0.026), W(), "#fff");
-  [0.2, 0.5, 0.8].forEach((t) => b.add(box(0.014, 0.012, d + 0.06), W(-w / 2 - 0.02 + (w + 0.02) * t, h + 0.13 * t + 0.004, 0, [0, 0, 0.41]), mixc(pc.light, pc.base, 0.55)));
-  [-0.07, 0.05].forEach((x) => pane(b, win, W, x, 0.15, d / 2 + 0.004, 0.06, 0.08, 0));
-  // the tower behind the wing: with it a city is never taken for a town
-  const tw = box(0.16, 0.8, 0.16), hat = new ConeGeometry(0.15, 0.24, 4), T = (...a) => m.clone().multiply(M(-0.16, 0, -0.13).multiply(M(...a)));
-  b.add(tw, T(0, 0.4, 0), (x, y, z) => (z > 0.07 ? pc.base : mixc(pc.base, pc.dark, 0.5))); b.add(box(0.185, 0.03, 0.185), T(0, 0.79, 0), FRAME); b.add(hat, T(0, 0.92, 0, Math.PI / 4), pc.light);
-  rim.add(grown(tw, 0.024), T(0, 0.4, 0), "#fff"); rim.add(grown(hat, 0.026), T(0, 0.92, 0, Math.PI / 4), "#fff");
-  pane(b, win, T, 0, 0.66, 0.084, 0.05, 0.09, 0); [-1, 1].forEach((s) => pane(b, win, T, s * 0.083, 0.66, 0, 0.05, 0.09, s));
-  b.add(cyl(0.006, 0.006, 0.14, 4), T(0, 1.09, 0), "#6A4A30"); b.add(box(0.09, 0.05, 0.006), T(0.05, 1.12, 0), pc.base);
-  return [chimney(b, rim, m, 0.2, -0.1, 0.55, 0.9), chimney(b, rim, m, -0.31, 0.04, 0.28, 0.5)];
 }
 /** Small stock near a town: a barrel, a crate, a sack; and a bit of fence. y = 0 is the ground. */
 export function barrel(b, m, s = 1) { const g = lathe([[0.001, 0], [0.032, 0], [0.041, 0.045], [0.032, 0.09], [0.001, 0.09]], 8), k = M(0, 0, 0, 0, s); b.add(g, m.clone().multiply(k), (x, y) => (y > 0.088 ? "#C79A68" : "#9A6B40")); [0.022, 0.068].forEach((y) => b.add(cyl(0.041, 0.041, 0.01, 8), m.clone().multiply(k).multiply(M(0, y, 0)), "#4E4A46")); }
@@ -215,6 +159,6 @@ export function treeGeo() {
 /** One tuft of standing grain: thin stalks with a small ear on top. */
 export function grainGeo() {
   const b = new Batch();
-  [[0, 0, 0], [0.018, 0.012, 0.35], [-0.016, 0.01, -0.3]].forEach(([x, z, t], i) => { const h = 0.095 - i * 0.012, m = M(x, 0, z, [t * 0.5, i, -t]); b.add(cone(0.007, h, 3), m.clone().multiply(M(0, h / 2, 0)), "#DDB658"); b.add(new OctahedronGeometry(0.015), m.clone().multiply(M(0, h, 0, 0, [0.85, 1.9, 0.85])), i ? "#F4D27C" : "#FBE19A"); });
+  [[0, 0, 0], [0.02, 0.012, 0.3], [-0.018, 0.004, -0.26]].forEach(([x, z, t], i) => { const h = 0.105 - i * 0.009, m = M(x, 0, z, [t * 0.5, i, -t]); b.add(new ConeGeometry(0.0038, h, 3, 1, true), m.clone().multiply(M(0, h / 2, 0)), "#D8B25A"); b.add(new OctahedronGeometry(0.0085), m.clone().multiply(M(0.002, h, 0, [0, 0, -0.18], [0.9, 2.7, 0.9])), i % 2 ? "#F4D27C" : "#FBE19A"); });
   return b.build();
 }
