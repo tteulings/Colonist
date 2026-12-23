@@ -12,13 +12,13 @@ const SURF = `
       float beat(vec2 p){ return uT / EVERY + nois(p * .55) * 1.6; } // not the whole coast at once
       vec2 swash(vec2 p){ float q = fract(beat(p) + SHORE / GAP), up = (.07 + .1 * nois(p * 1.7 + 9.)); return vec2(SHORE - up * sin(3.1416 * pow(min(q / .8, 1.), .62)), q); }`;
 export function makeSea() {
-  const N = 192, field = new Uint16Array(N * N), dist = new DataTexture(field, N, N, RedFormat, HalfFloatType), u = { uDist: { value: dist }, uT: { value: 0 }, uR: { value: 9 }, uDark: { value: 1 }, uFree: { value: [-1e5, 1e5] } }; dist.minFilter = dist.magFilter = LinearFilter;
+  const N = 192, field = new Uint16Array(N * N), dist = new DataTexture(field, N, N, RedFormat, HalfFloatType), u = { uDist: { value: dist }, uT: { value: 0 }, uR: { value: 9 }, uDark: { value: 1 }, uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, -1, 0] } }; dist.minFilter = dist.magFilter = LinearFilter;
   const mat = new MeshLambertMaterial({ color: "#fff" });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = position.xz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec2 vW; uniform float uDark; uniform vec2 uFree; ${SURF}
+      varying vec2 vW; uniform float uDark; uniform vec2 uFree; uniform vec4 uMoon; ${SURF}
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }`).replace("#include <color_fragment>", `
       float d = coast(vW);
       float a = vW.x * 1.9 + vW.y * 1.3, a2 = vW.y * 2.3 - vW.x * 1.1, w = sin(a * 2.3 + uT * .5) * .025 + sin(a2 * 3.1 - uT * .33) * .018, lap = sin(uT * .8 + a * .5) * .035;
@@ -42,7 +42,14 @@ export function makeSea() {
       if (d > 1.25 && open2 > 0.) { vec2 dr = vW + vec2(.105, .2) * uT, g = vec2(dr.x * 1.1 + sin(dr.y * 1.7) * .3, dr.y * 2.3), id = floor(g); float rnd = hash1(id); // the crests drift with the swell
       vec2 q = fract(g) - .5; float arc = abs(q.y + q.x * q.x * 1.6 - .08 * sin(uT * .7 + rnd * 6.)); float on = step(.95, rnd) * smoothstep(-.1, .9, sin(uT * .5 + rnd * 400.));
       F = max(F, (1. - smoothstep(.0, .1, arc)) * smoothstep(.4, .1, abs(q.x)) * on * smoothstep(1.25, 1.6, d) * open2 * .34); }
-      diffuseColor.rgb = mix(c * uDark, vec3(.94, .99, .97) * mix(vec3(.52, .67, .71), vec3(1.), (uDark - .4) / .6), F);`);
+      diffuseColor.rgb = mix(c * uDark, vec3(.94, .99, .97) * mix(vec3(.52, .67, .71), vec3(1.), (uDark - .4) / .6), F);`).replace("#include <emissivemap_fragment>", `
+      // the moon: its mirror image in the open sea (uMoon: where it stands, and how wide it is seen; 0 by day), with a short path of light toward you
+      if (uMoon.w > 0.) { vec3 mr = normalize(vec3(vW.x, 0., vW.y) - cameraPosition); mr.y = -mr.y; vec3 M = uMoon.xyz; float near_ = dot(mr, M);
+      if (near_ > .9) { vec3 up_ = normalize(vec3(0., 1., 0.) - M * M.y), side_ = cross(M, up_); vec2 m = vec2(dot(mr, side_), dot(mr, up_)) / uMoon.w; // m: from the middle of the moon, in moon widths; y toward you
+      float wob = sin(m.y * 5.5 - uT * .7) * .05 + sin(m.y * 2.3 + uT * .45) * .05, r2 = length(m + vec2(wob, 0.)), disc = 1. - smoothstep(.84, 1.06, r2), halo = exp(-r2 * r2 * .3) * .16;
+      float glit = nois(vec2(m.x * .8 + sin(uT * .21) * .5, m.y * 3.1 - uT * .3)), wide = .62 + .13 * m.y, path = smoothstep(.95, 1.5, m.y) * (1. - smoothstep(2.6, 6.2, m.y)) * exp(-m.x * m.x / (wide * wide)) * smoothstep(.42, .66, glit);
+      float spots = smoothstep(.5, .75, nois(m * 1.6 + 4.)) * .16;
+      totalEmissiveRadiance += (vec3(.86, .88, .78) * disc * (.74 - spots) + vec3(.62, .76, .80) * (halo + path * .5)) * smoothstep(.75, 1.15, d) * open2; } }`);
   };
   const geo = new CircleGeometry(70, 48); geo.rotateX(-Math.PI / 2); const mesh = new Mesh(geo, mat); mesh.position.y = -0.02; mesh.receiveShadow = true;
   const coast = (land, x, z) => { let d = 9; for (const h of land) { const dx = x - h.x, dz = z - h.z, q = Math.hypot(dx, dz) - 1; if (q * 0.9 >= d) continue; d = Math.min(d, Math.max((inHexN(dx, dz) - 1) * (S3 / 2), q * 0.9)); } return d; };
