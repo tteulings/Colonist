@@ -281,7 +281,7 @@ a.sh-set-row, button.sh-set-row { cursor: pointer; }
 .sh-settings .sh-seg button { padding: 0 1px; }
 .sh-settings .sh-seg5 { grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
 /* w85 Board: two pictures, Flat and 3D */
-.st-b3d-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0 8px; }
+.st-b3d-row { display: flex; flex-direction: column; gap: 10px; padding: 10px 0; }
 .st-b3d-row > small { font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
 .st-b3d { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .st-b3d-c { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; border: 0; border-radius: 14px; background: var(--seg-bg); color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); cursor: pointer; -webkit-tap-highlight-color: transparent; }
