@@ -59,7 +59,7 @@ const BAND = "(< 1 min|~\\d+ min|~1 (uur|h)|> 1 (uur|h))";
     for (const x of [r.left + 2, (r.left + r.right) / 2, r.right - 2]) for (const y of [r.top + 2, (r.top + r.bottom) / 2, r.bottom - 2]) { const e = document.elementsFromPoint(x, y).find((n) => !p.contains(n)), c = e?.closest("button, a[href], [role=button]"); if (c && !scrolls(c)) hits.add(c.className || c.tagName); } // (the topmost: under an overlay nothing can be tapped)
     const chip = document.querySelector(".gs-top .rv-chip"), cc = chip ? [getComputedStyle(chip).color, getComputedStyle(chip).backgroundColor] : null;
     return { t: p.textContent.trim(), h: Math.round(r.height), cover: [...hits], chip: cc }; };
-  const openSettings = async (page, sel) => { await page.locator(sel).first().tap(); await page.waitForSelector(".sh-settings [data-rvlevel]", { timeout: 10000 }); await sleep(400);
+  const openSettings = async (page, sel) => { await page.locator(sel).first().tap(); await page.locator(".sh-settings [data-go=review]").tap(); await page.waitForSelector(".sh-settings [data-rvlevel]", { timeout: 10000 }); await sleep(400);
     await page.evaluate(() => document.querySelector(".sh-settings [data-rvlevel]")?.closest(".sh-set-row")?.scrollIntoView({ block: "center" })); await sleep(300); };
   const SET = () => { const b = [...document.querySelectorAll(".sh-settings [data-rvlevel]")], row = b[0]?.closest(".sh-set-row"); return { opts: b.map((x) => [x.dataset.rvlevel, x.textContent.trim(), x.getAttribute("aria-checked")]), h: Math.min(...b.map((x) => x.getBoundingClientRect().height)), sub: row?.querySelector("small")?.textContent.trim() || "", title: row?.querySelector("b")?.textContent.trim() || "" }; };
 

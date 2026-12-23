@@ -68,7 +68,7 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     await openToday(page); await pick(page, 0);
     const s = await G(() => ({ sheet: !!document.querySelector(".plb-sheet"), line: !!document.querySelector("[data-lb-line]") }));
     ok(!s.sheet && !s.line, "no address: no nickname sheet, no leaderboard line after the answer", s);
-    await done(page); await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+    await done(page); await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(300);
     ok(!(await G(() => document.querySelector(".plb-set"))), "no address: no leaderboard group in Settings");
     ok(log.length === 0, "no address: not one request to the API", log.length);
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
@@ -128,7 +128,7 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     await openToday(page); await sleep(300); await G(() => window.__colonistGame.dailyUi.pz.check()); await sleep(300); await done(page);
     ok(answers().length === 1, "today's puzzle again: no second answer sent", answers().length);
     // Settings: change the nickname
-    await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+    await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(300);
     const set = await G(() => document.querySelector(".plb-set")?.innerText || "");
     ok(/^Daily puzzle leaderboard/i.test(set) && /Name: Tess/.test(set) && /Remove me from this leaderboard/.test(set), "Settings: Daily puzzle leaderboard, your name and Remove me", set.replace(/\n/g, " | "));
     await page.click('[data-lb-set="nick"]'); await page.waitForSelector(".plb-sheet");
@@ -139,7 +139,7 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
 
   // ── 3. remove me ──
   { const { page, G, errs, ctx } = await open(browser, { keep });
-    await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+    await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(300);
     await page.click('[data-lb-set="remove"]'); await sleep(100);
     ok(/Tap again/.test(await G(() => document.querySelector(".plb-remove").innerText)) && (await G(() => document.querySelector(".plb-remove").classList.contains("sure"))), "Remove asks for a second tap (armed: filled)");
     await page.click('[data-lb-set="remove"]'); await sleep(600);
@@ -189,7 +189,7 @@ const toCard = (G) => G(() => { const c = document.querySelector("[data-lb-card]
     o = await overflow(G); ok(o.page <= 0 && o.el <= 0 && !o.wide.length, "360: the tab has no sideways overflow", o);
     const b = await board(G); ok(b.rows.some((r) => r.me && /Femke/.test(r.t) && /jij/.test(r.t)), "nl: your row lit (jij)", b.rows);
     await toCard(G); await sleep(150); await shot(page, "lb-nl-light-360-today.png");
-    await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+    await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(300);
     const set = await G(() => document.querySelector(".plb-set")?.innerText || "");
     ok(/Ranglijst/i.test(set) && /Ranglijst Dagpuzzel/i.test(set) && /Naam: Femke/.test(set) && !set.split("\n").some((l) => EN.test(l.replace("Femke", ""))), "nl: the Settings group is Dutch", set.replace(/\n/g, " | "));
     await G(() => document.querySelector(".plb-set").scrollIntoView()); await sleep(100); await shot(page, "lb-nl-light-360-settings.png");

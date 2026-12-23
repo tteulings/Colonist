@@ -359,12 +359,13 @@ export class Feedback {
   }
 
   // ── Settings: a group "Help" ──
-  settingsHtml() {
-    if (!this.on()) return "";
+  /** `first`: rows of Settings itself at the top of this group (they show without a reports address too). */
+  settingsHtml(first = "") {
+    if (!this.on() && !first) return "";
     const n = this.newCount(), chev = `<svg class="sh-chev" viewBox="0 0 20 20" aria-hidden="true" width="18" height="18"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    return `<section class="sh-group fb-set" aria-labelledby="shFbH" data-i18n-skip><h2 class="sh-group-h" id="shFbH">${esc(T("help"))}</h2><div class="sh-group-card">
+    return `<section class="sh-group fb-set" aria-labelledby="shFbH" data-i18n-skip><h2 class="sh-group-h" id="shFbH">${esc(T("help"))}</h2><div class="sh-group-card">${first}${!this.on() ? "" : `
       <button type="button" class="sh-set-row sh-set-link" data-fb-go="report"><span class="sh-set-t"><b>${esc(T("report"))}</b><small>${esc(T("reportSub"))}</small></span>${chev}</button>
-      <button type="button" class="sh-set-row sh-set-link" data-fb-go="mine"><span class="sh-set-t"><b>${esc(T("mine"))}</b><small>${esc(T("mineSub"))}</small></span><span class="fb-badge" data-fb-badge${n ? "" : " hidden"}>${n ? esc(T("newCount", { n })) : ""}</span>${chev}</button>
+      <button type="button" class="sh-set-row sh-set-link" data-fb-go="mine"><span class="sh-set-t"><b>${esc(T("mine"))}</b><small>${esc(T("mineSub"))}</small></span><span class="fb-badge" data-fb-badge${n ? "" : " hidden"}>${n ? esc(T("newCount", { n })) : ""}</span>${chev}</button>`}
     </div></section>`;
   }
   bindSettings(body, g, settings) {

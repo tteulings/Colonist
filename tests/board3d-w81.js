@@ -1,5 +1,5 @@
 // w81 The optional 3D board (src/board3d-view.js, src/board3d/): node tests/board3d-w81.js PORT   (server: node tests/serve.mjs . PORT)   SHOTS=dir  ONLY=main|real|boards|fall|fixes (PART=note,retry,report,frame,offline,signs,rolled,sharp,steady)
-// 1. off: nothing of src/board3d/ or src/vendor/ is fetched, no 3D canvas; Settings > Appearance > Board has Flat / 3D (nl: Plat / 3D), 44 px high;
+// 1. off: nothing of src/board3d/ or src/vendor/ is fetched, no 3D canvas; Settings > Board has Flat / 3D (nl: Plat / 3D), 44 px high;
 // 2. on, in a real game (360 nl light): the set-up stays flat; in the main phase 3D shows; a road and a city built through the game's own API and a moved
 //    robber show in the 3D state; choosing a piece / the robber brings the flat board (real taps work there) and 3D comes back; the note comes once;
 //    Home over the board stops drawing, coming back starts it; reduced motion draws nothing while nothing changes; the seat and page's own effects use the 3D
@@ -34,7 +34,7 @@ async function main(b) {
   // Settings
   await G(() => window.__colonistGame.home?.show?.()); await sleep(500); await page.locator(".sh-gear").first().tap(); await sleep(600);
   const row = await G(() => { const l = [...document.querySelectorAll("[data-b3d]")]; l[0]?.scrollIntoView({ block: "center" }); return { t: l.map((x) => x.textContent.trim()), h: l.map((x) => Math.round(x.getBoundingClientRect().height)), name: document.getElementById("shB3T")?.innerText, sel: l.map((x) => x.getAttribute("aria-checked")) }; });
-  ok(row.t.join() === "Plat,3D" && row.sel.join() === "true,false", "Settings: Bord, Plat / 3D, Plat is on", row); ok(/^Bord/.test(row.name) && !/When you pick/.test(row.name), "Settings: in Dutch", row.name); ok(row.h.every((h) => h >= 40), "Settings: big enough to tap", row.h); await p.shot("settings");
+  ok(row.t.join() === "Plat,3D" && row.sel.join() === "true,false", "Settings: Bord, Plat / 3D, Plat is on", row); ok(/3D kun je het eiland draaien/.test(row.name), "Settings: in Dutch", row.name); ok(row.h.every((h) => h >= 40), "Settings: big enough to tap", row.h); await p.shot("settings");
   await page.locator('[data-b3d="3d"]').tap(); ok(await G(() => localStorage.getItem("colonist_board3d")) === "3d", "3D is saved");
   await page.locator(".sh-settings .st-close").tap(); await sleep(400);
   await start(p); await sleep(900); ok(await G(FLAT), "the set-up is on the flat board"); ok(await setup(p), "set-up done");

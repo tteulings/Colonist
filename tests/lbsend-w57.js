@@ -119,7 +119,7 @@ async function partC(browser, lang) {
   ok(r?.status === 400 && r.out?.error === "too_fast", `(c ${lang}) the server refuses it: 400 too_fast`, r && { s: r.status, b: r.out });
   const d = await G(() => JSON.parse(localStorage.getItem("colonist.glb.v1")));
   ok(d.refused?.length === 1 && d.refused[0].id === "fast0001" && d.refused[0].why === "too_fast" && d.refused[0].at > 0 && d.sent.fast0001 === 2 && !d.queue.length, `(c ${lang}) kept: { id, why, at }, not queued again`, d.refused);
-  await G(() => window.__colonistGame.settingsUI.open()); await sleep(400);
+  await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(400);
   const s = await G(() => { const e = document.querySelector(".glb-set"); const n = e?.querySelector("[data-glb-refused]"); return { row: e?.querySelector(".sh-set-row .sh-set-t b")?.textContent, note: n?.textContent || "", inRow: !!n?.closest(".sh-set-row"), fs: n ? parseFloat(getComputedStyle(n).fontSize) : 0 }; });
   ok(s.note === (nl ? "1 spel telt niet mee: te snel gespeeld" : "1 game not counted: played too fast") && s.inRow && s.fs >= 11.5, `(c ${lang}) Settings: under "${nl ? "Op de ranglijst als" : "On the leaderboard as"} Wessel" a line says why`, s);
   ok(!/[—]/.test(s.note), `(c ${lang}) no em-dash`);
@@ -129,7 +129,7 @@ async function partC(browser, lang) {
   await G((m) => document.dispatchEvent(new CustomEvent("colonist:gameSaved", { detail: m })), meta("late0001", { end: Date.now() - 30e3 }));
   for (let i = 0; i < 20 && !results().length; i++) await sleep(200); await sleep(300);
   ok(results()[0]?.status === 403, `(c ${lang}) the server says 403 (signed out)`, results().map((x) => x.status));
-  await G(() => window.__colonistGame.settingsUI.open()); await sleep(400);
+  await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(400);
   const o = await G(() => ({ flag: JSON.parse(localStorage.getItem("colonist.glb.v1")).signedOut, t: document.querySelector(".glb-set [data-glb-signedout]")?.textContent || "" }));
   ok(o.flag === true && o.t === (nl ? "Afgemeld op deze telefoon" : "Signed out on this phone"), `(c ${lang}) Settings: "${nl ? "Afgemeld op deze telefoon" : "Signed out on this phone"}"`, o);
   ok(errs.length === 0, `(c ${lang}) no page errors`, errs); await ctx.close();

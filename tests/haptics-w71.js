@@ -116,16 +116,16 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks++; console.log(
   // ── Settings: the rows, the meter, Dutch ──
   await myRollTurn(); await sleep(400);
   const r0 = await rolls();
-  await page.evaluate(() => window.__colonistGame.settingsUI.open("game")); await sleep(600);
+  await page.evaluate(() => window.__colonistGame.settingsUI.open("motion")); await sleep(600);
   const rowsS = await page.evaluate(() => ({ lv: [...document.querySelectorAll("[data-shake-lv]")].map((b) => `${b.dataset.shakeLv}:${b.textContent}:${b.getAttribute("aria-checked")}`),
-    flip: document.querySelector("[data-flip-end]")?.getAttribute("aria-checked"), hp: document.querySelector("[data-haptics]")?.getAttribute("aria-checked"),
+    flip: document.querySelector("[data-flip-end]")?.getAttribute("aria-checked"), 
     meter: !!document.querySelector("[data-motion-test]:not([hidden]) .sh-meter"), msg: document.querySelector("[data-meter-tx]")?.textContent,
     lvName: document.querySelector("[data-meter-lv]")?.textContent, ftry: document.querySelector("[data-flip-test]:not([hidden]) [data-flip-tx]")?.textContent,
     head: document.getElementById("shMoveH")?.textContent, inGroup: !!document.querySelector(".sh-group-move #shShT") && !!document.querySelector(".sh-group-move #shFlT"),
     sub: document.querySelector("#shFlT small")?.innerHTML, fill: getComputedStyle(document.querySelector("[data-meter-fill]")).backgroundColor }));
   ok(rowsS.lv.join("|") === "off:Off:false|light:Light:false|normal:Normal:true|firm:Firm:false", "Settings: Off / Light / Normal / Firm, Normal on", rowsS.lv);
-  ok(rowsS.flip === "true" && rowsS.hp === "true" && rowsS.meter && rowsS.msg === "Shake now to test", "the gesture switch, Vibration, the meter", rowsS);
-  ok(rowsS.head === "Motion & vibration" && rowsS.inGroup, "the rows sit under 'Motion & vibration'", rowsS.head);
+  ok(rowsS.flip === "true" && rowsS.meter && rowsS.msg === "Shake now to test", "the gesture switch, the meter", rowsS);
+  ok(rowsS.head === "Gestures" && rowsS.inGroup, "the rows sit under 'Gestures'", rowsS.head);
   ok(rowsS.lvName === "Normal" && rowsS.ftry === "Try it: flip now", "the marker names the level; the gesture has its try-it line", rowsS);
   ok(/^Turn your phone face down and back to end your turn\.<br>You have 1\.5 s to undo it\. Only works when nothing is left to do\.$/.test(rowsS.sub || ""), "the gesture's two lines, no Rush detail", rowsS.sub);
   await clearVib();
@@ -145,6 +145,8 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks++; console.log(
   ok(await page.evaluate(() => localStorage.getItem("colonist_shake") === "off" && localStorage.getItem("colonist_flip_end") === "off" && document.querySelector("[data-motion-test]").hidden && document.querySelector("[data-flip-test]").hidden), "Off + gesture off: stored, the meter and the try-it line hidden");
   await page.click('[data-shake-lv="normal"]'); await sleep(200); await page.click("[data-flip-end]"); await sleep(200);
   // Vibration off: no buzz at all
+  await page.click(".sh-settings .st-close"); await sleep(300); // w85 Vibration has its own row on the main page
+  ok(await page.evaluate(() => document.querySelector("[data-haptics]")?.getAttribute("aria-checked")) === "true", "Vibration is on");
   await page.click("[data-haptics]"); await sleep(200);
   ok(await page.evaluate(() => localStorage.getItem("colonist_haptics")) === "off", "Vibration off stored");
   await page.evaluate(() => window.__colonistGame.settingsUI.close()); await sleep(500);
@@ -173,10 +175,10 @@ let fails = 0, checks = 0; const ok = (c, m, x = "") => { checks++; console.log(
   const nl = await page.evaluate(async () => { const i = await import("/src/i18n.js"); i.setLang("nl"); for (let k = 0; k < 40 && i.tr("Vibration") === "Vibration"; k++) await new Promise((r) => setTimeout(r, 100));
     return ["Shake to roll", "End turn with a gesture", "Vibration", "Ending your turn…", "Shake now to test", "Firm", "Motion & vibration", "That shake would roll", "Try it: flip now", "That flip would end your turn"].map((s) => i.tr(s)); });
   ok(nl.join("|") === "Schudden om te gooien|Beurt beëindigen met gebaar|Trillen|Je beurt wordt beëindigd…|Schud nu om te testen|Stevig|Beweging & trillen|Die schudbeweging zou gooien|Probeer het: draai nu|Die draai zou je beurt beëindigen", "Dutch strings", nl);
-  await page.evaluate(() => window.__colonistGame.settingsUI.open("game")); await sleep(600);
+  await page.evaluate(() => window.__colonistGame.settingsUI.open("motion")); await sleep(600);
   ok(await page.evaluate(() => [...document.querySelectorAll("[data-shake-lv]")].map((b) => b.textContent).join("|")) === "Uit|Zacht|Normaal|Stevig", "NL: Uit / Zacht / Normaal / Stevig");
   const nlRows = await page.evaluate(() => ({ lv: document.querySelector("[data-meter-lv]")?.textContent, sub: document.querySelector("#shFlT small")?.innerText, head: document.getElementById("shMoveH")?.textContent }));
-  ok(nlRows.lv === "Normaal" && nlRows.head === "Beweging & trillen" && /^Draai je telefoon met het scherm naar beneden en weer terug om je beurt te beëindigen\.\s*Je hebt 1,5 s om het ongedaan te maken\. Werkt alleen als je niets meer hoeft te doen\.$/.test(nlRows.sub || ""), "NL: the marker says Normaal, the header and the gesture's two lines", nlRows);
+  ok(nlRows.lv === "Normaal" && nlRows.head === "Gebaren" && /^Draai je telefoon met het scherm naar beneden en weer terug om je beurt te beëindigen\.\s*Je hebt 1,5 s om het ongedaan te maken\. Werkt alleen als je niets meer hoeft te doen\.$/.test(nlRows.sub || ""), "NL: the marker says Normaal, the header and the gesture's two lines", nlRows);
   await page.evaluate(() => window.__colonistGame.settingsUI.close()); await sleep(300);
   await page.evaluate(async () => { localStorage.setItem("colonist_lang", "en"); (await import("/src/i18n.js")).setLang("en"); }); await sleep(300);
 

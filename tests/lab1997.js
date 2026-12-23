@@ -49,7 +49,7 @@ async function run(browser, vw, vh, lang, pal) {
   // Settings keeps its entry
   const ctx = await browser.newContext({ viewport: { width: 412, height: 923 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   const p = await ctx.newPage(); await p.goto(URL); await p.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 25000 }); await sleep(400);
-  await p.locator(".sh-gear").tap(); await sleep(500);
+  await p.locator(".sh-gear").tap(); await sleep(500); await p.locator(".sh-settings [data-go=about]").tap(); await sleep(300);
   ok(await p.evaluate(() => !!document.querySelector('.sh-settings a[href="./lab.html"]')), "Settings keeps the AI Lab entry");
   await ctx.close(); await browser.close();
   // the review's AI tab: a secondary link to the lab home (the lab cannot open a finished game)

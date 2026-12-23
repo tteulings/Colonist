@@ -50,7 +50,7 @@ let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"
   const hint = await page.evaluate(() => ({ el: document.querySelector(".shake-hint")?.textContent || "", n: localStorage.getItem("colonist_shake_hint") }));
   ok(hint.el === "or shake your phone" && hint.n === "1", "hint above Roll dice, counted", hint);
   // a dialog open (Settings): no roll; the switch is there
-  await page.evaluate(() => window.__colonistGame.settingsUI.open("game")); await sleep(500);
+  await page.evaluate(() => window.__colonistGame.settingsUI.open("motion")); await sleep(500);
   // w71 the switch became Off / Light / Normal / Firm (Normal = the old "on")
   const sw = await page.evaluate(() => { const s = document.querySelector('[data-shake-lv][aria-checked="true"]'); return s && { on: s.dataset.shakeLv, t: document.getElementById("shShT")?.textContent }; });
   ok(sw && sw.on === "normal" && /Shake to roll/.test(sw.t), "Settings: Shake to roll level, Normal", sw);
