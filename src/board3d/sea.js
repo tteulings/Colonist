@@ -11,6 +11,12 @@ const SURF = `
       float coast(vec2 p){ return texture2D(uDist, p / (2. * uR) + .5).r; }
       float beat(vec2 p){ return uT / EVERY + nois(p * .55) * 1.6; } // not the whole coast at once
       vec2 swash(vec2 p){ float q = fract(beat(p) + SHORE / GAP), up = (.07 + .1 * nois(p * 1.7 + 9.)); return vec2(SHORE - up * sin(3.1416 * pow(min(q / .8, 1.), .62)), q); }`;
+/** Where the open sea may have crests, in px from the bottom of a picture H high: under the buttons at the top, above the bars at the bottom. A button in the
+ *  lower half says nothing about the top; it lifts the bottom only when it stands low, or a column of buttons would take the sea away. */
+export function openBand(q, H) {
+  const keep = q.keep || [], high = keep.filter((k) => k[1] + k[3] < H), low = keep.filter((k) => k[1] + k[3] >= H && k[1] > H * 0.75);
+  return [Math.max(q.under ?? q.bottom, ...low.map((k) => H - k[1])), H - Math.max(q.top, ...high.map((k) => k[3]))];
+}
 export function makeSea() {
   const N = 192, field = new Uint16Array(N * N), dist = new DataTexture(field, N, N, RedFormat, HalfFloatType), u = { uDist: { value: dist }, uT: { value: 0 }, uR: { value: 9 }, uDark: { value: 1 }, uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, -1, 0] } }; dist.minFilter = dist.magFilter = LinearFilter;
   const mat = new MeshLambertMaterial({ color: "#fff" });

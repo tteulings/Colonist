@@ -9,7 +9,7 @@ import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WI
 import { placeGeos, layoutPlace, sideAngles, flagAt, RADIUS, hillY, villagerGeo, henGeo, sailGeo, headWheelGeo, flagGeo } from "./places.js";
 import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
 import { U, boardMaterial, outlineMaterial } from "./material.js";
-import { makeSea } from "./sea.js";
+import { makeSea, openBand } from "./sea.js";
 import { makeHerd, makeBirds, makeTrips, openPart, scare, carry, smoking } from "./herd.js";
 import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
 
@@ -228,7 +228,7 @@ export function createBoard3D(canvas, opt = {}) {
   function resize() {
     const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H;
     if (Math.abs(W - refW) > 1 || Math.abs(H - refH) > refH * 0.3) { refW = W; refH = H; } cam.fov = 2 * Math.atan(Math.tan(23 * Math.PI / 180) * H / refH) * 180 / Math.PI; // a bar below that grows or shrinks takes sea, not a different view of the island
-    { const q = pads(); free = [q.under ?? q.bottom, H - Math.max(q.top, ...(q.keep || []).map((k) => k[3]))]; cam.setViewOffset(W, H, ((q.right || 0) - (q.left || 0)) / 2, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); dirty = true;
+    { const q = pads(); free = openBand(q, H); cam.setViewOffset(W, H, ((q.right || 0) - (q.left || 0)) / 2, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); dirty = true;
   }
   /** A harbour sign that is held inside the screen in the starting view steps up or down along the edge, off the roads, places and numbers there. */
   function clearSigns() {

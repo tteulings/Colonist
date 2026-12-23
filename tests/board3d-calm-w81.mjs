@@ -37,4 +37,9 @@ ok([0, 5, 13, 200].every((t) => [3, 4, 12].every((k) => Array.from({ length: k }
   g.highlightRoll = { number: 8, startTime: now }; v.sync(); g.highlightRoll = null; look(2700); ok(JSON.stringify(took()) === '[["light","0",0]]', "a roll while the phone was busy for 2.7 s still lights up in full, also when Classic has cleared it"); look(); ok(!took().length, "once");
   g.pendingAction = "build"; look(); g.highlightRoll = { number: 8, startTime: now }; look(200); g.pendingAction = null; look(1000); ok(took().some((q) => q[0] === "light" && q[2] === 1200), "a roll you saw on the flat board goes on where it was");
 }
+{ // where the open sea has its crests: between the buttons at the top and the bars at the bottom, on every screen
+  const { openBand } = await import("../src/board3d/sea.js"), H = 564, desk = openBand({ top: 12, bottom: 16, keep: [[0, 0, 250, 104], [14, 392, 62, 440], [14, 446, 62, 494], [14, 500, 62, 550]] }, H);
+  ok(desk[0] === H - 500 && desk[1] === H - 104, "a computer, buttons at the bottom left: crests from above the lowest button to under whose turn it is", desk);
+  const phone = openBand({ top: 112, bottom: 136 }, 581), side = openBand({ top: 20, bottom: 16, keep: [[620, 14, 780, 70], [6, 6, 160, 60]] }, 300); ok(phone[0] === 136 && phone[1] === 469 && side[0] === 16 && side[1] === 230, "a phone: under the buttons, above the hand; on its side the same", [phone, side]);
+}
 console.log(fails ? `${fails} of ${n} FAILED` : `board3d-calm-w81 ok (${n} checks)`); process.exit(fails ? 1 : 0);
