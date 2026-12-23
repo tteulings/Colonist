@@ -58,7 +58,7 @@ body.sh-tabs-on .home.sh-home { bottom: calc(var(--sh-bar-h) + env(safe-area-ins
 .sh-continue { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 68px; padding: 10px 14px; text-align: left; border-radius: 20px; background: var(--primary); background-image: linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.18)), var(--primary-image, linear-gradient(transparent, transparent)); border: var(--primary-border); box-shadow: var(--primary-shadow), 0 8px 24px rgba(0,30,60,.2); color: var(--primary-ink); cursor: pointer; }
 .sh-continue:active { transform: scale(.98); }
 .sh-continue .hm-play { width: 40px; height: 40px; flex: none; }
-.sh-continue .sh-ct { flex: 1; min-width: 0; }
+.sh-continue .sh-ct { flex: 1; min-width: 0; } .sh-continue .sh-ct :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-continue .sh-ct b { display: block; font: var(--display-weight) 20px/1.15 var(--font-display); }
 .sh-continue .sh-ct small { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; }
 .sh-avs { display: flex; flex: none; }
@@ -556,12 +556,14 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 /* the facts share the width of the card; larger text gets a wider card, so nothing is cut off */
 .hm-qmap .hm-map { flex-basis: clamp(122px, calc((100% - 12px) / 2.18), 172px); }
 .hm-map .hm-map-f, .hm-map .hm-map-f .fts { width: 100%; gap: 4px; justify-content: space-evenly; }
-[data-theme="A"]:is([data-palette="night"], [data-palette="dusk"]) :is(.hm-map-ok, .hm-map-new) { color: #14232B; } /* dark on the light amber accent */
+:is(.hm-map-ok, .hm-map-new) { background: color-mix(in srgb, var(--accent) 76%, #000); } /* white on it reads at 5:1 or more in every style */
+[data-theme="A"]:is([data-palette="night"], [data-palette="dusk"]) :is(.hm-map-ok, .hm-map-new) { background: var(--accent); color: #14232B; } /* dark on the light amber accent */
 @media (max-height: 860px) and (min-width: 350px) and (max-width: 700px) { /* with a game to resume or at text size Normal: Type and Board side by side, so Start stays above the tab bar (not at Large: no room beside each other) */
   .sh-home:is(.has-save, .mid-text) .hm-quick > * { grid-column: 1 / -1; } .hm-rwhy { white-space: nowrap; }
   html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .hm-quick { grid-template-columns: 1.35fr 1fr; column-gap: 10px; }
   html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .hm-qrow:has([data-q^="mode:"], [data-q^="b3d:"]) { grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: var(--lab); }
-  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden])) { grid-auto-columns: auto; }
+  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
+  html[data-textsize="normal"] .sh-home .hm-quick:has(.hm-rwhy:not([hidden])) { grid-template-columns: 1.6fr 1fr; } /* "Classic only" takes its own width, the rest is air round "Classic" */
 }
 @media (max-height: 800px) and (max-width: 700px) { /* a low phone: Start stays above the tab bar, also after today's puzzle and with Fog's line under the players */
   .home.sh-home .hm-brand.sh-brand { min-height: 46px; } .sh-home { --pad: 12px; } .sh-home .hm-quick .sh-seg { padding: 2px 3px; } .hm-qmap .hm-map { --pic: 80px; }
@@ -570,12 +572,18 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
   .sh-home:is(.has-save, .mid-text, :has(.hm-fognote:not([hidden]))) .sh-dcard.done[data-pz-card] > .dl-top { display: none; } /* name, grade, countdown and button stay */
   .sh-home.has-save, .sh-home.mid-text { --row: 10px; } .sh-home.has-save:has(.hm-fognote:not([hidden])), .sh-home.mid-text:has(.hm-fognote:not([hidden])) { --row: 8px; --lab: 6px; }
   .sh-home:is(.mid-text, .has-save:has(.hm-fognote:not([hidden])), :has([data-pz-card="done"]):not(.has-save, :has(.hm-fognote:not([hidden])))) .hm-qmap .hm-map { --pic: 66px; }
+  /* text size Normal with Fog or a game to resume: the puzzle card is one row (name and button) */
+  .sh-home.mid-text:is(.has-save, :has(.hm-fognote:not([hidden]))) .sh-dcard[data-pz-card] > .dl-top { display: none; }
+  .home.sh-home.mid-text.has-save .hm-col { gap: 8px; } .sh-home.mid-text.has-save { --row: 8px; --lab: 6px; } .sh-home.mid-text.has-save .hm-qmap .hm-map.hm-map { --pic: 56px; }
 }
 @media (min-width: 350px) and (max-width: 400px) { .home.sh-home.mid-text .sh-brand h1 .hm-sub { white-space: nowrap; letter-spacing: .08em; } }
 @media (max-width: 400px) { /* larger text on a narrow phone: the six people of "6 players" fit their button; at Large a row's name stands above its buttons */
   html:is([data-textsize="normal"], [data-textsize="large"]) .hm-pp svg { width: 6.5px; margin: 0; }
   html[data-textsize="large"] .hm-qrow { grid-template-columns: minmax(0, 1fr); gap: var(--lab, 8px); }
+  html:is([data-textsize="normal"], [data-textsize="large"]) .sh-continue { gap: 8px; } html:is([data-textsize="normal"], [data-textsize="large"]) .sh-continue .hm-play { width: 34px; height: 34px; }
+  html[data-textsize="normal"] .sh-avs > span + span { margin-left: -20px; } html[data-textsize="large"] .sh-continue .sh-avs { display: none; } /* the words of the game to resume come before the faces */
 }
+@media (max-width: 350px) { .sh-continue { gap: 8px; } .sh-continue .hm-play { width: 34px; height: 34px; } .sh-avs > span + span { margin-left: -20px; } html[data-textsize="normal"] .sh-continue .sh-avs { display: none; } }
 @media (max-width: 340px) { .hm-qrow { grid-template-columns: 48px minmax(0, 1fr); gap: 4px; } .hm-quick .sh-seg { gap: 1px; padding: 2px; } .hm-pp svg { width: 6px; margin: 0; } .hm-map .hm-map-n { padding: 0 6px; } .hm-qmap .hm-map .hm-map-f, .hm-qmap .hm-map .hm-map-f .fts { gap: 6px; } .hm-mleg { gap: 6px; } }
 /* w63 a wide screen has its own Settings button in the top bar: no second gear on the board */
 @media (min-width: 901px) and (min-height: 501px) { .lefttop > .sh-gear[data-at="game"] { display: none; } }
