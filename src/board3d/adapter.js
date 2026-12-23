@@ -7,6 +7,7 @@ export function boardSig(g) {
   const G = g.geometry, th = g.theme; return [boardKey(g), G.hexes.map((h) => `${h.resource}${h.number ?? ""}${h.lake ? "l" : ""}`).join(), G.nodes.map((n) => (n.structure ? `${n.id}${n.structure[0]}${n.owner}` : "")).join(""), G.edges.map((e) => (e.owner != null ? `${e.id}${e.ship ? "s" : "r"}${e.owner}` : "")).join("."), g.robberHexId, g.sea?.pirateHexId, (g.ports || []).map((p) => p.edgeId + p.type).join(), g.players.map((p) => pcOf(th, p).base).join(), bonus(g).join()].join("|");
 }
 const pcOf = (th, p) => th.pc?.[th.seatKeys?.[p.id]] || th.seatPc?.[p.id] || SEAT_PC_DAY.blue, /* w84 Classic has only seatPc: 3D stopped there */ bonus = (g) => (g.sea?.bonusChips ? g.sea.bonusChips().map((b) => b.nodeId) : []);
+export const seatColor = (g, p) => pcOf(g.theme, p).base;
 export const boardKey = (g) => `${g.gameGen}:${g.geometry.hexes.length}:${g.geometry.hexes[0].q},${g.geometry.hexes[0].r}`;
 let frame = null; // the middle of the board stays where it was when a game finds land in the fog
 export function position(g) {
@@ -19,5 +20,7 @@ export function position(g) {
   };
 }
 const PORT = { wood: "wood", brick: "brick", sheep: "sheep", wheat: "wheat", ore: "ore" };
+/** And back: the renderer's units to the game's. */
+export function fromBoard(g, x, z) { const G = g.geometry, s = G.hexSize; if (frame?.key !== boardKey(g)) position(g); return { x: (x + G.hexes[0].center.x / s + frame.x) * s, y: (z + G.hexes[0].center.y / s + frame.y) * s }; }
 /** World units of the game to the renderer's (hex size = 1). */
 export function toBoard(g, x, y) { const G = g.geometry, s = G.hexSize; if (frame?.key !== boardKey(g)) position(g); return [x / s - G.hexes[0].center.x / s - frame.x, y / s - G.hexes[0].center.y / s - frame.y]; }

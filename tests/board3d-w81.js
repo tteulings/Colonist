@@ -37,7 +37,7 @@ async function main(b) {
   ok(row.t.join() === "Plat,3D" && row.sel.join() === "true,false", "Settings: Bord, Plat / 3D, Plat is on", row); ok(/^Bord/.test(row.name) && !/When you pick/.test(row.name), "Settings: in Dutch", row.name); ok(row.h.every((h) => h >= 40), "Settings: big enough to tap", row.h); await p.shot("settings");
   await page.locator('[data-b3d="3d"]').tap(); ok(await G(() => localStorage.getItem("colonist_board3d")) === "3d", "3D is saved");
   await page.locator(".sh-settings .st-close").tap(); await sleep(400);
-  await start(p); await sleep(900); ok(await G(FLAT), "the set-up is on the flat board"); ok(await setup(p), "set-up done");
+  await start(p); await sleep(900); ok(await wait(() => window.__colonistGame._b3d.shown && window.__colonistGame.setupPhase, null, 20000), "the set-up is on the 3D board") /* w86; the picking itself: board3d-pick-w86.js */; ok(await setup(p), "set-up done");
   await G(() => { window.__colonistGame._b3d.told = true; }); /* no "runs slowly" on this machine here */ ok(await wait(UP), "3D shows in the main phase", await G(() => { const g = window.__colonistGame; return { dead: g._b3d.dead, pa: g.pendingAction, cov: g._b3d.covered() }; }));
   await sleep(1500); await p.shot("main");
   const same = () => G(() => { const g = window.__colonistGame, s = g._b3d.board.state, G0 = g.geometry; return G0.nodes.every((n, i) => (n.structure || null) === (s.nodes[i].structure || null) && (n.owner ?? null) === (s.nodes[i].owner ?? null)) && G0.edges.every((e, i) => (e.owner ?? null) === (s.edges[i].owner ?? null)) && G0.hexes.every((h, i) => h.resource === s.hexes[i].resource && (h.number ?? null) === (s.hexes[i].number ?? null)) && s.robber === g.robberHexId; });
