@@ -6999,10 +6999,10 @@ class ColonistFullGame extends GameCore {
       const foot = !w ? `<span class="bc-n">${free ? "free" : this._piecesLeftText(human, t)}</span>`
         : w.miss ? `<span class="bc-need"><b>need</b>${w.miss.map(([r, n]) => `<span class="bc-miss">${n}<i class="mini-card"><svg viewBox="0 0 250 350" aria-hidden="true"><use href="#cardm-${r}"/></svg></i>${RESOURCE_LABEL[r]}</span>`).join("")}</span>`
         : `<span class="bc-need">${w.short}</span>`;
-      return `<button type="button" class="bc-row${pa === t ? " sel" : ""}${w ? " off" : ""}" data-bc="${t}" aria-pressed="${pa === t}" aria-disabled="${!!w}" aria-label="${label}${w ? `: ${w.text}` : ""}">`
+      return `<button type="button" class="bc-row${pa === t ? " sel" : ""}${w ? " off" : ""}" data-bc="${t}" aria-pressed="${pa === t}" aria-disabled="${!!w}" aria-label="${!w ? label : w.miss ? w.text : `${label}. ${w.text}`}">`
         + `<span class="bc-top">${uicon(t)}<span class="bc-name">${label}</span></span><span class="bc-cost">${free ? "" : this._miniCost(COSTS[t], human.resources)}</span>${foot}</button>`;
     };
-    const html = row("road", "Road") + (this.sea ? row("ship", "Ship") : "") + row("settlement", "Village") + row("city", "City");
+    const html = row("road", "Road") + (this.sea ? row("ship", "Ship") : "") + row("settlement", "Settlement") + row("city", "City");
     if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
     el.hidden = false;
     // v0.86 landscape phones: the card takes the hand's place in the side column (CSS: column + width, here: its top)

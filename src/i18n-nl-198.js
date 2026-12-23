@@ -23,6 +23,12 @@ export const NL_198 = [
   ["Trade {n} {x} → {y} with the harbour ({n2}:1); you keep {n3} {z}", "Ruil {n} {x} → {y} met de haven ({n2}:1); je houdt {n3} {z} over"],
   ["needs {n} {x}", "je hebt {n} {x} nodig"], ["Bank: needs {n} {x}", "Bank: je hebt {n} {x} nodig"],
   ["No free spot for a road", "Geen vrije plek voor een weg"], ["No free spot for a settlement", "Geen vrije plek voor een dorp"], ["No free spot for a city", "Geen vrije plek voor een stad"], ["No free spot for a ship", "Geen vrije plek voor een schip"],
+  // w87 the build card's row for a screen reader ("City. No cities left") and the waiting luck check
+  ["No roads left", "Geen wegen over"], ["No ships left", "Geen schepen over"], ["No settlements left", "Geen dorpen over"], ["No cities left", "Geen steden over"],
+  ["Road. No roads left", "Weg. Geen wegen over"], ["Ship. No ships left", "Schip. Geen schepen over"], ["Settlement. No settlements left", "Dorp. Geen dorpen over"], ["City. No cities left", "Stad. Geen steden over"],
+  ["Ship. No free spot for a ship · Ships start from a coastal settlement or road", "Schip. Geen vrije plek voor een schip · Schepen starten bij een dorp of weg aan de kust"],
+  ["Luck: replaying every roll {n}/{n2}", "Geluk: elke worp opnieuw gespeeld {n}/{n2}"], ["The luck check has not finished yet.", "De gelukscontrole is nog niet klaar."], ["The four bars are on the Overview.", "De vier balken staan op het Overzicht."],
+  ["≈a few seconds", "≈een paar seconden"], ["≈{d} h", "≈{d} u"], ["~{d} h", "~{d} u"],
   ["No free spot for a ship · Ships start from a coastal settlement or road", "Geen vrije plek voor een schip · Schepen starten bij een dorp of weg aan de kust"],
   ["to {n} players", "naar {n} spelers"], ["to {n} player", "naar {n} speler"], ["to {n} bots", "naar {n} bots"], ["to {n} bot", "naar {n} bot"],
   ["Offer sent", "Aanbod verstuurd"], ["No takers", "Geen gegadigden"],
