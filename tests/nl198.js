@@ -193,7 +193,7 @@ async function drive(page, errors) {
   await playOn("play-seafarers", { mode: "classic", board: "seafarers", map: "beginner", numBots: 3, botStyleMode: "all", allPreset: "intermediate" }, 50);
   await playOn("play-rush", { mode: "rush", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate", rushInterval: 5 }, 50);
   // Settings in the middle of a game: the Bots tab ("Bots: Easy") and the game tab
-  for (const tab of ["game", "look", "theme", "play", "review", "motion", "bots", "boards", "about"]) await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(500); });
+  for (const tab of ["game", "look", "colours", "play", "review", "motion", "bots", "boards", "about"]) await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(500); });
   await G(() => window.__colonistGame.settingsUI.close?.());
   return { cuts };
 }

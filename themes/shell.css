@@ -283,22 +283,24 @@ a.sh-set-row, button.sh-set-row { cursor: pointer; }
 .sh-settings .sh-set-col > .sh-seg:not(.sh-seg5) button { padding: 0 4px; min-width: 44px; }
 .tm-settings.sh-settings .sh-set-col > .sh-seg button[data-shake-lv] { padding: 0 1px; }
 .sh-settings .sh-seg5 { grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
-/* w85 Board: two pictures, Flat and 3D */
-.st-b3d-row { display: flex; flex-direction: column; gap: 10px; padding: 10px 0; }
-.st-b3d-row > small { font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
-.st-b3d { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.st-b3d-c { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; border: 0; border-radius: 14px; background: var(--seg-bg); color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.app .tm-settings .st-b3d-c:hover, .st-b3d-c:hover { transform: none; }
-.st-b3d-c.on { background: var(--sheet); }
-html .sh-settings .st-b3d-c::after { content: ""; width: auto; height: auto; transform: none; opacity: 1; background: none; transition: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
-html .sh-settings .st-b3d-c.on::after { box-shadow: inset 0 0 0 3px var(--accent); }
-.st-b3d-pic { position: relative; display: block; width: 100%; aspect-ratio: 128 / 84; background: #3FA6B2; }
-.st-b3d-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-html:is([data-palette="night"], [data-palette="dusk"]) .st-b3d-pic .mt-day { filter: brightness(.82) saturate(.92); }
-.st-b3d-n { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; font: 700 16px/1.2 var(--font-body); }
-.st-b3d-n i { flex: none; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink-soft); }
-.st-b3d-c.on .st-b3d-n { color: var(--heading); font-weight: 800; }
-.st-b3d-c.on .st-b3d-n i { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--sheet), inset 0 0 0 9px var(--accent); }
+/* w85 Board: the theme picker, a picture per theme */
+.sh-settings .sh-set-row[hidden] { display: none; }
+.st-lk-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
+.st-lk-row > small { min-height: 2.7em; font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); } /* one or two lines: the page keeps its place */
+.st-lks { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(88px, 30%), 1fr)); gap: 8px; } /* three beside each other; two with large text on a narrow phone */
+.st-lk { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: var(--seg-bg); color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.app .tm-settings .st-lk:hover, .st-lk:hover { transform: none; }
+.st-lk.on { background: var(--sheet); }
+html .sh-settings .st-lk::after { content: ""; width: auto; height: auto; transform: none; opacity: 1; background: none; transition: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
+html .sh-settings .st-lk.on::after { box-shadow: inset 0 0 0 3px var(--accent); }
+.st-lk-pic { position: relative; display: block; width: 100%; aspect-ratio: 128 / 80; background: #3FA6B2; overflow: hidden; }
+.st-lk-pic :is(img, svg) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+html:is([data-palette="night"], [data-palette="dusk"]) .st-lk-pic .mt-day { filter: brightness(.82) saturate(.92); }
+.st-lk-pic i { display: none; position: absolute; top: 7px; right: 7px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #fff; }
+.st-lk-pic i::after { content: ""; position: absolute; left: 7px; top: 3.5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.st-lk.on .st-lk-pic i { display: block; }
+.st-lk-n { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 38px; padding: 3px 5px; font: 700 13px/1.15 var(--font-body); text-align: center; }
+.st-lk.on .st-lk-n { color: var(--heading); font-weight: 800; }
 .sh-group-card details > summary { list-style: none; display: flex; flex-direction: column; gap: 1px; min-height: 56px; padding: 8px 0; justify-content: center; cursor: pointer; }
 .sh-group-card details > summary::-webkit-details-marker { display: none; }
 .sh-group-card details > summary b { font: 700 16px/1.25 var(--font-body); color: var(--ink); }
@@ -308,13 +310,11 @@ html:is([data-palette="night"], [data-palette="dusk"]) .st-b3d-pic .mt-day { fil
 .sh-settings .st-game { padding: 0; }
 .sh-settings .st-game > * + *, .sh-settings .st-game > .st-row + .st-row { border-top: var(--divider, 1px solid #EFE7D7); }
 .sh-settings .ai-strategy-section, .sh-settings .ai-strategy-section > .ai-strategy-panel { border: 0; }
-.sh-settings .tc { padding: 0; }
-.sh-settings :is(.tcards, .bs-grid) { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); } /* with large text on a narrow phone: one under the other */
+.sh-settings .bs-grid { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); } /* with large text on a narrow phone: one under the other */
 .tm-settings.sh-settings .ai-strategy-panel .bs-seg button { min-height: 44px; flex: 1 1 0; min-width: min-content; padding: 4px 2px; }
 html:is([data-palette="night"], [data-palette="dusk"]) .sh-settings .bs-ck { color: #10212A; }
 .sh-settings .st-game .st-h { margin-top: 8px; }
 .sh-settings .st-row { padding: 8px 0; border-top: 0; min-height: 56px; }
-.sh-settings .tcards { margin: 0; }
 .sh-settings :where(button, summary, a, input, select):focus-visible { outline: var(--sh-focus); outline-offset: 2px; }
 .sh-settings .st-version .btn { min-height: 44px; }
 .sh-settings .st-botsrow { display: none; }

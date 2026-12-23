@@ -1,16 +1,29 @@
-// w81 The optional 3D board (Settings > Appearance > Board: Flat / 3D). This small file is all the page loads while the board is flat: three.js and the
+// w81 The optional 3D board (w85: the sixth theme, "3D island", in Settings > Board; Flat / 3D on the start screen). This small file is all the page loads while the board is flat: three.js and the
 // renderer (src/board3d/, src/vendor/three-board3d.js) come in with the first game shown in 3D, and the service worker keeps them from then on.
 // The 3D board is for looking: as soon as you must pick a spot (set-up, building, the robber) the flat board is there, and 3D comes back by itself.
 // It never writes to the game and never runs inside the game's own calls: a change only asks for a look at the board a moment later.
 import { t as tt, onLang } from "./i18n.js";
 import { harbourBadges, harbourScale } from "./themes/art-util.js";
-import { motionReduced, effectivePalette } from "./themes/manager.js";
-const KEY = "colonist_board3d", NOTE = "colonist_board3d_note", BACK_MS = 900, LOOK_S = 0.5 /* 3D has just come back: what answers to the robber waits until you can see it */;
+import { motionReduced, effectivePalette, storedThemeId, saveThemeId, THEMES } from "./themes/manager.js";
+const KEY = "colonist_board3d", FLAT = "colonist.flatTheme", NOTE = "colonist_board3d_note", BACK_MS = 900, LOOK_S = 0.5 /* 3D has just come back: what answers to the robber waits until you can see it */;
 const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } };
 export const board3dOn = () => get(KEY) === "3d" && !view?.gaveUp;
-/** The line under Board in Settings: what the board really does now. */
-export const board3dSub = () => (get(KEY) !== "3d" || !view?.dead ? (get(KEY) === "3d" ? "Turn and zoom the island. When you pick a spot, you see the flat board for a moment." : "In 3D you can turn and zoom the island.") : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
-export function setBoard3d(on) { put(KEY, on ? "3d" : "flat"); view?.choice(!!on); document.dispatchEvent(new CustomEvent("colonist:board3d-pick")); } // w83 the event: the start screen's Board row and pictures follow
+const PICK_FLAT = " <span>When you pick a spot, you see the flat board for a moment.</span>"; // goes away when spots can be picked in 3D (with its line in src/i18n-nl-w81b.js)
+/** The line under the themes in Settings while 3D is the pick: what the board really does now ("" for a flat theme). */
+export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? `<span>Turn and zoom the island.</span>${PICK_FLAT}` : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
+/** w85 3D is a theme of its own: its menus, cards and the flat board for picking are Sunny Island's. Going to 3D remembers the flat theme, going back to flat returns to it
+ *  (or to `theme`). Who had 3D on before this keeps the look they had: their theme only changes with a pick. */
+export function setBoard3d(on, theme = "") {
+  const was = get(KEY) === "3d", g = view?.g, now = g?.theme?.id || storedThemeId(), kept = get(FLAT);
+  if (on && !was) put(FLAT, now);
+  put(KEY, on ? "3d" : "flat"); view?.choice(!!on);
+  const to = on ? (was ? now : "A") : THEMES[theme] ? theme : was && THEMES[kept] ? kept : now;
+  if (to !== now) { if (g) g.setTheme(to); else saveThemeId(to); }
+  document.dispatchEvent(new CustomEvent("colonist:board3d-pick")); // w83 the start screen's Board row and pictures follow
+}
+/** The chosen theme as the pickers show it: "3d" or a flat theme's id. */
+export const lookId = () => (board3dOn() ? "3d" : view?.g.theme?.id || storedThemeId());
+export const pickLook = (id) => (id === "3d" ? setBoard3d(true) : setBoard3d(false, id));
 export function webglOk() { try { const c = document.createElement("canvas"), gl = c.getContext("webgl2"); gl?.getExtension("WEBGL_lose_context")?.loseContext(); return !!gl; } catch (_) { return false; } }
 
 /** A choice that will not wait lies open: cards to hand back, the robber, a trade offer, a pick. */

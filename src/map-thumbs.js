@@ -208,3 +208,14 @@ const SRC = new Map();
 export function mapThumbSrc(kind) { const s = mapThumb(kind); if (SRC.get(kind)?.[0] !== s) SRC.set(kind, [s, `data:image/svg+xml,${encodeURIComponent(s)}`]); return SRC.get(kind)[1]; }
 /** Is this map's picture made already (for the style and light of now)? */
 export const mapThumbReady = (kind) => forKey === thumbKey() && THUMBS.has(kind);
+const STYLED = new Map();
+/** w85 The Island picture in board style `style` ("A", "B", "C", "classic", "paper") whatever the chosen style is, as an image address: the theme cards in Settings.
+ *  A style's colours are one shared set, so they are put to the light of now for the drawing and then back as they were. */
+export function styleThumbSrc(style) {
+  const T = THEMES[style], A = THEMES.A, pal = T.setPalette ? effectivePalette() : "day", key = `${style}:${pal}`;
+  if (!STYLED.has(key)) {
+    const was = [T.paletteId, A.paletteId]; T.setPalette?.(pal);
+    try { STYLED.set(key, `data:image/svg+xml,${encodeURIComponent(build("island", style, pal === "night" || pal === "dusk"))}`); } finally { if (T.setPalette) { T.setPalette(was[0]); A.setPalette(was[1]); } }
+  }
+  return STYLED.get(key);
+}
