@@ -278,6 +278,7 @@ a.sh-set-row, button.sh-set-row { cursor: pointer; }
 .sh-set-side > .sh-set-t { flex: 1 0 98px; }
 .sh-set-side > .sh-seg { flex: 999 1 200px; min-width: 0; }
 .sh-settings .sh-seg { grid-auto-columns: minmax(min-content, 1fr); }
+.sh-settings .sh-seg:has([data-motion]) { grid-auto-columns: auto; } /* "Volg systeem" is twice as long as the others */
 .sh-settings .sh-seg button { padding: 0 1px; }
 .sh-settings .sh-set-col > .sh-seg:not(.sh-seg5) button { padding: 0 4px; min-width: 44px; }
 .tm-settings.sh-settings .sh-set-col > .sh-seg button[data-shake-lv] { padding: 0 1px; }

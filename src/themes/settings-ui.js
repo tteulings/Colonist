@@ -140,7 +140,7 @@ export class SettingsUI {
   open(tab = "look", { from } = {}) {
     this.tab = tab;
     this.from = from || "tab";
-    this.view = LAYERS[tab] ? tab : "main";
+    this.view = LAYERS[tab] && (tab !== "boards" || this.boardsOn()) ? tab : "main";
     this.mainTop = null;
     this.close();
     const el = document.createElement("div");
@@ -206,13 +206,13 @@ export class SettingsUI {
     this.bind(body);
     body.scrollTop = sc;
     if (at >= 0) body.querySelectorAll(F)[at]?.focus({ preventScroll: true }); // a choice that draws the page again keeps the keyboard where it was
-    this.bar(this.view === "boards" && !this.boardsOn() ? "Your data" : LAYERS[this.view] || "Settings");
+    this.bar(LAYERS[this.view] || "Settings");
   }
   mount(k, el) { this.el.querySelector(`[data-mount="${k}"]`)?.replaceWith(el); }
 
   /** The two pictures: the drawn board, and a still of the 3D board over the same drawing (which shows until the still is there, or without internet). */
   boardHtml() {
-    const d = board3dOn(), dark = ["night", "dusk"].includes(effectivePalette());
+    const d = board3dOn(), dark = effectivePalette() === "night"; // (by dusk the day picture, as on the start screen: src/map-pics.js)
     const draw = `<img class="st-b3d-2d${thumbKey().endsWith(":day") ? " mt-day" : ""}" alt="" draggable="false" src="${mapThumbSrc("island")}">`;
     const card = (v, name, pic) => `<button type="button" class="st-b3d-c${(v === "3d") === d ? " on" : ""}" role="radio" data-b3d="${v}" aria-checked="${(v === "3d") === d}"><span class="st-b3d-pic" aria-hidden="true">${pic}</span><span class="st-b3d-n"><i aria-hidden="true"></i>${name}</span></button>`;
     return `<div class="st-b3d-row"><div class="st-b3d" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shB3T">${card("flat", "<span>Flat</span>", draw)}${card("3d", "<span data-i18n-skip>3D</span>", `${draw}<img class="st-b3d-3d" alt="" draggable="false" src="./assets/start3d/island${dark ? "-night" : ""}.webp">`)}</div><small id="shB3T" role="status">${board3dSub()}</small></div>`;
@@ -250,8 +250,8 @@ export class SettingsUI {
         link("review", "Review and win chance", two("Win chance", low(LIVE_NAME[liveWinMode()]), "Review", low(DEPTH_NAME[reviewDepth()] || "Standard"))) +
         link("motion", "Motion and gestures", shakeSupported() ? two("Motion", low(MOTION_NAME[motionPref()] || "Full"), "Shake", shake) : val(esc(`${tt("Motion")}: ${low(MOTION_NAME[motionPref()] || "Full")}`))) +
         link("bots", "Bots", g._botLevelLabel?.() ? val(esc(tt(g._botLevelLabel()).replace(/^Bots: /, ""))) : "Who is strongest, and how they play") +
-        (this.boardsOn() ? link("boards", "Leaderboards and privacy", val(this.boardsValue())) : link("boards", "Your data", "Games, results and settings as a file")) +
-        link("about", "About Katan", val(esc(newer ? tt("Version {x} is ready", { x: upd.version }) : tt("Version {x}", { x: APP_VERSION })))))}
+        (this.boardsOn() ? link("boards", "Leaderboards and privacy", val(this.boardsValue())) : "") +
+        link("about", "About Katan", val(esc(`${newer ? tt("Version {x} is ready", { x: upd.version }) : tt("Version {x}", { x: APP_VERSION })} · ${tt("save your data")}`))))}
       ${feedback().settingsHtml(link("intro", esc(tt("How does Katan work?")), esc(tt("Cards, robber, winning"))))}`;
     this.mount("sound", this.soundPane);
     body.querySelector(".st-b3d-3d")?.addEventListener("error", (e) => e.target.remove());
@@ -288,12 +288,12 @@ export class SettingsUI {
   }
 
   renderBoards(body) {
-    body.innerHTML = (gamesBoard().settingsHtml() || "") + (this.game.dailyUi?.pz?.lb?.settingsHtml() || "") +
-      this.group("shDataH", "Data", link("export", "Save my data", "Games, results and settings as a file"));
+    body.innerHTML = (gamesBoard().settingsHtml() || "") + (this.game.dailyUi?.pz?.lb?.settingsHtml() || "");
   }
 
   renderAbout(body) {
     body.innerHTML = this.group("", "", `<div data-mount="version"></div>` +
+        link("export", "Save my data", "Games, results and settings as a file") +
         `<a class="sh-set-row sh-set-link" href="./lab.html"><span class="sh-set-t"><b>AI Lab</b><small>For curious players</small></span>${CHEV}</a>` +
         `<details class="sh-dev"><summary><b>Developer</b><small>Let a bot play for you, screen details</small></summary><div data-mount="dev"></div></details>`) +
       `<p class="sh-set-note">Katan, a settle-and-trade island game against friendly bots. Keyboard: R roll dice · E end turn · 1–3 build · B buy card · T trade · V fit board · Esc cancel.</p>`;
