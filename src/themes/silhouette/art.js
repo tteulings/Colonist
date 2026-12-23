@@ -188,6 +188,7 @@ function house(c) {
   const wc = winFor(c);
   return [
     { el: "ellipse", cx: 3, cy: 16, rx: 17, ry: 4.5, fill: "#14120F", op: 0.32, shadow: true },
+    { d: "M5,-6 V-23 H9.6 V-6Z", fill: c.line, stroke: c.line, sw: 1.6, body: true, chimney: true },
     { d: "M-12,16 V-4 L-10,-4 L0,-19 L10,-4 L12,-4 V16Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
     { d: "M-13.6,-3.2 L0,-21.4 L13.6,-3.2 L11.2,-2 L0,-16.6 L-11.2,-2Z", fill: c.line, stroke: c.line, sw: 1, body: true },
     { d: "M-7.5,0 h4.4 v5 h-4.4Z M3.1,0 h4.4 v5 h-4.4Z", fill: wc },
@@ -204,6 +205,7 @@ function cityArt(c) {
     { d: "M-23,16 V-31 H-1 V16Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
     { d: "M-25,-31 H1 V-35 H-25Z M-17,-35 v-5 h4 v5Z", fill: c.line, stroke: c.line, sw: 1, body: true },
     { d: win, fill: wc },
+    { d: "M14.6,-4 V-21 H19 V-4Z", fill: c.line, stroke: c.line, sw: 1.6, body: true, chimney: true },
     { d: "M-1,16 V-1 L1,-1 L10.5,-13.5 L20,-1 L22,-1 V16Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
     { d: "M-2.4,-.4 L10.5,-15.8 L23.4,-.4 L21.2,.8 L10.5,-11.4 L-.2,.8Z", fill: c.line, stroke: c.line, sw: 1, body: true },
     { d: "M5,3 h4 v4.6 h-4Z M12,3 h4 v4.6 h-4Z", fill: wc },
@@ -430,7 +432,7 @@ const silhouette = {
   canvasArt: true,
   boardDefs, island, tile, glow, port, tokenStyle,
   dimFill: "rgba(28,26,25,.34)", // w82 an ink shade: the old white wash faded the number under the robber away
-  pieces: { settlement: house, city: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4 },
+  pieces: { settlement: house, city: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4, chimneys: { settlement: [[7.3, -23]], city: [[16.8, -21], [-15, -40]] } },
   road: { shadow: "rgba(28,26,25,.22)", outer: 14, inner: 10, hi: 0.01, trim: 21, rim: "rgba(255,253,246,.7)", rimW: 2.5 },
   rim: "rgba(255,253,246,.7)", rimW: 2.5,
   hint: { halo: "rgba(255,253,246,.4)", fill: PA, ring: K.red, dot: K.red },

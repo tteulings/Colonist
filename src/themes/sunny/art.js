@@ -224,18 +224,27 @@ const SCN = {
    A spec is a list of primitive shapes in art units; the board renderer draws it with Path2D, the
    DOM icons serialise the same spec to SVG — one source for both. `body` shapes form the
    silhouette: the renderer strokes them with a light rim first so pieces pop on any tile. */
+/** A brick chimney (x, y = bottom-left, hidden under the roof that is drawn after it; w wide, h tall), with a cap. Its top
+ *  centre is listed in pieces.chimneys, where the living board's smoke starts. */
+const chimney = (c, x, y, w, h) => [
+  { d: `M${x},${y} V${y - h} H${x + w} V${y}Z`, fill: "#A0543C", stroke: c.line, sw: 2, body: true, chimney: true },
+  { d: `M${x - 1},${y - h} H${x + w + 1} V${y - h + 2.6} H${x - 1}Z`, fill: "#7A3A28", stroke: c.line, sw: 1.4, chimney: true },
+];
 const home = (c) => [
   { el: "ellipse", cx: 4, cy: 16, rx: 21, ry: 5.5, fill: "#14201F", op: 0.34, shadow: true },
   { d: "M5,16 V-1 L15,-7 V10Z", fill: c.dark, stroke: c.line, sw: 2.2, body: true },
+  ...chimney(c, 8, -10, 5, 19),
   { d: "M-6,-18 L6,-2 L17,-8 L5,-24Z", fill: c.light, stroke: c.line, sw: 2.2, body: true },
   { d: "M-17,16 V-2 L-6,-18 L6,-2 V16Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
   { d: "M-9,5 h6 v11 h-6Z", fill: c.line, op: 0.55 },
 ];
 const cityArt = (c) => [
   { el: "ellipse", cx: 4, cy: 19, rx: 31, ry: 6.5, fill: "#14201F", op: 0.34, shadow: true },
+  ...chimney(c, -25, -2, 4.6, 13),
   { d: "M-28,18 V2 H-6 V18Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
   { d: "M-28,2 L-22,-5 H0 L-6,2Z", fill: c.light, stroke: c.line, sw: 2.2, body: true },
   { d: "M14,18 V-10 L23,-15 V13Z", fill: c.dark, stroke: c.line, sw: 2.2, body: true },
+  ...chimney(c, 15, -14, 5, 22),
   { d: "M1,-30 L14,-10 L23,-15 L10,-34Z", fill: c.light, stroke: c.line, sw: 2.2, body: true },
   { d: "M-12,18 V-10 L1,-30 L14,-10 V18Z", fill: c.base, stroke: c.line, sw: 2.2, body: true },
   { el: "circle", cx: 1, cy: -10, r: 3.4, fill: c.line, op: 0.5 },
@@ -325,7 +334,7 @@ ICONS.victoryPoint = `${sh(0, 42, 26, 4.5, 0.14)}<path d="M-20,-34 Q-40,-34 -34,
   <path d="M-5,10 h10 l3,16 h-16Z" fill="#C9A04A" ${o("#8A6A2C", 1.6)}/><rect x="-20" y="26" width="40" height="10" rx="2" fill="#6B5A43" ${o("#4A3726", 1.6)}/><path d="M0,-30 l4,8 9,1.3 -6.5,6.3 1.5,9 -8,-4.2 -8,4.2 1.5,-9 -6.5,-6.3 9,-1.3Z" fill="#FBF6EA"/>`;
 ICONS.road = `${sh(4, 26, 40, 5, 0.14)}<g transform="rotate(-22)"><rect x="-40" y="-8" width="80" height="16" rx="8" fill="${BUILD_INK.base}" ${o(BUILD_INK.dark)}/><path d="M-32,-3 H30" stroke="${BUILD_INK.light}" stroke-width="2.4" stroke-linecap="round"/></g>`;
 Object.assign(ICONS, seaIcons(BUILD_INK, P.ink)); // build icons in neutral ink (UI, not a seat) · ⚓ Seafarers: ship, pirate, gold, island, trade route
-ICONS.settlement = `<g transform="translate(-6 4) scale(1.9)">${homeSvg(BUILD_INK)}</g>`;
+ICONS.settlement = `<g transform="translate(-6 6) scale(1.9)">${homeSvg(BUILD_INK)}</g>`;
 ICONS.city = `<g transform="translate(0 4) scale(1.45)">${citySvg(BUILD_INK)}</g>`;
 ICONS.trade = `<path d="M-36,-10 Q-36,-28 -14,-28 H14 V-38 L36,-20 L14,-2 V-12 H-12 Q-20,-12 -20,-4Z" fill="${P.roof}" ${o("#8E4429")}/><path d="M36,10 Q36,28 14,28 H-14 V38 L-36,20 L-14,2 V12 H12 Q20,12 20,4Z" fill="${P.sea1}" ${o(P.sea0)}/>`;
 ICONS.bank = `${sh(0, 42, 40, 5, 0.14)}<path d="M-40,-14 L0,-38 L40,-14Z" fill="${P.terra[0]}" ${o(P.terra[1])}/><rect x="-38" y="-14" width="76" height="7" fill="#F4EEE1" ${o("#A69A7E")}/><g fill="#F4EEE1" ${o("#A69A7E", 1.6)}>${[-28, -10, 6, 22].map((x) => `<rect x="${x}" y="-7" width="8" height="34"/>`).join("")}</g><rect x="-42" y="27" width="84" height="9" rx="1.5" fill="${P.wheat[2]}" ${o("#B48F45")}/><circle cx="0" cy="-22" r="5" fill="#E2C27A" ${o("#8A6A2C", 1.4)}/>`;
@@ -522,7 +531,8 @@ const sunny = {
   get seatPaper() { return dusk() ? DUSK_SHEET : night() ? NIGHT_SHEET : null; },
   get seaColors() { return [P.sea2, P.sea1, P.sea0]; },
   // night: lit houses (the robber stays dark); plainSettlement / plainCity = the unlit shapes (Classic borrows them)
-  pieces: { settlement: (c) => (night() ? litHome(c) : home(c)), city: (c) => (night() ? litCity(c) : cityArt(c)), plainSettlement: home, plainCity: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4 },
+  pieces: { settlement: (c) => (night() ? litHome(c) : home(c)), city: (c) => (night() ? litCity(c) : cityArt(c)), plainSettlement: home, plainCity: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4,
+    chimneys: { settlement: [[10.5, -29]], city: [[17.5, -36], [-22.7, -15]] } },
   // ⚓ Seafarers (only drawn in a Seafarers game)
   sea: {
     ship: (c) => shipSpec(c, { sail: "#FBF6EA", sail2: "#EFE6D2" }),
