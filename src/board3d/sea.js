@@ -60,7 +60,7 @@ export function makeSea() {
         float x0 = (i == 0 ? h1 - .62 : h1 + .12) * (.55 + .06 * k) + sin(uT * .35 + q1 * 6.3) * .05, y0 = .5 + (q2 - .5) * .5, wx = .2 + .2 * q1, sh = .5 + .5 * sin(uT * .8 + q2 * 6.3);
         glint += (1. - smoothstep(wx * .3, wx, abs(m.x - x0))) * (1. - smoothstep(.04, .24, abs(row - k - y0))) * (.55 + .45 * sh); }
       glint *= .3 * pow(1. - clamp(row / 11., 0., 1.), 1.2);
-      diffuseColor.rgb *= 1. - disc; totalEmissiveRadiance += face * disc + vec3(.50, .70, .64) * (halo * (1. - disc) + glint) * deepw; } }`);
+      diffuseColor.rgb *= 1. - disc; totalEmissiveRadiance += face * disc + (vec3(.26, .62, .56) * halo * (1. - disc) + vec3(.56, .70, .64) * glint) * deepw; } }`);
   };
   const geo = new CircleGeometry(70, 48); geo.rotateX(-Math.PI / 2); const mesh = new Mesh(geo, mat); mesh.position.y = -0.02; mesh.receiveShadow = true;
   const coast = (land, x, z) => { let d = 9; for (const h of land) { const dx = x - h.x, dz = z - h.z, q = Math.hypot(dx, dz) - 1; if (q * 0.9 >= d) continue; d = Math.min(d, Math.max((inHexN(dx, dz) - 1) * (S3 / 2), q * 0.9)); } return d; };
