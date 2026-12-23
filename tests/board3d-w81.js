@@ -109,6 +109,19 @@ async function fixes(b) {
   const want = (n) => !process.env.PART || process.env.PART.split(",").includes(n);
   if (want("note")) for (const [w, h] of [[360, 780], [412, 915], [780, 360]]) {
     const p = await open(b, { on: true, w, h }), { G, wait } = p, T = `${w}x${h}`; await start(p); await setup(p); await G(() => { window.__colonistGame.resolveRobber = async () => {}; /* a 7 would open the robber */ }); ok(await myTurn(p), `${T}: your turn in 3D`, await G(() => { const g = window.__colonistGame, v = g._b3d; return { p: g.currentPlayer?.name, ph: g.phase, roll: g.lastRoll, pa: g.pendingAction, rob: g._robberInProgress(), dis: !!g.pendingDiscard, shown: v.shown, cov: v.covered(), hold: v.hold, dead: v.dead, an: g._aiDiceAnimating }; })); await G(() => localStorage.removeItem("colonist_board3d_note"));
+    // before the roll the dice are not there yet: every notice leaves their place free, on the flat board too
+    for (const flat of [false, true]) {
+      if (flat) { await G(() => window.__colonistGame._b3d.toFlat(false)); await wait(() => !window.__colonistGame._b3d.shown, null, 3000); }
+      const d = await G(async () => {
+        const g = window.__colonistGame, v = g._b3d, t = g.lastDiceDisplay, over = () => { const n = document.getElementById("b3dNote").getBoundingClientRect(), q = t.getBoundingClientRect(); return { w: Math.round(q.width), hit: n.left < q.right && n.right > q.left && n.top < q.bottom && n.bottom > q.top }; }, out = [], html = t.innerHTML, disp = t.style.display;
+        for (const [text, o] of [["Het 3D-bord loopt traag op deze telefoon.", { kind: "slow", action: { label: "Gebruik het platte bord", onClick() {} } }], ["Het 3D-bord staat nog niet op deze telefoon. Er is een keer internet nodig.", {}], ["3D werkte hier niet, dus het bord is plat. Tik op 3D in Instellingen om het opnieuw te proberen.", {}]]) {
+          v.up?.t.close(); document.querySelectorAll(".sh-toast").forEach((e) => e.remove()); t.style.display = "none"; v.tray = null; await v.note(text, o); g.lastDice = g.lastDice || { d1: 5, d2: 6 }; if (!t.innerHTML) t.innerHTML = '<span class="die-svg" style="display:inline-block"></span><span class="die-svg" style="display:inline-block"></span><span class="sum">11</span><span class="stats-btn"></span>'; t.style.display = ""; out.push(over());
+        }
+        const n = document.getElementById("b3dNote"), q = t.getBoundingClientRect(); Object.assign(n.style, { left: `${q.left - 20}px`, top: `${q.top}px`, width: "190px" }); const put = over().hit; await new Promise((r) => setTimeout(r, 450)); const after = over().hit; v.up?.t.close(); document.querySelectorAll(".sh-toast").forEach((e) => e.remove()); t.innerHTML = html; t.style.display = disp; v.tray = null; return { out, put, after };
+      });
+      ok(d.out.length === 3 && d.out.every((q) => q.w > 60 && !q.hit), `${T}${flat ? " flat" : ""}: a notice before the roll leaves the place of the dice free`, d.out); ok(d.put && !d.after, `${T}${flat ? " flat" : ""}: and one that is in their way steps aside`, d);
+      if (flat) { await G(() => { const v = window.__colonistGame._b3d; v.hold = null; v.flatAt = 0; v.look(); }); await wait(() => window.__colonistGame._b3d.shown, null, 5000); }
+    }
     // handing back cards: the notice waits, and one that is up goes away
     await G(() => { const v = window.__colonistGame._b3d; v.up?.t.close(); v.told = false; v.slow(); }); ok(await wait(() => document.getElementById("b3dNote"), null, 4000), `${T}: "runs slowly" shows on a quiet turn`); let r = await noteBox(p); ok(goodNote(r), `${T}: off the hand and the bar, x of 44 px`, r); await p.shot(`slow-${T}`);
     await G(() => { const g = window.__colonistGame, me = g.players.find((q) => q.isHuman); Object.assign(me.resources, { wood: 2, brick: 2, sheep: 2, wheat: 2, ore: 1 }); g.render(); window.__d = false; g._showDiscardUI(me, 4).then(() => { window.__d = true; }); });
