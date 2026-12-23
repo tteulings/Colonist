@@ -10,7 +10,7 @@ const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return 
 export const board3dOn = () => get(KEY) === "3d" && !view?.gaveUp;
 /** The line under Board in Settings: what the board really does now. */
 export const board3dSub = () => (get(KEY) !== "3d" || !view?.dead ? "3D: turn and zoom the island. When you pick a spot, the flat board comes up by itself." : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
-export function setBoard3d(on) { put(KEY, on ? "3d" : "flat"); view?.choice(!!on); }
+export function setBoard3d(on) { put(KEY, on ? "3d" : "flat"); view?.choice(!!on); document.dispatchEvent(new CustomEvent("colonist:board3d-pick")); } // w83 the event: the start screen's Board row and pictures follow
 export function webglOk() { try { const c = document.createElement("canvas"), gl = c.getContext("webgl2"); gl?.getExtension("WEBGL_lose_context")?.loseContext(); return !!gl; } catch (_) { return false; } }
 
 /** A choice that will not wait lies open: cards to hand back, the robber, a trade offer, a pick. */

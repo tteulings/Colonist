@@ -10,7 +10,8 @@ import { oicon } from "./ui-icons.js";
 import { toast } from "./toast.js";
 import { reviewAvailable } from "./master.js";
 import { isNL } from "./i18n.js";
-import { mapThumb } from "./map-thumbs.js";
+import { mapPicHtml } from "./map-pics.js"; // w83 the drawn map or, with Board on 3D, its 3D picture
+import { board3dOn, setBoard3d } from "./board3d-view.js"; // w83 the Board row
 import { isSeaBoard, VARIANTS } from "./sim/index.js";
 import { feedback, ICON_FLAG as FB_FLAG } from "./feedback.js"; // w70 Report a problem (off while src/leaderboard-config.js has no address)
 import { gamesBoard } from "./games-board.js"; // w48 the games leaderboard (off while src/leaderboard-config.js has no address)
@@ -182,7 +183,7 @@ export function reviewEntryHtml(game) {
 export const MAPS = [["island", "Island", "One big island"], ["fog", "Fog", "Explore the island: part of it lies under the fog"], ["double", "Roar Special", "38 tiles · 13 pt"], ["seafarers", "Seafarers", "Islands, ships, 3–4 players"], ["lake", "Lake", "Land around a lake"], ["isthmus", "Isthmus", "Two lands, one bridge"], ["shape", "Random shape", "A new shape every game"], ["randsea", "Random Seafarers", "A new archipelago every game"]];
 // w51 maps: one card for Home and the sheet: the board's true shape in a fixed box, the name, and one fact line drawn as icons (tiles · points to win · players)
 // with a legend beside the "Map" heading and read out in words; a card the player count rules out says why instead ("Up to 4 players"), in the same words as its facts.
-// Roar Special carries a small "New" tag beside its name; the chosen map a check before its name (neither covers the thumbnail).
+// w83 larger cards: the picture (src/map-pics.js) fills the top, with the check of the chosen map and a "New" tag in its corners; the name and the facts below.
 const MAP_IC = {
   hex: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2l4.2 2.4v4.8L6 10.8 1.8 8.4V3.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
   pts: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l1.55 3.15 3.45.5-2.5 2.45.6 3.45L6 8.9l-3.1 1.65.6-3.45L1 4.65l3.45-.5z" fill="currentColor"/></svg>',
@@ -204,7 +205,7 @@ const OK_HTML = () => `<span class="hm-map-ok" aria-hidden="true">${oicon("check
 const NEW_HTML = '<i class="hm-map-new" data-nl="Nieuw">New</i>';
 export const mapCardsHtml = (board, players, attrs, group = false) => {
   const card = ([id, name], inFold = false) => { const on = board === id, off = !seatsFit(id, players);
-    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}><span class="hm-map-th">${mapThumb(id)}</span><span class="hm-map-n"><span class="hm-map-nm">${on ? OK_HTML() : ""}<b>${name}</b>${id === "double" || id === "fog" ? NEW_HTML : ""}</span><small class="hm-map-f${off && !inFold ? " why" : ""}">${mapLine(id, players, inFold)}</small></span></button>`; };
+    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}>${mapPicHtml(id, `${on ? OK_HTML() : ""}${id === "double" || id === "fog" ? NEW_HTML : ""}`)}<span class="hm-map-n"><span class="hm-map-nm"><b>${name}</b></span><small class="hm-map-f${off && !inFold ? " why" : ""}">${mapLine(id, players, inFold)}</small></span></button>`; };
   if (!group) return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.map((m) => card(m)).join("")}</div>`;
   // w51 the New game sheet: the Island and Roar Special always in view; the other maps fold away under one heading ("More maps", or at 5-6 players "Up to 4 players"),
   // open when the chosen map is one of them
@@ -266,6 +267,7 @@ export class Home {
     this.chrome = null;
     this.onKey = (e) => { if (e.key === "Enter" && e.target === document.body && this.opts.saved()) this.opts.onContinue(); };
     this.onUpdate = () => { if (this.el) this.render(); };
+    this.onBoard3d = () => { if (this.el && this.tab === "play") this.patchQuick(this.opts.last()); }; // w83 Board picked in Settings, or 3D stopped
   }
 
   get open() { return !!this.el; }
@@ -279,6 +281,7 @@ export class Home {
       this.el.setAttribute("aria-label", "Katan home");
       document.addEventListener("keydown", this.onKey);
       document.addEventListener("colonist:update", this.onUpdate);
+      for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.addEventListener(ev, this.onBoard3d);
       document.body.appendChild(this.el);
       document.body.classList.add("home-open");
     }
@@ -301,6 +304,7 @@ export class Home {
     document.body.classList.remove("home-open");
     document.removeEventListener("keydown", this.onKey);
     document.removeEventListener("colonist:update", this.onUpdate);
+    for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.removeEventListener(ev, this.onBoard3d);
     this.chrome?.sync();
   }
 
@@ -334,15 +338,16 @@ export class Home {
       last.map && last.map !== "random" ? `${last.map} map` : "", last.numBots === 1 ? "2 players" : ""].filter(Boolean);
   }
 
-  /** The three quick picks: Type, Map, Players. One tap = saved through the same path as the sheet. */
+  /** The quick picks: Type, Map, Board (w83: Flat / 3D, the same setting as Settings > Appearance > Board), Players. One tap = saved through the same path as the sheet. */
   quickHtml(last) {
     const rush = last.mode === "rush", sea = fewMap(last.board), hot = !rush && last.humans.slice(0, last.numBots).some(Boolean), co = classicOnly(last.board);
     const seg = (key, label, opts, value, off = [], lab = null) => `<div class="hm-qrow"><span class="hm-ql" aria-hidden="true">${esc(label)}</span><div class="sh-seg" role="radiogroup" aria-label="${esc(label)}">${opts.map(([v, l]) =>
       `<button type="button" role="radio" data-q="${key}:${v}" data-k="${key}:${v}" aria-checked="${String(v) === String(value)}" class="${String(v) === String(value) ? "on" : ""}"${lab ? ` aria-label="${lab(v)}"` : ""}${off.includes(v) ? ' disabled' : ""}>${l}</button>`).join("")}</div></div>`;
     const note = hot ? "Classic only with a friend" : ""; // w51 Roar Special says it on the Rush button itself
     const rushL = `<span class="hm-rl">Rush</span><small class="hm-rwhy"${co && !hot ? "" : " hidden"}>Classic only</small>`;
-    return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}
-      <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>
+    const board = seg("b3d", "Board", [["flat", "Flat"], ["3d", "<span data-i18n-skip>3D</span>"]], board3dOn() ? "3d" : "flat"), saved = !!this.opts.saved(); // with a game to resume, Board stands beside Type on a phone (themes/shell.css), so Start stays in view
+    return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}${saved ? board : ""}
+      <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>${saved ? "" : board}
       ${seg("players", "Players", [3, 4, 5, 6].map((n) => [n, `<span class="hm-pp" aria-hidden="true">${PERSON_IC.repeat(n)}</span><b class="hm-pn" aria-hidden="true">${n}</b>`]), last.numBots + 1, sea ? [5, 6] : [], (v) => `${v} players`)}
       <p class="hm-qnote"${note ? "" : " hidden"}>${note}</p>${fogNoteHtml(last.board)}</div>`;
   }
@@ -441,6 +446,7 @@ export class Home {
     const D = this.opts.deps?.();
     if (!D) return;
     const i = spec.indexOf(":"), key = spec.slice(0, i), raw = spec.slice(i + 1);
+    if (key === "b3d") { setBoard3d(raw === "3d"); this.game.sfx?.click?.(); return; } // w83 the row and the pictures follow the event, as they do for a pick in Settings
     const d = D.normalizeSettings(JSON.parse(JSON.stringify(D.loadLast())));
     if (key === "mode") setModeD(d, raw);
     else if (key === "board") setBoardD(this.game, D, d, raw);
@@ -455,7 +461,7 @@ export class Home {
     const root = this.el;
     if (!root) return;
     const sea = fewMap(last.board), hot = last.mode !== "rush" && last.humans.slice(0, last.numBots).some(Boolean), co = classicOnly(last.board);
-    const want = { mode: last.mode, board: last.board, players: String(last.numBots + 1) };
+    const want = { mode: last.mode, board: last.board, players: String(last.numBots + 1), b3d: board3dOn() ? "3d" : "flat" };
     root.querySelectorAll("[data-q]").forEach((b) => {
       const [k, v] = b.dataset.q.split(":"), on = want[k] === v;
       b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on));
@@ -463,7 +469,7 @@ export class Home {
       if (k === "board" && b.classList.contains("hm-map")) { // w51 the map card: its line (facts or why) and the check follow the picks too
         const sm = b.querySelector(".hm-map-f"), line = mapLine(v, last.numBots + 1);
         if (sm && sm.dataset.line !== line) { sm.dataset.line = line; sm.classList.toggle("why", b.disabled); sm.innerHTML = line; }
-        const ok = b.querySelector(".hm-map-ok"); if (on && !ok) b.querySelector(".hm-map-nm")?.insertAdjacentHTML("afterbegin", OK_HTML()); else if (!on && ok) ok.remove();
+        const ok = b.querySelector(".hm-map-ok"); if (on && !ok) b.querySelector(".hm-map-th")?.insertAdjacentHTML("beforeend", OK_HTML()); else if (!on && ok) ok.remove();
       }
     });
     const mm = root.querySelector(".hm-map-more"); if (mm) mm.hidden = !MAPS.some(([id]) => !seatsFit(id, last.numBots + 1));
