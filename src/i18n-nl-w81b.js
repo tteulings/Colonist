@@ -1,7 +1,8 @@
-// w81 Dutch for the 3D board (src/board3d-view.js, Settings > Appearance). [English, Dutch] pairs, loaded by i18n-nl.js.
+// w81 Dutch for the 3D board (src/board3d-view.js, Settings > Board, the start screen). [English, Dutch] pairs, loaded by i18n-nl.js.
 export const NL_W81B = [
-  ["Flat", "Plat"],
-  ["3D: turn and zoom the island. To build or move the robber, the flat board comes up by itself.", "3D: draai en zoom het eiland. Ga je bouwen of de rover verplaatsen, dan verschijnt vanzelf het platte bord."],
+  ["Flat", "Plat"], ["3D island", "3D-eiland"], ["More colours", "Meer kleuren"],
+  ["Turn and zoom the island.", "Draai en zoom het eiland."],
+  ["When you build or move the robber, you see the flat board for a moment.", "Bij het bouwen en bij de rover zie je even het platte bord."],
   ["Pick on the flat board. 3D comes back by itself.", "Kies op het platte bord. 3D komt vanzelf terug."],
   ["3D did not work here, so the board is flat. Tap 3D to try again.", "3D werkte hier niet, dus het bord is plat. Tik op 3D om het opnieuw te proberen."],
   ["3D did not work here, so the board is flat. Tap 3D in Settings to try again.", "3D werkte hier niet, dus het bord is plat. Tik op 3D bij Instellingen om het opnieuw te proberen."],

@@ -1,5 +1,5 @@
 // w81 The optional 3D board (src/board3d-view.js, src/board3d/): node tests/board3d-w81.js PORT   (server: node tests/serve.mjs . PORT)   SHOTS=dir  ONLY=main|real|boards|fall|fixes (PART=life,seven,sea,note,retry,report,frame,offline,signs,rolled,sharp,steady)
-// 1. off: nothing of src/board3d/ or src/vendor/ is fetched, no 3D canvas; Settings > Appearance > Board has Flat / 3D (nl: Plat / 3D), 44 px high;
+// 1. off: nothing of src/board3d/ or src/vendor/ is fetched, no 3D canvas; Settings > Board has Flat / 3D (nl: Plat / 3D), 44 px high;
 // 2. on, in a real game (360 nl light): the set-up stays flat; in the main phase 3D shows; a road and a city built through the game's own API and a moved
 //    robber show in the 3D state; choosing a piece / the robber brings the flat board (real taps work there) and 3D comes back; the note comes once;
 //    Home over the board stops drawing, coming back starts it; reduced motion draws nothing while nothing changes; the seat and page's own effects use the 3D
@@ -33,9 +33,9 @@ async function main(b) {
   ok(!p.urls.some((u) => /src\/board3d\/|three-board3d/.test(u)), "off, in a game: still nothing fetched");
   // Settings
   await G(() => window.__colonistGame.home?.show?.()); await sleep(500); await page.locator(".sh-gear").first().tap(); await sleep(600);
-  const row = await G(() => { const l = [...document.querySelectorAll("[data-b3d]")]; l[0]?.scrollIntoView({ block: "center" }); return { t: l.map((x) => x.textContent.trim()), h: l.map((x) => Math.round(x.getBoundingClientRect().height)), name: document.getElementById("shB3T")?.innerText, sel: l.map((x) => x.getAttribute("aria-checked")) }; });
-  ok(row.t.join() === "Plat,3D" && row.sel.join() === "true,false", "Settings: Bord, Plat / 3D, Plat is on", row); ok(/^Bord/.test(row.name) && !/When you pick/.test(row.name), "Settings: in Dutch", row.name); ok(row.h.every((h) => h >= 40), "Settings: big enough to tap", row.h); await p.shot("settings");
-  await page.locator('[data-b3d="3d"]').tap(); ok(await G(() => localStorage.getItem("colonist_board3d")) === "3d", "3D is saved");
+  const row = await G(() => { const l = [...document.querySelectorAll("[data-look]")]; l[0]?.scrollIntoView({ block: "center" }); return { t: l.map((x) => x.textContent.trim()), h: l.map((x) => Math.round(x.getBoundingClientRect().height)), sel: l.filter((x) => x.getAttribute("aria-checked") === "true").map((x) => x.dataset.look) }; });
+  ok(row.t.length === 6 && row.t[5] === "3D-eiland" && row.sel.join() === "A", "Settings: 3D-eiland is the sixth theme, Zonnig eiland is on", row); ok(row.h.every((h) => h >= 44), "Settings: big enough to tap", row.h); await p.shot("settings");
+  await page.locator('[data-look="3d"]').tap(); ok(await G(() => localStorage.getItem("colonist_board3d")) === "3d", "3D is saved"); ok(/^Draai en zoom het eiland/.test(await G(() => document.getElementById("shLkT").innerText)), "Settings: what 3D does, in Dutch");
   await page.locator(".sh-settings .st-close").tap(); await sleep(400);
   await start(p); await sleep(900); ok(await wait(() => window.__colonistGame._b3d.shown && window.__colonistGame.setupPhase, null, 20000), "the set-up is on the 3D board") /* w86; the picking itself: board3d-pick-w86.js */; ok(await setup(p), "set-up done");
   await G(() => { window.__colonistGame._b3d.told = true; }); /* no "runs slowly" on this machine here */ ok(await wait(UP), "3D shows in the main phase", await G(() => { const g = window.__colonistGame; return { dead: g._b3d.dead, pa: g.pendingAction, cov: g._b3d.covered() }; }));
@@ -65,7 +65,7 @@ async function main(b) {
   // covered
   await G(() => window.__colonistGame.home.show()); ok(await wait(() => !window.__colonistGame._b3d.board.running, null, 3000), "Home over the board: no drawing"); const d0 = await G(() => window.__colonistGame._b3d.board.draws); await sleep(700); ok(await G(() => window.__colonistGame._b3d.board.draws) === d0, "nothing drawn meanwhile");
   await G(() => { const g = window.__colonistGame; (g.home.hide || g.home.close).call(g.home); }); ok(await wait(() => window.__colonistGame._b3d.board?.running, null, 6000), "back in the game: it lives again");
-  await G(() => { document.querySelector("[data-b3d]"); }); const mem = await G(async () => { const g = window.__colonistGame, m = await import("./src/board3d-view.js"), i = g._b3d.board._.scene; m.setBoard3d(false); return { cv: !!document.getElementById("board3d"), kids: i.children.length, vis: g.canvas.style.visibility, btn: !!document.getElementById("b3dBtn"), own: Object.hasOwn(g, "worldToScreen") }; });
+  await G(() => { document.querySelector("[data-look]"); }); const mem = await G(async () => { const g = window.__colonistGame, m = await import("./src/board3d-view.js"), i = g._b3d.board._.scene; m.setBoard3d(false); return { cv: !!document.getElementById("board3d"), kids: i.children.length, vis: g.canvas.style.visibility, btn: !!document.getElementById("b3dBtn"), own: Object.hasOwn(g, "worldToScreen") }; });
   ok(!mem.cv && !mem.kids && mem.vis !== "hidden" && !mem.btn && !mem.own, "Flat: canvas, scene and button are gone", mem);
   ok(!local(p).length, "nothing from another host", local(p)); ok(!p.errs.length, "no page errors", p.errs); await p.ctx.close();
   // reduced motion
@@ -142,8 +142,8 @@ async function fixes(b) {
     await G(() => { window.__colonistGame._b3d.fails = 0; }); await lose(); ok(await wait(UP, null, 25000), "or by itself after a moment");
     await G(() => { const v = window.__colonistGame._b3d; v.fails = 1; }); await lose(); await G(() => clearTimeout(window.__colonistGame._b3d.again)); await start(p); ok(await wait(() => !window.__colonistGame._b3d.dead, null, 8000), "a new game tries again"); await setup(p); ok(await wait(UP, null, 20000), "3D in the new game");
     await G(() => { window.__colonistGame._b3d.fails = 2; }); await lose(); ok(await G(() => { const v = window.__colonistGame._b3d; return v.gaveUp && v.fails === 3; }), "three in a row: it gives up"); await G(() => { document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("online")); }); await sleep(1500); ok(await G(FLAT), "and stays flat");
-    await G(() => window.__colonistGame.home.show()); await sleep(500); await p.page.locator(".sh-gear").first().tap(); await sleep(600); const row = () => G(() => [[...document.querySelectorAll("[data-b3d]")].map((x) => x.getAttribute("aria-checked")).join(), document.getElementById("shB3T").innerText]); let r = await row(); ok(r[0] === "true,false" && /werkte hier niet/.test(r[1]), "Settings say Flat, and why", r); await p.shot("gave-up");
-    await p.page.locator('[data-b3d="3d"]').tap(); await sleep(300); r = await row(); ok(r[0] === "false,true" && !/werkte hier niet/.test(r[1]), "a tap on 3D tries again", r); await p.page.locator(".sh-settings .st-close").tap(); await G(() => { const g = window.__colonistGame; (g.home.hide || g.home.close).call(g.home); }); ok(await wait(UP, null, 20000), "and it works");
+    await G(() => window.__colonistGame.home.show()); await sleep(500); await p.page.locator(".sh-gear").first().tap(); await sleep(600); const row = () => G(() => [[...document.querySelectorAll("[data-look][aria-checked=true]")].map((x) => x.dataset.look).join(), document.getElementById("shLkT").innerText]); let r = await row(); ok(r[0] === "A" && /werkte hier niet/.test(r[1]), "Settings say Flat, and why", r); await p.shot("gave-up");
+    await p.page.locator('[data-look="3d"]').tap(); await sleep(300); r = await row(); ok(r[0] === "3d" && !/werkte hier niet/.test(r[1]), "a tap on 3D tries again", r); await p.page.locator(".sh-settings .st-close").tap(); await G(() => { const g = window.__colonistGame; (g.home.hide || g.home.close).call(g.home); }); ok(await wait(UP, null, 20000), "and it works");
     ok(!p.errs.filter((e) => !/^console/.test(e)).length, "retry: no page errors", p.errs); await p.ctx.close();
   }
   if (want("report")) {

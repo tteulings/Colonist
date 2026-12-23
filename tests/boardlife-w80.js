@@ -7,7 +7,7 @@
 //    worked land by the towns keeps clear of every token (geometry)
 //  * the real game's events reached the life (road / town / roll reactions counted during bot play); a robber move: no wagon drives on into its
 //    roads, the blocked towns' smoke stops; a roll makes the producing patches work
-//  * Settings > Appearance "Levend bord" / "Living board" switch: Off stops the loop and clears the overlay and the land, On brings them back
+//  * Settings > Board "Levend bord" / "Living board" switch: Off stops the loop and clears the overlay and the land, On brings them back
 //  * reduced motion: no loop (the land stays); a hidden page: the loop stops and starts again when shown; placing a piece: the overlay idles
 //  * the other boards and styles: Classic style (legacy canvas), Papier on Seafarers, Roar Special, six players, Rush: life runs, rules above hold
 //  * no page errors
@@ -285,7 +285,7 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
       await openSettings();
       const row = await G(() => { const s = document.querySelector("[data-life]"); const t = document.getElementById("shLbT"); const grp = s?.closest(".sh-group")?.querySelector(".sh-group-h")?.textContent; return s ? { on: s.getAttribute("aria-checked"), label: t?.querySelector("b")?.textContent, grp } : null; });
       ok(row && row.on === "true" && row.label === (lang === "nl" ? "Levend bord" : "Living board"), `[${tag}] Settings: "${lang === "nl" ? "Levend bord" : "Living board"}" switch, on by default`, row);
-      ok(row && row.grp === (lang === "nl" ? "Uiterlijk" : "Appearance"), `[${tag}] Settings: the switch is in the Appearance group`, row);
+      ok(row && row.grp === (lang === "nl" ? "Bord" : "Board"), `[${tag}] Settings: the switch is in the Board group`, row);
       await page.locator("[data-life]").tap(); await sleep(400);
       await closeSettings();
       const off = await G(() => { const g = window.__colonistGame, L = g.boardLife, root = document.getElementById("boardLife"); const lit = root && getComputedStyle(root).display !== "none" ? [...root.querySelectorAll("canvas")].filter((c) => c.style.display !== "none").length : 0; return { running: L.stats.running, lit, stored: localStorage.getItem("colonist.boardLife") }; });

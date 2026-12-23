@@ -13,12 +13,12 @@ const port = +process.argv[2] || 8971, out = process.argv[3] || ".", sleep = (ms
     await page.addInitScript(([lang, pal]) => {
       if (!sessionStorage.getItem("i")) { sessionStorage.setItem("i", "1"); localStorage.clear(); }
       for (const [k, v] of Object.entries({ colonist_sound: "off", colonist_lang: lang, colonist_review_auto: "off", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.palette": pal, "colonist.paletteAuto": "off", "colonist.chipHint": "1" })) localStorage.setItem(k, v);
-      if (pal === "night") localStorage.setItem("colonist_flip_end", "on"); // light: the default (off)
+      if (pal === "night") { localStorage.setItem("colonist_flip_end", "on"); localStorage.setItem("colonist.avatarAnim", "off"); } /* one switch on, one off */ // light: the default (off)
       Object.defineProperty(Navigator.prototype, "vibrate", { configurable: true, value: () => true });
     }, [lang, pal]);
     await page.goto(`http://localhost:${port}/`);
     await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 60000 }); await sleep(600);
-    await page.evaluate(() => window.__colonistGame.settingsUI.open("game")); await sleep(900);
+    await page.evaluate(() => window.__colonistGame.settingsUI.open("motion")); await sleep(900);
     await page.evaluate(() => document.querySelector(".sh-group-move")?.scrollIntoView({ block: "start" })); await sleep(300);
     await page.evaluate(() => { const b = document.querySelector(".st-body"); if (b) b.scrollTop -= 16; });
     if (pal === "night") {
