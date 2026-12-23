@@ -8,9 +8,9 @@ let fails = 0, total = 0; const ok = (c, m, x = "") => { total++; if (!c) fails+
 const SHOWS = () => {
   const shown = (svg) => { if (!svg) return ""; const live = svg.querySelector(".av3"); if (live) return getComputedStyle(live).display !== "none" ? "3d" : "2d"; const u = svg.querySelector("use"), s = u && document.querySelector(u.getAttribute("href")); return s?.querySelector(":scope > .l3")?.childNodes.length && getComputedStyle(svg).getPropertyValue("--i3") === "inline" ? "3d" : "2d"; };
   const all = (q) => [...new Set([...document.querySelectorAll(q)].map((e) => shown(e.tagName === "svg" ? e : e.querySelector("svg"))))].join("+");
-  return { avatars: all(".app .avatar"), cards: all(".hand .card:not(.slot)"), build: all("#mBuildBtn > svg.ic, .bbtn > svg.ic"), buy: all("#mBuyBtn > svg.ic"), trade: all("#tradeBankBtn > svg.ic"), roll: all("#rollDiceBtn > svg.ic"), mini: all(".mini-card"), log: all(".jrow > svg.ic"), bank: all(".r > svg.ic, .dv > svg.ic"), html: document.documentElement.dataset.look3d || "" };
+  return { avatars: all(".app .avatar"), cards: all(".hand .card:not(.slot)"), build: all("#mBuildBtn > svg.ic, .bbtn > svg.ic"), chip: all(".ht-dev > svg.ic"), buy: all("#mBuyBtn > svg.ic"), trade: all("#tradeBankBtn > svg.ic"), roll: all("#rollDiceBtn > svg.ic"), mini: all(".mini-card"), log: all(".jrow > svg.ic"), bank: all(".r > svg.ic, .dv > svg.ic"), html: document.documentElement.dataset.look3d || "" };
 };
-const BOXES = () => [...document.querySelectorAll(".app .avatar, .app svg.ic, .hand .card, .bbtn, .mbtn, .btn, .pchip")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(); }).join("|");
+const BOXES = () => [...document.querySelectorAll(".app .avatar, .app svg.ic, .hand .card, .bbtn, .mbtn, .btn, .pchip")].filter((e) => e.getClientRects().length && !e.closest("#b3dBtn")).map((e) => { const r = e.getBoundingClientRect(); return (e.id || e.className.baseVal || e.className) + ":" + [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(); }).join("|");
 const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["mini", "log", "bank"];
 (async () => {
   const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }), errors = [];
@@ -18,7 +18,7 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
     await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); }, { colonist_sound: "off", colonist_lang: lang, "colonist.palette": pal, "colonist.paletteAuto": "off", "colonist.theme": theme, "colonist.autoDarkToast": "1", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.explain": "off", colonist_review_auto: "off", colonist_board3d_note: "1", colonist_board3d: board === "3d" ? "3d" : "flat" });
     const page = await ctx.newPage(), got = [], p = { ctx, page, got, G: (f, a) => page.evaluate(f, a), wait: (f, a, ms = 30000) => page.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false), block };
-    page.on("pageerror", (e) => errors.push(e.message)); page.on("response", async (r) => { if (/look3d\/.*webp/.test(r.url())) got.push([r.url().split("/").pop(), (await r.body().catch(() => "")).length]); });
+    page.on("pageerror", (e) => errors.push(e.message + " " + String(e.stack).split("\n").slice(1, 5).map((l) => l.trim().replace(/http\S*?\/src\//, "")).join(" < "))); page.on("response", async (r) => { if (/look3d\/.*webp/.test(r.url())) got.push([r.url().split("/").pop(), (await r.body().catch(() => "")).length]); });
     await page.route(/assets\/look3d/, (r) => (p.block ? r.abort() : r.continue()));
     await page.goto(`http://localhost:${port}/index.html?lbapi=http://localhost:1`); await p.wait(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash")); await sleep(300);
     p.pick = (v) => p.G(async (v) => (await import("./src/board3d-view.js")).setBoard3d(v), v);
@@ -39,7 +39,7 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
       await p.G(() => { document.documentElement.dataset.motion = "reduced"; }); await sleep(300); const b0 = await p.G(BOXES);
       await p.G(() => { window.__flips = []; new MutationObserver(() => window.__flips.push(document.documentElement.dataset.look3d || "")).observe(document.documentElement, { attributes: true, attributeFilter: ["data-look3d"] }); });
       await p.pick(true); ok(await on(p), "3D: the look turns"); s = await p.G(SHOWS); ok(LARGE.every((k) => s[k] === "3d" || (k === "roll" && !s[k])), "3D: avatars, hand cards and large icons are 3D, without a reload", s); ok(SMALL.every((k) => s[k] === "2d" || s[k] === ""), "3D: log, bank line and small cards stay drawn", s);
-      ok(s.mini === "2d" && s.bank === "2d", "(both small places were on screen)", s); ok(await p.G(BOXES) === b0, "nothing moves or changes size");
+      ok(s.mini === "2d" && s.bank === "2d" && s.chip === "2d", "(both small places were on screen)", s); { const a = b0.split("|"), z = (await p.G(BOXES)).split("|"); ok(a.length === z.length && a.every((v, i) => v === z[i]), "nothing moves or changes size", [a.length, z.length, a.filter((v) => !z.includes(v)).slice(0, 6), z.filter((v) => !a.includes(v)).slice(0, 6)]); }
       ok(await p.G(() => [...document.querySelectorAll(".sh-tab svg, .pchip .ci")].every((e) => !e.querySelector("image"))), "tabs and chips: drawn"); ok(p.got.length === new Set(p.got.map((x) => x[0])).size && p.got.length < 30, "each picture once", p.got.length);
       console.log(`     download with Board on 3D: ${p.got.length} pictures, ${p.got.reduce((a, x) => a + x[1], 0)} bytes`);
       // the 3D board steps aside: the look does not
@@ -61,7 +61,10 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
       await play(p); if (board === "3d") ok(await p.wait(() => window.__colonistGame._b3d?.shown), `${tag}: the 3D board shows`); await sleep(1500); await p.shot(`ok-look-${tag}`);
       if (OUT) { const u = await p.G(async () => (await (await import("./src/feedback-shot.js")).captureScreen())?.url); if (u) fs.writeFileSync(path.join(OUT, `report-${tag}.jpg`), Buffer.from(u.split(",")[1], "base64")); }
       await p.page.click("#rollDiceBtn", { timeout: 4000 }).catch(() => {}); await sleep(4500); await p.G(() => { const g = window.__colonistGame, m = g.players.find((q) => q.isHuman); Object.assign(m.resources, { wood: 2, brick: 1, sheep: 1, wheat: 3, ore: 3 }); g.render(); }); await sleep(400);
-      await p.page.click("#mBuildBtn", { timeout: 4000 }).catch(() => {}); await sleep(900); await p.shot(`ok-look-${tag}-build`); await p.ctx.close();
+      if (board === "3d") ok(await p.wait(() => window.__colonistGame._b3d?.shown, null, 9000), `${tag}: 3D is back after the dice`); await sleep(900); await p.shot(`ok-look-${tag}-turn`);
+      await p.page.click("#tradeBankBtn", { timeout: 4000 }).catch(() => {}); await sleep(1100); await p.shot(`ok-look-${tag}-trade`); await p.page.keyboard.press("Escape"); await sleep(700);
+      await p.page.click("#mBuildBtn", { timeout: 4000 }).catch(() => {}); await sleep(900); const s = await p.G(SHOWS), pn = await p.G(() => { const e = [...document.querySelectorAll(".bc-top > svg")].filter((x) => x.getClientRects().length); return [e.length, e.filter((x) => x.classList.contains("l3x")).length, document.querySelectorAll(".bc-top").length]; });
+      ok(pn[2] > 0 && pn[0] === pn[2] && pn[1] === (board === "3d" ? pn[2] : 0), `${tag}: the build panel: one icon per piece, ${board === "3d" ? "3D" : "drawn"}`, [pn, s]); await p.shot(`x-build-${tag}`); await p.ctx.close();
     }
   } catch (e) { fails++; console.log("CRASH", String(e.stack || e).slice(0, 600)); } finally { await b.close(); }
   ok(!errors.length, "no page errors", errors.slice(0, 4)); console.log(fails ? `${fails} of ${total} failed` : `ALL OK (${total})`); process.exit(fails ? 1 : 0);

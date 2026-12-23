@@ -7001,7 +7001,7 @@ class ColonistFullGame extends GameCore {
         : w.miss ? `<span class="bc-need"><b>need</b>${w.miss.map(([r, n]) => `<span class="bc-miss">${n}<i class="mini-card"><svg viewBox="0 0 250 350" aria-hidden="true"><use href="#cardm-${r}"/></svg></i>${RESOURCE_LABEL[r]}</span>`).join("")}</span>`
         : `<span class="bc-need">${w.short}</span>`;
       return `<button type="button" class="bc-row${pa === t ? " sel" : ""}${w ? " off" : ""}" data-bc="${t}" aria-pressed="${pa === t}" aria-disabled="${!!w}" aria-label="${label}${w ? `: ${w.text}` : ""}">`
-        + `<span class="bc-top">${uicon(t)}<span class="bc-name">${label}</span></span><span class="bc-cost">${free ? "" : this._miniCost(COSTS[t], human.resources)}</span>${foot}</button>`;
+        + `<span class="bc-top">${uicon(t)}${icon(t, "l3x")}<span class="bc-name">${label}</span></span><span class="bc-cost">${free ? "" : this._miniCost(COSTS[t], human.resources)}</span>${foot}</button>`;
     };
     const html = row("road", "Road") + (this.sea ? row("ship", "Ship") : "") + row("settlement", "Village") + row("city", "City");
     if (el.__html !== html) { el.__html = html; el.innerHTML = html; }

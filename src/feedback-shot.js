@@ -67,8 +67,8 @@ function cloneTree(root, skip) {
     if (el.nodeType === 3) return document.createTextNode(el.nodeValue);
     if (el.nodeType !== 1 || SKIP_TAGS.has(el.tagName.toUpperCase())) return null;
     if (skip && el.matches(skip)) return null;
-    const cs = getComputedStyle(el);
-    if (cs.display === "none") return null;
+    const cs = getComputedStyle(el), look = el instanceof SVGElement && /display:\s*var\(--i[23][^)]*\)/.exec(el.getAttribute("style") || "")?.[0]; // w84 drawn or 3D inside a symbol: decided where it is used
+    if (cs.display === "none" && !look) return null;
     const tag = el.tagName, isSvg = el instanceof SVGElement, svgChild = isSvg && inSvg;
     // a box wholly off the screen (and not fixed content that could be on it): skipped, which keeps big off-screen lists cheap
     if (!isSvg && el !== root && cs.position !== "fixed") { const r = el.getBoundingClientRect(); if (r.width && r.height && (r.bottom < -vh || r.top > 2 * vh || r.right < -vw || r.left > 2 * vw)) { const ph = document.createElementNS(XHTML, "div"); ph.setAttribute("style", `display:${cs.display};width:${r.width}px;height:${r.height}px;margin:${cs.margin};position:${cs.position};flex:${cs.flex}`); return ph; } }
@@ -102,6 +102,7 @@ function cloneTree(root, skip) {
       if (tag === "CANVAS") st += `width:${el.getBoundingClientRect().width}px;height:${el.getBoundingClientRect().height}px;`; if (el.paintNow) st += `opacity:${el.classList.contains("on") ? 1 : 0};`; // (also while it still fades in or out)
     }
     if (isSvg && document.documentElement.dataset.look3d) { const a = cs.getPropertyValue("--i2"), b = cs.getPropertyValue("--i3"); if (a || b) st += `--i2:${a || "inline"};--i3:${b || "none"};`; } // w84 drawn or 3D: per place (themes/avatar.css)
+    if (look) st += `${look};`;
     if (st) c.setAttribute("style", st);
     // pseudo-elements with content: a class and a rule of their own
     if (!isSvg) for (const ps of ["::before", "::after"]) {
