@@ -116,8 +116,8 @@ export class BoardLife {
     if (!this.on || document.hidden) { this.stop(); return; }
     const why = this.pauseReason(ts);
     this.stats.paused = why;
-    // (a pan / pinch moves the board under it, a replay draws another board: gone at once)
-    if (why) { this.clear(why === "view" || why === "replay" || why === "no game"); this.last = 0; this.timer = setTimeout(() => { this.timer = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); }, 200); return; }
+    // (a pan / pinch moves the board under it, a replay draws another board, the 3D board covers it: gone at once)
+    if (why) { this.clear(why === "view" || why === "replay" || why === "3d" || why === "no game"); this.last = 0; this.timer = setTimeout(() => { this.timer = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); }, 200); return; }
     // back from a pause: only once nothing has paused it for RESUME_MS (a card effect right after the dice keeps it out)
     if (this.cleared && this.stats.frames) {
       if (!this.quietAt) this.quietAt = ts;
