@@ -15,7 +15,7 @@ const ICONS = { devcard: "devcard", knight: "knight", robber: "robber", pirate: 
 /** Hand cards: the soft ground and the pictures on it: [picture, x, y, width] in the 250 x 350 card. */
 const CARDS = { wood: ["#D5E6BF"], brick: ["#F6D2BA"], sheep: ["#E0EFBC"], wheat: ["#FCEBB4"], ore: ["#D3DDE9"], knight: ["#F0D5CF"],
   roadBuilding: ["#E9DEC6", ["road", 163, 116, 138], ["road", 87, 160, 138]], yearOfPlenty: ["#DDEBC8", ["wheat", 86, 122, 138], ["ore", 162, 162, 122]], monopoly: ["#E6DBF0", ["crown", 125, 142, 176]], victoryPoint: ["#FBE9B8", ["trophy", 125, 142, 180]] };
-const night = () => ["night", "dusk"].includes(effectivePalette()) && ["A", "paper"].includes(document.documentElement.dataset.board || "A"), color = () => SEATS[charOf(0)] || "red";
+const night = () => effectivePalette() === "night" && ["A", "paper"].includes(document.documentElement.dataset.board || "A"), color = () => SEATS[charOf(0)] || "red";
 const face = (i, n) => `b-${SEAT_PERSONAS[i]}${n ? "-night" : ""}`, name = (k) => (PIECES.includes(k) ? `${k}-${color()}` : k);
 const have = new Map(), busy = new Map(); // picture -> data URL; picture -> its running fetch
 const wanted = () => [...SEAT_PERSONAS.map((_, i) => face(i, night())), ...PIECES.map(name), ...RES, ...THINGS];
