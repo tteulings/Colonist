@@ -241,14 +241,16 @@ export class LifeSim {
     this.boats.forEach((p) => { if (!(p.holdUntil && now < p.holdUntil)) p.d += p.v * dt * k; });
     this.wagons = this.wagons.filter((p) => p.d < p.L);
     this.boats = this.boats.filter((p) => p.d < p.L);
-    let fresh = 0; // at most two new puffs a frame: after a pause the towns do not all puff at once
+    // at most two new puffs in any 120 ms (whatever the frame rate): after a pause the towns do not all puff at once
+    this.puffStarts = (this.puffStarts || []).filter((t) => now - t < 120);
+    let fresh = this.puffStarts.length;
     M.blds.forEach((n) => {
       if (n.adjacentHexes.includes(M.robber)) return; // the robber blocks the tile: no smoke
       const due = this.nextPuff.get(n.id);
       if (due == null) { this.nextPuff.set(n.id, now + R() * 3000); return; }
       if (now < due) return;
       if (now - due > 1500 || fresh >= 2) { this.nextPuff.set(n.id, now + 150 + R() * (fresh >= 2 ? 900 : 2500)); return; }
-      fresh += 1;
+      fresh += 1; this.puffStarts.push(now);
       const city = n.structure === "city";
       this.nextPuff.set(n.id, now + (city ? 1500 + R() * 1300 : 2800 + R() * 2400));
       this.addPuff(n, city);

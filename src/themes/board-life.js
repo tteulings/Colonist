@@ -1,12 +1,14 @@
 // w80 "Levend bord" / Living board: the 2D DRAWING of the board life simulated in board-life-sim.js (which holds what is where, in board
 // coordinates, so a 3D board can reuse it). Purely cosmetic: reads the game state, never writes it, never touches Math.random.
-//  * one overlay canvas (#boardLife) right above #board, pointer-events none, ONE requestAnimationFrame loop at 20 fps (overlay at most 1.5
+//  * one overlay canvas (#boardLife) right above #board, pointer-events none, ONE requestAnimationFrame loop at 15 fps (overlay at most 1.25
 //    device px per css px); the static board is never redrawn for it. It stops when the page is hidden, the setting is off or motion is reduced,
 //    or after a drawing failure (once), and idles (a 250 ms poll, nothing drawn) while the board is covered (Home, Settings, a sheet, the review /
 //    stats / replay), a replay runs, a pinch / pan runs, cards / dice fly, or you place a piece / move the robber (the legal spots and the robber
 //    targets always win).
-//  * never over a number token, a harbour pill, the robber / pirate or fog: every sprite fades out whole before it would touch one (clearance);
-//    boats, birds and sheep also keep off the buildings and ships. No per-frame erase.
+//  * never over a number token, a harbour pill, the robber / pirate or fog. A wagon stays solid along its road and goes UNDER a token, label or the robber
+//    (a wagon touching one is drawn clipped round it); near the pirate or in the fog it is hidden whole. The
+//    other sprites fade out whole before they would touch one (clearance); boats, birds and sheep also keep off the buildings and ships.
+//  * the overlay covers only what it can draw: the tiles, the boats' sea lane, the smoke's full height (so nothing is cut in a straight line).
 //  * worked patches: drawn in the main board canvas under the roads and pieces. Themed boards: from ONE cached bitmap at the board layer's size
 //    and scale (drawPatchesArt / landCache), rebuilt only when the towns, robber, fog, palette or the layer (theme, style, zoom level) change, and
 //    drawn as vectors only while a patch grows in; a pinch scales the bitmap. The Classic style's canvas draws them as vectors with the board
@@ -21,7 +23,7 @@ export function setBoardLifePref(on) { try { localStorage.setItem(KEY, on ? "on"
 /** The animations run: the setting is on and motion is not reduced. */
 export const boardLifeOn = () => boardLifePref() && !motionReduced();
 
-const FRAME_MS = 50; // 20 fps: smooth for slow wagons (under half a css px a frame at phone size) and smoke, and a third cheaper than 30
+const FRAME_MS = 66; // 15 fps: smooth enough for slow wagons (about one css px a frame at phone size) and smoke; each frame re-composites the whole overlay, so fewer frames is the big saving
 const TAU = Math.PI * 2;
 const RES_TINT = { wood: "#5E8F3A", brick: "#C0643A", sheep: "#F4F1E6", wheat: "#E9C04A", ore: "#9AA6B4" };
 
@@ -30,7 +32,7 @@ export class BoardLife {
     this.g = game;
     this.cv = null; this.ctx = null;
     this.raf = 0; this.timer = 0; this.last = 0;
-    this.frameMs = FRAME_MS; this.maxDpr = 1.5; // the overlay at most 1.5 device px per css px: its soft sprites need no more, and it halves the raster cost on a 3x phone
+    this.frameMs = FRAME_MS; this.maxDpr = 1.25; // the overlay at most 1.25 device px per css px: its small soft sprites look the same as at 1.5 (checked side by side), and it costs about a third less raster
     this.sim = new LifeSim(game, () => this.metrics());
     this.ex = null; this.exV = -1;
     this.pauseWhy = ""; this.pauseAt = -1e9; this.cleared = true;
@@ -129,13 +131,24 @@ export class BoardLife {
       if (!this.cv.isConnected) g.canvas.after(this.cv);
       this.ctx = this.cv.getContext("2d");
     }
-    // only as large as the board itself (its tiles and the sea ring, with a margin for smoke) on screen, not the whole play area: a smaller
-    // layer is cheaper to composite with every page frame
-    const G = g.geometry, v = g.view, hs = this.hs;
-    if (!this._wb || this._wb.n !== G.hexes.length || this._wb.hs !== hs) {
+    // only as large as everything it can draw on screen (the tiles, the boats' whole sea lane with their wake and sails, the smoke's full
+    // height and drift above every town), not the whole play area: a smaller layer is cheaper to composite with every page frame
+    const G = g.geometry, v = g.view, hs = this.hs, S = this.sim, M = S.model, px = 1 / v.scale;
+    const wk = `${S.version}|${G.hexes.length}|${hs}|${v.scale.toFixed(4)}`;
+    if (!this._wb || this._wb.key !== wk) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      G.hexes.forEach((h) => { x0 = Math.min(x0, h.center.x); y0 = Math.min(y0, h.center.y); x1 = Math.max(x1, h.center.x); y1 = Math.max(y1, h.center.y); });
-      this._wb = { n: G.hexes.length, hs, x0: x0 - hs * 1.1, y0: y0 - hs * 1.6, x1: x1 + hs * 1.1, y1: y1 + hs * 1.1 };
+      const add = (x, y, mx, up = mx, down = mx) => { x0 = Math.min(x0, x - mx); x1 = Math.max(x1, x + mx); y0 = Math.min(y0, y - up); y1 = Math.max(y1, y + down); };
+      G.hexes.forEach((h) => add(h.center.x, h.center.y, hs, hs * 1.05));
+      if (M) {
+        // a boat: its lane lies 0.55-0.58 hex off the coast; hull and wake 2.3 b to a side, the sail 1.35 b up, the fade margin round it
+        const bb = Math.max(hs * 0.13, 5.5 * px), bm = bb * 2.6 + hs * 0.05;
+        M.nodeN.forEach((n, id) => { const N = G.nodes[id]; if (N) add(N.x + n.x * hs * 0.58, N.y + n.y * hs * 0.58, bm); });
+        M.normal.forEach((n) => add(n.mx + n.x * hs * 0.55, n.my + n.y * hs * 0.55, bm));
+        // smoke: from each chimney top it rises 0.55 hex, drifts with the wind (<= 0.21 hex) and grows to its largest puff (a town's 1.4x)
+        const C = this.chimneys(), pr = (Math.max(hs * 0.05, 2.6 * px) + Math.max(hs * 0.2, 9 * px)) * 1.4 * 1.35;
+        M.blds.forEach((n) => (C[n.structure] || []).forEach((c) => add(n.x + c.x, n.y + c.y - hs * 0.55, pr + hs * 0.22, pr, hs * 0.6)));
+      }
+      this._wb = { key: wk, x0, y0, x1, y1 };
     }
     const W = this._wb, bx = Math.max(0, Math.floor(W.x0 * v.scale + v.offsetX)), by = Math.max(0, Math.floor(W.y0 * v.scale + v.offsetY));
     const bw = Math.max(1, Math.min(g.boardWidth, Math.ceil(W.x1 * v.scale + v.offsetX)) - bx), bh = Math.max(1, Math.min(g.boardHeight, Math.ceil(W.y1 * v.scale + v.offsetY)) - by);
@@ -154,16 +167,23 @@ export class BoardLife {
     const S = this.sim, M = S.model, g = this.g, G = g.geometry, hs = this.hs, u = hs / 100;
     if (this.ex && this.exV === S.version) return this.ex;
     const hard = new Path2D(), soft = new Path2D(), pills = [], hardL = [], softL = [];
-    const circ = (P, x, y, r) => { P.moveTo(x + r, y); P.arc(x, y, r, 0, TAU); (P === hard ? hardL : softL).push({ x, y, r }); };
-    M.tokens.forEach((t) => circ(hard, t.x, t.y, t.r));
-    G.hexes.forEach((h) => { if (h.resource === "fog") circ(hard, h.center.x, h.center.y, hs * 0.95); });
-    if (M.robberAt) { circ(hard, M.robberAt.x, M.robberAt.y, hs * 0.44); const c = G.hexes[M.robber].center; circ(hard, c.x, c.y, hs * 0.4); }
-    if (M.pirate != null && G.hexes[M.pirate]) circ(hard, G.hexes[M.pirate].center.x, G.hexes[M.pirate].center.y, hs * 0.6);
+    // kind: tok (a number token), pill (a harbour label), rob (the robber / pirate), fog; a wagon goes UNDER a token or label (cut out of it),
+    // and is hidden whole behind the robber or in the fog
+    const circ = (P, x, y, r, kind = "") => { P.moveTo(x + r, y); P.arc(x, y, r, 0, TAU); (P === hard ? hardL : softL).push({ x, y, r, kind }); };
+    M.tokens.forEach((t) => circ(hard, t.x, t.y, t.r, "tok"));
+    G.hexes.forEach((h) => { if (h.resource === "fog") circ(hard, h.center.x, h.center.y, hs * 0.95, "fog"); });
+    if (M.robberAt) {
+      circ(hard, M.robberAt.x, M.robberAt.y, hs * 0.44, "rob"); const c = G.hexes[M.robber].center; circ(hard, c.x, c.y, hs * 0.4, "rob");
+      // the robber figure itself (a slim upright piece, ~0.5 hex wide and ~0.9 high round its spot): a wagon passes BEHIND it (drawn clipped
+      // round these two circles, body and head), so one that turns back right beside it is still seen
+      hardL.push({ x: M.robberAt.x, y: M.robberAt.y + hs * 0.08, r: hs * 0.32, kind: "robfig" }, { x: M.robberAt.x, y: M.robberAt.y - hs * 0.3, r: hs * 0.24, kind: "robfig" });
+    }
+    if (M.pirate != null && G.hexes[M.pirate]) circ(hard, G.hexes[M.pirate].center.x, G.hexes[M.pirate].center.y, hs * 0.6, "pir");
     try {
       harbourBadges(g, harbourScale(g)).forEach((q) => [q, q.ship].forEach((b) => {
         if (!b) return;
         const x = G.centerX + (b.x - b.w / 2 - 4) * u, y = G.centerY + (b.y - b.h / 2 - 4) * u, w = (b.w + 8) * u, h = (b.h + 8) * u;
-        hard.rect(x, y, w, h); pills.push({ x, y, w, h }); hardL.push({ x, y, w, h });
+        hard.rect(x, y, w, h); pills.push({ x, y, w, h }); hardL.push({ x, y, w, h, kind: "pill" });
       }));
     } catch (_) { /* no harbours */ }
     M.blds.forEach((n) => circ(soft, n.x, n.y - hs * 0.14, hs * 0.36));
@@ -226,27 +246,47 @@ export class BoardLife {
   clearance(x, y, r, soft = false) { return clamp01((this.gapTo(x, y, soft) - r) / (r * 0.5)); }
 
   /** The distance from a point to the nearest "never over" shape's edge (world units; negative inside one). */
-  gapTo(x, y, soft = false) {
+  gapTo(x, y, soft = false, only = null) {
     const ex = this.ex; if (!ex) return Infinity;
     let gap = Infinity;
-    const scan = (L) => { for (const q of L) { const d = q.r != null ? Math.hypot(x - q.x, y - q.y) - q.r : Math.hypot(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h)); if (d < gap) gap = d; } };
+    const scan = (L) => { for (const q of L) { if (only && !only.includes(q.kind)) continue; const d = q.r != null ? Math.hypot(x - q.x, y - q.y) - q.r : Math.hypot(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h)); if (d < gap) gap = d; } };
     scan(ex.hardL); if (soft) scan(ex.softL);
     return gap;
+  }
+
+  /** The shapes (tokens, labels, the robber figure) a circle touches. */
+  touching(x, y, r, out) {
+    for (const q of this.ex?.hardL || []) {
+      if (q.kind !== "tok" && q.kind !== "pill" && q.kind !== "robfig") continue;
+      const d = q.r != null ? Math.hypot(x - q.x, y - q.y) - q.r : Math.hypot(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h));
+      if (d < r) out.add(q);
+    }
   }
 
   /** An upright side-view covered wagon (like the houses, boats and robber): a light canvas hood with a stripe in the player's colour, a wooden
    *  bed, two wheels, a brown ox in front; thin outline; mirrored by the travel direction, tilted at most a little on a slanting road. */
   drawWagon(ctx, w, now, px, night) {
-    const S = this.sim, p = S.at(w), a = S.fade(w) * this.clearance(p.x, p.y - this.hs * 0.06, Math.max(this.hs * 0.34, 14 * px));
+    const S = this.sim, p = S.at(w), b = Math.max(this.hs * 0.18, 7.7 * px), flip = Math.cos(p.ang) < 0 ? -1 : 1;
+    // solid along the road: it fades only at its route's ends and, whole, near the pirate or into the fog (behind the robber it is clipped) (its own outline: ox to
+    // tailboard ~3.1 b long, hood to wheels ~1.6 b high; a circle of 1.55 b round its middle)
+    const cx = p.x + flip * 0.45 * b, cy = p.y - 0.2 * b, rr = 1.55 * b;
+    const a = S.fade(w) * clamp01((this.gapTo(cx, cy, false, ["pir", "fog"]) - rr) / (rr * 0.3));
+    w._a = a;
     if (a <= 0.01) return;
-    const c = this.pc(w.seat), b = Math.max(this.hs * 0.18, 7.7 * px), lw = Math.max(0.75 * px, b * 0.065);
-    const flip = Math.cos(p.ang) < 0 ? -1 : 1;
+    // it goes UNDER a token / label it touches: drawn clipped to its own box minus those shapes (only then: a clip is not free)
+    const under = new Set(); this.touching(cx, cy, rr, under);
+    const c = this.pc(w.seat), lw = Math.max(0.75 * px, b * 0.065);
     let rel = flip > 0 ? p.ang : Math.PI - p.ang; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
     const tilt = Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0;
     const st = w.startle ? clamp01((now - w.startle) / 450) : 1;
     const jolt = st < 1 ? Math.sin(st * Math.PI) * b * 0.45 : w.holdUntil && now < w.holdUntil ? 0 : Math.abs(Math.sin(now / 120 + (w.phase || 0))) * b * 0.05; // a startled hop when it turns back
     const ink = "rgba(40,28,18,.85)";
     ctx.save();
+    if (under.size) {
+      const clip = new Path2D(); clip.rect(cx - rr * 1.3, cy - rr * 1.3, rr * 2.6, rr * 2.6);
+      under.forEach((q) => { if (q.r != null) { clip.moveTo(q.x + q.r, q.y); clip.arc(q.x, q.y, q.r, 0, TAU); } else if (clip.roundRect) clip.roundRect(q.x, q.y, q.w, q.h, Math.min(q.h, q.w) / 2); else clip.rect(q.x, q.y, q.w, q.h); });
+      ctx.clip(clip, "evenodd");
+    }
     ctx.globalAlpha = a;
     ctx.translate(p.x, p.y + b * 0.25 - jolt); ctx.scale(flip, 1); ctx.rotate(tilt);
     ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = ink; ctx.lineWidth = lw;
@@ -364,15 +404,23 @@ export class BoardLife {
   landLayer(R) {
     const L = R.layer;
     if (!L || !boardLifePref() || this._landBroken) { this._land = null; return null; }
-    if (boardLifeOn() && this.sim.grow.size) return null;
+    if (this.growing()) return null;
     try { return this.landCache(L, R); } catch (e) { this._landBroken = true; this._land = null; console.warn("living board: land off", e); return null; }
   }
 
   /** Step 3b of the board draw: the land as vectors, only while a patch grows in (or before the first layer); otherwise it is in landLayer. */
   drawPatchesArt(ctx, R) {
     const G = this.g.geometry; if (!G || !boardLifePref() || this._landBroken) return;
-    if (R.layer && !(boardLifeOn() && this.sim.grow.size)) return;
+    if (R.layer && !this.growing()) return;
     try { this.landLive(ctx, R); } catch (e) { this._landBroken = true; console.warn("living board: land off", e); } // never break the main board
+  }
+
+  /** A patch is growing in (drawn live meanwhile). An entry ends by time (900 ms), also for a town with no patch (desert / sea only), which
+   *  is never drawn and so would never end it otherwise (the land cache would stay off). */
+  growing() {
+    const G = this.sim.grow; if (!G.size) return false;
+    const now = performance.now(); G.forEach((t, id) => { if (now - t > 900) G.delete(id); });
+    return boardLifeOn() && G.size > 0;
   }
 
   landLive(ctx, R) {
@@ -450,7 +498,7 @@ export class BoardLife {
 
   /** Test hook: what is on the board now (world units). */
   snapshot() {
-    const S = this.sim, pos = (p) => { const q = S.at(p); return { x: q.x, y: q.y, seg: S.seg(p), edge: p.edges[S.seg(p)], seat: p.seat, kind: p.kind, back: !!p.back, fresh: !!p.fresh, partner: p.partner, a: S.fade(p) }; };
+    const S = this.sim, pos = (p) => { const q = S.at(p); return { x: q.x, y: q.y, seg: S.seg(p), edge: p.edges[S.seg(p)], seat: p.seat, kind: p.kind, back: !!p.back, fresh: !!p.fresh, partner: p.partner, a: S.fade(p), drawn: p._a ?? null, d: p.d, L: p.L }; };
     const now = performance.now();
     return { wagons: S.wagons.map(pos), boats: S.boats.map(pos), puffs: S.puffs.map((p) => ({ node: p.node, t: now - p.t0 })), birds: S.birds.length, sheep: S.sheep.map((s) => ({ hex: s.hex, ...S.sheepAt(s, now) })), sparks: S.sparks.length,
       patches: S.patches(), tokens: S.model?.tokens || [], pills: this.ex?.pills || [], robber: this.g.robberHexId, blocked: [...(S.model?.blocked || [])], reactions: { ...S.reactions }, stats: { ...this.stats } };

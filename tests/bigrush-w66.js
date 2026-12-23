@@ -115,6 +115,9 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
       await shot(`play-${w}-${lang}.png`);
       const v0 = await G(() => { const v = window.__colonistGame.view; return { s: v.scale, x: v.offsetX, y: v.offsetY }; });
       // a bot's offer docks above the hand, clear of the hand's count chip
+      // (the bots play on in real time: a real bot offer made in these 1.2 s would open in front of this one, so for this one check no bot offers;
+      // the card and its assertion are the same)
+      await G(() => { const g = window.__colonistGame; g.__offerKeep = g._rushOfferToHuman; g._rushOfferToHuman = () => false; g.rush.offers = []; g._lastOffersKey = null; });
       await G(() => { const g = window.__colonistGame; g.players[1].resources.wood += 2; g._me().resources.brick += 2; g.rush.offers.push({ id: 966, fromId: 1, give: { wood: 1 }, want: { brick: 1 }, armed: true, expiresAt: g.rush.clockMs + 60000 }); g._lastOffersKey = null; g.render(); });
       await sleep(500);
       const ov = await G(() => { const o = document.querySelector("#rushOffers .rush-offer:last-child")?.getBoundingClientRect(), h = document.getElementById("handTotal")?.getBoundingClientRect(); return o && h ? { ob: o.bottom, ht: h.top, hb: h.bottom, ow: o.width } : { o: !!o, h: !!h, n: window.__colonistGame.rush.offers.length, html: (document.getElementById("rushOffers")?.outerHTML || "").slice(0, 200) }; });
@@ -125,6 +128,7 @@ const ok = (c, m, x = "") => { checks += 1; if (!c || process.env.VERBOSE) conso
       const top1 = await G(() => { const a = document.querySelector('#rushOffers [data-accept="966"]'), r = a?.getBoundingClientRect(); if (!r) return { none: true };
         const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { onTop: e === a || a.contains(e), hit: e?.className || e?.tagName }; });
       ok(!top1.none && top1.onTop, `${tag} play: the offer card lies on top of the board (its Accept button is the topmost element)`, top1);
+      await G(() => { const g = window.__colonistGame; if (g.__offerKeep) { g._rushOfferToHuman = g.__offerKeep; delete g.__offerKeep; } });
       const v1 = await G(() => { const v = window.__colonistGame.view; return { s: v.scale, x: v.offsetX, y: v.offsetY }; });
       ok(Math.abs(v1.s - v0.s) < 1e-6 && Math.abs(v1.x - v0.x) < 0.01 && Math.abs(v1.y - v0.y) < 0.01, `${tag} play: an offer coming does not move or resize the board`, { v0, v1 });
       await shot(`play-offer-${w}-${lang}.png`);

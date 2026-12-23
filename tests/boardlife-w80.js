@@ -45,6 +45,36 @@ const LAND = () => { // the worked land keeps clear of the tokens
   return { n: P.length, cities: P.filter((p) => p.city).length, bad: bad.slice(0, 4) };
 };
 
+// in-page, over ~7 s of drawn frames: every road wagon away from its route's ends is drawn SOLID (its alpha, and its pixels really on the
+// overlay: an invisible wagon cannot pass), and nothing touches the overlay's edge (boats and smoke never cut in a straight line; the board
+// canvas's own edge excepted)
+const WAGONS = async () => {
+  const g = window.__colonistGame, L = g.boardLife, S = L.sim, al = [], solid = [], edge = { frames: 0, hit: 0, max: 0 };
+  const t0 = performance.now(); let lastF = -1;
+  while (performance.now() - t0 < 7000) {
+    await new Promise((r) => setTimeout(r, 45));
+    if (L.stats.paused || !L.ex || L.stats.frames === lastF) continue;
+    lastF = L.stats.frames;
+    const cv = L.cv, B = L.box, v = g.view, d = cv.width / B.w, W = cv.width, H = cv.height, D = cv.getContext("2d").getImageData(0, 0, W, H).data;
+    const A = (x, y) => { const sx = Math.round((x * v.scale + v.offsetX - B.x) * d), sy = Math.round((y * v.scale + v.offsetY - B.y) * d); return sx < 0 || sy < 0 || sx >= W || sy >= H ? 0 : D[(sy * W + sx) * 4 + 3]; };
+    edge.frames += 1; let eh = 0;
+    const atL = B.x <= 0, atT = B.y <= 0, atR = B.x + B.w >= g.boardWidth - 1, atB = B.y + B.h >= g.boardHeight - 1;
+    for (let x = 0; x < W; x += 1) { if (!atT && D[x * 4 + 3] > 8) eh += 1; if (!atB && D[((H - 1) * W + x) * 4 + 3] > 8) eh += 1; }
+    for (let y = 0; y < H; y += 1) { if (!atL && D[y * W * 4 + 3] > 8) eh += 1; if (!atR && D[(y * W + W - 1) * 4 + 3] > 8) eh += 1; }
+    if (eh) edge.hit += 1; edge.max = Math.max(edge.max, eh);
+    S.wagons.forEach((w) => {
+      if (w.kind === "ship" || S.fade(w) < 0.95 || w._a == null) return;
+      al.push(w._a);
+      const p = S.at(w), b = Math.max(L.hs * 0.18, 7.7 / v.scale); let n = 0;
+      for (let i = -3; i <= 3; i += 1) for (let j = -3; j <= 1; j += 1) if (A(p.x + i * b * 0.3, p.y + j * b * 0.25) > 200) n += 1;
+      solid.push(n);
+    });
+  }
+  al.sort((x, y) => x - y); solid.sort((x, y) => x - y);
+  const q = (a, f) => +(a[Math.floor(a.length * f)] ?? 0).toFixed(2);
+  return { n: al.length, p10: q(al, 0.1), p50: q(al, 0.5), under90: +(al.filter((x) => x < 0.9).length / Math.max(1, al.length)).toFixed(3), solidP50: q(solid, 0.5), edge, hsCss: +(L.hs * g.view.scale).toFixed(1) };
+};
+
 async function midGame(page, settings, minRoads = 16) {
   await page.evaluate((s) => { const g = window.__colonistGame; g.home?.close?.(); g.startNewGame(s); const sl = g._speedSlider?.(); if (sl) sl.value = sl.max; setTimeout(() => g.startAutoplay(), 300); }, settings);
   for (let i = 0; i < 400; i += 1) {
@@ -56,7 +86,7 @@ async function midGame(page, settings, minRoads = 16) {
   await sleep(2500);
 }
 
-async function sampleRules(page, tag, frames = 24) {
+async function sampleRules(page, tag, frames = 24, wagons = false) {
   let over = { n: 0, hit: [] }, own = { n: 0, bad: [] };
   for (let k = 0; k < frames; k += 1) {
     const o = await page.evaluate(OVER); over.n += o.n; over.hit.push(...o.hit);
@@ -65,6 +95,9 @@ async function sampleRules(page, tag, frames = 24) {
   }
   ok(over.n > 50 && !over.hit.length, `${tag}: nothing on the overlay over a number token, harbour label or robber (${over.n} samples)`, over.hit.slice(0, 4));
   ok(own.n > 0 && !own.bad.length, `${tag}: wagons only on their own roads, boats at sea (${own.n} sightings)`, own.bad.slice(0, 3));
+  const wg = await page.evaluate(WAGONS);
+  ok(wg.edge.frames > 20 && wg.edge.hit === 0, `${tag}: nothing touches the overlay's edge (boats, smoke whole; ${wg.edge.frames} frames)`, wg.edge);
+  if (wagons) ok(wg.n >= 20 && wg.p50 >= 0.9 && wg.solidP50 >= 12, `${tag}: wagons solid along their roads (median opacity ${wg.p50}, ${wg.n} sightings, median ${wg.solidP50}/35 solid pixels)`, wg);
   const land = await page.evaluate(LAND);
   ok(land.n > 0 && !land.bad.length, `${tag}: the worked land (${land.n} patches) and the chimneys keep clear of the tokens`, land);
   // smoke: every town not under the robber puffs within a few seconds (cities more often), never all at once
@@ -101,7 +134,7 @@ async function sampleRules(page, tag, frames = 24) {
       const f0 = await G(() => ({ ...window.__colonistGame.boardLife.stats, t: performance.now() })); await sleep(2000);
       const f1 = await G(() => ({ ...window.__colonistGame.boardLife.stats, t: performance.now() }));
       const fps = ((f1.frames - f0.frames) * 1000) / (f1.t - f0.t), avg = (f1.drawMs - f0.drawMs) / Math.max(1, f1.frames - f0.frames);
-      ok(fps > 10 && fps <= 21.5, `[${tag}] <= 20 fps (${fps.toFixed(1)})`, fps);
+      ok(fps > 10 && fps <= 16.5, `[${tag}] <= 15 fps (${fps.toFixed(1)})`, fps);
       ok(avg < 3, `[${tag}] a frame costs little (${avg.toFixed(2)} ms average, max ${f1.maxMs.toFixed(1)} ms)`, { avg, max: f1.maxMs });
       // the main board: the worked land costs (almost) nothing per redraw (one cached bitmap), also while panning
       const pan = async (on) => page.evaluate(async (on) => {
@@ -129,7 +162,7 @@ async function sampleRules(page, tag, frames = 24) {
       });
       ok(cov.rv.frames === 0 && cov.rv.why === "review" && cov.back1 > 3, `[${tag}] under the full-screen review no frames are drawn; closed, the life runs again`, cov);
       ok(cov.rp && cov.rp.frames === 0 && cov.rp.why === "replay" && cov.rp.size === cov.size && cov.back2 > 3, `[${tag}] during a replay no frames, the overlay keeps its size; after it the life runs again`, cov);
-      await sampleRules(page, `[${tag}] Classic board`);
+      await sampleRules(page, `[${tag}] Classic board`, 24, true);
       // the robber: no wagon drives on into its roads; the blocked towns' smoke stops
       const rob = await G(async () => {
         const g = window.__colonistGame, L = g.boardLife, S = L.sim, Geo = g.geometry;
@@ -141,16 +174,27 @@ async function sampleRules(page, tag, frames = 24) {
         const keep = g.robberHexId; g.robberHexId = hex; L.onEvent({ type: "robberMoved", seat, hex });
         const turned = S.wagons.filter((w) => w.back).length;
         const blocked = new Set(S.model.blocked), towns = Geo.nodes.filter((n) => n.structure && n.adjacentHexes.includes(hex)).map((n) => n.id);
-        const t0 = performance.now(); let onward = 0, smoke = 0;
+        const t0 = performance.now(); let onward = 0, smoke = 0; const seen = new Map(), hold = [];
         while (performance.now() - t0 < 3000) {
           await new Promise((r) => setTimeout(r, 100));
+          const cv = L.cv, B = L.box, v = g.view, d = cv.width / B.w, D = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+          const A = (x, y) => { const sx = Math.round((x * v.scale + v.offsetX - B.x) * d), sy = Math.round((y * v.scale + v.offsetY - B.y) * d); return sx < 0 || sy < 0 || sx >= cv.width || sy >= cv.height ? 0 : D[(sy * cv.width + sx) * 4 + 3]; };
+          S.wagons.forEach((w) => {
+            if (!w.back || w._a == null) return;
+            const p = S.at(w), b = Math.max(L.hs * 0.18, 7.7 / v.scale); let n = 0; // its pixels really on the overlay (not only its alpha)
+            for (let i = -3; i <= 3; i += 1) for (let j = -3; j <= 1; j += 1) if (A(p.x + i * b * 0.3, p.y + j * b * 0.25) > 200) n += 1;
+            const vis = w._a * Math.min(1, n / 12);
+            seen.set(w, Math.max(seen.get(w) || 0, vis)); if (performance.now() < w.holdUntil) hold.push(vis);
+          });
           S.wagons.forEach((w) => { if (!w.back && w.kind === "road" && w.edges.slice(S.seg(w)).some((e) => blocked.has(e))) onward += 1; });
           S.puffs.forEach((p) => { if (towns.includes(p.node) && p.t0 > t0 + 50) smoke += 1; });
         }
         g.robberHexId = keep; L.onEvent({ type: "robberMoved", seat, hex: keep });
-        return { turned, onward, smoke, towns: towns.length };
+        hold.sort((a, b) => a - b);
+        return { turned, onward, smoke, towns: towns.length, seenMax: [...seen.values()].map((a) => +a.toFixed(2)), holdN: hold.length, holdP50: +(hold[Math.floor(hold.length / 2)] ?? 0).toFixed(2), paused: L.stats.paused };
       });
       ok(rob && rob.turned > 0 && rob.onward === 0, `[${tag}] the robber: wagons on its roads turn back, none drives on into them`, rob);
+      ok(rob && rob.seenMax.some((a) => a >= 0.9) && rob.holdN > 0 && rob.holdP50 >= 0.9, `[${tag}] the robber: the wagons that turn back are seen while they stop and startle (median ${rob?.holdP50}: alpha x share of 12 solid pixels; one arriving home may fade)`, rob);
       ok(rob && rob.smoke === 0, `[${tag}] the robber: no smoke from the towns it blocks`, rob);
       // a roll: the producing patches work, a wagon leaves a producing town; a new road gets its wagon
       const re = await G(async () => {
@@ -167,6 +211,20 @@ async function sampleRules(page, tag, frames = 24) {
       });
       ok(re.produced === 1 && re.work > 0 && re.wag > 0, `[${tag}] a roll: the producing patches work and a wagon leaves a producing town`, re);
       ok(re.road === 1 && re.fresh, `[${tag}] a new road: a wagon drives onto it`, re);
+      // a town on a corner with no worked land (desert / sea only): its growth ends by time, so the land goes back into the cached bitmap
+      const pl0 = await G(async () => {
+        const g = window.__colonistGame, L = g.boardLife, S = L.sim, Geo = g.geometry, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const free = (x) => !x.structure && !x.adjacentHexes.some((h) => Geo.nodes.some((m) => m.structure && m.adjacentHexes.includes(h) && Math.hypot(m.x - x.x, m.y - x.y) < Geo.hexSize * 1.1));
+        const nat = Geo.nodes.find((x) => free(x) && x.adjacentHexes.every((id) => ["desert", "sea"].includes(Geo.hexes[id].resource))), pl0nat = !!nat;
+        const n = nat || Geo.nodes.find(free);
+        if (!n) return { none: true };
+        n.structure = "settlement"; n.owner = 0; L.onEvent({ type: "built", piece: "settlement", seat: 0, at: n.id, how: "paid" }); g.render();
+        const keepAt = S.patchAt; if (!pl0nat) S.patchAt = function (m, h) { return m.id === n.id ? null : keepAt.call(this, m, h); }; // (no such corner on this board: the same town without land)
+        const during = S.grow.size; await wait(1600); g.requestBoardDraw(); await wait(120);
+        const r = { node: n.id, during, left: S.grow.size, cached: !!L.landLayer(g.boardRenderer), patches: S.patches().filter((p) => p.node === n.id).length };
+        S.patchAt = keepAt; n.structure = null; n.owner = null; L.onEvent({ type: "turnEnded" }); g.render(); return { ...r, natural: pl0nat };
+      });
+      ok(!pl0.none && pl0.during > 0 && pl0.left === 0 && pl0.cached && pl0.patches === 0, `[${tag}] a town with no worked land: its growth ends by time, the land is cached again`, pl0);
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `boardlife-${vw}-${lang}.png`) }); }
       // the page hidden: the loop stops, and starts again when shown
       const hid = await G(async () => {
@@ -265,10 +323,11 @@ async function perf(b) {
   const fOff = (pa[0].fps + pa[2].fps) / 2, fOn = (pa[1].fps + pa[3].fps) / 2;
   console.log(`PERF pan@4x  land off: ${fOff.toFixed(1)} fps (draw ${((pa[0].draw + pa[2].draw) / 2).toFixed(1)} ms)   land on: ${fOn.toFixed(1)} fps (draw ${((pa[1].draw + pa[3].draw) / 2).toFixed(1)} ms)`);
   ok(fOn >= fOff * 0.9, `perf: panning at 4x throttle with the land on keeps >= 90% of the frame rate with it off (${fOn.toFixed(1)} vs ${fOff.toFixed(1)} fps)`, pa);
-  const off = await cpu(false), on = await cpu(true);
+  const c4 = [await cpu(false), await cpu(true), await cpu(false), await cpu(true)], av = (a, b, k) => (a[k] + b[k]) / 2;
+  const off = { task: av(c4[0], c4[2], "task"), script: av(c4[0], c4[2], "script") }, on = { task: av(c4[1], c4[3], "task"), script: av(c4[1], c4[3], "script") };
   const st = await page.evaluate(() => window.__colonistGame.boardLife.stats);
   console.log(`PERF cpu@4x  life off: ${off.task.toFixed(1)}% main thread (script ${off.script.toFixed(1)}%)   life on: ${on.task.toFixed(1)}% (script ${on.script.toFixed(1)}%)   frame avg ${(st.drawMs / st.frames).toFixed(2)} ms max ${st.maxMs.toFixed(1)} ms (throttled)`);
-  ok(on.task - off.task < 20, `perf: the life costs < 20% of one main thread at 4x CPU throttle (software raster) (${(on.task - off.task).toFixed(1)}%)`, { off, on });
+  ok(on.task - off.task < 12, `perf: the life costs < 12% of one main thread at 4x CPU throttle (software raster) (${(on.task - off.task).toFixed(1)}%)`, { off, on, runs: c4 });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await cdp.send("HeapProfiler.enable");
   const heap = async () => { await cdp.send("HeapProfiler.collectGarbage"); await sleep(300); return (await metric()).JSHeapUsedSize / 1048576; };
