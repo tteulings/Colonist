@@ -1,9 +1,9 @@
-// Settings: one short page (Board, Appearance, Game, More, Help) with the rest one layer deeper (Theme, During the game, Review and win chance,
+// Settings: one short page (Board, Appearance, Game, More, Help) with the rest one layer deeper (More colours, During the game, Review and win chance,
 // Motion and gestures, Bots, Leaderboards and privacy, About Katan). Every link row shows its current value. Applies instantly.
 // The sound, pace and build controls come from index.html (#settingsDrawer body, moved here so their listeners stay intact).
 import { refreshAvatars } from "../avatar-anim.js";
 import { boardLifePref, setBoardLifePref } from "./board-life.js"; // w80
-import { THEMES, THEME_ORDER, motionReduced, motionPref, setMotionPref, avatarAnimOn, setAvatarAnim, palettePref, setPalette, paletteAutoMode, autoTimeInfo, setPaletteAuto, effectivePalette, dayPalette, prefetchFonts, avatarSvg } from "./manager.js";
+import { THEMES, THEME_ORDER, motionReduced, motionPref, setMotionPref, avatarAnimOn, setAvatarAnim, palettePref, setPalette, paletteAutoMode, autoTimeInfo, setPaletteAuto, effectivePalette, dayPalette, prefetchFonts, avatarSvg, storedThemeId } from "./manager.js";
 import { dateLocale } from "../i18n.js";
 
 import { Names } from "../names.js";
@@ -19,8 +19,8 @@ import { shakeSupported, shakeLevel } from "../shake-roll.js";
 import { readPref, writePref } from "../review/depth.js";
 import { reviewModel } from "../review/evaluate.js"; // w72 one depth choice (the card, Review again, Settings)
 import { t as tt, lang, onLang } from "../i18n.js";
-import { board3dOn, setBoard3d, board3dSub } from "../board3d-view.js"; // w81
-import { mapThumbSrc, thumbKey } from "../map-thumbs.js"; // w85 the picture on Flat
+import * as B3D from "../board3d-view.js"; // w81, w85 (namespaces: a stale cached older file must not stop the app during an update)
+import * as MT from "../map-thumbs.js"; // w85 the pictures of the themes
 import { setupSpotsPref, SETUP_SPOTS_KEY } from "../review/evaluate.js"; // w48 Start spots in review: All / Fast
 import { gamesBoard } from "../games-board.js"; // w48 the games leaderboard group
 import { feedback } from "../feedback.js"; // w70 Help: Report a problem, My reports
@@ -30,7 +30,7 @@ export function getTextSize() { try { const v = localStorage.getItem("colonist_t
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.0.93";
+export const APP_VERSION = "2.0.94";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -72,17 +72,6 @@ function viewportDebug() {
   return `Viewport: inner ${innerHeight} · visual ${vv ? r(vv.height) : "–"} · client ${d.clientHeight} · app ${app ? r(app.getBoundingClientRect().height) : "–"} (--app-h ${d.style.getPropertyValue("--app-h") || "–"}) · screen ${screen.height} (avail ${screen.availHeight}) · ${mode} · safe-area top ${r(sat)} bottom ${r(sab)}`;
 }
 
-/** A tiny live preview of a theme: seven hexes in the theme's palette on its sea. */
-function miniBoard(dots, sea) {
-  const hex = (cx, cy, c) => {
-    let d = "";
-    for (let i = 0; i < 6; i += 1) { const a = ((60 * i - 30) * Math.PI) / 180; d += (i ? "L" : "M") + (cx + 15 * Math.cos(a)).toFixed(1) + "," + (cy + 15 * Math.sin(a)).toFixed(1); }
-    return `<path d="${d}Z" fill="${c}" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>`;
-  };
-  const pos = [[0, 0], [26, 0], [-26, 0], [13, 22.5], [-13, 22.5], [13, -22.5], [-13, -22.5]];
-  return `<svg viewBox="-80 -45 160 90" preserveAspectRatio="xMidYMid slice"><rect x="-80" y="-45" width="160" height="90" fill="${sea}"/>${pos.map(([x, y], i) => hex(x, y, dots[(i + 1) % dots.length])).join("")}<circle cx="0" cy="0" r="6" fill="#FBF6EA"/></svg>`;
-}
-
 const CHEV = `<svg class="sh-chev" viewBox="0 0 20 20" aria-hidden="true" width="18" height="18"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const BACK = `<svg viewBox="0 0 20 20" aria-hidden="true" width="20" height="20"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const seg = (attr, label, items, on) => `<div class="sh-seg" role="radiogroup" aria-label="${label}">${items.map(([v, l, x]) => `<button type="button" role="radio" ${attr}="${v}" aria-checked="${String(v) === String(on)}" class="${String(v) === String(on) ? "on" : ""}"${x || ""}>${l}</button>`).join("")}</div>`;
@@ -96,13 +85,15 @@ const val = (html) => `<span data-i18n-skip>${html}</span>`;
 const LIVE_NAME = { off: "Off", bar: "Bar", chips: "On players" }, DEPTH_NAME = { std: "Standard", deep: "Deep", super: "Super deep" };
 const DEPTH_SUB = { std: "A quick overview.", deep: "The whole game accurately. You can keep playing.", super: "Only the moves you tap, very precise." }; // the line of the chosen one
 const CONFIRM_NAME = { always: "Always", unsure: "When unsure", never: "Never" }, MOTION_NAME = { full: "Full", reduced: "Reduced", system: "Follow system" }, SHAKE_NAME = { off: "Off", normal: "Normal", firm: "Firm" };
-const LAYERS = { theme: "Theme", play: "During the game", review: "Review and win chance", motion: "Motion and gestures", bots: "Bots", boards: "Leaderboards and privacy", about: "About Katan" };
+const LAYERS = { colours: "More colours", play: "During the game", review: "Review and win chance", motion: "Motion and gestures", bots: "Bots", boards: "Leaderboards and privacy", about: "About Katan" };
 const reviewDepth = () => { try { reviewModel(); return readPref().depth; } catch (_) { return "std"; } }; // (w72 the one stored choice; an old model choice is carried over first)
-const lifeSub = () => (board3dOn() ? "Only on the flat board." : motionReduced() ? "Stands still while motion is reduced." : "Boats, sheep, smoke and fields.");
-const themeSub = (T) => `${esc(T.name)}${board3dOn() ? "</small><small>In 3D the land always looks the same." : ""}`;
+const lifeSub = () => (motionReduced() ? "Stands still while motion is reduced." : "Boats, sheep, smoke and fields."); // (no such row in 3D: it is the drawn board that lives)
+const { board3dOn, board3dSub } = B3D, lookId = () => (B3D.lookId ? B3D.lookId() : board3dOn() ? "3d" : storedThemeId()), pickLook = (id) => (B3D.pickLook ? B3D.pickLook(id) : B3D.setBoard3d(id === "3d"));
+const lookSub = () => board3dSub() || THEMES[lookId()].mood; // what the chosen theme is, or why 3D is not there now
+const stylePic = (id) => `<img${id === "A" || id === "paper" ? "" : ' class="mt-day"'} alt="" draggable="false" src="${MT.styleThumbSrc?.(id) || ""}">`; // (mt-day: a style with one daylight board, dimmed on a dark screen)
 
 /** Settings (level 2, back arrow): the main page and its layers.
- *  open(target, { from }): a layer's name ("theme" | "play" | "review" | "motion" | "bots" | "boards" | "about") opens that layer, "game" scrolls to the Game group,
+ *  open(target, { from }): a layer's name ("colours" | "play" | "review" | "motion" | "bots" | "boards" | "about") opens that layer, "game" scrolls to the Game group,
  *  anything else is the top of the page; from "pause" makes Back return to the Pause sheet. */
 export class SettingsUI {
   constructor(game) {
@@ -134,7 +125,7 @@ export class SettingsUI {
     // v0.85: Follow system can flip the palette while Settings is open (the OS goes dark): keep the controls in step
     document.addEventListener("colonist:palette", () => this.renderBody(true));
     onLang(() => this.renderBody(true)); // the values on the link rows are written in the app's language
-    for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.addEventListener(ev, () => this.syncBoard()); // w81 3D stopped or came back; w85 Flat / 3D picked
+    for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.addEventListener(ev, () => { this.syncBoard(); renderQuickToggle(document.querySelector("#themeToggle"), this.game); }); // w81 3D stopped or came back; w85 another theme picked
   }
 
   open(tab = "look", { from } = {}) {
@@ -202,7 +193,7 @@ export class SettingsUI {
     const body = this.el.querySelector(".st-body"), F = "button, a, input, summary";
     const sc = keep ? body.scrollTop : 0, at = keep && body.contains(document.activeElement) ? [...body.querySelectorAll(F)].indexOf(document.activeElement) : -1;
     this.panes.forEach((p) => p.remove());
-    ({ main: () => this.renderMain(body), theme: () => this.renderTheme(body), play: () => this.renderPlay(body), review: () => this.renderReview(body), motion: () => this.renderMotion(body), bots: () => this.renderBots(body), boards: () => this.renderBoards(body), about: () => this.renderAbout(body) })[this.view]();
+    ({ main: () => this.renderMain(body), colours: () => this.renderColours(body), play: () => this.renderPlay(body), review: () => this.renderReview(body), motion: () => this.renderMotion(body), bots: () => this.renderBots(body), boards: () => this.renderBoards(body), about: () => this.renderAbout(body) })[this.view]();
     this.bind(body);
     body.scrollTop = sc;
     if (at >= 0) body.querySelectorAll(F)[at]?.focus({ preventScroll: true }); // a choice that draws the page again keeps the keyboard where it was
@@ -210,27 +201,30 @@ export class SettingsUI {
   }
   mount(k, el) { this.el.querySelector(`[data-mount="${k}"]`)?.replaceWith(el); }
 
-  /** The two pictures: the drawn board, and a still of the 3D board over the same drawing (which shows until the still is there, or without internet). */
+  /** The one theme picker: five flat themes and 3D island (a still of the 3D board over a drawing, which shows until the still is there, or without internet). */
   boardHtml() {
-    const d = board3dOn(), dark = effectivePalette() === "night"; // (by dusk the day picture, as on the start screen: src/map-pics.js)
-    const draw = `<img class="st-b3d-2d${thumbKey().endsWith(":day") ? " mt-day" : ""}" alt="" draggable="false" src="${mapThumbSrc("island")}">`;
-    const card = (v, name, pic) => `<button type="button" class="st-b3d-c${(v === "3d") === d ? " on" : ""}" role="radio" data-b3d="${v}" aria-checked="${(v === "3d") === d}"><span class="st-b3d-pic" aria-hidden="true">${pic}</span><span class="st-b3d-n"><i aria-hidden="true"></i>${name}</span></button>`;
-    return `<div class="st-b3d-row"><div class="st-b3d" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shB3T">${card("flat", "<span>Flat</span>", draw)}${card("3d", "<span data-i18n-skip>3D</span>", `${draw}<img class="st-b3d-3d" alt="" draggable="false" src="./assets/start3d/island${dark ? "-night" : ""}.webp">`)}</div><small id="shB3T" role="status">${board3dSub()}</small></div>`;
+    const look = lookId(), dark = effectivePalette() === "night"; // (by dusk the day picture, as on the start screen: src/map-pics.js)
+    const card = (id, name, pic) => `<button type="button" class="st-lk${id === look ? " on" : ""}" role="radio" data-look="${id}" aria-checked="${id === look}"><span class="st-lk-pic" aria-hidden="true">${pic}<i></i></span><span class="st-lk-n">${name}</span></button>`;
+    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${THEME_ORDER.map((id) => card(id, esc(THEMES[id].name), stylePic(id))).join("")}${card("3d", "3D island", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/start3d/island${dark ? "-night" : ""}.webp">`)}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
   }
-  /** Flat or 3D was picked, or 3D stopped or came back: the cards and the lines that depend on it follow; nothing else is drawn again. */
+  /** Another theme was picked, or 3D stopped or came back: the cards and the rows that depend on it follow; nothing else is drawn again. */
   syncBoard() {
     const el = this.el; if (!el || this.view !== "main") return;
-    const v = board3dOn() ? "3d" : "flat", put = (sel, h) => { const e = el.querySelector(sel); if (e) e.innerHTML = h; };
-    el.querySelectorAll("[data-b3d]").forEach((b) => { const o = b.dataset.b3d === v; b.classList.toggle("on", o); b.setAttribute("aria-checked", String(o)); });
-    put("#shB3T", board3dSub()); put("#shLbT small", lifeSub()); put('[data-go="theme"] .sh-set-t', `<b>Theme</b><small>${themeSub(THEMES[this.game.theme.id])}</small>`);
+    const look = lookId(), $ = (x) => el.querySelector(x);
+    el.querySelectorAll("[data-look]").forEach((b) => { const o = b.dataset.look === look; b.classList.toggle("on", o); b.setAttribute("aria-checked", String(o)); });
+    $("#shLkT").innerHTML = lookSub(); $("#shLbT").closest(".sh-set-row").hidden = board3dOn();
+    $("#shColT").innerHTML = `<b>Colours</b>${this.colourSub()}`; $('[data-go="colours"]').hidden = !this.sunny();
   }
+  /** Are the colour modes for this theme? (Sunny Island, Paper, and so 3D island) */
+  sunny() { return (this.game.theme?.chrome || this.game.theme?.id) === "A"; }
+  colourSub() { return this.sunny() ? "" : "<small>Only for Sunny Island and Paper.</small>"; }
 
   boardsOn() { return !!(this.game.dailyUi?.pz?.lb?.on() || gamesBoard().on()); }
   /** What the "Leaderboards and privacy" row says: your name there, or why not. */
   boardsValue() { return gamesBoard().settingsValue() || this.game.dailyUi?.pz?.lb?.settingsValue() || ""; }
 
   renderMain(body) {
-    const g = this.game, T = THEMES[g.theme.id], me = Names.me(), sunny = (g.theme?.chrome || g.theme?.id) === "A";
+    const g = this.game, me = Names.me();
     const mode = paletteAutoMode(), pal = palettePref(), colour = mode ? "auto" : pal === "light" ? "light" : pal === "night" ? "night" : "";
     const two = (a, b, c, d) => val(esc(`${tt(a)}: ${b} · ${tt(c)}: ${d}`)), low = (x) => tt(x).toLowerCase();
     const upd = window.__colonistUpdate, newer = upd && upd.version !== APP_VERSION;
@@ -238,10 +232,10 @@ export class SettingsUI {
     body.innerHTML = `
       <section class="sh-profile" aria-label="Profile"><span class="sh-profile-av" aria-hidden="true">${g.profileAvatarHtml?.() || avatarSvg(0, "sh-av")}</span><div class="sh-set-t"><b>${me ? esc(me) : "You"}</b><small>Your character and name</small></div><button type="button" class="btn sm" data-go="character">Change</button></section>
       ${this.group("shBoardH", "Board", this.boardHtml() +
-        link("theme", "Theme", themeSub(T), `<span class="sh-dots" aria-hidden="true">${T.paletteDots.slice(0, 4).map((c) => `<i style="background:${c}"></i>`).join("")}</span>`) +
-        row("Living board", lifeSub(), swBtn("data-life", boardLifePref(), "shLbT"), "shLbT"))}
+        row("Living board", lifeSub(), swBtn("data-life", boardLifePref(), "shLbT"), "shLbT").replace(">", `${board3dOn() ? " hidden" : ""}>`))}
       ${this.group("shLookH", "Appearance",
-        row("Colours", sunny ? "" : "Only for Sunny Island and Paper.", seg("data-pal", "Colours", [["auto", "Auto"], ["light", "Light"], ["night", "Dark"]], colour), "shColT", true) +
+        row("Colours", this.sunny() ? "" : "Only for Sunny Island and Paper.", seg("data-pal", "Colours", [["auto", "Auto"], ["light", "Light"], ["night", "Dark"]], colour), "shColT", true) +
+        link("colours", "More colours", val(esc(`${tt("Vivid")}, ${tt("Dusk").toLowerCase()}, ${tt("Time of day").toLowerCase()}`))).replace(">", `${this.sunny() ? "" : " hidden"}>`) +
         row("Text size", "", seg("data-ts", "Text size", [["compact", "Small"], ["normal", "Normal"], ["large", "Large"]], getTextSize()), "shTsT", true) +
         row("Language", "", seg("data-lang", "Language", [["en", "English", " data-i18n-skip"], ["nl", "Nederlands", " data-i18n-skip"]], langChoice() || "en"), "shLgT", true))}
       ${this.group("shGameH", "Game", `<div data-mount="sound"></div>` + vibrationRowHtml({ row, swBtn }))}
@@ -254,7 +248,7 @@ export class SettingsUI {
         link("about", "About Katan", val(esc(`${newer ? tt("Version {x} is ready", { x: upd.version }) : tt("Version {x}", { x: APP_VERSION })} · ${tt("save your data")}`))))}
       ${feedback().settingsHtml(link("intro", esc(tt("How does Katan work?")), esc(tt("Cards, robber, winning"))))}`;
     this.mount("sound", this.soundPane);
-    body.querySelector(".st-b3d-3d")?.addEventListener("error", (e) => e.target.remove());
+    body.querySelector(".st-lk-3d")?.addEventListener("error", (e) => e.target.remove());
   }
 
   /** Layer: placing, undo, the bots' thoughts, the explained set-up */
@@ -314,7 +308,8 @@ export class SettingsUI {
     const sw = (sel, fn) => on(sel, (e) => { const b = e.currentTarget, v = b.getAttribute("aria-checked") !== "true"; b.classList.toggle("on", v); b.setAttribute("aria-checked", String(v)); fn(v); });
     on("[data-pal]", (e) => { const v = e.currentTarget.dataset.pal; if (v === "auto") setPaletteAuto(paletteAutoMode() === "time" ? "time" : "system"); else setPalette(v === "night" ? "night" : "light"); g.requestBoardDraw?.(); again(); });
     pick("[data-ts]", "data-ts", (v) => { setTextSize(v); });
-    pick("[data-b3d]", "data-b3d", (v) => setBoard3d(v === "3d")); // w81
+    body.querySelectorAll("[data-look]").forEach((b) => { if (THEMES[b.dataset.look]) b.addEventListener("pointerenter", () => prefetchFonts(THEMES[b.dataset.look])); });
+    on("[data-look]", (e) => pickLook(e.currentTarget.dataset.look)); // (the cards follow the event: syncBoard)
     pick("[data-lang]", "data-lang", (v) => { setLang(v); });
     pick("[data-live]", "data-live", (v) => setLiveWin(v));
     sw("[data-refine]", setLiveRefine);
@@ -354,15 +349,9 @@ export class SettingsUI {
     btn.disabled = false;
   }
 
-  /** Layer: the themes and the extra colour modes */
-  renderTheme(body) {
-    const g = this.game;
-    const cur = g.theme.id;
-    const card = (T) => `<button type="button" class="tc ${T.id === cur ? "on" : ""}" data-theme-id="${T.id}" aria-pressed="${T.id === cur}">
-          <div class="pv">${T.thumb ? T.thumb() : miniBoard(T.paletteDots, T.id === "A" ? "#3CA9B0" : "#2a6a88")}</div><span class="radio"></span>
-          <div class="meta"><div class="nm"><b>${T.name}</b><span class="aa" style="font-family:${T.sampleFont || (T.id === "A" ? "Outfit,system-ui,sans-serif" : "Inter,sans-serif")}">Aa</span></div>
-          <p>${T.mood}</p><div class="dots">${T.paletteDots.map((c) => `<i style="background:${c}"></i>`).join("")}</div></div></button>`;
-    const on = (g.theme?.chrome || g.theme?.id) === "A", mode = paletteAutoMode(), pcur = mode ? "auto" : palettePref();
+  /** Layer: the extra colour modes */
+  renderColours(body) {
+    const g = this.game, on = this.sunny(), mode = paletteAutoMode(), pcur = mode ? "auto" : palettePref();
     const shown = effectivePalette(), NAME = { light: "Light", vivid: "Vivid", dusk: "Dusk", night: "Night" };
     const hm = (ms) => new Date(ms).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
     let autoLine = "";
@@ -370,27 +359,22 @@ export class SettingsUI {
       const t = autoTimeInfo(), ne = t.edges?.find((e) => e[0] === t.next);
       autoLine = `Now ${NAME[shown]}${ne ? ` · ${NAME[ne[1] === "day" ? dayPalette() : ne[1]]} from ${hm(ne[0])}` : ""}`;
     } else if (mode === "system") autoLine = `Now ${NAME[shown]}`;
-    body.innerHTML = `<p class="sh-set-note">Pick a world for your island. Board, cards, pieces and motion follow the theme. Applies instantly.</p>${board3dOn() ? `<p class="sh-set-note">In 3D the land always looks the same. The pieces, cards and buttons do follow the theme.</p>` : ""}
-      <div class="tcards">${THEME_ORDER.map((id) => card(THEMES[id])).join("")}</div>
-      ${this.group("shMoreColH", "More colour modes", `<div class="sh-set-row sh-set-col${on ? "" : " st-row-off"}"><div class="sh-set-t"><b>Colours</b><small>${on ? "Light is soft · Vivid is bold · Dusk is golden hour · Night is calm and dark." : "Only for Sunny Island and Paper."}</small></div>
+    body.innerHTML = `${this.group("", "", `<div class="sh-set-row sh-set-col${on ? "" : " st-row-off"}"><div class="sh-set-t"><b>Colours</b><small>${on ? "Light is soft · Vivid is bold · Dusk is golden hour · Night is calm and dark." : "Only for Sunny Island and Paper."}</small></div>
           <div class="sh-seg sh-seg5" role="radiogroup" aria-label="Colours"${on ? "" : ` aria-disabled="true"`}>${[["light", "Light"], ["vivid", "Vivid"], ["dusk", "Dusk"], ["night", "Night"], ["auto", "Auto"]].map(([v, l]) => `<button type="button" role="radio" data-palette="${v}" aria-checked="${pcur === v}" class="${pcur === v ? "on" : ""}"${on ? "" : " disabled"}>${l}</button>`).join("")}</div></div>
           ${mode && on ? `<div class="sh-set-row sh-set-col"><div class="sh-set-t"><b>Auto follows</b><small>${autoLine}</small></div>
           <div class="sh-seg" role="radiogroup" aria-label="Auto follows">${[["time", "Time of day"], ["system", "Phone dark mode"]].map(([v, l]) => `<button type="button" role="radio" data-pal-auto="${v}" class="${mode === v ? "on" : ""}" aria-checked="${mode === v}">${l}</button>`).join("")}</div></div>` : ""}`)}`;
-    body.querySelectorAll("[data-theme-id]").forEach((b) => {
-      b.addEventListener("pointerenter", () => prefetchFonts(THEMES[b.dataset.themeId]));
-      b.addEventListener("click", () => { g.setTheme(b.dataset.themeId); this.renderBody(true); });
-    });
     body.querySelectorAll("button[data-palette]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.palette === "auto") setPaletteAuto(paletteAutoMode() || "time"); else setPalette(b.dataset.palette); g.requestBoardDraw(); this.renderBody(true); }));
     body.querySelectorAll("[data-pal-auto]").forEach((b) => b.addEventListener("click", () => { setPaletteAuto(b.dataset.palAuto); g.requestBoardDraw(); this.renderBody(true); }));
   }
 }
 
+const SWATCH_3D = `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="#2C93A6"/><path d="M4,17 L18,9 L32,17 V22 L18,30 L4,22Z" fill="#B98A4E"/><path d="M4,17 L18,9 L32,17 L18,25Z" fill="#8CBF5A"/><path d="M18,20 V13 L22,10.5 L26,13 V17.5Z" fill="#FFF6E2"/><path d="M16.8,13.4 L22,8 L27.2,13.4 L22,11.6Z" fill="#C8502A"/></svg>`;
 /** Round theme swatches (top bar on desktop). */
 export function renderQuickToggle(container, game, after) {
-  if (!container) return;
-  container.innerHTML = THEME_ORDER.map((id) => `<button type="button" role="radio" data-q="${id}" aria-checked="${game.theme.id === id}" class="${game.theme.id === id ? "on" : ""}" title="${THEMES[id].name}" aria-label="${THEMES[id].name}">${THEMES[id].swatch()}</button>`).join("");
+  if (!container) return; const look = lookId(), all = [...THEME_ORDER.map((id) => [id, THEMES[id].name, THEMES[id].swatch()]), ["3d", "3D island", SWATCH_3D]];
+  container.innerHTML = all.map(([id, name, pic]) => `<button type="button" role="radio" data-q="${id}" aria-checked="${id === look}" class="${id === look ? "on" : ""}" title="${name}" aria-label="${name}">${pic}</button>`).join("");
   container.querySelectorAll("[data-q]").forEach((b) => {
-    b.addEventListener("pointerenter", () => prefetchFonts(THEMES[b.dataset.q]));
-    b.addEventListener("click", () => { game.setTheme(b.dataset.q); after?.(); });
+    if (THEMES[b.dataset.q]) b.addEventListener("pointerenter", () => prefetchFonts(THEMES[b.dataset.q]));
+    b.addEventListener("click", () => { pickLook(b.dataset.q); after?.(); });
   });
 }
