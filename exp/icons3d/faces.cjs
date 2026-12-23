@@ -1,0 +1,4 @@
+const {chromium}=require("/home/tijs/colonist-w47/node_modules/playwright"),fs=require("fs");const R="/tmp/claude-1000/s/981030981086/scratchpad/w83/faces/";fs.mkdirSync(R,{recursive:true});
+(async()=>{const b=await chromium.launch({args:["--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]});try{const p=await b.newPage({viewport:{width:400,height:400}});p.on("pageerror",e=>console.log("ERR",e.message));p.on("console",m=>m.type()==="error"&&console.log(m.text()));await p.goto("http://localhost:9611/exp/icons3d/render.html");await p.waitForFunction(()=>window.ready,null,{timeout:20000});
+for(const id of await p.evaluate(()=>window.PEOPLE))for(const s of ["a","b"])for(const n of [0,1]){const u=await p.evaluate(([i,s,n])=>window.face(i,s,!!n),[id,s,n]);fs.writeFileSync(R+`${s}-${id}${n?"-night":""}.png`,Buffer.from(u.split(",")[1],"base64"))}
+console.log("faces ok")}finally{await b.close()}})()

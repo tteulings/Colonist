@@ -1,0 +1,23 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:none}</style>
+<script type="module">
+import { SEAT_PC_DAY as DAY, SEAT_PC_NIGHT as NIGHT } from "../../src/themes/seats.js";
+import { WebGLRenderer, Scene, PerspectiveCamera, Mesh, InstancedMesh, DirectionalLight, HemisphereLight, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Color, Float32BufferAttribute } from "../../src/vendor/three-board3d.js";
+import { boardMaterial, outlineMaterial, U } from "../../src/board3d/material.js"; import { outlineGeo } from "../../src/board3d/geo.js"; import { shape } from "./shapes.js"; import { person, PEOPLE, SEAT_OF } from "./people.js"; import { SEAT_COLORS_3D as C } from "../board3d/palette.js";
+const cv = document.createElement("canvas"), r = new WebGLRenderer({ canvas: cv, alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(384, 384, false); r.outputColorSpace = SRGBColorSpace; r.toneMapping = NoToneMapping; r.setClearColor(0, 0);
+const scene = new Scene(), u = U(), mat = boardMaterial(u), line = outlineMaterial(u), sun = new DirectionalLight("#FFF0D6", 2.5), sky = new HemisphereLight("#F4F9FF", "#D9C49A", 1.75); u.uFar.value = 0; line.side = 1; line.depthWrite = true; line.color.set("#2C221B");
+sun.position.set(-2.2, 4, 3.2); scene.add(sun, sky); // the light: from the upper left, in front, for the whole set
+const cam = new PerspectiveCamera(16, 1, 1, 40), YAW = 0.5, EL = 0.46, D = 9; cam.position.set(Math.sin(YAW) * Math.cos(EL) * D, Math.sin(EL) * D, Math.cos(YAW) * Math.cos(EL) * D); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); // the camera: the same for the whole set
+window.draw = (id, seat, grow = 0.052) => {
+  const g = shape(id), a = g.attributes.position, v = new Vector3(), right = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+  for (let pass = 0; pass < 4; pass += 1) { let l = 9, R = -9, b = 9, t = -9; for (let i = 0; i < a.count; i += 1) { v.fromBufferAttribute(a, i).project(cam); l = Math.min(l, v.x); R = Math.max(R, v.x); b = Math.min(b, v.y); t = Math.max(t, v.y); }
+    const half = D * Math.tan(8 * Math.PI / 180), s = 1.86 * (1 - grow / half) / Math.max(R - l, t - b), m = new Matrix4().makeTranslation(...right.clone().multiplyScalar(-(l + R) / 2 * half).add(up.clone().multiplyScalar(-(b + t) / 2 * half)).multiplyScalar(s).toArray()).multiply(new Matrix4().makeScale(s, s, s));
+    for (let i = 0; i < a.count; i += 1) { v.fromBufferAttribute(a, i).applyMatrix4(m); a.setXYZ(i, v.x, v.y, v.z); } }
+  u.uGrow.value = grow; const mesh = new InstancedMesh(g, mat, 1), rim = new Mesh(outlineGeo(g), line); mesh.setMatrixAt(0, new Matrix4()); mesh.setColorAt(0, new Color(seat ? C[seat].base : "#fff")); mesh.frustumCulled = rim.frustumCulled = false; scene.add(rim, mesh); r.render(scene, cam); scene.remove(rim, mesh); return cv.toDataURL("image/png");
+};
+// a bust: the same frame for everyone, so that all heads are the same size
+window.face = (id, style, night, grow = 0.038) => {
+  const pc = (night ? NIGHT : DAY)[SEAT_OF[id]].base, { g, edge } = person(id, style, pc), s = style === "b" ? 1.22 : 1.27, m = new Matrix4().makeScale(s, s, s).multiply(new Matrix4().makeTranslation(0, style === "b" ? -1.0 : -0.98, 0)); g.applyMatrix4(m); edge.applyMatrix4(m);
+  u.uGrow.value = grow; const mesh = new InstancedMesh(g, mat, 1), rim = new Mesh(outlineGeo(edge), line); mesh.setMatrixAt(0, new Matrix4()); mesh.setColorAt(0, new Color("#fff")); mesh.frustumCulled = rim.frustumCulled = false; scene.add(rim, mesh); r.render(scene, cam); scene.remove(rim, mesh); return cv.toDataURL("image/png");
+};
+window.PEOPLE = PEOPLE; window.ready = 1;
+</script>
