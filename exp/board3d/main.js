@@ -12,7 +12,7 @@ export function toPosition(pos, key = 1) {
 function fail(text) { $("msg").textContent = text; $("msg").classList.add("on"); $("hint").remove(); document.querySelector(".bar").style.display = "none"; }
 const gone = () => { const h = $("hint"); if (h) h.classList.add("off"); };
 function start() {
-  let b; try { b = createBoard3D($("c"), { yaw: Math.PI / 6, calm: () => mq.matches, onMove: gone, pad: { x: 4, y: 70 }, manual: params.has("test") }); } catch (e) { console.warn(e); fail("Deze telefoon of browser kan het 3D-bord niet tonen (WebGL ontbreekt). Het gewone bord werkt wel."); return; }
+  let b; try { b = createBoard3D($("c"), { yaw: Math.PI / 6, calm: () => mq.matches, onMove: gone, pad: { x: 4, top: 70, bottom: 70 }, manual: params.has("test") }); } catch (e) { console.warn(e); fail("Deze telefoon of browser kan het 3D-bord niet tonen (WebGL ontbreekt). Het gewone bord werkt wel."); return; }
   const pos = params.has("late") ? late(createBoardGeometry) : applyBoard(createBoardGeometry(1000, 1000), BOARD); let night = params.has("night"); b.set(toPosition(pos));
   const setNight = (on) => { night = on; b.setNight(on); document.body.classList.toggle("night", on); const n = $("night"); n.querySelector("path").setAttribute("d", on ? "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19" : "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"); n.setAttribute("aria-pressed", String(on)); n.querySelector("span").textContent = on ? "Dag" : "Nacht"; };
   $("reset").onclick = () => b.home(); $("night").onclick = () => setNight(!night); setNight(night); addEventListener("resize", b.resize);

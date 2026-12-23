@@ -2,11 +2,11 @@
 // plain object it gets. Few draw calls: what stands still is one mesh, what repeats is instanced. A new position rebuilds only the tiles it touches.
 //   position: { key, hexes: [{ id, x, z, resource, number, lake, nodes, edges }], nodes: [{ id, x, z, owner, structure, neighbors, adjacentHexes }],
 //               edges: [{ id, nodes, hexIds, owner, ship }], ports: [{ edgeId, type }], robber, pirate, seats: [{ base, dark, light, line }] }  (hex size = 1)
-//   options:  { yaw, calm(), onTap({ x, z }), onMove(), onSlow(), onLost(), pad: { x, y }, manual, traffic(t, dt) }
+//   options:  { yaw, calm(), onTap({ x, z }), onMove(), onSlow(), onLost(), pad: { x, top, bottom } or a function (css px kept free round the island), manual, traffic(t, dt) }
 //   traffic (optional) drives the wagons and boats from outside, e.g. the living board's own simulation: { wagons: [{ seat, x, z, ang, s }], boats: [{ x, z, ang, seat }] }.
 import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Vector4, CircleGeometry, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry } from "../vendor/three-board3d.js";
 import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WINDOW, LAMP, robberGeo, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, grainFarGeo } from "./geo.js";
-import { placeGeos, layoutPlace, sideAngles, flagAt, RADIUS, villagerGeo, henGeo, sailGeo, headWheelGeo, flagGeo } from "./places.js";
+import { placeGeos, layoutPlace, sideAngles, flagAt, RADIUS, hillY, villagerGeo, henGeo, sailGeo, headWheelGeo, flagGeo } from "./places.js";
 import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
 import { U, boardMaterial, outlineMaterial } from "./material.js";
 import { makeSea } from "./sea.js";
@@ -97,7 +97,7 @@ export function createBoard3D(canvas, opt = {}) {
     roads.fill(R); roadRim.fill(R); joints.fill(J); jointRim.fill(J);
     const ships = B.edges.filter((e) => e.owner != null && e.ship).map((e) => { const [A, C] = e.nodes.map((i) => B.nodes[i]); let x = (A.x + C.x) / 2, z = (A.z + C.z) / 2; const l = e.hexIds.map((i) => B.hexes[i]).filter((h) => h.resource !== "sea"); if (l.length === 1) { const d = Math.hypot(x - l[0].x, z - l[0].z); x += (x - l[0].x) / d * 0.36; z += (z - l[0].z) / d * 0.36; } return { m: M(x, -0.005, z, -Math.atan2(C.z - A.z, C.x - A.x) + (A.x > C.x ? Math.PI : 0), 1.25), c: seatCol(e.owner) }; });
     if (B.pirate != null) { const h = B.hexes[B.pirate]; ships.push({ m: M(h.x, -0.005, h.z, 0.4, 1.9), c: col("#2A2530") }); } S.ships = ships;
-    const rh = B.robber != null ? B.hexes[B.robber] : null, rob = rh && isLand(rh) ? [{ m: M(rh.x + T.ROB.x, T.ground(rh, T.ROB.x, T.ROB.z) - 0.01, rh.z + T.ROB.z, 0.15, 0.88) }] : []; thief.fill(rob); thiefRim.fill(rob);
+    const rh = B.robber != null ? B.hexes[B.robber] : null, rob = rh && isLand(rh) ? [{ m: M(rh.x + T.ROB.x, T.ground(rh, T.ROB.x, T.ROB.z) - 0.01, rh.z + T.ROB.z, 0.15, 0.6) }] : []; thief.fill(rob); thiefRim.fill(rob);
   }
   /** The houses of all places, the one that goes up at its own height. */
   const lifted = new Matrix4(), grownBy = (t) => { const k = clamp((rise.t / RISE - t * 0.6) / 0.4, 0, 1), s = 1 - k; return Math.max(0.001, 1 + 1.4 * -(s ** 3) + 0.4 * s * s); };
@@ -123,7 +123,7 @@ export function createBoard3D(canvas, opt = {}) {
   function labels() {
     const list = [...S.signs.map((s) => ({ x: s.x, y: 0.22, z: s.z, w: 0.56, h: 0.28, up: 0.25, lim: [0.19, 8.5, 17, 1], u: atlas.at(`p${s.type}`) })), ...B.hexes.filter((h) => h.number && h.resource !== "sea" && h.resource !== "fog").map((h) => ({ x: h.x, y: TOP + 0.05, z: h.z, w: 0.375, h: 0.375, lim: [0.3, 11.5, 23, 0], u: atlas.at((h.id === B.robber ? "x" : "n") + h.number) })), ...B.bonus.map((i) => { const n = B.nodes[i]; return { x: n.x + 0.2, y: TOP + 0.1, z: n.z + 0.12, w: 0.17, h: 0.17, up: 0.3, lim: [0.13, 7, 12, 0], u: atlas.at("bonus") }; })];
     still("labels", cardGeo(list), labelMat, { flat: true, order: 10 });
-    const g = still("glow", cardGeo([...S.places.map((n) => { const c = n.structure === "city"; return { x: n.x, y: TOP + 0.2, z: n.z, w: c ? 0.85 : 0.6, h: c ? 0.7 : 0.5, up: 0, u: [0, 0, 1, 1] }; }), ...S.signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), glowMat, { flat: true, order: 5 }); g.visible = night && g.visible; if (W > 1) clearSigns();
+    const g = still("glow", cardGeo([...S.places.map((n) => { const c = n.structure === "city"; return { x: n.x, y: TOP + 0.2, z: n.z, w: c ? 0.95 : 0.55, h: c ? 0.7 : 0.5, up: 0, u: [0, 0, 1, 1] }; }), ...S.signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), glowMat, { flat: true, order: 5 }); g.visible = night && g.visible; if (W > 1) clearSigns();
   }
 
   // ── life ──
@@ -150,10 +150,10 @@ export function createBoard3D(canvas, opt = {}) {
       P.sheep.at(i, M(s.h.x + x, y + Math.abs(Math.sin(f * 9.4)) * 0.012, s.h.z + z, yaw, k)); shade(s.h.x + x + 0.02, y + 0.02, s.h.z + z, yaw, 0.09 * k);
     }); if (S.sheep.length) P.sheep.done();
     if (close) {
-      S.people.forEach((o, i) => { const q = (t * 0.045 + o.k) % 1, go = q < 0.5 ? smooth(0.06, 0.44, q) : 1 - smooth(0.56, 0.94, q), city = o.n.structure === "city", a = o.n.dirs[o.i % 3] + (o.i > 2 ? 0.09 : -0.07), r = city ? 0.21 + go * 0.105 : 0.07 + go * 0.2, X = o.n.x + Math.cos(a) * r, Z = o.n.z + Math.sin(a) * r, step = go > 0.01 && go < 0.99 ? Math.abs(Math.sin(t * 9 + o.k * 9)) * 0.004 : 0; P.folk.at(i, M(X, TOP + 0.013 + step, Z, -a + (q > 0.5 ? Math.PI : 0), 0.75)); shade(X, TOP + 0.016, Z, 0, 0.016); }); if (S.people.length) P.folk.done();
+      S.people.forEach((o, i) => { const q = (t * 0.045 + o.k) % 1, go = q < 0.5 ? smooth(0.06, 0.44, q) : 1 - smooth(0.56, 0.94, q), city = o.n.structure === "city", a = o.n.dirs[o.i % 3] + (o.i > 2 ? 0.09 : -0.07), r = city ? 0.13 + go * 0.21 : 0.06 + go * 0.17, X = o.n.x + Math.cos(a) * r, Z = o.n.z + Math.sin(a) * r, step = go > 0.01 && go < 0.99 ? Math.abs(Math.sin(t * 9 + o.k * 9)) * 0.004 : 0; P.folk.at(i, M(X, TOP + (city ? hillY(r) : 0.012) + step, Z, -a + (q > 0.5 ? Math.PI : 0), 0.75)); shade(X, TOP + (city ? hillY(r) : 0.012) + 0.003, Z, 0, 0.016); }); if (S.people.length) P.folk.done();
       S.hens.forEach((o, i) => { const q = t * 0.3 + o.k * 9, sg = Math.floor(q), f = smooth(0.75, 1, q - sg), w = (n) => [0.03 + o.i * 0.03 + Math.sin(n * 7.1 + o.i) * 0.03, 0.09 + Math.cos(n * 4.3 + o.i * 2) * 0.03], A = w(sg), C = w(sg + 1), x = A[0] + (C[0] - A[0]) * f, z = A[1] + (C[1] - A[1]) * f, c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw); P.hens.at(i, M(o.n.x + x * c + z * s, TOP + 0.012, o.n.z - x * s + z * c, [0, sg * 2.4 + o.i, q - sg < 0.6 && Math.sin(t * 11 + o.i) > 0.3 ? -0.5 : 0], 0.75)); }); if (S.hens.length) P.hens.done();
     }
-    S.sails.forEach((m, i) => P.sails.at(i, mm.copy(m).multiply(M(0, 0, 0, [0, 0, -t * 0.7 - i])))); if (S.sails.length) P.sails.done(); S.wheels.forEach((m, i) => P.wheels.at(i, mm.copy(m).multiply(M(0, 0, 0, [0, 0, Math.sin(t * 0.35 + i) * 5])))); if (S.wheels.length) P.wheels.done(); u.uT.value = t;
+    S.sails.forEach((m, i) => P.sails.at(i, mm.copy(m).multiply(M(0, 0, 0, [0, 0, -t * 0.7 - i], 1 + 0.35 * lod.far)))); if (S.sails.length) P.sails.done(); S.wheels.forEach((m, i) => P.wheels.at(i, mm.copy(m).multiply(M(0, 0, 0, [0, 0, Math.sin(t * 0.35 + i) * 5], 1.25 + 0.35 * lod.far)))); if (S.wheels.length) P.wheels.done(); u.uT.value = t;
     // wagons and boats
     const big = 0.44 + 0.5 * lod.far, ext = opt.traffic?.(t, dt); let carts, boats;
     if (ext) { carts = ext.wagons.map((w) => ({ x: w.x, z: w.z, yaw: -w.ang, s: (w.s ?? 1) * big, roll: t * 0.13, seat: w.seat })); boats = ext.boats.map((b, i) => ({ m: M(b.x, Math.sin(t * 1.3 + i) * 0.012, b.z, [Math.sin(t * 1.1 + i) * 0.05, -b.ang, 0], 1.1), c: b.seat == null ? col("#FCF8EE") : seatCol(b.seat) })); } else {
@@ -172,11 +172,12 @@ export function createBoard3D(canvas, opt = {}) {
   const DMIN = 2.4, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
   function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1), l = Math.hypot(v.x, v.z); if (l > r) { v.x *= r / l; v.z *= r / l; } }
   function fit() {
-    if (!B) return; const pts = [...B.hexes.filter((h) => h.resource !== "sea").flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.88, TOP, h.z + Math.sin(a) * 0.88]; })), ...B.nodes.filter((n) => n.structure).flatMap((n) => [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].map(([a, b]) => [n.x + a, 0.45, n.z + b]))].map((p) => new Vector3(...p)), pad = opt.pad || { x: 4, y: 20 };
-    const q = new Vector3(), fits = (d) => { place({ ...HOME, x: 0, z: 0, d }); return pts.every((p) => { q.copy(p).project(cam); return Math.abs(q.x) < 1 - pad.x * 2 / W && Math.abs(q.y) < 1 - pad.y * 2 / H; }); }; let a = 5, b = 90; for (let i = 0; i < 22; i += 1) { const m = (a + b) / 2; if (fits(m)) b = m; else a = m; } fitD = b; clearSigns();
+    if (!B) return; const pts = [...B.hexes.filter((h) => h.resource !== "sea").flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.88, TOP, h.z + Math.sin(a) * 0.88]; })), ...B.nodes.filter((n) => n.structure).flatMap((n) => [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].map(([a, b]) => [n.x + a, 0.6, n.z + b]))].map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H;
+    const q = new Vector3(), fits = (d) => { place({ ...HOME, x: 0, z: 0, d }); return pts.every((p) => { q.copy(p).project(cam); return Math.abs(q.x) < 1 - P0.x * 2 / W && Math.abs(q.y - mid) < 1 - (P0.top + P0.bottom) / H; }); }; let a = 5, b = 90; for (let i = 0; i < 22; i += 1) { const m = (a + b) / 2; if (fits(m)) b = m; else a = m; } fitD = b; clearSigns();
   }
+  const pads = () => ({ x: 4, top: 20, bottom: 20, ...(typeof opt.pad === "function" ? opt.pad() : opt.pad) });
   function resize() {
-    const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); fit(); if (home) v.d = fitD; keep(); dirty = true;
+    const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H; { const q = pads(); cam.setViewOffset(W, H, 0, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); dirty = true;
   }
   /** A harbour sign that is held inside the screen in the starting view steps up or down along the edge, off the roads, places and numbers there. */
   function clearSigns() {

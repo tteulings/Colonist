@@ -85,6 +85,7 @@ import { RES_EN as RESOURCE_LABEL, RES_NL } from "./resources.js";
 import { oicon, cicon, uicon } from "./ui-icons.js";
 import { installShakeRoll } from "./shake-roll.js"; // v2.0.34 shake the phone to roll
 import { installHaptics, buzz } from "./haptics.js"; // w71 vibration (Settings > Vibration)
+import { installBoard3d } from "./board3d-view.js"; // w81
 import { startLocalizer, tr, onLang, localize, lang as langNow } from "./i18n.js"; // v1.87 English / Dutch for the whole app
 startLocalizer();
 const DEV_SHORT = { knight: "Knight", monopoly: "Monopoly", yearOfPlenty: "Plenty", roadBuilding: "Roads", victoryPoint: "Point" }; // the always-visible name on a held card
@@ -7740,6 +7741,7 @@ class ColonistFullGame extends GameCore {
 
   drawCanvasScene() {
     if (!this.geometry) return;
+    this._b3d?.sync(); // w81 the optional 3D board looks at the new position a moment later (src/board3d-view.js)
     if (this.boardRenderer) {
       this.boardRenderer.requestDraw();
       return;
@@ -7830,6 +7832,7 @@ window.__colonistLook = getLook; // debug/testing handle: the characters at the 
 onLang(() => { try { game._lastLogKey = null; game.render?.(); if (game.home?.open) game.home.render(); } catch (_) { /* the page is localized by src/i18n.js anyway */ } }); // v1.87 a new language: the journal and Home are built again
 game._navInstall(); // v1.26 Back closes the top screen / sheet (src/nav.js)
 installShakeRoll(game); // v2.0.34 a shake = a tap on Roll dice (src/shake-roll.js); w71 + the end-turn gesture
+installBoard3d(game); // w81 the optional 3D board (Settings > Appearance > Board); nothing more is loaded while it is off
 installHaptics(game); // w71 buzzes for your turn, your dice, the robber, offers, the end (src/haptics.js)
 if (document.documentElement.dataset.labwatch) game._watchBoot(); // lab-137 an AI Lab game watched full screen (the normal game screen, spectator)
 else if (document.documentElement.dataset.lab) game._labBoot(document.documentElement.dataset.lab); // AI Lab engine (lab.html)

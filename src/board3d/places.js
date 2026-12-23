@@ -7,7 +7,7 @@ import { Batch, M, rng, col, mixc, box, cone, cyl, ico, gable, PLAIN, SEAT, WIND
 const CREAM = "#F1E6CC", WOOD = "#A57A50", DARK = "#6E4C30", STONE = "#CDC4B1", STONE2 = "#ADA492", TAU = Math.PI * 2;
 const WALL = 0.74, WALL2 = 0.62, ROOF = 1, ROOF2 = 0.86; // how much of the seat colour a wall and a roof show
 /** Footprint radius, and how far from the corner a road ends (0 = it runs on into the next road). */
-export const RADIUS = { settlement: 0.285, city: 0.345 };
+export const RADIUS = { settlement: 0.235, city: 0.365 };
 
 // ── the house shapes: about 0.095 wide, 0.115 deep, front at +z ──
 function house(kind, near) {
@@ -44,18 +44,22 @@ function hallGeo() {
   b.add(box(0.026, 0.05, 0.026), M(0, H + 0.1, -0.05), CREAM, TRIM); b.add(cone(0.022, 0.05, 4), M(0, H + 0.15, -0.05, Math.PI / 4), 1, SEAT); return b.build();
 }
 const D3 = [0, 1, 2].map((i) => i * TAU / 3), P3 = (r, a, y = 0) => [Math.cos(a) * r, y, Math.sin(a) * r]; // roads leave at 0, 120 and 240 degrees of a place's own frame
-/** The ground of a village: trodden earth, with a lane to each road. */
-function villageYard() { const b = new Batch(), r = rng(5), K = 24, R = RADIUS.settlement, c = (l) => mixc(l ? "#C9AC78" : "#B9A66E", "#A98F5C", r() * 0.5); for (let i = 0; i < K; i += 1) { const a = (i / K) * TAU, a2 = ((i + 1) / K) * TAU, lane = i % 8 === 0 || i % 8 === 7, j = (k) => R * (k % 8 === 0 || k % 8 === 1 || k % 8 === 7 ? 1 : 0.96 + 0.05 * Math.sin((k % K) * 2.3)); b.tri([0, 0.012, 0], P3(0.12, a2, 0.012), P3(0.12, a, 0.012), col(c(true)), YARD); b.quad(P3(0.12, a, 0.012), P3(0.12, a2, 0.012), P3(j(i + 1), a2, 0.012), P3(j(i), a, 0.012), col(c(lane)), YARD); b.quad(P3(j(i), a, 0.012), P3(j(i + 1), a2, 0.012), P3(j(i + 1) * 1.05, a2, -0.05), P3(j(i) * 1.05, a, -0.05), col("#A98F5C"), YARD); } return b.build(); }
-/** The ground of a city: cobbles in three terraces, the wall with six small towers and a gate over every road. */
-function cityGround() {
-  const b = new Batch(), K = 36, disc = (r, y, y0, c1, c2) => { for (let i = 0; i < K; i += 1) { const a = (i / K) * TAU, a2 = ((i + 1) / K) * TAU; b.tri([0, y, 0], P3(r, a2, y), P3(r, a, y), col(i % 2 ? c1 : c2), YARD); b.quad(P3(r, a, y), P3(r, a2, y), P3(r * 1.02, a2, y0), P3(r * 1.02, a, y0), col(STONE2), YARD); } };
-  disc(0.345, 0.014, -0.05, "#C2B8A3", "#B8AE98"); disc(0.205, 0.05, 0.01, "#CBC1AD", "#BFB5A0"); disc(0.095, 0.085, 0.045, "#D2C9B6", "#C6BCA8"); return b.build();
-}
-function wallGeo() {
-  const b = new Batch(), r = 0.33, n = 6; D3.forEach((d) => { for (let i = 0; i < n; i += 1) { const a = d + (15 + (i + 0.5) * 15) * Math.PI / 180, p = P3(r, a, 0.028); b.add(box(0.022, 0.085, 0.09), M(...p, -a), i % 2 ? STONE : "#C2B8A4"); b.add(box(0.028, 0.012, 0.028), M(p[0], 0.076, p[2], -a), STONE); }
-    [-1, 1].forEach((s) => { const p = P3(r + 0.004, d + s * 0.25); b.add(cyl(0.024, 0.029, 0.14, 7), M(p[0], 0.055, p[2]), (x, y) => (y > 0.03 ? "#D8CFBC" : "#BDB39E")); b.add(cone(0.033, 0.055, 7), M(p[0], 0.152, p[2]), 0.98, SEAT); });
-    const g = P3(r + 0.004, d); b.add(box(0.026, 0.024, 0.14), M(g[0], 0.112, g[2], -d), STONE); b.add(gable(0.04, 0.004, 0.028, 0.14), M(g[0], 0.123, g[2], -d), 0.9, SEAT); [-1, 1].forEach((s) => { const q = P3(r + 0.004, d + s * 0.36); b.add(box(0.006, 0.012, 0.006), M(q[0] * 1.09, 0.09, q[2] * 1.09), "#FFE7A6", LAMP); }); });
-  return b.build();
+/** The ground of a village: trodden earth of no particular shape, that runs out along the three roads. */
+const blob = (a) => 0.225 + 0.028 * Math.sin(a * 2 + 0.7) + 0.022 * Math.sin(a * 5 + 2) + 0.014 * Math.cos(a * 3);
+function villageYard() { const b = new Batch(), r = rng(5), K = 30, c = () => mixc("#C2A874", "#A98F5C", r() * 0.6); for (let i = 0; i < K; i += 1) { const a = (i / K) * TAU, a2 = ((i + 1) / K) * TAU; b.tri([0, 0.012, 0], P3(0.12, a2, 0.012), P3(0.12, a, 0.012), col(c()), YARD); b.quad(P3(0.12, a, 0.012), P3(0.12, a2, 0.012), P3(blob(a2), a2, 0.012), P3(blob(a), a, 0.012), col(c()), YARD); b.quad(P3(blob(a), a, 0.012), P3(blob(a2), a2, 0.012), P3(blob(a2) + 0.012, a2, -0.05), P3(blob(a) + 0.012, a, -0.05), col("#A98F5C"), YARD); } return b.build(); }
+/** The town wall: [degrees, radius] of its corners in the city's own frame. The gates (0, 120, 240) lie at one distance, the rest is as the land allowed. */
+const WALLS = [[-15, 0.372], [15, 0.372], [47, 0.425], [80, 0.385], [105, 0.366], [135, 0.366], [165, 0.318], [200, 0.345], [225, 0.366], [255, 0.366], [287, 0.43], [318, 0.408]].map(([a, q]) => [a * Math.PI / 180, q]);
+const wallR = (a) => { a = ((a % TAU) + TAU) % TAU; for (let i = 0; i < WALLS.length; i += 1) { const [a0, r0] = WALLS[i], [b0, r1] = WALLS[(i + 1) % WALLS.length], w = (((b0 - a0) % TAU) + TAU) % TAU, d = (((a - a0) % TAU) + TAU) % TAU; if (d <= w) return r0 * r1 * Math.sin(w) / (r0 * Math.sin(d) + r1 * Math.sin(w - d)); } return 0.36; };
+/** The town hill: the ground rises from the wall to the tower. */
+export const hillY = (q) => 0.014 + 0.075 * Math.max(0, 1 - q / 0.33);
+function cityGround(K = 36) { const b = new Batch(), rings = K > 30 ? [0, 0.1, 0.2, 0.29] : [0, 0.17, 0.29]; for (let i = 0; i < K; i += 1) { const a = (i / K) * TAU, a2 = ((i + 1) / K) * TAU; rings.forEach((q, k) => { const o = rings[k + 1], R0 = o ?? wallR(a), R1 = o ?? wallR(a2), c = col((i + k) % 2 ? "#CBC1AD" : "#BDB39E"); if (!q) b.tri([0, hillY(0), 0], P3(R1, a2, hillY(R1)), P3(R0, a, hillY(R0)), c, YARD); else b.quad(P3(q, a, hillY(q)), P3(q, a2, hillY(q)), P3(R1, a2, hillY(R1)), P3(R0, a, hillY(R0)), c, YARD); }); const A = wallR(a), C = wallR(a2); b.quad(P3(A, a, 0.014), P3(C, a2, 0.014), P3(C + 0.01, a2, -0.05), P3(A + 0.01, a, -0.05), col(STONE2), YARD); } return b.build(); }
+function wallGeo(near) {
+  const b = new Batch(), n = near ? 7 : 5; WALLS.forEach(([a, q], i) => {
+    const [a2, q2] = WALLS[(i + 1) % WALLS.length], A = P3(q - 0.012, a), C = P3(q2 - 0.012, a2), dx = C[0] - A[0], dz = C[2] - A[2], L = Math.hypot(dx, dz), yaw = -Math.atan2(dz, dx), at = (t) => [A[0] + dx * t, A[2] + dz * t], gate = i % 4 === 0;
+    const h = gate ? 0.052 : 0.085; b.add(cyl(0.024, 0.029, 0.09 + h, n), M(A[0], h / 2 - 0.01, A[2]), (x, y) => (y > 0.03 ? "#D8CFBC" : "#BDB39E")); b.add(cone(0.034, i % 4 < 2 ? 0.066 : 0.042, n), M(A[0], h + 0.035 + (i % 4 < 2 ? 0.033 : 0.021), A[2]), 0.98, SEAT);
+    if (gate) { const [x, z] = at(0.5); b.add(box(L - 0.02, 0.026, 0.028), M(x, 0.1, z, yaw), STONE); b.add(gable(0.042, 0.004, 0.03, L - 0.02), M(x, 0.112, z, yaw + Math.PI / 2), 0.9, SEAT); if (near) [-1, 1].forEach((s) => { const [u, v] = at(0.5 + s * 0.36); b.add(box(0.007, 0.012, 0.007), M(u * 1.09, 0.08, v * 1.09), "#FFE7A6", LAMP); }); return; }
+    const k = near ? Math.max(2, Math.round(L / 0.075)) : 1; for (let j = 0; j < k; j += 1) { const [x, z] = at((j + 0.5) / k); b.add(box(L / k + 0.004, 0.09, 0.022), M(x, 0.026, z, yaw), j % 2 ? STONE : "#C2B8A4"); if (near) b.add(box(0.026, 0.014, 0.028), M(x, 0.077, z, yaw), STONE); }
+  }); return b.build();
 }
 // ── the yard of a village and the market of a city, close up only; built with the side that faces you at +z ──
 const lantern = (b, x, z, y = 0.014) => { b.add(cyl(0.0035, 0.005, 0.075, 5), M(x, y + 0.037, z), "#3A4046"); b.add(box(0.013, 0.017, 0.013), M(x, y + 0.083, z), "#FFF3C4", LAMP); b.add(cone(0.0125, 0.009, 4), M(x, y + 0.096, z, Math.PI / 4), "#3A4046"); };
@@ -74,13 +78,11 @@ function marketThings() {
 // the landmarks as seen from the starting view, and as the shape of the light line round them
 function farTower() { const b = new Batch(); b.add(box(0.098, 0.08, 0.098), M(0, 0.02, 0), STONE); b.add(box(0.082, 0.24, 0.082), M(0, 0.17, 0), (x, y, z) => (Math.abs(z) > 0.04 ? 0.9 : 0.72), SEAT); b.add(box(0.064, 0.07, 0.064), M(0, 0.32, 0), CREAM); b.add(box(0.03, 0.034, 0.068), M(0, 0.324, 0), "#2A2420", WINDOW); b.add(cone(0.062, 0.15, 4), M(0, 0.432, 0, Math.PI / 4), (x) => (x > 0 ? 1.12 : 0.92), SEAT); b.add(box(0.046, 0.046, 0.086), M(0, 0.246, 0), "#FFFDF5"); return b.build(); }
 function farHall() { const b = new Batch(), W = 0.105, D = 0.18, H = 0.1; b.add(box(W, H + 0.03, D), M(0, H / 2 - 0.015, 0), (x, y, z) => (Math.abs(z) > 0.08 ? 0.8 : WALL2), SEAT); b.add(gable(W + 0.014, 0.005, 0.118, D + 0.006), M(0, H - 0.004, 0), (x, y, z) => (Math.abs(z) > 0.08 ? 0.8 : x > 0 ? 1.06 : 0.9), SEAT); [-1, 1].forEach((s) => b.add(box(0.005, 0.05, 0.1), M(s * W / 2, H * 0.55, 0), "#2A2420", WINDOW)); return b.build(); }
-function farWall() { const b = new Batch(), r = 0.33, n = 4; D3.forEach((d) => { for (let i = 0; i < n; i += 1) { const a = d + (15 + (i + 0.5) * 22.5) * Math.PI / 180, p = P3(r - 0.004, a, 0.026); b.add(box(0.026, 0.1, 0.134), M(...p, -a), i % 2 ? STONE : "#C2B8A4"); } [-1, 1].forEach((s) => { const p = P3(r + 0.004, d + s * 0.25); b.add(cyl(0.025, 0.029, 0.14, 5), M(p[0], 0.055, p[2]), (x, y) => (y > 0.03 ? "#D8CFBC" : "#BDB39E")); b.add(cone(0.033, 0.055, 5), M(p[0], 0.152, p[2]), 0.98, SEAT); }); const g = P3(r + 0.004, d); b.add(gable(0.04, 0.026, 0.05, 0.14), M(g[0], 0.1, g[2], -d), 0.9, SEAT); }); return b.build(); }
-function farGround() { const b = new Batch(), K = 24, R = 0.345; for (let i = 0; i < K; i += 1) { const a = (i / K) * TAU, a2 = ((i + 1) / K) * TAU; b.tri([0, 0.05, 0], P3(0.2, a2, 0.045), P3(0.2, a, 0.045), col("#C5BBA7"), YARD); b.quad(P3(0.2, a, 0.045), P3(0.2, a2, 0.045), P3(R, a2, 0.014), P3(R, a, 0.014), col("#BDB39E"), YARD); b.quad(P3(R, a, 0.014), P3(R, a2, 0.014), P3(R * 1.02, a2, -0.05), P3(R * 1.02, a, -0.05), col(STONE2), YARD); } return b.build(); }
 
 /** Every shape once: near = close up, far = from the starting view. */
 export function placeGeos() {
   const near = {}, far = {}; [0, 1, 2].forEach((k) => { near["h" + k] = house(k, true); far["h" + k] = house(k, false); });
-  Object.assign(near, { tower: towerGeo(), hall: hallGeo(), wall: wallGeo(), city: cityGround() }); Object.assign(far, { tower: farTower(), hall: farHall(), wall: farWall(), city: farGround() });
+  Object.assign(near, { tower: towerGeo(), hall: hallGeo(), wall: wallGeo(true), city: cityGround() }); Object.assign(far, { tower: farTower(), hall: farHall(), wall: wallGeo(false), city: cityGround(24) });
   return { near, far, both: { village: villageYard() }, detail: { yard: yardThings(), market: marketThings() } };
 }
 
@@ -91,27 +93,30 @@ export const sideAngles = (n, nodes) => { const q = nodes[n.neighbors[0]], a = M
 /** n: { id, x, z, structure }, dirs: the angles at which its sides leave, view: the angle from the board to you. Returns [{ g, m, s (shade), t (when it rises, 0..1), muted }]. */
 export function layoutPlace(n, dirs, view, y) {
   const out = [], rnd = rng(n.id * 97 + (n.structure === "city" ? 7 : 1)), diff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))), add = (g, r, a, look, o = {}) => out.push({ g, m: M(n.x + Math.cos(a) * r, y + (o.y || 0), n.z + Math.sin(a) * r, face(look), o.s || 1), s: o.shade ?? (rnd() - 0.5) * 0.3, t: o.t ?? rnd() * 0.5 });
-  const arcs = dirs.map((d) => d + Math.PI / 3).sort((a, b) => diff(a, view) - diff(b, view)), toYou = (a) => (diff(a, view) < Math.PI / 2 ? a : a + Math.PI); // arcs[0] is the side toward you
-  const hs = (y1, w = 1) => [w * (0.88 + rnd() * 0.22), y1 * (0.9 + rnd() * 0.25), w * (0.88 + rnd() * 0.2)], deg = Math.PI / 180;
-  if (n.structure !== "city") {
-    add("village", 0, 0, 0, { shade: 0, t: 0 }); out[out.length - 1].m = M(n.x, y, n.z, -dirs[0]);
-    arcs.forEach((c, i) => (i ? [-37, 0, 37] : [-34, 34]).forEach((o, j) => { const a = c + (o + (rnd() - 0.5) * 7) * deg, big = i === 1 && j === 1, turn = big ? 0 : (i + j + n.id) % 3 === 1 ? Math.PI / 2 : 0; add("h" + (big ? 0 : (i * 3 + j + n.id) % 3), 0.198 + rnd() * 0.018, a, toYou(a) + turn + (rnd() - 0.5) * 0.35, { s: big ? [1.12, 1.55, 1.12] : hs(i ? 1.08 : 0.86, i ? 1 : 0.9) }); }));
-    add("yard", 0, 0, view, { shade: 0, t: 0.6 });
-    return out;
+  // positions as you see them: x to the right, f toward you; every house keeps off the three streets
+  const c = Math.cos(view), q = Math.sin(view), world = (x, f) => [x * q + f * c, -x * c + f * q], flip = n.id % 2 ? 1 : -1, small = n.structure !== "city", turn0 = dirs[n.id % 3];
+  const streets = (x, z, w) => { for (const d of dirs) { const u = Math.cos(d), v = Math.sin(d), t = x * u + z * v, s = -x * v + z * u; if (t > 0.03 && Math.abs(s) < w) { const g = (s < 0 ? -1 : 1) * w - s; x -= v * g; z += u * g; } } return [x, z]; };
+  const at = (g, x, z, look, o) => add(g, Math.hypot(x, z), Math.atan2(z, x), look, o), hs = (y1, w = 1) => [w * (0.86 + rnd() * 0.26), y1 * (0.85 + rnd() * 0.35), w * (0.86 + rnd() * 0.24)];
+  if (small) { // a loose handful of low houses on both sides of a lane
+    add("village", 0, 0, 0, { shade: 0, t: 0 }); out[0].m = M(n.x, y, n.z, -turn0, [1, 1, 1]);
+    [[-0.19, -0.075], [-0.085, -0.13], [0.03, -0.1], [0.14, -0.13], [-0.13, 0.045], [0.105, 0.005], [0.03, 0.125], [0.2, 0.075]].forEach(([a, f], i) => { const [x, z] = streets(...world(a * flip + (rnd() - 0.5) * 0.03, f + (rnd() - 0.5) * 0.03), 0.072); at("h" + (i === 2 ? 0 : (i * 2 + n.id) % 3), x, z, view + ((i + n.id) % 3 === 1 ? Math.PI / 2 : 0) + (rnd() - 0.5) * 0.7, { s: i === 2 ? [1.02, 1.2, 1.02] : hs(0.82, 0.86) }); });
+    add("yard", 0.015, view, view, { shade: 0, t: 0.6, s: 0.62 }); return out;
   }
-  add("city", 0, 0, 0, { shade: 0, t: 0 }); add("wall", 0, 0, 0, { shade: 0, t: 0.15 }); out.slice(-2).forEach((o) => { o.m = M(n.x, y, n.z, -dirs[0]); });
-  arcs.forEach((c, i) => [-37, -12.5, 12.5, 37].forEach((o, j) => { const a = c + (o + (rnd() - 0.5) * 4) * deg; add("h" + ((i + j * 2 + n.id) % 3), 0.262 + rnd() * 0.008, a, toYou(a) + ((i + j + n.id) % 4 === 1 ? Math.PI / 2 : 0) + (rnd() - 0.5) * 0.16, { s: hs(1.12, 0.94), y: 0.012, t: 0.2 + rnd() * 0.35 }); }));
-  [-26, 26].forEach((o, j) => { const a = arcs[1] + o * deg; add("h" + ((j + n.id) % 2), 0.148, a, toYou(a) + (rnd() - 0.5) * 0.15, { s: hs(1.4, 0.98), y: 0.048, t: 0.5 }); });
-  add("hall", 0.142, arcs[2], toYou(arcs[2]) + 0.12, { shade: -0.1, y: 0.048, t: 0.6 }); add("tower", 0.02, arcs[0] + Math.PI, view, { shade: 0.04, y: 0.075, t: 0.75 }); add("market", 0, 0, arcs[0], { shade: 0, t: 0.7 });
-  return out;
+  add("city", 0, 0, 0, { shade: 0, t: 0 }); add("wall", 0, 0, 0, { shade: 0, t: 0.15 }); out.forEach((o) => { o.m = M(n.x, y, n.z, -turn0); });
+  const sq = dirs.map((d) => d + Math.PI / 3).sort((a, b) => diff(a, view) - diff(b, view))[0], [mx, mz] = [Math.cos(sq) * 0.15, Math.sin(sq) * 0.15], put = (g, x, f, o) => { const [X, Z] = world(x, f); at(g, X, Z, view + (o.a || 0), { ...o, y: hillY(Math.hypot(x, f)) - 0.012 }); return [X, Z]; };
+  const T0 = put("tower", 0.035 * flip, -0.075, { shade: 0.1, t: 0.75, s: [1.2, 1.42, 1.2] }), H0 = put("hall", -0.105 * flip, -0.115, { shade: -0.05, t: 0.6, s: [1.12, 1.3, 1.1], a: 0.35 * flip }), spots = [];
+  // rows of houses, a little out of line, higher toward the hill
+  for (let i = -4; i <= 4; i += 1) for (let j = -4; j <= 4; j += 1) { const [x0, z0] = world(j * 0.088 + (i % 2 ? 0.045 : 0) + (rnd() - 0.5) * 0.022, i * 0.092 + (rnd() - 0.5) * 0.022), [x, z] = streets(x0, z0, 0.06), d = Math.hypot(x, z), a = Math.atan2(z, x); if (d > wallR(a - turn0) - 0.062 || Math.hypot(x - T0[0], z - T0[1]) < 0.095 || Math.hypot(x - H0[0], z - H0[1]) < 0.115 || Math.hypot(x - mx, z - mz) < 0.085 || spots.some((p) => Math.hypot(p.x - x, p.z - z) < 0.074)) continue; spots.push({ x, z, d }); }
+  spots.sort((a, b) => a.d - b.d).slice(0, 20).forEach((p, i) => at("h" + ((i * 2 + n.id) % 3), p.x, p.z, view + ((i + n.id) % 4 === 1 ? Math.PI / 2 : 0) + (rnd() - 0.5) * 0.3, { s: hs(1.45 - p.d * 1.5, 0.9), y: hillY(p.d + 0.03) - 0.004, t: 0.2 + rnd() * 0.4 }));
+  add("market", 0, 0, sq, { shade: 0, t: 0.7 }); return out;
 }
 /** Where the flag of a city flies. */
-export const flagAt = (n, dirs, view, y) => { const t = layoutPlace(n, dirs, view, y).find((o) => o.g === "tower").m.elements; return [t[12], t[13] + 0.545, t[14]]; };
+export const flagAt = (n, dirs, view, y) => { const t = layoutPlace(n, dirs, view, y).find((o) => o.g === "tower").m.elements; return [t[12], t[13] + 0.545 * 1.42, t[14]]; };
 
 // ── small life (each one instanced draw call) ──
 export function villagerGeo() { const b = new Batch(); b.add(cyl(0.007, 0.018, 0.045, 6), M(0, 0.026, 0), 1, SEAT); b.add(ico(0.0105), M(0, 0.057, 0), "#F3CBA6"); b.add(cyl(0.017, 0.017, 0.003, 7), M(0, 0.063, 0), "#E9CF8E"); b.add(cyl(0.007, 0.0095, 0.01, 6), M(0, 0.069, 0), "#E9CF8E"); return b.build(); }
 export function henGeo() { const b = new Batch(); b.add(ico(0.0125), M(0, 0.017, 0, 0, [1.25, 1, 0.9]), 1, SEAT); b.add(ico(0.007), M(0.014, 0.03, 0), 1, SEAT); b.add(cone(0.003, 0.008, 3), M(0.0225, 0.029, 0, [0, 0, -Math.PI / 2]), "#F2A03C"); b.add(box(0.007, 0.005, 0.002), M(0.014, 0.0375, 0), "#E0352B"); return b.build(); }
 export function sailGeo() { const b = new Batch(); for (let i = 0; i < 4; i += 1) { const m = M(0, 0, 0, [0, 0, i * Math.PI / 2]); b.add(box(0.007, 0.13, 0.006), m.clone().multiply(M(0, 0.065, 0)), DARK); b.add(box(0.032, 0.095, 0.004), m.clone().multiply(M(0.018, 0.08, 0.002, [0, 0.2, 0])), "#FFFAEC"); [0.045, 0.08, 0.115].forEach((y) => b.add(box(0.034, 0.004, 0.006), m.clone().multiply(M(0.018, y, 0.003)), WOOD)); } b.add(ico(0.012), M(0, 0, 0.004), DARK); return b.build(); }
 /** The winding wheel of a big mine. */
-export function headWheelGeo() { const b = new Batch(); b.add(new TorusGeometry(0.05, 0.0065, 4, 14), M(), "#4A4E54"); b.add(cyl(0.009, 0.009, 0.022, 6), M(0, 0, 0, [Math.PI / 2, 0, 0]), "#C9A24A"); for (let i = 0; i < 3; i += 1) b.add(box(0.096, 0.006, 0.005), M(0, 0, 0, [0, 0, i * Math.PI / 3]), "#6B7078"); return b.build(); }
+export function headWheelGeo() { const b = new Batch(); b.add(new TorusGeometry(0.05, 0.0085, 4, 14), M(), "#3A3E46"); b.add(cyl(0.009, 0.009, 0.022, 6), M(0, 0, 0, [Math.PI / 2, 0, 0]), "#C9A24A"); for (let i = 0; i < 3; i += 1) b.add(box(0.096, 0.006, 0.005), M(0, 0, 0, [0, 0, i * Math.PI / 3]), "#6B7078"); return b.build(); }
 export function flagGeo() { const b = new Batch(), n = 6, L = 0.105, y = (i, s) => s * 0.03 * (1 - (i / n) * 0.25), c = col("#fff"); for (let i = 0; i < n; i += 1) { const A = [(i / n) * L, y(i, -1), 0], B = [((i + 1) / n) * L, y(i + 1, -1), 0], C = [((i + 1) / n) * L, y(i + 1, 1), 0], D = [(i / n) * L, y(i, 1), 0]; b.quad(A, B, C, D, c, SEAT); b.quad(D, C, B, A, c, SEAT); } return b.build(); }

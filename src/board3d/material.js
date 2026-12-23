@@ -10,7 +10,7 @@ export function boardMaterial(u, extra = "") {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float mk; uniform float uFar, uNight, uT; varying float vGlow;").replace("#include <color_vertex>", `
       vec3 tn = vec3(1.);
       #ifdef USE_INSTANCING_COLOR
-        tn = instanceColor.rgb;
+        tn = mix(instanceColor.rgb, sqrt(instanceColor.rgb), .34 * uFar * (1. - .5 * uNight)); // sunlit from afar: dark seat colours stay colours
       #endif
       vec3 cc = color; vGlow = 0.;
       if (mk > 4.5) cc = mix(color, tn * .62, uFar * .45);
