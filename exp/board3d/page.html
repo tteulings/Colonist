@@ -14,16 +14,18 @@ body.night{background:#10323E}
 #c:active{cursor:grabbing}
 .bar{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;align-items:center;pointer-events:none}
 
+.bar.low{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom))}
+.bar.low button{min-width:92px;justify-content:center}
 .bar button,#hint{background:rgba(255,255,255,.82);border-radius:14px;box-shadow:0 1px 4px rgba(10,50,60,.18)}
 .bar button{pointer-events:auto;min-width:48px;height:48px;border:0;padding:0 14px;font:600 15px/1 Outfit,system-ui,sans-serif;color:#22313A;display:flex;gap:7px;align-items:center;cursor:pointer}
 .bar button:active{transform:scale(.96)}
 .bar button:focus-visible{outline:3px solid #22313A;outline-offset:2px}
 .bar svg{width:20px;height:20px;flex:none}
-#hint{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:11px 16px;font-size:15px;font-weight:500;text-align:center;width:max-content;max-width:calc(100% - 32px);transition:opacity .5s;pointer-events:none}
+#hint{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:11px 16px;font-size:15px;font-weight:500;text-align:center;width:max-content;max-width:calc(100% - 32px);transition:opacity .5s;pointer-events:none}
 #hint.off{opacity:0}
 body.night .bar button,body.night #hint{background:rgba(20,40,50,.86);color:#F2EBDA}
 #msg{position:fixed;inset:0;display:none;place-items:center;padding:28px;text-align:center;font-size:18px;line-height:1.45;background:#DDF1EF;color:#22313A}
-#msg.on{display:grid}
+#msg.on{display:grid;z-index:2}
 @media (prefers-reduced-motion:reduce){#hint{transition:none}}
 </style>
 </head>
@@ -31,7 +33,8 @@ body.night .bar button,body.night #hint{background:rgba(20,40,50,.86);color:#F2E
 <canvas id="c" tabindex="0" role="img" aria-label="Het bord in 3D. Pijltjestoetsen draaien, plus en min zoomen."></canvas>
 <div class="bar"><button id="stage" type="button">Begin</button><button id="night" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg><span>Nacht</span></button>
 <button id="reset" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></svg><span>Herstel</span></button></div>
-<div id="hint">Sleep om te draaien, knijp om te zoomen</div>
+<div class="bar low"><button id="roll" type="button">Gooi</button><button id="rob" type="button">Rover</button></div>
+<div id="hint" role="status">Sleep om te draaien, knijp om te zoomen</div>
 <div id="msg" role="alert"></div>
 <script>/*JS*/</script>
 </body>
