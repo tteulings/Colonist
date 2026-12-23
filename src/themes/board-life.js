@@ -1,14 +1,18 @@
 // w80 "Levend bord" / Living board: the 2D DRAWING of the board life simulated in board-life-sim.js (which holds what is where, in board
 // coordinates, so a 3D board can reuse it). Purely cosmetic: reads the game state, never writes it, never touches Math.random.
-//  * one overlay canvas (#boardLife) right above #board, pointer-events none, ONE requestAnimationFrame loop at 15 fps (overlay at most 1.25
-//    device px per css px); the static board is never redrawn for it. It stops when the page is hidden, the setting is off or motion is reduced,
-//    or after a drawing failure (once), and idles (a 250 ms poll, nothing drawn) while the board is covered (Home, Settings, a sheet, the review /
-//    stats / replay), a replay runs, a pinch / pan runs, cards / dice fly, or you place a piece / move the robber (the legal spots and the robber
-//    targets always win).
-//  * never over a number token, a harbour pill, the robber / pirate or fog. A wagon stays solid along its road and goes UNDER a token, label or the robber
-//    (a wagon touching one is drawn clipped round it); near the pirate or in the fog it is hidden whole. The
-//    other sprites fade out whole before they would touch one (clearance); boats, birds and sheep also keep off the buildings and ships.
-//  * the overlay covers only what it can draw: the tiles, the boats' sea lane, the smoke's full height (so nothing is cut in a straight line).
+//  * one overlay layer (#boardLife, a div right above #board, pointer-events none, holding one canvas at up to 1.25 device px per css px).
+//    Each sprite (a wagon, a boat, a sheep's pasture, a smoke puff, a flock, a lamp, a burst of sparks) is a small cached bitmap, redrawn only
+//    when its look changes (a wagon turning, a puff's last shape); each frame only the places that changed are cleared and the sprites there
+//    drawn again from those bitmaps (a board-sized layer redrawn whole each frame costs a slow phone too much, more so at 2-3x). ONE loop at
+//    15 fps (a timer, then one requestAnimationFrame); the static board is never redrawn for it. It stops when the page is hidden, the
+//    setting is off or motion is reduced, or after a
+//    drawing failure (once), and idles (a 250 ms poll, the layer hidden) while the board is covered (Home, Settings, a sheet, the review /
+//    stats / replay), a replay runs, a pinch / pan runs, cards / dice fly, or you place a piece / move the robber (the legal spots and the
+//    robber targets always win).
+//  * never over a number token, a harbour pill, the robber / pirate or fog. A wagon stays solid along its road and goes UNDER a token, a label
+//    or the robber where it is drawn now, also in flight (a wagon touching one is drawn clipped round it, one clip per shape); near the pirate
+//    or in the fog it is hidden whole. The other sprites fade out whole before they would touch one (clearance); boats, birds and sheep also
+//    keep off the buildings and ships. Each sprite's bitmap is sized to all of it (nothing cut in a straight line).
 //  * worked patches: drawn in the main board canvas under the roads and pieces. Themed boards: from ONE cached bitmap at the board layer's size
 //    and scale (drawPatchesArt / landCache), rebuilt only when the towns, robber, fog, palette or the layer (theme, style, zoom level) change, and
 //    drawn as vectors only while a patch grows in; a pinch scales the bitmap. The Classic style's canvas draws them as vectors with the board
@@ -23,16 +27,16 @@ export function setBoardLifePref(on) { try { localStorage.setItem(KEY, on ? "on"
 /** The animations run: the setting is on and motion is not reduced. */
 export const boardLifeOn = () => boardLifePref() && !motionReduced();
 
-const FRAME_MS = 66; // 15 fps: smooth enough for slow wagons (about one css px a frame at phone size) and smoke; each frame re-composites the whole overlay, so fewer frames is the big saving
+const FRAME_MS = 66; // 15 fps: smooth enough for slow wagons (about one css px a frame at phone size) and smoke; each changed frame hands the whole layer to the compositor, so fewer frames is the big saving
 const TAU = Math.PI * 2;
 const RES_TINT = { wood: "#5E8F3A", brick: "#C0643A", sheep: "#F4F1E6", wheat: "#E9C04A", ore: "#9AA6B4" };
 
 export class BoardLife {
   constructor(game) {
     this.g = game;
-    this.cv = null; this.ctx = null;
+    this.root = null; this.pool = new Map(); this.free = []; this.frameNo = 0; this.paints = 0; this.gone = [];
     this.raf = 0; this.timer = 0; this.last = 0;
-    this.frameMs = FRAME_MS; this.maxDpr = 1.25; // the overlay at most 1.25 device px per css px: its small soft sprites look the same as at 1.5 (checked side by side), and it costs about a third less raster
+    this.frameMs = FRAME_MS; this.maxDpr = 1.25; // the layer's resolution: at most 1.25 device px per css px (its cost each frame grows with its area: 1.5 measured +15% CPU, over the 12% budget)
     this.sim = new LifeSim(game, () => this.metrics());
     this.ex = null; this.exV = -1;
     this.pauseWhy = ""; this.pauseAt = -1e9; this.cleared = true;
@@ -80,8 +84,8 @@ export class BoardLife {
   /** The setting changed: the loop and the patches (main canvas) follow. */
   changed() { this.sync(); this.g.boardRenderer?.requestDraw(); if (!this.g.boardRenderer) this.g.drawCanvasScene?.(); }
 
-  /** Empty and hidden (display none: an idle transparent layer would still be composited with every board redraw, e.g. while panning). */
-  clear() { if (this.ctx && !this.cleared) { this.ctx.setTransform(1, 0, 0, 1, 0, 0); this.ctx.clearRect(0, 0, this.cv.width, this.cv.height); this.cv.style.display = "none"; } this.cleared = true; }
+  /** Hidden (display none: idle sprites would still be composited with every board redraw, e.g. while panning). */
+  clear() { if (this.root && !this.cleared) this.root.style.display = "none"; this.cleared = true; }
 
   tick(ts) {
     this.raf = 0;
@@ -89,15 +93,19 @@ export class BoardLife {
     const why = this.pauseReason(ts);
     this.stats.paused = why;
     if (why) { this.clear(); this.last = 0; this.timer = setTimeout(() => { this.timer = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); }, 250); return; }
-    if (this.last && ts - this.last < this.frameMs - 2) { this.raf = requestAnimationFrame((t) => this.tick(t)); return; }
-    const dt = this.last ? Math.min(100, ts - this.last) : FRAME_MS;
+    if (this.last && ts - this.last < this.frameMs - 10) { this.later(this.frameMs - (ts - this.last) - 8); return; }
+    const dt = this.last ? Math.min(200, ts - this.last) : FRAME_MS;
     this.last = ts;
     const t0 = performance.now();
     try { this.frame(ts, dt / 1000); } catch (e) { console.warn("living board: stopped", e); this.broken = true; this.stop(); this.clear(); return; } // once, not 25x a second
     const ms = performance.now() - t0;
     this.stats.frames += 1; this.stats.drawMs += ms; if (ms > this.stats.maxMs) this.stats.maxMs = ms;
-    this.raf = requestAnimationFrame((t) => this.tick(t));
+    // wait for the next frame on a timer, not on every screen refresh: an idle requestAnimationFrame still makes the browser run a full
+    // frame (style, paint, commit) 60 times a second for the 15 we draw
+    this.later(Math.max(0, this.frameMs - (performance.now() - t0) - 8));
   }
+
+  later(ms) { this.timer = setTimeout(() => { this.timer = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); }, ms); }
 
   pauseReason(now) {
     const g = this.g;
@@ -112,8 +120,10 @@ export class BoardLife {
     let why = "";
     const fxl = document.getElementById("fxLayer");
     if (document.body.classList.contains("home-open")) why = "home";
-    else if (document.querySelector(".rv, .gs-replay")) why = "review"; // the full-screen review / stats / replay cover the board
-    else if (document.querySelector(".sh-settings")) why = "settings";
+    // live lists (kept up to date by the browser): a querySelector over the whole page every 300 ms cost ~1% CPU on a slow phone
+    const live = this._live || (this._live = ["rv", "gs-replay", "sh-settings"].map((c) => document.getElementsByClassName(c)));
+    if (live[0].length || live[1].length) why = "review"; // the full-screen review / stats / replay cover the board
+    else if (live[2].length) why = "settings";
     else if (g.scrim && !g.scrim.hidden) why = "dialog";
     else if (fxl && fxl.childElementCount) why = "fx";
     else { const r = g.canvas.getBoundingClientRect(); if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight) why = "offscreen"; }
@@ -121,45 +131,185 @@ export class BoardLife {
     return why;
   }
 
-  ensureCanvas() {
+  /** The overlay: one <div id="boardLife"> right above #board (its size and place, overflow hidden) holding the layer canvas. Returns the
+   *  layer's device px per css px. */
+  ensureRoot() {
     const g = this.g;
-    if (!this.cv || !this.cv.isConnected) {
-      this.cv = document.getElementById("boardLife") || document.createElement("canvas");
-      this.cv.id = "boardLife";
-      this.cv.setAttribute("aria-hidden", "true");
-      this.cv.style.cssText = "position:absolute;pointer-events:none;display:block";
-      if (!this.cv.isConnected) g.canvas.after(this.cv);
-      this.ctx = this.cv.getContext("2d");
+    if (!this.root || !this.root.isConnected) {
+      let el = document.getElementById("boardLife");
+      if (el && el.tagName !== "DIV") { el.remove(); el = null; }
+      this.root = el || document.createElement("div");
+      this.root.id = "boardLife";
+      this.root.setAttribute("aria-hidden", "true");
+      this.root.style.cssText = "position:absolute;pointer-events:none;overflow:hidden;display:block;contain:strict";
+      if (!this.root.isConnected) g.canvas.after(this.root);
+      this.pool = new Map(); this.free = []; this.box = null; this.cv = null; this.gone = []; this.lkey = null;
     }
-    // only as large as everything it can draw on screen (the tiles, the boats' whole sea lane with their wake and sails, the smoke's full
-    // height and drift above every town), not the whole play area: a smaller layer is cheaper to composite with every page frame
-    const G = g.geometry, v = g.view, hs = this.hs, S = this.sim, M = S.model, px = 1 / v.scale;
-    const wk = `${S.version}|${G.hexes.length}|${hs}|${v.scale.toFixed(4)}`;
-    if (!this._wb || this._wb.key !== wk) {
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      const add = (x, y, mx, up = mx, down = mx) => { x0 = Math.min(x0, x - mx); x1 = Math.max(x1, x + mx); y0 = Math.min(y0, y - up); y1 = Math.max(y1, y + down); };
-      G.hexes.forEach((h) => add(h.center.x, h.center.y, hs, hs * 1.05));
-      if (M) {
-        // a boat: its lane lies 0.55-0.58 hex off the coast; hull and wake 2.3 b to a side, the sail 1.35 b up, the fade margin round it
-        const bb = Math.max(hs * 0.13, 5.5 * px), bm = bb * 2.6 + hs * 0.05;
-        M.nodeN.forEach((n, id) => { const N = G.nodes[id]; if (N) add(N.x + n.x * hs * 0.58, N.y + n.y * hs * 0.58, bm); });
-        M.normal.forEach((n) => add(n.mx + n.x * hs * 0.55, n.my + n.y * hs * 0.55, bm));
-        // smoke: from each chimney top it rises 0.55 hex, drifts with the wind (<= 0.21 hex) and grows to its largest puff (a town's 1.4x)
-        const C = this.chimneys(), pr = (Math.max(hs * 0.05, 2.6 * px) + Math.max(hs * 0.2, 9 * px)) * 1.4 * 1.35;
-        M.blds.forEach((n) => (C[n.structure] || []).forEach((c) => add(n.x + c.x, n.y + c.y - hs * 0.55, pr + hs * 0.22, pr, hs * 0.6)));
-      }
-      this._wb = { key: wk, x0, y0, x1, y1 };
+    // the board's place is read (a layout) only when its size changes or every half second, not each frame
+    const w = g.boardWidth, h = g.boardHeight, now = performance.now();
+    if (!this.box || this.box.w !== w || this.box.h !== h || now - this.box.at > 500) {
+      const ol = g.canvas.offsetLeft || 0, ot = g.canvas.offsetTop || 0;
+      if (this.box && this.box.ol === ol && this.box.ot === ot && this.box.w === w && this.box.h === h) this.box.at = now;
+      else { this.box = { x: 0, y: 0, w, h, ol, ot, at: now }; Object.assign(this.root.style, { left: `${ol}px`, top: `${ot}px`, width: `${w}px`, height: `${h}px` }); }
     }
-    const W = this._wb, bx = Math.max(0, Math.floor(W.x0 * v.scale + v.offsetX)), by = Math.max(0, Math.floor(W.y0 * v.scale + v.offsetY));
-    const bw = Math.max(1, Math.min(g.boardWidth, Math.ceil(W.x1 * v.scale + v.offsetX)) - bx), bh = Math.max(1, Math.min(g.boardHeight, Math.ceil(W.y1 * v.scale + v.offsetY)) - by);
-    const d = Math.min(this.maxDpr, g.pixelRatio || 1), w = Math.round(bw * d), h = Math.round(bh * d);
-    const ol = (g.canvas.offsetLeft || 0) + bx, ot = (g.canvas.offsetTop || 0) + by;
-    if (!this.box || this.box.x !== bx || this.box.y !== by || this.box.w !== bw || this.box.h !== bh || this.box.ol !== ol || this.box.ot !== ot) {
-      this.box = { x: bx, y: by, w: bw, h: bh, ol, ot };
-      Object.assign(this.cv.style, { left: `${ol}px`, top: `${ot}px`, width: `${bw}px`, height: `${bh}px` });
+    const d = Math.min(this.maxDpr, g.pixelRatio || window.devicePixelRatio || 1);
+    if (!this.cv) { this.cv = document.createElement("canvas"); this.cv.style.cssText = "position:absolute;left:0;top:0"; this.root.appendChild(this.cv); this.cx = this.cv.getContext("2d"); }
+    // the layer covers the island and the sea round it (2.4 hex past the outer tiles: boats, ships, birds), not the whole board box: each
+    // changed frame hands the whole layer over, so a smaller one costs less (a sprite that would leave it widens it)
+    const v = g.view, G = g.geometry, key = `${v.scale}|${v.offsetX}|${v.offsetY}|${w}|${h}|${G.hexes.length}|${d}`;
+    if (this.lkey !== key) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const m = this.hs * 2.4;
+      G.hexes.forEach((hx) => { x0 = Math.min(x0, hx.center.x); y0 = Math.min(y0, hx.center.y); x1 = Math.max(x1, hx.center.x); y1 = Math.max(y1, hx.center.y); });
+      this.lkey = key;
+      this.setLayer((x0 - m) * v.scale + v.offsetX, (y0 - m) * v.scale + v.offsetY, (x1 + m) * v.scale + v.offsetX, (y1 + m) * v.scale + v.offsetY, d);
     }
-    if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     return d;
+  }
+
+  /** The layer canvas over x0..x1, y0..y1 (css px on the board, kept inside it, in steps of 16 px); a new size or place redraws it whole. */
+  setLayer(x0, y0, x1, y1, d) {
+    const g = this.g, X0 = Math.max(0, Math.floor(x0 / 16) * 16), Y0 = Math.max(0, Math.floor(y0 / 16) * 16);
+    const X1 = Math.min(g.boardWidth, Math.ceil(x1 / 16) * 16), Y1 = Math.min(g.boardHeight, Math.ceil(y1 / 16) * 16);
+    const lb = { x: X0, y: Y0, w: Math.max(16, X1 - X0), h: Math.max(16, Y1 - Y0) }, cv = this.cv;
+    this.lbox = lb;
+    cv.width = Math.round(lb.w * d); cv.height = Math.round(lb.h * d);
+    Object.assign(cv.style, { left: `${lb.x}px`, top: `${lb.y}px`, width: `${lb.w}px`, height: `${lb.h}px` });
+    this.full = true;
+    this.pool.forEach((e) => { e.rect = null; e.dk = null; });
+  }
+
+  /** One sprite this frame, a small cached bitmap at the layer's resolution. o: { ax, ay: its anchor (world, now); box: [x0, y0, x1, y1]
+   *  round all of it at this anchor (world); z: stacking (boats under sheep under birds under lamps under wagons under smoke under sparks);
+   *  a: its opacity; scale (1, round the anchor); sig: what it looks like; paint(ctx): draws it at full opacity in world units }. The bitmap is
+   *  redrawn only when sig (or the view) changes; otherwise it is only placed, scaled and faded when composite() draws it: a wagon rolling
+   *  along a road, a bobbing boat, a growing puff cost one drawImage. */
+  sprite(key, o) {
+    const v = this.g.view, k = v.scale, d = this.dpr;
+    let e = this.pool.get(key);
+    if (!e) {
+      e = this.free.pop();
+      if (!e) { const cv = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(8, 8) : document.createElement("canvas"); e = { cv, ctx: cv.getContext("2d"), disp: "", z: 0, op: -1, ver: 0 }; }
+      e.sig = undefined; this.pool.set(key, e);
+    }
+    e.seen = this.frameNo;
+    const a = Math.min(1, o.a ?? 1), cv = e.cv;
+    if (a <= 0.01) { e.disp = "none"; return; }
+    const vk = this.vkNow;
+    if (o.live) {
+      // a sprite whose look changes every frame (a flock flapping, a wagon clipped round a token it passes, sparks): no bitmap (making one
+      // each frame costs more than it saves), composite() draws it straight into the layer, inside its box
+      const [x0, y0, x1, y1] = o.box;
+      e.L = Math.floor((x0 * k + v.offsetX) * d) / d; e.T = Math.floor((y0 * k + v.offsetY) * d) / d;
+      e.lw = Math.ceil(((x1 - x0) * k * d + 2) / 8) * 8; e.lh = Math.ceil(((y1 - y0) * k * d + 2) / 8) * 8;
+      Object.assign(e, { live: o.paint, sig: undefined, d, s: 1, tx: e.L, ty: e.T, kind: o.z, op: Math.round(a * 50) / 50, disp: "", z: o.z });
+      e.ver += 1; return;
+    }
+    e.live = null;
+    if (e.sig !== o.sig || e.vk !== vk) {
+      const [x0, y0, x1, y1] = o.box;
+      const L = Math.floor((x0 * k + v.offsetX) * d) / d, T = Math.floor((y0 * k + v.offsetY) * d) / d;
+      const W = Math.ceil(((x1 - x0) * k * d + 2) / 8) * 8, H = Math.ceil(((y1 - y0) * k * d + 2) / 8) * 8; // in steps of 8 device px
+      const ctx = e.ctx;
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); }
+      ctx.setTransform(k * d, 0, 0, k * d, (v.offsetX - L) * d, (v.offsetY - T) * d);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+      o.paint(ctx);
+      ctx.globalAlpha = 1;
+      // an ImageBitmap to draw from: drawing a canvas onto another copies it each time (~70 us at 4x throttle), a bitmap is ready to use
+      if (cv.transferToImageBitmap) { e.bmp?.close?.(); e.bmp = cv.transferToImageBitmap(); } else e.bmp = cv;
+      // where the anchor sits in the bitmap (css px): it is placed and scaled round that point
+      Object.assign(e, { sig: o.sig, vk, L, T, d, ax0: o.ax, ay0: o.ay, ox: o.ax * k + v.offsetX - L, oy: o.ay * k + v.offsetY - T, kind: o.z });
+      this.paints += 1; e.ver += 1;
+    }
+    // placed (and scaled round its anchor) where it is now: the anchor's bitmap point (ox, oy) lands on the anchor; composite() draws it
+    const s = o.scale ?? 1;
+    e.s = s; e.tx = o.ax * k + v.offsetX - e.ox * s; e.ty = o.ay * k + v.offsetY - e.oy * s;
+    e.op = Math.round(a * 50) / 50; e.disp = ""; e.z = o.z;
+  }
+
+  /** Each frame only the places that changed (where a sprite was, where it is now) are cleared and the sprites there drawn again from their
+   *  cached bitmaps (drawImage, at whole device px when not scaled: no resampling); the rest of the layer stays as it is. */
+  composite() {
+    const ctx = this.cx, d = this.dpr, lb = this.lbox, dirty = this.gone.splice(0), list = [];
+    // a sprite that would leave the layer widens it (then all is drawn again)
+    let ox0 = lb.x, oy0 = lb.y, ox1 = lb.x + lb.w, oy1 = lb.y + lb.h;
+    for (const e of this.pool.values()) {
+      if (e.disp === "none" || e.tx == null) continue;
+      const w = e.live ? e.lw / d : (e.bmp.width * e.s) / d, h = e.live ? e.lh / d : (e.bmp.height * e.s) / d;
+      ox0 = Math.min(ox0, e.tx); oy0 = Math.min(oy0, e.ty); ox1 = Math.max(ox1, e.tx + w); oy1 = Math.max(oy1, e.ty + h);
+    }
+    if ((ox0 < lb.x && lb.x > 0) || (oy0 < lb.y && lb.y > 0) || (ox1 > lb.x + lb.w && lb.x + lb.w < this.g.boardWidth) || (oy1 > lb.y + lb.h && lb.y + lb.h < this.g.boardHeight)) {
+      this.setLayer(ox0, oy0, ox1, oy1, d); dirty.length = 0;
+    }
+    for (const e of this.pool.values()) {
+      if (e.disp === "none") { if (e.rect) { dirty.push(e.rect); e.rect = null; e.dk = null; } continue; }
+      const x = Math.round((e.tx - this.lbox.x) * d), y = Math.round((e.ty - this.lbox.y) * d), W = e.live ? e.lw : Math.round(e.bmp.width * e.s), H = e.live ? e.lh : Math.round(e.bmp.height * e.s);
+      const dk = `${x}|${y}|${W}|${H}|${e.op}|${e.ver}|${e.z}`;
+      e.draw = [x, y, W, H];
+      if (dk !== e.dk || this.full) {
+        // where it was and where it is now, as one place (it moved a pixel or two: one clear instead of two)
+        const r = e.rect, u = r ? [Math.min(r[0], x), Math.min(r[1], y), Math.max(r[0] + r[2], x + W) - Math.min(r[0], x), Math.max(r[1] + r[3], y + H) - Math.min(r[1], y)] : [x, y, W, H];
+        if (r && u[2] * u[3] > (r[2] * r[3] + W * H) * 1.5) dirty.push(r, [x, y, W, H]); else dirty.push(u);
+        e.rect = [x, y, W, H]; e.dk = dk;
+      }
+      list.push(e);
+    }
+    if (this.full) { dirty.length = 0; dirty.push([0, 0, this.cv.width, this.cv.height]); this.full = false; }
+    if (!dirty.length) return;
+    // a sprite that overlaps a cleared place is drawn again whole, so its own place is cleared too (until nothing more joins): then each
+    // place is cleared once and every sprite drawn once, no clip path needed
+    const hit = (r) => dirty.some(([x, y, W, H]) => r[0] < x + W && r[0] + r[2] > x && r[1] < y + H && r[1] + r[3] > y);
+    const redo = new Set(); let grew = true;
+    while (grew) { grew = false; list.forEach((e) => { if (!redo.has(e) && hit(e.draw)) { redo.add(e); dirty.push(e.draw); grew = true; } }); }
+    list.sort((p, q) => p.z - q.z);
+    dirty.forEach(([x, y, W, H]) => ctx.clearRect(x, y, W, H));
+    const v = this.g.view, k = v.scale;
+    list.forEach((e) => {
+      if (!redo.has(e)) return;
+      ctx.globalAlpha = e.op;
+      if (!e.live) { ctx.drawImage(e.bmp, e.draw[0], e.draw[1], e.draw[2], e.draw[3]); return; }
+      ctx.save(); ctx.beginPath(); ctx.rect(e.draw[0], e.draw[1], e.draw[2], e.draw[3]); ctx.clip();
+      ctx.setTransform(k * d, 0, 0, k * d, (v.offsetX - this.lbox.x) * d, (v.offsetY - this.lbox.y) * d); e.live(ctx); ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  /** The sprites not drawn this frame go back to the free list (a few kept for reuse, hidden). */
+  sweep() {
+    for (const [key, e] of this.pool) if (e.seen !== this.frameNo) this.drop(key, e);
+  }
+
+  drop(key, e) {
+    this.pool.delete(key);
+    if (e.rect) { this.gone.push(e.rect); e.rect = null; e.dk = null; }
+    e.disp = "none";
+    if (this.free.length < 24) this.free.push(e); else e.bmp?.close?.();
+  }
+
+  /** Test hooks: the sprites' alpha at a world point (0..255, the highest), and how many shown sprites touch their own bitmap's edge. */
+  alphaAt(x, y) {
+    const v = this.g.view; let m = 0;
+    if (!this.cv || this.cleared) return 0;
+    const sx = Math.floor((x * v.scale + v.offsetX - this.lbox.x) * this.dpr), sy = Math.floor((y * v.scale + v.offsetY - this.lbox.y) * this.dpr);
+    if (sx >= 0 && sy >= 0 && sx < this.cv.width && sy < this.cv.height) m = this.cx.getImageData(sx, sy, 1, 1).data[3];
+    return m;
+  }
+
+  edgeHits() {
+    let n = 0; const kinds = {};
+    for (const e of this.pool?.values() || []) {
+      if (e.disp === "none") continue;
+      // its own bitmap (a live sprite drawn into one its box's size), each pixel on the border counted
+      const W = e.live ? e.lw : e.bmp.width, H = e.live ? e.lh : e.bmp.height, t = document.createElement("canvas"); t.width = W; t.height = H;
+      const tc = t.getContext("2d"), v = this.g.view;
+      if (e.live) { tc.setTransform(v.scale * e.d, 0, 0, v.scale * e.d, (v.offsetX - e.L) * e.d, (v.offsetY - e.T) * e.d); e.live(tc); } else tc.drawImage(e.bmp, 0, 0);
+      const D = tc.getImageData(0, 0, W, H).data; let h = 0;
+      for (let x = 0; x < W; x += 1) { if (D[x * 4 + 3] > 8) h += 1; if (D[((H - 1) * W + x) * 4 + 3] > 8) h += 1; }
+      for (let y = 0; y < H; y += 1) { if (D[y * W * 4 + 3] > 8) h += 1; if (D[(y * W + W - 1) * 4 + 3] > 8) h += 1; }
+      if (h) { n += 1; kinds[e.kind] = (kinds[e.kind] || 0) + 1; }
+    }
+    return { n, kinds, sprites: [...(this.pool?.values() || [])].filter((e) => e.disp !== "none").length };
   }
 
   /** The erase paths (world units), rebuilt with the model. hard: tokens, harbour pills, robber, pirate, fog; soft: + buildings, ships. */
@@ -174,9 +324,6 @@ export class BoardLife {
     G.hexes.forEach((h) => { if (h.resource === "fog") circ(hard, h.center.x, h.center.y, hs * 0.95, "fog"); });
     if (M.robberAt) {
       circ(hard, M.robberAt.x, M.robberAt.y, hs * 0.44, "rob"); const c = G.hexes[M.robber].center; circ(hard, c.x, c.y, hs * 0.4, "rob");
-      // the robber figure itself (a slim upright piece, ~0.5 hex wide and ~0.9 high round its spot): a wagon passes BEHIND it (drawn clipped
-      // round these two circles, body and head), so one that turns back right beside it is still seen
-      hardL.push({ x: M.robberAt.x, y: M.robberAt.y + hs * 0.08, r: hs * 0.32, kind: "robfig" }, { x: M.robberAt.x, y: M.robberAt.y - hs * 0.3, r: hs * 0.24, kind: "robfig" });
     }
     if (M.pirate != null && G.hexes[M.pirate]) circ(hard, G.hexes[M.pirate].center.x, G.hexes[M.pirate].center.y, hs * 0.6, "pir");
     try {
@@ -215,29 +362,27 @@ export class BoardLife {
 
   // ── a frame ──
   frame(now, dt) {
-    const g = this.g, S = this.sim;
+    const g = this.g, S = this.sim, hs = this.hs;
     S.refresh(now);
     S.step(now, dt);
-    const ex = this.exclusions();
-    const d = this.ensureCanvas(), ctx = this.ctx, v = g.view;
-    if (this.cv.style.display === "none") this.cv.style.display = "block";
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, this.cv.width, this.cv.height);
-    this.cleared = false;
-    ctx.setTransform(v.scale * d, 0, 0, v.scale * d, (v.offsetX - this.box.x) * d, (v.offsetY - this.box.y) * d);
-    const px = 1 / v.scale, night = this.night();
-    // tier 1: boats, birds, sheep (erased over buildings, ships, tokens, pills, robber)
-    S.boats.forEach((b) => this.drawBoat(ctx, b, now, px, night));
-    S.wagons.forEach((w) => { if (w.kind === "ship") this.drawBoat(ctx, w, now, px, night); });
-    this.drawSheep(ctx, now, px, night);
-    this.drawBirds(ctx, now, px, night);
-
-    // tier 2: lamplight, wagons, smoke, sparks (erased over tokens, pills, robber)
-    if (night) this.drawLamps(ctx, now);
-    S.wagons.forEach((w) => { if (w.kind !== "ship") this.drawWagon(ctx, w, now, px, night); });
-    this.drawPuffs(ctx, now, px, night);
-    this.drawSparks(ctx, now, px);
-    ctx.globalAlpha = 1;
+    this.exclusions(); this.robberFigure();
+    this.dpr = this.ensureRoot();
+    if (this.cleared) { this.root.style.display = "block"; this.cleared = false; this.full = true; }
+    this.frameNo += 1; this.vkNow = `${g.view.scale}|${g.view.offsetX}|${g.view.offsetY}|${this.dpr}`;
+    const px = 1 / g.view.scale, night = this.night();
+    // boats (and Seafarers ships), sheep, birds, lamplight, wagons, smoke, sparks: each its own small sprite
+    S.boats.forEach((bt) => this.boatSprite(bt, now, px, night));
+    S.wagons.forEach((w) => { if (w.kind === "ship") this.boatSprite(w, now, px, night); });
+    this.sheepSprites(now, px, night);
+    const bw = Math.max(hs * 0.075, 3.6 * px);
+    S.birds.forEach((fl) => this.flockSprites(fl, now, px, night, bw));
+    if (night) S.model.blds.forEach((n, i) => this.lampSprite(n, i, now));
+    S.wagons.forEach((w) => { if (w.kind !== "ship") this.wagonSprite(w, now, px, night); });
+    S.puffs.forEach((pf) => this.puffSprite(pf, now, px, night));
+    const bursts = new Map(); S.sparks.forEach((sp) => { const k = `${Math.round(sp.x)},${Math.round(sp.y)}`; if (!bursts.has(k)) bursts.set(k, []); bursts.get(k).push(sp); });
+    bursts.forEach((list, k) => { const s0 = list[0]; this.sprite(`spark${k}`, { ax: s0.x, ay: s0.y, box: [s0.x - hs * 0.5, s0.y - hs * 0.6, s0.x + hs * 0.5, s0.y + hs * 0.4], z: 7, live: true, paint: (c) => this.drawSparks(c, list, now, px) }); });
+    this.sweep();
+    this.composite();
   }
 
   /** 0..1: how clear a round sprite (x, y, r: a circle round all of it, world units) is of the "never over" shapes: the number tokens, harbour
@@ -250,45 +395,84 @@ export class BoardLife {
     const ex = this.ex; if (!ex) return Infinity;
     let gap = Infinity;
     const scan = (L) => { for (const q of L) { if (only && !only.includes(q.kind)) continue; const d = q.r != null ? Math.hypot(x - q.x, y - q.y) - q.r : Math.hypot(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h)); if (d < gap) gap = d; } };
-    scan(ex.hardL); if (soft) scan(ex.softL);
+    scan(ex.hardL); if (this.robNow) scan(this.robNow); if (soft) scan(ex.softL);
     return gap;
   }
 
+  /** The robber figure where the board draws it NOW (also while it flies to its new tile; else on its spot): a slim upright piece, ~0.5 hex
+   *  wide and ~0.9 high, as two circles (body, head). A wagon passes BEHIND it (drawn clipped round them), so one that turns back right beside
+   *  it is still seen, and the flying robber always stays on top; the other sprites keep clear of it. Per frame (it moves). */
+  robberFigure() {
+    const g = this.g, R = g.boardRenderer, G = g.geometry, hs = this.hs, M = this.sim.model, u = hs / 100, now = performance.now();
+    const fig = (at) => [{ x: at.x, y: at.y + hs * 0.08, r: hs * 0.32, kind: "robfig" }, { x: at.x, y: at.y - hs * 0.3, r: hs * 0.24, kind: "robfig" }];
+    const fls = R?.anims?.filter((a) => a.kind === "robber") || [];
+    if (fls.length && R.robberDrawn?.flying && R.robberFlight) {
+      // in flight: where the board last drew it, and its path from a moment ago (the board draws it with its frame's start time) to our next
+      // frame (the board redraws it each screen refresh), so a wagon stays behind it the whole time. Every robber flight the board holds
+      // (it draws the first; a second, queued behind it, takes over when that one is removed). Sampled every 8 ms or so, finer where it
+      // moves fast (a gap over 0.12 hex is halved), a sample that has hardly moved from the last one left out.
+      const d = R.robberDrawn, pts = [{ x: G.centerX + d.x * u, y: G.centerY + d.y * u }], span = this.frameMs + 20;
+      fls.forEach((fl) => {
+        const at = (k) => { const v = R.robberFlight(fl, clamp01((now + k * span - fl.start) / fl.dur)); return { x: G.centerX + v.x * u, y: G.centerY + (v.y + v.lift) * u }; };
+        const add = (q) => { const p = pts[pts.length - 1]; if (Math.hypot(q.x - p.x, q.y - p.y) > hs * 0.06) pts.push(q); };
+        let kp = -0.3, qp = at(kp); add(qp);
+        for (let k = -0.2; k <= 1.001; k += 0.1) {
+          const q = at(k), parts = Math.min(8, Math.ceil(Math.hypot(q.x - qp.x, q.y - qp.y) / (hs * 0.12)));
+          for (let j = 1; j < parts; j += 1) add(at(kp + ((k - kp) * j) / parts));
+          add(q); kp = k; qp = q;
+        }
+      });
+      this.robNow = pts.flatMap(fig);
+    } else {
+      // standing: where the game has it and where the board last drew it (they differ for a moment when it is moved, before its flight
+      // starts on the board's next redraw)
+      const d = R?.robberDrawn, at = d && { x: G.centerX + d.x * u, y: G.centerY + d.y * u };
+      this.robNow = [...(M?.robberAt ? fig(M.robberAt) : []), ...(at && (!M?.robberAt || Math.hypot(at.x - M.robberAt.x, at.y - M.robberAt.y) > 0.5) ? fig(at) : [])];
+    }
+    return this.robNow;
+  }
+
+
   /** The shapes (tokens, labels, the robber figure) a circle touches. */
   touching(x, y, r, out) {
-    for (const q of this.ex?.hardL || []) {
+    for (const q of [...(this.ex?.hardL || []), ...(this.robNow || [])]) {
       if (q.kind !== "tok" && q.kind !== "pill" && q.kind !== "robfig") continue;
       const d = q.r != null ? Math.hypot(x - q.x, y - q.y) - q.r : Math.hypot(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h));
       if (d < r) out.add(q);
     }
   }
 
-  /** An upright side-view covered wagon (like the houses, boats and robber): a light canvas hood with a stripe in the player's colour, a wooden
-   *  bed, two wheels, a brown ox in front; thin outline; mirrored by the travel direction, tilted at most a little on a slanting road. */
-  drawWagon(ctx, w, now, px, night) {
+  wagonSprite(w, now, px, night) {
     const S = this.sim, p = S.at(w), b = Math.max(this.hs * 0.18, 7.7 * px), flip = Math.cos(p.ang) < 0 ? -1 : 1;
-    // solid along the road: it fades only at its route's ends and, whole, near the pirate or into the fog (behind the robber it is clipped) (its own outline: ox to
-    // tailboard ~3.1 b long, hood to wheels ~1.6 b high; a circle of 1.55 b round its middle)
+    // solid along the road: it fades only at its route's ends and, whole, near the pirate or into the fog (behind the robber it is clipped)
+    // (its own outline: ox to tailboard ~3.1 b long, hood to wheels ~1.6 b high; a circle of 1.55 b round its middle)
     const cx = p.x + flip * 0.45 * b, cy = p.y - 0.2 * b, rr = 1.55 * b;
     const a = S.fade(w) * clamp01((this.gapTo(cx, cy, false, ["pir", "fog"]) - rr) / (rr * 0.3));
     w._a = a;
-    if (a <= 0.01) return;
-    // it goes UNDER a token / label it touches: drawn clipped to its own box minus those shapes (only then: a clip is not free)
-    const under = new Set(); this.touching(cx, cy, rr, under);
-    const c = this.pc(w.seat), lw = Math.max(0.75 * px, b * 0.065);
+    // it goes UNDER a token / label / the robber it touches: drawn clipped round those shapes (redrawn each frame then: the clip moves on it)
+    const under = new Set(); if (a > 0.01) this.touching(cx, cy, rr, under);
     let rel = flip > 0 ? p.ang : Math.PI - p.ang; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
-    const tilt = Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0;
+    const tilt = Math.round((Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0) * 100) / 100;
     const st = w.startle ? clamp01((now - w.startle) / 450) : 1;
     const jolt = st < 1 ? Math.sin(st * Math.PI) * b * 0.45 : w.holdUntil && now < w.holdUntil ? 0 : Math.abs(Math.sin(now / 120 + (w.phase || 0))) * b * 0.05; // a startled hop when it turns back
-    const ink = "rgba(40,28,18,.85)";
+    const ax = p.x, ay = p.y + b * 0.25 - jolt;
+    const sig = `${flip}|${tilt}|${b.toFixed(3)}|${w.seat}|${night}`;
+    this.sprite(w, { ax, ay, box: [ax - 2.3 * b, ay - 1.6 * b, ax + 2.3 * b, ay + 0.95 * b], z: 5, a, sig, live: under.size > 0, paint: (ctx) => this.drawWagon(ctx, { ax, ay, b, flip, tilt, under, cx, cy, rr, seat: w.seat }, px, night) });
+  }
+
+  /** An upright side-view covered wagon (like the houses, boats and robber): a light canvas hood with a stripe in the player's colour, a wooden
+   *  bed, two wheels, a brown ox in front; thin outline; mirrored by the travel direction, tilted at most a little on a slanting road. */
+  drawWagon(ctx, q, px, night) {
+    const { ax, ay, b, flip, tilt, under, cx, cy, rr } = q, c = this.pc(q.seat), lw = Math.max(0.75 * px, b * 0.065), ink = "rgba(40,28,18,.85)";
     ctx.save();
-    if (under.size) {
-      const clip = new Path2D(); clip.rect(cx - rr * 1.3, cy - rr * 1.3, rr * 2.6, rr * 2.6);
-      under.forEach((q) => { if (q.r != null) { clip.moveTo(q.x + q.r, q.y); clip.arc(q.x, q.y, q.r, 0, TAU); } else if (clip.roundRect) clip.roundRect(q.x, q.y, q.w, q.h, Math.min(q.h, q.w) / 2); else clip.rect(q.x, q.y, q.w, q.h); });
+    // one clip per shape (the box minus that shape, even-odd): clips intersect, so shapes that overlap (the robber's body and head) are both
+    // left out; one path with them all would draw their overlap again
+    under.forEach((s) => {
+      const clip = new Path2D(); clip.rect(cx - rr * 2, cy - rr * 2, rr * 4, rr * 4);
+      if (s.r != null) { clip.moveTo(s.x + s.r, s.y); clip.arc(s.x, s.y, s.r, 0, TAU); } else if (clip.roundRect) clip.roundRect(s.x, s.y, s.w, s.h, Math.min(s.h, s.w) / 2); else clip.rect(s.x, s.y, s.w, s.h);
       ctx.clip(clip, "evenodd");
-    }
-    ctx.globalAlpha = a;
-    ctx.translate(p.x, p.y + b * 0.25 - jolt); ctx.scale(flip, 1); ctx.rotate(tilt);
+    });
+    ctx.translate(ax, ay); ctx.scale(flip, 1); ctx.rotate(tilt);
     ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = ink; ctx.lineWidth = lw;
     // the ox: brown body, head, legs, the yoke pole
     ctx.strokeStyle = "#6A4A30"; ctx.lineWidth = lw * 1.6;
@@ -308,14 +492,16 @@ export class BoardLife {
     ctx.restore();
   }
 
-  drawBoat(ctx, bt, now, px, night) {
+  boatSprite(bt, now, px, night) {
     const b = Math.max(this.hs * 0.13, 5.5 * px), S = this.sim, p = S.at(bt), a = S.fade(bt) * this.clearance(p.x, p.y - b * 0.4, b * 2.6, true);
-    if (a <= 0.01) return;
-    const flip = Math.cos(p.ang) < 0 ? -1 : 1, bob = Math.sin(now / 420 + (bt.phase || 0)) * b * 0.08;
-    const sail = bt.seat != null ? this.pc(bt.seat).base : night ? "#E8E2D2" : "#FCF8EE";
+    const flip = Math.cos(p.ang) < 0 ? -1 : 1, ax = p.x, ay = p.y + Math.sin(now / 420 + (bt.phase || 0)) * b * 0.08;
+    this.sprite(bt, { ax, ay, box: [ax - 2.9 * b, ay - 1.8 * b, ax + 2.9 * b, ay + 1.3 * b], z: 1, a, sig: `${flip}|${b.toFixed(3)}|${bt.seat}|${night}`, paint: (ctx) => this.drawBoat(ctx, ax, ay, b, flip, bt.seat, px, night) });
+  }
+
+  drawBoat(ctx, ax, ay, b, flip, seat, px, night) {
+    const sail = seat != null ? this.pc(seat).base : night ? "#E8E2D2" : "#FCF8EE";
     ctx.save();
-    ctx.globalAlpha = a;
-    ctx.translate(p.x, p.y + bob);
+    ctx.translate(ax, ay);
     ctx.strokeStyle = night ? "rgba(210,225,235,.5)" : "rgba(255,255,255,.75)"; ctx.lineWidth = Math.max(1 * px, b * 0.12); ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(-flip * 1.2 * b, 0.42 * b); ctx.lineTo(-flip * 2.3 * b, 0.5 * b); ctx.moveTo(-flip * 1.1 * b, 0.6 * b); ctx.lineTo(-flip * 1.9 * b, 0.75 * b); ctx.stroke();
     ctx.scale(flip, 1);
@@ -327,75 +513,82 @@ export class BoardLife {
     ctx.restore();
   }
 
-  drawSheep(ctx, now, px, night) {
-    const S = this.sim, b = Math.max(this.hs * 0.055, 2.6 * px);
-    S.sheep.forEach((s, i) => {
-      const q = S.sheepAt(s, now), a = q.alpha * this.clearance(q.x, q.y, b * 2.2, true);
-      if (a <= 0.01) return;
-      ctx.globalAlpha = a;
-      drawSheep1(ctx, q.x, q.y, b, i % 2 ? 1 : -1, px, night);
+  /** The sheep of a pasture in one sprite (fewer layers): redrawn only while one hops, flees or fades. */
+  sheepSprites(now, px, night) {
+    const S = this.sim, hs = this.hs, b = Math.max(hs * 0.055, 2.6 * px), by = new Map();
+    S.sheep.forEach((sh, i) => { const q = S.sheepAt(sh, now); q.a = q.alpha * this.clearance(q.x, q.y, b * 2.2, true); q.f = i % 2 ? 1 : -1; if (!by.has(sh.hex)) by.set(sh.hex, []); by.get(sh.hex).push(q); });
+    by.forEach((list, hex) => {
+      const c = this.g.geometry.hexes[hex].center, X = hs * 0.86 + 2.1 * b, Y = hs * 0.8 + 1.3 * b;
+      const shown = list.filter((q) => q.a > 0.01);
+      const sig = `${b.toFixed(3)}|${night}|` + shown.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)},${q.f},${Math.round(q.a * 20)}`).join(";");
+      this.sprite(`sheep${hex}`, { ax: c.x, ay: c.y, box: [c.x - X, c.y - Y, c.x + X, c.y + Y], z: 2, a: shown.length ? 1 : 0, sig, paint: (ctx) => shown.forEach((q) => { ctx.globalAlpha = Math.round(q.a * 20) / 20; drawSheep1(ctx, q.x, q.y, b, q.f, px, night); }) });
     });
-    ctx.globalAlpha = 1;
   }
 
-  drawBirds(ctx, now, px, night) {
-    const S = this.sim, hs = this.hs, w = Math.max(hs * 0.075, 3.6 * px);
-    ctx.strokeStyle = night ? "#DCE6EE" : "#2B2F33"; ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(1.2 * px, hs * 0.018);
-    S.birds.forEach((fl) => {
-      const f = S.flockAt(fl, now);
-      ctx.globalAlpha = f.alpha * 0.9;
-      if (ctx.globalAlpha <= 0) return;
-      const fa = ctx.globalAlpha;
-      f.birds.forEach(({ x, y, flap }) => { ctx.globalAlpha = fa * this.clearance(x, y, w * 1.3, true); if (ctx.globalAlpha <= 0.01) return; ctx.beginPath(); ctx.moveTo(x - w, y - flap * w); ctx.quadraticCurveTo(x - w * 0.4, y - flap * w * 0.2, x, y); ctx.quadraticCurveTo(x + w * 0.4, y - flap * w * 0.2, x + w, y - flap * w); ctx.stroke(); });
-    });
-    ctx.globalAlpha = 1;
+
+  /** A flock in one sprite (fewer layers), redrawn each frame: the birds circle and flap. */
+  flockSprites(fl, now, px, night, w) {
+    const f = this.sim.flockAt(fl, now), lw = Math.max(1.2 * px, this.hs * 0.018);
+    const birds = f.birds.map((b) => ({ ...b, a: f.alpha * 0.9 * this.clearance(b.x, b.y, w * 1.3, true) })).filter((b) => b.a > 0.01);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; // the box round where the birds are now (it is redrawn each frame anyway)
+    const m = lw * 2 + 2 * px; // the stroke's round caps and its smoothing
+    birds.forEach(({ x, y }) => { x0 = Math.min(x0, x - w - m); x1 = Math.max(x1, x + w + m); y0 = Math.min(y0, y - 0.65 * w - m); y1 = Math.max(y1, y + 0.2 * w + m); });
+    if (!birds.length) { x0 = x1 = fl.cx; y0 = y1 = fl.cy; }
+    this.sprite(fl, { ax: x0, ay: y0, box: [x0, y0, x1, y1], z: 3, a: birds.length ? 1 : 0, live: true, paint: (ctx) => {
+      ctx.strokeStyle = night ? "#DCE6EE" : "#2B2F33"; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = lw;
+      birds.forEach(({ x, y, flap, a }) => { ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(x - w, y - flap * w); ctx.quadraticCurveTo(x - w * 0.4, y - flap * w * 0.2, x, y); ctx.quadraticCurveTo(x + w * 0.4, y - flap * w * 0.2, x + w, y - flap * w); ctx.stroke(); });
+    } });
   }
 
-  /** Soft chimney puffs: a few overlapping discs that grow, rise, drift and fade; visible on light and dark boards. */
-  drawPuffs(ctx, now, px, night) {
-    const hs = this.hs, r0 = Math.max(hs * 0.05, 2.6 * px), grow = Math.max(hs * 0.2, 9 * px);
-    this.sim.puffs.forEach((p) => {
-      const t = (now - p.t0) / p.life; if (t < 0 || t >= 1) return;
-      // starts small, white and dense right at the chimney top, then grows, rises, drifts with the wind and thins out
-      const r = (r0 + grow * Math.pow(t, 0.8)) * p.s, x = p.x + p.dx * t * t * 1.4 + Math.sin(t * 5 + p.ph) * hs * 0.012 * t, y = p.y - hs * 0.55 * t;
-      // old puffs thin out sooner; a puff drifting onto a token (or the robber, a harbour label) fades away whole instead of being cut
-      const a = Math.min(clamp01(t / 0.04), Math.pow(1 - t, 2.2)) * this.clearance(x + r * 0.05, y + r * 0.1, r * 1.35);
-      ctx.globalAlpha = a * (0.98 - 0.35 * t);
+
+
+  /** A soft chimney puff: a few overlapping discs that grow, rise, drift and fade; visible on light and dark boards. Drawn once at its largest
+   *  size; it grows by its style's scale and thins out by its opacity. */
+  puffSprite(p, now, px, night) {
+    // smoke drifts under a pixel a frame: it is moved on every other frame (half the redrawing), kept where it is in between
+    if (p._o && this.frameNo % 2 && p._o.vk === this.vkNow) { this.sprite(p, p._o); return; }
+    const hs = this.hs, t = (now - p.t0) / p.life; if (t < 0 || t >= 1) return;
+    const r0 = Math.max(hs * 0.05, 2.6 * px), grow = Math.max(hs * 0.2, 9 * px), R = (r0 + grow) * p.s;
+    // starts small, white and dense right at the chimney top, then grows, rises, drifts with the wind and thins out
+    const r = (r0 + grow * Math.pow(t, 0.8)) * p.s, x = p.x + p.dx * t * t * 1.4 + Math.sin(t * 5 + p.ph) * hs * 0.012 * t, y = p.y - hs * 0.55 * t;
+    // old puffs thin out sooner; a puff drifting onto a token (or the robber, a harbour label) fades away whole instead of being cut
+    const a = Math.min(clamp01(t / 0.04), Math.pow(1 - t, 2.2)) * this.clearance(x + r * 0.05, y + r * 0.1, r * 1.35) * (0.98 - 0.35 * t);
+    const full = t > 0.15, lw = Math.max(px * 0.9, hs * 0.012) * R / r; // the edge keeps its width as it is scaled
+    this.sprite(p, p._o = { vk: this.vkNow, ax: x, ay: y, box: [x - 1.25 * R - lw - px, y - R - lw - px, x + 1.1 * R + lw + px, y + R + lw + px], z: 6, a, scale: r / R, sig: `${full}|${R.toFixed(2)}|${Math.round(R / r)}|${night}`, paint: (ctx) => {
       ctx.fillStyle = night ? "#D2D8E2" : "#FFFFFF";
-      const blob = new Path2D(); blob.arc(x, y, r, 0, TAU); if (t > 0.15) { blob.moveTo(x - r * 0.55 + r * 0.7, y + r * 0.25); blob.arc(x - r * 0.55, y + r * 0.25, r * 0.7, 0, TAU); blob.moveTo(x + r * 0.5 + r * 0.6, y + r * 0.3); blob.arc(x + r * 0.5, y + r * 0.3, r * 0.6, 0, TAU); }
-      ctx.strokeStyle = night ? "rgba(20,28,40,.5)" : "rgba(80,80,80,.4)"; ctx.lineWidth = Math.max(px * 0.9, hs * 0.012); ctx.stroke(blob); // a faint edge: reads as a puff on pale tiles too
+      const blob = new Path2D(); blob.arc(x, y, R, 0, TAU); if (full) { blob.moveTo(x - R * 0.55 + R * 0.7, y + R * 0.25); blob.arc(x - R * 0.55, y + R * 0.25, R * 0.7, 0, TAU); blob.moveTo(x + R * 0.5 + R * 0.6, y + R * 0.3); blob.arc(x + R * 0.5, y + R * 0.3, R * 0.6, 0, TAU); }
+      ctx.strokeStyle = night ? "rgba(20,28,40,.5)" : "rgba(80,80,80,.4)"; ctx.lineWidth = lw; ctx.stroke(blob); // a faint edge: reads as a puff on pale tiles too
       ctx.fill(blob);
-    });
-    ctx.globalAlpha = 1;
+    } });
   }
 
-  drawLamps(ctx, now) {
-    const hs = this.hs;
-    ctx.globalCompositeOperation = "lighter";
-    this.sim.model.blds.forEach((n, i) => {
-      const city = n.structure === "city", r0 = hs * (city ? 0.5 : 0.36), r = Math.min(r0, this.gapTo(n.x, n.y - hs * 0.05) - hs * 0.02), k = 0.14 + 0.05 * Math.sin(now / 900 + i * 1.3) + (city ? 0.05 : 0);
-      if (r <= hs * 0.05) return; // the glow stays off the tokens and labels
-      const gr = ctx.createRadialGradient(n.x, n.y - hs * 0.05, 0, n.x, n.y - hs * 0.05, r);
-      gr.addColorStop(0, `rgba(255,196,110,${k.toFixed(3)})`); gr.addColorStop(1, "rgba(255,196,110,0)");
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(n.x, n.y - hs * 0.05, r, 0, TAU); ctx.fill();
-    });
-    ctx.globalCompositeOperation = "source-over";
+
+
+  /** Lamplight round a town at night: a warm glow drawn once that pulses by its opacity; it stays off the tokens and labels. */
+  lampSprite(n, i, now) {
+    const hs = this.hs, city = n.structure === "city", r0 = hs * (city ? 0.5 : 0.36), r = Math.min(r0, this.gapTo(n.x, n.y - hs * 0.05) - hs * 0.02), k = 0.14 + 0.05 * Math.sin(now / 900 + i * 1.3) + (city ? 0.05 : 0);
+    const x = n.x, y = n.y - hs * 0.05;
+    this.sprite(`lamp${n.id}`, { ax: x, ay: y, box: [x - hs * 0.52, y - hs * 0.52, x + hs * 0.52, y + hs * 0.52], z: 4, a: r <= hs * 0.05 ? 0 : k / 0.24, sig: r.toFixed(2), paint: (ctx) => {
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(255,196,110,0.24)"); gr.addColorStop(1, "rgba(255,196,110,0)");
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    } });
   }
 
-  drawSparks(ctx, now, px) {
+  drawSparks(ctx, list, now, px) {
     const hs = this.hs, r = Math.max(hs * 0.035, 2 * px);
     ctx.strokeStyle = "rgba(40,30,20,.6)"; ctx.lineWidth = Math.max(0.7 * px, hs * 0.008);
-    this.sim.sparks.forEach((s) => {
+    let drew = false;
+    list.forEach((s) => {
       const t = (now - s.t0) / s.life; if (t < 0 || t >= 1) return;
       ctx.globalAlpha = Math.sin(t * Math.PI) * 0.95;
       ctx.fillStyle = s.col || RES_TINT[s.res] || "#FFF";
       const x = s.kind === "ring" ? s.x + Math.cos(s.a) * hs * 0.38 * t : s.x + Math.cos(s.a) * hs * 0.1;
       const y = s.kind === "ring" ? s.y + Math.sin(s.a) * hs * 0.28 * t - hs * 0.1 * t : s.y - hs * 0.28 * t;
       ctx.globalAlpha *= this.clearance(x, y, r * 1.3);
-      if (ctx.globalAlpha > 0.01) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke(); }
+      if (ctx.globalAlpha > 0.01) { drew = true; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke(); }
     });
-    ctx.globalAlpha = 1;
+    return drew;
   }
 
   // ── worked patches (main canvas) ──

@@ -908,6 +908,14 @@ export class SvgBoardRenderer {
     return { x: c.x + this.theme.robberDx + extra, y: c.y + this.theme.robberDy };
   }
 
+  /** The robber's flight at t (0..1 of the anim): its place on the ground (art units, x, y), lift (art units, up < 0), turn and squash.
+   *  Also used by the living board to keep its wagons behind the robber where it flies (drawRobber and that must agree). */
+  robberFlight(rob, t) {
+    const M = this.theme.motion, a = this.robberPos(rob.from), b = this.robberPos(rob.to);
+    const v = kf(clamp01(t * 1400 / 1100), [{ o: 0, p: 0, lift: 0, rot: 0, sx: 1, sy: 1, ease: M.out }, { o: 0.12, p: 0.15, lift: -14, rot: -8, sx: 1.05, sy: 0.95, ease: M.inOut }, { o: 0.5, p: 0.5, lift: -80, rot: 8, sx: 1.08, sy: 1.08, ease: M.fall }, { o: 0.85, p: 1, lift: 0, rot: 0, sx: M.squash[0], sy: M.squash[1], ease: M.out }, { o: 1, p: 1, lift: 0, rot: 0, sx: 1, sy: 1 }]);
+    return { ...v, x: a.x + (b.x - a.x) * v.p, y: a.y + (b.y - a.y) * v.p };
+  }
+
   drawRobber(ctx, rob, t, reduced, devK) {
     const g = this.game, T = this.theme, M = T.motion;
     const now = () => performance.now();
@@ -917,10 +925,8 @@ export class SvgBoardRenderer {
       && !(g.sea && g.geometry.hexes[g.confirmBuild.id]?.resource === "sea")) return;
     let pos = this.robberPos(g.robberHexId), s = { sx: 1, sy: 1, rot: 0 }, sh = 1;
     if (rob && !reduced) {
-      const a = this.robberPos(rob.from), b = this.robberPos(rob.to);
-      const tt = clamp01(t * 1400 / 1100);
-      const v = kf(tt, [{ o: 0, p: 0, lift: 0, rot: 0, sx: 1, sy: 1, ease: M.out }, { o: 0.12, p: 0.15, lift: -14, rot: -8, sx: 1.05, sy: 0.95, ease: M.inOut }, { o: 0.5, p: 0.5, lift: -80, rot: 8, sx: 1.08, sy: 1.08, ease: M.fall }, { o: 0.85, p: 1, lift: 0, rot: 0, sx: M.squash[0], sy: M.squash[1], ease: M.out }, { o: 1, p: 1, lift: 0, rot: 0, sx: 1, sy: 1 }]);
-      pos = { x: a.x + (b.x - a.x) * v.p, y: a.y + (b.y - a.y) * v.p };
+      const v = this.robberFlight(rob, t);
+      pos = { x: v.x, y: v.y };
       sh = 1 + v.lift / 160;
       // shadow on the ground, robber lifted above it
       ctx.save(); ctx.globalAlpha = 0.25 * sh; ctx.fillStyle = "#1B2A2A";
@@ -943,6 +949,7 @@ export class SvgBoardRenderer {
       pos = { x: pos.x, y: pos.y + lift };
     }
     const k = this.pieceScale;
+    this.robberDrawn = { x: pos.x, y: pos.y, flying: !!(rob && !reduced) }; // w80 the living board keeps its wagons behind the robber where it is drawn now (also in flight)
     ctx.save();
     ctx.translate(pos.x, pos.y + 32);
     ctx.rotate((s.rot * Math.PI) / 180);

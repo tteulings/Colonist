@@ -12,7 +12,7 @@ const TAU = Math.PI * 2;
 export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const PATCH_RES = ["wheat", "ore", "brick", "wood", "sheep"];
-export const LIMITS = { wagonsPerSeat: 2, wagons: 6, boats: 3, puffs: 40, sparks: 80 };
+export const LIMITS = { wagonsPerSeat: 2, wagonsBoard: 3, wagons: 3, boats: 3, puffs: 40, sparks: 80 };
 
 export class LifeSim {
   /** metrics(): { tokR, tokDy, robPos(hexId) -> {x,y}, pieceK } in world units, from the renderer (the token size / robber spot are art details). */
@@ -118,7 +118,7 @@ export class LifeSim {
   }
 
   /** 0..1: fades in over the first and out over the last 0.22 hex. */
-  fade(p) { const f = this.hs * 0.25; return (p.back ? 1 : clamp01(p.d / f)) * clamp01((p.L - p.d) / f); }
+  fade(p) { const f = this.hs * 0.25; return (p.back ? 1 : clamp01(p.d / f)) * clamp01((p.L - p.d) / f) * (p.gone ? clamp01(1 - (performance.now() - p.gone) / 400) : 1); }
 
   /** The robber (or pirate) blocks the way ahead: the wagon / boat stops, startles, mirrors and drives back the way it came, briskly; no fade-in. */
   turnBack(p) {
@@ -170,7 +170,9 @@ export class LifeSim {
     const starts = from != null ? [from] : M.blds.filter((n) => n.owner === seat && adj.has(n.id)).map((n) => n.id);
     if (!starts.length) return null;
     const s = starts[Math.floor(this.R() * starts.length)];
-    const w = this.walk(adj, s, 4 + Math.floor(this.R() * 5), (n) => !!G.nodes[n].structure, kind === "ship" ? null : M.blocked, firstEdge);
+    // not onto a road another wagon still has to drive (two would meet head-on and overlap)
+    const busy = new Set(kind === "ship" ? [] : M.blocked); this.wagons.forEach((o) => { if (o.kind !== "ship" && !o.gone) o.edges.slice(this.seg(o)).forEach((e) => busy.add(e)); });
+    const w = this.walk(adj, s, 4 + Math.floor(this.R() * 5), (n) => !!G.nodes[n].structure, kind === "ship" ? null : busy, firstEdge);
     if (!w.edges.length) return null;
     const endB = !!G.nodes[w.nodes[w.nodes.length - 1]].structure;
     let off = null;
@@ -212,14 +214,21 @@ export class LifeSim {
   // ── the clock ──
   step(now, dt) {
     const M = this.model, G = this.g.geometry, hs = this.hs, R = this.R;
-    new Set(M.blds.map((n) => n.owner)).forEach((seat) => {
-      if (!M.roadAdj.get(seat)) return;
-      const nRoads = G.edges.filter((e) => e.owner === seat && !e.ship).length;
-      const want = Math.min(LIMITS.wagonsPerSeat, 1 + Math.floor(nRoads / 7)), have = this.wagons.filter((w) => w.seat === seat && w.kind === "road").length;
-      if (!this.nextWagon.has(seat)) this.nextWagon.set(seat, now + 600 + R() * 2500);
-      if (have < want && now >= this.nextWagon.get(seat)) { this.spawnWagon(seat); this.nextWagon.set(seat, now + 2000 + R() * 4500); }
-      if (M.shipAdj.has(seat) && !this.wagons.some((w) => w.seat === seat && w.kind === "ship") && R() < dt * 0.15) this.spawnWagon(seat, null, null, "ship");
-    });
+    // road wagons: one schedule for the whole board, so a mid-game board normally has 1-3 on the move (about one per 8 roads), spread out in
+    // time (a new one 0.9-2.5 s after the last) and over the players (the seat that has waited longest goes first), never all at once
+    const seats = [...new Set(M.blds.map((n) => n.owner))].filter((seat) => M.roadAdj.get(seat));
+    const roads = G.edges.filter((e) => e.owner != null && !e.ship).length;
+    const want = Math.max(1, Math.min(LIMITS.wagonsBoard, Math.round(roads / 8))), moving = this.wagons.filter((w) => w.kind === "road" && !w.gone && w.L - w.d > hs * 0.6).length; // (one about to arrive no longer counts: the next sets off meanwhile)
+    if (this.nextAny == null) this.nextAny = now + 400 + R() * 800;
+    // (an empty board gets its next one at once; a try that found no free road tries again shortly)
+    if (moving < want && (now >= this.nextAny || !moving) && seats.length && now >= (this.retryAt || 0)) {
+      const order = seats.map((seat) => ({ seat, n: this.wagons.filter((w) => w.seat === seat && w.kind === "road").length, last: this.nextWagon.get(seat) ?? -1e9, r: R() }))
+        .sort((a, b) => a.n - b.n || a.last - b.last || a.r - b.r);
+      let ok = false;
+      for (const o of order) { if (o.n >= LIMITS.wagonsPerSeat) continue; if (this.spawnWagon(o.seat)) { this.nextWagon.set(o.seat, now); ok = true; break; } }
+      if (ok) this.nextAny = now + 900 + R() * 1600; else this.retryAt = now + 250;
+    }
+    seats.forEach((seat) => { if (M.shipAdj.has(seat) && !this.wagons.some((w) => w.seat === seat && w.kind === "ship") && R() < dt * 0.15) this.spawnWagon(seat, null, null, "ship"); });
     const owned = M.ports.filter((p) => this.portOwner(p.edgeId) != null).length;
     const wantB = Math.min(LIMITS.boats, Math.min(2, 1 + Math.floor(M.ports.length / 5)) + Math.min(2, owned));
     if (this.boats.length < wantB && now >= this.nextBoat) {
@@ -233,13 +242,15 @@ export class LifeSim {
     this.wagons.forEach((w, i) => {
       if (w.holdUntil && now < w.holdUntil) return;
       let wait = false;
-      if (w.kind !== "ship" && (w.wait || 0) < 1500) pos.forEach((q, j) => { if (j === i || wait) return; const a = pos[i], dx = q.x - a.x, dy = q.y - a.y; if (Math.hypot(dx, dy) < hs * 0.45 && dx * Math.cos(a.ang) + dy * Math.sin(a.ang) > 0 && (j < i || this.wagons[j].wait)) wait = true; });
-      if (wait) { w.wait = (w.wait || 0) + dt * 1000; return; }
+      if (w.gone) return;
+      if (w.kind !== "ship") pos.forEach((q, j) => { if (j === i || wait || this.wagons[j].gone) return; const a = pos[i], dx = q.x - a.x, dy = q.y - a.y; if (Math.hypot(dx, dy) < hs * 0.45 && dx * Math.cos(a.ang) + dy * Math.sin(a.ang) > 0 && (j < i || this.wagons[j].wait)) wait = true; });
+      // it never drives through another: after 1.5 s of waiting it fades away where it stands (it has turned off the road)
+      if (wait) { w.wait = (w.wait || 0) + dt * 1000; if (w.wait > 1500) w.gone = now; return; }
       w.wait = 0;
       w.d += w.v * dt * k;
     });
     this.boats.forEach((p) => { if (!(p.holdUntil && now < p.holdUntil)) p.d += p.v * dt * k; });
-    this.wagons = this.wagons.filter((p) => p.d < p.L);
+    this.wagons = this.wagons.filter((p) => p.d < p.L && !(p.gone && now - p.gone > 450));
     this.boats = this.boats.filter((p) => p.d < p.L);
     // at most two new puffs in any 120 ms (whatever the frame rate): after a pause the towns do not all puff at once
     this.puffStarts = (this.puffStarts || []).filter((t) => now - t < 120);
