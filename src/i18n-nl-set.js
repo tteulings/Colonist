@@ -16,7 +16,7 @@ export const NL_SET = [
   // w85 Settings: a short main page and its layers
   ["In 3D the land always looks the same.", "In 3D is het land altijd hetzelfde."], ["In 3D the land always looks the same. The pieces, cards and buttons do follow the theme.", "In 3D ziet het land er altijd hetzelfde uit. De stukken, kaarten en knoppen volgen wel het thema."],
   ["During the game", "Tijdens het spel"], ["Confirming", "Bevestigen"], ["Review and win chance", "Terugblik en winkans"], ["Motion and gestures", "Beweging en gebaren"], ["Gestures", "Gebaren"], ["Shake", "Schudden"],
-  ["Leaderboards and privacy", "Ranglijsten en privacy"], ["Your data", "Je gegevens"], ["About Katan", "Over Katan"], ["Version {x}", "Versie {x}"], ["Version {x} is ready", "Versie {x} staat klaar"], ["Who is strongest, and how they play", "Wie het sterkst is en hoe ze spelen"],
+  ["Leaderboards and privacy", "Ranglijsten en privacy"], ["save your data", "je gegevens bewaren"], ["About Katan", "Over Katan"], ["Version {x}", "Versie {x}"], ["Version {x} is ready", "Versie {x} staat klaar"], ["Who is strongest, and how they play", "Wie het sterkst is en hoe ze spelen"],
   ["On your turn, roll, robber and offers.", "Bij je beurt, worp, rover en ruilaanbod."],
   ["A thin bar under the players, or a number on each player.", "Een dunne balk onder de spelers, of een getal bij elke speler."], ["The win chance gets more precise while you think. Off saves battery.", "De winkans wordt preciezer terwijl je nadenkt. Uit spaart batterij."],
   ["A quick overview.", "Een snel overzicht."], ["The whole game accurately. You can keep playing.", "Het hele spel nauwkeurig. Je kunt verder spelen."], ["Only the moves you tap, very precise.", "Alleen de zetten die je aantikt, zeer precies."],
