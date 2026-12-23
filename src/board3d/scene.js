@@ -224,7 +224,7 @@ export function createBoard3D(canvas, opt = {}) {
     const was = HOME.el, d0 = solve(steeper && !wide ? 1.15 : EL0); if (!(steeper && !wide) && !wide && ppu(d0) < 31) for (const el of [1.2, 1.1, 1, 0.92, EL0]) if (solve(el) <= d0 * 1.02) break; if (Math.abs(v.el - was) < 1e-3) v.el = HOME.el; mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns(); hangMoon();
   }
   const pads = () => ({ x: 4, top: 20, bottom: 20, ...(typeof opt.pad === "function" ? opt.pad() : opt.pad) });
-  let refW = 0, refH = 0, free = [0, 1e5], moon = null, moonNow = null, steeper = false; // free: from where to where (px from the bottom) no button or bar lies over the sea
+  let refW = 0, refH = 0, free = [0, 1e5], moon = null, moonNow = null, moonAt = 0, steeper = false; // free: from where to where (px from the bottom) no button or bar lies over the sea
   function resize() {
     const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H;
     if (Math.abs(W - refW) > 1 || Math.abs(H - refH) > refH * 0.3) { refW = W; refH = H; } cam.fov = 2 * Math.atan(Math.tan(23 * Math.PI / 180) * H / refH) * 180 / Math.PI; // a bar below that grows or shrinks takes sea, not a different view of the island
@@ -257,18 +257,23 @@ export function createBoard3D(canvas, opt = {}) {
 
   /** Where the light comes from: by day over your left shoulder, at night from the moon, behind the island, on its own side. */
   function aim() { sun.position.set(...(night ? [moon?.x > W / 2 ? 4.6 : -4.6, 9, -4.4] : [-3.4, 9, 5.4])).multiplyScalar((extent + 1.1) / 6.4); renderer.shadowMap.needsUpdate = true; }
-  /** The moon stands where its mirror image, in the starting view, lies in the widest free water above the island (or beside it), off the buttons, bars and signs. From there on it is a true reflection. */
+  /** The moon stands where its mirror image, in the starting view, lies in the widest free water above the island (or beside it), off the buttons, bars and signs: at the upper right, where the flat board has it (moonAt, if the page knows the spot). From there on it is a true reflection. */
   function hangMoon() {
-    if (!B || W < 2) return; const P0 = pads(), key = [W, refH, P0.top, HOME.el, fitD.toFixed(1), extent, S.signs.length].join(); if (moon?.key === key) return; /* a bar that comes or goes does not move the moon */ const r = clamp(Math.min(W, H) * 0.04, 13, 21), keepOut = (P0.keep || []).concat(P0.moon || []); place({ ...HOME, ...mid0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, k0 = ppu(fitD);
+    if (!B || W < 2) return; const P0 = pads(), key = [W, refH, P0.top, P0.moonAt, HOME.el, fitD.toFixed(1), extent, S.signs.length].join(); if (moon?.key === key) return; /* a bar that comes or goes does not move the moon */ const r = clamp(Math.min(W, H) * 0.04, 13, 21), keepOut = (P0.keep || []).concat(P0.moon || []); place({ ...HOME, ...mid0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, k0 = ppu(fitD);
     const full = B.hexes.filter((h) => h.resource !== "sea").map((h) => [...at(h.x, TOP, h.z), k0 * 1.12]).concat(S.signs.map((s) => [...at(s.x, 0.3, s.z), k0 * 0.62])), top = Math.max(P0.top, 0), low = H - (P0.under ?? P0.bottom); let best = null;
     for (let y = top + r + 4; y < low - r; y += 4) for (let x = r * 1.6; x < W - r * 1.6; x += 4) {
       let room = Math.min(x, W - x, y - top + r) - r; for (const [a, b, m] of full) room = Math.min(room, Math.hypot(a - x, b - y) - m - r); for (const [a, b, c, e] of keepOut) room = Math.min(room, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - e)) - r);
       let tail = 9; for (const [a, b, m] of full) tail = Math.min(tail, (Math.hypot(a - x, b - y - r * 3) - m) / r); // room for the path of light
-      const c = Math.min(room, r * 1.5) + Math.min(tail, 2) * r * 0.5 - (y > H * 0.45 ? r * 2 : 0) - Math.abs(x - W * 0.3) * 0.08; if (!best || c > best.c) best = { c, x, y, room };
+      const c = Math.min(room, r * 1.5) + Math.min(tail, 2) * r * 0.5 - (y > H * 0.45 ? r * 2 : 0) - Math.abs(x - W * 0.8) * 0.08; if (!best || c > best.c) best = { c, x, y, room };
     }
-    if (!best) return; const ray3 = new Vector3(best.x / W * 2 - 1, 1 - best.y / H * 2, 0.5).unproject(cam).sub(cam.position).normalize(); const side = moon?.x > W / 2; moon = { key, x: best.x, y: best.y, r, room: best.room, dir: [ray3.x, -ray3.y, ray3.z], wide: r * 2 * Math.tan(cam.fov * Math.PI / 360) / H }; moonlight(); if (night && side !== moon.x > W / 2) aim();
+    if (P0.moonAt) { const [x, y] = P0.moonAt; best = { x, y, room: Math.min(...full.map(([a, b, m]) => Math.hypot(a - x, b - y) - m - r)) }; }
+    if (!best) return; const ray3 = new Vector3(best.x / W * 2 - 1, 1 - best.y / H * 2, 0.5).unproject(cam).sub(cam.position).normalize(); const side = moon?.x > W / 2; moon = { key, x: best.x, y: best.y, r, room: best.room, dir: [ray3.x, -ray3.y, ray3.z] }; if (night && side !== moon.x > W / 2) aim();
   }
-  function moonlight() { if (!moon) { sea.u.uMoon.value = [0, 0, -1, 0]; return; } const to = [...moon.dir, moon.wide]; moonNow = moonNow && night ? moonNow.map((q, i) => q + (to[i] - q) * 0.08) : to; /* it glides to a new place */ const l = Math.hypot(moonNow[0], moonNow[1], moonNow[2]); sea.u.uMoon.value = [moonNow[0] / l, moonNow[1] / l, moonNow[2] / l, night ? moonNow[3] : 0]; }
+  /** Before every frame at night: where the moon's mirror image is seen now. It glides when its place changes. */
+  function moonlight() {
+    if (!moon || !night) { sea.u.uMoon.value = [0, 0, 0]; moonNow = null; return; } const now = performance.now(), k = moonNow ? 1 - Math.exp(-(now - moonAt) / 250) : 1, a = moonNow || moon.dir; moonAt = now; moonNow = moon.dir.map((q, i) => a[i] + (q - a[i]) * k);
+    const p = new Vector3(moonNow[0], -moonNow[1], moonNow[2]).multiplyScalar(10).add(cam.position), ahead = p.clone().applyMatrix4(cam.matrixWorldInverse).z < 0; p.project(cam); sea.u.uMoon.value = ahead ? [(p.x + 1) / 2 * W * dpr, (p.y + 1) / 2 * H * dpr, moon.r * dpr] : [0, 0, 0];
+  }
   /** While you choose spots all over the island (set-up) an upright phone looks down more steeply: the far rows lie further apart, for your finger. */
   function steep(on) { on = !!on; if (on === steeper) return; const home_ = !tween && Math.abs(v.d - fitD) < 0.01 && Math.abs(v.el - HOME.el) < 1e-3 && Math.abs(v.yaw - HOME.yaw) < 1e-3, was = { ...v }; steeper = on; if (!B) return; fit(); Object.assign(v, was); if (home_) home(); keep(); dirty = true; }
 
@@ -281,7 +286,7 @@ export function createBoard3D(canvas, opt = {}) {
   const edgeGeo = new PlaneGeometry(1, 2); edgeGeo.rotateX(-Math.PI / 2);
   const edgeMarks = pool(edgeGeo, own(new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: spotU, vertexShader: "varying vec2 vP; varying float vK; uniform float uPx; void main(){ vK = instanceMatrix[1][1]; vP = vec2(position.x / uPx, position.z * 5.5); mat4 m = instanceMatrix; m[1][1] = 1.; gl_Position = projectionMatrix * viewMatrix * m * vec4(position.x * .6, 0., position.z * 5.5 * uPx, 1.); vP.x *= .6; }",
     fragmentShader: `varying vec2 vP; varying float vK; uniform vec3 uCol; uniform float uPx;
-    void main(){ float half_ = .3 / uPx, n = vK > 1.5 ? 1. : 3., w = 2. * half_ / n, x = mod(vP.x + half_, w) - w * .5, dx = abs(x) - (w * .5 - 2.2), y = abs(vP.y), e = max(dx, y - 3.4), i = max(dx + 1.6, y - 1.9);
+    void main(){ float half_ = .3 / uPx, n = vK > 1.5 ? 1. : 2., w = 2. * half_ / n, x = mod(vP.x + half_, w) - w * .5, dx = abs(x) - (w * .5 - 1.4), y = abs(vP.y), e = max(dx, y - 3.1), i = max(dx + 1.2, y - 1.9);
       float a = 1. - smoothstep(-.4, .6, e), k = 1. - smoothstep(-.5, .5, i); if (a < .01) discard; gl_FragColor = vec4(mix(vec3(1.), uCol, k), a);\n#include <colorspace_fragment>\n}` })), { order: 9, shadow: false });
   let marks = null; const wp = new Vector3(), seen = (x, y, z) => { wp.set(x, y, z).project(cam); return [(wp.x + 1) * W / 2, (1 - wp.y) * H / 2]; }, SPOT_Y = TOP + 0.03, ends = (id, t = 0) => { const [a, b] = B.edges[id].nodes.map((i) => B.nodes[i]); return [[a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t], [b.x + (a.x - b.x) * t, b.z + (a.z - b.z) * t]]; };
   /** m: { nodes: [id], edges: [id], color, chosen: { edge, id } } or null. */
@@ -303,14 +308,14 @@ export function createBoard3D(canvas, opt = {}) {
   function away() { if (nearer) { nearer = false; home(); } }
 
   function setNight(o) {
-    night = !!o; aim(); moonlight(); u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#C6D6F6" : "#FFE9C4"); sun.intensity = o ? 1.15 : 2.75; sky.color.set(o ? "#AFC0DC" : "#E4F2FF"); sky.groundColor.set(o ? "#6A7480" : "#D9C49A"); sky.intensity = o ? 1.15 : 1.65; sea.u.uDark.value = o ? 0.4 : 1;
+    night = !!o; aim(); u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#C6D6F6" : "#FFE9C4"); sun.intensity = o ? 1.15 : 2.75; sky.color.set(o ? "#AFC0DC" : "#E4F2FF"); sky.groundColor.set(o ? "#6A7480" : "#D9C49A"); sky.intensity = o ? 1.15 : 1.65; sea.u.uDark.value = o ? 0.4 : 1;
     line.color.set(o ? "#D5DAD6" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.84 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(o ? "#10323E" : "#2F939D"); dirty = true;
   }
 
   // ── the loop: full speed while you move the board, 30 a second for the life on it, nothing at all when stopped or (reduced motion) still ──
   let baked = false, raf = 0, last = 0, slow = 0, draws = 0;
   function level() { // how much detail the zoom is worth
-    const p = ppu(); lod.far = 1 - smooth(58, 105, p); u.uFar.value = lod.far; glowDim.value = 0.5 - 0.28 * lod.far; u.uGrow.value = clamp((1.1 + 0.5 * (1 - lod.far)) / p, 0.004, 0.045); lod.stale ||= lod.near === null; lod.near = lod.close = p > 100;
+    const p = ppu(); lod.far = 1 - smooth(58, 105, p); u.uFar.value = lod.far; glowDim.value = 0.42 - 0.32 * lod.far; /* from afar the houses must stay apart */ u.uGrow.value = clamp((1.1 + 0.5 * (1 - lod.far)) / p, 0.004, 0.045); lod.stale ||= lod.near === null; lod.near = lod.close = p > 100;
     split();
   }
   /** Close up only the places and fields you can see get their full shape, the others stay simple. */
@@ -319,7 +324,7 @@ export function createBoard3D(canvas, opt = {}) {
     const P0 = new Set(n ? S.places.filter((q) => sees(q.x, q.z, 0.4, 108)).map((q) => q.id) : []), H0 = new Set(n ? B.hexes.filter((h) => sees(h.x, h.z, 0.8, 135)).map((h) => h.id) : []), key = `${n}|${[...P0]}|${[...H0]}`; if (key === lod.key && !lod.stale) return; lod.key = key; lod.stale = false;
     const two = (l, a, b, has) => { const x = [], y = []; l.forEach((o) => (has(o) ? x : y).push(o)); a.fill(x); b.fill(y); }; Object.entries(S.now).forEach(([k, l]) => (detail[k] ? detail[k].fill(l.filter((o) => P0.has(o.n))) : two(l, near[k], far[k], (o) => P0.has(o.n)))); two(S.grain, P.grain, P.grainFar, (o) => H0.has(o.h)); two(S.huts, cottages[0], cottages[1], (o) => H0.has(o.h)); [P.folk, P.hens].forEach((q) => { q.on = n; q.show(); });
   }
-  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); if (night) moonlight(); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
+  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); moonlight(); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
   /** A slower phone gets fewer pixels first, then the offer to go back to the flat board; after a good while the pixels come back (each time it was too much, the wait doubles).
    *  Only quiet frames count: what a drag, a spin or the frame after it cost says little about the board at rest. */
   const FULL = dpr; let good = 0, wait = 200, rest = 0;

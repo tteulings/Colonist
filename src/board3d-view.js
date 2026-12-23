@@ -113,8 +113,9 @@ class View {
     if (!phone || wide) L.low = Math.min(L.low, w.bottom - 16); // the lowest the free part ever got
     const top = Math.max(12, L.top - w.top), bottom = Math.max(phone && !wide ? 24 : 16, w.bottom - L.low), keep = [];
     if (wide) { const put = (r, m = 6) => r && keep.push([r.left - w.left - m, r.top - w.top - m, r.right - w.left + m, r.bottom - w.top + m]); document.querySelectorAll("#boardWrap .board-tools .btn").forEach((b) => put(box(b))); if (phone) keep.push([w.width - 160, top - 6, w.width, top + 50]); /* the dice */ else keep.push([0, 0, 250, 104]); /* whose turn */ }
-    el.style.setProperty("--b3dt", phone ? `${Math.min(72, Math.round(wide ? Math.max(0, top - 12) : top))}px` : "0px"); el.style.setProperty("--b3db", !phone ? "0px" : wide ? "10px" : "40px"); // where the 3D sea fades into the page's
-    return { x: phone && !wide ? 16 : 12 /* the outermost city stays whole */, top, bottom, keep };
+    const zoom = phone && !wide && tools && this.night_ ? box("#boardWrap .board-tools .btn") : null; /* the moon hangs at the height of the zoom buttons, as on the flat board: there the sea may not fade away */
+    el.style.setProperty("--b3dt", zoom ? "12px" : phone ? `${Math.min(72, Math.round(wide ? Math.max(0, top - 12) : top))}px` : "0px"); el.style.setProperty("--b3db", !phone ? "0px" : wide ? "10px" : "40px"); // where the 3D sea fades into the page's
+    return { x: phone && !wide ? 16 : 12 /* the outermost city stays whole */, top, bottom, keep, moonAt: zoom ? [Math.round(w.width * 0.8), Math.round(zoom.top + zoom.height / 2 - w.top)] : null };
   }
   flat() { const g = this.g; this.shown = false; delete g.worldToScreen; delete g.screenToWorld; this.okay(null); delete g.resetViewTransform; delete g.zoomBy; if (g.canvas) g.canvas.style.visibility = ""; this.board?.stop(); this.canvas?.classList.remove("on"); g.requestBoardDraw?.(); this.words(); this.hush(); }
   drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.btn?.remove(); this.canvas = this.btn = null; this.sig = ""; }
@@ -130,7 +131,7 @@ class View {
     if (!this.on || !this.dead || this.gaveUp || this.loading || document.hidden) return; clearTimeout(this.again);
     if (!webglOk()) { this.fail(this.dead); return; } this.dead = ""; this.sync(); document.dispatchEvent(new CustomEvent("colonist:board3d"));
   }
-  night() { this.board?.setNight(effectivePalette() === "night"); }
+  night() { this.night_ = effectivePalette() === "night"; this.board?.setNight(this.night_); if (this.shown) this.board.resize(); }
   /** A tap on the 3D board while you can build: the flat board comes up for the rest of this turn (or until you have built). */
   tap(p) {
     const g = this.g; if (picking(g)) { this.marks(); const n = this.board.nearest(p.px, p.py); if (n?.unclear) { this.board.closer(p.px, p.py); return; } const G = g.geometry, R = this.canvas.getBoundingClientRect(); let x, y; if (n?.edge) { const [a, b] = G.edges[n.id].nodes.map((i) => G.nodes[i]); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; } else if (n) ({ x, y } = G.nodes[n.id]); else if (p.x != null) ({ x, y } = this.mod.fromBoard(g, p.x, p.z)); else return;
