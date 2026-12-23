@@ -84,16 +84,17 @@ export function createBoard3D(canvas, opt = {}) {
       S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); herd.set(S.sheep); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
       S.huts = gather("houses");
     }
-    ports(); pieces(); if (before) grown(before); birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber)); live(); if (!fresh && robberWas !== B.robber) soon(() => robberCame(robberWas), delay); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
+    ports(); pieces(); if (before) grown(before); birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber), S.places); live(); if (!fresh && robberWas !== B.robber) soon(() => robberCame(robberWas), delay); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
     if (fresh) { fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
   }
   // ── what lives here answers to the game (never with reduced motion) ──
+  const back = () => { const c = 1 / Math.tan(HOME.el); return [Math.sin(HOME.yaw) * c, Math.cos(HOME.yaw) * c]; }; // per unit of height, how much nearer to you something in the air is than the ground it is seen over
   function robberCame(was) {
     herd.calmDown(was); const h = B.hexes[B.robber]; if (calm()) { S.walks.forEach((w) => { w.d = clamp(w.d, w.lo, w.hi); }); return; } if (!h || !isLand(h)) return;
-    const x = h.x + T.ROB.x, z = h.z + T.ROB.z; B.hexes.forEach((o) => { if (o.resource === "sheep" && Math.hypot(o.x - h.x, o.z - h.z) < 1.8) herd.flee(o.id, x, z, o === h); }); if (h.resource === "wood") birds.fly(h, x, z); S.walks.forEach(scare); since = -3; dirty = true;
+    const x = h.x + T.ROB.x, z = h.z + T.ROB.z; B.hexes.forEach((o) => { if (o.resource === "sheep" && Math.hypot(o.x - h.x, o.z - h.z) < 1.8) herd.flee(o.id, x, z, o === h); }); if (h.resource === "wood") birds.fly(h, x, z, 11, back()); S.walks.forEach(scare); since = -3; dirty = true;
   }
   /** A 7: the sheep run this way and that, the birds go up. */
-  function seven(delay = 0) { if (!B || calm()) return; soon(() => { herd.scatter(); birds.startle(); since = -3; dirty = true; }, delay); }
+  function seven(delay = 0) { if (!B || calm()) return; soon(() => { herd.scatter(); birds.startle(back()); since = -3; dirty = true; }, delay); }
   /** A place that was just built or became a city goes up in a second or so. */
   function grown(before) { const n = B.nodes.find((q) => q.structure && before.get(q.id) !== q.structure); if (!n || calm()) return; rise = { n, t: 0, big: !!before.get(n.id) }; }
 
@@ -189,7 +190,7 @@ export function createBoard3D(canvas, opt = {}) {
     if (calm()) herd.still(); else herd.step(dt); herd.list.forEach((q, i) => { const y = T.ground(q.h, q.x, q.z), k = q.size * (0.54 + 0.5 * lod.far), X = q.h.x + q.x, Z = q.h.z + q.z;
       P.sheep.at(i, M(X, y + herd.up(q), Z, q.yaw, k)); shade(X + 0.02, y + 0.02, Z, q.yaw, 0.09 * k);
     }); if (S.sheep.length) P.sheep.done();
-    const wing = [], c0 = 1 / Math.tan(HOME.el), up = birds.step(dt, (x, y, z, yaw, k) => { k *= 1.05 + 0.75 * lod.far; wing.push({ m: M(x, y, z, yaw, Math.max(0.001, k)) }); if (y < 1.7) shade(x + 0.1, TOP + 0.13, z + 0.08, yaw, 0.045 * k); }, [Math.sin(HOME.yaw) * c0, Math.cos(HOME.yaw) * c0], since >= GAP); if (up) since = 0; P.birds.fill(wing);
+    const wing = [], up = birds.step(dt, (x, y, z, yaw, k) => { k *= 1.05 + 0.75 * lod.far; wing.push({ m: M(x, y, z, yaw, Math.max(0.001, k)) }); if (y < 1.7) shade(x + 0.1, TOP + 0.13, z + 0.08, yaw, 0.045 * k); }, back(), since >= GAP); if (up) since = 0; P.birds.fill(wing);
     if (close) {
       S.people.forEach((o, i) => { const q = (t * 0.045 + o.k) % 1, go = q < 0.5 ? smooth(0.06, 0.44, q) : 1 - smooth(0.56, 0.94, q), city = o.n.structure === "city", a = o.n.dirs[o.i % 3] + (o.i > 2 ? 0.09 : -0.07), r = city ? 0.13 + go * 0.21 : 0.06 + go * 0.17, X = o.n.x + Math.cos(a) * r, Z = o.n.z + Math.sin(a) * r, step = go > 0.01 && go < 0.99 ? Math.abs(Math.sin(t * 9 + o.k * 9)) * 0.004 : 0; P.folk.at(i, M(X, TOP + (city ? hillY(r) : 0.012) + step, Z, -a + (q > 0.5 ? Math.PI : 0), 0.75)); shade(X, TOP + (city ? hillY(r) : 0.012) + 0.003, Z, 0, 0.016); }); if (S.people.length) P.folk.done();
       S.hens.forEach((o, i) => { const q = t * 0.3 + o.k * 9, sg = Math.floor(q), f = smooth(0.75, 1, q - sg), w = (n) => [0.03 + o.i * 0.03 + Math.sin(n * 7.1 + o.i) * 0.03, 0.09 + Math.cos(n * 4.3 + o.i * 2) * 0.03], A = w(sg), C = w(sg + 1), x = A[0] + (C[0] - A[0]) * f, z = A[1] + (C[1] - A[1]) * f, c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw); P.hens.at(i, M(o.n.x + x * c + z * s, TOP + 0.012, o.n.z - x * s + z * c, [0, sg * 2.4 + o.i, q - sg < 0.6 && Math.sin(t * 11 + o.i) > 0.3 ? -0.5 : 0], 0.75)); }); if (S.hens.length) P.hens.done();
@@ -223,11 +224,11 @@ export function createBoard3D(canvas, opt = {}) {
     const was = HOME.el, d0 = solve(EL0); if (!wide && ppu(d0) < 31) for (const el of [1.2, 1.1, 1, 0.92, EL0]) if (solve(el) <= d0 * 1.02) break; if (Math.abs(v.el - was) < 1e-3) v.el = HOME.el; mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns();
   }
   const pads = () => ({ x: 4, top: 20, bottom: 20, ...(typeof opt.pad === "function" ? opt.pad() : opt.pad) });
-  let refW = 0, refH = 0;
+  let refW = 0, refH = 0, free = [0, 1e5]; // free: from where to where (px from the bottom) no button or bar lies over the sea
   function resize() {
     const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H;
     if (Math.abs(W - refW) > 1 || Math.abs(H - refH) > refH * 0.3) { refW = W; refH = H; } cam.fov = 2 * Math.atan(Math.tan(23 * Math.PI / 180) * H / refH) * 180 / Math.PI; // a bar below that grows or shrinks takes sea, not a different view of the island
-    { const q = pads(); cam.setViewOffset(W, H, ((q.right || 0) - (q.left || 0)) / 2, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); dirty = true;
+    { const q = pads(); free = [q.under ?? q.bottom, H - Math.max(q.top, ...(q.keep || []).map((k) => k[3]))]; cam.setViewOffset(W, H, ((q.right || 0) - (q.left || 0)) / 2, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); dirty = true;
   }
   /** A harbour sign that is held inside the screen in the starting view steps up or down along the edge, off the roads, places and numbers there. */
   function clearSigns() {
@@ -271,7 +272,7 @@ export function createBoard3D(canvas, opt = {}) {
     const P0 = new Set(n ? S.places.filter((q) => sees(q.x, q.z, 0.4, 108)).map((q) => q.id) : []), H0 = new Set(n ? B.hexes.filter((h) => sees(h.x, h.z, 0.8, 135)).map((h) => h.id) : []), key = `${n}|${[...P0]}|${[...H0]}`; if (key === lod.key && !lod.stale) return; lod.key = key; lod.stale = false;
     const two = (l, a, b, has) => { const x = [], y = []; l.forEach((o) => (has(o) ? x : y).push(o)); a.fill(x); b.fill(y); }; Object.entries(S.now).forEach(([k, l]) => (detail[k] ? detail[k].fill(l.filter((o) => P0.has(o.n))) : two(l, near[k], far[k], (o) => P0.has(o.n)))); two(S.grain, P.grain, P.grainFar, (o) => H0.has(o.h)); two(S.huts, cottages[0], cottages[1], (o) => H0.has(o.h)); [P.folk, P.hens].forEach((q) => { q.on = n; q.show(); });
   }
-  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; baked = renderer.shadowMap.needsUpdate; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
+  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
   /** A slower phone gets fewer pixels first, then the offer to go back to the flat board; after a good while the pixels come back (each time it was too much, the wait doubles).
    *  Only quiet frames count: what a drag, a spin or the frame after it cost says little about the board at rest. */
   const FULL = dpr; let good = 0, wait = 200, rest = 0;

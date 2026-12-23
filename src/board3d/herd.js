@@ -40,23 +40,26 @@ export function makeHerd(free) {
 /** Calm, as on the flat board (src/themes/board-life-sim.js): one flock of three at a time over one forest, then a quiet sky for 15 to 30 seconds.
  *  Only the robber and a 7 send up a bigger flight, and that heads for the sea. */
 export function makeBirds() {
-  const N = 3, UP = 3.6, R = rng(777); let flock = null, burst = [], woods = [], last = -1, wait = 6 + R() * 8;
+  const N = 3, UP = 3.6, R = rng(777); let flock = null, burst = [], woods = [], towns = [], last = -1, wait = 6 + R() * 8;
   const api = {
     get flocks() { return flock ? [flock] : []; }, get burst() { return burst; },
     /** woods: the forests everyone can see, without the robber's. */
-    set(l) { woods = l; if (flock && !l.some((h) => h.id === flock.h.id)) { flock = null; wait = 15 + R() * 15; } },
-    /** From the trees of tile h: out to sea, or from the middle of the island away from (x, z). */
-    fly(h, x, z, n = 11) { const out = Math.hypot(h.x, h.z) > 0.9 ? Math.atan2(h.z, h.x) : Math.atan2(h.z - z, h.x - x); for (let i = 0; i < n; i += 1) { const a = R() * TAU, r = 0.2 + R() * 0.4, d = out + (R() - 0.5) * 0.8; burst.push({ x: h.x + Math.cos(a) * r, z: h.z + Math.sin(a) * r, dx: Math.cos(d), dz: Math.sin(d), t: -R() * 0.35, v: 0.75 + R() * 0.5, k: R() }); } },
+    set(l, places = []) { woods = l; towns = places; if (flock && !l.some((h) => h.id === flock.h.id)) { flock = null; wait = 15 + R() * 15; } },
+    /** From the trees of tile h, away from (x, z) or out to sea: the way that passes the fewest towns, as you see them (what flies at height y is seen lean * y further back). */
+    fly(h, x, z, n = 11, lean = [0, 0]) {
+      const far = Math.hypot(h.x, h.z) > 0.9, want = far ? Math.atan2(h.z, h.x) : Math.atan2(h.z - z, h.x - x); let out = want, least = 1e9; wait = Math.max(wait, 15);
+      for (let k = 0; k < 24; k += 1) { const a = want + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * TAU / 24; let c = Math.abs(turnTo(want, a)) * (far ? 1.2 : 0.5); for (let d = 0.5; d < 4; d += 0.35) { const y = 0.5 + 1.25 * (1 - (1 - Math.min(1, d / 4)) ** 2.4), X = h.x + Math.cos(a) * d - lean[0] * y, Z = h.z + Math.sin(a) * d - lean[1] * y; towns.forEach((t) => { if (Math.hypot(t.x - X, t.z - Z) < 0.45 + d * 0.12) c += 1; }); } if (c < least - 1e-9) { least = c; out = a; } }
+      for (let i = 0; i < n; i += 1) { const a = R() * TAU, r = 0.2 + R() * 0.4, d = out + (R() - 0.5) * 0.5; burst.push({ x: h.x + Math.cos(a) * r, z: h.z + Math.sin(a) * r, dx: Math.cos(d), dz: Math.sin(d), t: -R() * 0.35, v: 0.75 + R() * 0.5, k: R() }); } },
     /** A 7: the flock goes up, and a flight leaves the outermost forest (not when the robber just sent one up). */
-    startle() { if (flock) flock.up = 0; const h = [...woods].sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0]; if (h && !burst.length) api.fly(h, 0, 0, 7); },
+    startle(lean) { if (flock) flock.up = 0; const h = [...woods].sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0]; if (h && !burst.length) api.fly(h, 0, 0, 7, lean); },
     clear() { burst = []; flock = null; woods = []; last = -1; wait = 6 + R() * 8; },
     /** out(x, y, z, yaw, size) for every bird now. lean: how far toward the viewer a circle at height 1 must lie to be seen over its own tile. free: nothing else started just now.
      *  True when a flock starts. */
     step(dt, out, lean = [0, 0], free = true) {
       let began = false; if (!flock && dt > 0) { wait -= dt; if (wait <= 0 && free && !burst.length && woods.length) { const l = woods.length > 1 ? woods.filter((h) => h.id !== last) : woods, h = l[Math.floor(R() * l.length)]; last = h.id; flock = { h, a: R() * TAU, dir: R() < 0.5 ? 1 : -1, t: 0, life: 7 + R() * 2, up: 9 }; began = true; } }
       if (flock) {
-        const f = flock; f.t += dt; f.up += dt; f.a += dt * f.dir * (f.up < 2.4 ? 1.5 : 0.75); const e = f.up < 2.4 ? Math.sin(f.up / 2.4 * Math.PI) : 0, k = clamp(Math.min(f.t, f.life - f.t) / 0.9, 0, 1), Y = 0.34 + 0.28 * k + e * 0.22;
-        if (f.t >= f.life) { flock = null; wait = 15 + R() * 15; } else for (let i = 0; i < N; i += 1) { const a = f.a - f.dir * (i * 0.6 + Math.sin(f.a * 0.7 + i) * 0.08), r = 0.3 + (i % 2) * 0.1 + Math.sin(f.a * 1.3 + i * 2) * 0.03 + e * 0.08, y = Y + i * 0.05; out(f.h.x + Math.cos(a) * r + lean[0] * (y - 0.15), y, f.h.z + Math.sin(a) * r + lean[1] * (y - 0.15), -a - f.dir * Math.PI / 2, k); }
+        const f = flock; f.t += dt; f.up += dt; f.a += dt * f.dir * (f.up < 2.4 ? 1.5 : 0.75); const e = f.up < 2.4 ? Math.sin(f.up / 2.4 * Math.PI) : 0, k = clamp(Math.min(f.t, f.life - f.t) / 0.9, 0, 1), Y = 0.4 + 0.35 * k + e * 0.22;
+        if (f.t >= f.life) { flock = null; wait = 15 + R() * 15; } else for (let i = 0; i < N; i += 1) { const a = f.a - f.dir * (i * 0.6 + Math.sin(f.a * 0.7 + i) * 0.08), r = 0.43 + (i % 2) * 0.07 /* round the number, not behind it */ + Math.sin(f.a * 1.3 + i * 2) * 0.03 + e * 0.08, y = Y + i * 0.05; out(f.h.x + Math.cos(a) * r + lean[0] * (y - 0.15), y, f.h.z + Math.sin(a) * r + lean[1] * (y - 0.15), -a - f.dir * Math.PI / 2, k); }
       }
       burst = burst.filter((b) => (b.t += dt) < UP); burst.forEach((b) => { if (b.t < 0) return; const q = b.t / UP, d = b.v * b.t * (0.5 + 0.5 * Math.min(1, b.t)); out(b.x + b.dx * d + Math.sin(b.t * 3 + b.k * 9) * 0.05, 0.5 + 1.25 * (1 - (1 - q) ** 2.4), b.z + b.dz * d, Math.atan2(-b.dz, b.dx), Math.min(1, b.t * 5) * Math.min(1, (1 - q) * 3)); });
       return began;

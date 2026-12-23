@@ -12,13 +12,13 @@ const SURF = `
       float beat(vec2 p){ return uT / EVERY + nois(p * .55) * 1.6; } // not the whole coast at once
       vec2 swash(vec2 p){ float q = fract(beat(p) + SHORE / GAP), up = (.07 + .1 * nois(p * 1.7 + 9.)); return vec2(SHORE - up * sin(3.1416 * pow(min(q / .8, 1.), .62)), q); }`;
 export function makeSea() {
-  const N = 192, field = new Uint16Array(N * N), dist = new DataTexture(field, N, N, RedFormat, HalfFloatType), u = { uDist: { value: dist }, uT: { value: 0 }, uR: { value: 9 }, uDark: { value: 1 } }; dist.minFilter = dist.magFilter = LinearFilter;
+  const N = 192, field = new Uint16Array(N * N), dist = new DataTexture(field, N, N, RedFormat, HalfFloatType), u = { uDist: { value: dist }, uT: { value: 0 }, uR: { value: 9 }, uDark: { value: 1 }, uFree: { value: [-1e5, 1e5] } }; dist.minFilter = dist.magFilter = LinearFilter;
   const mat = new MeshLambertMaterial({ color: "#fff" });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = position.xz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec2 vW; uniform float uDark; ${SURF}
+      varying vec2 vW; uniform float uDark; uniform vec2 uFree; ${SURF}
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }`).replace("#include <color_fragment>", `
       float d = coast(vW);
       float a = vW.x * 1.9 + vW.y * 1.3, a2 = vW.y * 2.3 - vW.x * 1.1, w = sin(a * 2.3 + uT * .5) * .025 + sin(a2 * 3.1 - uT * .33) * .018, lap = sin(uT * .8 + a * .5) * .035;
@@ -37,9 +37,11 @@ export function makeSea() {
       float near_ = 1. - smoothstep(.5, 1.32, d + (n1 - .5) * .35), body = smoothstep(.22, .5, n1 + near_ * .35);
       F = clamp(trail * near_ * body, 0., 1.) * .82;
       F = max(F, (1. - smoothstep(.0, .02, abs(d + lap * .4 - SHORE - .012))) * .5); }
-      if (d > 1.25) { vec2 dr = vW + vec2(.105, .2) * uT, g = vec2(dr.x * 1.1 + sin(dr.y * 1.7) * .3, dr.y * 2.3), id = floor(g); float rnd = hash1(id); // the crests drift with the swell
-      vec2 q = fract(g) - .5; float arc = abs(q.y + q.x * q.x * 1.6 - .08 * sin(uT * .7 + rnd * 6.)); float on = step(.8, rnd) * smoothstep(.0, .6, sin(uT * .5 + rnd * 40.) + .35);
-      F = max(F, (1. - smoothstep(.02, .055, arc)) * smoothstep(.36, .2, abs(q.x)) * on * smoothstep(1.25, 1.6, d) * .62); }
+      // a few soft crests on open water; none under the buttons and bars (uFree: the free part of the picture, from the bottom, in pixels)
+      float open2 = smoothstep(uFree.x, uFree.x + 40., gl_FragCoord.y) * (1. - smoothstep(uFree.y - 40., uFree.y, gl_FragCoord.y));
+      if (d > 1.25 && open2 > 0.) { vec2 dr = vW + vec2(.105, .2) * uT, g = vec2(dr.x * 1.1 + sin(dr.y * 1.7) * .3, dr.y * 2.3), id = floor(g); float rnd = hash1(id); // the crests drift with the swell
+      vec2 q = fract(g) - .5; float arc = abs(q.y + q.x * q.x * 1.6 - .08 * sin(uT * .7 + rnd * 6.)); float on = step(.95, rnd) * smoothstep(-.1, .9, sin(uT * .5 + rnd * 400.));
+      F = max(F, (1. - smoothstep(.0, .1, arc)) * smoothstep(.4, .1, abs(q.x)) * on * smoothstep(1.25, 1.6, d) * open2 * .34); }
       diffuseColor.rgb = mix(c * uDark, vec3(.94, .99, .97) * mix(vec3(.52, .67, .71), vec3(1.), (uDark - .4) / .6), F);`);
   };
   const geo = new CircleGeometry(70, 48); geo.rotateX(-Math.PI / 2); const mesh = new Mesh(geo, mat); mesh.position.y = -0.02; mesh.receiveShadow = true;
