@@ -1,7 +1,7 @@
 // w81 3D board: low-poly building blocks. A triangle batch with one colour and one "kind" per triangle, and the pieces made of it. No models are
 // loaded, everything is made here. The kind (attribute mk) tells the shared material (./material.js) what a triangle is:
 export const PLAIN = 0, SEAT = 1, WINDOW = 2, TRIM = 3, LAMP = 4, YARD = 5;
-import { BufferGeometry, Float32BufferAttribute, Color, Matrix4, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, LatheGeometry, Vector2, ExtrudeGeometry, Shape, Euler, Quaternion, TorusGeometry } from "../vendor/three-board3d.js";
+import { BufferGeometry, Float32BufferAttribute, Color, Matrix4, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, LatheGeometry, Vector2, ExtrudeGeometry, Shape, Euler, Quaternion, TorusGeometry, PlaneGeometry } from "../vendor/three-board3d.js";
 
 export const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 export const col = (c) => (c instanceof Color ? c : new Color(c));
@@ -138,6 +138,15 @@ export function boatGeo() {
   d2([[0.03, 0.575, 0], [0.03, 0.55, 0], [-0.05, 0.562, 0.01]], "#C2403A", PLAIN); crate(b, M(-0.13, 0.083, -0.008, 0.3), 0.55); b.add(box(0.012, 0.09, 0.02), M(-0.21, 0.03, 0), "#4A3220");
   return b.build();
 }
+/** What a moving boat leaves on the water, behind it (the boat looks along +x): x 0 at the stern .. 1 in uv. */
+export function wakeGeo() { const g = new PlaneGeometry(1.5, 0.95); g.rotateX(-Math.PI / 2); g.translate(-0.93, 0, 0); return g; }
+export function dolphinGeo() {
+  const b = new Batch(), at = (x) => -x * x * 1.1, seg = [[0.27, 0.012], [0.2, 0.034], [0.1, 0.058], [0, 0.064], [-0.1, 0.05], [-0.2, 0.026], [-0.28, 0.01]], N = 7, P = seg.map(([x, r]) => Array.from({ length: N }, (_, i) => { const a = i / N * Math.PI * 2 + 0.2; return [x, at(x) + Math.sin(a) * r, Math.cos(a) * r * 0.8]; }));
+  for (let k = 0; k + 1 < P.length; k += 1) for (let i = 0; i < N; i += 1) { const j = (i + 1) % N, up = Math.sin((i + 0.5) / N * Math.PI * 2 + 0.2) > -0.25; b.quad(P[k][i], P[k][j], P[k + 1][j], P[k + 1][i], col(up ? "#54768A" : "#D9E6E6")); }
+  const two = (p, q, r, c) => { b.tri(p, q, r, col(c)); b.tri(p, r, q, col(c)); }; two([0.05, 0.055, 0], [-0.07, 0.045, 0], [-0.07, 0.125, 0], "#48687B"); [1, -1].forEach((s) => { two([-0.26, at(0.27), 0], [-0.36, at(0.33), s * 0.09], [-0.31, at(0.3), 0], "#48687B"); two([0.11, -0.035, s * 0.035], [0.03, -0.035, s * 0.035], [0, -0.09, s * 0.105], "#48687B"); });
+  return b.build();
+}
+export function splashGeo() { const p = [], N = 18, at = (r, i) => { const a = i / N * Math.PI * 2; return [Math.cos(a) * r, 0, Math.sin(a) * r]; }; for (let i = 0; i < N; i += 1) p.push(...at(1, i), ...at(0.74, i + 1), ...at(1, i + 1), ...at(1, i), ...at(0.74, i), ...at(0.74, i + 1)); const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(p, 3)); return g; }
 export function sheepGeo() {
   const b = new Batch();
   b.add(ico(0.062, 1), M(0, 0.075, 0, 0, [1.25, 0.95, 0.9]), "#FFFDF6"); b.add(ico(0.03, 0), M(0.085, 0.095, 0, 0, [1.2, 1, 0.9]), "#2E2A26");
