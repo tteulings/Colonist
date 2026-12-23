@@ -19,6 +19,7 @@ import { motionSettingsHtml, bindMotionSettings } from "../motion-settings.js"; 
 import { readPref, writePref } from "../review/depth.js";
 import { reviewModel } from "../review/evaluate.js"; // w72 one depth choice (the card, Review again, Settings)
 import { t as tt } from "../i18n.js";
+import { board3dOn, setBoard3d, board3dSub } from "../board3d-view.js"; // w81
 import { setupSpotsPref, SETUP_SPOTS_KEY } from "../review/evaluate.js"; // w48 Start spots in review: All / Fast
 import { gamesBoard } from "../games-board.js"; // w48 the games leaderboard group
 import { feedback } from "../feedback.js"; // w70 Help: Report a problem, My reports
@@ -28,7 +29,7 @@ export function getTextSize() { try { const v = localStorage.getItem("colonist_t
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.0.90";
+export const APP_VERSION = "2.0.91";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -115,6 +116,7 @@ export class SettingsUI {
     [document, this.gamePane].forEach((root) => root.querySelectorAll(".app-version, .version-label").forEach((el) => { el.textContent = `v${APP_VERSION}`; }));
     // v0.85: Follow system can flip the palette while Settings is open (the OS goes dark): keep the controls in step
     document.addEventListener("colonist:palette", () => { if (this.el) this.renderBody(true); });
+    document.addEventListener("colonist:board3d", () => { if (this.el && this.view === "main") this.renderBody(true); }); // w81 the 3D board stopped or came back
   }
 
   open(tab = "look", { from } = {}) {
@@ -198,7 +200,8 @@ export class SettingsUI {
         row("Colours", mode === "time" ? "Auto follows the time of day." : "Auto follows the dark mode of your phone. The default until you pick one.", seg("data-pal", "Colours", [["auto", "Auto"], ["light", "Light"], ["night", "Dark"]], colour), "shColT") +
         link("theme", "Theme", esc(T.name), `<span class="sh-dots" aria-hidden="true">${T.paletteDots.slice(0, 4).map((c) => `<i style="background:${c}"></i>`).join("")}</span>`) +
         row("Text size", "Scales the whole app.", seg("data-ts", "Text size", [["compact", "Small"], ["normal", "Normal"], ["large", "Large"]], tsz), "shTsT") +
-        row("Living board", motionReduced() ? "Wagons, boats, smoke, sheep and birds stay still while motion is reduced; the fields and mines by the towns still show." : "Wagons on the roads, boats at sea, smoke from the towns, sheep and birds, and fields and mines by the towns.", swBtn("data-life", boardLifePref(), "shLbT"), "shLbT"))}
+        row("Living board", motionReduced() ? "Wagons, boats, smoke, sheep and birds stay still while motion is reduced; the fields and mines by the towns still show." : "Wagons on the roads, boats at sea, smoke from the towns, sheep and birds, and fields and mines by the towns.", swBtn("data-life", boardLifePref(), "shLbT"), "shLbT") +
+        row("Board", board3dSub(), seg("data-b3d", "Board", [["flat", "Flat"], ["3d", "3D", " data-i18n-skip"]], board3dOn() ? "3d" : "flat"), "shB3T")) /* w81 src/board3d-view.js */}
       ${this.group("shGameH", "Game",
         row("Language", "Menus, the game, reviews and the AI recap.", seg("data-lang", "Language", [["en", "English", " data-i18n-skip"], ["nl", "Nederlands", " data-i18n-skip"]], lc), "shLgT") +
         `<div class="sh-set-embed" data-mount="game"></div>` +
@@ -239,6 +242,7 @@ export class SettingsUI {
     const sw = (sel, fn) => on(sel, (e) => { const b = e.currentTarget, v = b.getAttribute("aria-checked") !== "true"; b.classList.toggle("on", v); b.setAttribute("aria-checked", String(v)); fn(v); });
     on("[data-pal]", (e) => { const v = e.currentTarget.dataset.pal; if (v === "auto") setPaletteAuto(paletteAutoMode() === "time" ? "time" : "system"); else setPalette(v === "night" ? "night" : "light"); g.requestBoardDraw?.(); this.renderBody(true); });
     pick("[data-ts]", "data-ts", (v) => { setTextSize(v); });
+    pick("[data-b3d]", "data-b3d", (v) => setBoard3d(v === "3d")); // w81
     pick("[data-lang]", "data-lang", (v) => { setLang(v); });
     pick("[data-live]", "data-live", (v) => setLiveWin(v));
     sw("[data-refine]", setLiveRefine);
