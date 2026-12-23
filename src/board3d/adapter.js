@@ -1,11 +1,12 @@
 // w81 3D board: from the live game to the plain position the renderer draws. READ ONLY, and only what every player may see: the tiles, numbers and
 // harbours of game.geometry / game.ports (in Fog an unfound tile is just "fog" there; game.fog's own maps are never touched), owners, roads, robber.
+import { SEAT_PC_DAY } from "../themes/seats.js";
 export { createBoard3D } from "./scene.js";
 /** A short text that changes when anything on the board changes. */
 export function boardSig(g) {
   const G = g.geometry, th = g.theme; return [boardKey(g), G.hexes.map((h) => `${h.resource}${h.number ?? ""}${h.lake ? "l" : ""}`).join(), G.nodes.map((n) => (n.structure ? `${n.id}${n.structure[0]}${n.owner}` : "")).join(""), G.edges.map((e) => (e.owner != null ? `${e.id}${e.ship ? "s" : "r"}${e.owner}` : "")).join("."), g.robberHexId, g.sea?.pirateHexId, (g.ports || []).map((p) => p.edgeId + p.type).join(), g.players.map((p) => pcOf(th, p).base).join(), bonus(g).join()].join("|");
 }
-const pcOf = (th, p) => th.pc[th.seatKeys[p.id]] || th.pc.blue, bonus = (g) => (g.sea?.bonusChips ? g.sea.bonusChips().map((b) => b.nodeId) : []);
+const pcOf = (th, p) => th.pc?.[th.seatKeys?.[p.id]] || th.seatPc?.[p.id] || SEAT_PC_DAY.blue, /* w84 Classic has only seatPc: 3D stopped there */ bonus = (g) => (g.sea?.bonusChips ? g.sea.bonusChips().map((b) => b.nodeId) : []);
 export const boardKey = (g) => `${g.gameGen}:${g.geometry.hexes.length}:${g.geometry.hexes[0].q},${g.geometry.hexes[0].r}`;
 let frame = null; // the middle of the board stays where it was when a game finds land in the fog
 export function position(g) {
