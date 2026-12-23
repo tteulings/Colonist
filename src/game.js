@@ -87,6 +87,7 @@ import { oicon, cicon, uicon } from "./ui-icons.js";
 import { installShakeRoll } from "./shake-roll.js"; // v2.0.34 shake the phone to roll
 import { installHaptics, buzz } from "./haptics.js"; // w71 vibration (Settings > Vibration)
 import { installBoard3d } from "./board3d-view.js"; // w81
+import "./look3d.js"; // w84 Board on 3D: avatars and large icons as pictures of 3D models
 import { startLocalizer, tr, onLang, localize, lang as langNow } from "./i18n.js"; // v1.87 English / Dutch for the whole app
 startLocalizer();
 const DEV_SHORT = { knight: "Knight", monopoly: "Monopoly", yearOfPlenty: "Plenty", roadBuilding: "Roads", victoryPoint: "Point" }; // the always-visible name on a held card

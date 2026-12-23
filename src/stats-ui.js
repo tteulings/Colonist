@@ -74,7 +74,7 @@ export const StatsUiMixin = {
     try { inner = this.theme?.avatar ? this.theme.avatar(personaOf(pid), live) : ""; } catch (_) { inner = ""; }
     if (!inner) return `<span class="avatar pc-${pid} gs-por ${cls}" data-ch="${charOf(pid)}" style="--av:${size}px"><svg viewBox="-50 -50 100 100" aria-hidden="true"><use href="#av-${charOf(pid)}" x="-50" y="-50" width="100" height="100"/></svg></span>`;
     const { body, brooch } = splitBrooch(inner);
-    return `<span class="avatar pc-${pid} gs-por${live ? " av-live" : ""} ${cls}" data-ch="${charOf(pid)}" style="--av:${size}px"><svg viewBox="-50 -50 100 100" aria-hidden="true"><g class="gs-head">${body}</g>${brooch ? `<g transform="translate(-21 36)"><g class="gs-brooch">${brooch}</g></g>` : ""}</svg></span>`;
+    return `<span class="avatar pc-${pid} gs-por${live ? " av-live" : ""} ${cls}" data-ch="${charOf(pid)}" style="--av:${size}px"><svg viewBox="-50 -50 100 100" aria-hidden="true"><g class="gs-head">${MGR.av3?.(charOf(pid)) || ""}${body}</g>${brooch ? `<g transform="translate(-21 36)"><g class="gs-brooch">${brooch}</g></g>` : ""}</svg></span>`;
   },
 
   _stTile(hexId) {

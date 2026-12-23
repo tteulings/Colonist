@@ -101,6 +101,7 @@ function cloneTree(root, skip) {
       for (const m of st.matchAll(/url\(['"]?#([^'")]+)/g)) ids.add(m[1]);
       if (tag === "CANVAS") st += `width:${el.getBoundingClientRect().width}px;height:${el.getBoundingClientRect().height}px;`; if (el.paintNow) st += `opacity:${el.classList.contains("on") ? 1 : 0};`; // (also while it still fades in or out)
     }
+    if (isSvg && document.documentElement.dataset.look3d) { const a = cs.getPropertyValue("--i2"), b = cs.getPropertyValue("--i3"); if (a || b) st += `--i2:${a || "inline"};--i3:${b || "none"};`; } // w84 drawn or 3D: per place (themes/avatar.css)
     if (st) c.setAttribute("style", st);
     // pseudo-elements with content: a class and a rule of their own
     if (!isSvg) for (const ps of ["::before", "::after"]) {
