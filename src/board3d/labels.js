@@ -6,7 +6,7 @@ export const cardMaterial = (map, u, extra = {}) => new ShaderMaterial({ transpa
     vUv = uv; vec4 p = viewMatrix * vec4(position + vec3(0., up * uLift, 0.), 1.); float px = projectionMatrix[1][1] * uScr.y * .5 / max(.1, -p.z);
     vec2 o = off; if (lim.x > 0.) o *= clamp(lim.x * px, lim.y, lim.z) / (lim.x * px);
     vec4 c = projectionMatrix * p; float sx = 0.;
-    if (lim.w > .5) { float e = 1. - (abs(o.x) * px + 1.) / (uScr.x * .5) + .06, x = c.x / c.w; sx = -sign(x) * clamp(abs(x) - e, 0., .22); }
+    if (lim.w > .5) { float e = 1. - (abs(o.x) * px + 1.) / (uScr.x * .5), x = c.x / c.w; sx = -sign(x) * clamp(abs(x) - e, 0., .3); }
     float sy = side * abs(sx);
     p.xy += o; gl_Position = projectionMatrix * p; gl_Position.x += sx * gl_Position.w; gl_Position.y += sy * gl_Position.w;
     #ifdef PULL

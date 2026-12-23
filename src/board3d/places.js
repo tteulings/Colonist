@@ -7,7 +7,7 @@ import { Batch, M, rng, col, mixc, box, cone, cyl, ico, gable, PLAIN, SEAT, WIND
 const CREAM = "#F1E6CC", WOOD = "#A57A50", DARK = "#6E4C30", STONE = "#CDC4B1", STONE2 = "#ADA492", TAU = Math.PI * 2;
 const WALL = 0.74, WALL2 = 0.62, ROOF = 1, ROOF2 = 0.86; // how much of the seat colour a wall and a roof show
 /** Footprint radius, and how far from the corner a road ends (0 = it runs on into the next road). */
-export const RADIUS = { settlement: 0.235, city: 0.365 };
+export const RADIUS = { settlement: 0.265, city: 0.365 };
 
 // ── the house shapes: about 0.095 wide, 0.115 deep, front at +z ──
 function house(kind, near) {
@@ -100,7 +100,8 @@ export function layoutPlace(n, dirs, view, y) {
   if (small) { // a loose handful of low houses on both sides of a lane
     add("village", 0, 0, 0, { shade: 0, t: 0 }); out[0].m = M(n.x, y, n.z, -turn0, [1, 1, 1]);
     [[-0.19, -0.075], [-0.085, -0.13], [0.03, -0.1], [0.14, -0.13], [-0.13, 0.045], [0.105, 0.005], [0.03, 0.125], [0.2, 0.075]].forEach(([a, f], i) => { const [x, z] = streets(...world(a * flip + (rnd() - 0.5) * 0.03, f + (rnd() - 0.5) * 0.03), 0.072); at("h" + (i === 2 ? 0 : (i * 2 + n.id) % 3), x, z, view + ((i + n.id) % 3 === 1 ? Math.PI / 2 : 0) + (rnd() - 0.5) * 0.7, { s: i === 2 ? [1.02, 1.2, 1.02] : hs(0.82, 0.86) }); });
-    add("yard", 0.015, view, view, { shade: 0, t: 0.6, s: 0.62 }); return out;
+    add("yard", 0.015, view, view, { shade: 0, t: 0.6, s: 0.62 });
+    out.forEach((o) => { const e = o.m.elements, k = 1.13; [0, 1, 2, 4, 5, 6, 8, 9, 10].forEach((i) => { e[i] *= k; }); e[12] = n.x + (e[12] - n.x) * k; e[14] = n.z + (e[14] - n.z) * k; }); return out;
   }
   add("city", 0, 0, 0, { shade: 0, t: 0 }); add("wall", 0, 0, 0, { shade: 0, t: 0.15 }); out.forEach((o) => { o.m = M(n.x, y, n.z, -turn0); });
   const sq = dirs.map((d) => d + Math.PI / 3).sort((a, b) => diff(a, view) - diff(b, view))[0], [mx, mz] = [Math.cos(sq) * 0.15, Math.sin(sq) * 0.15], put = (g, x, f, o) => { const [X, Z] = world(x, f); at(g, X, Z, view + (o.a || 0), { ...o, y: hillY(Math.hypot(x, f)) - 0.012 }); return [X, Z]; };

@@ -69,7 +69,7 @@ class View {
     if (!this.board.running) this.board.start();
   }
   /** The part of the board the tools and your hand leave free: the island sits in the middle of that. */
-  pads() { const w = document.getElementById("boardWrap").getBoundingClientRect(), t = document.querySelector("#boardWrap .board-tools")?.getBoundingClientRect(), h = this.g.isMobileLayout ? this.g.resourceCardStrip?.getBoundingClientRect() : null; return { x: 4, top: t?.height && t.top - w.top < w.height * 0.3 ? t.bottom - w.top + 6 : 24, bottom: h?.height && h.top > w.top + w.height * 0.4 && h.top < w.bottom ? w.bottom - h.top + 4 : 24 }; }
+  pads() { const w = document.getElementById("boardWrap").getBoundingClientRect(), t = document.querySelector("#boardWrap .board-tools")?.getBoundingClientRect(), h = this.g.isMobileLayout ? this.g.resourceCardStrip?.getBoundingClientRect() : null; return { x: 4, top: t?.height && t.top - w.top < w.height * 0.3 ? t.bottom - w.top + 6 : 24, bottom: h?.height && h.top > w.top + w.height * 0.4 && h.top < w.bottom ? w.bottom - h.top + 24 : 24 }; }
   flat() { const g = this.g; this.shown = false; delete g.worldToScreen; delete g.resetViewTransform; delete g.zoomBy; if (g.canvas) g.canvas.style.visibility = ""; this.board?.stop(); this.canvas?.classList.remove("on"); g.requestBoardDraw?.(); this.words(); }
   drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.btn?.remove(); this.canvas = this.btn = null; this.sig = ""; }
   fail(text) { this.dead = text; clearInterval(this.timer); this.drop(); this.note(text); }
@@ -90,7 +90,7 @@ class View {
   note(text, act) {
     if (!document.getElementById("b3dCss")) { const s = document.createElement("style"); s.id = "b3dCss"; s.textContent = CSS; document.head.appendChild(s); }
     document.getElementById("b3dNote")?.remove(); const n = document.createElement("div"); n.id = "b3dNote"; n.setAttribute("role", "status"); n.setAttribute("data-i18n-skip", ""); const p = document.createElement("span"); p.textContent = text; n.appendChild(p); if (act) { const b = document.createElement("button"); b.type = "button"; b.textContent = act[0]; b.addEventListener("click", () => { n.remove(); act[1](); }); n.appendChild(b); }
-    const close = document.createElement("button"); close.type = "button"; close.className = "x"; close.textContent = "×"; close.setAttribute("aria-label", tt("Close")); close.addEventListener("click", () => n.remove()); n.appendChild(close); const at = document.querySelector("#boardWrap .board-tools")?.getBoundingClientRect(); if (at?.height && at.top < innerHeight * 0.4 && !this.covered()) n.style.top = `${Math.round(at.bottom + 8)}px`; document.body.appendChild(n); setTimeout(() => n.remove(), act ? 15000 : 7000);
+    const close = document.createElement("button"); close.type = "button"; close.className = "x"; close.textContent = "×"; close.setAttribute("aria-label", tt("Close")); close.addEventListener("click", () => n.remove()); n.appendChild(close); document.body.appendChild(n); setTimeout(() => n.remove(), act ? 15000 : 7000);
   }
 }
 const CSS = `
@@ -99,7 +99,7 @@ const CSS = `
 #board3d:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
 #b3dBtn{pointer-events:auto;min-width:48px;height:44px;padding:0 12px;font-weight:700}
 #b3dBtn[hidden]{display:none}
-#b3dNote{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);z-index:9000;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;width:max-content;max-width:min(420px,calc(100vw - 24px));padding:8px 6px 8px 16px;border-radius:14px;background:#22313A;color:#fff;font-size:15px;line-height:1.35;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+#b3dNote{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);z-index:9000;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;width:max-content;max-width:min(420px,calc(100vw - 24px));padding:8px 6px 8px 16px;border-radius:14px;background:#22313A;color:#fff;font-size:15px;line-height:1.35;box-shadow:0 4px 18px rgba(0,0,0,.3)}
 #b3dNote span{flex:1 1 180px}
 #b3dNote button{min-height:44px;min-width:44px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:inherit;font:inherit;font-weight:600;padding:0 12px;cursor:pointer}
 #b3dNote .x{background:none;font-size:22px}

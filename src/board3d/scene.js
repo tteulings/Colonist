@@ -73,7 +73,7 @@ export function createBoard3D(canvas, opt = {}) {
       S.huts = gather("houses");
     }
     ports(); pieces(); if (before) grown(before); live(); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
-    if (fresh) { fit(); Object.assign(v, HOME, { d: fitD, x: 0, z: 0 }); }
+    if (fresh) { fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
   }
   /** A place that was just built or became a city goes up in a second or so. */
   function grown(before) { const n = B.nodes.find((q) => q.structure && before.get(q.id) !== q.structure); if (!n || calm()) return; rise = { n, t: 0, big: !!before.get(n.id) }; }
@@ -167,13 +167,15 @@ export function createBoard3D(canvas, opt = {}) {
   }
 
   // ── camera: a turntable round a point on the board ──
-  const cam = new PerspectiveCamera(46, 1, 0.3, 140), EL = [0.56, 1.45], v = { ...HOME, d: 20, x: 0, z: 0 }, lod = { near: null, close: false, far: 1 }; let vel = { yaw: 0, el: 0 }, fitD = 20, tween = null;
+  const cam = new PerspectiveCamera(46, 1, 0.3, 140), EL = [0.56, 1.45], v = { ...HOME, d: 20, x: 0, z: 0 }, lod = { near: null, close: false, far: 1 }; let vel = { yaw: 0, el: 0 }, fitD = 20, tween = null; const mid0 = { x: 0, z: 0 }; // the middle of the island as you see it in the starting view
   const place = (o = v) => { const c = Math.cos(o.el); cam.position.set(o.x + Math.sin(o.yaw) * c * o.d, TOP + Math.sin(o.el) * o.d, o.z + Math.cos(o.yaw) * c * o.d); cam.lookAt(o.x, TOP, o.z); cam.updateMatrixWorld(); };
   const DMIN = 2.4, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
-  function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1), l = Math.hypot(v.x, v.z); if (l > r) { v.x *= r / l; v.z *= r / l; } }
+  function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1), dx = v.x - mid0.x, dz = v.z - mid0.z, l = Math.hypot(dx, dz); if (l > r) { v.x = mid0.x + dx * r / l; v.z = mid0.z + dz * r / l; } }
   function fit() {
-    if (!B) return; const pts = [...B.hexes.filter((h) => h.resource !== "sea").flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.88, TOP, h.z + Math.sin(a) * 0.88]; })), ...B.nodes.filter((n) => n.structure).flatMap((n) => [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].map(([a, b]) => [n.x + a, 0.6, n.z + b]))].map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H;
-    const q = new Vector3(), fits = (d) => { place({ ...HOME, x: 0, z: 0, d }); return pts.every((p) => { q.copy(p).project(cam); return Math.abs(q.x) < 1 - P0.x * 2 / W && Math.abs(q.y - mid) < 1 - (P0.top + P0.bottom) / H; }); }; let a = 5, b = 90; for (let i = 0; i < 22; i += 1) { const m = (a + b) / 2; if (fits(m)) b = m; else a = m; } fitD = b; clearSigns();
+    if (!B) return; const pts = [...B.hexes.filter((h) => h.resource !== "sea").flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.96, TOP, h.z + Math.sin(a) * 0.96]; })), ...B.nodes.filter((n) => n.structure).flatMap((n) => [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].map(([a, b]) => [n.x + a, 0.6, n.z + b]))].map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H;
+    const q = new Vector3(), box = (d) => { place({ ...HOME, ...mid0, d }); let l = 9, r = -9, t = 9, b = -9; pts.forEach((p) => { q.copy(p).project(cam); l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }); return [l, r, t - mid, b - mid]; };
+    const centre = (d) => { for (let i = 0; i < 6; i += 1) { const [l, r, t, b] = box(d), k = d * Math.tan(cam.fov * Math.PI / 360), s = (l + r) / 2 * k * cam.aspect, u = (t + b) / 2 * k / Math.sin(HOME.el), c = Math.cos(HOME.yaw), n = Math.sin(HOME.yaw); mid0.x += c * s - n * u; mid0.z += -n * s - c * u; } return box(d); };
+    const fits = (d) => { const [l, r, t, b] = centre(d), X = 1 - P0.x * 2 / W, Y = 1 - (P0.top + P0.bottom) / H; return l > -X && r < X && t > -Y && b < Y; }, old = { ...mid0 }; let a = 5, b = 90; for (let i = 0; i < 18; i += 1) { const m = (a + b) / 2; mid0.x = mid0.z = 0; if (fits(m)) b = m; else a = m; } mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns();
   }
   const pads = () => ({ x: 4, top: 20, bottom: 20, ...(typeof opt.pad === "function" ? opt.pad() : opt.pad) });
   function resize() {
@@ -181,11 +183,11 @@ export function createBoard3D(canvas, opt = {}) {
   }
   /** A harbour sign that is held inside the screen in the starting view steps up or down along the edge, off the roads, places and numbers there. */
   function clearSigns() {
-    const e0 = fixed.labels; if (!e0 || !S.signs.length) return; place({ ...HOME, x: 0, z: 0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [q.x * W / 2, -q.y * H / 2]; }, a = e0.geometry.attributes.side, k0 = ppu(fitD);
+    const e0 = fixed.labels; if (!e0 || !S.signs.length) return; place({ ...HOME, ...mid0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [q.x * W / 2, -q.y * H / 2]; }, a = e0.geometry.attributes.side, k0 = ppu(fitD);
     const avoid = [...roadPts.map(([x, z]) => [...at(x, TOP + 0.05, z), 5]), ...S.places.flatMap((n) => [[...at(n.x, 0.25, n.z), 14], [...at(n.x, 0.5, n.z), 9]]), ...B.hexes.filter((h) => h.number).map((h) => [...at(h.x, TOP + 0.2, h.z), 14])], pos = S.signs.map((s) => at(s.x, 0.27, s.z)), hw = 0.5 * k0, hh = 0.2 * k0;
     S.signs.forEach((s, i) => {
-      const e = W / 2 * 1.06 - 0.56 * k0 - 1, over = clamp(Math.abs(pos[i][0]) - e, 0, 0.11 * W), x = pos[i][0] - Math.sign(pos[i][0]) * over; let best = 0, low = 1e9;
-      if (over > 1) for (let dy = -90; dy <= 90; dy += 3) { const y = pos[i][1] + dy, hit = avoid.filter(([a1, b1, r]) => Math.hypot(Math.max(0, Math.abs(a1 - x) - hw), Math.max(0, Math.abs(b1 - y) - hh)) < r).length + pos.filter((p, k) => k !== i && Math.abs(p[0] - x) < hw * 2 && Math.abs(p[1] - y) < hh * 2 + 2).length, c = hit * 200 + Math.abs(dy); if (c < low) { low = c; best = dy; } }
+      const e = W / 2 - 0.56 * k0 - 1, over = clamp(Math.abs(pos[i][0]) - e, 0, 0.15 * W), x = pos[i][0] - Math.sign(pos[i][0]) * over; let best = 0, low = 1e9;
+      if (over > 1) for (let dy = -54; dy <= 54; dy += 3) { const y = pos[i][1] + dy, hit = avoid.filter(([a1, b1, r]) => Math.hypot(Math.max(0, Math.abs(a1 - x) - hw), Math.max(0, Math.abs(b1 - y) - hh)) < r).length + pos.filter((p, k) => k !== i && Math.abs(p[0] - x) < hw * 2 && Math.abs(p[1] - y) < hh * 2 + 2).length, c = hit * 200 + Math.abs(dy); if (c < low) { low = c; best = dy; } }
       const y0 = over > 1 ? (-best / (H / 2)) / (over / (W / 2)) : 0; for (let k = 0; k < 4; k += 1) a.setX(i * 4 + k, y0);
     }); a.needsUpdate = true;
   }
@@ -202,7 +204,7 @@ export function createBoard3D(canvas, opt = {}) {
   on("pointerup", up); on("pointercancel", up); on("contextmenu", (e) => e.preventDefault()); on("wheel", (e) => { e.preventDefault(); opt.onMove?.(); tween = null; zoomAt(Math.exp(clamp(e.deltaY, -80, 80) * 0.0022), ...xy(e)); }, { passive: false });
   on("keydown", (e) => { const k = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key]; if (k) { v.yaw += k[0]; v.el += k[1]; keep(); dirty = true; e.preventDefault(); } else if (e.key === "+" || e.key === "=") zoomAt(0.88, W / 2, H / 2); else if (e.key === "-") zoomAt(1.14, W / 2, H / 2); else return; opt.onMove?.(); });
   ["gesturestart", "gesturechange"].forEach((n) => on(n, (e) => e.preventDefault(), { passive: false })); // iOS page zoom
-  function home() { vel = { yaw: 0, el: 0 }; const to = { ...HOME, yaw: Math.round((v.yaw - HOME.yaw) / TAU) * TAU + HOME.yaw, d: fitD, x: 0, z: 0 }; if (calm()) { Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
+  function home() { vel = { yaw: 0, el: 0 }; const to = { ...HOME, yaw: Math.round((v.yaw - HOME.yaw) / TAU) * TAU + HOME.yaw, d: fitD, ...mid0 }; if (calm()) { Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
 
   function setNight(o) {
     night = !!o; u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#9DB9F0" : "#FFE9C4"); sun.intensity = o ? 0.62 : 2.75; sky.color.set(o ? "#5C78A8" : "#E4F2FF"); sky.groundColor.set(o ? "#2A3A4A" : "#D9C49A"); sky.intensity = o ? 0.95 : 1.65;
