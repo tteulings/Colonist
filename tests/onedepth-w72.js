@@ -59,7 +59,7 @@ const BAND = "(< 1 min|~\\d+ min|~1 (uur|h)|> 1 (uur|h))";
     for (const x of [r.left + 2, (r.left + r.right) / 2, r.right - 2]) for (const y of [r.top + 2, (r.top + r.bottom) / 2, r.bottom - 2]) { const e = document.elementsFromPoint(x, y).find((n) => !p.contains(n)), c = e?.closest("button, a[href], [role=button]"); if (c && !scrolls(c)) hits.add(c.className || c.tagName); } // (the topmost: under an overlay nothing can be tapped)
     const chip = document.querySelector(".gs-top .rv-chip"), cc = chip ? [getComputedStyle(chip).color, getComputedStyle(chip).backgroundColor] : null;
     return { t: p.textContent.trim(), h: Math.round(r.height), cover: [...hits], chip: cc }; };
-  const openSettings = async (page, sel) => { await page.locator(sel).first().tap(); await page.waitForSelector(".sh-settings [data-rvlevel]", { timeout: 10000 }); await sleep(400);
+  const openSettings = async (page, sel) => { await page.locator(sel).first().tap(); await page.locator(".sh-settings [data-go=review]").tap(); await page.waitForSelector(".sh-settings [data-rvlevel]", { timeout: 10000 }); await sleep(400);
     await page.evaluate(() => document.querySelector(".sh-settings [data-rvlevel]")?.closest(".sh-set-row")?.scrollIntoView({ block: "center" })); await sleep(300); };
   const SET = () => { const b = [...document.querySelectorAll(".sh-settings [data-rvlevel]")], row = b[0]?.closest(".sh-set-row"); return { opts: b.map((x) => [x.dataset.rvlevel, x.textContent.trim(), x.getAttribute("aria-checked")]), h: Math.min(...b.map((x) => x.getBoundingClientRect().height)), sub: row?.querySelector("small")?.textContent.trim() || "", title: row?.querySelector("b")?.textContent.trim() || "" }; };
 
@@ -131,7 +131,7 @@ const BAND = "(< 1 min|~\\d+ min|~1 (uur|h)|> 1 (uur|h))";
     await openSettings(page, ".gs-top .sh-gear");
     const se = await page.evaluate(SET);
     ok(se.title === "Diepte van de analyse" && se.opts.map((o) => o[1]).join("|") === "Standaard|Diep|Super diep" && se.opts[1][2] === "true" && se.h >= 44, "nl 360: Settings offers the same scale, on the stored choice (Diep), >= 44 px", se);
-    ok(/Standaard: snel overzicht\. Diep: hele spel nauwkeurig, je kunt verder spelen\. Super diep: alleen de zetten die je aantikt, zeer precies\./.test(se.sub) && !/~|\d+ min|\u2014/.test(se.sub), "nl 360: Settings describes the levels in the sheet's words, no times (it does not know the game)", se.sub);
+    ok(/^Het hele spel nauwkeurig\. Je kunt verder spelen\.$/.test(se.sub) && !/~|\d+ min|\u2014/.test(se.sub), "nl 360: Settings describes the chosen level in one line (w85), no times (it does not know the game)", se.sub);
     await page.locator(".sh-settings [data-rvlevel=std]").tap(); await sleep(300);
     const m1 = await page.evaluate(async () => { const E = await import("/src/review/evaluate.js"); return [localStorage.getItem("colonist_review_depth"), E.reviewModel()]; });
     ok(m1[0] == null && m1[1] === "standard", "nl 360: Standaard in Settings: the stored choice (the card's) and the model of new reviews follow", m1);

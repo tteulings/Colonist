@@ -226,12 +226,12 @@ async function flow(browser, { lang, pal, tag }) {
   const toast2 = await two.G(() => document.querySelector(".sh-toast")?.innerText || "");
   ok((nl ? /Gekoppeld\. Deze telefoon speelt nu als Tessa/ : /Linked\. This phone now plays as Tessa/).test(toast2), `${tag}: the second phone says it is linked (a toast)`, toast2);
   const srvN = (await GS.getMe(store, env, { deviceId: await two.G(() => JSON.parse(localStorage.getItem("colonist.lb.v1")).dev) })).body.games;
-  await two.G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+  await two.G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(300);
   const set2 = await two.G(() => document.querySelector(".glb-set")?.innerText || "");
   ok(srvN > 0 && new RegExp(`\\b${srvN} (spel|game)`).test(set2), `${tag}: the second phone shows the server's count of games`, { srvN, set2 });
   ok(two.errs.length === 0, `${tag}: no page errors (phone 2)`, two.errs); await two.ctx.close();
   // Settings: remove me, two taps
-  await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+  await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(300);
   await G(() => document.querySelector(".glb-set").scrollIntoView({ block: "center" })); await sleep(100);
   ok(/Tessa/.test(await G(() => document.querySelector(".glb-set").innerText)), `${tag}: Settings: on the leaderboard as Tessa`);
   const sub0 = await G(() => document.querySelector("[data-glb-rmsg]").textContent);
@@ -315,7 +315,7 @@ async function w54(browser, { lang, pal, tag }) {
   { await seed(); const { page, G, errs, ctx } = await open(browser, { lb: false });
     ok(!(await G(() => document.querySelector("[data-glb-open]"))), "no address: no games-board link");
     ok(await G(() => document.querySelectorAll(".sh-tab").length === 4 && !document.querySelector(".sh-tab[data-tab=board]")), "no address: four tabs (no Leaderboard tab)");
-    await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+    await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(300);
     ok(!(await G(() => document.querySelector(".glb-set"))), "no address: no games-board group in Settings");
     ok(log.length === 0, "no address: not one request", log.length);
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }

@@ -132,7 +132,12 @@ html[data-motion="reduced"] .dl-botline.dl-think::after { animation: none; }
 @media (max-height: 800px) { .dl-board { width: 84px; height: 84px; } .dl-board svg { width: 76px; height: 76px; } .dl-hero b { font-size: 48px; } }
 .sh-dcard.compact { gap: 6px; }
 .dl-cmp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.dl-cmp-tx { min-width: 0; flex: 1; } .dl-cmp-tx h2 { margin: 0; } .sh-dcard.compact p { font-size: 13.5px; line-height: 1.3; }
+/* w83 Home, today's puzzle done: the grade beside the name, the countdown beside the button */
+.sh-home .sh-dcard.compact.done[data-pz-card] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
+.sh-home .sh-dcard.done[data-pz-card] > .dl-top { grid-column: 1 / -1; } .sh-home .sh-dcard.done[data-pz-card] :is(.dl-cmp-row, .dl-cmp-tx) { display: contents; }
+.sh-home .sh-dcard.done[data-pz-card] .pz-grade { grid-column: 2 / -1; justify-self: end; } .sh-home .sh-dcard.done[data-pz-card] .dl-count { grid-column: 1 / 3; }
+.sh-dcard[data-pz-card="open"] .dl-cmp-row { flex-wrap: wrap; } .sh-dcard[data-pz-card="open"] .dl-cmp-tx { flex: 999 1 auto; } .sh-dcard.compact[data-pz-card="open"] .dl-cmp-row > .btn { flex: 1 0 auto; max-width: none; } /* no room beside the name (large text): the button gets a line of its own, over the full width */
+html[data-textsize="normal"] .sh-dcard.compact[data-pz-card="open"] .dl-cmp-row { column-gap: 8px; } html[data-textsize="normal"] .sh-dcard.compact[data-pz-card="open"] .btn { padding-inline: 9px; gap: 5px; } .dl-cmp-tx { min-width: 0; flex: 1; } .dl-cmp-tx h2 { margin: 0; } .sh-dcard.compact p { font-size: 13.5px; line-height: 1.3; }
 .sh-dcard.compact .btn { flex: none; white-space: normal; text-align: center; max-width: 136px; padding-inline: 12px; gap: 7px; font-size: 18px; line-height: 1.1; } /* w83 "Oplossen" touched the edge of its button */
 @media (max-width: 340px) { .sh-dcard.compact .btn { font-size: 16px; padding-inline: 10px; } .sh-dcard.compact .btn svg { display: none; } }
 .dl-cal-head h2 { text-transform: capitalize; }

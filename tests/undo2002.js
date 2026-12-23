@@ -77,7 +77,7 @@ const LIB = () => {
     await page.evaluate(LIB);
     // A: texts and default
     ok(await page.evaluate(() => window.__colonistGame.undoMode === "timed"), "A default is the 8 seconds");
-    await page.evaluate(() => window.__colonistGame.settingsUI.open("game")); await sleep(700);
+    await page.evaluate(() => window.__colonistGame.settingsUI.open("play")); await sleep(700);
     const en = await page.evaluate(() => document.querySelector("#undoModeRow")?.textContent.replace(/\s+/g, " ").trim());
     ok(/^Undo 8 seconds\s*Always Take a build back for 8 seconds\.$/i.test(en || ""), "A EN row text", en);
     await page.evaluate(() => window.__colonistGame.settingsUI.close()); await sleep(300);
@@ -162,7 +162,7 @@ const LIB = () => {
   {
     const { ctx, page, errors } = await openGame(browser, { lang: "nl", palette: "night" });
     await page.evaluate(LIB);
-    await page.evaluate(() => window.__colonistGame.settingsUI.open("game")); await sleep(700);
+    await page.evaluate(() => window.__colonistGame.settingsUI.open("play")); await sleep(700);
     const nl = await page.evaluate(() => document.querySelector("#undoModeRow")?.textContent.replace(/\s+/g, " ").trim());
     ok(/^Herstel 8 seconden\s*Altijd Maak een bouwactie 8 seconden lang ongedaan\.$/i.test(nl || ""), "A NL row text", nl);
     await page.evaluate(() => window.__colonistGame._setUndoMode("always")); await sleep(300);

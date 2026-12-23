@@ -1,5 +1,5 @@
-// w71 Settings: the "Motion & vibration" group (Shake to roll Off / Light / Normal / Firm with a live test meter, End turn with a gesture
-// with its own try-it line, Vibration). settings-ui.js puts motionSettingsHtml() after its Game group and calls bindMotionSettings(body)
+// w71 Settings: the "Gestures" group of the layer Motion and gestures (w85; Vibration has its own row under Game) (Shake to roll Off / Light / Normal / Firm with a live test meter, End turn with a gesture
+// with its own try-it line, Vibration). settings-ui.js calls bindMotionSettings(body)
 // after each render.
 // One devicemotion listener runs only while the Settings sheet shows a test (its elements in the page) and feeds its OWN detectors: it
 // never rolls or ends a turn (the game's own are shut out while a dialog covers the board anyway).
@@ -33,16 +33,17 @@ export function motionSettingsHtml({ row, seg, swBtn }) {
       swBtn("data-flip-end", flipEndOn(), "shFlT"), "shFlT");
     h += `<div class="sh-motion-test sh-flip-test"${flipEndOn() ? "" : " hidden"} data-flip-test><small data-meter-msg><span class="sh-mt-ic" aria-hidden="true">${CHECK}</span><span data-flip-tx>${IDLE_FLIP}</span></small></div>`;
   }
-  if (hapticsSupported()) {
-    h += row("Vibration", "Vibrate on your turn, your roll, the robber and offers to you.", swBtn("data-haptics", hapticsOn(), "shHpT"), "shHpT");
-  }
   if (!h) return "";
-  return `<section class="sh-group sh-group-move" aria-labelledby="shMoveH"><h2 class="sh-group-h" id="shMoveH">Motion &amp; vibration</h2><div class="sh-group-card">${h}</div></section>`;
+  return `<section class="sh-group sh-group-move" aria-labelledby="shMoveH"><h2 class="sh-group-h" id="shMoveH">Gestures</h2><div class="sh-group-card">${h}</div></section>`;
 }
+
+/** The Vibration row (Settings > Game); "" where the phone cannot vibrate. */
+export const vibrationRowHtml = ({ row, swBtn }) => (hapticsSupported() ? row("Vibration", "On your turn, roll, robber and offers.", swBtn("data-haptics", hapticsOn(), "shHpT"), "shHpT") : "");
 
 let meter = null;
 /** Wire the rows in a freshly rendered Settings body. */
 export function bindMotionSettings(body) {
+  stopMeter(); // drawn again, or another layer: the old elements are gone
   const box = body.querySelector("[data-motion-test]"), fbox = body.querySelector("[data-flip-test]");
   const showTests = () => { if (box) box.hidden = shakeLevel() === "off"; if (fbox) fbox.hidden = !flipEndOn(); startMeter(body); };
   body.querySelectorAll("[data-shake-lv]").forEach((b) => b.addEventListener("click", (e) => {
