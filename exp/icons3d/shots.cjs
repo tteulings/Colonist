@@ -1,0 +1,20 @@
+// node shots.cjs avatars|icons : the sheet and a real game screen (start screen for the sheet, then a game played by the bots to turn 6)
+const {chromium}=require("/home/tijs/colonist-w47/node_modules/playwright"),W=process.argv[2]||"avatars",OUT="/tmp/claude-1000/s/981030981086/scratchpad/w83/";
+(async()=>{const b=await chromium.launch();try{
+const open=async(night)=>{const c=await b.newContext({viewport:{width:360,height:780},deviceScaleFactor:2,isMobile:true,hasTouch:true,serviceWorkers:"block"});await c.addInitScript((n)=>{for(const [k,v] of Object.entries({colonist_sound:"off",colonist_lang:"nl","colonist.palette":n?"night":"light","colonist.paletteAuto":"off","colonist.autoDarkToast":"1",colonist_intro_seen:"1","colonist.intro":"done","colonist.welcomed":"1","colonist.explain":"off",colonist_review_auto:"off"}))localStorage.setItem(k,v)},night);const p=await c.newPage();p.on("pageerror",e=>console.log("ERR",e.message));await p.goto("http://localhost:9612/index.html?lbapi=http://localhost:1");await p.waitForFunction(()=>window.__colonistGame&&!document.getElementById("splash"),null,{timeout:30000});await p.waitForTimeout(500);return p};
+const mod=W==="avatars"?"sheet":"iconsheet",el=W==="avatars"?"#avs":"#ics";
+for(const n of [false,true]){const p=await open(n);await p.setViewportSize({width:W==="avatars"?900:1200,height:1200});await p.evaluate(async([m,n])=>(await import("/exp/icons3d/"+m+".js")).sheet(n),[mod,n]);await p.waitForTimeout(200);await p.locator(el).screenshot({path:OUT+`part-${W}-${n?"dark":"light"}.png`});await p.context().close()}
+console.log("sheet ok");
+if(W==="icons"){const p=await open(false);await p.evaluate(async()=>{const m={play:"dice",daily:"puzzle",review:"replay",bots:"bars",board:"trophy"};await Promise.all([...document.querySelectorAll(".sh-tab")].map((t)=>{const s=t.querySelector("svg"),i=new Image();i.src="exp/icons3d/img/"+m[t.dataset.tab]+".webp";i.style.cssText="width:28px;height:28px;display:block";s.replaceWith(i);return i.decode()}))});await p.waitForTimeout(200);await p.screenshot({path:OUT+"ok-icons-start-360-nl.png"});await p.context().close()}
+const p=await open(false);await p.evaluate(()=>{const g=window.__colonistGame;g.startNewGame({...g.settings,mode:"classic",board:"island",players:4,numBots:3});setTimeout(()=>g.startAutoplay(),300)});
+await p.waitForFunction(()=>{const g=window.__colonistGame;return !g.setupPhase&&(g.turn|0)>=5},null,{timeout:70000,polling:300}).catch(()=>console.log("turn timeout"));
+// stop at the player's own turn, before the dice
+await p.waitForFunction(()=>{const g=window.__colonistGame,h=g.players[g.currentPlayer?.id??g.currentPlayerIndex];if(h?.isHuman){g.stopAutoplay();return true}return false},null,{timeout:45000,polling:30}).catch(()=>console.log("no human turn"));await p.waitForTimeout(1500);
+const give=()=>p.evaluate(()=>{const g=window.__colonistGame,h=g.players.find(q=>q.isHuman);Object.assign(h.resources,{wood:2,brick:1,sheep:1,wheat:3,ore:3});for(const f of ["updateUI","render","updateSidebar","refresh"])try{g[f]?.()}catch(_){}});
+await give();console.log(await p.evaluate(()=>{const g=window.__colonistGame;return [g.currentPlayer?.isHuman,g.phase,g.turn].join()}));
+for(const id of ["#rollDiceBtn"]){await p.click(id,{timeout:3000}).catch(()=>console.log("no roll button"));await p.waitForTimeout(5000)}
+await give();await p.waitForTimeout(700);await p.click("#mBuildBtn",{timeout:3000}).catch(()=>console.log("no build button"));await p.waitForTimeout(900);
+await p.screenshot({path:OUT+"game-now.png"});
+if(W==="avatars")for(const v of ["a","b"]){await p.evaluate(async(v)=>(await import("/exp/icons3d/sheet.js")).wear(v,false),v);await p.waitForTimeout(250);await p.screenshot({path:OUT+`ok-avatars-in-game-${v.toUpperCase()}-360-nl.png`})}
+else{await p.evaluate(async()=>(await import("/exp/icons3d/iconsheet.js")).wear(false));await p.waitForTimeout(250);await p.screenshot({path:OUT+"ok-icons-in-game-360-nl.png"})}
+console.log("game ok")}finally{await b.close()}})()

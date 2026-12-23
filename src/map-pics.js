@@ -1,0 +1,27 @@
+// w83 the picture on a map card (start screen and New game sheet): the drawing in the chosen board style (src/map-thumbs.js) and, when Board is on 3D, a still
+// picture of the 3D board over it (assets/start3d/, about 13 to 20 KB each, fetched only then; the service worker keeps what was fetched). Until that picture is
+// there, or without internet, the drawing shows: a card is never empty. The cards on screen follow at once when the style, the night mode or Board changes.
+import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
+import { effectivePalette } from "./themes/manager.js";
+import { board3dOn } from "./board3d-view.js";
+const dark = () => ["night", "dusk"].includes(effectivePalette()), src = (id) => `./assets/start3d/${id}${dark() ? "-night" : ""}.webp`;
+const loaded = new Set(); // pictures this page has shown: a card written again shows them straight away
+const key = () => (board3dOn() ? `3d:${dark() ? 1 : 0}:` : "") + thumbKey();
+const flat = (id) => `<img class="hm-map-2d${thumbKey().endsWith(":day") ? " mt-day" : ""}" alt="" draggable="false" decoding="sync" src="${mapThumbSrc(id)}">`; // mt-day: a style with one daylight board (dimmed on a dark screen, themes/shell.css)
+const inner = (id) => { if (!board3dOn()) return flat(id); const s = src(id), has = loaded.has(s); return `${flat(id)}<img class="hm-map-3d${has ? " in" : ""}" alt="" draggable="false" decoding="${has ? "sync" : "async"}"${has ? "" : ' loading="lazy"'} src="${s}">`; };
+let later = 0;
+/** The picture box of map `id`; `over` = what lies on the picture (the check, "New"). `wait`: a card outside the first view gets its picture just after the first paint. */
+export const mapPicHtml = (id, over = "", wait = false) => {
+  const w = wait && !mapThumbReady(id); if (w && !later) later = requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { later = 0; repaintMapPics(); }, 30)));
+  return `<span class="hm-map-th" data-map="${id}"><span class="hm-map-pic" data-key="${w ? "" : key()}">${w ? "" : inner(id)}</span>${over}</span>`;
+};
+/** Every map card on screen that was drawn for another style, light or Board gets its new picture; the card itself, its focus and the scroll stay. */
+export function repaintMapPics() { const k = key(); document.querySelectorAll(".hm-map-th[data-map]").forEach((th) => { const p = th.firstElementChild; if (p.dataset.key !== k) { p.dataset.key = k; p.innerHTML = inner(th.dataset.map); } }); }
+if (typeof document !== "undefined" && typeof MutationObserver === "function") {
+  const pic = (e) => e.target?.classList?.contains("hm-map-3d");
+  document.addEventListener("load", (e) => { if (pic(e)) { loaded.add(e.target.getAttribute("src")); e.target.classList.add("in"); } }, true); // (load and error do not bubble)
+  document.addEventListener("error", (e) => { if (pic(e)) { e.target.closest(".hm-map-pic").dataset.key = ""; e.target.remove(); } }, true);
+  window.addEventListener("online", repaintMapPics); // the ones that failed try again
+  new MutationObserver(repaintMapPics).observe(document.documentElement, { attributes: true, attributeFilter: ["data-board", "data-theme", "data-palette"] }); // runs after the whole switch, so the style has its new colours
+  for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.addEventListener(ev, repaintMapPics); // 3D stopped or came back; Flat / 3D picked here or in Settings
+}

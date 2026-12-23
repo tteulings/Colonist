@@ -22,7 +22,8 @@ async function run(browser, vw, vh, lang, theme, withResume) {
   // sizes
   const m = await G(() => { const bs = [...document.querySelectorAll(".hm-quick .sh-seg button")]; return { minH: Math.min(...bs.map((b) => b.getBoundingClientRect().height)), over: bs.some((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > innerWidth), page: document.querySelector(".sh-home").scrollHeight > document.querySelector(".sh-home").clientHeight + 1, startBottom: document.querySelector(".hm-start").getBoundingClientRect().bottom, tabTop: document.querySelector(".sh-tabs").getBoundingClientRect().top }; });
   ok(m.minH >= 44 && !m.over, `[${tag}] 44px segments, nothing clipped`, m);
-  ok((vh < 900 || !m.page) && m.startBottom <= m.tabTop + 1, `[${tag}] Start visible above the tab bar (no page scroll on the tall phone)`, m);
+  // w83 the Board row and the larger cards: the tall phone may scroll on to the cards under Start
+  ok(m.startBottom <= m.tabTop + 1, `[${tag}] Start visible above the tab bar`, m);
   await shot(page, `home-${withResume ? "resume-" : ""}${vw}-${lang}-${theme}.png`);
   // each segment: saved, sheet agrees
   const cases = [["mode:rush", "mode", "rush"], ["mode:classic", "mode", "classic"], ["board:seafarers", "board", "seafarers"], ["board:island", "board", "island"], ["players:3", "numBots", 2], ["players:5", "numBots", 4], ["players:6", "numBots", 5], ["players:4", "numBots", 3]];
@@ -68,8 +69,8 @@ async function run(browser, vw, vh, lang, theme, withResume) {
   const sh = await G(() => ({ rush: document.querySelector(".sh-tile[data-mode=rush]")?.getAttribute("aria-pressed"), bots: document.querySelectorAll(".sh-bot.on").length, island: document.querySelector("[data-board=island]")?.getAttribute("aria-checked") }));
   ok(sh.rush === "true" && sh.bots === 4 && sh.island === "true", `[${tag}] the sheet shows Rush, 4 bots (5 players), Island`, sh);
   await shot(page, `sheet-${vw}-${lang}-${theme}.png`);
-  const sm = await G(() => { const c = [...document.querySelectorAll(".sh-sheet .hm-map")]; return { n: c.length, on: c.filter((x) => x.getAttribute("aria-checked") === "true").map((x) => x.dataset.board), th: c.every((x) => x.querySelector("svg")) }; });
-  ok(sm.n === 7 && sm.on.join() === "island" && sm.th, `[${tag}] the sheet's Map section uses the same thumbnail cards`, sm);
+  const sm = await G(() => { const c = [...document.querySelectorAll(".sh-sheet .hm-map")]; return { n: c.length, on: c.filter((x) => x.getAttribute("aria-checked") === "true").map((x) => x.dataset.board), th: c.every((x) => x.querySelector(".hm-map-2d")) }; });
+  ok(sm.n === 8 && sm.on.join() === "island" && sm.th, `[${tag}] the sheet's Map section uses the same thumbnail cards`, sm);
   ok(await G(() => document.querySelector(".sh-sheet [data-board=seafarers]").disabled), `[${tag}] the sheet disables Seafarers at 5 players too`);
   await page.locator(".sh-bot[data-bot='4']").tap(); await sleep(200); // v1.99.3: a bot at the table opens its character picker; "Play without this bot" is the old tap-to-remove
   await page.locator(".sh-pick [data-action=dropbot]").tap(); await sleep(200);
@@ -102,7 +103,7 @@ async function fitCheck(browser, vw, vh, lang, theme) {
   ok(f.card === "open" && (vh < 900 ? true : f.startBottom <= f.tabTop + 1), `[${tag}] games present, Daily open: full card${vh < 900 ? " (Start may be below the fold here)" : ", Start in view"}`, f);
   await G(async () => { const P = await import("/src/puzzle.js"); P.answer(P.today(), { i: 0, c: 1, cls: "good", loss: 2 }); window.__colonistGame.home.render(); }); // v2.0.16 the Daily puzzle: today's answer
   await sleep(200); f = await fit();
-  ok(f.card === "done" && f.startBottom <= f.tabTop + 1 && (vh < 900 || !f.page), `[${tag}] Daily played: compact row, New game's Start is in view`, f);
+  ok(f.card === "done" && f.startBottom <= f.tabTop + 1, `[${tag}] Daily played: compact row, New game's Start is in view`, f);
   await shot(page, `home-played-${vw}-${lang}-${theme}.png`);
   await shot(page, `home-open-games-${vw}-${lang}-${theme}.png`);
   await ctx.close();

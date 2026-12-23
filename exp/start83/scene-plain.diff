@@ -1,0 +1,12 @@
+84c84
+<       n.dirs = sideAngles(n, B.nodes); const parts = layoutPlace(n, n.dirs, view, TOP), base = seatCol(n.owner), roof = [];
+---
+>       n.dirs = sideAngles(n, B.nodes); const parts = layoutPlace(n, n.dirs, view, TOP), base = seatCol(n.owner), roof = []; const grow = opt.plain ? new Matrix4().makeTranslation(n.x, TOP, n.z).multiply(new Matrix4().makeScale(opt.big, opt.big, opt.big)).multiply(new Matrix4().makeTranslation(-n.x, -TOP, -n.z)) : null; if (grow) parts.forEach((o) => o.m.premultiply(grow));
+87c87
+<       if (n.structure === "city") { const f = flagAt(n, n.dirs, view, TOP); flags.push({ m: M(f[0], f[1], f[2], HOME.yaw + 0.25, 0.9), c: base, n: n.id }); }
+---
+>       if (n.structure === "city") { const f = flagAt(n, n.dirs, view, TOP); const fm = M(f[0], f[1], f[2], HOME.yaw + 0.25, 0.9); if (grow) fm.premultiply(grow); flags.push({ m: fm, c: base, n: n.id }); }
+124c124
+<     const list = [...S.signs.map((s) => ({ x: s.x, y: 0.22, z: s.z, w: 0.56, h: 0.28, up: 0.25, lim: [0.19, 7.4, 17, 1], u: atlas.at(`p${s.type}`) })), ...B.hexes.filter((h) => h.number && h.resource !== "sea" && h.resource !== "fog").map((h) => ({ x: h.x, y: TOP + 0.05, z: h.z, w: 0.375, h: 0.375, lim: [0.3, 9.6, 23, 0], u: atlas.at((h.id === B.robber ? "x" : "n") + h.number) })), ...B.bonus.map((i) => { const n = B.nodes[i]; return { x: n.x + 0.2, y: TOP + 0.1, z: n.z + 0.12, w: 0.17, h: 0.17, up: 0.3, lim: [0.13, 7, 12, 0], u: atlas.at("bonus") }; })];
+---
+>     const list = [...(opt.plain ? [] : S.signs).map((s) => ({ x: s.x, y: 0.22, z: s.z, w: 0.56, h: 0.28, up: 0.25, lim: [0.19, 7.4, 17, 1], u: atlas.at(`p${s.type}`) })), ...B.hexes.filter((h) => h.number && h.resource !== "sea" && h.resource !== "fog").map((h) => ({ x: h.x, y: TOP + 0.05, z: h.z, w: 0.375, h: 0.375, lim: [0.3, 9.6, 23, 0], u: atlas.at((h.id === B.robber ? "x" : "n") + h.number) })), ...B.bonus.map((i) => { const n = B.nodes[i]; return { x: n.x + 0.2, y: TOP + 0.1, z: n.z + 0.12, w: 0.17, h: 0.17, up: 0.3, lim: [0.13, 7, 12, 0], u: atlas.at("bonus") }; })];
