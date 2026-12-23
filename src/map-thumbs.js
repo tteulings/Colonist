@@ -11,7 +11,8 @@ import { hexPath, rng, f } from "./themes/art-util.js";
 const hex = (r) => hexPath(0, 0, r), at = (x, y, k, s) => `<g transform="translate(${f(x)} ${f(y)}) scale(${+k.toFixed(3)})">${s}</g>`;
 const KIND = { w: "wood", s: "sheep", h: "wheat", b: "brick", o: "ore", g: "gold", d: "desert", l: "lake", f: "fog" };
 // what the picture shows, in hexes from the middle of the land: middle x, middle y, height (the width follows the picture's shape)
-const FRAME = { island: [0, 0, 9.3], fog: [0, 0, 8.6], double: [0, 0, 12.1], seafarers: [0.1, 0.25, 12.4], lake: [0, 0, 9.3], isthmus: [0, 0, 9.6], shape: [0, 0, 10.6], randsea: [0, -0.2, 12] };
+// (Island, Lake and Random shape fit whole, also in the lower card of a low phone; the long maps show their middle, or their tiles would be too small to read)
+const FRAME = { island: [0, 0, 10.6], fog: [0, 0, 8.6], double: [0, 0, 12.1], seafarers: [0.1, 0.25, 12.4], lake: [0, 0, 10.6], isthmus: [0, 0, 9.6], shape: [0, 0, 12.4], randsea: [0, -0.2, 12] };
 // boats: x, y, which way they sail. ask: a "?" hex where the land differs per game
 const BOATS = { island: [[-3.9, 2.6, 1]], double: [[-5.9, 3.4, -1]], seafarers: [[1.6, 1.9, 1], [-6, -2.5, -1]], lake: [[3.9, 2.8, -1]], isthmus: [[-3.6, 0.3, 1], [3.7, -0.4, -1]], shape: [[2.6, 3.4, 1]], randsea: [[-2.4, -3.6, 1]], fog: [] };
 const ASK = { shape: [[-4.6, -2.6], [4.9, 2.4]], randsea: [[-6.7, -4.1], [7, 3.7]] };

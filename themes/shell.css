@@ -191,6 +191,9 @@ html .sh-sheet-wrap, html[data-theme] .newgame-modal.sh-sheet-wrap, html[data-th
 .sh-seg:has([data-rvlevel]) button.on { background: color-mix(in srgb, var(--primary) 14%, var(--sheet)); } /* w72 the review depth: the picked level tinted, as in the Review again sheet */
 .sh-seg button:disabled { opacity: .45; cursor: not-allowed; }
 .sh-seg button:active:not(:disabled) { transform: scale(.97); }
+/* w83 the global button:hover lift (styles.css) sticks after a tap on a touch screen: not on the picks and buttons of the start screen and the sheets */
+:is(.sh-home, .sh-sheet-wrap) button:hover, .sh-seg button:hover { transform: none; }
+.sh-seg button:hover:not(.on), .hm-map:hover, .hm-map-more:hover { box-shadow: none; }
 .sh-seg-sm { width: 150px; flex: none; }
 .sh-seg5 { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .sh-seg5 button { font-size: 12.5px; padding: 0 1px; }
@@ -335,6 +338,7 @@ html[data-motion="reduced"] .sh-sheet, html[data-motion="reduced"] .sh-layer.ent
 .hm-quick .sh-seg button { padding: 0 2px; }
 .hm-qnote { margin: 0; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--ink-soft); padding-left: 70px; }
 .hm-sum { margin: 2px 0 12px; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--ink-soft); }
+.sh-home .hm-sum { margin: 2px 0 7px; }
 .hm-sum span { white-space: nowrap; }
 .sh-new .sh-card-head { margin-bottom: 8px; }
 .hm-quick .sh-seg button[data-q^="players"] { flex-direction: column; gap: 1px; }
@@ -546,8 +550,8 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
   .sh-home.has-save .hm-qmap .hm-map { flex-basis: calc((100% - 12px) / 2.32); }
 }
 @media (max-height: 800px) and (max-width: 700px) { /* a low phone: Start stays above the tab bar, also after today's puzzle and with Fog's line under the players */
-  .home.sh-home .hm-col { gap: 8px; } .hm-qmap .hm-map .hm-map-th { aspect-ratio: 131 / 84; }
-  .sh-home .hm-fognote { padding-left: 0; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) { margin-bottom: 2px; gap: 5px; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) ~ .hm-sum { margin: 0 0 3px; }
+  .home.sh-home .hm-col { gap: 8px; } .sh-home .hm-qmap .hm-map { padding-bottom: 5px; gap: 3px; } .sh-home .hm-quick { gap: 4px 10px; } .hm-qmap .hm-map .hm-map-th { aspect-ratio: 131 / 84; }
+  .sh-home .hm-fognote { padding-left: 0; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) { margin-bottom: 2px; gap: 5px; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) ~ .hm-sum { margin: 0 0 7px; }
 }
 @media (max-width: 340px) { .hm-qrow { grid-template-columns: 48px minmax(0, 1fr); gap: 4px; } .hm-quick .sh-seg { gap: 1px; padding: 2px; } .hm-pp svg { width: 6px; margin: 0; } .hm-qmap .hm-map { flex-basis: calc((100% - 6px) / 2.1); } .hm-map .hm-map-n { padding: 0 6px; } .hm-qmap .hm-map .hm-map-f, .hm-qmap .hm-map .hm-map-f .fts { gap: 6px; } .hm-mleg { gap: 6px; } }
 /* w63 a wide screen has its own Settings button in the top bar: no second gear on the board */
