@@ -7,19 +7,19 @@ export function boardMaterial(u, extra = "") {
   const m = new MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => {
     s.uniforms.uFar = u.uFar; s.uniforms.uNight = u.uNight; s.uniforms.uT = u.uT;
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float mk; uniform float uFar, uNight, uT; varying float vGlow;").replace("#include <color_vertex>", `
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float mk; uniform float uFar, uNight, uT; varying float vGlow, vSeat;").replace("#include <color_vertex>", `
       vec3 tn = vec3(1.);
       #ifdef USE_INSTANCING_COLOR
-        tn = mix(instanceColor.rgb, sqrt(instanceColor.rgb), .34 * uFar * (1. - .5 * uNight)); // sunlit from afar: dark seat colours stay colours
+        tn = mix(instanceColor.rgb, sqrt(instanceColor.rgb), uFar * mix(.34, .42, uNight)); // sunlit from afar: dark seat colours stay colours
       #endif
-      vec3 cc = color; vGlow = 0.;
+      vec3 cc = color; vGlow = 0.; vSeat = mk > .5 && mk < 1.5 ? 1. : 0.;
       if (mk > 4.5) cc = mix(color, tn * .62, uFar * .45);
       else if (mk > 3.5) vGlow = 1.;
       else if (mk > 2.5) cc = mix(color, tn * .95, uFar);
       else if (mk > 1.5) { cc = mix(color, tn * .5, uFar * (1. - uNight)); vGlow = .92; }
       else if (mk > .5) cc = color * tn;
       vColor = vec4(cc, 1.);`).replace("#include <begin_vertex>", `#include <begin_vertex>\n${extra}`);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uNight; varying float vGlow;").replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, vec3(1., .74, .27), vGlow * uNight);\n#include <opaque_fragment>");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uNight; varying float vGlow, vSeat;").replace("#include <opaque_fragment>", "outgoingLight += vColor.rgb * vSeat * uNight * .3; outgoingLight = mix(outgoingLight, vec3(1., .74, .27), vGlow * uNight);\n#include <opaque_fragment>");
   };
   return m;
 }

@@ -69,7 +69,7 @@ class View {
     if (!this.board.running) this.board.start();
   }
   /** The part of the board the tools and your hand leave free: the island sits in the middle of that. */
-  pads() { const w = document.getElementById("boardWrap").getBoundingClientRect(), t = document.querySelector("#boardWrap .board-tools")?.getBoundingClientRect(), h = this.g.isMobileLayout ? this.g.resourceCardStrip?.getBoundingClientRect() : null; return { x: 4, top: t?.height && t.top - w.top < w.height * 0.3 ? t.bottom - w.top + 6 : 24, bottom: h?.height && h.top > w.top + w.height * 0.4 && h.top < w.bottom ? w.bottom - h.top + 24 : 24 }; }
+  pads() { const w = document.getElementById("boardWrap").getBoundingClientRect(), t = document.querySelector("#boardWrap .board-tools")?.getBoundingClientRect(), h = this.g.isMobileLayout ? this.g.resourceCardStrip?.getBoundingClientRect() : null; return { x: 12, top: t?.height && t.top - w.top < w.height * 0.3 ? t.bottom - w.top + 6 : 24, bottom: h?.height && h.top > w.top + w.height * 0.4 && h.top < w.bottom ? w.bottom - h.top + 24 : 24 }; }
   flat() { const g = this.g; this.shown = false; delete g.worldToScreen; delete g.resetViewTransform; delete g.zoomBy; if (g.canvas) g.canvas.style.visibility = ""; this.board?.stop(); this.canvas?.classList.remove("on"); g.requestBoardDraw?.(); this.words(); }
   drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.btn?.remove(); this.canvas = this.btn = null; this.sig = ""; }
   fail(text) { this.dead = text; clearInterval(this.timer); this.drop(); this.note(text); }
@@ -87,20 +87,13 @@ class View {
     const b = (this.btn = document.createElement("button")); b.id = "b3dBtn"; b.type = "button"; b.className = "btn"; b.hidden = true; b.setAttribute("data-i18n-skip", ""); b.addEventListener("click", () => { if (this.shown) this.toFlat(false); else { this.hold = null; this.flatAt = 0; this.look(); } }); (document.querySelector("#boardWrap .board-tools") || document.getElementById("boardWrap")).appendChild(b);
     this.ro = new ResizeObserver(() => this.board?.resize()); this.ro.observe(document.getElementById("boardWrap"));
   }
-  note(text, act) {
-    if (!document.getElementById("b3dCss")) { const s = document.createElement("style"); s.id = "b3dCss"; s.textContent = CSS; document.head.appendChild(s); }
-    document.getElementById("b3dNote")?.remove(); const n = document.createElement("div"); n.id = "b3dNote"; n.setAttribute("role", "status"); n.setAttribute("data-i18n-skip", ""); const p = document.createElement("span"); p.textContent = text; n.appendChild(p); if (act) { const b = document.createElement("button"); b.type = "button"; b.textContent = act[0]; b.addEventListener("click", () => { n.remove(); act[1](); }); n.appendChild(b); }
-    const close = document.createElement("button"); close.type = "button"; close.className = "x"; close.textContent = "×"; close.setAttribute("aria-label", tt("Close")); close.addEventListener("click", () => n.remove()); n.appendChild(close); document.body.appendChild(n); setTimeout(() => n.remove(), act ? 15000 : 7000);
-  }
+  /** The game's own short notice, just above the bar with Build and End turn (you may need those). */
+  async note(text, act) { try { const { toast } = await import("./toast.js"), t = toast({ text, ms: act ? 12000 : 6000, action: act ? { label: act[0], onClick: act[1] } : null }); if (t.el) { t.el.id = "b3dNote"; t.el.setAttribute("data-i18n-skip", ""); const d = document.getElementById("dock")?.getBoundingClientRect(); if (d?.height && d.top > innerHeight * 0.6 && !this.covered()) t.el.style.bottom = `${Math.round(innerHeight - d.top + 10)}px`; } } catch (_) { /* no notice: the board itself goes on */ } }
 }
 const CSS = `
-#board3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;opacity:0;pointer-events:none;transition:opacity .22s}
+#board3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;opacity:0;pointer-events:none;transition:opacity .22s;-webkit-mask-image:var(--b3dm);mask-image:var(--b3dm);--b3dm:linear-gradient(transparent,#000 72px,#000 calc(100% - 40px),transparent)}
 #board3d.on{opacity:1;pointer-events:auto;cursor:grab}
 #board3d:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
 #b3dBtn{pointer-events:auto;min-width:48px;height:44px;padding:0 12px;font-weight:700}
 #b3dBtn[hidden]{display:none}
-#b3dNote{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);z-index:9000;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;width:max-content;max-width:min(420px,calc(100vw - 24px));padding:8px 6px 8px 16px;border-radius:14px;background:#22313A;color:#fff;font-size:15px;line-height:1.35;box-shadow:0 4px 18px rgba(0,0,0,.3)}
-#b3dNote span{flex:1 1 180px}
-#b3dNote button{min-height:44px;min-width:44px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:inherit;font:inherit;font-weight:600;padding:0 12px;cursor:pointer}
-#b3dNote .x{background:none;font-size:22px}
 html[data-motion="reduced"] #board3d{transition:none}`;

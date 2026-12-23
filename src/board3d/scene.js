@@ -121,7 +121,7 @@ export function createBoard3D(canvas, opt = {}) {
   }
 
   function labels() {
-    const list = [...S.signs.map((s) => ({ x: s.x, y: 0.22, z: s.z, w: 0.56, h: 0.28, up: 0.25, lim: [0.19, 8.5, 17, 1], u: atlas.at(`p${s.type}`) })), ...B.hexes.filter((h) => h.number && h.resource !== "sea" && h.resource !== "fog").map((h) => ({ x: h.x, y: TOP + 0.05, z: h.z, w: 0.375, h: 0.375, lim: [0.3, 11.5, 23, 0], u: atlas.at((h.id === B.robber ? "x" : "n") + h.number) })), ...B.bonus.map((i) => { const n = B.nodes[i]; return { x: n.x + 0.2, y: TOP + 0.1, z: n.z + 0.12, w: 0.17, h: 0.17, up: 0.3, lim: [0.13, 7, 12, 0], u: atlas.at("bonus") }; })];
+    const list = [...S.signs.map((s) => ({ x: s.x, y: 0.22, z: s.z, w: 0.56, h: 0.28, up: 0.25, lim: [0.19, 7.4, 17, 1], u: atlas.at(`p${s.type}`) })), ...B.hexes.filter((h) => h.number && h.resource !== "sea" && h.resource !== "fog").map((h) => ({ x: h.x, y: TOP + 0.05, z: h.z, w: 0.375, h: 0.375, lim: [0.3, 9.6, 23, 0], u: atlas.at((h.id === B.robber ? "x" : "n") + h.number) })), ...B.bonus.map((i) => { const n = B.nodes[i]; return { x: n.x + 0.2, y: TOP + 0.1, z: n.z + 0.12, w: 0.17, h: 0.17, up: 0.3, lim: [0.13, 7, 12, 0], u: atlas.at("bonus") }; })];
     still("labels", cardGeo(list), labelMat, { flat: true, order: 10 });
     const g = still("glow", cardGeo([...S.places.map((n) => { const c = n.structure === "city"; return { x: n.x, y: TOP + 0.2, z: n.z, w: c ? 0.95 : 0.55, h: c ? 0.7 : 0.5, up: 0, u: [0, 0, 1, 1] }; }), ...S.signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), glowMat, { flat: true, order: 5 }); g.visible = night && g.visible; if (W > 1) clearSigns();
   }
@@ -169,13 +169,14 @@ export function createBoard3D(canvas, opt = {}) {
   // ── camera: a turntable round a point on the board ──
   const cam = new PerspectiveCamera(46, 1, 0.3, 140), EL = [0.56, 1.45], v = { ...HOME, d: 20, x: 0, z: 0 }, lod = { near: null, close: false, far: 1 }; let vel = { yaw: 0, el: 0 }, fitD = 20, tween = null; const mid0 = { x: 0, z: 0 }; // the middle of the island as you see it in the starting view
   const place = (o = v) => { const c = Math.cos(o.el); cam.position.set(o.x + Math.sin(o.yaw) * c * o.d, TOP + Math.sin(o.el) * o.d, o.z + Math.cos(o.yaw) * c * o.d); cam.lookAt(o.x, TOP, o.z); cam.updateMatrixWorld(); };
-  const DMIN = 2.4, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
+  const DMIN = 2.4, EL0 = 0.84, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
   function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1), dx = v.x - mid0.x, dz = v.z - mid0.z, l = Math.hypot(dx, dz); if (l > r) { v.x = mid0.x + dx * r / l; v.z = mid0.z + dz * r / l; } }
   function fit() {
     if (!B) return; const pts = [...B.hexes.filter((h) => h.resource !== "sea").flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.96, TOP, h.z + Math.sin(a) * 0.96]; })), ...B.nodes.filter((n) => n.structure).flatMap((n) => [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].map(([a, b]) => [n.x + a, 0.6, n.z + b]))].map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H;
     const q = new Vector3(), box = (d) => { place({ ...HOME, ...mid0, d }); let l = 9, r = -9, t = 9, b = -9; pts.forEach((p) => { q.copy(p).project(cam); l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }); return [l, r, t - mid, b - mid]; };
     const centre = (d) => { for (let i = 0; i < 6; i += 1) { const [l, r, t, b] = box(d), k = d * Math.tan(cam.fov * Math.PI / 360), s = (l + r) / 2 * k * cam.aspect, u = (t + b) / 2 * k / Math.sin(HOME.el), c = Math.cos(HOME.yaw), n = Math.sin(HOME.yaw); mid0.x += c * s - n * u; mid0.z += -n * s - c * u; } return box(d); };
-    const fits = (d) => { const [l, r, t, b] = centre(d), X = 1 - P0.x * 2 / W, Y = 1 - (P0.top + P0.bottom) / H; return l > -X && r < X && t > -Y && b < Y; }, old = { ...mid0 }; let a = 5, b = 90; for (let i = 0; i < 18; i += 1) { const m = (a + b) / 2; mid0.x = mid0.z = 0; if (fits(m)) b = m; else a = m; } mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns();
+    const fits = (d) => { const [l, r, t, b] = centre(d), X = 1 - P0.x * 2 / W, Y = 1 - (P0.top + P0.bottom) / H; return l > -X && r < X && t > -Y && b < Y; }, old = { ...mid0 }; let b = 90; const solve = (el) => { HOME.el = el; let a = 5; b = 90; for (let i = 0; i < 18; i += 1) { const m = (a + b) / 2; mid0.x = mid0.z = 0; if (fits(m)) b = m; else a = m; } return b; };
+    const was = HOME.el, d0 = solve(EL0); if (ppu(d0) < 31) for (const el of [1.2, 1.1, 1, 0.92, EL0]) if (solve(el) <= d0 * 1.02) break; if (Math.abs(v.el - was) < 1e-3) v.el = HOME.el; mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns();
   }
   const pads = () => ({ x: 4, top: 20, bottom: 20, ...(typeof opt.pad === "function" ? opt.pad() : opt.pad) });
   function resize() {
@@ -207,8 +208,8 @@ export function createBoard3D(canvas, opt = {}) {
   function home() { vel = { yaw: 0, el: 0 }; const to = { ...HOME, yaw: Math.round((v.yaw - HOME.yaw) / TAU) * TAU + HOME.yaw, d: fitD, ...mid0 }; if (calm()) { Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
 
   function setNight(o) {
-    night = !!o; u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#9DB9F0" : "#FFE9C4"); sun.intensity = o ? 0.62 : 2.75; sky.color.set(o ? "#5C78A8" : "#E4F2FF"); sky.groundColor.set(o ? "#2A3A4A" : "#D9C49A"); sky.intensity = o ? 0.95 : 1.65;
-    line.color.set(o ? "#8E9AA0" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.8 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(o ? "#10323E" : "#2F939D"); dirty = true;
+    night = !!o; u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#C6D6F6" : "#FFE9C4"); sun.intensity = o ? 1.15 : 2.75; sky.color.set(o ? "#AFC0DC" : "#E4F2FF"); sky.groundColor.set(o ? "#6A7480" : "#D9C49A"); sky.intensity = o ? 1.15 : 1.65; sea.u.uDark.value = o ? 0.4 : 1;
+    line.color.set(o ? "#D5DAD6" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.84 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(o ? "#10323E" : "#2F939D"); dirty = true;
   }
 
   // ── the loop: full speed while you move the board, 30 a second for the life on it, nothing at all when stopped or (reduced motion) still ──
