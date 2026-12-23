@@ -1,7 +1,7 @@
 // w81 The optional 3D board (w85: the sixth theme, "3D island", in Settings > Board; Flat / 3D on the start screen). This small file is all the page loads while the board is flat: three.js and the
 // renderer (src/board3d/, src/vendor/three-board3d.js) come in with the first game shown in 3D, and the service worker keeps them from then on.
-// During set-up you pick on the 3D board itself: a tap goes to the nearest legal spot and from there through the game's own board click. For building and the robber
-// (and all picks in Seafarers) the flat board is there, and 3D comes back by itself. The 3D board never writes to the game and never runs inside the game's own calls:
+// You pick on the 3D board itself (set-up, building, the robber): a tap goes through the game's own board click, with the spot you meant. For picks in Seafarers, a review
+// and Analysis step by step the flat board is there, and 3D comes back by itself. The 3D board never writes to the game and never runs inside the game's own calls:
 // a change only asks for a look at the board a moment later.
 import { t as tt, onLang } from "./i18n.js";
 import { harbourBadges, harbourScale } from "./themes/art-util.js";
@@ -9,9 +9,8 @@ import { motionReduced, effectivePalette, storedThemeId, saveThemeId, THEMES } f
 const KEY = "colonist_board3d", FLAT = "colonist.flatTheme", NOTE = "colonist_board3d_note", BACK_MS = 900, LOOK_S = 0.5 /* 3D has just come back: what answers to the robber waits until you can see it */;
 const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } };
 export const board3dOn = () => get(KEY) === "3d" && !view?.gaveUp;
-const PICK_FLAT = " <span>When you build or move the robber, you see the flat board for a moment.</span>"; // goes away when building and the robber are in 3D too (with its line in src/i18n-nl-w81b.js)
 /** The line under the themes in Settings while 3D is the pick: what the board really does now ("" for a flat theme). */
-export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? `<span>Turn and zoom the island.</span>${PICK_FLAT}` : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
+export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? `<span>Turn and zoom the island.</span>` : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
 /** w85 3D is a theme of its own: its menus, cards and the flat board for picking are Sunny Island's. Going to 3D remembers the flat theme, going back to flat returns to it
  *  (or to `theme`). Who had 3D on before this keeps the look they had: their theme only changes with a pick. */
 export function setBoard3d(on, theme = "") {
@@ -35,16 +34,19 @@ export function forced(g) {
 /** True while the player has to (or chose to) use the flat board. */
 export function needsFlat(g) {
   const me = (p) => !!p && p.isHuman && !g.autoplayInterval;
-  if (g.setupPhase) return !!g.sea && g.players.some(me); // you pick in 3D; not yet in Seafarers (a road or a ship on one edge): there the whole set-up is flat, or the boards would swap at every pick
-  if (g.confirmBuild || g.robberVictimOptions?.length > 0 || g._replay || g._rvEl || g._rvStep != null || g._analysisShown?.()) return true;
+  if (g._replay || g._rvEl || g._rvStep != null || (g.analysis?.on && g.analysis.stepView)) return true;
+  if (!g.sea) return false; // you pick in 3D; not yet in Seafarers (a road or a ship on one edge, the pirate):
+  if (g.setupPhase) return g.players.some(me); // there the whole set-up is flat, or the boards would swap at every pick
+  if (g.confirmBuild || g.robberVictimOptions?.length > 0) return true;
   if (g.pendingAction && !(g._isAutoGlow() && g.trayMode !== "build")) return true;
   return g.trayMode === "build" || (g.freeRoadsRemaining > 0 && me(g.players[g.currentPlayer?.id]));
 }
 
-/** The spots you may choose on the 3D board now (set-up), or null. */
+/** The spots you may choose on the 3D board now, or null: { nodes, cities, edges } or, for the robber, { hexes }. */
 export function picking(g) {
-  if (!g.setupPhase || g.sea || g.autoplayInterval || (g.hotseat && (g.hsCoverOn != null || g._hsAway?.()))) return null;
-  const s = g._legalPlacementSpots?.(); return s && s.nodes.length + s.edges.length ? s : null;
+  if (g.sea || g.autoplayInterval || g.pendingDiscard || g.robberVictimOptions?.length > 0 || (g.hotseat && (g.hsCoverOn != null || g._hsAway?.()))) return null;
+  if (g.pendingAction === "robber" && !g.setupPhase) return g.currentPlayer?.isHuman && !g.winner ? { nodes: [], cities: [], edges: [], hexes: [...g.api.robberHexes(g.currentPlayer.id)] } : null;
+  const s = g._legalPlacementSpots?.(); return s && s.nodes.length + (s.cities || []).length + s.edges.length ? s : null;
 }
 
 let view = null;
@@ -75,7 +77,7 @@ class View {
     if (!this.on || this.dead || !g.geometry || !g.players?.length) return;
     const n7 = g.rollHistory?.[7] || 0, seven = this.n7?.gen === g.gameGen && n7 > this.n7.n; this.n7 = { gen: g.gameGen, n: n7 }; if (seven) this.due7 = { turn: `${g.gameGen}:${g.turnSerial}`, at: Date.now() }; // kept until 3D is in sight: your own 7 first brings the flat board
     if (this.covered()) { this.seenAt = Date.now(); this.board?.stop(); return; }
-    const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && this.hold.turn !== turn) this.hold = null; if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
+    const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && (this.hold.ana ? !g.analysis?.on : this.hold.turn !== turn)) this.hold = null; /* the flat board for Analysis stays until you go back or switch Analysis off */ if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
     if (must || this.hold) { this.flatAt = now; if (this.shown) { this.flat(); if (must && !get(NOTE)) this.pickNote = true; } this.words(); return; }
     if (!this.shown && this.flatAt && now - this.flatAt < BACK_MS) return; // let the piece land first
     if (!this.shown && this.press && (this.press.on || now - this.press.at < 400)) return; // never swap the boards under a finger
@@ -83,8 +85,8 @@ class View {
   }
   /** The legal spots, and the one that waits for Place. */
   marks() {
-    if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, key = s ? `${this.sig.length}|${g.currentPlayer.id}|${s.nodes}|${s.edges}|${c ? c.type + c.id : ""}` : ""; if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.(s && { nodes: s.nodes, edges: s.edges, color: this.mod.seatColor(g, g.currentPlayer), chosen: c ? { edge: c.type === "road", id: c.id } : null }); }
-    this.okay(c && !g.isMobileLayout ? c : null);
+    if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, key = s ? `${this.sig.length}|${g.currentPlayer.id}|${s.nodes}|${s.cities}|${s.edges}|${s.hexes}|${c ? c.type + c.id : ""}` : ""; if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.(s && { nodes: s.nodes, cities: s.cities || [], edges: s.edges, hexes: s.hexes || null, color: this.mod.seatColor(g, g.currentPlayer), chosen: c ? { edge: c.type === "road", hex: c.type === "robber", id: c.id } : null }); }
+    this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
   }
   /** On a computer the chosen spot gets its tick beside it, as on the flat board (a phone has Place in the bar below). */
   okay(c) {
@@ -147,9 +149,16 @@ class View {
   night() { this.night_ = effectivePalette() === "night"; this.board?.setNight(this.night_); if (this.shown) this.board.resize(); }
   /** A tap on the 3D board while you can build: the flat board comes up for the rest of this turn (or until you have built). */
   tap(p) {
-    const g = this.g; if (picking(g)) { this.marks(); const n = this.board.nearest(p.px, p.py); if (n?.unclear) { this.board.closer(p.px, p.py); return; } const G = g.geometry, R = this.canvas.getBoundingClientRect(); let x, y; if (n?.edge) { const [a, b] = G.edges[n.id].nodes.map((i) => G.nodes[i]); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; } else if (n) ({ x, y } = G.nodes[n.id]); else if (p.x != null) ({ x, y } = this.mod.fromBoard(g, p.x, p.z)); else return;
-      const q = g.worldToScreen(x, y); g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight }); g.renderStatusAndControls(); this.look(); return; }
-    if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); }
+    const g = this.g; if (g.sea) { if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); return; } if (p.x == null) return;
+    const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = this.canvas.getBoundingClientRect(); let { x, y } = at; this.marks();
+    if (s && !s.hexes && (g.setupPhase || !this.meant(x, y))) { // set-up: always the nearest spot; later the game's own rule (corner or road, "when unsure") goes first, and the nearest spot in sight only helps where it finds nothing
+      const n = this.board.nearest(p.px, p.py); if (n?.unclear) { this.board.closer(p.px, p.py); return; }
+      if (n?.edge) { const [a, b] = G.edges[n.id].nodes.map((i) => G.nodes[i]); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; } else if (n) ({ x, y } = G.nodes[n.id]);
+    }
+    const q = g.worldToScreen(x, y); g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight }); g.renderStatusAndControls(); this.look();
+  }
+  /** Would the game itself find a spot under this tap? */
+  meant(x, y) { const g = this.g; try { return !!g._buildTargetAt(g.currentPlayer, x, y); } catch (_) { return false; } }
   toFlat(once) { this.hold = { turn: `${this.g.gameGen}:${this.g.turnSerial}`, built: once ? this.pieces() : null }; this.look(); }
   slow() { if (this.told) return; this.told = this.slowNote = true; this.waiting(); }
   /** "Runs slowly" offers the flat board: gone as soon as that is up. It comes back later, unless you chose the flat board yourself. */
@@ -159,7 +168,7 @@ class View {
     this.hush();
     if (this.up?.kind === "pick" && this.shown) { this.up.t.close(); this.up = null; }
     if (this.noting || document.querySelector(".sh-toast:not(.out):not(#b3dNote)") || this.covered()) return;
-    if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the flat board. 3D comes back by itself."), { kind: "pick" }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the flat board"), onClick: () => setBoard3d(false) } }); }
+    if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the flat board. 3D comes back by itself."), { kind: "pick" }); } else if (this.shown && !this.anaNote && this.g._analysisShown?.() && !forced(this.g)) { this.anaNote = true; this.note(tt("The marks of Analysis are on the flat board."), { kind: "ana", action: { label: tt("Use the flat board"), onClick: () => { this.hold = { ana: true }; this.look(); } } }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the flat board"), onClick: () => setBoard3d(false) } }); }
   }
   words() {
     const b = this.btn; if (!b) return; const back = !this.shown && !!this.hold && !needsFlat(this.g); b.hidden = !this.shown && !back; const s = this.shown ? tt("Flat") : "3D"; if (b.textContent !== s) b.textContent = s; b.setAttribute("aria-label", this.shown ? tt("Show the flat board") : tt("Show the 3D board")); this.canvas.setAttribute("aria-label", tt("The board in 3D. Drag to turn, pinch to zoom."));

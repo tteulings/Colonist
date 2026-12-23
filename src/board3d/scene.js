@@ -281,24 +281,26 @@ export function createBoard3D(canvas, opt = {}) {
   const spotU = { uScr: cards.scr, uCol: { value: new Color("#fff") }, uPx: { value: 0.02 } };
   const nodeMarks = pool(new PlaneGeometry(2, 2), own(new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: spotU, vertexShader: "varying vec2 vP; varying float vK; uniform vec2 uScr; void main(){ vK = instanceMatrix[0][1]; vP = position.xy * 17.; vec4 c = projectionMatrix * viewMatrix * vec4(instanceMatrix[3].xyz, 1.); c.xy += vP / (uScr * .5) * c.w; gl_Position = c; }",
     fragmentShader: `varying vec2 vP; varying float vK; uniform vec3 uCol; float ring(float r, float a, float w){ return 1. - smoothstep(w - .6, w + .6, abs(r - a)); }
-    void main(){ float r = length(vP), R = vK > .5 ? 12. : 8., dark = ring(r, R, 2.6) * .6, white = ring(r, R, 1.4), dot_ = 1. - smoothstep(-.6, .6, r - (vK > .5 ? 9.4 : 4.)), rim = 1. - smoothstep(-.6, .6, r - (vK > .5 ? 9.4 : 5.4));
+    void main(){ float r = length(vP), R = vK > 1.5 ? 14. : vK > .5 ? 12. : 8., dark = ring(r, R, 2.6) * .6, white = ring(r, R, 1.4), dot_ = vK > 1.5 ? 0. : 1. - smoothstep(-.6, .6, r - (vK > .5 ? 9.4 : 4.)), rim = vK > 1.5 ? 0. : 1. - smoothstep(-.6, .6, r - (vK > .5 ? 9.4 : 5.4)); // a city: the house stays clear
       vec3 c = mix(vec3(.06, .09, .11), vec3(1.), max(white, rim)); c = mix(c, uCol, dot_); float a = max(max(dark, white), rim); if (a < .01) discard; gl_FragColor = vec4(c, a);\n#include <colorspace_fragment>\n}` })), { order: 9, shadow: false });
   const edgeGeo = new PlaneGeometry(1, 2); edgeGeo.rotateX(-Math.PI / 2);
   const edgeMarks = pool(edgeGeo, own(new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: spotU, vertexShader: "varying vec2 vP; varying float vK; uniform float uPx; void main(){ vK = instanceMatrix[1][1]; vP = vec2(position.x / uPx, position.z * 5.5); mat4 m = instanceMatrix; m[1][1] = 1.; gl_Position = projectionMatrix * viewMatrix * m * vec4(position.x * .6, 0., position.z * 5.5 * uPx, 1.); vP.x *= .6; }",
     fragmentShader: `varying vec2 vP; varying float vK; uniform vec3 uCol; uniform float uPx;
     void main(){ float half_ = .3 / uPx, n = vK > 1.5 ? 1. : 2., w = 2. * half_ / n, x = mod(vP.x + half_, w) - w * .5, dx = abs(x) - (w * .5 - 1.4), y = abs(vP.y), e = max(dx, y - 3.1), i = max(dx + 1.2, y - 1.9);
       float a = 1. - smoothstep(-.4, .6, e), k = 1. - smoothstep(-.5, .5, i); if (a < .01) discard; gl_FragColor = vec4(mix(vec3(1.), uCol, k), a);\n#include <colorspace_fragment>\n}` })), { order: 9, shadow: false });
+  const tileMat = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.55, side: 2, depthWrite: false })), pickMat = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.95, side: 2, depthWrite: false })), tileMarks = pool(hexGeo(0.89, 0.95, 0), tileMat, { order: 3, shadow: false }), tilePick = pool(hexGeo(0.8, 0.95, 0), pickMat, { order: 3, shadow: false });
   let marks = null; const wp = new Vector3(), seen = (x, y, z) => { wp.set(x, y, z).project(cam); return [(wp.x + 1) * W / 2, (1 - wp.y) * H / 2]; }, SPOT_Y = TOP + 0.03, ends = (id, t = 0) => { const [a, b] = B.edges[id].nodes.map((i) => B.nodes[i]); return [[a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t], [b.x + (a.x - b.x) * t, b.z + (a.z - b.z) * t]]; };
-  /** m: { nodes: [id], edges: [id], color, chosen: { edge, id } } or null. */
+  /** m: { nodes: [id], cities: [id], edges: [id], hexes: [id] or null, color, chosen: { edge, hex, id } } or null. */
   function spots(m) {
-    marks = m; dirty = true; if (!m || !B) { nodeMarks.size(0); edgeMarks.size(0); return; } spotU.uCol.value.set(m.color); const c = m.chosen;
-    nodeMarks.fill([...new Set([...m.nodes, ...(c && !c.edge ? [c.id] : [])])].map((id) => { const q = new Matrix4().makeTranslation(B.nodes[id].x, SPOT_Y, B.nodes[id].z); q.elements[1] = c && !c.edge && c.id === id ? 1 : 0; return { m: q }; }));
+    marks = m; dirty = true; if (!m || !B) { nodeMarks.size(0); edgeMarks.size(0); tileMarks.fill([]); tilePick.fill([]); return; } spotU.uCol.value.set(m.color); const c = m.chosen, up = new Set(m.cities || []), corner = c && !c.edge && !c.hex, tile = (id) => ({ m: M(B.hexes[id].x, TOP + 0.07, B.hexes[id].z) });
+    tileMarks.fill((m.hexes || []).filter((id) => !c?.hex || id !== c.id).map(tile)); tilePick.fill(c?.hex ? [tile(c.id)] : []);
+    nodeMarks.fill([...new Set([...m.nodes, ...up, ...(corner ? [c.id] : [])])].map((id) => { const q = new Matrix4().makeTranslation(B.nodes[id].x, SPOT_Y, B.nodes[id].z); q.elements[1] = corner && c.id === id ? 1 : up.has(id) ? 2 : 0; return { m: q }; }));
     edgeMarks.fill([...new Set([...m.edges, ...(c?.edge ? [c.id] : [])])].map((id) => { const [a, b] = ends(id), q = M((a[0] + b[0]) / 2, SPOT_Y, (a[1] + b[1]) / 2, Math.atan2(a[1] - b[1], b[0] - a[0])); q.elements[5] = c?.edge && c.id === id ? 2 : 1; return { m: q }; }));
   }
   /** The spot you meant: the one seen nearest to (px, py) on the canvas, within a fingertip of it. unclear: another one is about as near, and they lie too close together for a finger. */
   function nearest(px, py, reach = 24) {
     if (!marks || !B) return null; place(); const max = Math.max(reach, ppu() * 0.36); let best = null, next = null; const put = (o) => { if (!best || o.dist < best.dist) { next = best; best = o; } else if (!next || o.dist < next.dist) next = o; };
-    marks.nodes.forEach((id) => { const [x, y] = seen(B.nodes[id].x, SPOT_Y, B.nodes[id].z); put({ id, edge: false, dist: Math.hypot(px - x, py - y), x, y }); });
+    [...marks.nodes, ...(marks.cities || [])].forEach((id) => { const [x, y] = seen(B.nodes[id].x, SPOT_Y, B.nodes[id].z); put({ id, edge: false, dist: Math.hypot(px - x, py - y), x, y }); });
     marks.edges.forEach((id) => { const [p, q] = ends(id, 0.22).map(([x, z]) => seen(x, SPOT_Y, z)), dx = q[0] - p[0], dy = q[1] - p[1], t = clamp(((px - p[0]) * dx + (py - p[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); put({ id, edge: true, dist: Math.hypot(px - p[0] - dx * t, py - p[1] - dy * t), x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 }); });
     if (!best || best.dist > max) return null; best.unclear = !!next && next.dist - best.dist < 7 && Math.hypot(next.x - best.x, next.y - best.y) < 22 && v.d > DMIN * 1.5; return best;
   }
