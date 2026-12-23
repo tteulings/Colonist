@@ -1,3 +1,4 @@
+import { BoardLife } from "./themes/board-life.js"; // w80 Living board
 import { THEMES, storedThemeId, saveThemeId, loadFonts, installSprite, applyMotionAttr, icon, avatarSvg, avatarLive, avatarAnimOn, dieSvg, cardSvg, motionReduced, SEAT_PRESETS, setLook, getLook, cleanLook, avatarChar, awardStat, paletteTick } from "./themes/manager.js";
 import { SvgBoardRenderer, drawSpec, PIECE_GROW, PIECE_OUTLINE_PX, PIECE_HALO_PX, pieceHalo, outlined } from "./themes/board-renderer.js";
 import { Fx } from "./themes/fx.js";
@@ -52,7 +53,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2089"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2091"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -1015,6 +1016,7 @@ class ColonistFullGame extends GameCore {
         default:
       }
     });
+    bus.on("life", (e) => { if (!this.__hypo && !this.__probing && !this._replay) this.boardLife?.onEvent(e); }); // not from bot probes or a replay // w80 Living board reactions (cosmetic)
     bus.on("fx", (e) => {
       const fx = this.fx;
       if (HAND_MOVERS.has(e.type)) this._softRender(); // v2.0.11 a bot's steal / Monopoly / trade / discard changes hands in the middle of its turn: the chips follow at once, not at the end of its move
@@ -4362,6 +4364,7 @@ class ColonistFullGame extends GameCore {
     // v0.79: the themed boards' pieces (Sunny Island house / city specs, drawn with the same drawSpec) in the seat's
     // piece shades, at the themed size (one art unit = 0.74·s here; the themed renderer's piece scale 1.34 / 1.12)
     const BP = this.theme.boardPieces;
+    const noChim = new Set(this._legalPlacementSpots?.()?.cities || []); // w80: an upgradeable settlement's chimney would poke out of its marker
     this.geometry.nodes.forEach((node) => {
       if (node.owner == null || node.structure == null) return;
       const pc = this._classicPc(node.owner);
@@ -4372,7 +4375,7 @@ class ColonistFullGame extends GameCore {
       ctx.scale(k, k);
       ctx.translate(0, isCity ? BP.cityDy : BP.settlementDy);
       const dk = Math.abs(ctx.getTransform().a), ap = (this.pixelRatio || 1) / dk; // art units per css px
-      drawSpec(ctx, outlined(isCity ? BP.city(pc) : BP.settlement(pc), PIECE_OUTLINE_PX * ap), { k: dk, rim: pieceHalo(false), rimW: PIECE_HALO_PX * ap });
+      drawSpec(ctx, outlined(isCity ? BP.city(pc) : BP.settlement(pc).filter((q) => !(q.chimney && noChim.has(node.id))), PIECE_OUTLINE_PX * ap), { k: dk, rim: pieceHalo(false), rimW: PIECE_HALO_PX * ap });
       ctx.restore();
     });
 
@@ -6213,6 +6216,7 @@ class ColonistFullGame extends GameCore {
     installSprite(this.theme);
     this.app = document.querySelector("#app");
     this.fx = new Fx(this);
+    this.boardLife = new BoardLife(this); // w80 Living board (cosmetic overlay; reads the state only)
     initAvatarAnim(this);
     this.boardRenderer = this.theme.canvasArt ? new SvgBoardRenderer(this, this.theme) : null;
     this._fitScale = 1;
@@ -7755,6 +7759,7 @@ class ColonistFullGame extends GameCore {
     this.theme.drawCoast?.(this.ctx, this.geometry.hexes, this.geometry.hexSize); // w82 the island edge (Classic)
     this.geometry.hexes.forEach((hex) => { if (hex.resource !== "sea") this.drawHex(hex); }); // ⚓ sea hexes: open water
     if (this.fog) { this.geometry.hexes.forEach((hex) => { if (hex.resource === "sea" && this.fog.found[hex.id] >= 0) this._drawClassicFogWater(hex, false); }); this._drawClassicFogLifts(); } // w81 (r3: found sea gets its water tile)
+    this.boardLife?.drawPatchesWorld(this.ctx); // w80 worked patches by the towns (under the robber targets, highlights and pieces)
     this.drawRobberModeOverlay();
     this.drawRollHighlight();
     this._dimForPlacement(); // v0.81

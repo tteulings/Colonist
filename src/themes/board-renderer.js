@@ -519,7 +519,7 @@ export class SvgBoardRenderer {
     const L = this.layer;
     if (L) {
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(L.canvas, L.minX, L.minY, L.W, L.H);
+      ctx.drawImage(g.boardLife?.landLayer(this) || L.canvas, L.minX, L.minY, L.W, L.H); // w80: the layer with the worked land in it
     } else {
       this.drawFallbackBoard(ctx, devK);
     }
@@ -543,6 +543,9 @@ export class SvgBoardRenderer {
       this.dimHex(rob.from, 1 - clamp01((robT * 1400 - 200) / 500));
       this.dimHex(rob.to, clamp01((robT * 1400 - 900) / 500));
     } else this.dimHex(g.robberHexId, 1);
+
+    // 3b. w80 Living board: the worked patches beside the towns (static; under the placement dim, the robber targets, roads and pieces)
+    g.boardLife?.drawPatchesArt(ctx, this);
 
     // 4. robber-mode targets
     // 4b. build / setup placement: the board dims a touch so the legal spots (drawn on top, step 8) pop
@@ -857,7 +860,10 @@ export class SvgBoardRenderer {
     const drop = this.animFor("drop", node.id);
     const city = this.animFor("city", node.id);
     const isCity = node.structure === "city";
-    const spec = isCity ? T.pieces.city(c) : T.pieces.settlement(c);
+    // w80: a settlement you can upgrade right now wears its round marker; its chimney would poke out above it, so it is left off meanwhile
+    if (this._noChimAt !== now) { this._noChimAt = now; this._noChim = this.placementActive() ? new Set(this.legalSpots().cities || []) : null; }
+    let spec = isCity ? T.pieces.city(c) : T.pieces.settlement(c);
+    if (!isCity && this._noChim?.has(node.id)) spec = spec.filter((q) => !q.chimney);
     const dy = isCity ? T.pieces.cityDy : T.pieces.settlementDy;
     if (city && !reduced) {
       const t = now - city.start;
@@ -902,6 +908,14 @@ export class SvgBoardRenderer {
     return { x: c.x + this.theme.robberDx + extra, y: c.y + this.theme.robberDy };
   }
 
+  /** The robber's flight at t (0..1 of the anim): its place on the ground (art units, x, y), lift (art units, up < 0), turn and squash.
+   *  Also used by the living board to keep its wagons behind the robber where it flies (drawRobber and that must agree). */
+  robberFlight(rob, t) {
+    const M = this.theme.motion, a = this.robberPos(rob.from), b = this.robberPos(rob.to);
+    const v = kf(clamp01(t * 1400 / 1100), [{ o: 0, p: 0, lift: 0, rot: 0, sx: 1, sy: 1, ease: M.out }, { o: 0.12, p: 0.15, lift: -14, rot: -8, sx: 1.05, sy: 0.95, ease: M.inOut }, { o: 0.5, p: 0.5, lift: -80, rot: 8, sx: 1.08, sy: 1.08, ease: M.fall }, { o: 0.85, p: 1, lift: 0, rot: 0, sx: M.squash[0], sy: M.squash[1], ease: M.out }, { o: 1, p: 1, lift: 0, rot: 0, sx: 1, sy: 1 }]);
+    return { ...v, x: a.x + (b.x - a.x) * v.p, y: a.y + (b.y - a.y) * v.p };
+  }
+
   drawRobber(ctx, rob, t, reduced, devK) {
     const g = this.game, T = this.theme, M = T.motion;
     const now = () => performance.now();
@@ -911,10 +925,8 @@ export class SvgBoardRenderer {
       && !(g.sea && g.geometry.hexes[g.confirmBuild.id]?.resource === "sea")) return;
     let pos = this.robberPos(g.robberHexId), s = { sx: 1, sy: 1, rot: 0 }, sh = 1;
     if (rob && !reduced) {
-      const a = this.robberPos(rob.from), b = this.robberPos(rob.to);
-      const tt = clamp01(t * 1400 / 1100);
-      const v = kf(tt, [{ o: 0, p: 0, lift: 0, rot: 0, sx: 1, sy: 1, ease: M.out }, { o: 0.12, p: 0.15, lift: -14, rot: -8, sx: 1.05, sy: 0.95, ease: M.inOut }, { o: 0.5, p: 0.5, lift: -80, rot: 8, sx: 1.08, sy: 1.08, ease: M.fall }, { o: 0.85, p: 1, lift: 0, rot: 0, sx: M.squash[0], sy: M.squash[1], ease: M.out }, { o: 1, p: 1, lift: 0, rot: 0, sx: 1, sy: 1 }]);
-      pos = { x: a.x + (b.x - a.x) * v.p, y: a.y + (b.y - a.y) * v.p };
+      const v = this.robberFlight(rob, t);
+      pos = { x: v.x, y: v.y };
       sh = 1 + v.lift / 160;
       // shadow on the ground, robber lifted above it
       ctx.save(); ctx.globalAlpha = 0.25 * sh; ctx.fillStyle = "#1B2A2A";
@@ -937,6 +949,7 @@ export class SvgBoardRenderer {
       pos = { x: pos.x, y: pos.y + lift };
     }
     const k = this.pieceScale;
+    this.robberDrawn = { x: pos.x, y: pos.y, flying: !!(rob && !reduced) }; // w80 the living board keeps its wagons behind the robber where it is drawn now (also in flight)
     ctx.save();
     ctx.translate(pos.x, pos.y + 32);
     ctx.rotate((s.rot * Math.PI) / 180);

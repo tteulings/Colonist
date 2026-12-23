@@ -156,6 +156,11 @@ function port(p) {
    3/4 extrusion with depth up-right: front = base colour, left roof light, right roof and side dark.
    Every face carries the dark same-hue outline; a soft contact shadow sits under the base (y = 16). */
 const DEP = [7, -6];
+/** A painted brick chimney (x, y = bottom-left, hidden under the roof drawn after it), with a cap; its top is in pieces.chimneys. */
+const chimney = (c, x, y, w, h) => [
+  { d: `M${x},${y} V${y - h} H${x + w} V${y}Z`, fill: "#9A5038", stroke: c.line, sw: 2, body: true, chimney: true },
+  { d: `M${x - 1},${y - h} H${x + w + 1} V${y - h + 2.6} H${x - 1}Z`, fill: "#6E3424", stroke: c.line, sw: 1.4, chimney: true },
+];
 function house(c) {
   const w = 14, eave = -1, peak = -16, base = 16, [dx, dy] = DEP;
   const front = [[-w, base], [w, base], [w, eave], [0, peak], [-w, eave]];
@@ -166,6 +171,7 @@ function house(c) {
     { el: "ellipse", cx: 6, cy: 16, rx: 22, ry: 5.5, fill: "#14100B", op: 0.36, shadow: true },
     { d: poly(roofL), fill: c.light, stroke: c.line, sw: 2.2, body: true },
     { d: poly(side), fill: c.dark, stroke: c.line, sw: 2.2, body: true },
+    ...chimney(c, 9, -12, 4.6, 17),
     { d: poly(roofR), fill: mix(c.base, c.dark, 0.35), stroke: c.line, sw: 2.2, body: true },
     { d: poly(front), fill: c.base, stroke: c.line, sw: 2.2, body: true },
     { d: "M-11.5,13.5 V0 L0,-12.5", stroke: "rgba(255,255,255,.4)", sw: 1.3, cap: "round" },
@@ -184,7 +190,9 @@ function cityArt(c) {
   return [
     { el: "ellipse", cx: 6, cy: 18, rx: 32, ry: 6.5, fill: "#14100B", op: 0.36, shadow: true },
     { d: poly(lroofL), fill: c.light, stroke: c.line, sw: 2.2, body: true },
+    ...chimney(c, 0, -20, 4.6, 17),
     { d: poly(lroofR), fill: mix(c.base, c.dark, 0.35), stroke: c.line, sw: 2.2, body: true },
+    ...chimney(c, 14, -1, 4.6, 12),
     { d: poly(wtop), fill: c.light, stroke: c.line, sw: 2.2, body: true },
     { d: poly(wside), fill: c.dark, stroke: c.line, sw: 2.2, body: true },
     { d: poly(wf), fill: mix(c.base, c.dark, 0.12), stroke: c.line, sw: 2.2, body: true },
@@ -226,7 +234,7 @@ const ICONS = {
   monopoly: `<g ${st}><path d="M0,-38 V30 M-22,36 H22 M-34,-24 H34" fill="none"/><path d="M-34,-24 L-46,4 H-22 Z M34,-24 L22,4 H46 Z" fill="${BRASS}"/><circle cy="-38" r="5" fill="${BRASS}"/></g>`,
   victoryPoint: `<g ${st}><path d="M-20,-36 H20 V-6 Q20,16 0,18 Q-20,16 -20,-6 Z" fill="${BRASS}"/><path d="M-20,-28 Q-36,-28 -34,-14 Q-32,-2 -18,0 M20,-28 Q36,-28 34,-14 Q32,-2 18,0" fill="none"/><path d="M0,18 V28 M-16,38 H16 L12,28 H-12 Z" fill="${BRASS}"/></g><path d="M-12,-30 V-10" stroke="#EAD08F" stroke-width="4" stroke-linecap="round"/>`,
   road: `<g ${st}><rect x="-40" y="-9" width="80" height="18" rx="3" fill="${BUILD_INK.base}" transform="rotate(-30)"/></g><path d="M-30,10 L28,-24" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>`,
-  settlement: `<g transform="translate(-6 2) scale(1.8)">${specSvg(house(BUILD_INK))}</g>`,
+  settlement: `<g transform="translate(-6 4) scale(1.8)">${specSvg(house(BUILD_INK))}</g>`,
   city: `<g transform="translate(-2 4) scale(1.4)">${specSvg(cityArt(BUILD_INK))}</g>`,
   trade: `<g ${st}><path d="M-36,-18 H14 V-30 L36,-12 L14,6 V-6 H-36 Z" fill="#E8954A"/><path d="M36,18 H-14 V6 L-36,24 L-14,42 V30 H36 Z" fill="#62BCCB" transform="translate(0 -6)"/></g>`,
   bank: `<g ${st}><path d="M-36,-14 L0,-36 L36,-14 Z" fill="${BRASS}"/><path d="M-36,34 H36 V26 H-36 Z" fill="${BRASS}"/><path d="M-24,-8 V20 M-8,-8 V20 M8,-8 V20 M24,-8 V20" fill="none" stroke-width="6"/></g>`,
@@ -340,7 +348,7 @@ const wood = {
   canvasArt: true,
   boardDefs, island, tile, glow, port, tokenStyle,
   dimFill: "rgba(24,16,8,.42)",
-  pieces: { settlement: house, city: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4 },
+  pieces: { settlement: house, city: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4, chimneys: { settlement: [[11.3, -29]], city: [[2.3, -37], [16.3, -13]] } },
   road: { shadow: "rgba(22,14,6,.32)", outer: 14, inner: 10, hi: 2.2, trim: 21, rim: "rgba(255,250,236,.5)", rimW: 2.5 },
   rim: "rgba(255,250,236,.55)", rimW: 2.5,
   hint: { halo: "rgba(255,246,218,.35)", fill: "#FBF6EA", ring: ACC, dot: ACC },

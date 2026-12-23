@@ -79,7 +79,7 @@ class View {
     if (!this.shown) {
       this.shown = true; this.upAt = now; this.words(); const v = this.board, V = (x, y) => { const [a, b] = this.mod.toBoard(g, x, y), p = v.project(a, v._.TOP, b); return { x: p[0], y: p[1] }; };
       g.worldToScreen = V; g.resetViewTransform = () => v.home(); g.zoomBy = (k) => { v.view.d /= k; v.zoomed(); }; // while 3D shows, the page's own effects and buttons use this view
-      v.resize(); this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g.canvas.style.visibility = "hidden"; this.words();
+      v.resize(); this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g.canvas.style.visibility = "hidden"; g.boardLife?.clear(); this.words();
     }
     if (!this.board.running) this.board.start(); if (this.fails && now - this.upAt > 20000) this.fails = 0;
   }

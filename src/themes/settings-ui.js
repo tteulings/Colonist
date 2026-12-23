@@ -3,7 +3,8 @@
 // listeners stay intact): New game first, then sound and pace. The bot-autoplay controls live in
 // About › Developer. Look & feel: theme cards, Motion, quick toggle. Applies instantly.
 import { refreshAvatars } from "../avatar-anim.js";
-import { THEMES, THEME_ORDER, motionPref, setMotionPref, avatarAnimOn, setAvatarAnim, palettePref, setPalette, paletteAutoMode, autoTimeInfo, setPaletteAuto, effectivePalette, dayPalette, prefetchFonts, avatarSvg } from "./manager.js";
+import { boardLifePref, setBoardLifePref } from "./board-life.js"; // w80
+import { THEMES, THEME_ORDER, motionReduced, motionPref, setMotionPref, avatarAnimOn, setAvatarAnim, palettePref, setPalette, paletteAutoMode, autoTimeInfo, setPaletteAuto, effectivePalette, dayPalette, prefetchFonts, avatarSvg } from "./manager.js";
 import { dateLocale } from "../i18n.js";
 
 import { Names, openNamesSheet } from "../names.js";
@@ -28,7 +29,7 @@ export function getTextSize() { try { const v = localStorage.getItem("colonist_t
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.0.89";
+export const APP_VERSION = "2.0.91";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -199,6 +200,7 @@ export class SettingsUI {
         row("Colours", mode === "time" ? "Auto follows the time of day." : "Auto follows the dark mode of your phone. The default until you pick one.", seg("data-pal", "Colours", [["auto", "Auto"], ["light", "Light"], ["night", "Dark"]], colour), "shColT") +
         link("theme", "Theme", esc(T.name), `<span class="sh-dots" aria-hidden="true">${T.paletteDots.slice(0, 4).map((c) => `<i style="background:${c}"></i>`).join("")}</span>`) +
         row("Text size", "Scales the whole app.", seg("data-ts", "Text size", [["compact", "Small"], ["normal", "Normal"], ["large", "Large"]], tsz), "shTsT") +
+        row("Living board", motionReduced() ? "Wagons, boats, smoke, sheep and birds stay still while motion is reduced; the fields and mines by the towns still show." : "Wagons on the roads, boats at sea, smoke from the towns, sheep and birds, and fields and mines by the towns.", swBtn("data-life", boardLifePref(), "shLbT"), "shLbT") +
         row("Board", board3dSub(), seg("data-b3d", "Board", [["flat", "Flat"], ["3d", "3D", " data-i18n-skip"]], board3dOn() ? "3d" : "flat"), "shB3T")) /* w81 src/board3d-view.js */}
       ${this.group("shGameH", "Game",
         row("Language", "Menus, the game, reviews and the AI recap.", seg("data-lang", "Language", [["en", "English", " data-i18n-skip"], ["nl", "Nederlands", " data-i18n-skip"]], lc), "shLgT") +
@@ -244,6 +246,7 @@ export class SettingsUI {
     pick("[data-lang]", "data-lang", (v) => { setLang(v); });
     pick("[data-live]", "data-live", (v) => setLiveWin(v));
     sw("[data-refine]", setLiveRefine);
+    sw("[data-life]", (v) => { setBoardLifePref(v); g.boardLife?.changed(); }); // w80 Living board
     bindMotionSettings(body); // w71 (src/motion-settings.js); iOS: the tap asks for motion access
     sw("[data-rvauto]", (v) => { try { localStorage.setItem("colonist_review_auto", v ? "on" : "off"); } catch (_) {} });
     pick("[data-rvlevel]", "data-rvlevel", (v) => { writePref({ depth: v }); g._raPick = null; try { g._dpRefresh?.(); g._raRedraw?.(); } catch (_) {} }); // w72 the card and Review again follow
@@ -313,7 +316,7 @@ export class SettingsUI {
     });
     body.querySelectorAll("button[data-palette]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.palette === "auto") setPaletteAuto(paletteAutoMode() || "time"); else setPalette(b.dataset.palette); g.requestBoardDraw(); this.renderBody(true); }));
     body.querySelectorAll("[data-pal-auto]").forEach((b) => b.addEventListener("click", () => { setPaletteAuto(b.dataset.palAuto); g.requestBoardDraw(); this.renderBody(true); }));
-    body.querySelectorAll("[data-motion]").forEach((b) => b.addEventListener("click", () => { setMotionPref(b.dataset.motion); g.requestBoardDraw(); this.renderBody(true); }));
+    body.querySelectorAll("[data-motion]").forEach((b) => b.addEventListener("click", () => { setMotionPref(b.dataset.motion); g.boardLife?.changed(); g.requestBoardDraw(); this.renderBody(true); }));
     body.querySelectorAll("[data-avanim]").forEach((b) => b.addEventListener("click", () => { setAvatarAnim(b.dataset.avanim === "true"); g.render(); refreshAvatars(); this.renderBody(true); }));
     renderQuickToggle(body.querySelector("[data-qt]"), g, () => this.renderBody(true));
   }
