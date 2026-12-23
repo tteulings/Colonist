@@ -388,7 +388,7 @@ html:not([data-input="kbd"]) :is(button, a, summary, [role="button"], [tabindex]
 [data-hand-counts="stack"] .app .hand .card.dev .rib { flex-direction: column; gap: 1px; left: 3%; right: 3%; bottom: 3%; height: 46%; padding: 1px 0 2px; box-sizing: border-box; }
 [data-hand-counts="stack"] .app .hand .card.dev .rib b { font-size: 15px; margin-top: 0; line-height: 1; }
 [data-hand-counts="stack"] .app .hand .card.dev .rib span { position: static; width: auto; height: auto; clip-path: none; overflow: visible; max-width: 100%; font: 800 9.5px/1 var(--font-body); letter-spacing: -.03em; white-space: nowrap; color: var(--cnt-ink); opacity: .95; }
-[data-hand-counts="stack"] .app .hand .cards[data-crowd] .card[data-dev="monopoly"] .rib span { font-size: 8.2px; letter-spacing: -.07em; } /* w87 the longest name on the narrow cards of a full hand: its last letters were cut */
+[data-hand-counts="stack"] .app .hand .cards[data-crowd] .card[data-dev="monopoly"] .rib span, html[lang="nl"][data-hand-counts="stack"] .app .hand .cards[data-crowd] .card[data-dev="yearOfPlenty"] .rib span { font-size: 8.2px; letter-spacing: -.07em; } /* w87 the longest names on the narrow cards of a full hand: the last letters were cut */
 
 /* Splash to Home: the splash's logo, "Katan" and tagline fly onto Home's header (index.html fly()); Home's own copies stay hidden until the splash is removed, so one logo is on screen at any time.
    v2.0.28 written as `#splash ~ .home` (Home is appended to <body> after the splash), not `html:has(#splash)`: a :has() on <html> made every DOM change in the game restyle the whole page (about 60% of the main thread in a 6-player Rush game on a throttled phone) */

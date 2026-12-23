@@ -7005,11 +7005,13 @@ class ColonistFullGame extends GameCore {
     const html = row("road", "Road") + (this.sea ? row("ship", "Ship") : "") + row("settlement", "Settlement") + row("city", "City");
     if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
     el.hidden = false;
+    const z = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1; // w87 the text size zooms the page: places on the screen are measured in screen px, but set in zoomed ones
     // v0.86 landscape phones: the card takes the hand's place in the side column (CSS: column + width, here: its top)
-    if (this.isLandscapePhone) { el.style.bottom = ""; el.style.top = `${Math.round(this.handArea?.getBoundingClientRect().top || 44)}px`; this._setBuildCardUp(0); return; }
+    if (this.isLandscapePhone) { el.classList.remove("tight", "two"); el.style.bottom = ""; el.style.top = `${Math.round((this.handArea?.getBoundingClientRect().top || 44) / z)}px`; this._setBuildCardUp(0); return; }
+    el.classList.remove("tight", "two"); for (const c of ["tight", "two"]) if (el.getBoundingClientRect().right > window.innerWidth - 6) el.classList.add(c); // w87 four pieces with larger text: closer together, and if that is not enough two by two
     const top = this.resourceCardStrip?.getBoundingClientRect().top || 0;
     const tot = this.handTotalEl && !this.handTotalEl.hidden ? this.handTotalEl.getBoundingClientRect().top : top;
-    el.style.bottom = `${window.innerHeight - Math.min(top + 14, tot) + 6}px`;
+    el.style.bottom = `${(window.innerHeight - Math.min(top + 14, tot) + 6) / z}px`;
     // v2.0.37 the card lies over the bottom of the board: that room comes off the board's frame (the spot you meant to build on hid under it)
     const cv = this.canvas?.getBoundingClientRect?.(), fan = parseFloat(getComputedStyle(this.app || document.body).getPropertyValue("--fan-h")) || 112;
     const cardTop = el.getBoundingClientRect().top;
