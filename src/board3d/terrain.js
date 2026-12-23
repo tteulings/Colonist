@@ -83,7 +83,7 @@ export function makeTerrain(B, home) {
     // ── what grows and lies on the tile ──
     const near = placesOn(h), seedR = (s) => rng(h.id * 977 + s), sidePts = h.edges.filter((e) => EDGE[e].owner != null && !EDGE[e].ship).flatMap((e) => { const [A, Q] = EDGE[e].nodes.map((i) => NODE[i]); return [0.15, 0.35, 0.5, 0.65, 0.85].map((t) => [A.x + (Q.x - A.x) * t - h.x, A.z + (Q.z - A.z) * t - h.z]); });
     const hides = (x, z, r, tall) => sidePts.some(([a, b]) => { const dx = x - a, dz = z - b, side = dx * hc - dz * hs, front = dx * hs + dz * hc; return Math.hypot(dx, dz) < r + 0.1 || (Math.abs(side) < r + 0.03 && front > 0 && front < tall); });
-    const clear = (x, z, r, { town = 0.7, tall = 0 } = {}) => !near.some((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z) < town) && !(dark && Math.hypot(x - ROB.x, z - ROB.z) < 0.24 + r) && !(tall && hides(x, z, r, tall));
+    const clear = (x, z, r, { town = 0.7, tall = 0, runs = false } = {}) => !near.some((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z) < town) && !(dark && !runs && Math.hypot(x - ROB.x, z - ROB.z) < 0.24 + r) && !(tall && hides(x, z, r, tall));
     // the same tile always scatters the same things in the same places; what is in the way of a town, a road or the robber is left out
     const scatter = (count, r, seed, { used = [], mid = 0.34, side = 0.13, ...o } = {}) => { const rnd = seedR(seed), res = []; for (let t = 0; t < 600 && res.length < count; t += 1) { const x = (rnd() * 2 - 1) * 0.86, z = (rnd() * 2 - 1) * 0.95; if (Math.hypot(x, z) < mid || 1 - inHexN(x, z) < side || used.some((u) => Math.hypot(u.x - x, u.z - z) < u.r + r)) continue; const p = { x, z, r, k: rnd(), a: rnd() * TAU }; used.push(p); res.push(p); } return res.filter((p) => clear(p.x, p.z, r, o)); };
     const put = (list, p, s, tint = 1) => out[list].push({ m: M(h.x + p.x, ground(h, p.x, p.z) - 0.01, h.z + p.z, p.a, s), tint: tint * shade }), on = (p, up = 0) => [h.x + p.x, ground(h, p.x, p.z) + up, h.z + p.z], used = [];
@@ -93,7 +93,7 @@ export function makeTerrain(B, home) {
       scatter(3, 0.05, 21, { used, mid: 0.3 }).forEach((p) => decor.add(cyl(0.026, 0.034, 0.05, 6), M(...on(p, 0.02)), (x, y) => dim(y > 0.024 ? "#E3C796" : "#8A6440")));
     }
     if (kind === "sheep") {
-      scatter(2, 0.12, 3, { used, tall: 0.32 }).forEach((p) => put("trees", p, 0.8 + p.k * 0.2, 1.06)); scatter(5, 0.12, 4, { used, side: 0.2 }).forEach((p) => out.sheep.push({ h, ...p })); scatter(4, 0.05, 5, { used }).forEach((p) => decor.add(ico(0.05), M(...on(p, 0.015), p.a, [1.3, 0.8, 1]), dim("#7FA04C")));
+      h._trees = scatter(2, 0.12, 3, { used, tall: 0.32 }); h._trees.forEach((p) => put("trees", p, 0.8 + p.k * 0.2, 1.06)); scatter(5, 0.12, 4, { used, side: 0.2, runs: true /* they walk away from the robber themselves */ }).forEach((p) => out.sheep.push({ h, ...p })); scatter(4, 0.05, 5, { used }).forEach((p) => decor.add(ico(0.05), M(...on(p, 0.015), p.a, [1.3, 0.8, 1]), dim("#7FA04C")));
       scatter(13, 0.035, 23, { used, mid: 0.12, side: 0.09 }).forEach((p, i) => { const y = ground(h, p.x, p.z), c = ["#FFFFFF", "#FFD95A", "#F08FA8", "#FFFFFF", "#C9A2F0"][i % 5]; [[0, 0], [0.035, 0.018], [-0.02, 0.032]].forEach(([a, b]) => { decor.add(cone(0.004, 0.036, 3), M(h.x + p.x + a, y + 0.016, h.z + p.z + b), dim("#6FA04A")); decor.add(cone(0.014, 0.014, 4), M(h.x + p.x + a, y + 0.036, h.z + p.z + b, [Math.PI, 0, 0]), dim(c)); }); });
       scatter(3, 0.06, 24, { used, mid: 0.25 }).forEach((p) => decor.add(ico(0.04 + p.k * 0.02), M(...on(p, 0.01), p.a, [1.3, 0.75, 1]), dim("#B9B7A8")));
     }
@@ -197,5 +197,7 @@ export function makeTerrain(B, home) {
     [[0.47, -0.05, 0.042], [0.5, 0.02, 0.032], [0.44, 0.25, 0.036]].forEach(([u, v, r], i) => { b.add(cone(r, r * 1.05, 7), F(u, v, r * 0.45, i), dim(i ? "#7E8B9A" : "#96A3B2")); b.add(ico(r * 0.28), F(u, v, r * 0.98, i), dim("#DCE4EC")); });
     [[0.46, 0.08], [0.57, -0.04], [0.47, 0.27]].forEach(([u, v]) => { b.add(cyl(0.004, 0.005, 0.08, 4), F(u, v, 0.038), "#3A4046"); b.add(box(0.015, 0.019, 0.015), F(u, v, 0.084), "#FFF3C4", LAMP); });
   }
-  return { buildTile, key, ground, relief, ROB, robbed };
+  /** May a sheep stand here (local x, z)? Not under the number, in a town, on the road, by the robber or in a tree. */
+  const roam = (h, x, z) => Math.hypot(x, z) > 0.27 && 1 - inHexN(x, z) > 0.2 && !placesOn(h).some((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z) < (n.structure === "city" ? 0.78 : 0.68)) && !(robbed(h) && Math.hypot(x - ROB.x, z - ROB.z) < 0.3) && !(h._trees || []).some((p) => Math.hypot(p.x - x, p.z - z) < 0.1);
+  return { buildTile, roam, key, ground, relief, ROB, robbed };
 }

@@ -1,6 +1,16 @@
 // w81 3D board: the sea. One disc coloured by the distance to the coast (a small field made here), with bands, foam and glints that drift.
 import { DataTexture, RedFormat, HalfFloatType, LinearFilter, DataUtils, MeshLambertMaterial, CircleGeometry, Mesh } from "../vendor/three-board3d.js";
 import { inHexN, S3, clamp } from "./terrain.js";
+/** The surf, shared by the sea and the sand. d: distance to the coast (the water meets the sand at SHORE). Lines of foam travel to the coast one behind the other;
+ *  each runs up the sand, slows down, and slides back while the sand it reached dries. */
+const SURF = `
+      uniform sampler2D uDist; uniform float uT, uR;
+      const float SHORE = .326, GAP = .46, EVERY = 3.1;
+      float hash1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+      float nois(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash1(i), hash1(i + vec2(1., 0.)), f.x), mix(hash1(i + vec2(0., 1.)), hash1(i + vec2(1., 1.)), f.x), f.y); }
+      float coast(vec2 p){ return texture2D(uDist, p / (2. * uR) + .5).r; }
+      float beat(vec2 p){ return uT / EVERY + nois(p * .55) * 1.6; } // not the whole coast at once
+      vec2 swash(vec2 p){ float q = fract(beat(p) + SHORE / GAP), up = (.07 + .1 * nois(p * 1.7 + 9.)); return vec2(SHORE - up * sin(3.1416 * pow(min(q / .8, 1.), .62)), q); }`;
 export function makeSea() {
   const N = 192, field = new Uint16Array(N * N), dist = new DataTexture(field, N, N, RedFormat, HalfFloatType), u = { uDist: { value: dist }, uT: { value: 0 }, uR: { value: 9 }, uDark: { value: 1 } }; dist.minFilter = dist.magFilter = LinearFilter;
   const mat = new MeshLambertMaterial({ color: "#fff" });
@@ -8,23 +18,40 @@ export function makeSea() {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = position.xz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec2 vW; uniform sampler2D uDist; uniform float uT, uR, uDark;
+      varying vec2 vW; uniform float uDark; ${SURF}
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }`).replace("#include <color_fragment>", `
-      float d = texture2D(uDist, vW / (2. * uR) + .5).r;
+      float d = coast(vW);
       float a = vW.x * 1.9 + vW.y * 1.3, a2 = vW.y * 2.3 - vW.x * 1.1, w = sin(a * 2.3 + uT * .5) * .025 + sin(a2 * 3.1 - uT * .33) * .018, lap = sin(uT * .8 + a * .5) * .035;
       vec3 deep = lin(vec3(.169,.549,.596)), sea = lin(vec3(.235,.663,.690)), mid = lin(vec3(.416,.796,.765)), shal = lin(vec3(.651,.894,.839));
       vec3 c = mix(sea, deep, smoothstep(1.6, 5.5, d));
       c = mix(c, mix(sea, mid, .55), 1. - smoothstep(.98, 1.0, d + w * 1.6));
       c = mix(c, mid, 1. - smoothstep(.68, .70, d + w));
       c = mix(c, shal, 1. - smoothstep(.45, .47, d + w + lap * .6));
-      float f = d + w * .7 + lap; c = mix(c, vec3(.93, .98, .95), (1. - smoothstep(.0, .022, abs(f - .335))) * .85);
-      float sw = sin(vW.x * 1.3 + vW.y * 2.1 + uT * .6) * .5 + sin(vW.x * -2.2 + vW.y * 1.2 - uT * .45) * .5; c *= 1. + sw * .035;
-      vec2 g = vec2(vW.x * 1.1 + sin(vW.y * 1.7) * .3, vW.y * 2.3), id = floor(g); float rnd = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5);
+      // the swell: broad slow backs on open water, light on the crest
+      float open_ = smoothstep(.75, 1.7, d), ph = dot(vW, vec2(.95, 1.9)) + (nois(vW * vec2(.42, .3) + 3.) - .5) * 4.2 + uT * 1.05, s1 = sin(ph), sw = s1 * .85 + .15 * sin(vW.x * -2.6 + vW.y * 1.7 + uT * .8);
+      float len = smoothstep(.2, .62, nois(vW * vec2(.8, .5) + vec2(uT * .05, 7.))); // a back is long, but it ends somewhere
+      c *= 1. + sw * .07 * open_; c = mix(c, mid, pow(max(s1, 0.), 5.) * (.34 + .4 * (1. - uDark)) * len * open_);
+      // foam lines rolling in: sharp in front, a thinning trail behind, broken up along the coast
+      float x = d / GAP + beat(vW) + w * 1.4, id0 = floor(x), fr = fract(x), n1 = nois(vW * 2.1 + id0 * 7.3), trail = exp(-fr * 6.5) + smoothstep(.93, 1., fr);
+      float near_ = 1. - smoothstep(.5, 1.32, d + (n1 - .5) * .35), body = smoothstep(.22, .5, n1 + near_ * .35);
+      float F = clamp(trail * near_ * body, 0., 1.) * .82;
+      F = max(F, (1. - smoothstep(.0, .02, abs(d + lap * .4 - SHORE - .012))) * .5);
+      vec2 dr = vW + vec2(.105, .2) * uT, g = vec2(dr.x * 1.1 + sin(dr.y * 1.7) * .3, dr.y * 2.3), id = floor(g); float rnd = hash1(id); // the crests drift with the swell
       vec2 q = fract(g) - .5; float arc = abs(q.y + q.x * q.x * 1.6 - .08 * sin(uT * .7 + rnd * 6.)); float on = step(.8, rnd) * smoothstep(.0, .6, sin(uT * .5 + rnd * 40.) + .35);
-      c = mix(c, vec3(.85, .97, .95), (1. - smoothstep(.02, .055, arc)) * smoothstep(.36, .2, abs(q.x)) * on * smoothstep(1.0, 1.3, d) * .4);
-      diffuseColor.rgb = c * uDark;`);
+      F = max(F, (1. - smoothstep(.02, .055, arc)) * smoothstep(.36, .2, abs(q.x)) * on * smoothstep(1.25, 1.6, d) * .62);
+      diffuseColor.rgb = mix(c * uDark, vec3(.94, .99, .97) * mix(vec3(.52, .67, .71), vec3(1.), (uDark - .4) / .6), F);`);
   };
   const geo = new CircleGeometry(70, 48); geo.rotateX(-Math.PI / 2); const mesh = new Mesh(geo, mat); mesh.position.y = -0.02; mesh.receiveShadow = true;
   const coast = (land, x, z) => { let d = 9; for (const h of land) { const dx = x - h.x, dz = z - h.z, q = Math.hypot(dx, dz) - 1; if (q * 0.9 >= d) continue; d = Math.min(d, Math.max((inHexN(dx, dz) - 1) * (S3 / 2), q * 0.9)); } return d; };
-  return { mesh, u, set(land, R) { u.uR.value = R; for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) field[j * N + i] = DataUtils.toHalfFloat(clamp(coast(land, (i / (N - 1) * 2 - 1) * R, (j / (N - 1) * 2 - 1) * R), -1, 6)); dist.needsUpdate = true; }, dispose() { geo.dispose(); mat.dispose(); dist.dispose(); } };
+  /** The sand under the surf: wet as far as the last wave came, a film of water and a rim of foam that run up and slide back. */
+  const onSand = (s) => {
+    Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvP = position;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vP; ${SURF}`).replace("#include <color_fragment>", `#include <color_fragment>
+      if (vP.y < .1) { float d = coast(vP.xz); if (d > .1) {
+        vec2 e = swash(vP.xz); float top = SHORE - (.07 + .1 * nois(vP.xz * 1.7 + 9.)), rim = e.x + (nois(vP.xz * 9.) - .5) * .02;
+        diffuseColor.rgb *= 1. - .3 * smoothstep(top - .012, top + .012, d) * (1. - .45 * e.y);
+        float under = smoothstep(rim, rim + .012, d); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.38, .77, .67), under * .62 * (1. - .5 * e.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .99, .97), under * (1. - smoothstep(.012, .05, d - rim)) * (1. - e.y * .85)); } }`);
+  };
+  return { mesh, u, onSand, set(land, R) { u.uR.value = R; for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) field[j * N + i] = DataUtils.toHalfFloat(clamp(coast(land, (i / (N - 1) * 2 - 1) * R, (j / (N - 1) * 2 - 1) * R), -1, 6)); dist.needsUpdate = true; }, dispose() { geo.dispose(); mat.dispose(); dist.dispose(); } };
 }
