@@ -161,7 +161,7 @@ html .sh-sheet-wrap, html[data-theme] .newgame-modal.sh-sheet-wrap, html[data-th
 .sh-x { width: 44px; height: 44px; flex: none; padding: 0; display: grid; place-items: center; border-radius: 10px; background: var(--btn); background-image: var(--btn-image); border: var(--btn-border); box-shadow: var(--btn-shadow); color: var(--heading); cursor: pointer; }
 .sh-x svg { width: 22px; height: 22px; }
 .sh-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 20px 16px; display: flex; flex-direction: column; gap: 16px; -webkit-overflow-scrolling: touch; }
-.sh-sheet-foot { flex: none; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: var(--divider, 1px solid #EFE7D7); background: var(--sheet); background-image: var(--sheet-image); }
+.sh-sheet-foot { flex: none; padding: 10px 20px calc(12px + env(safe-area-inset-bottom)); border-top: var(--divider, 1px solid #EFE7D7); background: var(--sheet); background-image: var(--sheet-image); }
 .sh-sheet-foot .btn { min-height: 48px; }
 .sh-layer { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--sheet); background-image: var(--sheet-image); border-radius: inherit; }
 .sh-layer.enter { animation: shSlideIn 280ms var(--ease-out, ease-out); }
@@ -192,7 +192,7 @@ html .sh-sheet-wrap, html[data-theme] .newgame-modal.sh-sheet-wrap, html[data-th
 .sh-seg button:disabled { opacity: .45; cursor: not-allowed; }
 .sh-seg button:active:not(:disabled) { transform: scale(.97); }
 /* w83 the global button:hover lift (styles.css) sticks after a tap on a touch screen: not on the picks and buttons of the start screen and the sheets */
-:is(.sh-home, .sh-sheet-wrap) button:hover, .sh-seg button:hover { transform: none; }
+:is(.sh-home, .sh-sheet-wrap) button:hover:not(:active), .sh-seg button:hover:not(:active) { transform: none; } /* (not while pressed: the press effect stays) */
 .sh-seg button:hover:not(.on), .hm-map:hover, .hm-map-more:hover { box-shadow: none; }
 .sh-seg-sm { width: 150px; flex: none; }
 .sh-seg5 { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -367,15 +367,13 @@ html[data-motion="reduced"] .sh-sheet, html[data-motion="reduced"] .sh-layer.ent
 .sh-rvgo { flex: none; display: grid; place-items: center; width: 28px; color: var(--ink-soft); }
 
 /* ───────── v1.99.3 Home: the quick picks on the New game card ───────── */
-.hm-quick { display: grid; gap: 6px; margin-bottom: 8px; }
+.hm-quick { display: grid; gap: var(--row, 12px); }
 .hm-qrow { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; }
 .hm-ql { font: 750 12.5px/1.1 var(--font-body); color: var(--ink-soft); overflow-wrap: anywhere; }
 .hm-quick .sh-seg button { padding: 0 2px; }
-.hm-qnote { margin: 0; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--ink-soft); padding-left: 70px; }
-.hm-sum { margin: 2px 0 12px; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--ink-soft); }
-.sh-home .hm-sum { margin: 2px 0 7px; }
+.hm-qnote { margin: 0; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--ink-soft); }
+.hm-sum { margin: 0; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--ink-soft); }
 .hm-sum span { white-space: nowrap; }
-.sh-new .sh-card-head { margin-bottom: 8px; }
 .hm-quick .sh-seg button[data-q^="players"] { flex-direction: column; gap: 1px; }
 .hm-pp { display: flex; justify-content: center; align-items: center; height: 13px; }
 .hm-pp svg { display: block; margin: 0 .25px; flex: none; }
@@ -466,7 +464,7 @@ html[data-motion="reduced"] .sh-sheet, html[data-motion="reduced"] .sh-layer.ent
 .sh-sheet .hm-map-n { gap: 1px; padding-bottom: 2px; }
 
 /* ── v1.99.3 characters: your character, and who plays against you ─────────────────────────────── */
-.sh-me { margin-top: 10px; gap: 12px; }
+.sh-me { gap: 12px; }
 .sh-me .avatar { --av: 40px; --av-ring: 2.5px; flex: none; box-shadow: 0 0 0 2.5px var(--accent); }
 .sh-pick-wrap { position: absolute; inset: 0; z-index: 3; display: flex; align-items: flex-end; background: rgba(8, 16, 22, .45); border-radius: inherit; }
 .sh-pick { width: 100%; max-height: 92%; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px max(16px, env(safe-area-inset-bottom)); background: var(--sheet); border-radius: 20px 20px 0 0; color: var(--ink); }
@@ -568,8 +566,8 @@ html[data-motion="reduced"] .sh-sheet, html[data-motion="reduced"] .sh-layer.ent
 .hm-map-pic:has(.hm-map-3d.in) .hm-map-2d { visibility: hidden; }
 .hm-map-shape .hm-map-pic:has(.hm-map-3d.in)::after, .hm-map-randsea .hm-map-pic:has(.hm-map-3d.in)::after { content: "?"; position: absolute; right: 7px; bottom: 7px; width: 26px; height: 26px; border-radius: 50%; background: #FFFDF6; color: #17474F; font: 800 17px/26px Outfit, sans-serif; text-align: center; }
 html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { filter: brightness(.82) saturate(.92); } /* Wood, Silhouette and Classic have one daylight board: a step dimmer on a dark screen */
-.hm-map .hm-map-n { padding: 0 9px; gap: 4px; align-self: stretch; flex: 1; justify-content: flex-start; }
-.hm-map .hm-map-nm { min-height: 30px; flex-wrap: nowrap; align-content: center; }
+.hm-map .hm-map-n { padding: 0 9px; gap: 4px; align-self: stretch; flex: none; justify-content: flex-start; }
+.hm-map .hm-map-nm { min-height: 0; flex-wrap: nowrap; align-content: center; } /* a name of two lines takes its second line from the picture, so no card keeps an empty line */
 .hm-qmap .hm-map .hm-map-n b, .sh-sheet .hm-map .hm-map-n b { font-size: 13.5px; line-height: 1.12; }
 .hm-map .hm-map-f, .hm-map .hm-map-f .fts { gap: 9px; }
 .hm-map-ok { position: absolute; left: 8px; top: 8px; width: 22px; height: 22px; box-shadow: 0 0 0 2px #fff; }
@@ -577,18 +575,43 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 .hm-map .hm-map-new { position: absolute; right: 7px; top: 7px; padding: 0 7px; line-height: 18px; }
 :root[data-palette="night"] .hm-map-ok { box-shadow: 0 0 0 2px #1B2A33; }
 .hm-map:disabled .hm-map-pic { opacity: .45; filter: grayscale(.8); }
-.hm-qmap .hm-map { flex: 0 0 min(calc((100% - 12px) / 2.18), 172px); padding: 0 0 8px; gap: 6px; }
-@media (max-height: 860px) and (max-width: 700px) { /* with a game to resume: Type and Board side by side, so Start stays above the tab bar */
-  .sh-home.has-save .hm-quick { grid-template-columns: 1fr 1fr; column-gap: 10px; }
-  .sh-home.has-save .hm-quick > * { grid-column: 1 / -1; }
-  .sh-home.has-save .hm-qrow:has([data-q^="mode:"]), .sh-home.has-save .hm-qrow:has([data-q^="b3d:"]) { grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: 3px; }
-  .sh-home.has-save .hm-qmap .hm-map { flex-basis: calc((100% - 12px) / 2.32); }
+.hm-map .hm-map-th, .sh-sheet .hm-map-th { flex: 1 0 auto; }
+.hm-qmap .hm-map { --pic: 88px; flex: 0 0 min(calc((100% - 12px) / 2.18), 172px); min-height: calc(var(--pic) + 50px); padding: 0 0 8px; gap: 8px; }
+.hm-qmap .hm-map .hm-map-th { height: 0; min-height: calc(var(--pic) - 16px); aspect-ratio: auto; }
+.sh-sheet .sh-chips { margin: 0; }
+/* THE RHYTHM of the New game card: one step between all rows (--row), one between a label and what belongs to it (--lab), the same room on all sides (--pad) */
+.sh-home { --row: 12px; --lab: 8px; --pad: 14px; }
+.sh-home .sh-new { display: flex; flex-direction: column; gap: var(--row); padding: var(--pad); }
+.sh-new .sh-card-head { margin: 0; } .sh-new .hm-sum { margin-bottom: calc(var(--lab) - var(--row)); }
+.sh-home .sh-new:has(.hm-qnote:not([hidden])) .hm-sum { margin-top: calc(4px - var(--row)); } /* a note under the players and the settings line are one text */
+.sh-home .hm-qrow.hm-qmap { gap: var(--lab); } .hm-qhead { flex-wrap: wrap; row-gap: 2px; } .hm-qhead .hm-ql { overflow-wrap: normal; } .hm-qmap .hm-maps { padding-bottom: 0; }
+.sh-home .sh-card.sh-dcard { padding: var(--pad); }
+@media (min-height: 860px) and (max-width: 700px) { html:not([data-textsize="normal"], [data-textsize="large"]) .sh-home:not(.has-save) { --row: 16px; --pad: 16px; } .hm-qmap .hm-map { --pic: 108px; } }
+@media (min-width: 701px) { .hm-qmap .hm-map { --pic: 104px; } }
+/* the facts share the width of the card; larger text gets a wider card, so nothing is cut off */
+.hm-qmap .hm-map { flex-basis: clamp(122px, calc((100% - 12px) / 2.18), 172px); }
+.hm-map .hm-map-f, .hm-map .hm-map-f .fts { width: 100%; gap: 4px; justify-content: space-evenly; }
+[data-theme="A"]:is([data-palette="night"], [data-palette="dusk"]) :is(.hm-map-ok, .hm-map-new) { color: #14232B; } /* dark on the light amber accent */
+@media (max-height: 860px) and (min-width: 350px) and (max-width: 700px) { /* with a game to resume or at text size Normal: Type and Board side by side, so Start stays above the tab bar (not at Large: no room beside each other) */
+  .sh-home:is(.has-save, .mid-text) .hm-quick > * { grid-column: 1 / -1; } .hm-rwhy { white-space: nowrap; }
+  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .hm-quick { grid-template-columns: 1.35fr 1fr; column-gap: 10px; }
+  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .hm-qrow:has([data-q^="mode:"], [data-q^="b3d:"]) { grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: var(--lab); }
+  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden])) { grid-auto-columns: auto; }
 }
 @media (max-height: 800px) and (max-width: 700px) { /* a low phone: Start stays above the tab bar, also after today's puzzle and with Fog's line under the players */
-  .home.sh-home .hm-col { gap: 8px; } .sh-home .hm-qmap .hm-map { padding-bottom: 5px; gap: 3px; } .sh-home .hm-quick { gap: 4px 10px; } .hm-qmap .hm-map .hm-map-th { aspect-ratio: 131 / 84; }
-  .sh-home .hm-fognote { padding-left: 0; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) { margin-bottom: 2px; gap: 5px; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) ~ .hm-sum { margin: 0 0 7px; }
+  .home.sh-home .hm-brand.sh-brand { min-height: 46px; } .sh-home { --pad: 12px; } .sh-home .hm-quick .sh-seg { padding: 2px 3px; } .hm-qmap .hm-map { --pic: 80px; }
+  .sh-home .sh-continue { min-height: 58px; padding: 7px 12px; }
+  .sh-home:is(.has-save, :has(.hm-fognote:not([hidden]), [data-pz-card="done"])) .hm-qmap .hm-map { --pic: 72px; }
+  .sh-home:is(.has-save, .mid-text, :has(.hm-fognote:not([hidden]))) .sh-dcard.done[data-pz-card] > .dl-top { display: none; } /* name, grade, countdown and button stay */
+  .sh-home.has-save, .sh-home.mid-text { --row: 10px; } .sh-home.has-save:has(.hm-fognote:not([hidden])), .sh-home.mid-text:has(.hm-fognote:not([hidden])) { --row: 8px; --lab: 6px; }
+  .sh-home:is(.mid-text, .has-save:has(.hm-fognote:not([hidden])), :has([data-pz-card="done"]):not(.has-save, :has(.hm-fognote:not([hidden])))) .hm-qmap .hm-map { --pic: 66px; }
 }
-@media (max-width: 340px) { .hm-qrow { grid-template-columns: 48px minmax(0, 1fr); gap: 4px; } .hm-quick .sh-seg { gap: 1px; padding: 2px; } .hm-pp svg { width: 6px; margin: 0; } .hm-qmap .hm-map { flex-basis: calc((100% - 6px) / 2.1); } .hm-map .hm-map-n { padding: 0 6px; } .hm-qmap .hm-map .hm-map-f, .hm-qmap .hm-map .hm-map-f .fts { gap: 6px; } .hm-mleg { gap: 6px; } }
+@media (min-width: 350px) and (max-width: 400px) { .home.sh-home.mid-text .sh-brand h1 .hm-sub { white-space: nowrap; letter-spacing: .08em; } }
+@media (max-width: 400px) { /* larger text on a narrow phone: the six people of "6 players" fit their button; at Large a row's name stands above its buttons */
+  html:is([data-textsize="normal"], [data-textsize="large"]) .hm-pp svg { width: 6.5px; margin: 0; }
+  html[data-textsize="large"] .hm-qrow { grid-template-columns: minmax(0, 1fr); gap: var(--lab, 8px); }
+}
+@media (max-width: 340px) { .hm-qrow { grid-template-columns: 48px minmax(0, 1fr); gap: 4px; } .hm-quick .sh-seg { gap: 1px; padding: 2px; } .hm-pp svg { width: 6px; margin: 0; } .hm-map .hm-map-n { padding: 0 6px; } .hm-qmap .hm-map .hm-map-f, .hm-qmap .hm-map .hm-map-f .fts { gap: 6px; } .hm-mleg { gap: 6px; } }
 /* w63 a wide screen has its own Settings button in the top bar: no second gear on the board */
 @media (min-width: 901px) and (min-height: 501px) { .lefttop > .sh-gear[data-at="game"] { display: none; } }
 /* w71 Settings > Motion and gestures (src/motion-settings.js): the shake meter and the gesture's try-it line */
