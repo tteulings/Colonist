@@ -4,7 +4,7 @@
 //               edges: [{ id, nodes, hexIds, owner, ship }], ports: [{ edgeId, type }], robber, pirate, seats: [{ base, dark, light, line }] }  (hex size = 1)
 //   options:  { yaw, calm(), onTap({ x, z }), onMove(), onSlow(), onLost(), pad: { x, top, bottom } or a function (css px kept free round the island), manual, traffic(t, dt) }
 //   traffic (optional) drives the wagons and boats from outside, e.g. the living board's own simulation: { wagons: [{ seat, x, z, ang, s }], boats: [{ x, z, ang, seat }] }.
-import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Vector4, CircleGeometry, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry } from "../vendor/three-board3d.js";
+import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Vector4, CircleGeometry, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry, BufferGeometry, Float32BufferAttribute } from "../vendor/three-board3d.js";
 import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WINDOW, LAMP, robberGeo, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, grainFarGeo } from "./geo.js";
 import { placeGeos, layoutPlace, sideAngles, flagAt, RADIUS, hillY, villagerGeo, henGeo, sailGeo, headWheelGeo, flagGeo } from "./places.js";
 import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
@@ -58,7 +58,7 @@ export function createBoard3D(canvas, opt = {}) {
   const seatCol = (o) => (B.tint[o] || (B.tint[o] = col(B.seats[o].base))), roadPts = [];
   /** Shows a position; what changed since the last one is worked out here. */
   function set(p) {
-    const fresh = !B || B.key !== p.key; if (fresh) { rise = null; born.value.z = 0; } const before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
+    const fresh = !B || B.key !== p.key; if (fresh) { rise = null; born.value.z = 0; if (B) light([]); } const before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
     const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
@@ -126,6 +126,14 @@ export function createBoard3D(canvas, opt = {}) {
     const g = still("glow", cardGeo([...S.places.map((n) => { const c = n.structure === "city"; return { x: n.x, y: TOP + 0.2, z: n.z, w: c ? 0.95 : 0.55, h: c ? 0.7 : 0.5, up: 0, u: [0, 0, 1, 1] }; }), ...S.signs.map((s) => ({ x: s.x, y: 0.15, z: s.z, w: 0.5, h: 0.4, up: 0, u: [0, 0, 1, 1] }))]), glowMat, { flat: true, order: 5 }); g.visible = night && g.visible; if (W > 1) clearSigns();
   }
 
+  // ── the rolled number: a light rim and a little more light on the tiles that pay, as long as on the flat board ──
+  const LIT = 2500, litMat = own(new MeshBasicMaterial({ color: "#FFF7DE", transparent: true, opacity: 0, depthWrite: false })), litFill = own(new MeshBasicMaterial({ color: "#FFF3C4", transparent: true, opacity: 0, depthWrite: false, depthTest: false })); let lit = null;
+  const hexGeo = (r0, r1, y) => { const p = [], at = (r, i) => { const a = (60 * i - 30) * Math.PI / 180; return [Math.cos(a) * r, y, Math.sin(a) * r]; }; for (let i = 0; i < 6; i += 1) { p.push(...at(r1, i), ...at(r0, i + 1), ...at(r1, i + 1)); if (r0) p.push(...at(r1, i), ...at(r0, i), ...at(r0, i + 1)); } const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(p, 3)); return g; };
+  litMat.side = litFill.side = 2 /* both sides */; const litRim = pool(hexGeo(0.84, 0.95, 0), litMat, { order: 4, shadow: false }), litTop = pool(hexGeo(0, 0.95, 0), litFill, { order: 3, shadow: false });
+  /** ids: the tiles; age: how long ago the dice fell (ms). */
+  function light(ids, age = 0) { if (!B) return; const l = ids.map((i) => B.hexes[i]).filter((h) => h && isLand(h)).map((h) => ({ m: M(h.x, TOP + 0.07, h.z) })); lit = l.length && age < LIT ? { ids: [...ids], from: performance.now() - age } : null; litRim.fill(lit ? l : []); litTop.fill(lit ? l : []); glowLit(); dirty = true; }
+  function glowLit() { if (!lit) return; const e = performance.now() - lit.from, a = e >= LIT ? 0 : calm() ? 1 : Math.min(1, e / 300) * (1 - clamp((e - 1900) / 600, 0, 1)); litMat.opacity = 0.95 * a; litFill.opacity = 0.2 * a; if (e >= LIT) { lit = null; litRim.fill([]); litTop.fill([]); dirty = true; } }
+
   // ── life ──
   function live() {
     S.people = S.places.flatMap((n) => Array.from({ length: n.structure === "city" ? 6 : 3 }, (_, i) => ({ n, i, k: i * 0.37 + rng(n.id * 9)() }))); S.hens = S.places.filter((n) => n.structure !== "city").flatMap((n) => [0, 1].map((i) => ({ n, i, k: rng(n.id * 5 + i)() })));
@@ -172,15 +180,20 @@ export function createBoard3D(canvas, opt = {}) {
   const DMIN = 2.4, EL0 = 0.84, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
   function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1), dx = v.x - mid0.x, dz = v.z - mid0.z, l = Math.hypot(dx, dz); if (l > r) { v.x = mid0.x + dx * r / l; v.z = mid0.z + dz * r / l; } }
   function fit() {
-    if (!B) return; const pts = [...B.hexes.filter((h) => h.resource !== "sea").flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.96, TOP, h.z + Math.sin(a) * 0.96]; })), ...B.nodes.filter((n) => n.structure).flatMap((n) => [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].map(([a, b]) => [n.x + a, 0.6, n.z + b]))].map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H;
-    const q = new Vector3(), box = (d) => { place({ ...HOME, ...mid0, d }); let l = 9, r = -9, t = 9, b = -9; pts.forEach((p) => { q.copy(p).project(cam); l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }); return [l, r, t - mid, b - mid]; };
+    if (!B) return; const pts = [...B.hexes.filter((h) => h.resource !== "sea").flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.96, TOP, h.z + Math.sin(a) * 0.96]; })), ...B.nodes.filter((n) => n.structure).flatMap((n) => [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].map(([a, b]) => [n.x + a, 0.6, n.z + b]))].map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H, midX = ((P0.left || 0) - (P0.right || 0)) / W, wide = W > H, keepOut = wide ? P0.keep || [] : [], SX = 2.55;
+    // on a wide screen the harbour signs are part of the picture, and nothing may lie under the buttons in its corners
+    const q = new Vector3(), box = (d) => { place({ ...HOME, ...mid0, d }); let l = 9, r = -9, t = 9, b = -9, hit = false; const take = (x, y, a, c) => { l = Math.min(l, x - a); r = Math.max(r, x + a); t = Math.min(t, y - c); b = Math.max(b, y + c); if (!hit && keepOut.length) { const X = (x + 1) * W / 2, Y = (1 - y) * H / 2, A = a * W / 2, C = c * H / 2; hit = keepOut.some((k) => X + A > k[0] && X - A < k[2] && Y + C > k[1] && Y - C < k[3]); } };
+      pts.forEach((p) => { q.copy(p).project(cam); take(q.x, q.y, 0, 0); }); if (wide) S.signs.forEach((s) => { q.set(s.x, 0.3, s.z).applyMatrix4(cam.matrixWorldInverse); const h = clamp(0.19 * ppu(-q.z), 7.4, 17) + 1; q.applyMatrix4(cam.projectionMatrix); take(q.x, q.y, h * SX / (W / 2), h / (H / 2)); }); return [l - midX, r - midX, t - mid, b - mid, hit]; };
     const centre = (d) => { for (let i = 0; i < 6; i += 1) { const [l, r, t, b] = box(d), k = d * Math.tan(cam.fov * Math.PI / 360), s = (l + r) / 2 * k * cam.aspect, u = (t + b) / 2 * k / Math.sin(HOME.el), c = Math.cos(HOME.yaw), n = Math.sin(HOME.yaw); mid0.x += c * s - n * u; mid0.z += -n * s - c * u; } return box(d); };
-    const fits = (d) => { const [l, r, t, b] = centre(d), X = 1 - P0.x * 2 / W, Y = 1 - (P0.top + P0.bottom) / H; return l > -X && r < X && t > -Y && b < Y; }, old = { ...mid0 }; let b = 90; const solve = (el) => { HOME.el = el; let a = 5; b = 90; for (let i = 0; i < 18; i += 1) { const m = (a + b) / 2; mid0.x = mid0.z = 0; if (fits(m)) b = m; else a = m; } return b; };
-    const was = HOME.el, d0 = solve(EL0); if (ppu(d0) < 31) for (const el of [1.2, 1.1, 1, 0.92, EL0]) if (solve(el) <= d0 * 1.02) break; if (Math.abs(v.el - was) < 1e-3) v.el = HOME.el; mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns();
+    const fits = (d) => { const [l, r, t, b, hit] = centre(d), X = 1 - (P0.x * 2 + (P0.left || 0) + (P0.right || 0)) / W, Y = 1 - (P0.top + P0.bottom) / H; return !hit && l > -X && r < X && t > -Y && b < Y; }, old = { ...mid0 }; let b = 90; const solve = (el) => { HOME.el = el; let a = 5; b = 90; for (let i = 0; i < 18; i += 1) { const m = (a + b) / 2; mid0.x = mid0.z = 0; if (fits(m)) b = m; else a = m; } return b; };
+    const was = HOME.el, d0 = solve(EL0); if (!wide && ppu(d0) < 31) for (const el of [1.2, 1.1, 1, 0.92, EL0]) if (solve(el) <= d0 * 1.02) break; if (Math.abs(v.el - was) < 1e-3) v.el = HOME.el; mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns();
   }
   const pads = () => ({ x: 4, top: 20, bottom: 20, ...(typeof opt.pad === "function" ? opt.pad() : opt.pad) });
+  let refW = 0, refH = 0;
   function resize() {
-    const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H; { const q = pads(); cam.setViewOffset(W, H, 0, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); dirty = true;
+    const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H;
+    if (Math.abs(W - refW) > 1 || Math.abs(H - refH) > refH * 0.3) { refW = W; refH = H; } cam.fov = 2 * Math.atan(Math.tan(23 * Math.PI / 180) * H / refH) * 180 / Math.PI; // a bar below that grows or shrinks takes sea, not a different view of the island
+    { const q = pads(); cam.setViewOffset(W, H, ((q.right || 0) - (q.left || 0)) / 2, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); dirty = true;
   }
   /** A harbour sign that is held inside the screen in the starting view steps up or down along the edge, off the roads, places and numbers there. */
   function clearSigns() {
@@ -224,18 +237,28 @@ export function createBoard3D(canvas, opt = {}) {
     const P0 = new Set(n ? S.places.filter((q) => sees(q.x, q.z, 0.4, 108)).map((q) => q.id) : []), H0 = new Set(n ? B.hexes.filter((h) => sees(h.x, h.z, 0.8, 135)).map((h) => h.id) : []), key = `${n}|${[...P0]}|${[...H0]}`; if (key === lod.key && !lod.stale) return; lod.key = key; lod.stale = false;
     const two = (l, a, b, has) => { const x = [], y = []; l.forEach((o) => (has(o) ? x : y).push(o)); a.fill(x); b.fill(y); }; Object.entries(S.now).forEach(([k, l]) => (detail[k] ? detail[k].fill(l.filter((o) => P0.has(o.n))) : two(l, near[k], far[k], (o) => P0.has(o.n)))); two(S.grain, P.grain, P.grainFar, (o) => H0.has(o.h)); two(S.huts, cottages[0], cottages[1], (o) => H0.has(o.h)); [P.folk, P.hens].forEach((q) => { q.on = n; q.show(); });
   }
-  function draw() { place(); level(); cards.scr.value.set(W, H); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; renderer.render(scene, cam); dirty = false; draws += 1; }
+  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; renderer.render(scene, cam); dirty = false; draws += 1; }
+  /** A slower phone gets fewer pixels first, then the offer to go back to the flat board; after a good while the pixels come back (each time it was too much, the wait doubles).
+   *  Only quiet frames count: what a drag, a spin or the frame after it cost says little about the board at rest. */
+  const FULL = dpr; let good = 0, wait = 200, rest = 0;
+  function pace(gap, busy) {
+    if (busy) { rest = 3; return; } if (rest > 0) { rest -= 1; return; } if (gap > 1500 || opt.manual) return;
+    if (gap > 75) { good = 0; slow += 1; if (slow > 25) { slow = 0; if (dpr > 1) { sharp(Math.max(1, dpr - 0.35)); wait = Math.min(6400, wait * 2); } else opt.onSlow?.(); } return; }
+    slow = Math.max(0, slow - 1); if (dpr < FULL && (good += 1) >= wait) { good = 0; sharp(Math.min(FULL, dpr + 0.35)); }
+  }
+  function sharp(d) { dpr = d; renderer.setPixelRatio(d); dirty = true; }
   function tick(ts) {
-    raf = requestAnimationFrame(tick); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
+    raf = requestAnimationFrame(tick); if (lit && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
     if (tween) { tween.t = Math.min(1, tween.t + dt / 0.6); const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-dt * 5); vel.yaw *= f; vel.el *= f; keep(); }
     if (still0) { if (rise) { rise = null; born.value.z = 0; refill(); } } else clock += dt; life(clock, still0 ? 0 : dt);
-    if (!still0) { slow = gap > (active ? 34 : 75) && gap < 1500 ? slow + 1 : Math.max(0, slow - 1); if (slow > 25 && !opt.manual) { slow = 0; if (dpr > 1) { dpr = Math.max(1, dpr - 0.35); resize(); } else if (gap > 75) opt.onSlow?.(); } } // a slower phone gets fewer pixels first, then the offer to go back to the flat board
+    if (!still0) pace(gap, active || !!lit);
     draw();
   }
   function stop() { cancelAnimationFrame(raf); raf = 0; }
   function start() { stop(); if (dead || opt.manual) return; last = performance.now(); slow = 0; dirty = true; raf = requestAnimationFrame(tick); }
   on("webglcontextlost", (e) => { e.preventDefault(); stop(); if (!dead) opt.onLost?.(); });
   function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
+  canvas.paintNow = () => { if (!dead && B) draw(); }; // a picture of the page (Report a problem) needs a frame drawn at that very moment
   setNight(false); resize();
-  return { set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
+  return { set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, pace, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
 }

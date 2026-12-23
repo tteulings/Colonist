@@ -76,7 +76,7 @@ function cloneTree(root, skip) {
     if (tag === "CANVAS") {
       c = document.createElementNS(XHTML, "img");
       // (WebP keeps the transparency; where it cannot be encoded the browser gives PNG)
-      try { c.setAttribute("src", el.toDataURL("image/webp", 0.9)); } catch (_) { /* tainted: an empty box */ }
+      try { if (cs.visibility !== "hidden") { el.paintNow?.(); /* w81 the 3D board keeps no picture between frames */ c.setAttribute("src", el.toDataURL("image/webp", 0.9)); } } catch (_) { /* tainted: an empty box */ }
     } else if (tag === "IMG") {
       c = document.createElementNS(XHTML, "img");
       const src = el.currentSrc || el.src; if (src && !src.startsWith("data:")) urls.add(src);
@@ -99,7 +99,7 @@ function cloneTree(root, skip) {
       st += "animation:none;transition:none;";
       for (const m of st.matchAll(URL_RE)) urls.add(new URL(m[2], location.href).href);
       for (const m of st.matchAll(/url\(['"]?#([^'")]+)/g)) ids.add(m[1]);
-      if (tag === "CANVAS") st += `width:${el.getBoundingClientRect().width}px;height:${el.getBoundingClientRect().height}px;`;
+      if (tag === "CANVAS") st += `width:${el.getBoundingClientRect().width}px;height:${el.getBoundingClientRect().height}px;`; if (el.paintNow && cs.visibility !== "hidden") st += "opacity:1;"; // (still fading in)
     }
     if (st) c.setAttribute("style", st);
     // pseudo-elements with content: a class and a rule of their own
