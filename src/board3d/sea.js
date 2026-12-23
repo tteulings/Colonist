@@ -28,17 +28,18 @@ export function makeSea() {
       c = mix(c, mid, 1. - smoothstep(.68, .70, d + w));
       c = mix(c, shal, 1. - smoothstep(.45, .47, d + w + lap * .6));
       // the swell: broad slow backs on open water, light on the crest
-      float open_ = smoothstep(.75, 1.7, d), ph = dot(vW, vec2(.95, 1.9)) + (nois(vW * vec2(.42, .3) + 3.) - .5) * 4.2 + uT * 1.05, s1 = sin(ph), sw = s1 * .85 + .15 * sin(vW.x * -2.6 + vW.y * 1.7 + uT * .8);
+      if (d > .75) { float open_ = smoothstep(.75, 1.7, d), ph = dot(vW, vec2(.95, 1.9)) + (nois(vW * vec2(.42, .3) + 3.) - .5) * 4.2 + uT * 1.05, s1 = sin(ph), sw = s1 * .85 + .15 * sin(vW.x * -2.6 + vW.y * 1.7 + uT * .8);
       float len = smoothstep(.2, .62, nois(vW * vec2(.8, .5) + vec2(uT * .05, 7.))); // a back is long, but it ends somewhere
-      c *= 1. + sw * .07 * open_; c = mix(c, mid, pow(max(s1, 0.), 5.) * (.34 + .4 * (1. - uDark)) * len * open_);
+      c *= 1. + sw * .07 * open_; c = mix(c, mid, pow(max(s1, 0.), 5.) * (.34 + .4 * (1. - uDark)) * len * open_); }
       // foam lines rolling in: sharp in front, a thinning trail behind, broken up along the coast
-      float x = d / GAP + beat(vW) + w * 1.4, id0 = floor(x), fr = fract(x), n1 = nois(vW * 2.1 + id0 * 7.3), trail = exp(-fr * 6.5) + smoothstep(.93, 1., fr);
+      float F = 0.;
+      if (d < 1.6) { float x = d / GAP + beat(vW) + w * 1.4, id0 = floor(x), fr = fract(x), n1 = nois(vW * 2.1 + id0 * 7.3), trail = exp(-fr * 6.5) + smoothstep(.93, 1., fr);
       float near_ = 1. - smoothstep(.5, 1.32, d + (n1 - .5) * .35), body = smoothstep(.22, .5, n1 + near_ * .35);
-      float F = clamp(trail * near_ * body, 0., 1.) * .82;
-      F = max(F, (1. - smoothstep(.0, .02, abs(d + lap * .4 - SHORE - .012))) * .5);
-      vec2 dr = vW + vec2(.105, .2) * uT, g = vec2(dr.x * 1.1 + sin(dr.y * 1.7) * .3, dr.y * 2.3), id = floor(g); float rnd = hash1(id); // the crests drift with the swell
+      F = clamp(trail * near_ * body, 0., 1.) * .82;
+      F = max(F, (1. - smoothstep(.0, .02, abs(d + lap * .4 - SHORE - .012))) * .5); }
+      if (d > 1.25) { vec2 dr = vW + vec2(.105, .2) * uT, g = vec2(dr.x * 1.1 + sin(dr.y * 1.7) * .3, dr.y * 2.3), id = floor(g); float rnd = hash1(id); // the crests drift with the swell
       vec2 q = fract(g) - .5; float arc = abs(q.y + q.x * q.x * 1.6 - .08 * sin(uT * .7 + rnd * 6.)); float on = step(.8, rnd) * smoothstep(.0, .6, sin(uT * .5 + rnd * 40.) + .35);
-      F = max(F, (1. - smoothstep(.02, .055, arc)) * smoothstep(.36, .2, abs(q.x)) * on * smoothstep(1.25, 1.6, d) * .62);
+      F = max(F, (1. - smoothstep(.02, .055, arc)) * smoothstep(.36, .2, abs(q.x)) * on * smoothstep(1.25, 1.6, d) * .62); }
       diffuseColor.rgb = mix(c * uDark, vec3(.94, .99, .97) * mix(vec3(.52, .67, .71), vec3(1.), (uDark - .4) / .6), F);`);
   };
   const geo = new CircleGeometry(70, 48); geo.rotateX(-Math.PI / 2); const mesh = new Mesh(geo, mat); mesh.position.y = -0.02; mesh.receiveShadow = true;

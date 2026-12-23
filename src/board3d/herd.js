@@ -20,7 +20,7 @@ export function makeHerd(free) {
     flee(id, x, z, on) { list.forEach((q) => { if (q.h.id !== id) return; const fx = x - q.h.x, fz = z - q.h.z; q.shy = on ? [fx, fz] : null; q.wait = 0; q.fright = 1.6; if (!q.pen) { q.to = away(q, fx, fz); q.run = 1; } }); },
     calmDown(id) { list.forEach((q) => { if (q.h.id === id) q.shy = null; }); },
     /** A 7: all of them this way and that, for a moment. */
-    scatter() { list.forEach((q) => { q.wait = 0; q.fright = 1.6; if (!q.pen) { q.to = away(q, q.x + R() - 0.5, q.z + R() - 0.5); q.run = 2; } }); },
+    scatter() { list.forEach((q) => { if (q.shy) return; /* it is busy with the robber */ q.wait = 0; q.fright = 1.6; if (!q.pen) { q.to = away(q, q.x + R() - 0.5, q.z + R() - 0.5); q.run = 2; } }); },
     hop(ids) { list.forEach((q) => { if (ids.includes(q.h.id)) { q.hop = -q.k * 0.35; q.to = null; q.wait = 2.4; } }); },
     /** dt 0: nothing moves. Gives y of the jump, and how far the head is down. */
     step(dt) {
@@ -37,36 +37,68 @@ export function makeHerd(free) {
   };
 }
 
-/** Birds: a flock over up to three forests; when the robber comes to a forest, or on a 7, they fly up. */
+/** Calm, as on the flat board (src/themes/board-life-sim.js): one flock of three at a time over one forest, then a quiet sky for 15 to 30 seconds.
+ *  Only the robber and a 7 send up a bigger flight, and that heads for the sea. */
 export function makeBirds() {
-  const N = 5, UP = 3.6; let flocks = [], burst = [];
-  const R = rng(777);
-  return {
-    get flocks() { return flocks; }, get burst() { return burst; },
+  const N = 3, UP = 3.6, R = rng(777); let flock = null, burst = [], woods = [], last = -1, wait = 6 + R() * 8;
+  const api = {
+    get flocks() { return flock ? [flock] : []; }, get burst() { return burst; },
     /** woods: the forests everyone can see, without the robber's. */
-    set(woods) { const ids = new Set(woods.map((h) => h.id)); flocks = flocks.filter((f) => ids.has(f.h.id)); const rest = woods.filter((h) => !flocks.some((f) => f.h.id === h.id)).sort((a, b) => (a.id * 7) % 11 - (b.id * 7) % 11); while (flocks.length < Math.min(3, woods.length)) { const h = rest.shift(); flocks.push({ h, a: h.id * 1.3, dir: h.id % 2 ? 1 : -1, in: 0, up: 9 }); } },
-    /** From the trees of tile h, away from (x, z). */
-    fly(h, x, z) { for (let i = 0; i < 11; i += 1) { const a = R() * TAU, r = 0.25 + R() * 0.5, X = h.x + Math.cos(a) * r, Z = h.z + Math.sin(a) * r, d = Math.atan2(Z - z, X - x) + (R() - 0.5) * 0.9; burst.push({ x: X, z: Z, dx: Math.cos(d), dz: Math.sin(d), t: -R() * 0.35, v: 0.75 + R() * 0.5, k: R() }); } },
-    startle() { flocks.forEach((f) => { f.up = 0; }); },
-    clear() { burst = []; flocks = []; },
-    /** out(x, y, z, yaw, size) for every bird now. */
-    step(dt, out) {
-      flocks.forEach((f) => { f.a += dt * f.dir * (f.up < 2.4 ? 1.5 : 0.62); f.in = Math.min(1, f.in + dt / 1.6); f.up += dt; const e = f.up < 2.4 ? Math.sin(f.up / 2.4 * Math.PI) : 0; for (let i = 0; i < N; i += 1) { const a = f.a - f.dir * (i * 0.52 + Math.sin(f.a * 0.7 + i) * 0.08), r = 0.44 + (i % 2) * 0.13 + Math.sin(f.a * 1.3 + i * 2) * 0.05 + e * 0.3; out(f.h.x + Math.cos(a) * r, 0.92 + (i % 3) * 0.07 + Math.sin(f.a * 2 + i) * 0.03 + e * 0.55, f.h.z + Math.sin(a) * r, -a - f.dir * Math.PI / 2, f.in); } });
+    set(l) { woods = l; if (flock && !l.some((h) => h.id === flock.h.id)) { flock = null; wait = 15 + R() * 15; } },
+    /** From the trees of tile h: out to sea, or from the middle of the island away from (x, z). */
+    fly(h, x, z, n = 11) { const out = Math.hypot(h.x, h.z) > 0.9 ? Math.atan2(h.z, h.x) : Math.atan2(h.z - z, h.x - x); for (let i = 0; i < n; i += 1) { const a = R() * TAU, r = 0.2 + R() * 0.4, d = out + (R() - 0.5) * 0.8; burst.push({ x: h.x + Math.cos(a) * r, z: h.z + Math.sin(a) * r, dx: Math.cos(d), dz: Math.sin(d), t: -R() * 0.35, v: 0.75 + R() * 0.5, k: R() }); } },
+    /** A 7: the flock goes up, and a flight leaves the outermost forest (not when the robber just sent one up). */
+    startle() { if (flock) flock.up = 0; const h = [...woods].sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0]; if (h && !burst.length) api.fly(h, 0, 0, 7); },
+    clear() { burst = []; flock = null; woods = []; last = -1; wait = 6 + R() * 8; },
+    /** out(x, y, z, yaw, size) for every bird now. lean: how far toward the viewer a circle at height 1 must lie to be seen over its own tile. free: nothing else started just now.
+     *  True when a flock starts. */
+    step(dt, out, lean = [0, 0], free = true) {
+      let began = false; if (!flock && dt > 0) { wait -= dt; if (wait <= 0 && free && !burst.length && woods.length) { const l = woods.length > 1 ? woods.filter((h) => h.id !== last) : woods, h = l[Math.floor(R() * l.length)]; last = h.id; flock = { h, a: R() * TAU, dir: R() < 0.5 ? 1 : -1, t: 0, life: 7 + R() * 2, up: 9 }; began = true; } }
+      if (flock) {
+        const f = flock; f.t += dt; f.up += dt; f.a += dt * f.dir * (f.up < 2.4 ? 1.5 : 0.75); const e = f.up < 2.4 ? Math.sin(f.up / 2.4 * Math.PI) : 0, k = clamp(Math.min(f.t, f.life - f.t) / 0.9, 0, 1), Y = 0.34 + 0.28 * k + e * 0.22;
+        if (f.t >= f.life) { flock = null; wait = 15 + R() * 15; } else for (let i = 0; i < N; i += 1) { const a = f.a - f.dir * (i * 0.6 + Math.sin(f.a * 0.7 + i) * 0.08), r = 0.3 + (i % 2) * 0.1 + Math.sin(f.a * 1.3 + i * 2) * 0.03 + e * 0.08, y = Y + i * 0.05; out(f.h.x + Math.cos(a) * r + lean[0] * (y - 0.15), y, f.h.z + Math.sin(a) * r + lean[1] * (y - 0.15), -a - f.dir * Math.PI / 2, k); }
+      }
       burst = burst.filter((b) => (b.t += dt) < UP); burst.forEach((b) => { if (b.t < 0) return; const q = b.t / UP, d = b.v * b.t * (0.5 + 0.5 * Math.min(1, b.t)); out(b.x + b.dx * d + Math.sin(b.t * 3 + b.k * 9) * 0.05, 0.5 + 1.25 * (1 - (1 - q) ** 2.4), b.z + b.dz * d, Math.atan2(-b.dz, b.dx), Math.min(1, b.t * 5) * Math.min(1, (1 - q) * 3)); });
+      return began;
     },
   };
+  return api;
 }
 
+/** Chimney smoke: at most three towns at a time, each for a while, then the next. How thick the smoke of town i of n is at time t. */
+export function smoking(t, i, n) { if (n <= 3) return 1; const q = t / 14, k = Math.floor(q), p = q - k; if ((((i - k * 3) % n) + n) % n > 2) return 0; return clamp(p / 0.12, 0, 1) * clamp((1 - p) / 0.12, 0, 1); }
+
 /** The part of its way a wagon may use: up to the robber's tile. shut[i]: leg i of the way lies on that tile. */
+const END = 0.3; // inside the town at either end
 export function openPart(w) {
-  const END = 0.3, parts = []; let a = null; w.shut.forEach((s, i) => { if (!s && a == null) a = i; if (a != null && (s || i === w.shut.length - 1)) { const b = s ? i : i + 1; parts.push([a ? w.cum[a] + 0.12 : END, b < w.shut.length ? w.cum[b] - 0.12 : w.L - END]); a = null; } });
+  const parts = []; let a = null; w.shut.forEach((s, i) => { if (!s && a == null) a = i; if (a != null && (s || i === w.shut.length - 1)) { const b = s ? i : i + 1; parts.push([a ? w.cum[a] + 0.12 : END, b < w.shut.length ? w.cum[b] - 0.12 : w.L - END]); a = null; } });
   const l = parts.filter(([p, q]) => q - p > 0.12), far = ([p, q]) => (w.d < p ? p - w.d : w.d > q ? w.d - q : 0); if (!l.length) { const e = w.d < w.L / 2 ? END : w.L - END; return [e, e]; /* nowhere to go: into the nearest town */ } return l.sort((p, q) => far(p) - far(q))[0];
 }
-/** Drives a wagon: there and back, or first a start, a stop and a quick way back when the robber is ahead. */
+/** Drives a wagon to the town ahead (true: it is there), or first a start, a stop and a quick way back when the robber is ahead. */
 export function drive(w, dt) {
   if (dt <= 0) return; w.jolt = Math.max(0, (w.jolt || 0) - dt); w.turn = Math.max(0, (w.turn || 0) - dt / 0.45); if (w.jolt > 0) return; if (w.flip) { w.flip = false; w.dir *= -1; w.turn = 1; }
   const out = w.d < w.lo - 1e-6 ? 1 : w.d > w.hi + 1e-6 ? -1 : 0; w.rush = Math.max(0, (w.rush || 0) - dt); const swap = (dir) => { if (w.dir !== dir) { w.dir = dir; if (w.d > 0.46 && w.d < w.L - 0.46) w.turn = 1; } };
-  if (w.hi - w.lo < 0.01 && !out) { w.d = w.lo; return; } if (out) swap(out); const v = (w.rush > 0 || out ? 0.36 : 0.15) * dt; w.d += w.dir * v; w.roll += v; if (out) { if ((w.d - (out > 0 ? w.lo : w.hi)) * out > 0) w.d = out > 0 ? w.lo : w.hi; return; } if (w.d > w.hi) { w.d = w.hi; swap(-1); } else if (w.d < w.lo) { w.d = w.lo; swap(1); }
+  if (w.hi - w.lo < 0.01 && !out) { w.d = w.lo; return true; } if (out) swap(out); const v = (w.rush > 0 || out ? 0.36 : 0.15) * dt; w.d += w.dir * v; w.roll += v; if (out) { if ((w.d - (out > 0 ? w.lo : w.hi)) * out > 0) w.d = out > 0 ? w.lo : w.hi; return; } if (w.d >= w.hi && w.dir > 0) { w.d = w.hi; if (w.hi > w.L - END - 1e-6) return true; swap(-1); } else if (w.d <= w.lo && w.dir < 0) { w.d = w.lo; if (w.lo < END + 1e-6) return true; swap(1); }
+  return false;
 }
 /** The robber came: is this wagon in its way (on its tile, or heading for it)? */
-export function scare(w) { const on = w.d < w.lo - 1e-6 || w.d > w.hi + 1e-6, near = w.dir > 0 ? w.hi < w.L - 0.31 && w.hi - w.d < 1.3 : w.lo > 0.31 && w.d - w.lo < 1.3; if (!on && !near) return; w.jolt = 0.75; w.rush = 3; w.flip = !on; }
+export function scare(w) { if (!w.on) return; const on = w.d < w.lo - 1e-6 || w.d > w.hi + 1e-6, near = w.dir > 0 ? w.hi < w.L - 0.31 && w.hi - w.d < 1.3 : w.lo > 0.31 && w.d - w.lo < 1.3; if (!on && !near) return; w.jolt = 0.75; w.rush = 3; w.flip = !on; }
+/** The board changed: a wagon on the road goes on from where it is, also when its way is now part of a longer one; if its road is gone, so is the wagon. */
+export function carry(o, w) {
+  Object.assign(w, { on: false, d: END, dir: 1, roll: o?.roll || 0, last: o?.last ?? -1 }); if (!o?.on) return w; const point = (q, d) => { let i = 0; while (i < q.cum.length - 2 && q.cum[i + 1] < d) i += 1; const t = (d - q.cum[i]) / (q.cum[i + 1] - q.cum[i]), A = q.pts[i], C = q.pts[i + 1]; return [A[0] + (C[0] - A[0]) * t, A[1] + (C[1] - A[1]) * t]; };
+  const p = point(o, o.d), n = point(o, Math.min(o.L, o.d + 0.05)); let best = 0.03, at = null; for (let d = 0; d <= w.L; d += 0.02) { const q = point(w, d), l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < best) { best = l; at = d; } } if (at == null) return w;
+  if (o.L === w.L && best < 0.011) at = Math.abs(at - o.d) < 0.03 ? o.d : at; const m = point(w, Math.min(w.L, at + 0.05)), q = point(w, at), same = (n[0] - p[0]) * (m[0] - q[0]) + (n[1] - p[1]) * (m[1] - q[1]) >= 0; return Object.assign(w, { on: true, d: at, dir: same ? o.dir : -o.dir, jolt: o.jolt, turn: o.turn, rush: o.rush, flip: o.flip });
+}
+/** Who drives when, as on the flat board: one wagon on the whole board (cap 2 on a big one), from town to town, then some quiet seconds and the next player's. */
+export function makeTrips() {
+  const R = rng(4242); let wait = 2 + R() * 2, n = 0; const rest = () => 4 + R() * 4;
+  return {
+    clear() { wait = 2 + R() * 2; n = 0; },
+    /** True when one sets off. */
+    step(dt, walks, cap, free = true) {
+      if (dt <= 0) return false; walks.forEach((w) => { if (w.on && drive(w, dt)) { w.on = false; wait = rest(); } }); wait -= dt; const out = walks.filter((w) => w.on); if (wait > 0 || !free || out.length >= cap) return false;
+      const can = walks.filter((w) => !w.on && w.hi - w.lo > 0.5 && (w.lo < END + 1e-6 || w.hi > w.L - END - 1e-6) && !out.some((o) => o.pts.some((p) => w.pts.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.1)))).sort((a, b) => a.last - b.last); if (!can.length) return false;
+      const w = can[0], a = w.lo < END + 1e-6, b = w.hi > w.L - END - 1e-6, fwd = a && b ? n % 2 === 0 : a; n += 1; Object.assign(w, { on: true, last: n, d: fwd ? w.lo : w.hi, dir: fwd ? 1 : -1, jolt: 0, turn: 0, rush: 0, flip: false }); wait = rest(); return true;
+    },
+  };
+}

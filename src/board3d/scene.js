@@ -10,7 +10,7 @@ import { placeGeos, layoutPlace, sideAngles, flagAt, RADIUS, hillY, villagerGeo,
 import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
 import { U, boardMaterial, outlineMaterial } from "./material.js";
 import { makeSea } from "./sea.js";
-import { makeHerd, makeBirds, openPart, drive, scare } from "./herd.js";
+import { makeHerd, makeBirds, makeTrips, openPart, scare, carry, smoking } from "./herd.js";
 import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
 
 const TAU = Math.PI * 2, PUFF = 6, ROAD = 0.07, RISE = 1.3;
@@ -24,7 +24,7 @@ export function createBoard3D(canvas, opt = {}) {
   { const f = decorMat.onBeforeCompile; decorMat.onBeforeCompile = (s) => { f(s); s.uniforms.uBorn = born; s.vertexShader = "uniform vec4 uBorn;\n" + s.vertexShader; }; decorMat.customProgramCacheKey = () => "b3d-decor"; }
   const flagMat = own(boardMaterial(u, "float fw = position.x * 7.; transformed.z += sin(position.x * 48. - uT * 6. + instanceMatrix[3].x) * .016 * fw; transformed.y -= position.x * .12 + sin(position.x * 30. - uT * 5.) * .004 * fw;")); flagMat.customProgramCacheKey = () => "b3d-flag"; mat.customProgramCacheKey = () => "b3d"; line.customProgramCacheKey = () => "b3d-line";
   const sun = new DirectionalLight("#fff", 1), sky = new HemisphereLight("#fff", "#fff", 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; scene.add(sun, sky);
-  const sea = own(makeSea()); scene.add(sea.mesh);
+  const sea = own(makeSea()); sea.mesh.renderOrder = 0.5; /* after the land, so that the water under the island costs nothing; before the light rims, which write no depth */ scene.add(sea.mesh);
   const landMat = own(boardMaterial(u)); { const f = landMat.onBeforeCompile; landMat.onBeforeCompile = (s) => { f(s); sea.onSand(s); }; landMat.customProgramCacheKey = () => "b3d-land"; }
 
   // ── pools: one shape, any number of instances ──
@@ -49,7 +49,8 @@ export function createBoard3D(canvas, opt = {}) {
   const thief = pool(robberGeo(), mat, OVER), thiefRim = pool(outlineGeo(robberGeo()), line, LINE);
   const P = { pines: pool(pineGeo(), mat, { cast: true }), trees: pool(treeGeo(), mat, { cast: true }), grain: pool(grainGeo()), grainFar: pool(grainFarGeo()), sheep: pool(sheepGeo()), sails: pool(sailGeo()), wheels: pool(headWheelGeo()), flags: pool(flagGeo(), flagMat), folk: pool(villagerGeo()), hens: pool(henGeo()), wagons: pool(wagonGeo()), wagonWheels: pool(wheelGeo()), legs: pool(legGeo()), boats: pool(boatGeo()) };
   const birdMat = own(boardMaterial(u, "transformed.y += abs(position.z) * sin(uT * 12. + instanceMatrix[3].x * 7.) * .75;")); birdMat.customProgramCacheKey = () => "b3d-bird"; P.birds = pool(birdGeo(), birdMat, { shadow: false });
-  const herd = makeHerd((h, x, z) => T.roam(h, x, z)), birds = makeBirds();
+  const herd = makeHerd((h, x, z) => T.roam(h, x, z)), birds = makeBirds(), trips = makeTrips(); let since = 9, later = []; // seconds since something last set off by itself; answers that wait until the board is in sight
+  const GAP = 1.6, soon = (f, s) => { if (s > 0 && !calm()) later.push({ s, f }); else f(); };
   const blobGeo = new CircleGeometry(1, 12); blobGeo.rotateX(-Math.PI / 2); const blobMat = own(new MeshBasicMaterial({ color: "#0F2A2A", transparent: true, opacity: 0.24, depthWrite: false })), blobs = pool(blobGeo, blobMat, { order: 3, shadow: false });
   const wakeMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: sea.u.uT, uDark: sea.u.uDark }, vertexShader: "varying vec2 vUv; varying vec3 vP; void main(){ vUv = vec2(1. - uv.x, uv.y * 2. - 1.); vP = (instanceMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `varying vec2 vUv; varying vec3 vP; uniform float uT, uDark;
     void main(){ float u = vUv.x, v = abs(vUv.y), arm = .06 + .86 * pow(u, .72), k = v - arm, // two arms that open and thin out, short cross waves between them, broken foam behind the stern
@@ -68,8 +69,8 @@ export function createBoard3D(canvas, opt = {}) {
   let B = null, T = null, tiles = new Map(), S = { sheep: [], chimneys: [], people: [], hens: [], walks: [], signs: [], sails: [], wheels: [], places: [] }, extent = 5.2, rise = null;
   const seatCol = (o) => (B.tint[o] || (B.tint[o] = col(B.seats[o].base))), roadPts = [];
   /** Shows a position; what changed since the last one is worked out here. */
-  function set(p) {
-    const fresh = !B || B.key !== p.key; if (fresh) { herd.clear(); birds.clear(); rise = null; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
+  function set(p, delay = 0) {
+    const fresh = !B || B.key !== p.key; if (fresh) { herd.clear(); birds.clear(); trips.clear(); later = []; S.walks = []; rise = null; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
     const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
@@ -83,16 +84,16 @@ export function createBoard3D(canvas, opt = {}) {
       S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); herd.set(S.sheep); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
       S.huts = gather("houses");
     }
-    ports(); pieces(); if (before) grown(before); birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber)); live(); if (!fresh && robberWas !== B.robber) robberCame(robberWas); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
+    ports(); pieces(); if (before) grown(before); birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber)); live(); if (!fresh && robberWas !== B.robber) soon(() => robberCame(robberWas), delay); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
     if (fresh) { fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
   }
   // ── what lives here answers to the game (never with reduced motion) ──
   function robberCame(was) {
     herd.calmDown(was); const h = B.hexes[B.robber]; if (calm()) { S.walks.forEach((w) => { w.d = clamp(w.d, w.lo, w.hi); }); return; } if (!h || !isLand(h)) return;
-    const x = h.x + T.ROB.x, z = h.z + T.ROB.z; B.hexes.forEach((o) => { if (o.resource === "sheep" && Math.hypot(o.x - h.x, o.z - h.z) < 1.8) herd.flee(o.id, x, z, o === h); }); if (h.resource === "wood") birds.fly(h, x, z); S.walks.forEach(scare); dirty = true;
+    const x = h.x + T.ROB.x, z = h.z + T.ROB.z; B.hexes.forEach((o) => { if (o.resource === "sheep" && Math.hypot(o.x - h.x, o.z - h.z) < 1.8) herd.flee(o.id, x, z, o === h); }); if (h.resource === "wood") birds.fly(h, x, z); S.walks.forEach(scare); since = -3; dirty = true;
   }
   /** A 7: the sheep run this way and that, the birds go up. */
-  function seven() { if (!B || calm()) return; herd.scatter(); birds.startle(); dirty = true; }
+  function seven(delay = 0) { if (!B || calm()) return; soon(() => { herd.scatter(); birds.startle(); since = -3; dirty = true; }, delay); }
   /** A place that was just built or became a city goes up in a second or so. */
   function grown(before) { const n = B.nodes.find((q) => q.structure && before.get(q.id) !== q.structure); if (!n || calm()) return; rise = { n, t: 0, big: !!before.get(n.id) }; }
 
@@ -101,7 +102,7 @@ export function createBoard3D(canvas, opt = {}) {
     S.places.forEach((n) => {
       n.dirs = sideAngles(n, B.nodes); const parts = layoutPlace(n, n.dirs, view, TOP), base = seatCol(n.owner), roof = [];
       parts.forEach((o) => { const c = base.clone(); if (o.s > 0) c.lerp(white, o.s * 0.5); else c.multiplyScalar(1 + o.s); (D[o.g] || L[o.g]).push({ m: o.m, c, n: n.id, t: o.t }); if (o.g === "h1" || o.g === "h2") roof.push(o.m); });
-      roof.filter((_, i) => i % 3 === n.id % 3).slice(0, n.structure === "city" ? 3 : 1).forEach((m) => { const e = m.elements; S.chimneys.push({ x: e[12], y: e[13] + 0.18 * e[5], z: e[14] }); });
+      roof.filter((_, i) => i % 3 === n.id % 3).slice(0, n.structure === "city" ? 3 : 1).forEach((m) => { const e = m.elements; S.chimneys.push({ p: S.places.indexOf(n), x: e[12], y: e[13] + 0.18 * e[5], z: e[14] }); });
       if (n.structure === "city") { const f = flagAt(n, n.dirs, view, TOP); flags.push({ m: M(f[0], f[1], f[2], HOME.yaw + 0.25, 0.9), c: base, n: n.id }); }
     });
     S.parts = { ...L, ...D }; S.now = {}; S.flags = flags; refill(); smoke.size(S.chimneys.length * PUFF);
@@ -145,19 +146,19 @@ export function createBoard3D(canvas, opt = {}) {
   }
 
   // ── the rolled number: a light rim and a little more light on the tiles that pay, as long as on the flat board ──
-  const LIT = 2500, litMat = own(new MeshBasicMaterial({ color: "#FFF7DE", transparent: true, opacity: 0, depthWrite: false })), litFill = own(new MeshBasicMaterial({ color: "#FFF3C4", transparent: true, opacity: 0, depthWrite: false, depthTest: false })); let lit = null;
+  const LIT = 2500, litMat = own(new MeshBasicMaterial({ color: "#FFF7DE", transparent: true, opacity: 0, depthWrite: false })), litFill = own(new MeshBasicMaterial({ color: "#FFF3C4", transparent: true, opacity: 0, depthWrite: false, depthTest: false })); let lit = null; // from: when it was first in sight (a slow phone may need a second for that frame, and the light must not be over by then)
   const hexGeo = (r0, r1, y) => { const p = [], at = (r, i) => { const a = (60 * i - 30) * Math.PI / 180; return [Math.cos(a) * r, y, Math.sin(a) * r]; }; for (let i = 0; i < 6; i += 1) { p.push(...at(r1, i), ...at(r0, i + 1), ...at(r1, i + 1)); if (r0) p.push(...at(r1, i), ...at(r0, i), ...at(r0, i + 1)); } const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(p, 3)); return g; };
   litMat.side = litFill.side = 2 /* both sides */; const litRim = pool(hexGeo(0.84, 0.95, 0), litMat, { order: 4, shadow: false }), litTop = pool(hexGeo(0, 0.95, 0), litFill, { order: 3, shadow: false });
-  /** ids: the tiles; age: how long ago the dice fell (ms). */
-  function light(ids, age = 0) { if (!B) return; const l = ids.map((i) => B.hexes[i]).filter((h) => h && isLand(h)).map((h) => ({ m: M(h.x, TOP + 0.07, h.z) })); lit = l.length && age < LIT ? { ids: [...ids], from: performance.now() - age } : null; if (lit && age < 700 && !calm()) herd.hop(lit.ids); litRim.fill(lit ? l : []); litTop.fill(lit ? l : []); glowLit(); dirty = true; }
-  function glowLit() { if (!lit) return; const e = performance.now() - lit.from, a = e >= LIT ? 0 : calm() ? 1 : Math.min(1, e / 300) * (1 - clamp((e - 1900) / 600, 0, 1)); litMat.opacity = 0.95 * a; litFill.opacity = 0.2 * a; if (e >= LIT) { lit = null; litRim.fill([]); litTop.fill([]); dirty = true; } }
+  /** ids: the tiles; age: how much of the light is already over (ms). */
+  function light(ids, age = 0) { if (!B) return; const l = ids.map((i) => B.hexes[i]).filter((h) => h && isLand(h)).map((h) => ({ m: M(h.x, TOP + 0.07, h.z) })); lit = l.length && age < LIT ? { ids: [...ids], from: null, age } : null; if (lit && age < 700 && !calm()) herd.hop(lit.ids); litRim.fill(lit ? l : []); litTop.fill(lit ? l : []); glowLit(); dirty = true; }
+  function glowLit() { if (!lit) return; const e = lit.from == null ? lit.age : performance.now() - lit.from, a = e >= LIT ? 0 : calm() ? 1 : Math.min(1, e / 300) * (1 - clamp((e - 1900) / 600, 0, 1)); litMat.opacity = 0.95 * a; litFill.opacity = 0.2 * a; if (e >= LIT) { lit = null; litRim.fill([]); litTop.fill([]); dirty = true; } }
 
   // ── life ──
   function live() {
     S.people = S.places.flatMap((n) => Array.from({ length: n.structure === "city" ? 6 : 3 }, (_, i) => ({ n, i, k: i * 0.37 + rng(n.id * 9)() }))); S.hens = S.places.filter((n) => n.structure !== "city").flatMap((n) => [0, 1].map((i) => ({ n, i, k: rng(n.id * 5 + i)() })));
     P.folk.fill(S.people.map((o) => ({ m: hidden, c: col(["#FFD9A0", "#BFE3F2", "#F6B8B0", "#D9F0B4", "#E3CCF5"][o.i % 5]) }))); P.hens.fill(S.hens.map((o) => ({ m: hidden, c: col(o.k > 0.5 ? "#FFFFFF" : "#D99A5E") })));
-    const old = new Map((S.walks || []).map((w) => [w.seat, w])); S.walks = opt.traffic ? [] : walks().map((w, i) => { const o = old.get(w.seat); return { ...w, d: o && o.L === w.L ? o.d : w.L * [0.3, 0.55, 0.72, 0.4][i % 4], dir: o ? o.dir : i % 2 ? -1 : 1, roll: o?.roll || 0, jolt: o?.jolt, turn: o?.turn, rush: o?.rush, flip: o?.flip }; }); S.walks.forEach((w) => { [w.lo, w.hi] = openPart(w); });
-    S.sails0 = opt.traffic ? [] : /* two lanes, so that no boat runs into another */ [[null, 0.68, 0.5, 0.045], [0, 1.22, -1.8, -0.045], [null, 0.68, 3.64, 0.045], [1, 1.22, 1.35, -0.045]].map(([o, r, a, k]) => ({ r: extent + r, a, v: k * 5.2 / extent, c: o == null || !B.seats[o] ? col("#FCF8EE") : seatCol(o) }));
+    const old = new Map((S.walks || []).map((w) => [w.seat, w])); S.walks = opt.traffic ? [] : walks().map((w) => carry(old.get(w.seat), w)); S.big = B.seats.length > 4 || B.hexes.filter((h) => h.resource !== "sea").length > 27 /* five or six players, or a big board */; S.walks.forEach((w) => { [w.lo, w.hi] = openPart(w); });
+    S.sails0 = opt.traffic ? [] : /* two boats, half a circle apart, the same way round at the same speed: they never meet */ [[null, 0.68, 0.5, 0.045], [0, 0.68, 0.5 + Math.PI, 0.045]].map(([o, r, a, k]) => ({ r: extent + r, a, v: k * 5.2 / extent, c: o == null || !B.seats[o] ? col("#FCF8EE") : seatCol(o) }));
   }
   function walks() { // town to town over one player's roads, the longest such way (own passes: it ends at the first own place)
     const out = []; B.seats.forEach((_, seat) => {
@@ -171,23 +172,24 @@ export function createBoard3D(canvas, opt = {}) {
   const afloat = (m, t, i, k = 1) => m.clone().multiply(M(0, (Math.sin(t * 1.25 + i * 2.1) * 0.02 - 0.004) * k, 0, [Math.sin(t * 1.1 + i * 1.7) * 0.15 * k, 0, Math.sin(t * 1.45 + i) * 0.075 * k]));
   // ── now and then a dolphin or a fish jumps in open water you can see (own numbers from the clock, never near a sign, a ship or a tile, hidden ones included) ──
   const JUMP = 19, luck = (n) => { const q = Math.sin(n * 91.7 + 3.1) * 43758.5; return q - Math.floor(q); }; let jump = null;
-  function surprise(t) {
+  function surprise(t, boats) {
     const s = Math.floor((t - 10) / JUMP), e = t - 10 - s * JUMP;
     if (s < 0 || e > 3.4 || calm()) { if (jump) { jump.at = null; dolphins.fill([]); rings.fill([]); } if (s >= 0 && jump?.s !== s) jump = { s, at: null }; return; }
-    if (jump?.s !== s) { jump = { s, at: null }; if (e < 0.5) { const seas = B.hexes.filter((h) => h.resource === "sea"); for (let k = 0; k < 24 && !jump.at; k += 1) { const a = luck(s * 31 + k) * TAU, r = extent + 0.7 + luck(s * 17 + k * 3) * 1.5, at = k % 2 && seas.length ? seas[Math.floor(luck(s * 13 + k) * seas.length)] : { x: Math.cos(a) * r, z: Math.sin(a) * r }, { x, z } = at; if (openSea(x, z)) jump.at = { x, z, yaw: luck(s + k) * TAU, fish: luck(s * 7) < 0.45 }; } } }
+    if (jump?.s !== s) { jump = { s, at: null }; if (e < 0.5) { const P0 = pads(), seas = B.hexes.filter((h) => h.resource === "sea"); for (let k = 0; k < 24 && !jump.at; k += 1) { const a = luck(s * 31 + k) * TAU, r = extent + 0.7 + luck(s * 17 + k * 3) * 1.5, at = k % 2 && seas.length ? seas[Math.floor(luck(s * 13 + k) * seas.length)] : { x: Math.cos(a) * r, z: Math.sin(a) * r }, { x, z } = at; if (openSea(x, z, P0, boats)) jump.at = { x, z, yaw: luck(s + k) * TAU, fish: luck(s * 7) < 0.45 }; } } }
     if (!jump.at) return; const { x, z, yaw, fish } = jump.at, size = fish ? 0.55 : 1.25, len = fish ? 0.34 : 0.8, high = fish ? 0.3 : 0.42, two = fish ? [[0, 0.85]] : [[0, 1.25], [1.45, 1.25]], D = [], R = []; let o = 0;
     two.forEach(([from, dur], n) => { const q = (e - from) / dur, X = x + Math.cos(yaw) * len * n * 1.15, Z = z - Math.sin(yaw) * len * n * 1.15; if (q > 0 && q < 1) { const p = q * 2 - 1; D.push({ m: M(X + Math.cos(yaw) * p * len / 2, (1 - p * p) * high - 0.1, Z - Math.sin(yaw) * p * len / 2, yaw, size).multiply(M(0, 0, 0, [0, 0, -Math.atan(p * high * 4 / len) * 0.8])), c: white }); } [0.08, 0.94].forEach((w, i) => { const g = (q - w) * dur / 0.9; if (g > 0 && g < 1) { R.push({ m: M(X + (i ? 0.5 : -0.5) * Math.cos(yaw) * len, 0.004, Z - (i ? 0.5 : -0.5) * Math.sin(yaw) * len, 0, (0.06 + 0.2 * Math.sqrt(g)) * (fish ? 0.7 : 1)) }); o = Math.max(o, 1 - g); } }); });
     dolphins.fill(D); rings.fill(R); ringMat.opacity = 0.85 * o * (night ? 0.5 : 1);
   }
-  function openSea(x, z) { const p = pads(), q = new Vector3(x, 0, z).project(cam), X = (q.x + 1) * W / 2, Y = (1 - q.y) * H / 2, far_ = (l, r) => l.every((o) => Math.hypot(o.x - x, o.z - z) > r); return X > 34 && X < W - 34 && Y > p.top + 6 && Y < H - p.bottom - 20 && far_(B.hexes.filter((h) => h.resource !== "sea"), 1.72) && far_(S.signs, 0.95) && far_(S.ships.map((s) => ({ x: s.m.elements[12], z: s.m.elements[14] })), 0.9); }
+  function openSea(x, z, p, boats) { const q = new Vector3(x, 0, z).project(cam), X = (q.x + 1) * W / 2, Y = (1 - q.y) * H / 2, far_ = (l, r) => l.every((o) => Math.hypot(o.x - x, o.z - z) > r); return X > 34 && X < W - 34 && Y > p.top + 6 && Y < H - p.bottom - 20 && far_(B.hexes.filter((h) => h.resource !== "sea"), 1.72) && far_(S.signs, 0.95) && far_(boats.map((s) => ({ x: s.m.elements[12], z: s.m.elements[14] })), 1.1); }
   function life(t, dt) {
     if (!B) return; const close = lod.close; // people, hens and wheels are only worth their triangles close up
     if (rise) { rise.t += dt; const over = rise.t >= RISE; born.value.set(rise.n.x, rise.n.z, over ? 0 : 0.72, over ? 1 : smooth(0.15, 1, rise.t / RISE)); if (over) { rise = null; renderer.shadowMap.needsUpdate = true; } refill(); }
+    if (later.length && dt > 0) { const l = later; later = []; l.forEach((q) => { if ((q.s -= dt) <= 0) q.f(); else later.push(q); }); } since += dt;
     const blob = [], shade = (x, y, z, r, s) => blob.push(M(x, y, z, r, [s, 1, s * 0.62]));
     if (calm()) herd.still(); else herd.step(dt); herd.list.forEach((q, i) => { const y = T.ground(q.h, q.x, q.z), k = q.size * (0.54 + 0.5 * lod.far), X = q.h.x + q.x, Z = q.h.z + q.z;
       P.sheep.at(i, M(X, y + herd.up(q), Z, q.yaw, k)); shade(X + 0.02, y + 0.02, Z, q.yaw, 0.09 * k);
     }); if (S.sheep.length) P.sheep.done();
-    const wing = []; birds.step(dt, (x, y, z, yaw, k) => { k *= 1.05 + 0.75 * lod.far; wing.push({ m: M(x, y, z, yaw, Math.max(0.001, k)) }); if (y < 1.7) shade(x + 0.1, TOP + 0.13, z + 0.08, yaw, 0.045 * k); }); P.birds.fill(wing);
+    const wing = [], c0 = 1 / Math.tan(HOME.el), up = birds.step(dt, (x, y, z, yaw, k) => { k *= 1.05 + 0.75 * lod.far; wing.push({ m: M(x, y, z, yaw, Math.max(0.001, k)) }); if (y < 1.7) shade(x + 0.1, TOP + 0.13, z + 0.08, yaw, 0.045 * k); }, [Math.sin(HOME.yaw) * c0, Math.cos(HOME.yaw) * c0], since >= GAP); if (up) since = 0; P.birds.fill(wing);
     if (close) {
       S.people.forEach((o, i) => { const q = (t * 0.045 + o.k) % 1, go = q < 0.5 ? smooth(0.06, 0.44, q) : 1 - smooth(0.56, 0.94, q), city = o.n.structure === "city", a = o.n.dirs[o.i % 3] + (o.i > 2 ? 0.09 : -0.07), r = city ? 0.13 + go * 0.21 : 0.06 + go * 0.17, X = o.n.x + Math.cos(a) * r, Z = o.n.z + Math.sin(a) * r, step = go > 0.01 && go < 0.99 ? Math.abs(Math.sin(t * 9 + o.k * 9)) * 0.004 : 0; P.folk.at(i, M(X, TOP + (city ? hillY(r) : 0.012) + step, Z, -a + (q > 0.5 ? Math.PI : 0), 0.75)); shade(X, TOP + (city ? hillY(r) : 0.012) + 0.003, Z, 0, 0.016); }); if (S.people.length) P.folk.done();
       S.hens.forEach((o, i) => { const q = t * 0.3 + o.k * 9, sg = Math.floor(q), f = smooth(0.75, 1, q - sg), w = (n) => [0.03 + o.i * 0.03 + Math.sin(n * 7.1 + o.i) * 0.03, 0.09 + Math.cos(n * 4.3 + o.i * 2) * 0.03], A = w(sg), C = w(sg + 1), x = A[0] + (C[0] - A[0]) * f, z = A[1] + (C[1] - A[1]) * f, c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw); P.hens.at(i, M(o.n.x + x * c + z * s, TOP + 0.012, o.n.z - x * s + z * c, [0, sg * 2.4 + o.i, q - sg < 0.6 && Math.sin(t * 11 + o.i) > 0.3 ? -0.5 : 0], 0.75)); }); if (S.hens.length) P.hens.done();
@@ -196,13 +198,13 @@ export function createBoard3D(canvas, opt = {}) {
     // wagons and boats
     const big = 0.44 + 0.5 * lod.far, ext = opt.traffic?.(t, dt); let carts, boats;
     if (ext) { carts = ext.wagons.map((w) => ({ x: w.x, z: w.z, yaw: -w.ang, s: (w.s ?? 1) * big, roll: t * 0.13, seat: w.seat })); boats = ext.boats.map((b, i) => ({ m: afloat(M(b.x, 0, b.z, -b.ang, 1.1), t, i), c: b.seat == null ? col("#FCF8EE") : seatCol(b.seat) })); } else {
-      carts = S.walks.map((w) => { drive(w, dt); const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09); return { x: p[0], z: p[1], yaw: -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir) + Math.PI * smooth(0, 1, w.turn || 0), up: w.jolt > 0 ? Math.abs(Math.sin((0.75 - w.jolt) / 0.375 * Math.PI)) * 0.07 : 0, s: smooth(0.3, 0.46, Math.min(w.d, w.L - w.d)) * big, roll: w.roll, seat: w.seat }; });
-      boats = (B.hexes.some((h) => h.resource === "sea" || h.resource === "fog") ? [] /* ships are pieces there */ : S.sails0).map((w, i) => { const a = w.a + t * w.v * 0.5, r = w.r + Math.sin(a * 6 + i) * 0.1, x = Math.cos(a) * r, z = Math.sin(a) * r; return { m: afloat(M(x, 0, z, -a - (w.v > 0 ? 1 : -1) * Math.PI / 2, 1.1), t, i), c: w.c }; });
+      if (trips.step(dt, S.walks, S.big ? 2 : 1, since >= GAP)) since = 0; carts = S.walks.filter((w) => w.on).map((w) => { const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09); return { x: p[0], z: p[1], yaw: -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir) + Math.PI * smooth(0, 1, w.turn || 0), up: w.jolt > 0 ? Math.abs(Math.sin((0.75 - w.jolt) / 0.375 * Math.PI)) * 0.07 : 0, s: smooth(0.3, 0.46, Math.min(w.d, w.L - w.d)) * big, roll: w.roll, seat: w.seat, way: w }; });
+      boats = (B.hexes.some((h) => h.resource === "sea" || h.resource === "fog") ? [] /* ships are pieces there */ : S.sails0).map((w, i) => { const a = w.a + t * w.v * 0.5, r = w.r + Math.sin(a * 6) * 0.1, x = Math.cos(a) * r, z = Math.sin(a) * r; return { m: afloat(M(x, 0, z, -a - (w.v > 0 ? 1 : -1) * Math.PI / 2, 1.1), t, i), c: w.c }; });
     }
-    wakes.fill(boats.map((b) => { const e = b.m.elements; return { m: M(e[12], 0.002, e[14], Math.atan2(-e[2], e[0])) }; })); boats.push(...S.ships.map((s, i) => ({ m: afloat(s.m, t, i + 9, 0.55), c: s.c }))); P.boats.fill(boats); surprise(t); boats.forEach((o) => shade(o.m.elements[12] + 0.04, 0.012, o.m.elements[14], Math.atan2(-o.m.elements[2], o.m.elements[0]), 0.26)); P.wagons.fill(carts.map((c) => { shade(c.x, TOP + 0.064, c.z, c.yaw, 0.12 * c.s); return { m: M(c.x, TOP + 0.062 + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)), c: seatCol(c.seat) }; })); P.wagonWheels.size(carts.length * 4); P.legs.size(carts.length * 4);
+    wakes.fill(boats.map((b) => { const e = b.m.elements; return { m: M(e[12], 0.002, e[14], Math.atan2(-e[2], e[0])) }; })); boats.push(...S.ships.map((s, i) => ({ m: afloat(s.m, t, i + 9, 0.55), c: s.c }))); P.boats.fill(boats); surprise(t, boats); boats.forEach((o) => shade(o.m.elements[12] + 0.04, 0.012, o.m.elements[14], Math.atan2(-o.m.elements[2], o.m.elements[0]), 0.26)); P.wagons.fill(carts.map((c) => { shade(c.x, TOP + 0.064, c.z, c.yaw, 0.12 * c.s); return { m: M(c.x, TOP + 0.062 + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)), c: seatCol(c.seat) }; })); P.wagonWheels.size(carts.length * 4); P.legs.size(carts.length * 4);
     carts.forEach((c, i) => { const base = M(c.x, TOP + 0.062 + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)); WHEELS.forEach(([x, y, z], k) => P.wagonWheels.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, -c.roll / WHEEL_R / c.s || 0])))); LEGS.forEach(([x, y, z, ph], k) => P.legs.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, Math.sin(c.roll * 60 + ph) * 0.42])))); }); if (carts.length) { P.wagonWheels.done(); P.legs.done(); } S.carts = carts;
     blobs.size(blob.length); blob.forEach((m, i) => blobs.at(i, m)); if (blob.length) blobs.done();
-    S.chimneys.forEach((c, i) => { for (let k = 0; k < PUFF; k += 1) { const q = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.03 + q * 0.13; E[1] = smooth(0, 0.1, q) * (1 - smooth(0.35, 1, q)) * 0.55; E[12] = c.x + q * q * 0.22 + Math.sin(q * 5 + i) * 0.015; E[13] = c.y + q * 0.4; E[14] = c.z - q * q * 0.06; smoke.at(i * PUFF + k, mm); } }); if (S.chimneys.length) smoke.done();
+    S.chimneys.forEach((c, i) => { const thick = smoking(t, c.p, S.places.length); for (let k = 0; k < PUFF; k += 1) { const q = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.03 + q * 0.13; E[1] = smooth(0, 0.1, q) * (1 - smooth(0.35, 1, q)) * 0.55 * thick; E[12] = c.x + q * q * 0.22 + Math.sin(q * 5 + i) * 0.015; E[13] = c.y + q * 0.4; E[14] = c.z - q * q * 0.06; smoke.at(i * PUFF + k, mm); } }); if (S.chimneys.length) smoke.done();
   }
 
   // ── camera: a turntable round a point on the board ──
@@ -269,7 +271,7 @@ export function createBoard3D(canvas, opt = {}) {
     const P0 = new Set(n ? S.places.filter((q) => sees(q.x, q.z, 0.4, 108)).map((q) => q.id) : []), H0 = new Set(n ? B.hexes.filter((h) => sees(h.x, h.z, 0.8, 135)).map((h) => h.id) : []), key = `${n}|${[...P0]}|${[...H0]}`; if (key === lod.key && !lod.stale) return; lod.key = key; lod.stale = false;
     const two = (l, a, b, has) => { const x = [], y = []; l.forEach((o) => (has(o) ? x : y).push(o)); a.fill(x); b.fill(y); }; Object.entries(S.now).forEach(([k, l]) => (detail[k] ? detail[k].fill(l.filter((o) => P0.has(o.n))) : two(l, near[k], far[k], (o) => P0.has(o.n)))); two(S.grain, P.grain, P.grainFar, (o) => H0.has(o.h)); two(S.huts, cottages[0], cottages[1], (o) => H0.has(o.h)); [P.folk, P.hens].forEach((q) => { q.on = n; q.show(); });
   }
-  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; renderer.render(scene, cam); dirty = false; draws += 1; }
+  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
   /** A slower phone gets fewer pixels first, then the offer to go back to the flat board; after a good while the pixels come back (each time it was too much, the wait doubles).
    *  Only quiet frames count: what a drag, a spin or the frame after it cost says little about the board at rest. */
   const FULL = dpr; let good = 0, wait = 200, rest = 0;
@@ -280,17 +282,17 @@ export function createBoard3D(canvas, opt = {}) {
   }
   function sharp(d) { dpr = d; renderer.setPixelRatio(d); dirty = true; }
   function tick(ts) {
-    raf = requestAnimationFrame(tick); if (lit && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
+    raf = requestAnimationFrame(tick); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
     if (tween) { tween.t = Math.min(1, tween.t + dt / 0.6); const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-dt * 5); vel.yaw *= f; vel.el *= f; keep(); }
     if (still0) { if (rise) { rise = null; born.value.z = 0; refill(); } } else clock += dt; life(clock, still0 ? 0 : dt);
     if (!still0) pace(gap, active || !!lit);
     draw();
   }
   function stop() { cancelAnimationFrame(raf); raf = 0; }
-  function start() { stop(); if (dead || opt.manual) return; last = performance.now(); slow = 0; dirty = true; raf = requestAnimationFrame(tick); }
+  function start() { stop(); if (dead || opt.manual) return; last = performance.now(); slow = 0; dirty = true; if (lit && lit.from == null) light([]); /* an old roll that was never in sight */ raf = requestAnimationFrame(tick); }
   on("webglcontextlost", (e) => { e.preventDefault(); stop(); if (!dead) opt.onLost?.(); });
   function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
   canvas.paintNow = () => { if (!dead && B) draw(); }; // a picture of the page (Report a problem) needs a frame drawn at that very moment
   setNight(false); resize();
-  return { set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, pace, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
+  return { set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, trips, pace, get waiting() { return later.length; }, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
 }
