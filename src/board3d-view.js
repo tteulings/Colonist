@@ -95,7 +95,7 @@ class View {
     el.style.setProperty("--b3dt", phone ? `${Math.min(72, Math.round(wide ? Math.max(0, top - 12) : top))}px` : "0px"); el.style.setProperty("--b3db", !phone ? "0px" : wide ? "10px" : "40px"); // where the 3D sea fades into the page's
     return { x: phone && !wide ? 16 : 12 /* the outermost city stays whole */, top, bottom, keep };
   }
-  flat() { const g = this.g; this.shown = false; delete g.worldToScreen; delete g.resetViewTransform; delete g.zoomBy; if (g.canvas) g.canvas.style.visibility = ""; this.board?.stop(); this.canvas?.classList.remove("on"); g.requestBoardDraw?.(); this.words(); }
+  flat() { const g = this.g; this.shown = false; delete g.worldToScreen; delete g.resetViewTransform; delete g.zoomBy; if (g.canvas) g.canvas.style.visibility = ""; this.board?.stop(); this.canvas?.classList.remove("on"); g.requestBoardDraw?.(); this.words(); this.hush(); }
   drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.btn?.remove(); this.canvas = this.btn = null; this.sig = ""; }
   /** Something broke: flat for now, with a line the first time. It tries again when you come back to the page, when the network is back and in a new game
    *  (after a lost picture or a failed download also by itself); after three failures in a row it stays flat and Settings says so. */
@@ -114,9 +114,11 @@ class View {
   tap() { const g = this.g; if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); }
   toFlat(once) { this.hold = { turn: `${this.g.gameGen}:${this.g.turnSerial}`, built: once ? this.pieces() : null }; this.look(); }
   slow() { if (this.told) return; this.told = this.slowNote = true; this.waiting(); }
+  /** "Runs slowly" offers the flat board: gone as soon as that is up. It comes back later, unless you chose the flat board yourself. */
+  hush() { if (this.up?.kind === "slow" && (forced(this.g) || !this.shown)) { this.up.t.close(); this.up = null; this.slowNote = this.on && !this.dead && !this.hold; } }
   /** The notices that can wait: "runs slowly" never lies over a choice you have to make now, and goes away (to come back later) when one opens. */
   waiting() {
-    if (this.up?.kind === "slow" && forced(this.g)) { this.up.t.close(); this.up = null; this.slowNote = true; }
+    this.hush();
     if (this.up?.kind === "pick" && this.shown) { this.up.t.close(); this.up = null; }
     if (this.noting || document.querySelector(".sh-toast:not(.out):not(#b3dNote)") || this.covered()) return;
     if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the flat board. 3D comes back by itself."), { kind: "pick" }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the flat board"), onClick: () => setBoard3d(false) } }); }
