@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0}canvas{width:396px;height:276px;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import { createBoard3D } from "./src/board3d/scene.js"; import { position } from "./exp/start83/positions.js"; import { SEAT_COLORS_3D as C } from "./exp/board3d/palette.js";
+const YAW = { isthmus: Math.PI / 2, double: 0.2, shape: 0.12 }, ZOOM = { island: .94, fog: .66, double: .95, seafarers: .95, lake: .94, isthmus: .95, shape: .95, randsea: .93 }, BIG = { island: 1.55, lake: 1.55, fog: 1.55, isthmus: 1.7, shape: 1.6, double: 1.75, seafarers: 1.9, randsea: 1.9 };
+window.pic = (id, night, yaw = YAW[id] ?? 0.42, zoom = ZOOM[id]) => {
+  const old = document.getElementById("c"), cv = old.cloneNode(); old.replaceWith(cv);
+  const b = createBoard3D(cv, { yaw, calm: () => true, manual: true, plain: true, big: BIG[id], pad: { x: 0, top: 0, bottom: 0 } }), p = position(id);
+  b.set({ key: id, hexes: p.hexes.map((h) => ({ ...h, z: h.y, number: null })), nodes: p.nodes.map((n) => ({ ...n, z: n.y })), edges: p.edges, ports: p.ports.map(({ edgeId, type }) => ({ edgeId, type })), robber: null, pirate: null, seats: [C.red, C.blue, C.orange], bonus: [] });
+  b.setNight(night); b.resize(); b.view.d *= zoom; if (id === 'fog') { b.view.x = 0.1; b.view.z = 0.25; } b.frame(3); cv.paintNow(); window.last = b; return b.view.d;
+};
+window.ready = 1;
+</script>
