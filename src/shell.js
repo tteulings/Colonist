@@ -204,15 +204,15 @@ const mapLine = (id, players, inFold = false) => seatsFit(id, players) || inFold
 const OK_HTML = () => `<span class="hm-map-ok" aria-hidden="true">${oicon("check")}</span>`;
 const NEW_HTML = '<i class="hm-map-new" data-nl="Nieuw">New</i>';
 export const mapCardsHtml = (board, players, attrs, group = false) => {
-  const card = ([id, name], inFold = false) => { const on = board === id, off = !seatsFit(id, players);
-    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}>${mapPicHtml(id, `${on ? OK_HTML() : ""}${id === "double" || id === "fog" ? NEW_HTML : ""}`)}<span class="hm-map-n"><span class="hm-map-nm"><b>${name}</b></span><small class="hm-map-f${off && !inFold ? " why" : ""}">${mapLine(id, players, inFold)}</small></span></button>`; };
-  if (!group) return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.map((m) => card(m)).join("")}</div>`;
+  const card = ([id, name], inFold = false, wait = false) => { const on = board === id, off = !seatsFit(id, players);
+    return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}>${mapPicHtml(id, `${on ? OK_HTML() : ""}${id === "double" || id === "fog" ? NEW_HTML : ""}`, wait && !on)}<span class="hm-map-n"><span class="hm-map-nm"><b>${name}</b></span><small class="hm-map-f${off && !inFold ? " why" : ""}">${mapLine(id, players, inFold)}</small></span></button>`; };
+  if (!group) return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.map((m, i) => card(m, false, i > 2)).join("")}</div>`;
   // w51 the New game sheet: the Island and Roar Special always in view; the other maps fold away under one heading ("More maps", or at 5-6 players "Up to 4 players"),
   // open when the chosen map is one of them
   const top = MAPS.filter(([id]) => id === "island" || id === "double" || id === "fog"), rest = MAPS.filter((m) => !top.includes(m)), allOff = rest.every(([id]) => !seatsFit(id, players));
   const open = rest.some(([id]) => id === board);
   return `<div class="hm-maps" role="radiogroup" aria-label="Map">${top.map((m) => card(m)).join("")}</div>
-    <details class="hm-more"${open ? " open" : ""}><summary><span>${allOff ? `Maps for up to ${SEA_MAX_BOTS + 1} players` : "More maps"}</span><small>${rest.length}</small></summary><div class="hm-maps" role="radiogroup" aria-label="Map">${rest.map((m) => card(m, allOff)).join("")}</div></details>`;
+    <details class="hm-more"${open ? " open" : ""}><summary><span>${allOff ? `Maps for up to ${SEA_MAX_BOTS + 1} players` : "More maps"}</span><small>${rest.length}</small></summary><div class="hm-maps" role="radiogroup" aria-label="Map">${rest.map((m) => card(m, allOff, true)).join("")}</div></details>`;
 };
 /** w81 Fog: the one line that says what the map is (Home under the map row, the New game sheet under the opponents). */
 const FOG_LINE = () => MAPS.find((m) => m[0] === "fog")[2] + ".";

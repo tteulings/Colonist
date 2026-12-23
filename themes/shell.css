@@ -521,11 +521,12 @@ html[data-motion="reduced"] .sh-sheet, html[data-motion="reduced"] .sh-layer.ent
 .hm-map.on { background: var(--sh-accent-soft); box-shadow: none; }
 .hm-map.on::after { box-shadow: inset 0 0 0 3px var(--accent); }
 .hm-map .hm-map-th, .sh-sheet .hm-map-th { display: block; width: 100%; max-width: none; height: auto; aspect-ratio: 131 / 92; margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.hm-map-pic, .hm-map-pic svg, .hm-map-3d { display: block; width: 100%; height: 100%; }
-.hm-map-pic { position: relative; }
+.hm-map-pic, .hm-map-2d, .hm-map-3d { display: block; width: 100%; height: 100%; }
+.hm-map-pic { position: relative; background: #3FA6B2; }
+.hm-map-2d { object-fit: cover; }
 .hm-map-3d { position: absolute; inset: 0; object-fit: cover; visibility: hidden; } /* until it is there the drawing shows */
 .hm-map-3d.in { visibility: visible; }
-.hm-map-pic:has(.hm-map-3d.in) svg { visibility: hidden; }
+.hm-map-pic:has(.hm-map-3d.in) .hm-map-2d { visibility: hidden; }
 .hm-map-shape .hm-map-pic:has(.hm-map-3d.in)::after, .hm-map-randsea .hm-map-pic:has(.hm-map-3d.in)::after { content: "?"; position: absolute; right: 7px; bottom: 7px; width: 26px; height: 26px; border-radius: 50%; background: #FFFDF6; color: #17474F; font: 800 17px/26px Outfit, sans-serif; text-align: center; }
 html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { filter: brightness(.82) saturate(.92); } /* Wood, Silhouette and Classic have one daylight board: a step dimmer on a dark screen */
 .hm-map .hm-map-n { padding: 0 9px; gap: 4px; align-self: stretch; flex: 1; justify-content: flex-start; }
@@ -536,16 +537,17 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 .hm-map-ok .ic { width: 14px; height: 14px; }
 .hm-map .hm-map-new { position: absolute; right: 7px; top: 7px; padding: 0 7px; line-height: 18px; }
 :root[data-palette="night"] .hm-map-ok { box-shadow: 0 0 0 2px #1B2A33; }
-.hm-map:disabled .hm-map-pic { opacity: .45; filter: grayscale(.8); } .hm-map:disabled .hm-map-th svg { opacity: 1; filter: none; }
+.hm-map:disabled .hm-map-pic { opacity: .45; filter: grayscale(.8); }
 .hm-qmap .hm-map { flex: 0 0 min(calc((100% - 12px) / 2.18), 172px); padding: 0 0 8px; gap: 6px; }
 @media (max-height: 860px) and (max-width: 700px) { /* with a game to resume: Type and Board side by side, so Start stays above the tab bar */
   .sh-home.has-save .hm-quick { grid-template-columns: 1fr 1fr; column-gap: 10px; }
   .sh-home.has-save .hm-quick > * { grid-column: 1 / -1; }
   .sh-home.has-save .hm-qrow:has([data-q^="mode:"]), .sh-home.has-save .hm-qrow:has([data-q^="b3d:"]) { grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: 3px; }
-  .sh-home.has-save .hm-qmap .hm-map { flex-basis: calc((100% - 12px) / 2.5); }
+  .sh-home.has-save .hm-qmap .hm-map { flex-basis: calc((100% - 12px) / 2.32); }
 }
-@media (max-height: 800px) and (max-width: 700px) { /* Fog's line under the players must not push Start off the screen */
-  .sh-home .hm-fognote { padding-left: 0; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) { margin-bottom: 2px; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) ~ .hm-sum { margin: 0 0 6px; }
+@media (max-height: 800px) and (max-width: 700px) { /* a low phone: Start stays above the tab bar, also after today's puzzle and with Fog's line under the players */
+  .home.sh-home .hm-col { gap: 8px; } .hm-qmap .hm-map .hm-map-th { aspect-ratio: 131 / 84; }
+  .sh-home .hm-fognote { padding-left: 0; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) { margin-bottom: 2px; gap: 5px; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) ~ .hm-sum { margin: 0 0 3px; }
 }
 @media (max-width: 340px) { .hm-qrow { grid-template-columns: 48px minmax(0, 1fr); gap: 4px; } .hm-quick .sh-seg { gap: 1px; padding: 2px; } .hm-pp svg { width: 6px; margin: 0; } .hm-qmap .hm-map { flex-basis: calc((100% - 6px) / 2.1); } .hm-map .hm-map-n { padding: 0 6px; } .hm-qmap .hm-map .hm-map-f, .hm-qmap .hm-map .hm-map-f .fts { gap: 6px; } .hm-mleg { gap: 6px; } }
 /* w63 a wide screen has its own Settings button in the top bar: no second gear on the board */
