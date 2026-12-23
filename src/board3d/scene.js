@@ -5,11 +5,12 @@
 //   options:  { yaw, calm(), onTap({ x, z }), onMove(), onSlow(), onLost(), pad: { x, top, bottom } or a function (css px kept free round the island), manual, traffic(t, dt) }
 //   traffic (optional) drives the wagons and boats from outside, e.g. the living board's own simulation: { wagons: [{ seat, x, z, ang, s }], boats: [{ x, z, ang, seat }] }.
 import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Vector4, CircleGeometry, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry, BufferGeometry, Float32BufferAttribute } from "../vendor/three-board3d.js";
-import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WINDOW, LAMP, robberGeo, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, grainFarGeo, wakeGeo, dolphinGeo, splashGeo } from "./geo.js";
+import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WINDOW, LAMP, robberGeo, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, grainFarGeo, wakeGeo, dolphinGeo, splashGeo, birdGeo } from "./geo.js";
 import { placeGeos, layoutPlace, sideAngles, flagAt, RADIUS, hillY, villagerGeo, henGeo, sailGeo, headWheelGeo, flagGeo } from "./places.js";
 import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
 import { U, boardMaterial, outlineMaterial } from "./material.js";
 import { makeSea } from "./sea.js";
+import { makeHerd, makeBirds, openPart, drive, scare } from "./herd.js";
 import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
 
 const TAU = Math.PI * 2, PUFF = 6, ROAD = 0.07, RISE = 1.3;
@@ -47,6 +48,8 @@ export function createBoard3D(canvas, opt = {}) {
   const roads = pool(roadGeo, mat, OVER), joints = pool(jointGeo, mat, OVER), roadRim = pool(outlineGeo(roadGeo), line, LINE), jointRim = pool(outlineGeo(jointGeo), line, LINE);
   const thief = pool(robberGeo(), mat, OVER), thiefRim = pool(outlineGeo(robberGeo()), line, LINE);
   const P = { pines: pool(pineGeo(), mat, { cast: true }), trees: pool(treeGeo(), mat, { cast: true }), grain: pool(grainGeo()), grainFar: pool(grainFarGeo()), sheep: pool(sheepGeo()), sails: pool(sailGeo()), wheels: pool(headWheelGeo()), flags: pool(flagGeo(), flagMat), folk: pool(villagerGeo()), hens: pool(henGeo()), wagons: pool(wagonGeo()), wagonWheels: pool(wheelGeo()), legs: pool(legGeo()), boats: pool(boatGeo()) };
+  const birdMat = own(boardMaterial(u, "transformed.y += abs(position.z) * sin(uT * 12. + instanceMatrix[3].x * 7.) * .75;")); birdMat.customProgramCacheKey = () => "b3d-bird"; P.birds = pool(birdGeo(), birdMat, { shadow: false });
+  const herd = makeHerd((h, x, z) => T.roam(h, x, z)), birds = makeBirds();
   const blobGeo = new CircleGeometry(1, 12); blobGeo.rotateX(-Math.PI / 2); const blobMat = own(new MeshBasicMaterial({ color: "#0F2A2A", transparent: true, opacity: 0.24, depthWrite: false })), blobs = pool(blobGeo, blobMat, { order: 3, shadow: false });
   const wakeMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: sea.u.uT, uDark: sea.u.uDark }, vertexShader: "varying vec2 vUv; varying vec3 vP; void main(){ vUv = vec2(1. - uv.x, uv.y * 2. - 1.); vP = (instanceMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `varying vec2 vUv; varying vec3 vP; uniform float uT, uDark;
     void main(){ float u = vUv.x, v = abs(vUv.y), arm = .06 + .86 * pow(u, .72), k = v - arm, // two arms that open and thin out, short cross waves between them, broken foam behind the stern
@@ -66,7 +69,7 @@ export function createBoard3D(canvas, opt = {}) {
   const seatCol = (o) => (B.tint[o] || (B.tint[o] = col(B.seats[o].base))), roadPts = [];
   /** Shows a position; what changed since the last one is worked out here. */
   function set(p) {
-    const fresh = !B || B.key !== p.key; if (fresh) { rise = null; born.value.z = 0; if (B) light([]); } const before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
+    const fresh = !B || B.key !== p.key; if (fresh) { rise = null; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
     const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
@@ -77,12 +80,19 @@ export function createBoard3D(canvas, opt = {}) {
     if (land) {
       still("land", joined(all.filter((t) => t.frozen).map((t) => t.frozen[0])), landMat); still("decor", joined(all.filter((t) => t.frozen).map((t) => t.frozen[1])), decorMat);
       ["pines", "trees", "grain"].forEach((n) => { const l = gather(n).map((o) => ({ m: o.m, h: o.h, c: new Color(o.tint, o.tint, o.tint) })); if (n === "grain") S.grain = l; else P[n].fill(l); });
-      S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
+      S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); herd.set(S.sheep); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
       S.huts = gather("houses");
     }
-    ports(); pieces(); if (before) grown(before); live(); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
+    ports(); pieces(); if (before) grown(before); if (fresh) birds.clear(); birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber)); live(); if (!fresh && robberWas !== B.robber) robberCame(robberWas); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
     if (fresh) { fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
   }
+  // ── what lives here answers to the game (never with reduced motion) ──
+  function robberCame(was) {
+    herd.calmDown(was); const h = B.hexes[B.robber]; if (calm()) { S.walks.forEach((w) => { w.d = clamp(w.d, w.lo, w.hi); }); return; } if (!h || !isLand(h)) return;
+    const x = h.x + T.ROB.x, z = h.z + T.ROB.z; B.hexes.forEach((o) => { if (o.resource === "sheep" && Math.hypot(o.x - h.x, o.z - h.z) < 1.8) herd.flee(o.id, x, z, o === h); }); if (h.resource === "wood") birds.fly(h, x, z); S.walks.forEach(scare); dirty = true;
+  }
+  /** A 7: the sheep run this way and that, the birds go up. */
+  function seven() { if (!B || calm()) return; herd.scatter(); birds.startle(); dirty = true; }
   /** A place that was just built or became a city goes up in a second or so. */
   function grown(before) { const n = B.nodes.find((q) => q.structure && before.get(q.id) !== q.structure); if (!n || calm()) return; rise = { n, t: 0, big: !!before.get(n.id) }; }
 
@@ -139,21 +149,21 @@ export function createBoard3D(canvas, opt = {}) {
   const hexGeo = (r0, r1, y) => { const p = [], at = (r, i) => { const a = (60 * i - 30) * Math.PI / 180; return [Math.cos(a) * r, y, Math.sin(a) * r]; }; for (let i = 0; i < 6; i += 1) { p.push(...at(r1, i), ...at(r0, i + 1), ...at(r1, i + 1)); if (r0) p.push(...at(r1, i), ...at(r0, i), ...at(r0, i + 1)); } const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(p, 3)); return g; };
   litMat.side = litFill.side = 2 /* both sides */; const litRim = pool(hexGeo(0.84, 0.95, 0), litMat, { order: 4, shadow: false }), litTop = pool(hexGeo(0, 0.95, 0), litFill, { order: 3, shadow: false });
   /** ids: the tiles; age: how long ago the dice fell (ms). */
-  function light(ids, age = 0) { if (!B) return; const l = ids.map((i) => B.hexes[i]).filter((h) => h && isLand(h)).map((h) => ({ m: M(h.x, TOP + 0.07, h.z) })); lit = l.length && age < LIT ? { ids: [...ids], from: performance.now() - age } : null; litRim.fill(lit ? l : []); litTop.fill(lit ? l : []); glowLit(); dirty = true; }
+  function light(ids, age = 0) { if (!B) return; const l = ids.map((i) => B.hexes[i]).filter((h) => h && isLand(h)).map((h) => ({ m: M(h.x, TOP + 0.07, h.z) })); lit = l.length && age < LIT ? { ids: [...ids], from: performance.now() - age } : null; if (lit && age < 700 && !calm()) herd.hop(lit.ids); litRim.fill(lit ? l : []); litTop.fill(lit ? l : []); glowLit(); dirty = true; }
   function glowLit() { if (!lit) return; const e = performance.now() - lit.from, a = e >= LIT ? 0 : calm() ? 1 : Math.min(1, e / 300) * (1 - clamp((e - 1900) / 600, 0, 1)); litMat.opacity = 0.95 * a; litFill.opacity = 0.2 * a; if (e >= LIT) { lit = null; litRim.fill([]); litTop.fill([]); dirty = true; } }
 
   // ── life ──
   function live() {
     S.people = S.places.flatMap((n) => Array.from({ length: n.structure === "city" ? 6 : 3 }, (_, i) => ({ n, i, k: i * 0.37 + rng(n.id * 9)() }))); S.hens = S.places.filter((n) => n.structure !== "city").flatMap((n) => [0, 1].map((i) => ({ n, i, k: rng(n.id * 5 + i)() })));
     P.folk.fill(S.people.map((o) => ({ m: hidden, c: col(["#FFD9A0", "#BFE3F2", "#F6B8B0", "#D9F0B4", "#E3CCF5"][o.i % 5]) }))); P.hens.fill(S.hens.map((o) => ({ m: hidden, c: col(o.k > 0.5 ? "#FFFFFF" : "#D99A5E") })));
-    const old = new Map((S.walks || []).map((w) => [w.seat, w])); S.walks = opt.traffic ? [] : walks().map((w, i) => { const o = old.get(w.seat); return { ...w, d: o && o.L === w.L ? o.d : w.L * [0.3, 0.55, 0.72, 0.4][i % 4], dir: o ? o.dir : i % 2 ? -1 : 1, roll: o?.roll || 0 }; });
+    const old = new Map((S.walks || []).map((w) => [w.seat, w])); S.walks = opt.traffic ? [] : walks().map((w, i) => { const o = old.get(w.seat); return { ...w, d: o && o.L === w.L ? o.d : w.L * [0.3, 0.55, 0.72, 0.4][i % 4], dir: o ? o.dir : i % 2 ? -1 : 1, roll: o?.roll || 0, jolt: o?.jolt, turn: o?.turn, rush: o?.rush, flip: o?.flip }; }); S.walks.forEach((w) => { [w.lo, w.hi] = openPart(w); });
     S.sails0 = opt.traffic ? [] : /* two lanes, so that no boat runs into another */ [[null, 0.68, 0.5, 0.045], [0, 1.22, -1.8, -0.045], [null, 0.68, 3.64, 0.045], [1, 1.22, 1.35, -0.045]].map(([o, r, a, k]) => ({ r: extent + r, a, v: k * 5.2 / extent, c: o == null || !B.seats[o] ? col("#FCF8EE") : seatCol(o) }));
   }
   function walks() { // town to town over one player's roads, the longest such way (own passes: it ends at the first own place)
     const out = []; B.seats.forEach((_, seat) => {
       const adj = new Map(); B.edges.forEach((e) => { if (e.owner === seat && !e.ship) { const [a, b] = e.nodes; adj.set(a, [...(adj.get(a) || []), b]); adj.set(b, [...(adj.get(b) || []), a]); } }); let best = null, left = 3000; const mine = (i) => B.nodes[i].structure && B.nodes[i].owner === seat;
       const go = (path) => { if ((left -= 1) < 0) return; const l = path[path.length - 1]; if (path.length > 1 && mine(l)) { if (!best || path.length > best.length) best = path; return; } if (B.nodes[l].structure && !mine(l)) return; (adj.get(l) || []).forEach((n) => { if (!path.includes(n)) go([...path, n]); }); }; [...adj.keys()].filter(mine).forEach((i) => go([i])); if (!best) return;
-      const pts = best.map((i) => [B.nodes[i].x, B.nodes[i].z]), cum = [0]; for (let i = 1; i < pts.length; i += 1) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); out.push({ seat, pts, cum, L: cum[cum.length - 1] });
+      const pts = best.map((i) => [B.nodes[i].x, B.nodes[i].z]), cum = [0]; for (let i = 1; i < pts.length; i += 1) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const shut = best.slice(1).map((n, i) => B.edges.some((e) => e.nodes.includes(n) && e.nodes.includes(best[i]) && e.hexIds.includes(B.robber))); out.push({ seat, pts, cum, L: cum[cum.length - 1], shut });
     }); return out;
   }
   const along = (w, d) => { d = clamp(d, 0, w.L); let i = 0; while (i < w.cum.length - 2 && w.cum[i + 1] < d) i += 1; const t = (d - w.cum[i]) / (w.cum[i + 1] - w.cum[i]), A = w.pts[i], C = w.pts[i + 1]; return [A[0] + (C[0] - A[0]) * t, A[1] + (C[1] - A[1]) * t]; }, mm = new Matrix4();
@@ -174,10 +184,10 @@ export function createBoard3D(canvas, opt = {}) {
     if (!B) return; const close = lod.close; // people, hens and wheels are only worth their triangles close up
     if (rise) { rise.t += dt; const over = rise.t >= RISE; born.value.set(rise.n.x, rise.n.z, over ? 0 : 0.72, over ? 1 : smooth(0.15, 1, rise.t / RISE)); if (over) { rise = null; renderer.shadowMap.needsUpdate = true; } refill(); }
     const blob = [], shade = (x, y, z, r, s) => blob.push(M(x, y, z, r, [s, 1, s * 0.62]));
-    S.sheep.forEach((s, i) => { // graze, take a few steps, turn
-      const ph = t * 0.13 + s.k * 20, seg = Math.floor(ph), f = smooth(0.7, 1, ph - seg), dir = (n) => s.a + Math.sin(n * 12.9 + s.k * 50) * 1.6, step = (n) => [Math.sin(n * 7.3 + s.k * 9) * 0.04, Math.cos(n * 5.1 + s.k * 7) * 0.04], A = step(seg), C = step(seg + 1), x = s.x + A[0] + (C[0] - A[0]) * f, z = s.z + A[1] + (C[1] - A[1]) * f, y = T.ground(s.h, x, z), yaw = dir(seg) + (dir(seg + 1) - dir(seg)) * f, k = (s.s || 1) * (0.52 + 0.33 * lod.far);
-      P.sheep.at(i, M(s.h.x + x, y + Math.abs(Math.sin(f * 9.4)) * 0.012, s.h.z + z, yaw, k)); shade(s.h.x + x + 0.02, y + 0.02, s.h.z + z, yaw, 0.09 * k);
+    if (calm()) herd.still(); else herd.step(dt); herd.list.forEach((q, i) => { const y = T.ground(q.h, q.x, q.z), k = q.size * (0.54 + 0.5 * lod.far), X = q.h.x + q.x, Z = q.h.z + q.z;
+      P.sheep.at(i, M(X, y + herd.up(q), Z, q.yaw, k)); shade(X + 0.02, y + 0.02, Z, q.yaw, 0.09 * k);
     }); if (S.sheep.length) P.sheep.done();
+    const wing = []; birds.step(dt, (x, y, z, yaw, k) => { k *= 1.05 + 0.75 * lod.far; wing.push({ m: M(x, y, z, yaw, Math.max(0.001, k)) }); if (y < 1.7) shade(x + 0.1, TOP + 0.13, z + 0.08, yaw, 0.045 * k); }); P.birds.fill(wing);
     if (close) {
       S.people.forEach((o, i) => { const q = (t * 0.045 + o.k) % 1, go = q < 0.5 ? smooth(0.06, 0.44, q) : 1 - smooth(0.56, 0.94, q), city = o.n.structure === "city", a = o.n.dirs[o.i % 3] + (o.i > 2 ? 0.09 : -0.07), r = city ? 0.13 + go * 0.21 : 0.06 + go * 0.17, X = o.n.x + Math.cos(a) * r, Z = o.n.z + Math.sin(a) * r, step = go > 0.01 && go < 0.99 ? Math.abs(Math.sin(t * 9 + o.k * 9)) * 0.004 : 0; P.folk.at(i, M(X, TOP + (city ? hillY(r) : 0.012) + step, Z, -a + (q > 0.5 ? Math.PI : 0), 0.75)); shade(X, TOP + (city ? hillY(r) : 0.012) + 0.003, Z, 0, 0.016); }); if (S.people.length) P.folk.done();
       S.hens.forEach((o, i) => { const q = t * 0.3 + o.k * 9, sg = Math.floor(q), f = smooth(0.75, 1, q - sg), w = (n) => [0.03 + o.i * 0.03 + Math.sin(n * 7.1 + o.i) * 0.03, 0.09 + Math.cos(n * 4.3 + o.i * 2) * 0.03], A = w(sg), C = w(sg + 1), x = A[0] + (C[0] - A[0]) * f, z = A[1] + (C[1] - A[1]) * f, c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw); P.hens.at(i, M(o.n.x + x * c + z * s, TOP + 0.012, o.n.z - x * s + z * c, [0, sg * 2.4 + o.i, q - sg < 0.6 && Math.sin(t * 11 + o.i) > 0.3 ? -0.5 : 0], 0.75)); }); if (S.hens.length) P.hens.done();
@@ -186,11 +196,11 @@ export function createBoard3D(canvas, opt = {}) {
     // wagons and boats
     const big = 0.44 + 0.5 * lod.far, ext = opt.traffic?.(t, dt); let carts, boats;
     if (ext) { carts = ext.wagons.map((w) => ({ x: w.x, z: w.z, yaw: -w.ang, s: (w.s ?? 1) * big, roll: t * 0.13, seat: w.seat })); boats = ext.boats.map((b, i) => ({ m: afloat(M(b.x, 0, b.z, -b.ang, 1.1), t, i), c: b.seat == null ? col("#FCF8EE") : seatCol(b.seat) })); } else {
-      carts = S.walks.map((w) => { w.d += w.dir * dt * 0.13; if (w.d > w.L - 0.3) { w.d = w.L - 0.3; w.dir = -1; } if (w.d < 0.3) { w.d = 0.3; w.dir = 1; } w.roll += dt * 0.13; const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09); return { x: p[0], z: p[1], yaw: -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir), s: smooth(0.3, 0.46, Math.min(w.d, w.L - w.d)) * big, roll: w.roll, seat: w.seat }; });
+      carts = S.walks.map((w) => { drive(w, dt); const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09); return { x: p[0], z: p[1], yaw: -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir) + Math.PI * smooth(0, 1, w.turn || 0), up: w.jolt > 0 ? Math.abs(Math.sin((0.75 - w.jolt) / 0.375 * Math.PI)) * 0.07 : 0, s: smooth(0.3, 0.46, Math.min(w.d, w.L - w.d)) * big, roll: w.roll, seat: w.seat }; });
       boats = (B.hexes.some((h) => h.resource === "sea" || h.resource === "fog") ? [] /* ships are pieces there */ : S.sails0).map((w, i) => { const a = w.a + t * w.v * 0.5, r = w.r + Math.sin(a * 6 + i) * 0.1, x = Math.cos(a) * r, z = Math.sin(a) * r; return { m: afloat(M(x, 0, z, -a - (w.v > 0 ? 1 : -1) * Math.PI / 2, 1.1), t, i), c: w.c }; });
     }
-    wakes.fill(boats.map((b) => { const e = b.m.elements; return { m: M(e[12], 0.002, e[14], Math.atan2(-e[2], e[0])) }; })); boats.push(...S.ships.map((s, i) => ({ m: afloat(s.m, t, i + 9, 0.55), c: s.c }))); P.boats.fill(boats); surprise(t); boats.forEach((o) => shade(o.m.elements[12] + 0.04, 0.012, o.m.elements[14], Math.atan2(-o.m.elements[2], o.m.elements[0]), 0.26)); P.wagons.fill(carts.map((c) => { shade(c.x, TOP + 0.064, c.z, c.yaw, 0.12 * c.s); return { m: M(c.x, TOP + 0.062, c.z, c.yaw, Math.max(0.01, c.s)), c: seatCol(c.seat) }; })); P.wagonWheels.size(carts.length * 4); P.legs.size(carts.length * 4);
-    carts.forEach((c, i) => { const base = M(c.x, TOP + 0.062, c.z, c.yaw, Math.max(0.01, c.s)); WHEELS.forEach(([x, y, z], k) => P.wagonWheels.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, -c.roll / WHEEL_R / c.s || 0])))); LEGS.forEach(([x, y, z, ph], k) => P.legs.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, Math.sin(c.roll * 60 + ph) * 0.42])))); }); if (carts.length) { P.wagonWheels.done(); P.legs.done(); } S.carts = carts;
+    wakes.fill(boats.map((b) => { const e = b.m.elements; return { m: M(e[12], 0.002, e[14], Math.atan2(-e[2], e[0])) }; })); boats.push(...S.ships.map((s, i) => ({ m: afloat(s.m, t, i + 9, 0.55), c: s.c }))); P.boats.fill(boats); surprise(t); boats.forEach((o) => shade(o.m.elements[12] + 0.04, 0.012, o.m.elements[14], Math.atan2(-o.m.elements[2], o.m.elements[0]), 0.26)); P.wagons.fill(carts.map((c) => { shade(c.x, TOP + 0.064, c.z, c.yaw, 0.12 * c.s); return { m: M(c.x, TOP + 0.062 + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)), c: seatCol(c.seat) }; })); P.wagonWheels.size(carts.length * 4); P.legs.size(carts.length * 4);
+    carts.forEach((c, i) => { const base = M(c.x, TOP + 0.062 + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)); WHEELS.forEach(([x, y, z], k) => P.wagonWheels.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, -c.roll / WHEEL_R / c.s || 0])))); LEGS.forEach(([x, y, z, ph], k) => P.legs.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, Math.sin(c.roll * 60 + ph) * 0.42])))); }); if (carts.length) { P.wagonWheels.done(); P.legs.done(); } S.carts = carts;
     blobs.size(blob.length); blob.forEach((m, i) => blobs.at(i, m)); if (blob.length) blobs.done();
     S.chimneys.forEach((c, i) => { for (let k = 0; k < PUFF; k += 1) { const q = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.03 + q * 0.13; E[1] = smooth(0, 0.1, q) * (1 - smooth(0.35, 1, q)) * 0.55; E[12] = c.x + q * q * 0.22 + Math.sin(q * 5 + i) * 0.015; E[13] = c.y + q * 0.4; E[14] = c.z - q * q * 0.06; smoke.at(i * PUFF + k, mm); } }); if (S.chimneys.length) smoke.done();
   }
@@ -282,5 +292,5 @@ export function createBoard3D(canvas, opt = {}) {
   function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
   canvas.paintNow = () => { if (!dead && B) draw(); }; // a picture of the page (Report a problem) needs a frame drawn at that very moment
   setNight(false); resize();
-  return { set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, pace, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
+  return { set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, pace, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
 }

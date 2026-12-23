@@ -146,6 +146,8 @@ export function dolphinGeo() {
   const two = (p, q, r, c) => { b.tri(p, q, r, col(c)); b.tri(p, r, q, col(c)); }; two([0.05, 0.055, 0], [-0.07, 0.045, 0], [-0.07, 0.125, 0], "#48687B"); [1, -1].forEach((s) => { two([-0.26, at(0.27), 0], [-0.36, at(0.33), s * 0.09], [-0.31, at(0.3), 0], "#48687B"); two([0.11, -0.035, s * 0.035], [0.03, -0.035, s * 0.035], [0, -0.09, s * 0.105], "#48687B"); });
   return b.build();
 }
+/** A bird from above: a small body and two wings (they beat in the shader, by z). It looks along +x. */
+export function birdGeo() { const b = new Batch(), two = (p, q, r, c) => { b.tri(p, q, r, col(c)); b.tri(p, r, q, col(c)); }; two([0.05, 0.004, 0], [-0.012, 0.004, 0.012], [-0.012, 0.004, -0.012], "#F7F4EA"); two([-0.012, 0.004, 0.012], [-0.05, 0.002, 0], [-0.012, 0.004, -0.012], "#D8DAD4"); [1, -1].forEach((s) => { two([0.02, 0.004, s * 0.006], [-0.012, 0.004, s * 0.008], [0.012, 0.004, s * 0.07], "#FFFFFF"); two([-0.012, 0.004, s * 0.008], [0.012, 0.004, s * 0.07], [-0.026, 0.004, s * 0.15], "#5A666E"); }); return b.build(); }
 export function splashGeo() { const p = [], N = 18, at = (r, i) => { const a = i / N * Math.PI * 2; return [Math.cos(a) * r, 0, Math.sin(a) * r]; }; for (let i = 0; i < N; i += 1) p.push(...at(1, i), ...at(0.74, i + 1), ...at(1, i + 1), ...at(1, i), ...at(0.74, i), ...at(0.74, i + 1)); const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(p, 3)); return g; }
 export function sheepGeo() {
   const b = new Batch();

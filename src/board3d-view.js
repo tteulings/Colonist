@@ -53,11 +53,12 @@ class View {
     const g = this.g; if (this.on && this.dead && g.gameGen !== this.gen0) { this.gen0 = g.gameGen; this.retry(); return; }
     if (this.on) this.waiting();
     if (!this.on || this.dead || !g.geometry || !g.players?.length) return;
+    const n7 = g.rollHistory?.[7] || 0, seven = this.n7?.gen === g.gameGen && n7 > this.n7.n; this.n7 = { gen: g.gameGen, n: n7 };
     if (this.covered()) { this.board?.stop(); return; }
     const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && this.hold.turn !== turn) this.hold = null; if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
     if (must || this.hold) { this.flatAt = now; if (this.shown) { this.flat(); if (must && !get(NOTE)) this.pickNote = true; } this.words(); return; }
     if (!this.shown && this.flatAt && now - this.flatAt < BACK_MS) return; // let the piece land first
-    this.show(); this.glow();
+    this.show(); this.glow(); if (seven && this.shown) this.board.seven();
   }
   /** The tiles that pay light up for as long as they do on the flat board. */
   glow() { const g = this.g, r = g.highlightRoll; if (!this.shown || !r?.number || r === this.roll) return; this.roll = r; this.board.light(g.geometry.hexes.filter((h) => h.number === r.number && h.id !== g.robberHexId && h.resource !== "fog").map((h) => h.id), Math.max(0, Date.now() - r.startTime)); }
