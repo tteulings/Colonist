@@ -94,6 +94,7 @@ const row = (t, sub, right = "", id = "", side = false) => `<div class="sh-set-r
 const link = (k, t, sub, ic = "") => `<button type="button" class="sh-set-row sh-set-link" data-go="${k}"><span class="sh-set-t"><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</span>${ic}${CHEV}</button>`;
 const val = (html) => `<span data-i18n-skip>${html}</span>`;
 const LIVE_NAME = { off: "Off", bar: "Bar", chips: "On players" }, DEPTH_NAME = { std: "Standard", deep: "Deep", super: "Super deep" };
+const DEPTH_SUB = { std: "A quick overview.", deep: "The whole game accurately. You can keep playing.", super: "Only the moves you tap, very precise." }; // the line of the chosen one
 const CONFIRM_NAME = { always: "Always", unsure: "When unsure", never: "Never" }, MOTION_NAME = { full: "Full", reduced: "Reduced", system: "Follow system" }, SHAKE_NAME = { off: "Off", normal: "Normal", firm: "Firm" };
 const LAYERS = { theme: "Theme", play: "During the game", review: "Review and win chance", motion: "Motion and gestures", bots: "Bots", boards: "Leaderboards and privacy", about: "About Katan" };
 const reviewDepth = () => { try { reviewModel(); return readPref().depth; } catch (_) { return "std"; } }; // (w72 the one stored choice; an old model choice is carried over first)
@@ -270,7 +271,7 @@ export class SettingsUI {
       row("Keep refining", "The win chance gets more precise while you think. Off saves battery.", swBtn("data-refine", liveRefineOn(), "shLrT"), "shLrT")) +
     this.group("shRvH", "Review",
       row("Review automatically after a game", "Checks your moves in the background.", swBtn("data-rvauto", auto, "shRaT"), "shRaT") +
-      row("Review depth", val(tt("New reviews start at this depth; the same choice as on the win chance card and in Review again. Standard: a quick overview. Deep: the whole game accurately, you can keep playing. Super deep: only the moves you tap, very precise. The time of a game is shown in Review again.")), seg("data-rvlevel", "Review depth", [["std", "Standard"], ["deep", "Deep"], ["super", "Super deep"]], reviewDepth()), "shRmT") +
+      row("Review depth", DEPTH_SUB[reviewDepth()] || DEPTH_SUB.std, seg("data-rvlevel", "Review depth", [["std", "Standard"], ["deep", "Deep"], ["super", "Super deep"]], reviewDepth()), "shRmT") +
       row("Start spots in review", "All: checks every free spot (about +30 s on a Deep review). Top picks: only the most likely ones.", seg("data-rvspots", "Start spots in review", [["all", "All"], ["fast", "Top picks"]], setupSpotsPref()), "shRsT") +
       row("Recap turning points", "How many moments the recap tells about.", seg("data-pts", "Recap turning points", [2, 3, 4].map((k) => [k, String(k)]), recapPoints()), "shRpT"));
   }
@@ -320,7 +321,7 @@ export class SettingsUI {
     sw("[data-life]", (v) => { setBoardLifePref(v); g.boardLife?.changed(); }); // w80 Living board
     bindMotionSettings(body); // w71 (src/motion-settings.js); iOS: the tap asks for motion access
     sw("[data-rvauto]", (v) => { try { localStorage.setItem("colonist_review_auto", v ? "on" : "off"); } catch (_) {} });
-    pick("[data-rvlevel]", "data-rvlevel", (v) => { writePref({ depth: v }); g._raPick = null; try { g._dpRefresh?.(); g._raRedraw?.(); } catch (_) {} }); // w72 the card and Review again follow
+    pick("[data-rvlevel]", "data-rvlevel", (v) => { writePref({ depth: v }); body.querySelector("#shRmT small").textContent = DEPTH_SUB[v]; g._raPick = null; try { g._dpRefresh?.(); g._raRedraw?.(); } catch (_) {} }); // w72 the card and Review again follow
     pick("[data-rvspots]", "data-rvspots", (v) => { try { localStorage.setItem(SETUP_SPOTS_KEY, v === "fast" ? "fast" : "all"); } catch (_) {} }); // w48 Start spots in review
     pick("[data-pts]", "data-pts", (v) => setRecapPoints(v));
     sw("[data-explain]", setExplain);

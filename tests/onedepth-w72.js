@@ -131,7 +131,7 @@ const BAND = "(< 1 min|~\\d+ min|~1 (uur|h)|> 1 (uur|h))";
     await openSettings(page, ".gs-top .sh-gear");
     const se = await page.evaluate(SET);
     ok(se.title === "Diepte van de analyse" && se.opts.map((o) => o[1]).join("|") === "Standaard|Diep|Super diep" && se.opts[1][2] === "true" && se.h >= 44, "nl 360: Settings offers the same scale, on the stored choice (Diep), >= 44 px", se);
-    ok(/Standaard: snel overzicht\. Diep: hele spel nauwkeurig, je kunt verder spelen\. Super diep: alleen de zetten die je aantikt, zeer precies\./.test(se.sub) && !/~|\d+ min|\u2014/.test(se.sub), "nl 360: Settings describes the levels in the sheet's words, no times (it does not know the game)", se.sub);
+    ok(/^Het hele spel nauwkeurig\. Je kunt verder spelen\.$/.test(se.sub) && !/~|\d+ min|\u2014/.test(se.sub), "nl 360: Settings describes the chosen level in one line (w85), no times (it does not know the game)", se.sub);
     await page.locator(".sh-settings [data-rvlevel=std]").tap(); await sleep(300);
     const m1 = await page.evaluate(async () => { const E = await import("/src/review/evaluate.js"); return [localStorage.getItem("colonist_review_depth"), E.reviewModel()]; });
     ok(m1[0] == null && m1[1] === "standard", "nl 360: Standaard in Settings: the stored choice (the card's) and the model of new reviews follow", m1);
