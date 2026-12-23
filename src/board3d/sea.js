@@ -14,7 +14,7 @@ const SURF = `
 /** Where the open sea may have crests, in px from the bottom of a picture H high: under the buttons at the top, above the bars at the bottom. A button in the
  *  lower half says nothing about the top; it lifts the bottom only when it stands low, or a column of buttons would take the sea away. */
 export function openBand(q, H) {
-  const keep = q.keep || [], high = keep.filter((k) => k[1] + k[3] < H), low = keep.filter((k) => k[1] + k[3] >= H && k[1] > H * 0.75);
+  const keep = q.keep || [], high = keep.filter((k) => k[1] + k[3] < H), low = keep.filter((k) => k[1] + k[3] >= H && k[1] > H * 0.85);
   return [Math.max(q.under ?? q.bottom, ...low.map((k) => H - k[1])), H - Math.max(q.top, ...high.map((k) => k[3]))];
 }
 export function makeSea() {
