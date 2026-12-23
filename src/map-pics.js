@@ -4,7 +4,7 @@
 import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
 import { effectivePalette } from "./themes/manager.js";
 import { board3dOn } from "./board3d-view.js";
-const dark = () => ["night", "dusk"].includes(effectivePalette()), src = (id) => `./assets/start3d/${id}${dark() ? "-night" : ""}.webp`;
+const dark = () => effectivePalette() === "night", src = (id) => `./assets/start3d/${id}${dark() ? "-night" : ""}.webp`;
 const loaded = new Set(); // pictures this page has shown: a card written again shows them straight away
 const key = () => (board3dOn() ? `3d:${dark() ? 1 : 0}:` : "") + thumbKey();
 const flat = (id) => `<img class="hm-map-2d${thumbKey().endsWith(":day") ? " mt-day" : ""}" alt="" draggable="false" decoding="sync" src="${mapThumbSrc(id)}">`; // mt-day: a style with one daylight board (dimmed on a dark screen, themes/shell.css)

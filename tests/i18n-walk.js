@@ -62,7 +62,7 @@ async function walk(page, { shot, log = () => {} } = {}) {
   await closeAll();
   for (const i of [0, 1, 2]) await step("intro" + i, async () => { if (i === 0) await G(() => window.__colonistGame.onboarding.showIntro(0, true)); else await G((i) => window.__colonistGame.onboarding.showIntro(i, true), i); });
   await closeAll();
-  for (const tab of ["game", "look", "bots", "about"]) { await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(300); }); }
+  for (const tab of ["game", "look", "theme", "play", "review", "motion", "bots", "boards", "about"]) { await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(300); }); }
   await closeAll();
 
   // ── Past games, game sheet, Lessons, Bots (with three real exports) ──

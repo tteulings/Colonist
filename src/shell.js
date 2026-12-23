@@ -216,6 +216,7 @@ export const mapCardsHtml = (board, players, attrs, group = false) => {
 };
 /** w81 Fog: the one line that says what the map is (Home under the map row, the New game sheet under the opponents). */
 const FOG_LINE = () => MAPS.find((m) => m[0] === "fog")[2] + ".";
+const midText = () => document.documentElement.dataset.textsize === "normal" && innerHeight <= 860 && innerWidth <= 700; // w83 text size Normal on a phone: Board beside Type there too, so Start stays in view
 const fogNoteHtml = (board) => `<p class="hm-qnote hm-fognote"${board === "fog" ? "" : " hidden"}>${FOG_LINE()}</p>`;
 /** w51 Home at 5-6 players: the maps that need 2-4 leave the row and one tile says so; a tap on it sets 4 players and brings them back. */
 const MAPS_FEW_N = () => MAPS.filter(([id]) => fewMap(id)).length;
@@ -267,6 +268,7 @@ export class Home {
     this.chrome = null;
     this.onKey = (e) => { if (e.key === "Enter" && e.target === document.body && this.opts.saved()) this.opts.onContinue(); };
     this.onUpdate = () => { if (this.el) this.render(); };
+    this.onSize = () => { if (this.el && this.el.classList.contains("mid-text") !== midText()) this.render(); }; // the text size was changed in Settings, or the phone was turned
     this.onBoard3d = () => { if (this.el && this.tab === "play") this.patchQuick(this.opts.last()); }; // w83 Board picked in Settings, or 3D stopped
   }
 
@@ -282,6 +284,7 @@ export class Home {
       document.addEventListener("keydown", this.onKey);
       document.addEventListener("colonist:update", this.onUpdate);
       for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.addEventListener(ev, this.onBoard3d);
+      window.addEventListener("resize", this.onSize);
       document.body.appendChild(this.el);
       document.body.classList.add("home-open");
     }
@@ -305,6 +308,7 @@ export class Home {
     document.removeEventListener("keydown", this.onKey);
     document.removeEventListener("colonist:update", this.onUpdate);
     for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.removeEventListener(ev, this.onBoard3d);
+    window.removeEventListener("resize", this.onSize);
     this.chrome?.sync();
   }
 
@@ -345,7 +349,7 @@ export class Home {
       `<button type="button" role="radio" data-q="${key}:${v}" data-k="${key}:${v}" aria-checked="${String(v) === String(value)}" class="${String(v) === String(value) ? "on" : ""}"${lab ? ` aria-label="${lab(v)}"` : ""}${off.includes(v) ? ' disabled' : ""}>${l}</button>`).join("")}</div></div>`;
     const note = hot ? "Classic only with a friend" : ""; // w51 Roar Special says it on the Rush button itself
     const rushL = `<span class="hm-rl">Rush</span><small class="hm-rwhy"${co && !hot ? "" : " hidden"}>Classic only</small>`;
-    const board = seg("b3d", "Board", [["flat", "Flat"], ["3d", "<span data-i18n-skip>3D</span>"]], board3dOn() ? "3d" : "flat"), saved = !!this.opts.saved(); // with a game to resume, Board stands beside Type on a phone (themes/shell.css), so Start stays in view
+    const board = seg("b3d", "Board", [["flat", "Flat"], ["3d", "<span data-i18n-skip>3D</span>"]], board3dOn() ? "3d" : "flat"), saved = !!this.opts.saved() || midText(); // with a game to resume or text size Normal, Board stands beside Type on a phone (themes/shell.css), so Start stays in view
     return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}${saved ? board : ""}
       <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>${saved ? "" : board}
       ${seg("players", "Players", [3, 4, 5, 6].map((n) => [n, `<span class="hm-pp" aria-hidden="true">${PERSON_IC.repeat(n)}</span><b class="hm-pn" aria-hidden="true">${n}</b>`]), last.numBots + 1, sea ? [5, 6] : [], (v) => `${v} players`)}
@@ -356,7 +360,7 @@ export class Home {
     if (!this.el) return;
     const keep = this.el.scrollTop;
     this.el.dataset.tab = this.tab;
-    this.el.classList.toggle("has-save", !!this.opts.saved());
+    this.el.classList.toggle("has-save", !!this.opts.saved()); this.el.classList.toggle("mid-text", midText());
     this.el.innerHTML = this.tab === "daily" ? this.dailyHtml() : this.playHtml();
     const on = (sel, fn) => this.el.querySelectorAll(sel).forEach((b) => b.addEventListener("click", fn));
     on("[data-home='continue']", () => this.opts.onContinue());

@@ -99,7 +99,7 @@ const fakeMetas = (n) => Array.from({ length: n }, (_, i) => ({ id: "old" + Stri
     ok(await G(() => !!document.querySelector("[data-glb-open]")), "the Play card to the leaderboard is still there");
     await page.reload(); await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"));
     ok(!(await waitAsk(page, 4000)), "after a reload: not asked again");
-    await G(() => window.__colonistGame.settingsUI.open()); await sleep(300);
+    await G(() => window.__colonistGame.settingsUI.open("boards")); await sleep(300);
     ok(await G(() => /Niet op de ranglijst/.test(document.querySelector(".glb-set")?.innerText || "")), "Settings still offers the games leaderboard");
     ok(errs.length === 0, "no page errors", errs); await ctx.close(); }
 

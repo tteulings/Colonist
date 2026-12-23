@@ -206,6 +206,8 @@ export class Leaderboard {
   }
 
   // ── Settings ──
+  /** The current state in one line (HTML), for the row that opens these settings where there is no games leaderboard. */
+  settingsValue() { if (!this.on()) return ""; const d = load(); return esc(`${T("setNick")}: ${d.optOut ? T("optedOut") : d.nick || T("setNickNone")}`); }
   settingsHtml() {
     if (!this.on()) return "";
     const d = load();

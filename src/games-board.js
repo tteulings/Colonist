@@ -723,6 +723,13 @@ export class GamesBoard {
   closeAsk() { this.askEl?.remove(); this.askEl = null; }
 
   // ── Settings ──
+  /** The current state in one line, for the row that opens these settings (HTML). */
+  settingsValue() {
+    if (!this.on()) return "";
+    const d = load(), j = this.joined(), ref = j ? (d.refused || []).filter((x) => x && Date.now() - (x.at || 0) < 30 * 864e5) : [];
+    if (ref.length || (!j && d.signedOut)) return `<span class="glb-note">${esc(ref.length ? GT(ref.length === 1 ? "refused1" : "refusedN", { n: ref.length, why: whyText(ref[ref.length - 1].why) }) : GT("signedOutHere"))}</span>`;
+    return esc(j ? GT("setOn", { nick: d.nick || "" }) : GT("setOff"));
+  }
   settingsHtml() {
     if (!this.on()) return "";
     const d = load(), j = this.joined();
