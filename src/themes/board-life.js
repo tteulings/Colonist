@@ -8,7 +8,9 @@
 //    setting is off or motion is reduced, or after a
 //    drawing failure (once), and idles (a 250 ms poll, the layer hidden) while the board is covered (Home, Settings, a sheet, the review /
 //    stats / replay), a replay runs, a pinch / pan runs, cards / dice fly, or you place a piece / move the robber (the legal spots and the
-//    robber targets always win).
+//    robber targets always win). w82: a pause fades the layer out (220 ms) and it fades back in only after 0.8 s without one; the spots a
+//    phone lights by itself on your turn do not pause it (the life keeps clear of them); a picked piece or a spot you must pick does.
+//  * w82 calm ("te druk"): few things move at once and each starts on its own (see LIMITS / CALM_GAP in board-life-sim.js).
 //  * never over a number token, a harbour pill, the robber / pirate or fog. A wagon stays solid along its road and goes UNDER a token, a label
 //    or the robber where it is drawn now, also in flight (a wagon touching one is drawn clipped round it, one clip per shape); near the pirate
 //    or in the fog it is hidden whole. The other sprites fade out whole before they would touch one (clearance); boats, birds and sheep also
@@ -27,6 +29,7 @@ export function setBoardLifePref(on) { try { localStorage.setItem(KEY, on ? "on"
 /** The animations run: the setting is on and motion is not reduced. */
 export const boardLifeOn = () => boardLifePref() && !motionReduced();
 
+const FADE_OUT = 220, FADE_IN = 320, RESUME_MS = 800; // w82: a pause fades the life out, and it fades back in only after RESUME_MS without one (no 0.3 s pops between two effects)
 const FRAME_MS = 66; // 15 fps: smooth enough for slow wagons (about one css px a frame at phone size) and smoke; each changed frame hands the whole layer to the compositor, so fewer frames is the big saving
 const TAU = Math.PI * 2;
 const RES_TINT = { wood: "#5E8F3A", brick: "#C0643A", sheep: "#F4F1E6", wheat: "#E9C04A", ore: "#9AA6B4" };
@@ -39,7 +42,7 @@ export class BoardLife {
     this.frameMs = FRAME_MS; this.maxDpr = 1.25; // the layer's resolution: at most 1.25 device px per css px (its cost each frame grows with its area: 1.5 measured +15% CPU, over the 12% budget)
     this.sim = new LifeSim(game, () => this.metrics());
     this.ex = null; this.exV = -1;
-    this.pauseWhy = ""; this.pauseAt = -1e9; this.cleared = true;
+    this.pauseWhy = ""; this.pauseAt = -1e9; this.cleared = true; this.quietAt = 0; this.switches = 0;
     this.stats = { frames: 0, drawMs: 0, maxMs: 0, running: false, paused: "" };
     document.addEventListener("visibilitychange", () => this.sync());
     try { matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => this.changed()); } catch (_) { /* old engine */ }
@@ -78,21 +81,48 @@ export class BoardLife {
     clearTimeout(this.timer);
     this.raf = 0; this.timer = 0; this.stats.running = false;
     this.sim.reset();
-    this.clear();
+    this.clear(true);
   }
 
   /** The setting changed: the loop and the patches (main canvas) follow. */
   changed() { this.sync(); this.g.boardRenderer?.requestDraw(); if (!this.g.boardRenderer) this.g.drawCanvasScene?.(); }
 
-  /** Hidden (display none: idle sprites would still be composited with every board redraw, e.g. while panning). */
-  clear() { if (this.root && !this.cleared) this.root.style.display = "none"; this.cleared = true; }
+  /** Hidden (display none: idle sprites would still be composited with every board redraw, e.g. while panning). w82: it fades out over
+   *  FADE_OUT ms first (an opacity animation, no redraw), unless `now` (stopped: hidden tab, setting off, reduced motion). */
+  clear(now = false) {
+    const r = this.root;
+    if (r && !this.cleared) {
+      this.fadeIn?.cancel(); this.fadeIn = null;
+      if (now || !r.animate) r.style.display = "none";
+      else {
+        this.fadeOut = r.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT, fill: "forwards" });
+        this.fadeOut.onfinish = () => { if (this.cleared) r.style.display = "none"; };
+      }
+      this.switches += 1;
+    }
+    this.cleared = true; this.quietAt = 0;
+  }
+
+  /** Shown again (after a pause): fades in over FADE_IN ms. */
+  unclear() {
+    const r = this.root;
+    this.fadeOut?.cancel(); this.fadeOut = null;
+    r.style.display = "block"; this.cleared = false; this.full = true; this.switches += 1;
+    if (r.animate && this.stats.frames) this.fadeIn = r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_IN });
+  }
 
   tick(ts) {
     this.raf = 0;
     if (!this.on || document.hidden) { this.stop(); return; }
     const why = this.pauseReason(ts);
     this.stats.paused = why;
-    if (why) { this.clear(); this.last = 0; this.timer = setTimeout(() => { this.timer = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); }, 250); return; }
+    // (a pan / pinch moves the board under it, a replay draws another board: gone at once)
+    if (why) { this.clear(why === "view" || why === "replay" || why === "no game"); this.last = 0; this.timer = setTimeout(() => { this.timer = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); }, 200); return; }
+    // back from a pause: only once nothing has paused it for RESUME_MS (a card effect right after the dice keeps it out)
+    if (this.cleared && this.stats.frames) {
+      if (!this.quietAt) this.quietAt = ts;
+      if (ts - this.quietAt < RESUME_MS) { this.stats.paused = "resuming"; this.later(120); return; }
+    }
     if (this.last && ts - this.last < this.frameMs - 10) { this.later(this.frameMs - (ts - this.last) - 8); return; }
     const dt = this.last ? Math.min(200, ts - this.last) : FRAME_MS;
     this.last = ts;
@@ -114,7 +144,9 @@ export class BoardLife {
     if (g._replay) return "replay"; // a replay redraws the board with its own state
     // you place a piece or move the robber: the legal spots / targets on the board win
     const me = g.currentPlayer?.isHuman && !g.winner;
-    if (me && (g.setupPhase ? g.setupAction : g.pendingAction)) return "placing";
+    // w82: the spots a phone lights by itself on your turn (auto-glow) do not pause it (the life keeps clear of them: exclusions()); a piece
+    // picked, the robber to move, a spot you must pick (setup, free roads) do
+    if (me && (g.setupPhase ? g.setupAction : g.pendingAction) && !this.autoLit()) return "placing";
     if (now - this.pauseAt < 300) return this.pauseWhy;
     this.pauseAt = now;
     let why = "";
@@ -129,6 +161,23 @@ export class BoardLife {
     else { const r = g.canvas.getBoundingClientRect(); if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight) why = "offscreen"; }
     this.pauseWhy = why;
     return why;
+  }
+
+  /** Only the phone's auto-glow lights spots now (no piece picked, no build tray open, no spot shown to confirm). */
+  autoLit() { const g = this.g; return !!(g._isAutoGlow?.() && g.trayMode !== "build" && !g.confirmBuild && !g.setupPhase); }
+
+  /** The auto-lit spots (world points), re-read at most every 400 ms; [] when none. */
+  litSpots(now) {
+    if (!this.autoLit()) { this._lit = null; return []; }
+    if (this._lit && now - this._lit.at < 400) return this._lit.pts;
+    const g = this.g, G = g.geometry, pts = [];
+    try {
+      const s = g._legalPlacementSpots?.();
+      if (s) { [...(s.nodes || []), ...(s.cities || [])].forEach((id) => { const n = G.nodes[id]; if (n) pts.push({ x: n.x, y: n.y, e: 0 }); });
+        [...(s.edges || []), ...(s.ships || [])].forEach((id) => { const E = G.edges[id]; if (E) { const A = G.nodes[E.nodes[0]], B = G.nodes[E.nodes[1]]; pts.push({ x: (A.x + B.x) / 2, y: (A.y + B.y) / 2, e: 1 }); } }); }
+    } catch (_) { /* no spots */ }
+    this._lit = { at: now, pts, sig: pts.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(";") };
+    return pts;
   }
 
   /** The overlay: one <div id="boardLife"> right above #board (its size and place, overflow hidden) holding the layer canvas. Returns the
@@ -315,12 +364,15 @@ export class BoardLife {
   /** The erase paths (world units), rebuilt with the model. hard: tokens, harbour pills, robber, pirate, fog; soft: + buildings, ships. */
   exclusions() {
     const S = this.sim, M = S.model, g = this.g, G = g.geometry, hs = this.hs, u = hs / 100;
-    if (this.ex && this.exV === S.version) return this.ex;
+    const lit = this.litSpots(performance.now()), litSig = this._lit?.sig || "";
+    if (this.ex && this.exV === S.version && this.exLit === litSig) return this.ex;
     const hard = new Path2D(), soft = new Path2D(), pills = [], hardL = [], softL = [];
     // kind: tok (a number token), pill (a harbour label), rob (the robber / pirate), fog; a wagon goes UNDER a token or label (cut out of it),
     // and is hidden whole behind the robber or in the fog
     const circ = (P, x, y, r, kind = "") => { P.moveTo(x + r, y); P.arc(x, y, r, 0, TAU); (P === hard ? hardL : softL).push({ x, y, r, kind }); };
     M.tokens.forEach((t) => circ(hard, t.x, t.y, t.r, "tok"));
+    // the auto-lit spots stay clear and readable: a wagon passes under them (clipped round), the rest keeps off
+    lit.forEach((q) => circ(hard, q.x, q.y, hs * (q.e ? 0.24 : 0.27), "spot"));
     G.hexes.forEach((h) => { if (h.resource === "fog") circ(hard, h.center.x, h.center.y, hs * 0.95, "fog"); });
     if (M.robberAt) {
       circ(hard, M.robberAt.x, M.robberAt.y, hs * 0.44, "rob"); const c = G.hexes[M.robber].center; circ(hard, c.x, c.y, hs * 0.4, "rob");
@@ -335,7 +387,7 @@ export class BoardLife {
     } catch (_) { /* no harbours */ }
     M.blds.forEach((n) => circ(soft, n.x, n.y - hs * 0.14, hs * 0.36));
     G.edges.forEach((e) => { if (e.owner != null && e.ship) { const A = G.nodes[e.nodes[0]], B = G.nodes[e.nodes[1]]; circ(soft, (A.x + B.x) / 2, (A.y + B.y) / 2, hs * 0.3); } });
-    this.ex = { hard, soft, pills, hardL, softL }; this.exV = S.version;
+    this.ex = { hard, soft, pills, hardL, softL }; this.exV = S.version; this.exLit = litSig;
     return this.ex;
   }
 
@@ -367,7 +419,7 @@ export class BoardLife {
     S.step(now, dt);
     this.exclusions(); this.robberFigure();
     this.dpr = this.ensureRoot();
-    if (this.cleared) { this.root.style.display = "block"; this.cleared = false; this.full = true; }
+    if (this.cleared) this.unclear();
     this.frameNo += 1; this.vkNow = `${g.view.scale}|${g.view.offsetX}|${g.view.offsetY}|${this.dpr}`;
     const px = 1 / g.view.scale, night = this.night();
     // boats (and Seafarers ships), sheep, birds, lamplight, wagons, smoke, sparks: each its own small sprite
@@ -436,7 +488,7 @@ export class BoardLife {
   /** The shapes (tokens, labels, the robber figure) a circle touches. */
   touching(x, y, r, out) {
     for (const q of [...(this.ex?.hardL || []), ...(this.robNow || [])]) {
-      if (q.kind !== "tok" && q.kind !== "pill" && q.kind !== "robfig") continue;
+      if (q.kind !== "tok" && q.kind !== "pill" && q.kind !== "robfig" && q.kind !== "spot") continue;
       const d = q.r != null ? Math.hypot(x - q.x, y - q.y) - q.r : Math.hypot(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h));
       if (d < r) out.add(q);
     }
@@ -548,11 +600,11 @@ export class BoardLife {
     // smoke drifts under a pixel a frame: it is moved on every other frame (half the redrawing), kept where it is in between
     if (p._o && this.frameNo % 2 && p._o.vk === this.vkNow) { this.sprite(p, p._o); return; }
     const hs = this.hs, t = (now - p.t0) / p.life; if (t < 0 || t >= 1) return;
-    const r0 = Math.max(hs * 0.05, 2.6 * px), grow = Math.max(hs * 0.2, 9 * px), R = (r0 + grow) * p.s;
+    const r0 = Math.max(hs * 0.045, 2.3 * px), grow = Math.max(hs * 0.15, 7 * px), R = (r0 + grow) * p.s; // w82: thinner, smaller puffs
     // starts small, white and dense right at the chimney top, then grows, rises, drifts with the wind and thins out
     const r = (r0 + grow * Math.pow(t, 0.8)) * p.s, x = p.x + p.dx * t * t * 1.4 + Math.sin(t * 5 + p.ph) * hs * 0.012 * t, y = p.y - hs * 0.55 * t;
     // old puffs thin out sooner; a puff drifting onto a token (or the robber, a harbour label) fades away whole instead of being cut
-    const a = Math.min(clamp01(t / 0.04), Math.pow(1 - t, 2.2)) * this.clearance(x + r * 0.05, y + r * 0.1, r * 1.35) * (0.98 - 0.35 * t);
+    const a = Math.min(clamp01(t / 0.04), Math.pow(1 - t, 2.2)) * this.clearance(x + r * 0.05, y + r * 0.1, r * 1.35) * (0.72 - 0.3 * t);
     const full = t > 0.15, lw = Math.max(px * 0.9, hs * 0.012) * R / r; // the edge keeps its width as it is scaled
     this.sprite(p, p._o = { vk: this.vkNow, ax: x, ay: y, box: [x - 1.25 * R - lw - px, y - R - lw - px, x + 1.1 * R + lw + px, y + R + lw + px], z: 6, a, scale: r / R, sig: `${full}|${R.toFixed(2)}|${Math.round(R / r)}|${night}`, paint: (ctx) => {
       ctx.fillStyle = night ? "#D2D8E2" : "#FFFFFF";
@@ -694,7 +746,7 @@ export class BoardLife {
     const S = this.sim, pos = (p) => { const q = S.at(p); return { x: q.x, y: q.y, seg: S.seg(p), edge: p.edges[S.seg(p)], seat: p.seat, kind: p.kind, back: !!p.back, fresh: !!p.fresh, partner: p.partner, a: S.fade(p), drawn: p._a ?? null, d: p.d, L: p.L }; };
     const now = performance.now();
     return { wagons: S.wagons.map(pos), boats: S.boats.map(pos), puffs: S.puffs.map((p) => ({ node: p.node, t: now - p.t0 })), birds: S.birds.length, sheep: S.sheep.map((s) => ({ hex: s.hex, ...S.sheepAt(s, now) })), sparks: S.sparks.length,
-      patches: S.patches(), tokens: S.model?.tokens || [], pills: this.ex?.pills || [], robber: this.g.robberHexId, blocked: [...(S.model?.blocked || [])], reactions: { ...S.reactions }, stats: { ...this.stats } };
+      patches: S.patches(), tokens: S.model?.tokens || [], pills: this.ex?.pills || [], robber: this.g.robberHexId, blocked: [...(S.model?.blocked || [])], reactions: { ...S.reactions }, heard: { ...S.heard }, stats: { ...this.stats } };
   }
 }
 
