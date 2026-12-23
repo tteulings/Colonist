@@ -12,7 +12,7 @@ const inner = (id) => { if (!board3dOn()) return flat(id); const s = src(id), ha
 let later = 0;
 /** The picture box of map `id`; `over` = what lies on the picture (the check, "New"). `wait`: a card outside the first view gets its picture just after the first paint. */
 export const mapPicHtml = (id, over = "", wait = false) => {
-  const w = wait && !mapThumbReady(id); if (w && !later) later = setTimeout(() => { later = 0; repaintMapPics(); }, 60);
+  const w = wait && !mapThumbReady(id); if (w && !later) later = requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { later = 0; repaintMapPics(); }, 30)));
   return `<span class="hm-map-th" data-map="${id}"><span class="hm-map-pic" data-key="${w ? "" : key()}">${w ? "" : inner(id)}</span>${over}</span>`;
 };
 /** Every map card on screen that was drawn for another style, light or Board gets its new picture; the card itself, its focus and the scroll stay. */

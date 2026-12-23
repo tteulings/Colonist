@@ -546,7 +546,7 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
   .sh-home.has-save .hm-qmap .hm-map { flex-basis: calc((100% - 12px) / 2.32); }
 }
 @media (max-height: 800px) and (max-width: 700px) { /* a low phone: Start stays above the tab bar, also after today's puzzle and with Fog's line under the players */
-  .home.sh-home .hm-col { gap: 9px; } .hm-qmap .hm-map .hm-map-th { aspect-ratio: 131 / 84; }
+  .home.sh-home .hm-col { gap: 8px; } .hm-qmap .hm-map .hm-map-th { aspect-ratio: 131 / 84; }
   .sh-home .hm-fognote { padding-left: 0; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) { margin-bottom: 2px; gap: 5px; } .sh-home .hm-quick:has(.hm-fognote:not([hidden])) ~ .hm-sum { margin: 0 0 3px; }
 }
 @media (max-width: 340px) { .hm-qrow { grid-template-columns: 48px minmax(0, 1fr); gap: 4px; } .hm-quick .sh-seg { gap: 1px; padding: 2px; } .hm-pp svg { width: 6px; margin: 0; } .hm-qmap .hm-map { flex-basis: calc((100% - 6px) / 2.1); } .hm-map .hm-map-n { padding: 0 6px; } .hm-qmap .hm-map .hm-map-f, .hm-qmap .hm-map .hm-map-f .fts { gap: 6px; } .hm-mleg { gap: 6px; } }
