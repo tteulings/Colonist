@@ -69,7 +69,7 @@ export function createBoard3D(canvas, opt = {}) {
   const seatCol = (o) => (B.tint[o] || (B.tint[o] = col(B.seats[o].base))), roadPts = [];
   /** Shows a position; what changed since the last one is worked out here. */
   function set(p) {
-    const fresh = !B || B.key !== p.key; if (fresh) { rise = null; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
+    const fresh = !B || B.key !== p.key; if (fresh) { herd.clear(); birds.clear(); rise = null; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
     const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
@@ -83,7 +83,7 @@ export function createBoard3D(canvas, opt = {}) {
       S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); herd.set(S.sheep); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
       S.huts = gather("houses");
     }
-    ports(); pieces(); if (before) grown(before); if (fresh) birds.clear(); birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber)); live(); if (!fresh && robberWas !== B.robber) robberCame(robberWas); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
+    ports(); pieces(); if (before) grown(before); birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber)); live(); if (!fresh && robberWas !== B.robber) robberCame(robberWas); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
     if (fresh) { fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
   }
   // ── what lives here answers to the game (never with reduced motion) ──

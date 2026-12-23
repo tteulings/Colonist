@@ -11,7 +11,7 @@ export function makeHerd(free) {
   const near = (q) => { for (let i = 0; i < 10; i += 1) { const a = R() * TAU, r = 0.14 + R() * 0.24, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; if (free(q.h, x, z) && way(q.h, [q.x, q.z], [x, z]) && !(q.shy && Math.hypot(x - q.shy[0], z - q.shy[1]) < 0.62)) return [x, z]; } return null; };
   const away = (q, fx, fz) => { let best = null, top = -9; for (let i = 0; i < 26; i += 1) { const a = R() * TAU, r = 0.36 + R() * 0.42, x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(q.h, x, z)) continue; const s = Math.hypot(x - fx, z - fz) - (way(q.h, [q.x, q.z], [x, z]) ? 0 : 0.5) - (list.some((o) => o !== q && o.h === q.h && o.to && Math.hypot(o.to[0] - x, o.to[1] - z) < 0.13) ? 0.6 : 0) + R() * 0.12; if (s > top) { top = s; best = [x, z]; } } return best; };
   return {
-    get list() { return list; },
+    get list() { return list; }, clear() { all.clear(); list = []; },
     /** After the board changed: every sheep stays where it was, new ones start at their own spot. */
     set(sheep) {
       const n = new Map(), seen = new Map(); list = sheep.map((s) => { const i = n.get(s.h.id) || 0; n.set(s.h.id, i + 1); const key = `${s.h.id}:${i}`, o = all.get(key), pen = !!s.s; const q = o && o.pen === pen ? o : { x: s.x, z: s.z, yaw: s.a, wait: s.k * 4, hop: 9, run: 0, to: null, step: s.k * 9, k: s.k }; Object.assign(q, { h: s.h, home: s, pen, size: s.s || 1 }); if (pen) { q.x = s.x; q.z = s.z; q.to = null; } else { const spot = () => away(q, 0.4, -0.12) || [s.x, s.z]; q.rest = free(s.h, s.x, s.z) ? [s.x, s.z] : q.rest && free(s.h, ...q.rest) ? q.rest : spot(); if (!o) [q.x, q.z] = q.rest; else if (!free(s.h, q.x, q.z)) { q.to = spot(); q.run = 1; } } seen.set(key, q); return q; }); all.clear(); seen.forEach((q, k) => all.set(k, q));
@@ -48,7 +48,7 @@ export function makeBirds() {
     /** From the trees of tile h, away from (x, z). */
     fly(h, x, z) { for (let i = 0; i < 11; i += 1) { const a = R() * TAU, r = 0.25 + R() * 0.5, X = h.x + Math.cos(a) * r, Z = h.z + Math.sin(a) * r, d = Math.atan2(Z - z, X - x) + (R() - 0.5) * 0.9; burst.push({ x: X, z: Z, dx: Math.cos(d), dz: Math.sin(d), t: -R() * 0.35, v: 0.75 + R() * 0.5, k: R() }); } },
     startle() { flocks.forEach((f) => { f.up = 0; }); },
-    clear() { burst = []; },
+    clear() { burst = []; flocks = []; },
     /** out(x, y, z, yaw, size) for every bird now. */
     step(dt, out) {
       flocks.forEach((f) => { f.a += dt * f.dir * (f.up < 2.4 ? 1.5 : 0.62); f.in = Math.min(1, f.in + dt / 1.6); f.up += dt; const e = f.up < 2.4 ? Math.sin(f.up / 2.4 * Math.PI) : 0; for (let i = 0; i < N; i += 1) { const a = f.a - f.dir * (i * 0.52 + Math.sin(f.a * 0.7 + i) * 0.08), r = 0.44 + (i % 2) * 0.13 + Math.sin(f.a * 1.3 + i * 2) * 0.05 + e * 0.3; out(f.h.x + Math.cos(a) * r, 0.92 + (i % 3) * 0.07 + Math.sin(f.a * 2 + i) * 0.03 + e * 0.55, f.h.z + Math.sin(a) * r, -a - f.dir * Math.PI / 2, f.in); } });
