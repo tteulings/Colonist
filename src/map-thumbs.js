@@ -189,7 +189,7 @@ function build(id, style, night) {
     F.forEach(([, x, y], i) => { if (i % 3 === 0) g += puff(x - 10, y - 10, 0.85, c2, 0.9); });
   }
   for (const [x, y] of ASK[id] || []) g += `<path transform="translate(${f(x * 100)} ${f(y * 100)})" d="${hex(108)}" fill="${S.ask[0]}" fill-opacity=".62" stroke="#FFFDF2" stroke-width="${f(1.6 * px)}" stroke-dasharray="${f(3.6 * px)} ${f(2.8 * px)}" stroke-linejoin="round"/><text x="${f(x * 100)}" y="${f(y * 100 + 5.6 * px)}" text-anchor="middle" font-family="Outfit, sans-serif" font-weight="800" font-size="${f(16 * px)}" fill="${S.ask[1]}">?</text>`;
-  return `<svg${style === "A" || style === "paper" ? "" : ' class="mt-day"'} viewBox="${f(b.x)} ${f(b.y)} ${f(w)} ${f(h)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><defs>${defs}</defs>${g}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="188"${style === "A" || style === "paper" ? "" : ' class="mt-day"'} viewBox="${f(b.x)} ${f(b.y)} ${f(w)} ${f(h)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><defs>${defs}</defs>${g}</svg>`;
 }
 
 /** The style and the light the pictures are drawn in now: a card drawn under another key is out of date. */
@@ -202,3 +202,8 @@ export function mapThumb(kind) {
   if (!THUMBS.has(id)) { const [st, pal] = key.split(":"); THUMBS.set(id, build(id, st, pal === "night" || pal === "dusk")); }
   return THUMBS.get(id);
 }
+const SRC = new Map();
+/** The same picture as the address of an image: on the start screen eight drawings as page elements cost a slow phone a quarter of a second, as images next to nothing. */
+export function mapThumbSrc(kind) { const s = mapThumb(kind); if (SRC.get(kind)?.[0] !== s) SRC.set(kind, [s, `data:image/svg+xml,${encodeURIComponent(s)}`]); return SRC.get(kind)[1]; }
+/** Is this map's picture made already (for the style and light of now)? */
+export const mapThumbReady = (kind) => forKey === thumbKey() && THUMBS.has(kind);

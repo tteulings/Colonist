@@ -1,15 +1,20 @@
 // w83 the picture on a map card (start screen and New game sheet): the drawing in the chosen board style (src/map-thumbs.js) and, when Board is on 3D, a still
 // picture of the 3D board over it (assets/start3d/, about 13 to 20 KB each, fetched only then; the service worker keeps what was fetched). Until that picture is
 // there, or without internet, the drawing shows: a card is never empty. The cards on screen follow at once when the style, the night mode or Board changes.
-import { mapThumb, thumbKey } from "./map-thumbs.js";
+import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
 import { effectivePalette } from "./themes/manager.js";
 import { board3dOn } from "./board3d-view.js";
 const dark = () => ["night", "dusk"].includes(effectivePalette()), src = (id) => `./assets/start3d/${id}${dark() ? "-night" : ""}.webp`;
 const loaded = new Set(); // pictures this page has shown: a card written again shows them straight away
 const key = () => (board3dOn() ? `3d:${dark() ? 1 : 0}:` : "") + thumbKey();
-const inner = (id) => { if (!board3dOn()) return mapThumb(id); const s = src(id), has = loaded.has(s); return `${mapThumb(id)}<img class="hm-map-3d${has ? " in" : ""}" alt="" draggable="false" decoding="${has ? "sync" : "async"}"${has ? "" : ' loading="lazy"'} src="${s}">`; };
-/** The picture box of map `id`; `over` = what lies on the picture (the check, "New"). */
-export const mapPicHtml = (id, over = "") => `<span class="hm-map-th" data-map="${id}"><span class="hm-map-pic" data-key="${key()}">${inner(id)}</span>${over}</span>`;
+const flat = (id) => `<img class="hm-map-2d${thumbKey().endsWith(":day") ? " mt-day" : ""}" alt="" draggable="false" decoding="sync" src="${mapThumbSrc(id)}">`; // mt-day: a style with one daylight board (dimmed on a dark screen, themes/shell.css)
+const inner = (id) => { if (!board3dOn()) return flat(id); const s = src(id), has = loaded.has(s); return `${flat(id)}<img class="hm-map-3d${has ? " in" : ""}" alt="" draggable="false" decoding="${has ? "sync" : "async"}"${has ? "" : ' loading="lazy"'} src="${s}">`; };
+let later = 0;
+/** The picture box of map `id`; `over` = what lies on the picture (the check, "New"). `wait`: a card outside the first view gets its picture just after the first paint. */
+export const mapPicHtml = (id, over = "", wait = false) => {
+  const w = wait && !mapThumbReady(id); if (w && !later) later = setTimeout(() => { later = 0; repaintMapPics(); }, 60);
+  return `<span class="hm-map-th" data-map="${id}"><span class="hm-map-pic" data-key="${w ? "" : key()}">${w ? "" : inner(id)}</span>${over}</span>`;
+};
 /** Every map card on screen that was drawn for another style, light or Board gets its new picture; the card itself, its focus and the scroll stay. */
 export function repaintMapPics() { const k = key(); document.querySelectorAll(".hm-map-th[data-map]").forEach((th) => { const p = th.firstElementChild; if (p.dataset.key !== k) { p.dataset.key = k; p.innerHTML = inner(th.dataset.map); } }); }
 if (typeof document !== "undefined" && typeof MutationObserver === "function") {
