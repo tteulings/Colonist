@@ -2,7 +2,7 @@
 export const NL_W81B = [
   ["Flat", "Plat"],
   ["3D: turn and zoom the island. When you pick a spot, the flat board comes up by itself.", "3D: draai en zoom het eiland. Kies je een plek, dan verschijnt vanzelf het platte bord."],
-  ["Pick your spot on the flat board. The 3D board comes back by itself.", "Kies je plek op het platte bord. Daarna komt het 3D-bord vanzelf terug."],
+  ["Pick on the flat board. 3D comes back by itself.", "Kies op het platte bord. 3D komt vanzelf terug."],
   ["3D did not work here, so the board is flat. Tap 3D to try again.", "3D werkte hier niet, dus het bord is plat. Tik op 3D om het opnieuw te proberen."],
   ["3D did not work here, so the board is flat. Tap 3D in Settings to try again.", "3D werkte hier niet, dus het bord is plat. Tik op 3D bij Instellingen om het opnieuw te proberen."],
   ["3D stopped for a moment, so the board is flat. It tries again by itself.", "3D is even gestopt, dus het bord is plat. Het probeert het vanzelf opnieuw."],
