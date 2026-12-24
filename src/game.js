@@ -2195,6 +2195,7 @@ class ColonistFullGame extends GameCore {
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    if (key === "enter" && target?.closest?.("button, a[href], [role='button']")) return; // Enter on a focused button is that button's own press (a player in "Steal from", Cancel)
     if (key === "enter" && this.confirmBuild && this.currentPlayer?.isHuman) {
       // Enter confirms the selected spot / robber tile (Confirm placements on)
       this._confirmViaIcon();
@@ -4461,7 +4462,7 @@ class ColonistFullGame extends GameCore {
     const ctx = this.ctx;
     const s = this.geometry.hexSize / 74;
     const cb = this.confirmBuild;
-    const ic = this.getConfirmIconCenter();
+    const ic = this.getConfirmIconCenter(); if (!ic) return;
     const cx = ic.x;
 
     // Position icon above the spot
@@ -4548,6 +4549,7 @@ class ColonistFullGame extends GameCore {
 
   getConfirmIconCenter() {
     if (!this.confirmBuild) return null;
+    if (this.confirmBuild.type === "robber" && this.confirmBuild.victim == null && this.currentPlayer && this._stealVictims(this.confirmBuild.id, this.currentPlayer).length > 1) return null; // several to rob: first choose whom, so no tick (nor Enter) that would place the robber without
     const s = this.geometry.hexSize / 74;
     const cb = this.confirmBuild;
     const p = this.getBuildPosition(cb);
