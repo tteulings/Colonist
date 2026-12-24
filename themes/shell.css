@@ -604,7 +604,7 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
   html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .hm-quick { grid-template-columns: 1.35fr 1fr; column-gap: 10px; }
   html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .hm-qrow:has([data-q^="mode:"], [data-q^="b3d:"]) { grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: var(--lab); }
   html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
-  html[data-textsize="normal"] .sh-home .hm-quick:has(.hm-rwhy:not([hidden])) { grid-template-columns: 1.6fr 1fr; } /* "Classic only" takes its own width, the rest is air round "Classic" */
+  html[data-textsize="normal"] .sh-home .hm-quick:has(.hm-rwhy:not([hidden])) { grid-template-columns: 1.7fr 1fr; } /* "Classic only" takes its own width, the rest is air round "Classic" */
 }
 @media (max-height: 800px) and (max-width: 700px) { /* a low phone: Start stays above the tab bar, also after today's puzzle and with Fog's line under the players */
   .home.sh-home .hm-brand.sh-brand { min-height: 46px; } .sh-home { --pad: 12px; } .sh-home .hm-quick .sh-seg { padding: 2px 3px; } .hm-qmap .hm-map { --pic: 80px; }
