@@ -3,7 +3,7 @@
 // frame only looks them up. One sun with soft shadows (baked with the position, like the living island), sky light, drifting cloud shadows, a light haze, a film curve.
 import { ShaderMaterial, WebGLRenderTarget, OrthographicCamera, PlaneGeometry, BufferGeometry, Float32BufferAttribute, Mesh, Scene, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Color, Vector2, Vector3, Matrix4 } from "../vendor/three-board3d.js";
 import { rng } from "./geo.js";
-import { makeLand, kindOf, isLand } from "./world-land.js";
+import { landJob, kindOf, isLand } from "./world-land.js";
 import { clamp } from "./terrain.js";
 
 const REPEAT = 1000, NEAREST = 1003, RGBA = 1023;
@@ -17,8 +17,8 @@ function grainTexture() {
 }
 /** Small waves as slopes (rg) and height (b), seamless: many short sines that fit the square, all from about one side. */
 function waveTexture() {
-  const S = 256, d = new Uint8Array(S * S * 4), R = rng(77), W = Array.from({ length: 34 }, (_, i) => { const k = 2 + i * 0.62, a = 0.7 + (R() - 0.5) * 2.3; const m = Math.round(Math.cos(a) * k), n = Math.round(Math.sin(a) * k); return [m, n, R() * 6.283, 1 / (1.6 + Math.hypot(m, n))]; });
-  for (let y = 0; y < S; y += 1) for (let x = 0; x < S; x += 1) { let h = 0, p = 0, q = 0; W.forEach(([m, n, f, a]) => { const t = (m * x + n * y) / S * 6.28318 + f, s = Math.sin(t), e = Math.exp(s - 1), c = Math.cos(t) * e * a; h += e * a; p += c * m; q += c * n; }); const i = (y * S + x) * 4; d[i] = clamp(128 + p * 17, 0, 255); d[i + 1] = clamp(128 + q * 17, 0, 255); d[i + 2] = clamp(h * 62, 0, 255); d[i + 3] = 255; }
+  const S = 256, d = new Uint8Array(S * S * 4), R = rng(77), W = Array.from({ length: 34 }, (_, i) => { const k = 2 + i * 0.62, a = 0.7 + (R() - 0.5) * 2.3; const m = Math.round(Math.cos(a) * k), n = Math.round(Math.sin(a) * k); const f = R() * 6.283, g = 1 / (1.6 + Math.hypot(m, n)), E = new Float32Array(S), C = new Float32Array(S); for (let q = 0; q < S; q += 1) { const t = q / S * 6.28318 + f; E[q] = Math.exp(Math.sin(t) - 1) * g; C[q] = Math.cos(t) * E[q]; } return [m, n, E, C]; }); // (whole waves in the square: one round of each is enough)
+  for (let y = 0; y < S; y += 1) for (let x = 0; x < S; x += 1) { let h = 0, p = 0, q = 0; for (const [m, n, E, C] of W) { const t = (m * x + n * y) & (S - 1), c = C[t]; h += E[t]; p += c * m; q += c * n; } const i = (y * S + x) * 4; d[i] = clamp(128 + p * 17, 0, 255); d[i + 1] = clamp(128 + q * 17, 0, 255); d[i + 2] = clamp(h * 62, 0, 255); d[i + 3] = 255; }
   const t = new DataTexture(d, S, S, RGBA); t.wrapS = t.wrapT = REPEAT; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
@@ -40,7 +40,7 @@ const LIGHT = `
   vec3 film(vec3 c){ c *= uExp; float l = max(1e-4, dot(c, vec3(.2126, .7152, .0722))); c = mix(crv(c), min(vec3(1.), c * (crv(vec3(l)).x / l)), .7); return pow(c, vec3(1. / 2.2)); }`;
 
 /** The painter of the ground: which tile, how high, how steep decide what lies there. out: 0 = colour + shade, 1 = slope of the fine relief + gloss. */
-const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTiles, uGrain; uniform float uR; uniform vec4 uO; uniform int uOut; uniform vec4 uPit[6];
+const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTiles, uGrain; uniform float uR, uBake; uniform vec4 uO; uniform int uOut; uniform vec4 uPit[6];
   uint hs(int i, int j){ uint h = uint(i) * 374761393u + uint(j) * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
   float h2(ivec2 p){ return float(hs(p.x, p.y) >> 8) / 16777216.; }
   float vn(vec2 p){ ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + ivec2(1, 0)), f.x), mix(h2(i + ivec2(0, 1)), h2(i + ivec2(1, 1)), f.x), f.y); }
@@ -80,25 +80,24 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
     return vec4(c, w); }
   vec4 ground(vec2 p, out float gl){
     float y = H(p); vec2 d = vec2(.03, 0.); float sl = length(vec2(H(p + d.xy) - H(p - d.xy), H(p + d.yx) - H(p - d.yx))) / .06; vec2 wb = (vec2(vn(p * 4.3), vn(p * 4.3 + 31.)) - .5) * .11, a = axial(p + wb), m = mid(a), l = p - m; vec4 t = cell(a); float e = 1. - inhex(l + wb), g0; vec4 c;
-    if (t.r < .5) { // outside the tiles: grass above, then sand and rock, then the bottom of the sea
-      c = kind(0, 0., p, l, y, sl, 1., g0); gl = g0;
-    } else { c = kind(int(t.r + .5), t.g, p, l, y, sl, max(0., e), g0); gl = g0; }
-    float n = fb(p * 5.), f = fb(p * 21.), off = texture2D(uH, p / (2. * uR) + .5).g; bool out_ = t.r < .5; float coast = max(smoothstep(.135, .10, y + (n - .5) * .03), out_ ? smoothstep(.10, .26, off + (n - .5) * .34) : 0.);
+    // outside the tiles: grass above, then sand and rock, then the bottom of the sea. (One call: every other one makes the program that much longer to build.)
+    bool wet = t.r < .5; c = kind(wet ? 0 : int(t.r + .5), wet ? 0. : t.g, p, l, y, sl, wet ? 1. : max(0., e), g0); gl = g0;
+    float n = fb(p * 5.), f = fb(p * 21.), off = texture2D(uH, p / (2. * uR) + .5).g; bool out_ = t.r < .5; float coast = max(smoothstep(.135, .10, y + (n - .5) * .03), out_ ? smoothstep(0., .16, off + (n - .5) * .30 - mix(.12, .78, smoothstep(.30, .66, vn(p * .85 + 50.)))) : 0.); // a wide beach here, green down to the water there
     if (out_ || y < .12 && t.r != 4. && t.r != 7. && t.r != 8.) { vec3 sand = mix(C(226., 206., 160.), C(202., 176., 126.), n) * (.93 + .12 * f), rock = mix(C(112., 106., 98.), C(164., 154., 138.), fb(vec2(p.x * 3. + p.y * 3., y * 40.))) * (.7 + .5 * f); float rk = smoothstep(.55, .95, sl + (n - .5) * .3); vec3 s = mix(sand, rock, rk); s = mix(s, s * vec3(.66, .63, .58), smoothstep(.035, .006, y)); c.rgb = mix(c.rgb, s, max(coast, out_ ? smoothstep(.6, 1., sl) : 0.)); c.w = mix(c.w, rk * f * .03 + (1. - rk) * f * .004, coast); gl = mix(gl, mix(.05, .4, smoothstep(.03, .0, y)), coast); }
     // the low ground between two tiles: an old track with verges, so that every tile can be told apart
     if (!out_) { vec2 pw = p + wb * .5 + (vec2(vn(p * 1.9 + 9.), vn(p * 1.9 + 77.)) - .5) * .045; float s = 1. - inhex(pw - mid(axial(pw))), wv = 0., tw = .010 + .009 * vn(p * 5. + 3.), tr = 1. - smoothstep(tw, tw + .017, s); tr *= .62 + .38 * smoothstep(.25, .5, f + n * .3); float rut = smoothstep(.004, .0, abs(s - tw * .55)); vec4 o = vec4(0.); c.rgb = mix(c.rgb, C(74., 86., 40.) * (.75 + .5 * f), (1. - smoothstep(.03, .085, s + wv)) * .55 * (1. - coast)); c.rgb = mix(c.rgb, mix(C(200., 176., 132.), C(158., 130., 92.), f) * (1. - .25 * rut), tr * .86 * (1. - coast)); c.w *= 1. - tr * .7;
       if (t.b > .5) { float in_ = smoothstep(.02, .08, s), lu = dot(c.rgb, vec3(.3, .6, .1)); c.rgb = mix(c.rgb, mix(vec3(lu), vec3(.09, .10, .115), .5) * .8, in_ * .62); } }
     return c; }
-  void main(){ vec2 p = (vUv - .5) * 2. * uR; float gl; vec4 c = ground(p, gl);
+  void main(){ vec2 p = (vUv - .5) * 2. * uR; float gl = 0., q = 2. * uR / uBake; vec4 c = vec4(0.); vec3 hw = vec3(0.); for (int i = 0; i < 3; i++) { if (i > 0 && uOut == 0) break; float g1; vec4 a = ground(p + vec2(i == 1 ? q : 0., i == 2 ? q : 0.), g1); if (i == 0) { c = a; gl = g1; } hw[i] = a.w; }
     if (uOut == 0) { float y = H(p), o = 0.; for (int i = 0; i < 12; i++) { float an = float(i) * .5236; vec2 d = vec2(cos(an), sin(an)); for (int j = 1; j < 4; j++) { float r = .035 * float(j * j); o += clamp((H(p + d * r) - y) / r - .06, 0., 1.4) * (j == 1 ? .4 : .5); } } gl_FragColor = vec4(pow(c.rgb, vec3(1. / 2.2)), clamp(1. - o / 13., .25, 1.)); }
-    else { float q = 2. * uR / BAKE, g1; vec2 e = vec2(q, 0.); float hx = ground(p + e.xy, g1).w - c.w, hz = ground(p + e.yx, g1).w - c.w, k = 2.5 * uR / 256.; vec2 s = vec2(H(p + vec2(k * .5, 0.)) - H(p - vec2(k * .5, 0.)), H(p + vec2(0., k * .5)) - H(p - vec2(0., k * .5))) / k + vec2(hx, hz) / q * .8; s = s / (1. + length(s)); gl_FragColor = vec4(s * .5 + .5, gl, 1.); } }`;
+    else { float hx = hw.y - hw.x, hz = hw.z - hw.x, k = 2.5 * uR / 256.; vec2 s = vec2(H(p + vec2(k * .5, 0.)) - H(p - vec2(k * .5, 0.)), H(p + vec2(0., k * .5)) - H(p - vec2(0., k * .5))) / k + vec2(hx, hz) / q * .8; s = s / (1. + length(s)); gl_FragColor = vec4(s * .5 + .5, gl, 1.); } }`;
 
 export function makeWorld(renderer, { own, level = "full", home, sun }) {
   const L = LEVELS[level] || LEVELS.full, u = (v) => ({ value: v }), grain = own(grainTexture()), waves = own(waveTexture()), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
   const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uCloud: u(new Vector2(0.4, 0.55)) };
   const tiles = new Uint8Array(64 * 64 * 4), tileT = own(new DataTexture(tiles, 64, 64, RGBA)); tileT.minFilter = tileT.magFilter = NEAREST;
   const target = (aniso) => { const t = own(new WebGLRenderTarget(L.bake, L.bake, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }, skin = target(L.lean ? 1 : 3), form = target(1);
-  const paintU = { uH: u(null), uTiles: u(tileT), uGrain: u(grain), uR: u(6), uO: { value: [0, 0, 0, 0] }, uOut: u(0), uPit: { value: [] } }, painter = own(new ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT.replace("BAKE", `${L.bake}.`), uniforms: paintU, depthTest: false, depthWrite: false }));
+  const paintU = { uH: u(null), uTiles: u(tileT), uGrain: u(grain), uR: u(6), uO: { value: [0, 0, 0, 0] }, uOut: u(0), uBake: u(L.bake), uPit: { value: [] } }, painter = own(new ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT, uniforms: paintU, depthTest: false, depthWrite: false }));
   let land = null, field = null, meshGeo = null, sig = "", shape = "";
 
   // ── materials ──
@@ -162,14 +161,14 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
       #ifdef LEAFY
         nl = max(0., nd * .78 + .22);
       #endif
-        vec3 c = alb * (uSun * nl * sh + sky(N) * ao); c += alb * uNight * mix(vec3(.30, .16, .055) * (1.15 - .45 * dot(alb, vec3(.3333))), vec3(.085, .080, .078), vSeat);
-#if defined(LEAFY) || defined(COLD)
-        c -= alb * uNight * vec3(.28, .15, .05);
+        vec3 c = alb * (uSun * nl * sh + sky(N) * ao); 
+#if !defined(LEAFY) && !defined(COLD)
+        c += alb * uNight * mix(vec3(.30, .16, .055) * (1.15 - .45 * dot(alb, vec3(.3333))), vec3(.17, .150, .140), vSeat);
 #endif
         c = mix(c, vec3(4.2, 2.1, .62), vGlow * uNight);
         gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   }
-  const haloU = { uC: u(new Color()), uA: u(0.6) }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); gl_FragColor = vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * (1. - smoothstep(.80, 1., w))); }" }));
+  let haloK = 0.6; const haloU = { uC: u(new Color()), uA: u(0.6) }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); gl_FragColor = vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * (1. - smoothstep(.80, 1., w))); }" }));
   // ── the water: how deep it is comes from the height map, so the foam follows every rock ──
   const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uGlit: u(1), uDeep: u(new Color("#0d4a72")), uMid: u(new Color("#1a7f93")), uShal: u(new Color("#5cbcab")) };
   const seaMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: seaU, vertexShader: "varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `${LIGHT}
@@ -200,24 +199,61 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
       gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   const seaGeo = own(new PlaneGeometry(160, 160)); seaGeo.rotateX(-Math.PI / 2); const seaMesh = new Mesh(seaGeo, seaMat); seaMesh.frustumCulled = false; seaMesh.renderOrder = 0.5;
 
-  // ── the position ──
-  /** Works out the shape of the land (once a game, or when fog lifts) and paints it (also when the robber moves). True when the shape changed. */
-  function set(B, extent) {
-    const s = B.key + B.hexes.map((h) => kindOf(h)).join(), k = s + B.robber, fresh = s !== shape; if (k === sig) return false; sig = k;
-    if (fresh) {
-      shape = s; const R = extent + 1.7; land = makeLand(B, home, R, L.map); const half = new Uint16Array(land.H.length * 2); land.H.forEach((v, i) => { half[i * 2] = DataUtils.toHalfFloat(v); half[i * 2 + 1] = DataUtils.toHalfFloat(land.D[i]); }); field?.dispose(); field = new DataTexture(half, L.map, L.map, 1030 /* two channels: height, distance to the tiles */, HalfFloatType); field.minFilter = field.magFilter = LinearFilter; field.needsUpdate = true; paintU.uH.value = seaU.uH.value = field; paintU.uR.value = landU.uR.value = seaU.uR.value = R;
-      const n = L.grid, st = 2 * R / n, id = new Int32Array((n + 1) * (n + 1)).fill(-1), P = [], ix = [], y = (i, j) => land.at(i * st - R, j * st - R), v = (i, j) => { const q = j * (n + 1) + i; if (id[q] < 0) { id[q] = P.length / 3; P.push(i * st - R, y(i, j), j * st - R); } return id[q]; };
-      for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) { const a = y(i, j), b = y(i + 1, j), c = y(i, j + 1), d = y(i + 1, j + 1); if (Math.max(a, b, c, d) < -0.05) continue; if (Math.abs(a - d) < Math.abs(b - c)) ix.push(v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i, j), v(i + 1, j + 1), v(i + 1, j)); else ix.push(v(i, j), v(i, j + 1), v(i + 1, j), v(i + 1, j), v(i, j + 1), v(i + 1, j + 1)); }
-      meshGeo = new BufferGeometry(); meshGeo.setAttribute("position", new Float32BufferAttribute(P, 3)); meshGeo.setIndex(ix); meshGeo.computeVertexNormals();
-      paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat();
-    }
-    tiles.fill(0); B.hexes.forEach((h) => { const i = ((h.r_ + 32) * 64 + h.q_ + 32) * 4; tiles[i] = kindOf(h); tiles[i + 1] = h.id; tiles[i + 2] = h.id === B.robber && isLand(h) ? 1 : 0; tiles[i + 3] = 255; }); tileT.needsUpdate = true; paint(); return fresh;
+  // ── the position: the shape of the land once a game (and again where fog lifts), the ground painted from it. All in small pieces: the game goes on meanwhile ──
+  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; const SLOW = 120; // ms for a sixteenth of the ground
+  const kinds = (B) => B.hexes.map((h) => kindOf(h)).join();
+  /** Which tile is what, for the painter. */
+  function chart(B) { tiles.fill(0); B.hexes.forEach((h) => { if (h.q_ == null) return; const i = ((h.r_ + 32) * 64 + h.q_ + 32) * 4; tiles[i] = kindOf(h); tiles[i + 1] = h.id; tiles[i + 2] = h.id === B.robber && isLand(h) ? 1 : 0; tiles[i + 3] = 255; }); tileT.needsUpdate = true; painted = `${B.robber}`; }
+  /** Paints one box (0..1) of one of the two textures. last: also make its smaller sizes, which costs as much as the whole texture. */
+  function dab(i, [x0, y0, x1, y1], last) {
+    const t = i ? form : skin, N = paintU.uBake.value, was = renderer.shadowMap.needsUpdate, q = (v, f) => clamp(Math[f](v * N), 0, N); renderer.shadowMap.needsUpdate = false; quad.material = painter; paintU.uOut.value = i; painter.uniformsNeedUpdate = true;
+    t.scissorTest = true; t.scissor.set(q(x0, "floor"), q(y0, "floor"), q(x1, "ceil") - q(x0, "floor"), q(y1, "ceil") - q(y0, "floor")); if (t.set_) t.texture.generateMipmaps = last; t.set_ = true; renderer.setRenderTarget(t); renderer.render(flat, eye); t.texture.generateMipmaps = true; renderer.setRenderTarget(null); renderer.shadowMap.needsUpdate = was;
   }
-  function paint() { const was = renderer.autoClear, sh = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false; quad.material = painter; [skin, form].forEach((t, i) => { paintU.uOut.value = i; painter.uniformsNeedUpdate = true; renderer.setRenderTarget(t); renderer.render(flat, eye); }); renderer.setRenderTarget(null); renderer.autoClear = was; renderer.shadowMap.needsUpdate = sh; }
+  const boxOf = (h) => { const R = land.R, f = (v) => v / (2 * R) + 0.5; return [f(h.x - 1.02), f(h.z - 1.12), f(h.x + 1.02), f(h.z + 1.12)]; };
+  function mesh() {
+    const R = land.R, n = L.grid, st = 2 * R / n, id = new Int32Array((n + 1) * (n + 1)).fill(-1), Y = new Float32Array((n + 1) * (n + 1)), P = [], ix = [], v = (i, j) => { const q = j * (n + 1) + i; if (id[q] < 0) { id[q] = P.length / 3; P.push(i * st - R, Y[q], j * st - R); } return id[q]; };
+    for (let j = 0; j <= n; j += 1) for (let i = 0; i <= n; i += 1) Y[j * (n + 1) + i] = land.at(i * st - R, j * st - R);
+    for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) { const q = j * (n + 1) + i, a = Y[q], b = Y[q + 1], c = Y[q + n + 1], d = Y[q + n + 2]; if (Math.max(a, b, c, d) < -0.05) continue; if (Math.abs(a - d) < Math.abs(b - c)) ix.push(v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i, j), v(i + 1, j + 1), v(i + 1, j)); else ix.push(v(i, j), v(i, j + 1), v(i + 1, j), v(i + 1, j), v(i, j + 1), v(i + 1, j + 1)); }
+    meshGeo = new BufferGeometry(); meshGeo.setAttribute("position", new Float32BufferAttribute(P, 3)); meshGeo.setIndex(ix); meshGeo.computeVertexNormals();
+  }
+  /** yield: a good moment to stop; yield "gpu": until the graphics chip is done; yield f: until f() is true. */
+  function* work(B, extent, all, near, on) {
+    const now = kinds(B), R = extent + 1.7, next = yield* landJob(B, home, R, L.map, all ? null : land, near); next.key = B.key; next.kinds = now; land = next; yield;
+    const half = new Uint16Array(land.H.length * 2); land.H.forEach((v, i) => { half[i * 2] = DataUtils.toHalfFloat(v); half[i * 2 + 1] = DataUtils.toHalfFloat(land.D[i]); }); field?.dispose(); field = new DataTexture(half, L.map, L.map, 1030 /* two channels: height, distance to the tiles */, HalfFloatType); field.minFilter = field.magFilter = LinearFilter; field.needsUpdate = true; paintU.uH.value = seaU.uH.value = field; paintU.uR.value = landU.uR.value = seaU.uR.value = R; yield;
+    mesh(); paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
+    on.land(all); yield () => !brush || brush.done;
+    chart(wanted); const n = 4, boxes = all ? Array.from({ length: n * n }, (_, i) => [(i % n) / n, Math.floor(i / n) / n, (i % n + 1) / n, (Math.floor(i / n) + 1) / n]) : near.map(boxOf);
+    if (all) { // a slow graphics chip gets a coarser ground, so that nobody waits long: two boxes tell how fast it is
+      paintU.uBake.value = L.bake; [skin, form].forEach((t) => t.setSize(L.bake, L.bake)); dab(0, boxes[5], false); yield "gpu"; const t = performance.now(); dab(0, boxes[6], false); yield "gpu"; const ms = performance.now() - t, to = ms > SLOW * 4 ? 512 : ms > SLOW ? 1024 : L.bake; if (to < L.bake && !quick) { paintU.uBake.value = to; [skin, form].forEach((x) => { x.setSize(to, to); x.set_ = false; }); }
+    }
+    for (const i of [0, 1]) for (let k = 0; k < boxes.length; k += 1) { dab(i, boxes[k], k === boxes.length - 1); yield "gpu"; }
+    if (all) { const c = on.compile(); yield () => c.done; on.warm(); yield "gpu"; } ready = true;
+  }
+  /** Goes on with the work for some 7 ms, then lets the page breathe. */
+  function pump(sync) {
+    quick = !!sync;    clearTimeout(timer); const t = performance.now(); let wait = 0;
+    while (job) {
+      const r = job.next(); if (r.done) { job = null; const w = wanted; recolour(w); w.on.ready?.(); return; } if (sync) continue;
+      if (r.value === "gpu") { const f = gl_.fenceSync(gl_.SYNC_GPU_COMMANDS_COMPLETE, 0); gl_.flush(); return hold(() => { if (gl_.isContextLost()) { return true; } const q = gl_.clientWaitSync(f, 0, 0); if (q === gl_.TIMEOUT_EXPIRED) return false; gl_.deleteSync(f); return true; }); }
+      if (typeof r.value === "function") return hold(r.value); if (performance.now() - t > 7) { wait = 4; break; }
+    }
+    if (job) timer = setTimeout(pump, wait);
+  }
+  function hold(f) { const j = job, look = () => { if (job !== j) return; if (f()) pump(); else timer = setTimeout(look, 8); }; timer = setTimeout(look, 4); }
+  /** The robber moved: only the tiles it left and came to are painted again. */
+  function recolour(B) { const was = painted, k = `${B.robber}`; if (k === was || !land) return; const l = [was, k].map((i) => B.hexes[i]).filter((h) => h && isLand(h)); chart(B); [0, 1].forEach((i) => l.forEach((h, j) => dab(i, boxOf(h), j === l.length - 1))); }
+  /** Makes the land for this position. on: { land(all), compile(), warm(), ready() }. sync: all of it now (pictures and tests). */
+  function want(B, extent, on, sync) {
+    wanted = B; B.on = on; const k = `${B.key}|${kinds(B)}`; if (k === goal) { if (!job) recolour(B); return; } goal = k; if (!brush && !sync) { quad.material = painter; renderer.setRenderTarget(skin); /* the program for painting into a texture is not the one for the screen */ brush = settle(renderer.compileAsync(flat, eye)); renderer.setRenderTarget(null); }
+    const all = !land || land.key !== B.key || land.R !== extent + 1.7, old = all ? null : land.kinds.split(","), near = all ? null : B.hexes.filter((h, i) => `${kindOf(h)}` !== old[i]), sea = near?.some((h) => kindOf(h) === 0 || old[B.hexes.indexOf(h)] === "0"); if (all) ready = false;
+    job = work(B, extent, all || sea, all || sea ? null : near, on); if (sea && ready) { /* the coast itself changed: everything again, behind the old picture */ } pump(sync);
+  }
+  const settle = (p) => { const s = { done: false }; p.catch(() => 0).then(() => { s.done = true; }); return s; };
+  function stop() { clearTimeout(timer); job = null; }
 
   // ── light ──
   function light(night) {
-    haloU.uC.value.set(night ? "#B98A52" : "#F2E6C6").convertLinearToSRGB(); haloU.uA.value = night ? 0.42 : 0.78;
+    haloU.uC.value.set(night ? "#B98A52" : "#F2E6C6").convertLinearToSRGB(); haloK = night ? 0.32 : 0.8;
     const c = (k, r, g, b) => U[k].value.setRGB(r, g, b); U.uNight.value = night ? 1 : 0;
     if (night) { seaU.uGlit.value = 0.05; c("uSun", 0.27, 0.37, 0.58); c("uSkyTop", 0.034, 0.056, 0.115); c("uSkyLow", 0.044, 0.068, 0.12); c("uGround", 0.030, 0.036, 0.05); c("uHaze", 0.035, 0.065, 0.115); U.uExp.value = 1.0; U.uFog.value = [13, 0.05, 0.6, 1.0]; U.uCloud.value.set(0.45, 0.53); }
     else { seaU.uGlit.value = 1.5; c("uSun", 3.7, 3.02, 2.12); c("uSkyTop", 0.30, 0.44, 0.68); c("uSkyLow", 0.42, 0.50, 0.58); c("uGround", 0.17, 0.145, 0.10); c("uHaze", 0.50, 0.64, 0.80); U.uExp.value = 0.62; U.uFog.value = [14, 0.035, 0.55, 0.9]; U.uCloud.value.set(0.42, 0.55); }
@@ -229,8 +265,8 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
   function drawn() { if (gate || lite) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, haloMat, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, set, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } }, repaint: paint,
+    U, L, haloMat, want, settle, stop, get ready() { return ready; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
-    frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; U.uSunDir.value.copy(sun.position).normalize(); },
+    frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; haloU.uA.value = haloK * clamp((d - 3) / 11 + 0.35, 0.35, 1); U.uSunDir.value.copy(sun.position).normalize(); },
   };
 }

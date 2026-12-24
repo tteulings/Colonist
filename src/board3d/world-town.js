@@ -69,6 +69,10 @@ export function roadGeos() {
   const b = new Batch(), j = new Batch(), f = (p, q, y0, y1, s, c, mk) => b.quad([-0.5 * s, y0, s * p], [0.5 * s, y0, s * p], [0.5 * s, y1, s * q], [-0.5 * s, y1, s * q], c, mk), w = (s) => col("#fff").clone().multiplyScalar(s), pave = col("#C9B48E"), earth = col("#8A7550");
   [1, -1].forEach((s) => { f(0.024, 0, 0.0125, 0.0135, s, pave, 0); f(0.026, 0.024, 0.0165, 0.0125, s, w(0.7), SEAT); f(0.066, 0.026, 0.0125, 0.0165, s, w(1), SEAT); f(0.072, 0.066, 0.002, 0.0125, s, w(0.55), SEAT); f(0.094, 0.072, -0.012, 0.002, s, earth, 0); });
   const n = 14, ring = (r0, y0, r1, y1, c, mk) => { for (let i = 0; i < n; i += 1) { const p = (r, y, q) => [Math.cos(q / n * TAU) * r, y, Math.sin(q / n * TAU) * r]; if (r1) j.quad(p(r0, y0, i + 1), p(r0, y0, i), p(r1, y1, i), p(r1, y1, i + 1), c, mk); else j.tri(p(r0, y0, i + 1), p(r0, y0, i), [0, y1, 0], c, mk); } };
-  ring(0.024, 0.0130, 0, 0.0140, pave, 0); ring(0.066, 0.0105, 0.024, 0.0118, w(1), SEAT); ring(0.072, 0.002, 0.066, 0.0105, w(0.55), SEAT); ring(0.094, -0.012, 0.072, 0.002, earth, 0); return [b.build(), j.build()];
+  ring(0.024, 0.0130, 0, 0.0140, pave, 0); ring(0.066, 0.0105, 0.024, 0.0118, w(1), SEAT); ring(0.072, 0.002, 0.066, 0.0105, w(0.55), SEAT); ring(0.094, -0.012, 0.072, 0.002, earth, 0); 
+  // the end of a road that goes no further yet: the kerbs draw in and sink, and the stones run out into the lane
+  const e = new Batch(), N = 7, L = 0.15, at = (i) => { const t = i / N, k = 1 - t * t; return { x: t * L, a: 0.024 * (0.45 + 0.55 * k), b: 0.066 * (0.34 + 0.66 * k) - 0.012 * t, y: 0.0150 * k - 0.0035 * t, z: 0.094 * (0.36 + 0.64 * k) }; };
+  for (let i = 0; i < N; i += 1) { const p = at(i), q = at(i + 1), far = i > N - 3, kerb = (s) => (far ? mixc("#C9B48E", "#8A7550", s) : w(1 - s)); [1, -1].forEach((s) => { const f4 = (r1, y1, r2, y2, R1, Y1, R2, Y2, c, mk) => { const A = [p.x, y1, s * r1], C = [q.x, Y1, s * R1], D = [q.x, Y2, s * R2], E = [p.x, y2, s * r2]; if (s > 0) e.quad(A, C, D, E, c, mk); else e.quad(E, D, C, A, c, mk); }; f4(p.a, p.y - 0.001, 0, p.y, q.a, q.y - 0.001, 0, q.y, pave, 0); f4(p.b, p.y - 0.002, p.a, p.y + 0.001, q.b, q.y - 0.002, q.a, q.y + 0.001, kerb(0), far ? 0 : SEAT); f4(p.z, -0.012, p.b, p.y - 0.002, q.z, -0.012, q.b, q.y - 0.002, earth, 0); }); }
+  return [b.build(), j.build(), e.build()];
 }
 export { SLATE };

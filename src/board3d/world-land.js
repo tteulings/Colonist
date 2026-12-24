@@ -18,7 +18,10 @@ export function lattice(hexes) {
   return { ox: o.x, oz: o.z, at: (x, z) => { const [q, r] = axial(x - o.x, z - o.z); return cell.get(key(q, r)); } };
 }
 
-export function makeLand(B, home, R, N) {
+/** The land in one go. */
+export function makeLand(...a) { const j = landJob(...a); let r = j.next(); while (!r.done) r = j.next(); return r.value; }
+/** The same in small pieces (a generator that stops after every row), so that the game goes on meanwhile. was, near: an earlier land of this board, of which only the tiles in `near` changed. */
+export function* landJob(B, home, R, N, was = null, near = null) {
   const hs = Math.sin(home.yaw), hc = Math.cos(home.yaw), L = lattice(B.hexes), dry = B.hexes.filter((h) => h.resource !== "sea"), pitOf = (h) => { const a = [235, 180, 120, 60, 345, 290][h.id % 6] * Math.PI / 180; return [Math.cos(a) * 0.3, Math.sin(a) * 0.3]; };
   const corner = (x, z) => { let d = 9; for (let i = 0; i < 6; i += 1) { const a = (60 * i - 30) * Math.PI / 180; d = Math.min(d, Math.hypot(x - Math.cos(a), z - Math.sin(a))); } return d; };
   /** The land inside a tile (local x, z), above the low ground. */
@@ -29,9 +32,9 @@ export function makeLand(B, home, R, N) {
         spine = Math.max(0, 1 - Math.abs(b - top) / (b > top ? 0.40 : 0.56)); let y = 0.30 * Math.pow(spine, 1.2);
         for (let i = 0; i < 4; i += 1) { const u = [-0.5, -0.16, 0.2, 0.52][i] + (hash(h.id, i) - 0.5) * 0.12, t = [0.44, 0.8, 0.62, 0.4][(i + h.id) % 2 ? i : 3 - i] * (0.9 + 0.2 * hash(i, h.id)), da = a - u, db = b - top - (hash(i + 9, h.id) - 0.5) * 0.12, l = Math.hypot(da, db) + 1e-4, an = Math.atan2(db, da), rib = 1 + 0.16 * Math.sin(an * 3 + i * 2 + h.id) + 0.09 * Math.sin(an * 7 + l * 9 + i); y = Math.max(y, t * Math.pow(Math.max(0, 1 - l * rib / (0.24 + 0.36 * t)), 1.12)); } // three or four peaks on the ridge
         return f1 * (0.04 + y * (0.74 + 0.5 * m) + m * 0.10 * (0.3 + 0.7 * spine)); }
-      case 1: return g * Math.max(0.01, 0.12 + 0.52 * n);
-      case 2: return g * Math.max(0.01, 0.12 + 0.54 * n);
-      case 3: return g * Math.max(0.01, 0.09 + 0.38 * n);
+      case 1: return g * Math.max(0.01, 0.075 + 0.32 * n);
+      case 2: return g * Math.max(0.01, 0.065 + 0.27 * n);
+      case 3: return g * Math.max(0.01, 0.055 + 0.23 * n);
       case 4: { const [px, pz] = pitOf(h), r = Math.hypot((x - px) * 0.88, z - pz) + w * 0.09, q = clamp(1 - r / 0.43, 0, 1), k = q * 5, st = (Math.floor(k) + smooth(0.62, 1, k - Math.floor(k))) / 5; return f * (0.07 + 0.2 * (n + 0.32)) * (1 - smooth(0, 0.16, q)) + 0.055 * Math.exp(-((r - 0.45) ** 2) / 0.004) * f - 0.24 * st * smooth(0.1, 0.24, e) * c; }
       case 6: { const u = X * 0.75 + Z * 1.5 + 0.9 * (fbm(X * 1.1, Z * 1.1, 3) - 0.5), k = u * 2.1 - Math.floor(u * 2.1), d = k < 0.72 ? smooth(0, 0.72, k) : 1 - smooth(0.72, 1, k); return f * (0.03 + 0.15 * d * (0.45 + noise(X * 1.3 + 3, Z * 1.3)) ); }
       case 7: { const s = Math.abs(z - 0.16 * Math.sin(x * 4 + h.id)); return f * (0.05 + 0.22 * (n + 0.35)) * smooth(0.04, 0.2, s) - 0.055 * smooth(0.09, 0.03, s) * smooth(0.1, 0.22, e); }
@@ -43,7 +46,7 @@ export function makeLand(B, home, R, N) {
   /** Distance to a tile of size 1 (0 inside). */
   const outside = (x, z) => { let d = 9; if (inHexN(x, z) <= 1) return 0; for (let i = 0; i < 6; i += 1) { const a = (60 * i - 30) * Math.PI / 180, ax = Math.cos(a), az = Math.sin(a), bx = Math.cos(a + Math.PI / 3), bz = Math.sin(a + Math.PI / 3), t = clamp((x - ax) * (bx - ax) + (z - az) * (bz - az), 0, 1); d = Math.min(d, Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t)); } return d; };
   // The coast forgets the hexes: how much land lies round a point (a soft mask of the tiles) decides where the shore runs, with a small bay at every harbour.
-  const SIG = 0.8, C = 130, CS = 2 * R / (C - 1), soft = (() => {
+  const SIG = 0.8, C = 130, CS = 2 * R / (C - 1), soft = was ? was.soft : (() => {
     let a = new Float32Array(C * C); for (let j = 0; j < C; j += 1) for (let i = 0; i < C; i += 1) { const h = L.at(i * CS - R, j * CS - R); a[j * C + i] = h && h.resource !== "sea" ? 1 : 0; }
     const r = Math.ceil(2.6 * SIG / CS), w = Array.from({ length: 2 * r + 1 }, (_, k) => Math.exp(-(((k - r) * CS) ** 2) / (2 * SIG * SIG))), t = w.reduce((p, q) => p + q);
     [1, C].forEach((st) => { const o = new Float32Array(C * C); for (let j = 0; j < C; j += 1) for (let i = 0; i < C; i += 1) { let v = 0; const at_ = st === 1 ? i : j; for (let k = -r; k <= r; k += 1) if (at_ + k >= 0 && at_ + k < C) v += w[k + r] * a[j * C + i + k * st]; o[j * C + i] = v / t; } a = o; }); return a; })();
@@ -51,7 +54,7 @@ export function makeLand(B, home, R, N) {
   const heads = (B.ports || []).map((p) => { const e = B.edges?.[p.edgeId]; if (!e) return null; const [A, Q] = e.nodes.map((n) => B.nodes[n]), h = B.hexes[e.hexIds.find((n) => isLand(B.hexes[n])) ?? e.hexIds[0]], mx = (A.x + Q.x) / 2, mz = (A.z + Q.z) / 2, l = Math.hypot(mx - h.x, mz - h.z) || 1; return { x: mx + (mx - h.x) / l * 0.72, z: mz + (mz - h.z) / l * 0.72 }; }).filter(Boolean);
   /** How far a point lies outside the island, and the tile it lies nearest to. */
   function shore(x, z) {
-    let d = 9, near = null; for (const h of dry) { const q = Math.hypot(x - h.x, z - h.z) - 0.93; if (q < d) d = q; } if (d > 1.8) return [d, null]; /* open sea: near enough */ d = 9; for (const h of dry) { const dx = x - h.x, dz = z - h.z; if (Math.hypot(dx, dz) - 1 >= d + 0.9) continue; const e = outside(dx, dz); if (e < d) { d = e; near = h; } } if (d <= 0) return [d, near]; const g = shape(x, z), e = g > 0.004 ? SIG * 0.6 * Math.log((1 - g) / g) : 9; let c = Math.max(d - 0.75, Math.min(d + 0.02 + 0.5 * smooth(0.30, 0.52, d) /* firm ground under a town on the coast, beyond it the soft line */, e)); for (const p of heads) { const q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < 0.6) c += 0.42 * Math.exp(-q / 0.1); } return [Math.max(0.001, c), near];
+    let d = 9, near = null; for (const h of dry) { const q = Math.hypot(x - h.x, z - h.z) - 0.93; if (q < d) d = q; } if (d > 1.8) return [d, null]; /* open sea: near enough */ d = 9; for (const h of dry) { const dx = x - h.x, dz = z - h.z; if (Math.hypot(dx, dz) - 1 >= d + 0.9) continue; const e = outside(dx, dz); if (e < d) { d = e; near = h; } } if (d <= 0) return [d, near]; const g = shape(x, z), e = g > 0.004 ? SIG * 0.6 * Math.log((1 - g) / g) : 9; let c = Math.max(d - 0.75, Math.min(d + 0.02 + 0.5 * smooth(0.30, 0.52, d) /* firm ground under a town on the coast, beyond it the soft line */, e)); for (const p of heads) { const q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < 0.9) c += 0.62 * Math.exp(-q / 0.16); } return [Math.max(0.001, c), near];
   }
   let off = 0; // of the last point outside: how far out it was
   function height(x, z) {
@@ -60,9 +63,10 @@ export function makeLand(B, home, R, N) {
     const [d, near] = shore(x, z); off = d; if (d > 3) return -0.75; const k = near ? kindOf(near) : 0, n = fbm(x * 1.1 + 60, z * 1.1, 4) - 0.5, rock = smooth(0.44, 0.6, noise(x * 0.62 + 7, z * 0.62 + 20) + (k === 5 ? 0.2 : k === 4 ? 0.08 : k === 1 ? 0.05 : -0.08)), end = Math.max(0.56, 0.70 + 0.8 * n + 0.8 * (noise(x * 0.62 + 90, z * 0.62) - 0.5) + 0.16 * (noise(x * 3.1, z * 3.1 + 50) - 0.5) - 0.05 * rock), t0 = Math.max(0.40, rock * (end - 0.10), end - 0.24), y = (TOP + 0.075 * rock * smooth(0.36, 0.5, d)) * (1 - smooth(t0, Math.max(end + 0.03, t0 + 0.1), d)), low = d - end;
     return y + (d > 0.3 ? 0.05 * rock * (noise(x * 13, z * 13) - 0.45) * smooth(0.4, 0.5, d) * smooth(0.95, 0.7, d) : 0) - (low > 0 ? 0.035 * smooth(0, 0.12, low) + 0.09 * smooth(0.05, 0.6, low) + 0.62 * smooth(0.12, 1.1, low) : 0);
   }
-  const H = new Float32Array(N * N), D = new Float32Array(N * N), S = 2 * R / (N - 1); for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) { H[j * N + i] = height(i * S - R, j * S - R); D[j * N + i] = off; }
+  const H = new Float32Array(N * N), D = new Float32Array(N * N), S = 2 * R / (N - 1); if (was) { H.set(was.H); D.set(was.D); }
+  for (let j = 0; j < N; j += 1) { const z = j * S - R, row = was && near.filter((h) => Math.abs(h.z - z) < 1.05); if (row && !row.length) continue; for (let i = 0; i < N; i += 1) { const x = i * S - R; if (row && !row.some((h) => Math.abs(h.x - x) < 0.95)) continue; H[j * N + i] = height(x, z); D[j * N + i] = off; } yield; }
   const at = (x, z) => { const u = clamp((x + R) / S, 0, N - 1.001), v = clamp((z + R) / S, 0, N - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * N + i; return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + N] * (1 - a) + H[k + N + 1] * a) * b; };
-  return { H, D, N, R, S, at, lattice: L, pitOf, corner, slope: (x, z) => Math.hypot(at(x + 0.03, z) - at(x - 0.03, z), at(x, z + 0.03) - at(x, z - 0.03)) / 0.06 };
+  return { H, D, N, R, S, soft, at, lattice: L, pitOf, corner, slope: (x, z) => Math.hypot(at(x + 0.03, z) - at(x - 0.03, z), at(x, z + 0.03) - at(x, z - 0.03)) / 0.06 };
 }
 
 /** What stands on a tile: trees, hedges, bales and boulders, each { x, z (on the board), a, s, k (0..1), t (shade) }. ok(x, z, r): is there room? */
