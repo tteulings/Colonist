@@ -1,6 +1,7 @@
 // Settings: one short page (Board, Appearance, Game, More, Help) with the rest one layer deeper (More colours, During the game, Review and win chance,
 // Motion and gestures, Bots, Leaderboards and privacy, About Katan). Every link row shows its current value. Applies instantly.
 // The sound, pace and build controls come from index.html (#settingsDrawer body, moved here so their listeners stay intact).
+import { seasonOn, setSeasonOn } from "./season.js"; // w92 the seasonal look
 import { refreshAvatars } from "../avatar-anim.js";
 import { boardLifePref, setBoardLifePref } from "./board-life.js"; // w80
 import { THEMES, THEME_ORDER, motionReduced, motionPref, setMotionPref, avatarAnimOn, setAvatarAnim, palettePref, setPalette, paletteAutoMode, autoTimeInfo, setPaletteAuto, effectivePalette, dayPalette, prefetchFonts, avatarSvg, storedThemeId } from "./manager.js";
@@ -30,7 +31,7 @@ export function getTextSize() { try { const v = localStorage.getItem("colonist_t
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.0.97";
+export const APP_VERSION = "2.0.98";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -236,6 +237,7 @@ export class SettingsUI {
       ${this.group("shLookH", "Appearance",
         row("Colours", this.sunny() ? "" : "Only for Sunny Island and Paper.", seg("data-pal", "Colours", [["auto", "Auto"], ["light", "Light"], ["night", "Dark"]], colour), "shColT", true) +
         link("colours", "More colours", val(esc(`${tt("Vivid")}, ${tt("Dusk").toLowerCase()}, ${tt("Time of day").toLowerCase()}`))).replace(">", `${this.sunny() ? "" : " hidden"}>`) +
+        row("Seasonal look", "Snow and warm lights from 1 December to 6 January.", swBtn("data-season", seasonOn(), "shSeT"), "shSeT") +
         row("Text size", "", seg("data-ts", "Text size", [["compact", "Small"], ["normal", "Normal"], ["large", "Large"]], getTextSize()), "shTsT", true) +
         row("Language", "", seg("data-lang", "Language", [["en", "English", " data-i18n-skip"], ["nl", "Nederlands", " data-i18n-skip"]], langChoice() || "en"), "shLgT", true))}
       ${this.group("shGameH", "Game", `<div data-mount="sound"></div>` + vibrationRowHtml({ row, swBtn }))}
@@ -314,6 +316,7 @@ export class SettingsUI {
     pick("[data-live]", "data-live", (v) => setLiveWin(v));
     sw("[data-refine]", setLiveRefine);
     sw("[data-life]", (v) => { setBoardLifePref(v); g.boardLife?.changed(); }); // w80 Living board
+    sw("[data-season]", (v) => { setSeasonOn(v); g.requestBoardDraw?.(); g.board3d?.seasonChanged?.(); }); // w92 the seasonal look: off (or on) at once
     bindMotionSettings(body); // w71 (src/motion-settings.js); iOS: the tap asks for motion access
     sw("[data-rvauto]", (v) => { try { localStorage.setItem("colonist_review_auto", v ? "on" : "off"); } catch (_) {} });
     pick("[data-rvlevel]", "data-rvlevel", (v) => { writePref({ depth: v }); body.querySelector("#shRmT small").textContent = DEPTH_SUB[v]; g._raPick = null; try { g._dpRefresh?.(); g._raRedraw?.(); } catch (_) {} }); // w72 the card and Review again follow

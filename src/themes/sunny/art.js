@@ -8,6 +8,10 @@ import { UI_ICONS } from "./ui-icons.js";
 import { portrait } from "../portraits.js";
 import { shipSpec, pirateSpec, seaIcons } from "../../seafarers/art.js"; // ⚓ Seafarers pieces / icons
 import { SEAT_PC_DAY, SEAT_PC_NIGHT, SEAT_TEXT_DAY, SEAT_TEXT_NIGHT } from "../seats.js";
+import { look as seasonLook, roofSnow } from "../season.js";
+// w92 the seasonal look (season.js): snow on the tree tops, the peaks, the coast and the tile edges (read at bake time)
+const snowy = () => !!seasonLook()?.snow;
+const SNOW = "#FBFDFF", SNOW2 = "#D6E2EC";
 
 // Three colour palettes, chosen with <html data-palette="light|vivid|night"> (default light). P / PC / TEXT
 // are mutated in place by setPalette(), so every art function reads the active palette at bake time.
@@ -101,14 +105,16 @@ function roundTree(x, y, r, c = P.forest) {
     `<path d="M${f(x)},${f(y)} V${f(y - r * 0.9)}" stroke="#6B5A43" stroke-width="${f(r * 0.18)}" stroke-linecap="round"/>` +
     `<circle cx="${f(x)}" cy="${f(y - r * 1.25)}" r="${f(r)}" fill="${c[0]}" stroke="${c[1]}" stroke-width="1"/>` +
     `<path d="M${f(x + r * 0.1)},${f(y - r * 2.22)} A${f(r)},${f(r)} 0 0 1 ${f(x + r)},${f(y - r * 1.2)} A${f(r)},${f(r)} 0 0 1 ${f(x + r * 0.1)},${f(y - r * 0.27)} A${f(r * 1.3)},${f(r * 1.3)} 0 0 0 ${f(x + r * 0.1)},${f(y - r * 2.22)}Z" fill="${c[1]}" opacity=".5"/>` +
-    `<circle cx="${f(x - r * 0.35)}" cy="${f(y - r * 1.6)}" r="${f(r * 0.38)}" fill="${c[2]}" opacity=".75"/>`;
+    `<circle cx="${f(x - r * 0.35)}" cy="${f(y - r * 1.6)}" r="${f(r * 0.38)}" fill="${c[2]}" opacity=".75"/>` +
+    (snowy() ? `<path d="M${f(x - r * 0.86)},${f(y - r * 1.75)} A${f(r)},${f(r)} 0 0 1 ${f(x + r * 0.86)},${f(y - r * 1.75)} Q${f(x + r * 0.5)},${f(y - r * 1.5)} ${f(x + r * 0.2)},${f(y - r * 1.72)} Q${f(x - r * 0.15)},${f(y - r * 1.48)} ${f(x - r * 0.45)},${f(y - r * 1.7)} Q${f(x - r * 0.7)},${f(y - r * 1.55)} ${f(x - r * 0.86)},${f(y - r * 1.75)}Z" fill="${SNOW}" stroke="${SNOW2}" stroke-width=".8"/>` : "");
 }
 function cypress(x, y, h, c = P.cypress) {
   const w = h * 0.17;
   return sh(x + h * 0.22, y + 1, h * 0.3, h * 0.07) +
     `<path d="M${f(x)},${f(y - h)} C${f(x + w * 1.4)},${f(y - h * 0.55)} ${f(x + w * 1.2)},${f(y - h * 0.05)} ${f(x)},${f(y)} C${f(x - w * 1.2)},${f(y - h * 0.05)} ${f(x - w * 1.4)},${f(y - h * 0.55)} ${f(x)},${f(y - h)}Z" fill="${c[0]}" stroke="${c[1]}" stroke-width="1"/>` +
     `<path d="M${f(x)},${f(y - h)} C${f(x + w * 1.4)},${f(y - h * 0.55)} ${f(x + w * 1.2)},${f(y - h * 0.05)} ${f(x)},${f(y)} C${f(x + w * 0.5)},${f(y - h * 0.3)} ${f(x + w * 0.6)},${f(y - h * 0.7)} ${f(x)},${f(y - h)}Z" fill="${c[1]}" opacity=".55"/>` +
-    `<path d="M${f(x - w * 0.5)},${f(y - h * 0.7)} Q${f(x - w * 0.8)},${f(y - h * 0.4)} ${f(x - w * 0.5)},${f(y - h * 0.15)}" stroke="${c[2]}" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".8"/>`;
+    `<path d="M${f(x - w * 0.5)},${f(y - h * 0.7)} Q${f(x - w * 0.8)},${f(y - h * 0.4)} ${f(x - w * 0.5)},${f(y - h * 0.15)}" stroke="${c[2]}" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".8"/>` +
+    (snowy() ? `<path d="M${f(x)},${f(y - h)} C${f(x + w * 0.9)},${f(y - h * 0.82)} ${f(x + w * 1.05)},${f(y - h * 0.7)} ${f(x + w * 1.1)},${f(y - h * 0.66)} Q${f(x + w * 0.4)},${f(y - h * 0.6)} ${f(x)},${f(y - h * 0.68)} Q${f(x - w * 0.5)},${f(y - h * 0.6)} ${f(x - w * 1.1)},${f(y - h * 0.66)} C${f(x - w * 1.05)},${f(y - h * 0.7)} ${f(x - w * 0.9)},${f(y - h * 0.82)} ${f(x)},${f(y - h)}Z" fill="${SNOW}" stroke="${SNOW2}" stroke-width=".7"/>` : "");
 }
 function sheep(x, y, s = 1, flip = false) {
   const k = flip ? -1 : 1;
@@ -131,6 +137,7 @@ const tuft = (x, y, c, s = 1) => `<path d="M${f(x - 3 * s)},${f(y)} q.6,-4 1.4,-
 function ground(id, c, light = 0.55) {
   return `<defs><linearGradient id="ag-${id}" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${c[2]}"/><stop offset="${light}" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs><rect x="-120" y="-120" width="240" height="240" fill="url(#ag-${id})"/>`;
 }
+const snowPatches = (list) => list.map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${SNOW}" opacity=".9"/><ellipse cx="${x + rx * 0.35}" cy="${y + ry * 0.2}" rx="${rx * 0.55}" ry="${ry * 0.7}" fill="${SNOW}" opacity=".9"/>`).join("");
 const sortY = (items) => items.sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("");
 const SCN = {
   wood() {
@@ -140,6 +147,7 @@ const SCN = {
       [-44, cypress(-48, -30, 34)], [-52, roundTree(14, -50, 12)],
       [32, roundTree(-52, 40, 12, P.olive)], [62, cypress(-18, 66, 30)], [60, roundTree(36, 58, 12)],
     ];
+    if (snowy()) s += snowPatches([[-14, -68, 15, 2.6], [-60, 8, 11, 2.2]]); // (flat and few: round dabs read as sheep)
     return s + sortY(it);
   },
   sheep() {
@@ -191,10 +199,11 @@ const SCN = {
       return `<path d="M${f(L)},${f(base)} L${f(px)},${f(py)} L${f(R)},${f(base)}Z" fill="${P.slate[0]}" stroke="${P.slate[1]}" stroke-width="1.2" stroke-linejoin="round"/>
         <path d="M${f(px)},${f(py)} L${f(R)},${f(base)} L${f(px + half * 0.12)},${f(base)} L${f(px + half * 0.04)},${f(py + (base - py) * 0.5)}Z" fill="${P.slate[1]}" opacity=".85"/>
         <path d="M${f(px)},${f(py)} L${f(px - half * 0.45)},${f(py + (base - py) * 0.55)} L${f(px - half * 0.1)},${f(py + (base - py) * 0.45)}Z" fill="${P.slate[2]}" opacity=".9"/>
-        ${snow ? `<path d="M${f(px)},${f(py)} L${f(px + half * 0.22)},${f(py + (base - py) * 0.2)} L${f(px + half * 0.05)},${f(py + (base - py) * 0.17)} L${f(px - half * 0.12)},${f(py + (base - py) * 0.24)} L${f(px - half * 0.22)},${f(py + (base - py) * 0.19)}Z" fill="#F4F6F8"/>` : ""}`;
+        ${snow || snowy() ? (() => { const q = snowy() ? 1.75 : 1, H = base - py; return `<path d="M${f(px)},${f(py)} L${f(px + half * 0.22 * q)},${f(py + H * 0.2 * q)} L${f(px + half * 0.05 * q)},${f(py + H * 0.17 * q)} L${f(px - half * 0.12 * q)},${f(py + H * 0.24 * q)} L${f(px - half * 0.22 * q)},${f(py + H * 0.19 * q)}Z" fill="${snowy() ? SNOW : "#F4F6F8"}"${snowy() ? ` stroke="${SNOW2}" stroke-width=".8" stroke-linejoin="round"` : ""}/>`; })() : ""}`;
     };
     s += mtn(-30, -86, -22, 44) + mtn(28, -92, -26, 48);
     s += mtn(-40, 38, 80, 32, false);
+    if (snowy()) s += snowPatches([[52, 44, 12, 3.6], [-6, 74, 14, 4], [-66, 12, 10, 3.2]]);
     s += rock(58, 22, 1.4) + rock(40, 70, 1.1);
     return s;
   },
@@ -215,7 +224,7 @@ const SCN = {
     s += `<path d="M-120,-40 Q-50,-68 10,-46 Q60,-60 120,-40 V-120 H-120Z" fill="${P.desert[1]}" opacity=".4"/><path d="M-120,-40 Q-50,-68 10,-46 Q60,-60 120,-40" stroke="${P.desert[2]}" stroke-width="2.2" fill="none"/>`;
     s += `<path d="M-120,56 Q-30,28 30,50 Q70,40 120,52 V120 H-120Z" fill="${P.desert[1]}" opacity=".5"/><path d="M-120,56 Q-30,28 30,50 Q70,40 120,52" stroke="${P.desert[2]}" stroke-width="2.2" fill="none"/>`;
     const agave = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})">${sh(4, 1, 10, 2.2)}${[-60, -30, 0, 30, 60].map((a) => `<path d="M0,0 Q${f(Math.sin((a * Math.PI) / 180) * 6)},-8 ${f(Math.sin((a * Math.PI) / 180) * 12)},${f(-14 + Math.abs(a) / 8)}" stroke="#6E9468" stroke-width="2.8" fill="none" stroke-linecap="round"/>`).join("")}</g>`;
-    s += agave(-44, -26, 1.4) + agave(-30, 70, 1.1) + rock(50, 66, 1.2, P.desert);
+    s += (snowy() ? "" : agave(-44, -26, 1.4)) + agave(-30, 70, 1.1) + rock(50, 66, 1.2, P.desert); // (w92: the decorated fir stands where the first agave was)
     return s;
   },
 };
@@ -429,6 +438,27 @@ const boardDefs = () => `${Object.entries(SCN).map(([k, fn]) => `<symbol id="ta-
   <filter id="a-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="2" dy="3" stdDeviation="2.4" flood-color="#1B2A2A" flood-opacity=".28"/></filter>
   <clipPath id="a-hexclip"><path d="${HEX}"/></clipPath>`;
 
+/** w92 the seasonal look: soft drifts of snow on the outer side of the beach, a few longer and shorter ones along each coast edge
+ *  (placed by a hash of the edge, so the same board always gets the same drifts; no random stream). */
+function coastDrifts(centers) {
+  const key = (x, y) => `${Math.round(x / 5)},${Math.round(y / 5)}`, land = new Set(centers.map((c) => key(c.x, c.y))), hash = (x, y, k) => { const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+  let d = "";
+  centers.forEach((c) => {
+    for (let i = 0; i < 6; i += 1) {
+      const a = (Math.PI / 3) * i, nx = Math.cos(a), ny = Math.sin(a); // (pointy-top hexes: neighbours across the edges at 0, 60, ... degrees)
+      if (land.has(key(c.x + nx * 173.2, c.y + ny * 173.2))) continue; // an inner edge
+      const tx = -ny, ty = nx, n = hash(c.x, c.y, i) < 0.45 ? 1 : 2;
+      for (let k = 0; k < n; k += 1) {
+        if (hash(c.x, c.y, i * 7 + k) < 0.18) continue; // (now and then a gap)
+        const len = 16 + hash(c.x, c.y, i * 3 + k + 11) * 38, off = (n === 1 ? 0 : k ? 26 : -26) + (hash(c.x, c.y, i + k * 5 + 3) - 0.5) * 26, out = 97 + hash(c.x, c.y, i * 11 + k) * 6, w = 3.2 + hash(c.x, c.y, i * 13 + k) * 3.4;
+        const mx = c.x + nx * out + tx * off, my = c.y + ny * out + ty * off, ex = tx * len / 2, ey = ty * len / 2;
+        d += `M${f(mx - ex)},${f(my - ey)} Q${f(mx + nx * w * 1.6)},${f(my + ny * w * 1.6)} ${f(mx + ex)},${f(my + ey)} Q${f(mx - nx * w * 0.5)},${f(my - ny * w * 0.5)} ${f(mx - ex)},${f(my - ey)}Z `;
+      }
+    }
+  });
+  return `<path d="${d}" fill="${SNOW}" stroke="${SNOW2}" stroke-width="1" stroke-linejoin="round" opacity="${night() ? ".7" : ".95"}"/>`;
+}
+
 /** Shallows + beach under the tiles. `centers` = hex centres in art units. */
 function island(centers) {
   const p = (grow) => centers.map((h) => hexPath(h.x, h.y, 100 + grow)).join(" ");
@@ -437,7 +467,8 @@ function island(centers) {
     <path d="${p(48)}" fill="${P.shallow}" stroke="${P.shallow}" stroke-width="26" stroke-linejoin="round" opacity=".6"/>
     <path d="${p(30)}" fill="none" stroke="${P.foam}" stroke-width="4" stroke-linejoin="round" opacity=".45"/>
     <path d="${p(22)}" fill="${P.sand2}" stroke="${P.sand2}" stroke-width="14" stroke-linejoin="round"/>
-    <path d="${p(12)}" fill="${P.sand}" stroke="${P.sand}" stroke-width="10" stroke-linejoin="round"/></g>
+    <path d="${p(12)}" fill="${P.sand}" stroke="${P.sand}" stroke-width="10" stroke-linejoin="round"/>
+    ${snowy() ? coastDrifts(centers) : ""}</g>
     <path d="${p(3)}" fill="${night() ? "#8A7B5C" : "#CDB98C"}"/>`;
 }
 const EDGE = { wood: "forest", sheep: "pasture", wheat: "wheat", brick: "terra", ore: "slate", desert: "desert", gold: "wheat" };
@@ -531,7 +562,7 @@ const sunny = {
   get seatPaper() { return dusk() ? DUSK_SHEET : night() ? NIGHT_SHEET : null; },
   get seaColors() { return [P.sea2, P.sea1, P.sea0]; },
   // night: lit houses (the robber stays dark); plainSettlement / plainCity = the unlit shapes (Classic borrows them)
-  pieces: { settlement: (c) => (night() ? litHome(c) : home(c)), city: (c) => (night() ? litCity(c) : cityArt(c)), plainSettlement: home, plainCity: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4,
+  pieces: { settlement: (c) => { const sp = night() ? litHome(c) : home(c); return snowy() ? sp.concat(roofSnow("settlement")) : sp; }, city: (c) => { const sp = night() ? litCity(c) : cityArt(c); return snowy() ? sp.concat(roofSnow("city")) : sp; }, plainSettlement: home, plainCity: cityArt, robber: robberSpec, settlementDy: -2, cityDy: -4,
     chimneys: { settlement: [[10.5, -29]], city: [[17.5, -36], [-22.7, -15]] } },
   // ⚓ Seafarers (only drawn in a Seafarers game)
   sea: {
