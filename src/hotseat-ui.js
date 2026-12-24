@@ -53,7 +53,7 @@ export const HotseatUiMixin = {
     const pd = this.pendingDiscard;
     if (pd?.player?.id === pid) return `${esc(this.currentPlayer?.name || "Someone")} rolled a 7 · hand back ${pd.count} cards`;
     const pit = this.pendingIncomingTrade;
-    if (pit?.to?.id === pid) return `${avatarSvg(pit.fromPlayer.id)}${esc(pit.fromPlayer.name)} offers you a trade`;
+    if (pit?.to?.id === pid) return `${avatarSvg(pit.fromPlayer.id)}${esc(pit.fromPlayer.name)} ${pit.counterOf != null ? "makes you a counter-offer" : "offers you a trade"}`;
     if (this.sea?.goldFor?.(pid)) return "Pick your gold";
     if (this.pendingAction === "robber" || this.robberBusy || this.robberVictimOptions?.length) return "Move the robber";
     if (this.setupPhase) {
@@ -194,8 +194,10 @@ export const HotseatUiMixin = {
     this.emit({ type: "offered", seat: player.id, to: partner.id, style: "hotseat" });
     this.closeTradeModal();
     this.showIncomingTrade(player, offer, request, partner).then(this._guard((accepted) => {
+      const countered = accepted === "countered" || accepted === "counterNo"; // w89 the asker answered a counter-offer: no "said yes" about the partner
+      if (accepted === "counterNo") accepted = false;
       const word = accepted ? "said yes" : "said no";
-      if (this.currentPlayer === player && this.turnSerial === serial) {
+      if (!countered && this.currentPlayer === player && this.turnSerial === serial) {
         this._hsNote = { pid: player.id, html: `${avatarSvg(partner.id)}${esc(partner.name)} ${word}${accepted ? ` ${icon("check")}` : ""}` };
       }
       if (accepted) { this.tradeOffer = Object.fromEntries(RES.map((r) => [r, 0])); this.tradeRequest = Object.fromEntries(RES.map((r) => [r, 0])); }

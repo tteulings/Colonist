@@ -32,9 +32,9 @@
 //   noVictim     {seat}
 //   stole        {seat, victim, res}                                 (res is the omniscient truth; the text names it only for the thief or victim at the screen)
 //   bankTraded   {seat, give, get, rate}
-//   traded       {seat, partner, gave:{..}, got:{..}, style:"human"|"ai"|"api"|"incoming"|"rush"}   a player-to-player swap
+//   traded       {seat, partner, gave:{..}, got:{..}, style:"human"|"ai"|"api"|"incoming"|"rush"|"counter"}   a player-to-player swap
 //   offered      {seat, to?, give, want, style:"hotseat"|"rush"|"api"}
-//   tradeAnswered{answer:"allRejected"|"counter"|"counterDeclined"|"expired"|"void"|"rejected", seat?, from?}
+//   tradeAnswered{answer:"allRejected"|"counter"|"counterDeclined"|"expired"|"void"|"rejected"|"counterMade"|"counterRejected", seat?, from?, to?, give?, want?}   counterMade: seat answers to's offer with a counter-offer; counterRejected: seat says no to it
 //   devBought    {seat, card, human}
 //   devPlayed    {seat, card, interactive?, gained?:[res], res?, collected?, built?}
 //   award        {award:"longestRoad"|"largestArmy", seat|null, prev|null}
@@ -152,6 +152,7 @@ export function eventText(ev, g) {
         case "ai": case "api": return `${a} traded ${resourceString(ev.gave)} with ${b} for ${resourceString(ev.got)}.`;
         case "incoming": return g._you(P(ev.seat)) ? `You accepted ${b}'s trade: got ${resourceString(ev.got)} for ${resourceString(ev.gave)}.`
           : `${a} traded with ${b}: got ${resourceString(ev.got)} for ${resourceString(ev.gave)}.`;
+        case "counter": return `${b} accepted ${g._you(P(ev.seat)) ? "your" : `${a}'s`} counter-offer: got ${resourceString(ev.got)} for ${resourceString(ev.gave)}.`;
         case "rush": return `You traded with ${b}: got ${resourceString(ev.got)} for ${resourceString(ev.gave)}.`;
         default: return null;
       }
@@ -167,6 +168,8 @@ export function eventText(ev, g) {
         case "allRejected": return "All players rejected your trade offer.";
         case "counter": return `${name(ev.seat)} made a counter-offer.`;
         case "counterDeclined": return `You declined ${name(ev.seat)}'s counter-offer.`;
+        case "counterMade": return `${g._you(P(ev.seat)) ? "You offer" : `${name(ev.seat)} offers`} ${name(ev.to)} ${resourceString(ev.give)} for ${resourceString(ev.want)} instead.`;
+        case "counterRejected": return g._you(P(ev.to)) ? `${name(ev.seat)} said no to your counter-offer.` : `${name(ev.seat)} said no to ${name(ev.to)}'s counter-offer.`;
         case "expired": return `${name(ev.from)}'s offer expired.`;
         case "void": return `Trade with ${name(ev.from)} is no longer possible.`;
         case "rejected": return g._you(P(ev.seat)) ? `You rejected ${name(ev.from)}'s trade offer.` : `${name(ev.seat)} declined ${name(ev.from)}'s offer.`;
