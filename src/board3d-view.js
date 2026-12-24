@@ -249,5 +249,6 @@ const CSS = `
 #boardWrap:has(#board3d.on) #cancelActionBtn{position:absolute;right:6px;top:6px;height:30px;min-height:30px;padding:0 10px;font-size:13px}
 #boardWrap:has(#board3d.on) #cancelActionBtn::after{content:"";position:absolute;inset:-6px -6px -8px -6px}
 #boardWrap:has(#board3d.on) #cancelActionBtn .kbd{display:none}
+.app.robber-pick #boardWrap:has(#board3d.on) #lastDiceDisplay .dl,#boardWrap:has(#board3d.on):has(#cancelActionBtn:not([hidden])) #lastDiceDisplay .dl{display:none}
 }
 html[data-motion="reduced"] #board3d{transition:none}`;

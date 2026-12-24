@@ -193,6 +193,7 @@ const HAND_MOVERS = new Set(["stole", "discarded", "traded", "bankTraded", "gold
 
 const CONFIRM_MODES = ["always", "unsure", "never"];
 const UNDO_MODES = ["timed", "always"]; // Settings > Game > Undo: 8 seconds (default) | Always (until something new happens)
+const STEAL_SHEET_GUARD_MS = 350; // the "Steal from" sheet takes no finger or mouse in its first moment on screen
 const CONFIRM_TAP_GUARD_MS = 380; // a 2nd tap this soon on a picked spot is a double tap, never a confirm
 const ROBBER_SETTLE_MS = 2800; // one victim (or none): the robber move resolves by itself after this
 const SHORT_DEV = { knight: "Knight", roadBuilding: "Roads", yearOfPlenty: "Plenty", monopoly: "Monopoly" };
@@ -3231,6 +3232,9 @@ class ColonistFullGame extends GameCore {
   }
 
   _trayPtrDown(e) {
+    // timed by when the finger came down, not by when a slow page hears of it
+    this._trayEarly = !!this._stealKey && (e.timeStamp || performance.now()) < this._stealSeen + STEAL_SHEET_GUARD_MS;
+    if (this._trayEarly) { this._trayEndHold(); return; }
     const key = this._victimKeyAt(e.clientX, e.clientY, e.target);
     this._trayDown = key ? { key, x: e.clientX, y: e.clientY, t: performance.now() } : null;
   }
@@ -6278,6 +6282,7 @@ class ColonistFullGame extends GameCore {
     $("#journalClose")?.addEventListener("click", () => this.toggleLog(false));
     $("#mBuildBtn")?.addEventListener("click", () => this.openBuildTray());
     $("#dockPicker")?.addEventListener("click", (e) => {
+      if (this._trayEarly && e.detail) { this._trayEarly = false; return; } // the click of a press that came too early (a key press has detail 0 and always counts)
       // v2.00.6 a victim button already handled on pointerup (see _trayPtrUp) must not act twice on the click that follows
       if (this._trayPtrAt && performance.now() - this._trayPtrAt < 700 && e.target.closest?.("[data-victim],[data-steal]")) { this._trayPtrAt = 0; return; }
       this._onTrayClick(e);
@@ -7201,6 +7206,12 @@ class ColonistFullGame extends GameCore {
       if (steal && this._trayIsHeld()) this._trayPending = true;
       else if (steal && this._patchTray(el, v.html)) el.__key = key;
       else { el.__key = key; el.innerHTML = v ? v.html : ""; }
+    }
+    // the second half of a fast double tap on a tile must not press what the robber sheet just put there: its first moment on screen takes no presses
+    const opens = v && (v.mode === "victims" || v.mode === "robber") ? `${v.mode}:${this.confirmBuild?.id ?? ""}` : null;
+    if (opens !== this._stealKey) {
+      this._stealKey = opens; this._stealSeen = Infinity;
+      if (opens) requestAnimationFrame(() => requestAnimationFrame(() => { if (this._stealKey === opens && this._stealSeen === Infinity) this._stealSeen = performance.now(); }));
     }
     this._updateTrayCountdown();
     // v2.00 the robber pickers sit above the hand fan (css); the board is fitted into the room above them

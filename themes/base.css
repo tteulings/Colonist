@@ -2272,6 +2272,8 @@ html[data-lab] .table .board-wrap { position: absolute !important; inset: 0 !imp
   .app.tray-open .dock .tray .tbtn { font-size: 12px; gap: 4px; padding: 0 4px; justify-content: center; }
   .app.tray-open .dock .tray .tbtn .ic { font-size: 18px; }
   .app.tray-open .dock .tray > [data-discard-ok] { grid-column: 1 / -1; }
+  /* one button per row where the words need it ("Annuleren", "Bevestigen"); still lower than the dock it replaces */
+  .app.tray-open .dock .tray > :is([data-place-cancel], [data-place]), .app.tray-open .dock .tray:not(:has(.victim)) > :is([data-rob-undo], [data-rob-now]) { grid-column: 1 / -1; }
   /* steal: one target per row (name and cards readable); four or more share two columns */
   /* (3+ victims come in a .vgrid: it spans the tray, one 40 px row each; four or more: two columns, short rows) */
   .app.tray-open .dock .tray > .victim { grid-column: 1 / -1; justify-content: flex-start; }
