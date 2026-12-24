@@ -150,7 +150,7 @@ async function fixes(b) {
     const p = await open(b, { on: true }), { G, wait } = p; await start(p); await setup(p); await wait(() => { const g = window.__colonistGame; return g._b3d.shown && g.currentPlayer?.isHuman && g.phase === "pre_roll"; }, null, 60000); await sleep(3000); await G(() => { window.__colonistGame._b3d.told = true; });
     // the report's picture against a real screenshot of the same moment, on the part between the tools and the hand
     const same = async (n) => {
-      await G(() => document.querySelectorAll(".sh-toast").forEach((e) => e.remove())); const real = (await p.page.screenshot()).toString("base64");
+      await G(() => { if (!document.getElementById("noToast")) document.head.insertAdjacentHTML("beforeend", "<style id=noToast>.sh-toast{display:none!important}</style>"); }); /* a hint may pop up at any moment; the report leaves them out */ const real = (await p.page.screenshot()).toString("base64");
       const r = await G(async (real) => {
         const m = await import("./src/feedback-shot.js"), t = await m.captureScreen({ skip: ".fb-sheet, .menu-sheet, .tm-settings, .sh-toast" }); if (!t?.url) return { like: -1 }; const c3 = document.getElementById("board"), R = c3.getBoundingClientRect(), y0 = Math.round(R.top + 110), h = Math.round(R.height - 230), W = innerWidth;
         const px = async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement("canvas"); c.width = W; c.height = innerHeight; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(i, 0, 0, W, innerHeight); return x.getImageData(0, y0, W, h).data; }, A = await px("data:image/png;base64," + real), B = await px(t.url); window.__shot = t.url; let like = 0, k = 0; const set = new Set();
