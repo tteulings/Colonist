@@ -186,7 +186,7 @@ const CORNER_ZONE_PX = 17;      // v2.0.38 css px around a legal corner where a 
 const BUILD_FIT_MIN = 0.8;        // v2.0.37 phones: the board may shrink to this share of its size to fit above the open build card (else it pans)
 const HAND_LIP = 16;            // the hand's cards start this far below the top of its fan (--fan-h)
 const PILL_MIN_FONT = 12.3;     // css px: a harbour pill's ratio ("2:1") never reads smaller than 12 px on a phone
-const LANDSCAPE_HEX_PX = 25, LANDSCAPE_MAX_ZOOM = 1.45, LANDSCAPE_ZOOM_BELOW = 20; // landscape phones: a land fitted under 20 css px per hex (Seafarers) opens zoomed in to about 25
+const LANDSCAPE_HEX_PX = 25, LANDSCAPE_MAX_ZOOM = 1.45, LANDSCAPE_ZOOM_BELOW = 20, LANDSCAPE_SETUP_MIN = 17; // landscape phones: a land fitted under 20 css px per hex (Seafarers) opens zoomed in to about 25
 const SEA_TOKEN_MIN = 20;       // w66 r4 css px: a Seafarers map whose number tokens read at least this big at Fit opens on the whole map
 const LAND_BEACH_X = 0.98, LAND_BEACH_Y = 1.08; // a land hex with its beach, in hex radii from its centre
 const HAND_MOVERS = new Set(["stole", "discarded", "traded", "bankTraded", "goldTaken", "goldStruck", "devPlayed", "produced", "received"]); // v2.0.11 events after which some hand is not what the chips last showed
@@ -7675,7 +7675,9 @@ class ColonistFullGame extends GameCore {
     }
     // v0.96 landscape phones: the land is height-bound there (the Seafarers hexes were ~19 px, their numbers unreadable).
     // The board opens zoomed in to a comfortable hex size, on your pieces, and pans; Fit (whole) shows all of it.
-    if (!whole && !seaFocused && this.isLandscapePhone && !this.labMode && this.geometry) {
+    // In the setup of a land game every free spot counts, so there it opens whole (a 5-6 player board on a 375 px high screen lost its lowest row).
+    const setupWhole = this.setupPhase && !this.sea && this.geometry && this.geometry.hexSize * t.scale >= LANDSCAPE_SETUP_MIN;
+    if (!whole && !seaFocused && !setupWhole && this.isLandscapePhone && !this.labMode && this.geometry) {
       const hexPx = this.geometry.hexSize * t.scale, z = clamp(LANDSCAPE_HEX_PX / hexPx, 1, LANDSCAPE_MAX_ZOOM);
       if (hexPx < LANDSCAPE_ZOOM_BELOW && z > 1.02) {
         const { box, vp } = this._viewFrame(), me = this._me?.();
