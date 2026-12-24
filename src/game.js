@@ -7137,22 +7137,23 @@ class ColonistFullGame extends GameCore {
     const seaTray = this.sea && !this.robberVictimOptions?.length ? this._seaTray(human, cur, tbtn, close) : null; // ⚓ robber/pirate, move ship, set-up ship
     if (seaTray) return seaTray;
     if (this.robberVictimOptions?.length) {
+      const stood = this.sea?.thief === "pirate" ? "" : this._hexLabel(this.geometry.hexes[this.robberHexId]); // the robber's tile (it has moved already)
       return { mode: "victims", hint: "Steal from…",
-        html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>1 random card</small></div>` + this._victimGrid(this.robberVictimOptions.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
+        html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><b class="steal-t" hidden></b>${stood ? `<em class="steal-w">${stood}</em>` : ""}<small>${stood ? `${stood} · 1 random card` : "1 random card"}</small></div>` + this._victimGrid(this.robberVictimOptions.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
           return tbtn(`data-steal="${id}" aria-label="${vi.aria}"`, vi.html, `victim pc-${id}`); })) };
     }
     if (this.pendingAction === "robber" && cb?.type === "robber") {
       const info = this._robberTileInfo(cb.id, cur);
       const hex = info.hex;
       const where = this._hexLabel(hex); // ⚓ "the sea" for the pirate
-      const blocks = info.prod ? `blocks ${RESOURCE_LABEL[info.prod.res] || TERRAIN_NAME[info.prod.res]} on ${info.prod.num}` : hex.resource === "sea" ? "no ships here for now" : "produces nothing";
+      const blocks = info.prod ? `blocks ${RESOURCE_LABEL[info.prod.res] || (info.prod.res === "gold" ? "Gold" : TERRAIN_NAME[info.prod.res])} on ${info.prod.num}` : hex.resource === "sea" ? "no ships here for now" : "produces nothing";
       const own = info.own ? " (yours too)" : "";
       const vic = info.victims;
       const pir = this.sea && hex.resource === "sea" ? this._seaPirateText(cb.id, cur) : null; // ⚓ the pirate's own words
       const lead = pir ? pir.hint : `Robber on ${where} · ${blocks}${own}`, sub = pir ? pir.sub : `${where} · ${blocks}`;
       if (vic.length > 1 && (!cb.victim || this.confirmPlacements)) {
         return { mode: "robber", hint: "Steal from…",
-          html: `<div class="steal-h">${icon(pir ? "pirate" : "robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>${pir ? sub : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
+          html: `<div class="steal-h">${icon(pir ? "pirate" : "robber")}<span>Steal from…</span><b class="steal-t" hidden></b><em class="steal-w">${where}</em><small>${pir ? sub : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
             return tbtn(`data-victim="${id}" aria-pressed="${cb.victim === id}" aria-label="${vi.aria}"`, vi.html, `victim pc-${id}${cb.victim === id ? " sel" : ""}`); }))
             + (this.confirmPlacements ? tbtn(`data-rob-now ${cb.victim != null ? "" : "disabled"}`, `${icon("check")}<span>Place</span>`, "primary") : "")
             + close("data-rob-undo", "Pick another tile") };
@@ -7461,7 +7462,7 @@ class ColonistFullGame extends GameCore {
     const oh = el.querySelector(".steal-h"), nh = t.content.querySelector(".steal-h");
     if (!!oh !== !!nh) return false;
     olds.forEach((b, i) => { if (b.innerHTML !== news[i].innerHTML) b.innerHTML = news[i].innerHTML; if (b.getAttribute("aria-label") !== news[i].getAttribute("aria-label")) b.setAttribute("aria-label", news[i].getAttribute("aria-label") || ""); });
-    if (oh) { const ns = nh.querySelector("small"), os = oh.querySelector("small"); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML;
+    if (oh) { ["small", ".steal-w"].forEach((k) => { const ns = nh.querySelector(k), os = oh.querySelector(k); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML; });
       const ni = nh.firstElementChild, oi = oh.firstElementChild; if (ni && oi && ni.tagName !== "SPAN" && oi.outerHTML !== ni.outerHTML) oi.replaceWith(ni); } // ⚓ pirate or robber
     return true;
   }
