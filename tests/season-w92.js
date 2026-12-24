@@ -29,7 +29,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const b = await chromium.launch(); const errors = [];
   const open = async ({ w = 360, h = 780, lang = "nl", pal = "light", force = "xmas", season = "on", sw = false } = {}) => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: sw ? "allow" : "block", locale: lang === "nl" ? "nl-NL" : "en-US" });
-    await ctx.addInitScript(() => { const mo = new MutationObserver(() => { if (document.body) { window.__atBody = document.documentElement.classList.contains("season-xmas"); mo.disconnect(); } }); mo.observe(document.documentElement, { childList: true, subtree: true }); });
+    await ctx.addInitScript(() => { const mo = new MutationObserver(() => { if (document.body) { window.__atBody = document.documentElement.classList.contains("season-xmas"); mo.disconnect(); } }); mo.observe(document, { childList: true, subtree: true }); });
     await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); },
       { colonist_sound: "off", colonist_lang: lang, "colonist.palette": pal, colonist_review_auto: "off", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.autoDarkToast": "1", "colonist.seasonForce": force, "colonist.season": season });
     const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(e.message));
