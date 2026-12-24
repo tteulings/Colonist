@@ -63,7 +63,7 @@ class View {
     this.on = on; this.dead = ""; this.hold = null; this.fails = 0; this.gaveUp = false; clearInterval(this.timer); clearTimeout(this.again);
     if (!on) { this.drop(); return; }
     if (!this.wired) { this.wired = true; const down = (n) => (e) => { if (e.target === this.g.canvas) this.press = { on: n, at: performance.now() }; }; window.addEventListener("pointerdown", down(true), true); ["pointerup", "pointercancel"].forEach((k) => window.addEventListener(k, () => { if (this.press) this.press = { on: false, at: performance.now() }; }, true)); document.addEventListener("visibilitychange", () => { if (!document.hidden) this.retry(); this.sync(); }); window.addEventListener("online", () => { if (this.dead && this.net) { this.fails = 0; if (this.gaveUp) { this.gaveUp = false; clearInterval(this.timer); this.timer = setInterval(() => this.look(), 350); } } this.retry(); }); document.addEventListener("colonist:palette", () => { this.night(); this.sync(); }); onLang(() => this.words()); }
-    this.gen0 = this.g.gameGen; this.timer = setInterval(() => this.look(), 350); setTimeout(() => { if (this.on && !this.board) import("./board3d/adapter.js").catch(() => 0); }, 1200); // on the start screen already, so that a game opens in 3D
+    this.gen0 = this.g.gameGen; this.timer = setInterval(() => this.look(), 350); setTimeout(() => { if (this.on && !this.board && !this.dead) import("./board3d/adapter.js").catch(() => 0); }, 1200); // on the start screen already, so that a game opens in 3D
     if (!webglOk()) { this.fail(tt("3D does not work on this phone or browser. The board stays flat.")); return; }
     this.sync();
   }
