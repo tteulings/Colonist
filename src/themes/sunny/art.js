@@ -147,7 +147,7 @@ const SCN = {
       [-44, cypress(-48, -30, 34)], [-52, roundTree(14, -50, 12)],
       [32, roundTree(-52, 40, 12, P.olive)], [62, cypress(-18, 66, 30)], [60, roundTree(36, 58, 12)],
     ];
-    if (snowy()) s += snowPatches([[-14, -66, 13, 4], [52, -20, 10, 3.4], [-62, 8, 9, 3], [12, 78, 12, 3.6]]);
+    if (snowy()) s += snowPatches([[-14, -68, 15, 2.6], [-60, 8, 11, 2.2]]); // (flat and few: round dabs read as sheep)
     return s + sortY(it);
   },
   sheep() {

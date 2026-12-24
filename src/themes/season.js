@@ -145,8 +145,6 @@ export function snowflakePath(r) {
 const svgUri = (s) => `url("data:image/svg+xml,${encodeURIComponent(s)}")`;
 // a soft snow edge, 9 px high, repeating sideways; the picture is 1600 px tall and empty below the edge (so it never repeats down a card)
 const SNOW_EDGE = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="1600" viewBox="0 0 96 1600"><path d="M0,0 H96 V4.6 Q90,8.4 84,5.2 Q79,9.6 72,5.6 Q66,7.4 60,4.8 Q54,10 47,5.4 Q40,7.8 34,5 Q28,9 21,5.2 Q14,8 8,4.8 Q4,7 0,4.6Z" fill="#FFFFFF" fill-opacity=".92"/><path d="M0,4.6 Q4,7 8,4.8 Q14,8 21,5.2 Q28,9 34,5 Q40,7.8 47,5.4 Q54,10 60,4.8 Q66,7.4 72,5.6 Q79,9.6 84,5.2 Q90,8.4 96,4.6" fill="none" stroke="#B9CCDA" stroke-opacity=".7" stroke-width=".8"/></svg>`);
-// a string of small warm lights (still), 10 px high, repeating sideways
-const GARLAND = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="84" height="10" viewBox="0 0 84 10"><path d="M0,2 Q10.5,6 21,2 Q31.5,6 42,2 Q52.5,6 63,2 Q73.5,6 84,2" fill="none" stroke="#3A2C1E" stroke-opacity=".55" stroke-width=".8"/>${[[10.5, "#FFD86E"], [31.5, "#FF9F5A"], [52.5, "#FFF0B5"], [73.5, "#F2614A"]].map(([x, c]) => `<circle cx="${x}" cy="5.6" r="5" fill="${c}" fill-opacity=".22"/><circle cx="${x}" cy="5.4" r="2.2" fill="${c}" stroke="#5A3A14" stroke-opacity=".5" stroke-width=".5"/>`).join("")}</svg>`);
 // a few still flakes for the start screen's background (faint, in the theme's own colours underneath)
 const FLAKES = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="220" viewBox="0 0 180 220" fill="#FFFFFF">${[[18, 30, 1.6, 0.5], [92, 14, 1.1, 0.4], [150, 52, 1.9, 0.45], [60, 88, 1.3, 0.35], [128, 120, 1.0, 0.4], [30, 150, 1.8, 0.4], [104, 182, 1.4, 0.45], [168, 196, 1.1, 0.35], [76, 210, 0.9, 0.3]].map(([x, y, r, o]) => `<circle cx="${x}" cy="${y}" r="${r}" fill-opacity="${o}"/>`).join("")}</svg>`);
 // the logo's cap of snow (over the logo's top, 40 x 12 at the logo's size)
@@ -156,20 +154,20 @@ const TREE = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="
 
 // The snow edge is its own layer (a ::before over the card's top), so every card keeps its own background (gold, gradients, paper).
 const CSS = (id) => `
-html.season-${id} { --season-snow: ${SNOW_EDGE}; --season-lights: ${GARLAND}; }
+html.season-${id} { --season-snow: ${SNOW_EDGE}; }
 html.season-${id} .sh-card { position: relative; }
-html.season-${id} .sh-card::before, html.season-${id} .sh-sheet::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 12px; border-radius: inherit; pointer-events: none; z-index: 1;
+html.season-${id} .sh-card::before, html.season-${id} .sh-sheet::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 26px; border-top-left-radius: inherit; border-top-right-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; pointer-events: none; z-index: 1;
   background: var(--season-snow) left top / 96px auto repeat-x; filter: drop-shadow(0 1.2px .6px rgba(60,110,160,.45)); }
-/* a string of lights under a sheet's header (not on the start screen: its band clips to its own box, and lights inside it touch the text) */
-html.season-${id} .sh-sheet .sh-sheet-head { background: var(--season-lights) left bottom / 84px 10px repeat-x; }
+/* (no string of lights under the headers: a header's second line (Fog, Rush) runs to its bottom, and on the start screen the band
+   clips to its own box) */
 /* the decorated tree in the header, standing on its bottom edge, between the title and the settings button (not at 320 px or large text) */
 html.season-${id} .home.sh-home .hm-brand.sh-brand::before { content: ""; position: absolute; right: 47px; bottom: 6px; width: 30px; height: 42px; pointer-events: none; background: ${TREE} center bottom / contain no-repeat; }
 @media (max-width: 349px) { html.season-${id} .home.sh-home .hm-brand.sh-brand::before { display: none; } }
 html.season-${id}[data-textsize="large"] .home.sh-home .hm-brand.sh-brand::before { display: none; }
 /* a small one at the end of the menu's header line */
-html.season-${id} .menu-sheet .sh-sheet-head { background: ${TREE} right 56px center / auto 30px no-repeat, var(--season-lights) left bottom / 84px 10px repeat-x; }
-/* the start screen: a few still flakes over its own background */
-html.season-${id} .home.sh-home { background-image: ${FLAKES}; background-size: 180px 220px; }
+html.season-${id} .menu-sheet .sh-sheet-head { background: ${TREE} right 56px center / auto 30px no-repeat; }
+/* the start screen: a few still flakes over its own background, under its cards */
+html.season-${id} .home.sh-home::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${FLAKES} 0 0 / 180px 220px repeat; } /* (its own layer: the start screen keeps its own sea, overlay and Dusk sunset) */
 /* the logo: a cap of snow (over its top, outside the layout) */
 html.season-${id} .home.sh-home .sh-brand .hm-logo { background: ${LOGO_CAP} center top / 100% auto no-repeat; overflow: visible; }
 /* the map cards: a thin snow edge on the picture (the board stays clear) */
