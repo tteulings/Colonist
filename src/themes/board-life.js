@@ -19,6 +19,8 @@
 //    and scale (drawPatchesArt / landCache), rebuilt only when the towns, robber, fog, palette or the layer (theme, style, zoom level) change, and
 //    drawn as vectors only while a patch grows in; a pinch scales the bitmap. The Classic style's canvas draws them as vectors with the board
 //    (drawPatchesWorld). A drawing failure turns the land off, never the board. They show while the setting is on (also with reduced motion).
+import { trainPieces, drawLoco, drawCar, drawPuff, drawRails } from "./train.js"; // w94 the train instead of the covered wagon
+const trainRails = () => { try { return localStorage.getItem("colonist.trainRails") === "on"; } catch (_) { return false; } }; // (rails under the train: to compare, off by default)
 import { motionReduced } from "./manager.js";
 import { harbourBadges, harbourScale } from "./art-util.js";
 import { LifeSim, clamp01 } from "./board-life-sim.js";
@@ -496,52 +498,59 @@ export class BoardLife {
   }
 
   wagonSprite(w, now, px, night) {
-    const S = this.sim, p = S.at(w), b = Math.max(this.hs * 0.18, 7.7 * px), flip = Math.cos(p.ang) < 0 ? -1 : 1;
+    // w94 a small steam train (src/themes/train.js): the locomotive and two cars, each at its own place along the road (they follow
+    // each other round a corner); turning back it reverses (the locomotive keeps facing the way it came). As long as the wagon was, a bit longer.
+    const S = this.sim, b = Math.max(this.hs * 0.18, 7.7 * px);
+    const at = (d) => { if (d >= 0 && d <= w.L) return S.at(w, d); const e = S.at(w, d < 0 ? 0 : w.L), dd = d < 0 ? d : d - w.L; return { x: e.x + Math.cos(e.ang) * dd, y: e.y + Math.sin(e.ang) * dd, ang: e.ang }; };
+    const P = trainPieces(at, w, b);
     // solid along the road: it fades only at its route's ends and, whole, near the pirate or into the fog (behind the robber it is clipped)
-    // (its own outline: ox to tailboard ~3.1 b long, hood to wheels ~1.6 b high; a circle of 1.55 b round its middle)
-    const cx = p.x + flip * 0.45 * b, cy = p.y - 0.2 * b, rr = 1.55 * b;
+    const cx = (P[0].x + P[2].x) / 2, cy = (P[0].y + P[2].y) / 2 - 0.35 * b, rr = Math.hypot(P[0].x - P[2].x, P[0].y - P[2].y) / 2 + 0.9 * b;
     const a = S.fade(w) * clamp01((this.gapTo(cx, cy, false, ["pir", "fog"]) - rr) / (rr * 0.3));
     w._a = a;
-    // it goes UNDER a token / label / the robber it touches: drawn clipped round those shapes (redrawn each frame then: the clip moves on it)
     const under = new Set(); if (a > 0.01) this.touching(cx, cy, rr, under);
-    let rel = flip > 0 ? p.ang : Math.PI - p.ang; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
-    const tilt = Math.round((Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0) * 100) / 100;
     const st = w.startle ? clamp01((now - w.startle) / 450) : 1;
-    const jolt = st < 1 ? Math.sin(st * Math.PI) * b * 0.45 : w.holdUntil && now < w.holdUntil ? 0 : Math.abs(Math.sin(now / 120 + (w.phase || 0))) * b * 0.05; // a startled hop when it turns back
-    const ax = p.x, ay = p.y + b * 0.25 - jolt;
-    const sig = `${flip}|${tilt}|${b.toFixed(3)}|${w.seat}|${night}`;
-    this.sprite(w, { ax, ay, box: [ax - 2.3 * b, ay - 1.6 * b, ax + 2.3 * b, ay + 0.95 * b], z: 5, a, sig, live: under.size > 0, paint: (ctx) => this.drawWagon(ctx, { ax, ay, b, flip, tilt, under, cx, cy, rr, seat: w.seat }, px, night) });
+    const jolt = st < 1 ? Math.sin(st * Math.PI) * b * 0.3 : 0; // a small startled jump when it has to turn back
+    P.forEach((q) => {
+      const flip = (Math.cos(q.ang) < 0 ? -1 : 1) * (w.back ? -1 : 1); let rel = flip * (w.back ? -1 : 1) > 0 ? q.ang : Math.PI - q.ang; while (rel > Math.PI) rel -= TAU; while (rel < -Math.PI) rel += TAU;
+      q.flip = flip; q.tilt = Math.round((Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0) * 100) / 100; q.y += b * 0.25 - jolt;
+    });
+    // now and then a small puff of steam (about every 6 to 9 s, 1.4 s long); none while it stands startled
+    if (!w._puff || now > w._puff + 1400) w._puff = (w._puff ? w._puff : now - 2000 * ((w.phase || 0) % 1)) + 6000 + ((Math.sin((w.phase || 1) * 97 + (w._puff || 0)) + 1) * 1500);
+    const pt = now >= w._puff && now < w._puff + 1400 && st >= 1 ? Math.round(((now - w._puff) / 1400) * 14) / 14 : -1;
+    const rails = trainRails();
+    if (!w._cargo) w._cargo = this.cargoFor(P[0]);
+    const ax = P[0].x, ay = P[0].y, r0 = (v) => Math.round(v * 4) / 4;
+    const sig = `${P.map((q) => `${r0(q.x - ax)},${r0(q.y - ay)},${q.flip},${q.tilt}`).join(";")}|${pt}|${b.toFixed(3)}|${w.seat}|${night}|${rails}`;
+    const xs = P.map((q) => q.x), ys = P.map((q) => q.y);
+    this.sprite(w, { ax, ay, box: [Math.min(...xs) - 1.1 * b, Math.min(...ys) - 1.7 * b, Math.max(...xs) + 1.1 * b, Math.max(...ys) + 0.95 * b], z: 5, a, sig, live: under.size > 0, paint: (ctx) => this.drawTrain(ctx, { P, b, under, cx, cy, rr, seat: w.seat, pt, rails, cargo: w._cargo, at, w }, px, night) });
   }
 
-  /** An upright side-view covered wagon (like the houses, boats and robber): a light canvas hood with a stripe in the player's colour, a wooden
-   *  bed, two wheels, a brown ox in front; thin outline; mirrored by the travel direction, tilted at most a little on a slanting road. */
-  drawWagon(ctx, q, px, night) {
-    const { ax, ay, b, flip, tilt, under, cx, cy, rr } = q, c = this.pc(q.seat), lw = Math.max(0.75 * px, b * 0.065), ink = "rgba(40,28,18,.85)";
+  /** The two kinds of load of the cars: what the land round the train's start gives (the two nearest land tiles). */
+  cargoFor(p) {
+    const G = this.g.geometry, KIND = { wood: "wood", brick: "brick", sheep: "sheep", wheat: "wheat", ore: "ore" };
+    const near = G.hexes.filter((h) => KIND[h.resource] && !h.lake).map((h) => ({ k: KIND[h.resource], d: Math.hypot(h.center.x - p.x, h.center.y - p.y) })).sort((x, y) => x.d - y.d);
+    return [near[0]?.k || "", (near[1] || near[0])?.k || ""];
+  }
+
+  drawTrain(ctx, q, px, night) {
+    const { P, b, under, cx, cy, rr } = q, c = this.pc(q.seat), lw = Math.max(0.75 * px, b * 0.06), ink = "rgba(40,28,18,.85)";
     ctx.save();
-    // one clip per shape (the box minus that shape, even-odd): clips intersect, so shapes that overlap (the robber's body and head) are both
-    // left out; one path with them all would draw their overlap again
+    // one clip per shape (the box minus that shape, even-odd), as the wagon had
     under.forEach((s) => {
       const clip = new Path2D(); clip.rect(cx - rr * 2, cy - rr * 2, rr * 4, rr * 4);
       if (s.r != null) { clip.moveTo(s.x + s.r, s.y); clip.arc(s.x, s.y, s.r, 0, TAU); } else if (clip.roundRect) clip.roundRect(s.x, s.y, s.w, s.h, Math.min(s.h, s.w) / 2); else clip.rect(s.x, s.y, s.w, s.h);
       ctx.clip(clip, "evenodd");
     });
-    ctx.translate(ax, ay); ctx.scale(flip, 1); ctx.rotate(tilt);
-    ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = ink; ctx.lineWidth = lw;
-    // the ox: brown body, head, legs, the yoke pole
-    ctx.strokeStyle = "#6A4A30"; ctx.lineWidth = lw * 1.6;
-    ctx.beginPath(); ctx.moveTo(0.9 * b, -0.05 * b); ctx.lineTo(1.22 * b, -0.08 * b); ctx.moveTo(1.24 * b, 0.02 * b); ctx.lineTo(1.24 * b, 0.33 * b); ctx.moveTo(1.62 * b, 0.02 * b); ctx.lineTo(1.62 * b, 0.33 * b); ctx.stroke();
-    ctx.strokeStyle = ink; ctx.lineWidth = lw;
-    ctx.fillStyle = night ? "#9A7452" : "#B07E52";
-    ctx.beginPath(); ctx.ellipse(1.43 * b, -0.13 * b, 0.36 * b, 0.23 * b, 0, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(1.86 * b, -0.25 * b, 0.15 * b, 0.12 * b, 0.4, 0, TAU); ctx.fill(); ctx.stroke();
-    // wooden bed, light hood with the player's stripe
-    ctx.beginPath(); ctx.rect(-0.95 * b, -0.3 * b, 1.85 * b, 0.36 * b); ctx.fillStyle = night ? "#8A6646" : "#A57A50"; ctx.fill(); ctx.stroke();
-    const hood = new Path2D(); hood.moveTo(-0.92 * b, -0.3 * b); hood.bezierCurveTo(-1.0 * b, -1.42 * b, 0.86 * b, -1.42 * b, 0.8 * b, -0.3 * b); hood.closePath();
-    ctx.fillStyle = night ? "#EFE8D6" : "#FFFBF0"; ctx.fill(hood);
-    ctx.save(); ctx.clip(hood); ctx.fillStyle = c.base; ctx.fillRect(-1.1 * b, -0.72 * b, 2.1 * b, 0.22 * b); ctx.restore();
-    ctx.stroke(hood);
-    // two wheels
-    [-0.55, 0.5].forEach((x) => { ctx.beginPath(); ctx.arc(x * b, 0.12 * b, 0.25 * b, 0, TAU); ctx.fillStyle = night ? "#6E5038" : "#7E5A3A"; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(x * b, 0.12 * b, 0.07 * b, 0, TAU); ctx.fillStyle = ink; ctx.fill(); });
+    if (q.rails) { const d0 = Math.min(q.w.d, q.w.d + (q.w.back ? 1 : -1) * 2.6 * b) - 0.6 * b, d1 = Math.max(q.w.d, q.w.d + (q.w.back ? 1 : -1) * 2.6 * b) + 0.6 * b, pts = []; for (let d = d0; d <= d1 + 1e-6; d += b * 0.22) { const p = q.at(d); pts.push({ x: p.x, y: p.y + b * 0.06, ang: p.ang }); } drawRails(ctx, pts, b * 0.2, night); }
+    // back to front on the screen: the lower piece last
+    [...P].sort((x, y) => x.y - y.y).forEach((p) => {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.flip, 1); ctx.rotate(p.tilt);
+      // a light halo round each piece (as the pieces on the board have), so it reads on a road of the same colour
+      if ("filter" in ctx) { const h = Math.max(1, 1.4 * px); ctx.filter = `drop-shadow(0 0 ${h}px ${night ? "rgba(240,232,214,.9)" : "#FFFBF0"}) drop-shadow(0 0 ${h * 0.6}px ${night ? "rgba(240,232,214,.9)" : "#FFFBF0"})`; }
+      if (p.kind === "loco") drawLoco(ctx, b, c, night, lw, ink); else drawCar(ctx, b, c, q.cargo[p.i - 1], night, lw, ink);
+      ctx.filter = "none"; if (p.kind === "loco" && q.pt >= 0) drawPuff(ctx, b, q.pt, night);
+      ctx.restore();
+    });
     ctx.restore();
   }
 
