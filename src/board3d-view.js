@@ -97,13 +97,13 @@ class View {
   }
   /** The legal spots, and the one that waits for Place. */
   marks() {
-    if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, key = s ? `${this.sig.length}|${g.currentPlayer.id}|${s.nodes}|${s.cities}|${s.edges}|${s.hexes}|${c ? c.type + c.id : ""}` : ""; if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.(s && { nodes: s.nodes, cities: s.cities || [], edges: s.edges, hexes: s.hexes || null, color: this.mod.seatColor(g, g.currentPlayer), chosen: c ? { edge: c.type === "road", hex: c.type === "robber", id: c.id } : null }); }
+    if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, rob = g._stealSpots?.() || null, up = rob ? rob.spots.filter((q) => q.node != null && (rob.sel == null || rob.sel === q.owner)).map((q) => q.node) : s?.cities || [], key = s || rob ? `${this.sig.length}|${g.currentPlayer.id}|${s?.nodes}|${up}|${s?.edges}|${s?.hexes}|${rob ? "rob" + rob.hexId : c ? c.type + c.id : ""}` : ""; /* the robber: the tile, and rings round whom you can rob there */ if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.((s || rob) && { nodes: s?.nodes || [], cities: up, tints: rob ? Object.fromEntries(rob.spots.filter((q) => q.node != null).map((q) => [q.node, this.mod.seatColor(g, g.players[q.owner])])) : null, edges: s?.edges || [], hexes: s?.hexes || null, color: rob ? "#E0A100" : this.mod.seatColor(g, g.currentPlayer), chosen: rob ? { hex: true, id: rob.hexId } : c ? { edge: c.type === "road", hex: false, id: c.id } : null }); }
     this.above(c); this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
   }
   /** On a phone the sheet "Steal from" may lie over the tile you chose: the island slides up. */
   above(c) {
     if (!c || c.type !== "robber" || !this.g.isMobileLayout) { this.board.lower?.(); return; } if (this.board.lifted) return;
-    const e = document.getElementById("dockPicker"), r = e && !e.hidden ? e.getBoundingClientRect() : null, R = this.canvas.getBoundingClientRect(); if (r?.height && r.top > R.top + 120 && r.top < R.bottom) this.board.lift?.(c.id, r.top - R.top);
+    const e = document.getElementById("dockPicker"), r = e && !e.hidden ? e.getBoundingClientRect() : null, R = this.canvas.getBoundingClientRect(); if (r?.height && r.width > R.width * 0.6 /* not the buttons beside the board of a phone on its side */ && r.top > R.top + 120 && r.top < R.bottom) this.board.lift?.(c.id, r.top - R.top);
   }
   /** On a computer the chosen spot gets its tick beside it, as on the flat board (a phone has Place in the bar below). */
   okay(c) {
@@ -211,13 +211,13 @@ class View {
     const g = this.g; if (g.sea) { if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); return; } if (p.x == null) return; if (this.built && performance.now() - this.built.t < 350 && Math.hypot(p.px - this.built.x, p.py - this.built.y) < 24) return; // the second half of a double tap is not the next pick
     if (this.fresh) { const t = this.board.since; if (t == null || (p.at ?? performance.now()) < t + 350) return; this.fresh = false; } // just swapped: that finger was on its way to the flat picture
     const had = this.pieces();
-    const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = g.canvas.getBoundingClientRect(); let { x, y } = at; this.marks(); g._tapScale = this.board.ppu / G.hexSize; const own = s && !s.hexes ? this.board.onPlace(p.px, p.py) : null;
-    if (own != null) ({ x, y } = G.nodes[own]); // on a village or city itself: a city there, or nothing; never a road beside it
+    const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = g.canvas.getBoundingClientRect(); let { x, y } = at; this.marks(); g._tapScale = this.board.ppu / G.hexSize; const rob = g._stealSpots?.(), own = (s && !s.hexes) || rob ? this.board.onPlace(p.px, p.py) : null;
+    if (own != null && (!rob || rob.many) && (!rob || rob.spots.some((q) => q.node === own))) ({ x, y } = G.nodes[own]); // on a village or city itself: a city there, or nothing; never a road beside it
     else if (s && !s.hexes && (g.setupPhase || !this.meant(x, y))) { // set-up: always the nearest spot; later the game's own rule (corner or road, "when unsure") goes first, and the nearest spot in sight only helps where it finds nothing
       const n = this.board.nearest(p.px, p.py); if (n?.unclear) { g._tapScale = 0; this.board.closer(p.px, p.py); return; }
       if (n?.edge) { const [a, b] = G.edges[n.id].nodes.map((i) => G.nodes[i]); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; } else if (n) ({ x, y } = G.nodes[n.id]);
     }
-    const q = g.worldToScreen(x, y); try { g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight }); } finally { g._tapScale = 0; } g.renderStatusAndControls(); if (this.pieces() !== had) this.built = { t: performance.now(), x: p.px, y: p.py }; this.look();
+    const q = g.worldToScreen(x, y); try { g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight, t: p.at }); } finally { g._tapScale = 0; } g.renderStatusAndControls(); if (this.pieces() !== had) this.built = { t: performance.now(), x: p.px, y: p.py }; this.look();
   }
   /** Would the game itself find a spot under this tap? */
   meant(x, y) { const g = this.g; try { return !!g._buildTargetAt(g.currentPlayer, x, y); } catch (_) { return false; } }
@@ -296,6 +296,7 @@ const CSS = `
 #boardWrap:has(#board3d.on) #cancelActionBtn{position:absolute;right:6px;top:6px;height:30px;min-height:30px;padding:0 10px;font-size:13px}
 #boardWrap:has(#board3d.on) #cancelActionBtn::after{content:"";position:absolute;inset:-6px -6px -8px -6px}
 #boardWrap:has(#board3d.on) #cancelActionBtn .kbd{display:none}
+.app.robber-pick #boardWrap:has(#board3d.on) #lastDiceDisplay .dl,#boardWrap:has(#board3d.on):has(#cancelActionBtn:not([hidden])) #lastDiceDisplay .dl{display:none}
 }
 html[data-table3d] #board3d{-webkit-mask-image:none;mask-image:none;--b3dm:none}
 html[data-table3d] #boardWrap{overflow:visible}

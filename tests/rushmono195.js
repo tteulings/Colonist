@@ -131,7 +131,7 @@ async function run(W, H, lang) {
     const pt = await G(() => { const g = window.__colonistGame; const h = g.geometry.hexes.find((h) => h.id !== g.robberHexId && h.resource && h.resource !== "desert" && g._robberHexAllowed(h.id, g.players[0])); if (!h) return null;
       const sc = g.worldToScreen(h.center.x, h.center.y); const r = g.canvas.getBoundingClientRect(); return { x: r.left + (sc.x * r.width) / g.boardWidth, y: r.top + (sc.y * r.height) / g.boardHeight, id: h.id }; });
     await page.touchscreen.tap(pt.x, pt.y); await sleep(700);
-    if (await G(() => window.__colonistGame.confirmBuild?.type === "robber" && !window.__colonistGame._robberTimer)) await G(() => window.__colonistGame._confirmViaIcon());
+    if (await G(() => window.__colonistGame.confirmBuild?.type === "robber" && !window.__colonistGame._robberTimer)) { await sleep(700); await tapEl("#dockPicker [data-victim]", false); } // several to rob: the robber waits until you choose
     for (let i = 0; i < 12 && (await G(() => window.__colonistGame.pendingAction === "robber" || window.__colonistGame.robberVictimOptions?.length > 0)); i++) {
       if (await G(() => window.__colonistGame.robberVictimOptions?.length > 0)) await tapEl("#dockPicker [data-steal]", false);
       await sleep(500);
