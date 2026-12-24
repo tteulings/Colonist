@@ -168,6 +168,8 @@ html { --pz-run: #2D6BC4; } html[data-palette="night"], html[data-palette="dusk"
 .pz-lvcap { margin: 8px 3px 4px !important; font: 700 12px/1.2 var(--font-body) !important; color: var(--ink-soft) !important; }
 .pz-wd { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 8px; } .pz-wd small { text-align: center; font: 750 11.5px/1.6 var(--font-body); color: var(--ink-soft); }
 .pz-cal { display: grid; grid-template-columns: repeat(7, 1fr); column-gap: 2px; row-gap: 16px; } /* r2 360: 7 x 42.3 px; the row gap holds the streak line */
+/* w87 phones: the seven columns take a little of the card's side padding, so a day is 44 px wide at 360 px, at every text size (320 px has no room for 7 x 44) */
+@media (max-width: 400px) { .pz-wd, .pz-cal { margin-left: -8px; margin-right: -8px; column-gap: 1px; } }
 .pz-cal:has(.pz-dc.run) { padding-bottom: 14px; } /* r3 the streak line and its sun stay inside the card when they end on the last row */
 .pz-dc { position: relative; box-sizing: border-box; min-width: 0; height: 46px; margin: 0; padding: 7px 0 0; border: 0; border-radius: 11px; display: grid; place-items: center; background: transparent;
   font: 650 12.5px/1 var(--font-body); color: var(--ink-soft); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; box-shadow: none; transform: none; }
