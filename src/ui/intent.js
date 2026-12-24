@@ -192,6 +192,7 @@ export class UiEngine extends Engine {
   }
   _do_respondTrade(a, p) {
     const g = this.g, ui = this._ui;
+    if (ui?.counter) return g._counterNow(a.offer, a.give, a.want); // w89 a counter-offer to the maker of the offer card
     if (ui?.rushOffer) return g._resolveRushOffer(a.offer, ui.rushOffer.yes);
     if (ui?.incoming) return g._resolveIncomingNow(ui.incoming.accepted, ui.incoming.expired);
     if (ui?.swap) { this._offers = []; return g._playerTradeSwapNow(g.currentPlayer, ui.swap.partner, ui.swap.gave, ui.swap.got); }
@@ -220,9 +221,25 @@ export class UiEngine extends Engine {
       if (!pit) return out;
       if (RES.every((r) => (p.resources[r] || 0) >= (pit.want[r] || 0)) && RES.every((r) => (pit.fromPlayer.resources[r] || 0) >= (pit.give[r] || 0))) out.push({ actor: prompt.actor, type: "respondTrade", offer: pit.id, answer: "accept" });
       out.push({ actor: prompt.actor, type: "respondTrade", offer: pit.id, answer: "reject" });
+      this._counterChoice(prompt, out);
       return out;
     }
-    return super._legalOf(prompt, only);
+    const out = super._legalOf(prompt, only);
+    if (prompt.legacy && (!only || only === "respondTrade")) this._counterChoice(prompt, out);
+    return out;
+  }
+  /** The offer card's third answer (Classic and Rush): a counter-offer, once per offer, one level deep. */
+  _counterChoice(prompt, out) {
+    if (this.g._counterAllowed?.(this.g._counterSource(prompt.offer))) out.push({ actor: prompt.actor, type: "respondTrade", offer: prompt.offer, answer: "counter", choose: true });
+  }
+  _validateChoose(desc, a, prompt) {
+    if (a.type !== "respondTrade" || !(prompt?.incoming || prompt?.legacy)) return super._validateChoose(desc, a, prompt);
+    const src = this.g._counterSource(a.offer), n = (h) => RES.reduce((k, r) => k + (h?.[r] || 0), 0), pays = (p, h) => RES.every((r) => (p.resources[r] || 0) >= (h[r] || 0));
+    if (!src || a.offer !== prompt.offer) return "no such offer";
+    if (!n(a.give) || !n(a.want)) return "an offer gives and asks at least one card";
+    if (RES.some((r) => a.give[r] > 0 && a.want[r] > 0)) return "cannot give and ask the same resource";
+    // pass & play: a person who cannot pay finds the tick greyed out (as with every offer between people), so nobody learns their hand here
+    return pays(src.to, a.give) && (src.from.isHuman || pays(src.from, a.want)) ? null : "a counter must be payable on both sides";
   }
 }
 

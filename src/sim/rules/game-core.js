@@ -3886,7 +3886,7 @@ export class GameCore {
     }
     this._updateTrayCountdown();
     // v0.93: a finger on the open card holds its clock (reading it never runs it out)
-    if (this._offerHeld && r.offers[0]?.armed && !r.paused) r.offers[0].expiresAt += dt;
+    if ((this._offerHeld || this._counter) && r.offers[0]?.armed && !r.paused) r.offers[0].expiresAt += dt;
     // only the open card's clock runs (offers waiting behind it start theirs when they come up)
     if (r.offers.some((o) => o.armed && o.expiresAt <= r.clockMs)) {
       r.offers = r.offers.filter((o) => !(o.armed && o.expiresAt <= r.clockMs));

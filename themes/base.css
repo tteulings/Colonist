@@ -2787,3 +2787,23 @@ html[data-textsize="large"] { zoom: 1.25; --dvh: calc(100dvh / 1.25); --dvw: cal
     -webkit-backdrop-filter: blur(5px) saturate(1.15); backdrop-filter: blur(5px) saturate(1.15); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
   .app #boardWrap .dice-tray .die-svg { opacity: .82; } /* the dice faces too: a harbour under them still shows */
 }
+
+/* ── w89 the counter-offer: a third button on the offer card, and the trade sheet addressed to one player ── */
+.app .rush-offer-counter { flex: none; min-width: 54px; height: 46px; padding: 0 3px; border-radius: 14px; background: var(--btn); border: var(--btn-border); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; font: 750 11.5px/1.1 var(--font-body); }
+.app .rush-offer-counter .ic { font-size: 20px; }
+.app .rush-offer.can-counter { gap: 6px; }
+.app .rush-offer.can-counter .rush-offer-deal .oc .on { display: none; }
+.rush-offer .ro-note { margin-top: 3px; font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--ink-soft); }
+.app .rush-offer.hs-offer .rush-offer-counter { flex-direction: row; gap: 5px; padding: 0 12px; height: 44px; border-radius: 999px; font-size: 14px; }
+.tcline { display: flex; align-items: center; gap: 8px; margin: 2px 48px 6px 0; min-height: 34px; }
+.tcline[hidden] { display: none; }
+.tcline .avatar { --av: 32px; --av-ring: 2px; flex: none; }
+.tcline .tcl { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.tcline .tcl b { font-size: 15px; font-weight: 800; color: var(--heading); }
+.tcline .tcl small { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); }
+.tcline .tcl small .rd { display: inline-flex; align-items: center; gap: 1px; color: var(--ink); }
+.tcline .tcl small .rd .ic { font-size: 17px; }
+.app .trade-sheet.counter .tplayers { display: none; }
+.app .trade-sheet.counter .sheet-head .btn.icon-only { width: 44px; height: 44px; }
+.app .trade-sheet.counter .trade-foot .btnrow.two { grid-template-columns: auto minmax(0, 1fr); } /* the send button keeps the name whole */
+.rush-offer.rush .ro-note { padding-bottom: 3px; }
