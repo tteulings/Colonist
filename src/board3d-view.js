@@ -9,7 +9,10 @@ import { motionReduced, effectivePalette, storedThemeId, saveThemeId, THEMES } f
 const KEY = "colonist_board3d", FLAT = "colonist.flatTheme", NOTE = "colonist_board3d_note", BACK_MS = 900, LOOK_S = 0.5 /* 3D has just come back: what answers to the robber waits until you can see it */;
 const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } };
 /** w91 How the 3D island looks: "" the living island, "world" a realistic landscape (src/board3d/world.js). The one place that decides; ISLAND in the storage tries the other one. */
-const ISLAND = "colonist_board3d_island", ISLAND_NOW = "", islandStyle = () => { const s = get(ISLAND) ?? ISLAND_NOW; return s === "world" ? s : ""; };
+const ISLAND = "colonist_board3d_island", ISLAND_NOW = "world", WORLD_MAPS = ["island"], // the maps the world look is good enough for; any other keeps the island it has (Rush plays on the same maps)
+  mapOf = (g) => { const b = g.settings?.board || "island"; return b === "island" && g.players.length > 4 ? "island6" : b; }, islandStyle = (g) => { if (tired) return ""; const s = get(ISLAND); return s === "world" || (s == null && ISLAND_NOW === "world" && WORLD_MAPS.includes(mapOf(g)) && Date.now() / 864e5 - (get(WORLD_OFF) || 0) >= 14) ? "world" : ""; };
+/** The world look was too much here: too slow even at its lighter level (then not again for two weeks), or it stopped (then not until the page opens again). The living island takes over by itself. */
+const WORLD_OFF = "colonist_world_off", WORLD_WAIT = 20000; let tired = false;
 /** This phone needed the lighter level (measured, see world.js poll). After two weeks it may show again what it can do. */
 const LEVEL = "colonist_world_level", levelNow = () => (Date.now() / 864e5 - (get(LEVEL) || 0) < 14 ? "light" : "full");
 export const board3dOn = () => get(KEY) === "3d" && !view?.gaveUp;
@@ -122,14 +125,15 @@ class View {
       try {
         const [mod] = await Promise.all([import("./board3d/adapter.js"), Promise.race([document.fonts?.load("700 100px Outfit", "0123456789:"), new Promise((r) => setTimeout(r, 1200))]).catch(() => 0)]); if (gen !== this.gen || !this.on) return;
         this.mod = mod; loaded = true; this.dom(); this.canvas.style.visibility = "hidden";
-        this.board = mod.createBoard3D(this.canvas, { calm: motionReduced, pad: () => this.pads(), style: islandStyle(), level: levelNow(), onLight: () => put(LEVEL, String(Math.floor(Date.now() / 864e5))), onReady: () => this.sync(), onTap: (p) => this.tap(p), onSlow: () => this.slow(), onLost: () => this.fail(tt("The 3D board stopped. The flat board is back."), true) }); this.night(); this.sig = "";
+        this.board = mod.createBoard3D(this.canvas, { calm: motionReduced, pad: () => this.pads(), style: (this.style = islandStyle(g)), level: levelNow(), onLight: () => put(LEVEL, String(Math.floor(Date.now() / 864e5))), onReady: () => this.sync(), onTap: (p) => this.tap(p), onSlow: () => { if (get(ISLAND) === "world" || !this.plainer(true)) this.slow(); }, onLost: () => this.fail(tt("The 3D board stopped. The flat board is back."), true) }); this.night(); this.sig = ""; this.madeAt = performance.now();
       } catch (e) { console.warn("[3D board]", e); this.fail(navigator.onLine === false ? tt("The 3D board is not on this phone yet. It needs the internet once.") : tt("The 3D board could not start. The board stays flat."), !loaded, !loaded); return; } finally { this.loading = false; }
       this.look(); return;
     }
+    if (this.style !== islandStyle(g)) { this.drop(); this.look(); return; } // a new game on a map with the other look
     this.board.steep?.(g.setupPhase && !g.sea);
     const now = performance.now(), wait = this.shown && now - this.last < 300; // Rush: many builds in a row share a rebuild
     if (!wait) { const sig = this.mod.boardSig(g); if (sig !== this.sig) { try { this.markKey = null; this.board.set(this.mod.position(g), this.shown ? 0 : LOOK_S); } catch (e) { console.warn("[3D board]", e); this.fail(tt("The 3D board could not show this board. The board stays flat.")); return; } this.sig = sig; this.last = now; } }
-    if (this.board.ready === false) { if (this.shown) this.flat(); return; } // the world look makes its land first, in small pieces: you play on the flat board meanwhile
+    if (this.board.ready === false) { if (this.shown) this.flat(); if (get(ISLAND) !== "world" && now - this.madeAt > WORLD_WAIT) this.plainer(true); return; } // the world look makes its land first, in small pieces: you play on the flat board meanwhile
     if (!this.shown) {
       this.shown = true; this.fresh = true; this.upAt = now; this.seenAt = Date.now(); this.words(); const v = this.board, V = (x, y) => { const [a, b] = this.mod.toBoard(g, x, y), p = v.project(a, v._.TOP, b); return { x: p[0], y: p[1] }; };
       g.worldToScreen = V; g.screenToWorld = (x, y) => { const p = v.ground(x, y) || [0, 0]; return this.mod.fromBoard(g, ...p); }; g.resetViewTransform = () => v.home(); g.zoomBy = (k) => { v.view.d /= k; v.zoomed(); }; // while 3D shows, the page's own effects and buttons use this view
@@ -154,7 +158,10 @@ class View {
   drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.btn?.remove(); this.canvas = this.btn = null; this.sig = ""; }
   /** Something broke: flat for now, with a line the first time. It tries again when you come back to the page, when the network is back and in a new game
    *  (after a lost picture or a failed download also by itself); after three failures in a row it stays flat and Settings says so. */
+  /** The living island instead of the world look. False: that is what you already have. */
+  plainer(keep) { if (this.style !== "world" || tired) return false; tired = true; if (keep) put(WORLD_OFF, String(Math.floor(Date.now() / 864e5))); setTimeout(() => { this.drop(); this.look(); }, 0); return true; }
   fail(text, soon, net = false) {
+    if (!net && this.board && this.plainer()) return;
     this.dead = text; this.net = net; const off = net && navigator.onLine === false, tell = off ? !this.said : !this.fails; if (off) this.said = true; else this.fails += 1; /* no internet is not a fault of 3D: it does not count */
     this.gen0 = this.g.gameGen; this.slowNote = this.pickNote = false; this.drop(); clearTimeout(this.again);
     if (this.fails >= 3) { this.gaveUp = true; clearInterval(this.timer); this.note(tt("3D did not work here, so the board is flat. Tap 3D in Settings to try again.")); } else { if (tell) this.note(text); if (soon && !off) this.again = setTimeout(() => { if (!document.hidden) this.retry(); }, 4000 * this.fails ** 2); }

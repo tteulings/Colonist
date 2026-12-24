@@ -96,7 +96,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   const L = LEVELS[level] || LEVELS.full, u = (v) => ({ value: v }), grain = own(grainTexture()), waves = own(waveTexture()), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
   const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uCloud: u(new Vector2(0.4, 0.55)) };
   const tiles = new Uint8Array(64 * 64 * 4), tileT = own(new DataTexture(tiles, 64, 64, RGBA)); tileT.minFilter = tileT.magFilter = NEAREST;
-  const target = (aniso) => { const t = own(new WebGLRenderTarget(L.bake, L.bake, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }, skin = target(L.lean ? 1 : 3), form = target(1);
+  const target = (aniso, N = L.bake) => { const t = own(new WebGLRenderTarget(N, N, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }; let skin = target(L.lean ? 1 : 3), form = target(1);
   const paintU = { uH: u(null), uTiles: u(tileT), uGrain: u(grain), uR: u(6), uO: { value: [0, 0, 0, 0] }, uOut: u(0), uBake: u(L.bake), uPit: { value: [] } }, painter = own(new ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT, uniforms: paintU, depthTest: false, depthWrite: false }));
   let land = null, field = null, meshGeo = null, sig = "", shape = "";
 
@@ -200,7 +200,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   const seaGeo = own(new PlaneGeometry(160, 160)); seaGeo.rotateX(-Math.PI / 2); const seaMesh = new Mesh(seaGeo, seaMat); seaMesh.frustumCulled = false; seaMesh.renderOrder = 0.5;
 
   // ── the position: the shape of the land once a game (and again where fog lifts), the ground painted from it. All in small pieces: the game goes on meanwhile ──
-  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; const SLOW = 120; // ms for a sixteenth of the ground
+  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; let fine = false, spare = [], steps = [], began = 0; const mark = (n) => steps.push([n, Math.round(performance.now() - began)]); const SLOW = 120 /* ms for a sixteenth of the ground */, FIRST = 512;
   const kinds = (B) => B.hexes.map((h) => kindOf(h)).join();
   /** Which tile is what, for the painter. */
   function chart(B) { tiles.fill(0); B.hexes.forEach((h) => { if (h.q_ == null) return; const i = ((h.r_ + 32) * 64 + h.q_ + 32) * 4; tiles[i] = kindOf(h); tiles[i + 1] = h.id; tiles[i + 2] = h.id === B.robber && isLand(h) ? 1 : 0; tiles[i + 3] = 255; }); tileT.needsUpdate = true; painted = `${B.robber}`; }
@@ -218,16 +218,20 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   }
   /** yield: a good moment to stop; yield "gpu": until the graphics chip is done; yield f: until f() is true. */
   function* work(B, extent, all, near, on) {
+    if (all) { steps = []; began = performance.now(); }
     const now = kinds(B), R = extent + 1.7, next = yield* landJob(B, home, R, L.map, all ? null : land, near); next.key = B.key; next.kinds = now; land = next; yield;
     const half = new Uint16Array(land.H.length * 2); land.H.forEach((v, i) => { half[i * 2] = DataUtils.toHalfFloat(v); half[i * 2 + 1] = DataUtils.toHalfFloat(land.D[i]); }); field?.dispose(); field = new DataTexture(half, L.map, L.map, 1030 /* two channels: height, distance to the tiles */, HalfFloatType); field.minFilter = field.magFilter = LinearFilter; field.needsUpdate = true; paintU.uH.value = seaU.uH.value = field; paintU.uR.value = landU.uR.value = seaU.uR.value = R; yield;
     mesh(); paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
-    on.land(all); yield () => !brush || brush.done;
-    chart(wanted); const n = 4, boxes = all ? Array.from({ length: n * n }, (_, i) => [(i % n) / n, Math.floor(i / n) / n, (i % n + 1) / n, (Math.floor(i / n) + 1) / n]) : near.map(boxOf);
-    if (all) { // a slow graphics chip gets a coarser ground, so that nobody waits long: two boxes tell how fast it is
-      paintU.uBake.value = L.bake; [skin, form].forEach((t) => t.setSize(L.bake, L.bake)); dab(0, boxes[5], false); yield "gpu"; const t = performance.now(); dab(0, boxes[6], false); yield "gpu"; const ms = performance.now() - t, to = ms > SLOW * 4 ? 512 : ms > SLOW ? 1024 : L.bake; if (to < L.bake && !quick) { paintU.uBake.value = to; [skin, form].forEach((x) => { x.setSize(to, to); x.set_ = false; }); }
-    }
-    for (const i of [0, 1]) for (let k = 0; k < boxes.length; k += 1) { dab(i, boxes[k], k === boxes.length - 1); yield "gpu"; }
-    if (all) { const c = on.compile(); yield () => c.done; on.warm(); yield "gpu"; } ready = true;
+mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compile() : null; yield () => !brush || brush.done; mark("painter");
+    chart(wanted); const grid = (n) => Array.from({ length: n * n }, (_, i) => [(i % n) / n, Math.floor(i / n) / n, (i % n + 1) / n, (Math.floor(i / n) + 1) / n]);
+    if (!all || quick) { if (all) { paintU.uBake.value = L.bake; [skin, form].forEach((t) => t.setSize(L.bake, L.bake)); } const boxes = all ? grid(4) : near.map(boxOf); for (const i of [0, 1]) for (let k = 0; k < boxes.length; k += 1) { dab(i, boxes[k], k === boxes.length - 1); yield "gpu"; } if (all) { on.compile(); on.warm(); } ready = true; return; }
+    // first a coarse ground, so that you soon look at the world; the time it takes (as much as a sixteenth of the fine one) tells what this graphics chip can do
+    paintU.uBake.value = FIRST; [skin, form].forEach((t) => { t.setSize(FIRST, FIRST); t.set_ = false; }); dab(0, [0, 0, 1, 1], true); yield "gpu"; const t = performance.now(); dab(1, [0, 0, 1, 1], true); yield "gpu"; const ms = performance.now() - t, to = ms > SLOW * 4 ? FIRST : ms > SLOW ? Math.min(1024, L.bake) : L.bake; mark("ground " + Math.round(ms)); yield () => made.done; mark("programs"); on.warm(); yield "gpu"; ready = true; mark("ready"); on.ready?.();
+    if (to <= FIRST) return;
+    // then the fine one beside it, in pieces of some 10 ms between the pictures, and a change of robber meanwhile is painted afterwards
+    fine = true; const n = clamp(Math.ceil(Math.sqrt(ms * (to / FIRST) ** 2 / 10)), 4, 12), was = painted, old = [skin, form], neat = spare = [target(L.lean ? 1 : 3, to), target(1, to)];
+    for (const i of [0, 1]) { const l = grid(n); for (let k = 0; k < l.length; k += 1) { yield 24; const now_ = [skin, form]; [skin, form] = neat; paintU.uBake.value = to; dab(i, l[k], k === l.length - 1); [skin, form] = now_; paintU.uBake.value = FIRST; yield "gpu"; } }
+    [skin, form] = neat; paintU.uBake.value = to; landU.uSkin.value = skin.texture; landU.uForm.value = form.texture; old.forEach((x) => x.dispose()); painted = was; fine = false; spare = []; mark("fine " + to + " in " + n * n); took.length = seen = 0;
   }
   /** Goes on with the work for some 7 ms, then lets the page breathe. */
   function pump(sync) {
@@ -235,7 +239,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
     while (job) {
       const r = job.next(); if (r.done) { job = null; const w = wanted; recolour(w); w.on.ready?.(); return; } if (sync) continue;
       if (r.value === "gpu") { const f = gl_.fenceSync(gl_.SYNC_GPU_COMMANDS_COMPLETE, 0); gl_.flush(); return hold(() => { if (gl_.isContextLost()) { return true; } const q = gl_.clientWaitSync(f, 0, 0); if (q === gl_.TIMEOUT_EXPIRED) return false; gl_.deleteSync(f); return true; }); }
-      if (typeof r.value === "function") return hold(r.value); if (performance.now() - t > 7) { wait = 4; break; }
+      if (typeof r.value === "number") { wait = r.value; break; } if (typeof r.value === "function") return hold(r.value); if (performance.now() - t > 7) { wait = 4; break; }
     }
     if (job) timer = setTimeout(pump, wait);
   }
@@ -244,12 +248,12 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   function recolour(B) { const was = painted, k = `${B.robber}`; if (k === was || !land) return; const l = [was, k].map((i) => B.hexes[i]).filter((h) => h && isLand(h)); chart(B); [0, 1].forEach((i) => l.forEach((h, j) => dab(i, boxOf(h), j === l.length - 1))); }
   /** Makes the land for this position. on: { land(all), compile(), warm(), ready() }. sync: all of it now (pictures and tests). */
   function want(B, extent, on, sync) {
-    wanted = B; B.on = on; const k = `${B.key}|${kinds(B)}`; if (k === goal) { if (!job) recolour(B); return; } goal = k; if (!brush && !sync) { quad.material = painter; renderer.setRenderTarget(skin); /* the program for painting into a texture is not the one for the screen */ brush = settle(renderer.compileAsync(flat, eye)); renderer.setRenderTarget(null); }
+    wanted = B; B.on = on; const k = `${B.key}|${kinds(B)}`; if (k === goal) { if (!job || fine) recolour(B); return; } goal = k; fine = false; spare.forEach((t) => t.dispose()); spare = []; if (!brush && !sync) { quad.material = painter; renderer.setRenderTarget(skin); /* the program for painting into a texture is not the one for the screen */ brush = settle(renderer.compileAsync(flat, eye)); renderer.setRenderTarget(null); }
     const all = !land || land.key !== B.key || land.R !== extent + 1.7, old = all ? null : land.kinds.split(","), near = all ? null : B.hexes.filter((h, i) => `${kindOf(h)}` !== old[i]), sea = near?.some((h) => kindOf(h) === 0 || old[B.hexes.indexOf(h)] === "0"); if (all) ready = false;
     job = work(B, extent, all || sea, all || sea ? null : near, on); if (sea && ready) { /* the coast itself changed: everything again, behind the old picture */ } pump(sync);
   }
   const settle = (p) => { const s = { done: false }; p.catch(() => 0).then(() => { s.done = true; }); return s; };
-  function stop() { clearTimeout(timer); job = null; }
+  function stop() { clearTimeout(timer); job = null; fine = false; }
 
   // ── light ──
   function light(night) {
@@ -263,9 +267,9 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   function lighter() { if (lite) return; lite = true; mats.forEach((m) => { m.defines.TAPS = 1; m.defines.LITE = 1; m.needsUpdate = true; }); }
   /** Asks (never waits) whether the last picture is done. True: this device needs the lighter level. */
   function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
-  function drawn() { if (gate || lite) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
+  function drawn() { if (gate || lite || fine) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, haloMat, want, settle, stop, get ready() { return ready; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
+    U, L, haloMat, want, settle, stop, get ready() { return ready; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
     frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; haloU.uA.value = haloK * clamp((d - 3) / 11 + 0.35, 0.35, 1); U.uSunDir.value.copy(sun.position).normalize(); },
   };
