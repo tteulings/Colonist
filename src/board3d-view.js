@@ -115,9 +115,9 @@ class View {
    *  (PICK_MS when you have to pick a spot, RUSH_MS in Rush), at an error, without internet or WebGL, and wherever the flat board is the board to use, that one is there at once. */
   veil() {
     const g = this.g, w = document.getElementById("boardWrap"), home = !!(g.onboardingHold || g.home?.open), now = performance.now(); if (!w) return;
-    if (home || this.gen2 !== g.gameGen) { this.gen2 = g.gameGen; this.seen = false; this.since = null; }
+    if (home || this.gen2 !== g.gameGen) { this.gen2 = g.gameGen; this.seen = false; if (home) this.homeAt = now; this.since = null; }
     let up = this.on && !this.dead && !this.fails && !this.bare && !this.shown && !this.seen && !this.hold && !needsFlat(g);
-    if (up && !home && !document.hidden) { this.since ??= now; const left = this.since + (g.isRush?.() ? RUSH_MS : forced(g) ? PICK_MS : WAIT_MS) - now; if (left <= 0) up = false; else { clearTimeout(this.lift); this.lift = setTimeout(() => this.veil(), left); } }
+    if (up && !home && !document.hidden) { this.since ??= now - (this.homeAt || 0) < 9000 ? this.homeAt : now; /* from the tap that opened the game: what the game itself needs to start counts too */ const left = this.since + (g.isRush?.() ? RUSH_MS : forced(g) ? PICK_MS : WAIT_MS) - now; if (left <= 0) { if (!this.board) up = false; /* (built: this same look shows it) */ } else { clearTimeout(this.lift); this.lift = setTimeout(() => this.look(), left); } }
     if (!up && !home && !this.shown) this.seen = true; // the flat board has been in sight: from here on 3D comes in later, as it always did
     if (up === !!this.veiled) return; this.veiled = up; clearTimeout(this.lift); this.css();
     if (up) { if (!this.wait) { this.wait = document.createElement("div"); this.wait.id = "b3dWait"; this.wait.setAttribute("role", "status"); this.wait.setAttribute("data-i18n-skip", ""); this.wait.append((this.waitT = document.createElement("span"))); } this.waitT.textContent = tt("Loading the 3D board\u2026"); g.canvas.before?.(this.wait); w.classList.add("b3d-wait"); return; }
@@ -139,7 +139,7 @@ class View {
       const [mod] = await Promise.all([import("./board3d/adapter.js"), Promise.race([document.fonts?.load("700 100px Outfit", "0123456789:"), new Promise((r) => setTimeout(r, 1200))]).catch(() => 0)]); if (gen !== this.gen || !this.on) return;
       this.mod = mod; loaded = true; this.bare = false; this.dom(); this.canvas.style.visibility = "hidden";
       this.board = mod.createBoard3D(this.canvas, { calm: motionReduced, pad: () => this.pads(), onTap: (p) => this.tap(p), onSlow: () => this.slow(), onLost: () => this.fail(tt("The 3D board stopped. The flat board is back."), true) }); this.night(); this.sig = "";
-    } catch (e) { console.warn("[3D board]", e); if (early && this.covered()) { this.bare = !loaded; /* the files are not to be had: no sea to wait behind */ if (gen === this.gen) this.drop(); return; } this.fail(navigator.onLine === false ? tt("The 3D board is not on this phone yet. It needs the internet once.") : tt("The 3D board could not start. The board stays flat."), !loaded, !loaded); } finally { if (gen === this.gen) this.loading = false; }
+    } catch (e) { console.warn("[3D board]", e); if (early && this.covered()) { this.bare = !loaded; /* the files are not to be had: no sea to wait behind */ if (gen === this.gen) this.drop(); this.veil(); return; } this.fail(navigator.onLine === false ? tt("The 3D board is not on this phone yet. It needs the internet once.") : tt("The 3D board could not start. The board stays flat."), !loaded, !loaded); } finally { if (gen === this.gen) this.loading = false; }
   }
   async show() {
     if (this.loading) return; const g = this.g;
