@@ -235,7 +235,9 @@ async function run() {
   trunc.forEach(([t, s]) => console.log(`  TRUNC [${s}] ${t}`));
   lay.forEach(([t, s]) => console.log(`  LAYOUT [${s}] ${t}`));
   ok(flagged.length === 0, LANG === "nl" ? "NL: no English word in any text, aria-label, toast or log line the app showed" : "EN: no Dutch word reached the English app", flagged.length);
-  if (LANG === "nl") ok(trunc.length === 0 && lay.length === 0, "NL: no truncated header and no horizontal overflow at 360px", trunc.length + lay.length);
+  ok(trunc.length === 0 && lay.length === 0, LANG.toUpperCase() + ": no truncated header and no horizontal overflow at 360px", trunc.length + lay.length);
   ok(errors.length === 0, "no page errors", errors.slice(0, 2));
+  // w87 the bar at the bottom at Small, Normal and Large text: the main button's text is whole (tests/dock-w87.js, here in one theme)
+  if (!process.env.ANALYZE) { const b = await require("playwright").chromium.launch(); try { await require("./dock-w87.js").dockCheck(b, port, LANG, ok, { themes: ["A"] }); } finally { await b.close(); } }
 }
 (async () => { for (const l of LANGS) { LANG = l; console.log(`── ${l.toUpperCase()} ──`); await run(); } console.log(fails ? `\n${fails} FAILED` : "\nall ok"); process.exit(fails ? 1 : 0); })().catch((e) => { console.error(e); process.exit(2); });

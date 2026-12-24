@@ -1,6 +1,6 @@
 // v1.99 SHELL test: node tests/shell199.js PORT   (server: node tests/serve.mjs ROOT PORT)   env QUICK=1: one viewport, one palette (EN + NL)
 //  per viewport (360x780, 412x923) x language (EN, NL) x palette (light, dark), on every shell screen (Play, Daily puzzle, Review, Bots, New game sheet
-//  with More rules and Levels, Pause sheet, Settings and its Theme layer): no horizontal overflow, no text under 11.5 px, taps of at least 44 x 44
+//  with More rules and Levels, Pause sheet, Settings): no horizontal overflow, no text under 11.5 px, taps of at least 44 x 44
 //  (the shell's own screens), the tab bar shown on the four tab roots only, every screen reachable, Back returns where it came from
 //  all 11 registry levels reachable (all bots, and a level per bot), English with empty storage (also in a Dutch browser), Dutch from the stored choice
 //  (and the legacy key), the colour mode Auto by default (dark phone = night), the one toast "Colours follow your phone." with Undo, shown once.
@@ -70,12 +70,12 @@ async function walk(browser, vw, vh, lang, pal) {
   ok(await G(() => !!document.querySelector(".sh-home .hm-start") && !!document.querySelector(".sh-dcard") && !!document.querySelector(".sh-dcard .btn") && !document.querySelector(".sh-soon")), `[${tag}] Daily puzzle card is live (v1.99.5: no more Coming soon)`);
   ok(await G(() => !document.querySelector("[data-home=continue]")), `[${tag}] no Resume row without a saved game`);
   const txt = await G(() => document.querySelector(".sh-home").innerText);
-  ok(dutch ? /Dagpuzzel/.test(txt) && /Toch spelen|Speel de dagpuzzel/.test(txt) && /Nieuw spel/.test(txt) && !/Daily puzzle|New game/.test(txt) : /Daily puzzle/.test(txt) && /Play anyway|Play the daily puzzle/.test(txt) && /New game/.test(txt), `[${tag}] Play speaks ${lang}`);
+  ok(dutch ? /Dagpuzzel/.test(txt) && /Oplossen/.test(txt) && /Nieuw spel/.test(txt) && !/Daily puzzle|New game/.test(txt) : /Daily puzzle/.test(txt) && /Solve/.test(txt) && /New game/.test(txt), `[${tag}] Play speaks ${lang}`);
   ok(await G(() => document.querySelector(".sh-gear").getBoundingClientRect().right <= innerWidth && !document.querySelector(".hs-x, [data-hclose]:not([hidden])") ), `[${tag}] gear on the tab root, no back arrow`);
   // Daily puzzle
   await T(".sh-tab[data-tab=daily]"); await sleep(250);
   await check("Daily puzzle tab", ".sh-home"); ok(await tabs(), `[${tag}] Daily: tab bar shown`);
-  ok(await G(() => document.querySelector(".sh-tab[aria-current]").dataset.tab === "daily" && !!document.querySelector(".sh-dcard .btn") && !!document.querySelector(".dl-mydays")), `[${tag}] Daily tab: current, card and My days`);
+  ok(await G(() => document.querySelector(".sh-tab[aria-current]").dataset.tab === "daily" && !!document.querySelector(".sh-dcard .btn") && document.querySelectorAll(".pz-cal .pz-dc").length >= 28), `[${tag}] Daily tab: current, card and My days`);
   // Review
   await T(".sh-tab[data-tab=review]"); await sleep(700);
   ok(await G(() => !!window.__colonistGame._histEl && document.querySelector(".sh-tab[aria-current]")?.dataset.tab === "review"), `[${tag}] Review tab opens the past games`);
@@ -93,16 +93,13 @@ async function walk(browser, vw, vh, lang, pal) {
   ok(!(await tabs()), `[${tag}] Settings: tab bar hidden`);
   ok(await G(() => document.querySelectorAll(".sh-settings .sh-group").length === 5), `[${tag}] Settings has five groups`);
   ok(await G((p) => document.querySelectorAll("[data-pal]").length === 3 && document.querySelector("[data-pal].on")?.dataset.pal === p, pal === "night" ? "night" : "light"), `[${tag}] colours: Auto, Light, Dark (the chosen one is on)`);
-  await T("[data-go=theme]"); await sleep(400);
-  await check("Settings > Theme", ".sh-settings", { taps: true });
-  await T(".sh-settings .st-close"); await sleep(300);
-  ok(await G(() => !!document.querySelector(".sh-settings") && document.querySelector(".sh-appbar h1").textContent.trim().length > 0 && !!document.querySelector("[data-go=theme]")), `[${tag}] Back from the Theme layer returns to Settings`);
+  ok(await G(() => document.querySelectorAll(".sh-settings [data-look]").length === 6 && document.querySelectorAll(".sh-settings [data-look][aria-checked=true]").length === 1), `[${tag}] Settings: the six board themes, one chosen (v2.0.94: no Theme layer any more)`);
   await T(".sh-settings .st-close"); await sleep(300);
   ok(await G(() => !document.querySelector(".sh-settings")) && await tabs(), `[${tag}] Back from Settings returns to the tab`);
   // New game sheet
   await T("[data-home=adjust]"); await sleep(450);
   await check("New game sheet", ".newgame-modal .sh-main"); ok(!(await tabs()), `[${tag}] New game sheet: tab bar hidden`);
-  ok(await G(() => document.querySelectorAll(".sh-bot").length === 5 && document.querySelectorAll(".sh-tile").length === 2 && document.querySelectorAll("[data-set^='level:']").length === 3 && document.querySelectorAll("[data-set^='board:']").length === 5 && !!document.querySelector("[data-action=explain]")), `[${tag}] New game: type, 5 opponents, level, map, explain`);
+  ok(await G(() => document.querySelectorAll(".sh-bot").length === 5 && document.querySelectorAll(".sh-tile").length === 2 && document.querySelectorAll("[data-set^='level:']").length === 3 && document.querySelectorAll("[data-set^='board:']").length === 8 && !!document.querySelector("[data-action=explain]")), `[${tag}] New game: type, 5 opponents, level, eight maps, explain`);
   await T("[data-action=more]"); await sleep(700);
   await check("More rules layer", ".newgame-modal .sh-layer");
   ok(await G(() => ["winPoints", "dice", "map", "friendly", "discardLimit"].every((k) => !!document.querySelector(`.sh-layer [data-k^='${k === "friendly" ? "friendly" : k}']`)) && !!document.querySelector(".sh-layer .hs-kind")), `[${tag}] More rules: points, dice, map layout, robber, discard limit, friend on this phone`);
@@ -118,7 +115,7 @@ async function walk(browser, vw, vh, lang, pal) {
   // a game: no tab bar; Pause sheet
   await T(".hm-start"); await sleep(1500);
   ok(await G(() => !window.__colonistGame.home.open) && !(await tabs()), `[${tag}] in a game: no tab bar`);
-  ok(await G(() => { const g = document.querySelector(".sh-gear"); return !!g && !g.hidden && !!g.closest("#boardWrap .lefttop"); }), `[${tag}] in a game: the gear at the top right of the board (w63)`);
+  ok(await G(() => { const g = document.querySelector(".sh-gear"); return !!g && g.hidden && !document.querySelector("#boardWrap .sh-gear"); }), `[${tag}] in a game: no gear on the board (w66: Settings is in the menu, checked below)`);
   await G(() => window.__colonistGame.menu.show()); await sleep(450);
   await check("Pause sheet", ".sh-pause .sh-sheet");
   ok(await G(() => document.querySelectorAll(".sh-pause [data-menu]").length === 5 && !!document.querySelector(".sh-pause [data-speed]")), `[${tag}] Pause: 5 rows and the bot speed`);
