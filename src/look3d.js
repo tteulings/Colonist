@@ -59,15 +59,19 @@ function paint() {
   return true;
 }
 
+let again = 0, tries = 0; // the quiet next try for a picture that did not come
 /** Bring the look in step with the setting. */
 export function syncLook3d() {
   const root = document.documentElement;
   if (!board3dOn()) { delete root.dataset.look3d; return; }
   if (paint()) root.dataset.look3d = "on"; // what is there already, at once
-  const miss = wanted().filter((id) => !have.has(id)); if (!miss.length) return;
-  Promise.all(miss.map(load)).then(() => { if (board3dOn() && paint()) root.dataset.look3d = "on"; });
+  const left = () => wanted().filter((id) => !have.has(id)), miss = left(); clearTimeout(again); if (!miss.length) { tries = 0; return; }
+  Promise.all(miss.map(load)).then(() => {
+    if (!board3dOn()) return; if (paint()) root.dataset.look3d = "on";
+    if (!left().length) tries = 0; else if (navigator.onLine !== false && tries < 6) { clearTimeout(again); again = setTimeout(syncLook3d, 15000 * 2 ** tries); tries += 1; } // one picture that did not come would keep the whole look drawn: ask again quietly, after 15 s, 30 s, 1 min ... 8 min
+  });
 }
 if (typeof document !== "undefined") {
   ["colonist:sprite", "colonist:look", "colonist:palette", "colonist:board3d", "colonist:board3d-pick"].forEach((e) => document.addEventListener(e, syncLook3d));
-  window.addEventListener("online", syncLook3d);
+  window.addEventListener("online", () => { tries = 0; syncLook3d(); });
 }

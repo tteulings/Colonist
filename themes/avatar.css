@@ -94,8 +94,8 @@ html[data-look3d] .av-live > svg > :not(.av3, .av-ov, .gs-head), html[data-look3
 html[data-look3d] :is(.bbtn, .mbtn, .trade-btn, .play-btn, .mainbtn, .st-newgame, .sheet-head h3, h3, .steal-h, .tinfo, .tbtn, .hb-total, .waiting, .wl-hero, .wl-cost, .cp-ic, .cost) > svg.ic { --i2: none; --i3: inline; }
 /* your hand: the count and the name cover the card from 51% down, so the whole picture sits above them */
 html[data-look3d][data-hand-counts="stack"] .app .hand .card { --l3c: translate(22.5px, -21px) scale(.82); }
-/* and the "+1 pt" and "next turn" tags sit on the top edge of the card, off the picture's middle and off the count */
-@media (min-height: 501px) { html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag.dt-vp { top: -9px; } html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag.dt-nx { top: -12px; width: min-content; font-size: 8.5px; } }
+/* and the "+1 pt" and "next turn" tags sit on the top edge of the card, off the picture's middle and off the count (a phone on its side too) */
+html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag:is(.dt-vp, .dt-nx) { top: -9px; bottom: auto; } html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag.dt-nx { top: -16px; width: min-content; white-space: normal; font-size: 8.5px; line-height: 1; padding: 2px 3px; }
 /* the evening: a darker panel behind the picture, and not the brightening that the drawn wood and wool need */
 html[data-look3d][data-palette="night"] .card { --l3n: .34; } html[data-look3d][data-palette="dusk"] .card { --l3n: .2; }
 html[data-look3d][data-palette] .card[data-card] > svg { filter: none; }
