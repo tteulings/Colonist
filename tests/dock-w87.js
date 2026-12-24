@@ -1,7 +1,8 @@
-// w87 the bar at the bottom at every text size: the main button's text is whole. node tests/dock-w87.js PORT [en,nl]
+// w87 the bar at the bottom and the hint bar at the top at every text size: nothing is cut. node tests/dock-w87.js PORT [en,nl]
 //  Every state of the main button (Roll dice, End turn, Move robber, Set-up, Skip / Done with "Then ...", Rush "Roll now" / "Rolling...", New game) x
 //  320, 360 and 412 px x Small, Normal and Large x the three styles of buttons (themes A, B, C): the text lies inside the button, nothing is cut, every button in the row is at least 44 px
 //  on the screen, has a name, and shows a label that fits or none. nl198.js runs the same check (one language).
+//  And the hint bar at the top right after building: the hint is whole beside Undo, Undo is clearly there and 44 px or more to the touch.
 //  SHOTS=dir saves the bar's images. MEASURE=1 prints the free room.
 const path = require("path"); const { chromium } = require("playwright");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,7 +54,28 @@ const LOOK = () => {
   return { bad, t: T.map((x) => x.t).join(" / "), room: +room.toFixed(1), w: Math.round(R.width), widths, fs: T.map((x) => +x.fs.toFixed(1)) };
 };
 
-async function dockCheck(browser, port, lang, ok, { themes = ["A", "B", "C"], sizes = ["compact", "normal", "large"], widths = [320, 360, 412], states = STATES, shots = "", tag = "" } = {}) {
+// the hint bar at the top right after building: Undo beside every hint that can be there
+const HINTS = ["road", "ship", "settlement", "city", "build", "tray", "setup"];
+const HINT = (s) => {
+  const g = window.__colonistGame; g.uiPaused = true;
+  Object.assign(g, { currentPlayerIndex: 0, winner: null, confirmBuild: null, setupPhase: s === "setup", setupAction: s === "setup" ? "road" : null, setupStep: 0, sbp: null, phase: "main", pendingDiscard: null, devPick: null, freeRoadsRemaining: 0, robberVictimOptions: [], trayMode: s === "tray" ? "build" : null, pendingAction: s === "setup" ? null : s === "tray" ? "build" : s });
+  if (g.sea) g.sea.thief = null; g._isAutoGlow = () => false; g._flash = null;
+  if (s === "build") { g._isAutoGlow = () => true; g.logEntries.push({ ...g.logEntries[g.logEntries.length - 1], text: "You built a settlement (+1 point)." }); g._lastLogKey = null; } // the board lights up what you can pay: the bar then holds the last line of the journal
+  g.undoState = { pid: 0, kind: "build", type: "settlement", id: -1, icon: "settlement", label: "Settlement built", noun: "settlement", ms: 8000 }; g._renderUndo(); g.render();
+};
+const HINTLOOK = () => {
+  const bad = [], tk = document.querySelector("#mtop .ticker"), t = tk.querySelector(".tk-main") || tk.querySelector(".txt"), u = document.querySelector("#undoToast .ut-btn"), z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  if (!u || !u.getBoundingClientRect().width) return { bad: ["no Undo"], t: t.textContent };
+  const r = document.createRange(); r.selectNodeContents(t); const q = r.getBoundingClientRect(), b = t.getBoundingClientRect(), R = u.getBoundingClientRect(), K = tk.getBoundingClientRect(), text = t.textContent.trim();
+  if (!text) bad.push("no hint"); if (t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 2) bad.push(`the hint "${text}" is cut ${t.scrollWidth}x${t.scrollHeight} in ${t.clientWidth}x${t.clientHeight}`);
+  if (q.right > R.left - 2) bad.push(`the hint "${text}" runs under Undo`); if (b.top < K.top - 1 || b.bottom > K.bottom + 1) bad.push("the hint is taller than its bar");
+  const cx = (R.left + R.right) / 2, cy = (R.top + R.bottom) / 2; for (const [x, y] of [[0, -21.5], [0, 21.5], [-21.5, 0], [21.5, 0]]) if (!u.contains(document.elementFromPoint(cx + x, cy + y))) bad.push(`Undo cannot be tapped at ${x},${y}`);
+  if (u.scrollWidth > u.clientWidth + 5 || !/Undo|Herstel/.test(u.innerText)) bad.push(`Undo says "${u.innerText}"`); if (R.right > innerWidth - 8) bad.push("Undo runs off the screen");
+  const cancel = document.querySelector("#tickerCancel").getBoundingClientRect(); if (cancel.width && cancel.right > R.left && cancel.left < R.right) bad.push("Cancel lies under Undo");
+  return { bad, t: text, w: Math.round(b.width), lines: Math.round(q.height / (parseFloat(getComputedStyle(t).fontSize) * z * 1.15)), undo: [Math.round(R.width), Math.round(R.height), u.innerText.trim()] };
+};
+
+async function dockCheck(browser, port, lang, ok, { themes = ["A", "B", "C"], sizes = ["compact", "normal", "large"], widths = [320, 360, 412], states = STATES, hints = HINTS, shots = "", tag = "" } = {}) {
   for (const w of widths) {
     const ctx = await browser.newContext({ viewport: { width: w, height: w === 320 ? 640 : 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
     await ctx.addInitScript((lang) => { for (const [k, v] of Object.entries({ colonist_sound: "off", colonist_lang: lang, "colonist.palette": "light", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.chipHint": "1" })) localStorage.setItem(k, v); }, lang);
@@ -75,6 +97,14 @@ async function dockCheck(browser, port, lang, ok, { themes = ["A", "B", "C"], si
         await p.evaluate(() => document.querySelectorAll(".primary-slot > *").forEach((e) => { if (e.id === "rushReadyBtn") return void (e.hidden = true); e.style.display = "none"; if (/^(rollDice|endTurn)Btn$/.test(e.id)) e.hidden = false; else e.style.display = ""; }));
       }
       ok(fail.length === 0, `${lang} ${w} px ${ts}, theme ${got}: the main button's text is whole in ${states.length} states, the other buttons fit`, fail);
+      const hf = [];
+      for (const s of hints) {
+        await p.evaluate(HINT, s); await sleep(260); const r = await p.evaluate(HINTLOOK); r.bad.forEach((x) => hf.push(`${s}: ${x}`));
+        if (process.env.MEASURE) console.log(`   ${lang} ${w} ${ts} ${th} hint ${s}: ${JSON.stringify(r)}`);
+        if (shots && th === themes[0]) { const b = await p.evaluate(() => { const r = document.querySelector("#mtop .tkrow").getBoundingClientRect(); return { x: 0, y: r.top - 8, width: innerWidth, height: r.height + 16 }; }); await p.screenshot({ path: path.join(shots, `hint${tag}-${lang}-${w}-${ts}-${s}.png`), clip: b }); }
+      }
+      await p.evaluate(() => { const g = window.__colonistGame; g.undoState = null; g._renderUndo(); });
+      ok(hf.length === 0, `${lang} ${w} px ${ts}, theme ${got}: right after building the hint is whole beside Undo (${hints.length} hints)`, hf);
     }
     ok(!errs.length, `${lang} ${w} px: no page errors`, errs.slice(0, 2)); await ctx.close();
   }
@@ -83,7 +113,7 @@ module.exports = { dockCheck };
 if (require.main === module) (async () => {
   let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${!c ? "  " + JSON.stringify(x) : ""}`); if (!c) fails++; };
   const list = (k) => process.env[k] ? process.env[k].split(",") : undefined, o = { shots: process.env.SHOTS || "", tag: process.env.TAG || "" };
-  for (const [k, e] of [["themes", "THEMES"], ["sizes", "SIZES"], ["states", "STATES"]]) if (list(e)) o[k] = list(e); if (list("WIDTHS")) o.widths = list("WIDTHS").map(Number);
+  for (const [k, e] of [["themes", "THEMES"], ["sizes", "SIZES"], ["states", "STATES"], ["hints", "HINTS"]]) if (list(e)) o[k] = list(e); if (list("WIDTHS")) o.widths = list("WIDTHS").map(Number);
   const b = await chromium.launch(); try { for (const lang of (process.argv[3] || "en,nl").split(",")) await dockCheck(b, +process.argv[2] || 9021, lang, ok, o); } finally { await b.close(); }
   console.log(fails ? `\n${fails} FAILED` : "\nall ok"); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

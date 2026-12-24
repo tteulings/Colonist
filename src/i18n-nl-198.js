@@ -28,7 +28,7 @@ export const NL_198 = [
   ["Road. No roads left", "Weg. Geen wegen over"], ["Ship. No ships left", "Schip. Geen schepen over"], ["Settlement. No settlements left", "Dorp. Geen dorpen over"], ["City. No cities left", "Stad. Geen steden over"],
   ["Ship. No free spot for a ship · Ships start from a coastal settlement or road", "Schip. Geen vrije plek voor een schip · Schepen starten bij een dorp of weg aan de kust"],
   ["Luck: replaying every roll {n}/{n2}", "Geluk: elke worp opnieuw gespeeld {n}/{n2}"], ["The luck check has not finished yet.", "De gelukscontrole is nog niet klaar."], ["The four bars are on the Overview.", "De vier balken staan op het Overzicht."],
-  ["≈a few seconds", "≈een paar seconden"], ["≈{d} h", "≈{d} u"], ["~{d} h", "~{d} u"],
+  ["≈a few seconds", "≈paar seconden"], ["≈{d} h", "≈{d} u"], ["~{d} h", "~{d} u"],
   ["No free spot for a ship · Ships start from a coastal settlement or road", "Geen vrije plek voor een schip · Schepen starten bij een dorp of weg aan de kust"],
   ["to {n} players", "naar {n} spelers"], ["to {n} player", "naar {n} speler"], ["to {n} bots", "naar {n} bots"], ["to {n} bot", "naar {n} bot"],
   ["Offer sent", "Aanbod verstuurd"], ["No takers", "Geen gegadigden"],

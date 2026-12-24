@@ -6589,8 +6589,8 @@ class ColonistFullGame extends GameCore {
     el.hidden = false;
     el.classList.toggle("timed", !!u.ms);
     el.style.setProperty("--undo-ms", `${u.ms || 0}ms`);
-    el.innerHTML = `${icon(u.icon || "check")}<span class="ut">${u.label}</span><button type="button" class="btn primary ut-btn" data-undo aria-label="Undo: ${u.label}${this.undoStack?.length ? ` (${this.undoStack.length + 1})` : ""}">${icon("undo")}Undo${u.noun ? ` ${u.noun}` : ""}${this.undoStack?.length ? `<small class="ut-n" aria-hidden="true">${this.undoStack.length + 1}</small>` : ""}</button><span class="ut-time" aria-hidden="true"><i></i></span>`;
-    if (home?.classList.contains("tkrow")) home.style.setProperty("--ut-w", `${Math.ceil(el.getBoundingClientRect().width || 112)}px`); // v1.89 the ticker text stops before the pill
+    el.innerHTML = `${icon(u.icon || "check")}<span class="ut">${u.label}</span><button type="button" class="btn primary ut-btn" data-undo aria-label="Undo: ${u.label}${this.undoStack?.length ? ` (${this.undoStack.length + 1})` : ""}">${icon("undo")}<span class="ut-l">Undo${u.noun ? ` ${u.noun}` : ""}</span><span class="ut-s">Undo</span>${this.undoStack?.length ? `<small class="ut-n" aria-hidden="true">${this.undoStack.length + 1}</small>` : ""}</button><span class="ut-time" aria-hidden="true"><i></i></span>`;
+    if (home?.classList.contains("tkrow")) home.style.setProperty("--ut-w", `${Math.ceil(el.offsetWidth || 112)}px`); // v1.89 the ticker text stops before the pill
   }
 
   /** Take back the last placement (or Year of Plenty picks): pieces, cards, bonuses and the log line. */
