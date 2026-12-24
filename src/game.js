@@ -3550,6 +3550,7 @@ class ColonistFullGame extends GameCore {
     const collapsed = !!this.rush && !!this._offersCollapsed && queue.length > 0; // v0.93: folded into a small "offers" pill
     // v2.00.6 while the robber / steal picker is open the offer card waits (its clock stands still in a 7 anyway): it sat on the lower third of the victim buttons
     const yielding = (!!this.rush && this._offersYield()) || !!this._counter; // w89 (also while its counter-offer is being written)
+    if (!yielding && el.classList.contains("yield")) this._offerTapBlockUntil = Math.max(this._offerTapBlockUntil || 0, performance.now() + 450); // back under your finger: the tap that placed a road must not answer it
     el.classList.toggle("yield", yielding);
     el.classList.toggle("held", !!this._offerHeld || !!this._counter);
     const key = queue.map((o) => o.id + (this._counterSource(o.id)?.raw.countered ? "c" : "") + (this._counterAllowed(this._counterSource(o.id)) ? "k" : "")).join(",") + this.theme?.id + "|" + collapsed + "|" + (human ? human.id + ":" + RESOURCES.map((r) => human.resources[r]).join(",") : "");
@@ -3630,9 +3631,11 @@ class ColonistFullGame extends GameCore {
     return k ? names[k] : "";
   }
 
-  /** Phones: offers step aside while a steal picker is up. */
+  /** Rush: offers step aside while you pick a place on the board (the free roads of Road Building, the robber or pirate, a piece you chose to
+   *  build, a ship you move) or whom to rob: the card lies over the board, and its green button could take a tap meant for the board. Their clock
+   *  stands still meanwhile (_rushLoop). The quiet "build" glow that is on all game does not count. */
   _offersYield() {
-    return !!this.robberVictimOptions?.length || (this.pendingAction === "robber" && this.confirmBuild?.type === "robber" && this._stealVictims(this.confirmBuild.id, this.currentPlayer).length > 1);
+    return !!this.robberVictimOptions?.length || this.freeRoadsRemaining > 0 || ["robber", "road", "ship", "settlement", "city", "moveShip"].includes(this.pendingAction) || !!this._seaGoldPending?.();
   }
 
   _setOfferRoom() {

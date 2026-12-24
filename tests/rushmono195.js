@@ -133,6 +133,38 @@ async function run(W, H, lang) {
     const after = await G(SNAP); ok(after.roads - before.roads === 2 && after.free === 0, `${tag} Road Building: both roads placed`, after.roads - before.roads === 2 ? 2 : { roads: after.roads - before.roads, free: after.free, seen });
     await shot("road-done");
   }
+  // ── Road Building with the game running and a trade offer open ── (the offer lay over the board: a tap on a road spot below it did nothing, or accepted the trade)
+  if (!ONLY || ONLY === "offer") {
+    const PT = () => G(() => { const g = window.__colonistGame, h = g.players[0], e = g.geometry.edges.find((e) => g.canBuildRoad(h, e.id, { free: true })); if (!e) return null;
+      const [a, c] = e.nodes.map((n) => g.geometry.nodes[n]), at = () => { const sc = g.worldToScreen((a.x + c.x) / 2, (a.y + c.y) / 2), r = g.canvas.getBoundingClientRect(); return { x: r.left + (sc.x * r.width) / g.boardWidth, y: r.top + (sc.y * r.height) / g.boardHeight, kx: r.width / g.boardWidth, ky: r.height / g.boardHeight }; };
+      // the board is moved until that road spot lies under the green accept button
+      const el0 = document.querySelector(".rush-offer-accept"), b = el0 ? (window.__ab = el0.getBoundingClientRect()) : window.__ab, p = at(); g.view.offsetX += (b.left + b.width / 2 - p.x) / p.kx; g.view.offsetY += (b.top + b.height / 2 - p.y) / p.ky; g.render();
+      const q = at(), el = document.elementFromPoint(q.x, q.y); return { x: q.x, y: q.y, onCanvas: el === g.canvas, at: el?.id || el?.className?.baseVal || el?.className }; });
+    const ST = () => G(() => { const g = window.__colonistGame, h = g.players[0], o = g.rush.offers[0], el = g.rushOffersEl, c = el.querySelector(".rush-offer"); return { roads: h.roads.size, free: g.freeRoadsRemaining, res: Object.values(h.resources).join(), offer: o?.id ?? null, n: g.rush.offers.length, left: o ? Math.round(o.expiresAt - g.rush.clockMs) : null, seen: !!c && getComputedStyle(c).visibility !== "hidden", card: c?.innerText || "", counter: !!el.querySelector(".rush-offer-counter"), pa: g.pendingAction }; });
+    const OFFER = (said) => G((said) => { const g = window.__colonistGame, h = g.players[0], b = g.players[1], z = { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 }; Object.assign(h.resources, { wood: 2, brick: 2, sheep: 2, wheat: 0, ore: 0 }); Object.assign(b.resources, { wood: 1, brick: 1, sheep: 0, wheat: 2, ore: 2 });
+      g.rush.offers = []; g.rush.offeredBy = []; g.rush.declined = []; g._rushOfferToHuman(b, { ...z, ore: 1 }, { ...z, sheep: 1 }); if (said) g.rush.offers[0].countered = true; g._renderRushOffers(); }, said);
+    // once the choice is made the bots play on at once (one may spend the very card it offered): the table is held from that moment, not before
+    const REST = (done) => G((done) => { const g = window.__colonistGame, f = new Function(`return (${done})()`), t = setInterval(() => { if (f()) { g.uiPaused = true; clearInterval(t); } }, 10); }, String(done));
+    for (const said of [false, true]) { const T = `${tag} Road Building over an open offer${said ? " (after your counter-offer)" : ""}`;
+      await settle(); await give("roadBuilding"); await OFFER(said); await sleep(700); await play("roadBuilding"); await run_(true); const a = await ST(); const taps = [];
+      for (let n = 0; n < 2; n++) { const q = await PT(); taps.push(q); if (!q) break; if (n) await REST(() => !window.__colonistGame.freeRoadsRemaining); await page.touchscreen.tap(q.x, q.y); await sleep(700); if (await G(() => !!window.__colonistGame.confirmBuild)) { await G(() => window.__colonistGame._confirmViaIcon()); await sleep(300); } if (n === 0) taps.push(await ST()); }
+      const z = await ST(); await run_(false);
+      ok(a.free === 2 && !a.seen && taps[0]?.onCanvas, `${T}: the offer steps aside while you place, the game running`, { free: a.free, seen: a.seen, at: taps[0]?.at });
+      ok(z.roads - a.roads === 2 && z.free === 0 && z.res === a.res, `${T}: both taps place a road, none answers the trade`, { roads: z.roads - a.roads, before: a.res, after: z.res, taps });
+      ok(z.offer != null && z.offer === a.offer && z.seen && z.counter === !said && (!said || /nee|no/i.test(z.card)) && a.left - z.left < 1500, `${T}: the same offer is back afterwards, its time kept`, { offer: [a.offer, z.offer], seen: z.seen, left: [a.left, z.left], counter: z.counter });
+    }
+    // a road you pay for, picked in the build tray: the table does not wait, but the offer's clock does
+    await settle(); await OFFER(false); await sleep(700); await G(() => { const g = window.__colonistGame; g.rush.remainingMs = 5000; g.setPendingAction("road"); }); await sleep(200); const c0 = await ST(); await run_(true); await sleep(1500); const c1 = await ST(); await run_(false); await G(() => { const g = window.__colonistGame; g.setPendingAction("road"); }); await sleep(600); const c2 = await ST();
+    ok(c0.pa === "road" && !c0.seen && Math.abs(c0.left - c1.left) < 260 && c2.seen && c2.offer === c0.offer, `${tag} Building a road you picked: the offer steps aside with its clock stopped, and comes back`, [c0, c1, c2].map((x) => ({ pa: x.pa, seen: x.seen, left: x.left })));
+    // Monopoly and the Knight, picked with the game running and an offer open
+    await settle(); await G(() => { const g = window.__colonistGame; g.players.slice(1).forEach((p) => { p.resources.sheep = 1; }); }); await give("monopoly"); await play("monopoly"); await run_(true); await sleep(900); const m0 = await G(SNAP); await tapEl('#dockPicker [data-pick="sheep"]'); await REST(() => !window.__colonistGame.devPick); await tapEl("#dockPicker [data-pick-ok]"); await sleep(400); const m1 = await G(SNAP); await run_(false);
+    ok(m0.dp?.type === "monopoly" && !m1.dp && m1.res.sheep - m0.res.sheep === 3, `${tag} Monopoly picked with the game running`, m1.res.sheep - m0.res.sheep);
+    await settle(); await give("knight"); await OFFER(false); await sleep(700); await play("knight"); await run_(true); await sleep(600); const k0 = await ST(), hex = await G(() => { const g = window.__colonistGame, h = g.geometry.hexes.find((h) => h.id !== g.robberHexId && h.resource && h.resource !== "desert" && g._robberHexAllowed(h.id, g.players[0])), b = document.querySelector(".rush-offer-accept").getBoundingClientRect();
+      const at = () => { const sc = g.worldToScreen(h.center.x, h.center.y), r = g.canvas.getBoundingClientRect(); return { x: r.left + (sc.x * r.width) / g.boardWidth, y: r.top + (sc.y * r.height) / g.boardHeight, k: r.width / g.boardWidth }; }, p = at(); g.view.offsetX += (b.left + b.width / 2 - p.x) / p.k; g.view.offsetY += (b.top + b.height / 2 - p.y) / p.k; g.render(); return { ...at(), id: h.id, was: g.robberHexId }; });
+    const over = await G((h) => document.elementFromPoint(h.x, h.y)?.id, hex); await page.touchscreen.tap(hex.x, hex.y); await sleep(500); const k1 = await ST(), aim = await G(() => { const g = window.__colonistGame; return g.confirmBuild?.id ?? g.robberHexId; });
+    ok(k0.pa === "robber" && !k0.seen && over === "board" && aim === hex.id && k1.offer === k0.offer, `${tag} Knight over an open offer, the game running: the tap picks the tile, the trade stays unanswered`, { seen: k0.seen, over, aim, hex: hex.id, offer: [k0.offer, k1.offer] });
+    await shot("offer-back"); await G(() => { const g = window.__colonistGame; if (g._rushChoiceOpen()) g._rushChoiceExpire(); g.rush.offers = []; g._renderRushOffers(); g.fitView?.(); }); await settle();
+  }
   // ── Knight ──
   if (!ONLY || ONLY === "knight") {
     await settle(); await give("knight"); const before = await G(SNAP);
@@ -154,6 +186,6 @@ async function run(W, H, lang) {
 }
 (async () => {
   await new Promise((r) => server.listen(PORT, r));
-  for (const [W, H] of [[412, 923], [360, 780]]) for (const lang of ["nl", "en"]) await run(W, H, lang);
+  for (const [W, H] of [[412, 923], [360, 780]]) if (!process.env.W || +process.env.W === W) for (const lang of ["nl", "en"]) if (!process.env.LANG1 || process.env.LANG1 === lang) await run(W, H, lang);
   server.close(); console.log(fails ? `${fails} FAILED` : "ALL OK"); process.exit(fails ? 1 : 0);
 })();
