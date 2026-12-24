@@ -46,7 +46,7 @@ export const FB_TX = {
   toMove: ["{who} to move", "{who} aan zet"],
   shotSub: ["As the screen was when you opened this.", "Zoals het scherm was toen je dit opende."],
   stateBox: ["Send the game position along", "Stuur de stand van het potje mee"],
-  privacy: ["Sent: your text, the picture, the app version, screen size, theme and language{g}. No name, no e-mail.", "We sturen: je tekst, het plaatje, de appversie, schermmaat, thema en taal{g}. Geen naam, geen e-mail."],
+  privacy: ["Sent: your text, the picture, the app version, screen size, theme, language and how long the 3D board took to load{g}. No name, no e-mail.", "We sturen: je tekst, het plaatje, de appversie, schermmaat, thema, taal en hoe lang het 3D-bord laadde{g}. Geen naam, geen e-mail."],
   privacyG: [", and the game position with its last turns", ", en de stand van het potje met de laatste beurten"],
   consent: ["Your report, screenshot and game position are looked at to fix the problem, also with the help of AI.", "Je melding, screenshot en spelstand worden bekeken om het probleem op te lossen, ook met hulp van AI."],
   send: ["Send", "Versturen"], sending: ["Sending…", "Versturen…"],
