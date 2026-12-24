@@ -36,4 +36,17 @@ for (const [name, w, h, pad] of [["360x780", 360, 581, { x: 16, top: 112, bottom
   b.steep(false);
 }
 }
+{ // a tap while the camera moves picks what you saw as the finger went down, also when a slow phone hears of it some pictures late
+  let T = 1000, cb = null, got = []; const L = {}, c = canvas(360, 581); c.addEventListener = (k, f) => { (L[k] ||= []).push(f); }; const real = performance; set("performance", { now: () => T }); set("requestAnimationFrame", (f) => ((cb = f), 1));
+  const P = toPosition(applyBoard(createBoardGeometry(1000, 1000), BOARD)), isLand = (i) => P.hexes[i].resource !== "sea"; P.nodes.forEach((q) => { q.owner = q.structure = null; }); P.edges.forEach((e) => { e.owner = null; }); const nodes = P.nodes.filter((q) => q.adjacentHexes.some(isLand)).map((q) => q.id);
+  const b = createBoard3D(c, { calm: () => false, pad: () => ({ x: 16, top: 112, bottom: 136 }), onTap: (p) => got.push(b.nearest(p.px, p.py)?.id) }); b.steep(true); b.set(P); b.resize(); b.start(); b.spots({ nodes, edges: [], color: "#c22" });
+  const step = (ms) => { T += ms; const f = cb; f(T); }, at = (id) => b.project(P.nodes[id].x, 0.18, P.nodes[id].z), ev = (k, [x, y], t) => L[k].forEach((f) => f({ type: k, pointerId: 1, clientX: x, clientY: y, timeStamp: t, button: 0 })), diff = (o) => Math.max(...["yaw", "el", "d", "x", "z"].map((k) => Math.abs(o[k] - b.view[k])));
+  const settle = () => { for (let i = 0; i < 40 && b.moving; i += 1) step(50); step(50); }; settle(); const home = { ...b.view };
+  for (const [name, ms, late] of [["60 pictures a second", 16, 0], ["5 pictures a second", 200, 0], ["5 pictures a second, told a picture late", 200, 1], ["5 pictures a second, told when the camera already stands", 200, 4]]) {
+    let good = 0, back = 0; for (const id of nodes) { got = []; Object.assign(b.view, home, { yaw: home.yaw + 1.2, d: home.d * 0.7 }); step(50); b.home(); step(ms); step(ms); const aim = at(id), t = T + 1; for (let i = 0; i < late; i += 1) step(ms); T += 5; ev("pointerdown", aim, t); T += 60; ev("pointerup", aim, T); if (got.length === 1 && got[0] === id) good += 1; settle(); if (diff(home) < 1e-3) back += 1; }
+    ok(good === nodes.length, `the camera moves, ${name}: every tap picks the corner you saw there`, { of: nodes.length, good }); ok(back === nodes.length, `the camera moves, ${name}: and then it goes on to where it was going`, back);
+  }
+  got = []; ev("pointerdown", [100, 300], T); for (let i = 1; i <= 6; i += 1) { step(16); ev("pointermove", [100 + i * 20, 300], T); } ev("pointerup", [220, 300], T); step(16); ok(b.moving && !got.length, "a drag turns the island and picks nothing"); ev("pointerdown", [180, 300], T); T += 50; ev("pointerup", [180, 300], T); ok(!got.length, "a tap that stops the spinning island picks nothing"); settle(); const p = at(nodes[20]); ev("pointerdown", p, T); T += 50; ev("pointerup", p, T); ok(got[0] === nodes[20], "and the next one does", got);
+  b.spots({ nodes: [], edges: [], hexes: [3, 5], color: "#c22", chosen: { hex: true, id: 5 } }); step(16); b.spots(null); step(16); b.stop(); set("performance", real);
+}
 console.log(fails ? `${fails} of ${n} FAILED` : `board3d-pick-w86 ok (${n} checks)`); process.exit(fails ? 1 : 0);

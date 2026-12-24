@@ -149,13 +149,14 @@ class View {
   night() { this.night_ = effectivePalette() === "night"; this.board?.setNight(this.night_); if (this.shown) this.board.resize(); }
   /** A tap on the 3D board while you can build: the flat board comes up for the rest of this turn (or until you have built). */
   tap(p) {
-    const g = this.g; if (g.sea) { if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); return; } if (p.x == null) return;
+    const g = this.g; if (g.sea) { if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); return; } if (p.x == null) return; if (this.built && performance.now() - this.built.t < 350 && Math.hypot(p.px - this.built.x, p.py - this.built.y) < 24) return; // the second half of a double tap is not the next pick
+    const had = this.pieces();
     const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = this.canvas.getBoundingClientRect(); let { x, y } = at; this.marks();
     if (s && !s.hexes && (g.setupPhase || !this.meant(x, y))) { // set-up: always the nearest spot; later the game's own rule (corner or road, "when unsure") goes first, and the nearest spot in sight only helps where it finds nothing
       const n = this.board.nearest(p.px, p.py); if (n?.unclear) { this.board.closer(p.px, p.py); return; }
       if (n?.edge) { const [a, b] = G.edges[n.id].nodes.map((i) => G.nodes[i]); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; } else if (n) ({ x, y } = G.nodes[n.id]);
     }
-    const q = g.worldToScreen(x, y); g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight }); g.renderStatusAndControls(); this.look();
+    const q = g.worldToScreen(x, y); g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight }); g.renderStatusAndControls(); if (this.pieces() !== had) this.built = { t: performance.now(), x: p.px, y: p.py }; this.look();
   }
   /** Would the game itself find a spot under this tap? */
   meant(x, y) { const g = this.g; try { return !!g._buildTargetAt(g.currentPlayer, x, y); } catch (_) { return false; } }

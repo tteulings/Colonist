@@ -46,7 +46,7 @@ export function createBoard3D(canvas, opt = {}) {
   const roadGeo = (() => { const b = new Batch(), w = ROAD, t = 0.062, q = 0.05, f = (a, c, d, e, s) => b.quad(a, c, d, e, col("#fff").clone().multiplyScalar(s), SEAT); f([-0.5, t, q], [0.5, t, q], [0.5, t, -q], [-0.5, t, -q], 1); [1, -1].forEach((s) => { const A = [-0.5 * s, 0, s * w], B = [0.5 * s, 0, s * w], C = [0.5 * s, t, s * q], D = [-0.5 * s, t, s * q]; f(A, B, C, D, 0.72); const E = [-0.5 * s, -0.09, s * w], F = [0.5 * s, -0.09, s * w]; f(E, F, B, A, 0.6); }); return b.build(); })();
   const jointGeo = (() => { const b = new Batch(); b.add(cyl(0.05, ROAD, 0.062, 12), M(0, 0.031, 0), (x, y) => (y > 0.03 ? 1 : 0.72), SEAT); b.add(cyl(ROAD, ROAD, 0.09, 12), M(0, -0.045, 0), 0.6, SEAT); return b.build(); })();
   const roads = pool(roadGeo, mat, OVER), joints = pool(jointGeo, mat, OVER), roadRim = pool(outlineGeo(roadGeo), line, LINE), jointRim = pool(outlineGeo(jointGeo), line, LINE);
-  const thief = pool(robberGeo(), mat, OVER), thiefRim = pool(outlineGeo(robberGeo()), line, LINE);
+  let marks = null; const thief = pool(robberGeo(), mat, OVER), thiefRim = pool(outlineGeo(robberGeo()), line, LINE);
   const P = { pines: pool(pineGeo(), mat, { cast: true }), trees: pool(treeGeo(), mat, { cast: true }), grain: pool(grainGeo()), grainFar: pool(grainFarGeo()), sheep: pool(sheepGeo()), sails: pool(sailGeo()), wheels: pool(headWheelGeo()), flags: pool(flagGeo(), flagMat), folk: pool(villagerGeo()), hens: pool(henGeo()), wagons: pool(wagonGeo()), wagonWheels: pool(wheelGeo()), legs: pool(legGeo()), boats: pool(boatGeo()) };
   const birdMat = own(boardMaterial(u, "transformed.y += abs(position.z) * sin(uT * 12. + instanceMatrix[3].x * 7.) * .75;")); birdMat.customProgramCacheKey = () => "b3d-bird"; P.birds = pool(birdGeo(), birdMat, { shadow: false });
   const herd = makeHerd((h, x, z) => T.roam(h, x, z)), birds = makeBirds(), trips = makeTrips(); let since = 9, later = []; // seconds since something last set off by itself; answers that wait until the board is in sight
@@ -117,7 +117,12 @@ export function createBoard3D(canvas, opt = {}) {
     roads.fill(R); roadRim.fill(R); joints.fill(J); jointRim.fill(J);
     const ships = B.edges.filter((e) => e.owner != null && e.ship).map((e) => { const [A, C] = e.nodes.map((i) => B.nodes[i]); let x = (A.x + C.x) / 2, z = (A.z + C.z) / 2; const l = e.hexIds.map((i) => B.hexes[i]).filter((h) => h.resource !== "sea"); if (l.length === 1) { const d = Math.hypot(x - l[0].x, z - l[0].z); x += (x - l[0].x) / d * 0.36; z += (z - l[0].z) / d * 0.36; } return { m: M(x, -0.005, z, -Math.atan2(C.z - A.z, C.x - A.x) + (A.x > C.x ? Math.PI : 0), 1.25), c: seatCol(e.owner) }; });
     if (B.pirate != null) { const h = B.hexes[B.pirate]; ships.push({ m: M(h.x, -0.005, h.z, 0.4, 1.9), c: col("#2A2530") }); } S.ships = ships;
-    const rh = B.robber != null ? B.hexes[B.robber] : null, rob = rh && isLand(rh) ? [{ m: M(rh.x + T.ROB.x, T.ground(rh, T.ROB.x, T.ROB.z) - 0.01, rh.z + T.ROB.z, 0.15, 0.6) }] : []; thief.fill(rob); thiefRim.fill(rob);
+    pawn();
+  }
+  /** The robber: on its tile, or, while the game still asks you to go on, on the tile you chose (there in front of the trees and mountains, which make room for it once it is really there). */
+  function pawn() {
+    const to = marks?.chosen?.hex ? marks.chosen.id : null, h = B.hexes[to ?? B.robber], at = h && isLand(h) ? [{ m: M(h.x + T.ROB.x, T.ground(h, T.ROB.x, T.ROB.z) - 0.01, h.z + T.ROB.z, 0.15, 0.6) }] : [], ahead = to != null && to !== B.robber, gl = renderer.getContext();
+    [thief, thiefRim].forEach((p) => { p.fill(at); if (p.mesh) { p.mesh.onBeforeRender = ahead ? () => gl.depthRange(0, 0.5) : () => {}; p.mesh.onAfterRender = ahead ? () => gl.depthRange(0, 1) : () => {}; } });
   }
   /** The houses of all places, the one that goes up at its own height. */
   const lifted = new Matrix4(), grownBy = (t) => { const k = clamp((rise.t / RISE - t * 0.6) / 0.4, 0, 1), s = 1 - k; return Math.max(0.001, 1 + 1.4 * -(s ** 3) + 0.4 * s * s); };
@@ -243,13 +248,17 @@ export function createBoard3D(canvas, opt = {}) {
   const ray = new Raycaster(), flat = new Plane(new Vector3(0, 1, 0), -TOP), xy = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, onGround = (px, py) => { place(); ray.setFromCamera(new Vector2(px / W * 2 - 1, 1 - py / H * 2), cam); return ray.ray.intersectPlane(flat, new Vector3()); };
   const zoomAt = (k, x0, y0, x1 = x0, y1 = y0) => { const a = onGround(x0, y0); v.d = clamp(v.d * k, DMIN, dMax()); const b = onGround(x1, y1); if (a && b) { v.x += clamp(a.x - b.x, -2, 2); v.z += clamp(a.z - b.z, -2, 2); } keep(); dirty = true; };
   const fingers = new Map(), sig = { signal: off.signal }, on = (n, f, o) => canvas.addEventListener(n, f, { ...sig, ...o }), span = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, l: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; }; let pinch = null, lastMove = 0, tap = null;
-  on("pointerdown", (e) => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* a made-up pointer */ } const [x, y] = xy(e); tap = fingers.size || tween || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.004 /* it only stopped the island turning */ ? null : { x, y, t: performance.now() }; fingers.set(e.pointerId, { x, y, pan: e.button === 2 || e.shiftKey }); vel = { yaw: 0, el: 0 }; tween = null; pinch = fingers.size === 2 ? span() : null; });
+  on("pointerdown", (e) => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* a made-up pointer */ } const [x, y] = xy(e); 
+    const old = asSeen(e.timeStamp), rest = tween ? tween.to : old && !vel.yaw && !vel.el ? { ...v } : null; if (old && !fingers.size) { Object.assign(v, old); dirty = true; } // you aimed at the picture you saw as the finger went down: the view stands still there, and goes on after your tap
+    tap = fingers.size || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.01 /* it only stopped the island turning */ ? null : { x, y, t: performance.now(), rest }; fingers.set(e.pointerId, { x, y, pan: e.button === 2 || e.shiftKey }); vel = { yaw: 0, el: 0 }; tween = null; pinch = fingers.size === 2 ? span() : null; });
   on("pointermove", (e) => {
     const f = fingers.get(e.pointerId); if (!f) return; const [x, y] = xy(e), dx = x - f.x, dy = y - f.y, ox = f.x, oy = f.y; if (tap) { if (Math.hypot(x - tap.x, y - tap.y) < 7) return; tap = null; } f.x = x; f.y = y; opt.onMove?.(); lastMove = performance.now();
     if (fingers.size === 2 && pinch) { const n = span(); zoomAt(pinch.l / n.l, pinch.x, pinch.y, n.x, n.y); pinch = n; return; } if (fingers.size > 2) return; if (f.pan) { zoomAt(1, ox, oy, x, y); return; }
     const k = 4.2 / Math.min(W, 620); v.yaw -= dx * k; v.el += dy * k * 0.8; vel = { yaw: vel.yaw * 0.5 - dx * k * 0.5, el: vel.el * 0.5 + dy * k * 0.4 }; keep(); dirty = true;
   });
-  const up = (e) => { if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? span() : null; if (calm() || performance.now() - lastMove > 60 || fingers.size) vel = { yaw: 0, el: 0 }; if (tap && e.type === "pointerup" && performance.now() - tap.t < 700) { const g = onGround(tap.x, tap.y); opt.onTap?.({ x: g?.x, z: g?.z, px: tap.x, py: tap.y }); } tap = null; };
+  /** The view in the last picture before the moment t, if it is not the present one. A slow phone hears of a finger some pictures late. */
+  const trail = [], asSeen = (t) => { const now = performance.now(), at = t > 0 && t <= now ? t : now, o = trail.findLast((q) => q.t <= at)?.v; return o && ["yaw", "el", "d", "x", "z"].some((k) => Math.abs(o[k] - v[k]) > 1e-6) ? o : null; }, keepTrail = () => { const t = performance.now(); trail.push({ t, v: { ...v } }); while (trail.length > 1 && trail[1].t < t - 1500) trail.shift(); };
+  const up = (e) => { if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? span() : null; if (calm() || performance.now() - lastMove > 60 || fingers.size) vel = { yaw: 0, el: 0 }; if (tap && e.type === "pointerup" && performance.now() - tap.t < 700) { if (tap.rest) tween = { from: { ...v }, to: tap.rest, t: 0 }; const g = onGround(tap.x, tap.y); opt.onTap?.({ x: g?.x, z: g?.z, px: tap.x, py: tap.y }); } tap = null; };
   on("pointerup", up); on("pointercancel", up); on("contextmenu", (e) => e.preventDefault()); on("wheel", (e) => { e.preventDefault(); opt.onMove?.(); tween = null; zoomAt(Math.exp(clamp(e.deltaY, -80, 80) * 0.0022), ...xy(e)); }, { passive: false });
   on("keydown", (e) => { const k = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key]; if (k) { v.yaw += k[0]; v.el += k[1]; keep(); dirty = true; e.preventDefault(); } else if (e.key === "+" || e.key === "=") zoomAt(0.88, W / 2, H / 2); else if (e.key === "-") zoomAt(1.14, W / 2, H / 2); else return; opt.onMove?.(); });
   ["gesturestart", "gesturechange"].forEach((n) => on(n, (e) => e.preventDefault(), { passive: false })); // iOS page zoom
@@ -288,12 +297,14 @@ export function createBoard3D(canvas, opt = {}) {
     fragmentShader: `varying vec2 vP; varying float vK; uniform vec3 uCol; uniform float uPx;
     void main(){ float half_ = .3 / uPx, n = vK > 1.5 ? 1. : 2., w = 2. * half_ / n, x = mod(vP.x + half_, w) - w * .5, dx = abs(x) - (w * .5 - 1.4), y = abs(vP.y), e = max(dx, y - 3.1), i = max(dx + 1.2, y - 1.9);
       float a = 1. - smoothstep(-.4, .6, e), k = 1. - smoothstep(-.5, .5, i); if (a < .01) discard; gl_FragColor = vec4(mix(vec3(1.), uCol, k), a);\n#include <colorspace_fragment>\n}` })), { order: 9, shadow: false });
-  const tileMat = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.85, side: 2, depthWrite: false })), pickMat = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.95, side: 2, depthWrite: false, depthTest: false })), pickFill = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.24, side: 2, depthWrite: false, depthTest: false })), tileMarks = pool(hexGeo(0.89, 0.95, 0), tileMat, { order: 3, shadow: false }), tilePick = pool(hexGeo(0.85, 0.96, 0), pickMat, { order: 9, shadow: false }), tileFill = pool(hexGeo(0, 0.85, 0), pickFill, { order: 9, shadow: false }); // the chosen tile: over its trees and mountains, under its number
-  let marks = null; const wp = new Vector3(), seen = (x, y, z) => { wp.set(x, y, z).project(cam); return [(wp.x + 1) * W / 2, (1 - wp.y) * H / 2]; }, SPOT_Y = TOP + 0.03, ends = (id, t = 0) => { const [a, b] = B.edges[id].nodes.map((i) => B.nodes[i]); return [[a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t], [b.x + (a.x - b.x) * t, b.z + (a.z - b.z) * t]]; };
+  // the tiles for the robber: a rim inside each tile, clear of the roads on its sides (they are 0.07 wide at each side of the edge). The chosen one: a broad white rim with a dark edge over its trees and mountains, but under roads and places
+  const tileMat = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, side: 2, depthWrite: false })), solid = (c) => own(new MeshBasicMaterial({ color: c, side: 2, depthWrite: false, depthTest: false })), pickFill = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.16, side: 2, depthWrite: false })), tileMarks = pool(hexGeo(0.81, 0.87, 0), tileMat, { order: 3, shadow: false }), tileEdge = pool(hexGeo(0.69, 0.895, 0), solid("#17343C"), { order: 0.4, shadow: false }), tilePick = pool(hexGeo(0.72, 0.87, 0), solid("#FFFFFF"), { order: 0.5, shadow: false }), tileFill = pool(hexGeo(0, 0.69, 0), pickFill, { order: 3, shadow: false });
+  const wp = new Vector3(), seen = (x, y, z) => { wp.set(x, y, z).project(cam); return [(wp.x + 1) * W / 2, (1 - wp.y) * H / 2]; }, SPOT_Y = TOP + 0.03, ends = (id, t = 0) => { const [a, b] = B.edges[id].nodes.map((i) => B.nodes[i]); return [[a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t], [b.x + (a.x - b.x) * t, b.z + (a.z - b.z) * t]]; };
   /** m: { nodes: [id], cities: [id], edges: [id], hexes: [id] or null, color, chosen: { edge, hex, id } } or null. */
   function spots(m) {
-    marks = m; dirty = true; if (!m || !B) { nodeMarks.size(0); edgeMarks.size(0); tileMarks.fill([]); tilePick.fill([]); tileFill.fill([]); return; } spotU.uCol.value.set(m.color); const c = m.chosen, up = new Set(m.cities || []), corner = c && !c.edge && !c.hex, tile = (id) => ({ m: M(B.hexes[id].x, TOP + 0.07, B.hexes[id].z) });
-    tileMarks.fill((m.hexes || []).filter((id) => !c?.hex || id !== c.id).map(tile)); tilePick.fill(c?.hex ? [tile(c.id)] : []); tileFill.fill(c?.hex ? [tile(c.id)] : []);
+    const was = marks?.chosen?.hex ? marks.chosen.id : null, now = m?.chosen?.hex ? m.chosen.id : null; marks = m; dirty = true; if (B && was !== now) { pawn(); renderer.shadowMap.needsUpdate = true; }
+    if (!m || !B) { nodeMarks.size(0); edgeMarks.size(0); [tileMarks, tileEdge, tilePick, tileFill].forEach((p) => p.fill([])); return; } spotU.uCol.value.set(m.color); const c = m.chosen, up = new Set(m.cities || []), corner = c && !c.edge && !c.hex, tile = (id) => ({ m: M(B.hexes[id].x, TOP + 0.05, B.hexes[id].z) }), one = now != null ? [tile(now)] : [];
+    tileMat.opacity = now != null ? 0.28 : 0.9; tileMarks.fill((m.hexes || []).filter((id) => id !== now).map(tile)); [tileEdge, tilePick, tileFill].forEach((p) => p.fill(one));
     nodeMarks.fill([...new Set([...m.nodes, ...up, ...(corner ? [c.id] : [])])].map((id) => { const q = new Matrix4().makeTranslation(B.nodes[id].x, SPOT_Y, B.nodes[id].z); q.elements[1] = corner && c.id === id ? 1 : up.has(id) ? 2 : 0; return { m: q }; }));
     edgeMarks.fill([...new Set([...m.edges, ...(c?.edge ? [c.id] : [])])].map((id) => { const [a, b] = ends(id), q = M((a[0] + b[0]) / 2, SPOT_Y, (a[1] + b[1]) / 2, Math.atan2(a[1] - b[1], b[0] - a[0])); q.elements[5] = c?.edge && c.id === id ? 2 : 1; return { m: q }; }));
   }
@@ -306,7 +317,7 @@ export function createBoard3D(canvas, opt = {}) {
   }
   /** Nearer to the spots under (px, py), so that a finger can tell them apart; back() returns once you have picked. */
   let nearer = false;
-  function closer(px, py) { const was = { ...v }; vel = { yaw: 0, el: 0 }; zoomAt(0.36, px, py); const to = { ...v }; nearer = true; if (calm()) return; Object.assign(v, was); tween = { from: was, to, t: 0 }; }
+  function closer(px, py) { if (nearer && tween) return; /* already on its way there */ const was = { ...v }; vel = { yaw: 0, el: 0 }; zoomAt(0.36, px, py); const to = { ...v }; nearer = true; if (calm()) return; Object.assign(v, was); tween = { from: was, to, t: 0 }; }
   function away() { if (nearer) { nearer = false; home(); } }
 
   function setNight(o) {
@@ -338,10 +349,10 @@ export function createBoard3D(canvas, opt = {}) {
   function sharp(d) { dpr = d; renderer.setPixelRatio(d); dirty = true; }
   function tick(ts) {
     raf = requestAnimationFrame(tick); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
-    if (tween) { tween.t = Math.min(1, tween.t + Math.min(gap, 300) / 600); /* by the clock: on a slow phone it is over just as soon (a tap while it moves is not a pick) */ const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-dt * 5); vel.yaw *= f; vel.el *= f; keep(); }
+    if (tween) { tween.t = Math.min(1, tween.t + Math.min(gap, 300) / 600); /* by the clock: on a slow phone it is over just as soon */ const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-Math.min(gap, 300) * 0.005); vel.yaw *= f; vel.el *= f; keep(); }
     if (still0) { if (rise) { rise = null; born.value.z = 0; refill(); } } else clock += dt; life(clock, still0 ? 0 : dt);
     if (!still0) pace(gap, active || !!lit);
-    draw();
+    draw(); keepTrail();
   }
   function stop() { cancelAnimationFrame(raf); raf = 0; }
   function start() { stop(); if (dead || opt.manual) return; last = performance.now(); slow = 0; dirty = true; if (lit && lit.from == null) light([]); /* an old roll that was never in sight */ raf = requestAnimationFrame(tick); }
