@@ -42,7 +42,7 @@ const setMode = async (G, m) => { await G((m) => { localStorage.setItem("colonis
     const back = await read(); ok(back.bar && !back.bar.hid && back.pct.length === 0 && back.board.h === bar.board.h, `${tag}: Off -> Bar returns the bar at the same board height`, back.board.h);
     // Settings row
     if (n === 4) {
-      await G(() => window.__colonistGame.settingsUI.open("game")); await sleep(600);
+      await G(() => window.__colonistGame.settingsUI.open("review")); await sleep(600);
       const row = await G(() => { const r = [...document.querySelectorAll(".sh-set-row")].find((e) => /Live win|Live winkans/.test(e.textContent)); if (!r) return null; r.scrollIntoView({ block: "center" }); const bs = [...r.querySelectorAll(".sh-seg button")]; return { t: r.querySelector("b").textContent, btn: bs.map((x) => x.textContent), on: bs.find((x) => x.classList.contains("on"))?.textContent }; });
       if (row) {
         ok(JSON.stringify(row.btn) === JSON.stringify(nl ? ["Uit", "Balk", "Bij spelers"] : ["Off", "Bar", "On players"]) && row.t === (nl ? "Live winkans" : "Live win chance") && row.on === (nl ? "Balk" : "Bar"), `${tag}: Settings row text and selection`, row);

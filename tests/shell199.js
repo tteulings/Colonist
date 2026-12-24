@@ -1,6 +1,6 @@
 // v1.99 SHELL test: node tests/shell199.js PORT   (server: node tests/serve.mjs ROOT PORT)   env QUICK=1: one viewport, one palette (EN + NL)
 //  per viewport (360x780, 412x923) x language (EN, NL) x palette (light, dark), on every shell screen (Play, Daily puzzle, Review, Bots, New game sheet
-//  with More rules and Levels, Pause sheet, Settings and its Theme layer): no horizontal overflow, no text under 11.5 px, taps of at least 44 x 44
+//  with More rules and Levels, Pause sheet, Settings): no horizontal overflow, no text under 11.5 px, taps of at least 44 x 44
 //  (the shell's own screens), the tab bar shown on the four tab roots only, every screen reachable, Back returns where it came from
 //  all 11 registry levels reachable (all bots, and a level per bot), English with empty storage (also in a Dutch browser), Dutch from the stored choice
 //  (and the legacy key), the colour mode Auto by default (dark phone = night), the one toast "Colours follow your phone." with Undo, shown once.
@@ -93,10 +93,7 @@ async function walk(browser, vw, vh, lang, pal) {
   ok(!(await tabs()), `[${tag}] Settings: tab bar hidden`);
   ok(await G(() => document.querySelectorAll(".sh-settings .sh-group").length === 5), `[${tag}] Settings has five groups`);
   ok(await G((p) => document.querySelectorAll("[data-pal]").length === 3 && document.querySelector("[data-pal].on")?.dataset.pal === p, pal === "night" ? "night" : "light"), `[${tag}] colours: Auto, Light, Dark (the chosen one is on)`);
-  await T("[data-go=theme]"); await sleep(400);
-  await check("Settings > Theme", ".sh-settings", { taps: true });
-  await T(".sh-settings .st-close"); await sleep(300);
-  ok(await G(() => !!document.querySelector(".sh-settings") && document.querySelector(".sh-appbar h1").textContent.trim().length > 0 && !!document.querySelector("[data-go=theme]")), `[${tag}] Back from the Theme layer returns to Settings`);
+  ok(await G(() => document.querySelectorAll(".sh-settings [data-look]").length === 6 && document.querySelectorAll(".sh-settings [data-look][aria-checked=true]").length === 1), `[${tag}] Settings: the six board themes, one chosen (v2.0.94: no Theme layer any more)`);
   await T(".sh-settings .st-close"); await sleep(300);
   ok(await G(() => !document.querySelector(".sh-settings")) && await tabs(), `[${tag}] Back from Settings returns to the tab`);
   // New game sheet

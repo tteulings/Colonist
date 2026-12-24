@@ -7,7 +7,7 @@
 //    worked land by the towns keeps clear of every token (geometry)
 //  * the real game's events reached the life (road / town / roll reactions counted during bot play); a robber move: no wagon drives on into its
 //    roads, the blocked towns' smoke stops; a roll makes the producing patches work
-//  * Settings > Appearance "Levend bord" / "Living board" switch: Off stops the loop and clears the overlay and the land, On brings them back
+//  * Settings > Board "Levend bord" / "Living board" switch: Off stops the loop and clears the overlay and the land, On brings them back
 //  * reduced motion: no loop (the land stays); a hidden page: the loop stops and starts again when shown; placing a piece: the overlay idles
 //  * the other boards and styles: Classic style (legacy canvas), Papier on Seafarers, Roar Special, six players, Rush: life runs, rules above hold
 //  * no page errors
@@ -45,13 +45,14 @@ const LAND = () => { // the worked land keeps clear of the tokens
   return { n: P.length, cities: P.filter((p) => p.city).length, bad: bad.slice(0, 4) };
 };
 
-// in-page, over ~7 s of drawn frames: every road wagon away from its route's ends is drawn SOLID (its alpha, and its pixels really on the
+// in-page, over at least 7 s of drawn frames (w82: and until 25 frames and, with minN, minN wagon sightings are in, at most 30 s; a paused
+// or resuming life is not sampled): every road wagon away from its route's ends is drawn SOLID (its alpha, and its pixels really on the
 // overlay: an invisible wagon cannot pass), and nothing touches the overlay's edge (boats and smoke never cut in a straight line; the board
 // canvas's own edge excepted)
-const WAGONS = async () => {
+const WAGONS = async (minN = 0) => {
   const g = window.__colonistGame, L = g.boardLife, S = L.sim, al = [], solid = [], edge = { frames: 0, hit: 0, max: 0 }, busy = { frames: 0, none: 0, max: 0, overlap: 0 };
   const t0 = performance.now(); let lastF = -1;
-  while (performance.now() - t0 < 7000) {
+  while (performance.now() - t0 < 30000 && (performance.now() - t0 < 7000 || edge.frames < 25 || al.length < minN)) {
     await new Promise((r) => setTimeout(r, 45));
     if (L.stats.paused || !L.ex || L.stats.frames === lastF) continue;
     lastF = L.stats.frames;
@@ -72,7 +73,7 @@ const WAGONS = async () => {
   }
   al.sort((x, y) => x - y); solid.sort((x, y) => x - y);
   const q = (a, f) => +(a[Math.floor(a.length * f)] ?? 0).toFixed(2);
-  return { n: al.length, p10: q(al, 0.1), p50: q(al, 0.5), under90: +(al.filter((x) => x < 0.9).length / Math.max(1, al.length)).toFixed(3), solidP50: q(solid, 0.5), edge, busy, hsCss: +(L.hs * g.view.scale).toFixed(1) };
+  return { big: S.big, ms: Math.round(performance.now() - t0), n: al.length, p10: q(al, 0.1), p50: q(al, 0.5), under90: +(al.filter((x) => x < 0.9).length / Math.max(1, al.length)).toFixed(3), solidP50: q(solid, 0.5), edge, busy, hsCss: +(L.hs * g.view.scale).toFixed(1) };
 };
 
 async function midGame(page, settings, minRoads = 16) {
@@ -95,24 +96,34 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
   }
   ok(over.n > 50 && !over.hit.length, `${tag}: nothing on the overlay over a number token, harbour label or robber (${over.n} samples)`, over.hit.slice(0, 4));
   ok(own.n > 0 && !own.bad.length, `${tag}: wagons only on their own roads, boats at sea (${own.n} sightings)`, own.bad.slice(0, 3));
-  const wg = await page.evaluate(WAGONS);
+  const wg = await page.evaluate(WAGONS, wagons ? 30 : 0);
   ok(wg.edge.frames > 20 && wg.edge.hit === 0, `${tag}: nothing touches the overlay's edge (boats, smoke whole; ${wg.edge.frames} frames)`, wg.edge);
-  if (wagons) ok(wg.busy.frames > 20 && wg.busy.none / wg.busy.frames <= 0.2 && wg.busy.max <= 3 && wg.busy.overlap === 0, `${tag}: 1-3 wagons on the move (none in ${Math.round((100 * wg.busy.none) / Math.max(1, wg.busy.frames))}% of frames, at most ${wg.busy.max}), never two on top of each other`, wg.busy);
+  // w82 calm: one wagon at a time (two only on a big board), with real quiet gaps between (was: 1-3, quiet in at most 20% of the frames)
+  if (wagons) ok(wg.busy.frames > 20 && wg.busy.none < wg.busy.frames && wg.busy.max <= (wg.big ? 2 : 1) && wg.busy.overlap === 0, `${tag}: at most ${wg.big ? 2 : 1} wagon(s) on the move (none in ${Math.round((100 * wg.busy.none) / Math.max(1, wg.busy.frames))}% of frames, at most ${wg.busy.max}), never two on top of each other`, wg.busy);
+  else ok(wg.busy.max <= (wg.big ? 2 : 1) && wg.busy.overlap === 0, `${tag}: at most ${wg.big ? 2 : 1} wagon(s) on the move, never two on top of each other`, wg.busy);
   if (wagons) ok(wg.n >= 20 && wg.p50 >= 0.9 && wg.solidP50 >= 12, `${tag}: wagons solid along their roads (median opacity ${wg.p50}, ${wg.n} sightings, median ${wg.solidP50}/35 solid pixels)`, wg);
   const land = await page.evaluate(LAND);
   ok(land.n > 0 && !land.bad.length, `${tag}: the worked land (${land.n} patches) and the chimneys keep clear of the tokens`, land);
-  // smoke: every town not under the robber puffs within a few seconds (cities more often), never all at once
+  // smoke, w82 calm: only a few towns smoke at a time (at most 3 in any moment), a new puff at most every half second, cities puff more often
+  // (shorter gaps between two puffs of one town); the life must really run: sampled only while it runs (12 s of it, at most 40 s)
   const sm = await page.evaluate(async () => {
-    const g = window.__colonistGame, S = g.boardLife.sim, seen = new Map(), starts = []; let last = new Set(S.puffs);
+    const g = window.__colonistGame, L = g.boardLife, S = L.sim, seen = new Map(), gaps = { city: [], settlement: [] }, lastAt = new Map(); let last = new Set(S.puffs);
+    const why = new Set(); let run = 0, ticks = 0, maxAtOnce = 0, maxTowns = 0, minGap = Infinity, prevStart = -1e9;
     const t0 = performance.now();
-    const why = new Set(); let idle = 0, ticks = 0;
-    while (performance.now() - t0 < 9000) { await new Promise((r) => setTimeout(r, 100)); ticks += 1; if (g.boardLife.stats.paused) idle += 1; why.add(g.boardLife.stats.paused || "running"); const now = new Set(S.puffs); let k = 0; now.forEach((p) => { if (!last.has(p)) { k += 1; seen.set(p.node, (seen.get(p.node) || 0) + 1); } }); starts.push(k); last = now; }
-    const towns = g.geometry.nodes.filter((n) => n.structure && !n.adjacentHexes.includes(g.robberHexId));
-    const city = towns.filter((n) => n.structure === "city"), set = towns.filter((n) => n.structure === "settlement"), avg = (a) => a.reduce((t, n) => t + (seen.get(n.id) || 0), 0) / Math.max(1, a.length);
-    return { towns: towns.length, quiet: towns.filter((n) => !seen.get(n.id)).length, cityAvg: avg(city), setAvg: avg(set), cities: city.length, maxAtOnce: Math.max(...starts), why: [...why], idle: idle / ticks };
+    while (run < 12000 && performance.now() - t0 < 40000) {
+      await new Promise((r) => setTimeout(r, 100)); ticks += 1; const p = L.stats.paused; why.add(p || "running");
+      const cur = new Set(S.puffs);
+      if (p) { last = cur; continue; }
+      run += 100; let k = 0;
+      cur.forEach((q) => { if (last.has(q)) return; k += 1; seen.set(q.node, (seen.get(q.node) || 0) + 1); const n = g.geometry.nodes[q.node];
+        const spell = S.smokers.get(q.node); // (a gap counts within one smoking spell of a town, not across a rest)
+        if (lastAt.has(q.node) && lastAt.get(q.node).spell === spell && n?.structure && q.s === 1) gaps[n.structure].push(q.t0 - lastAt.get(q.node).t); lastAt.set(q.node, { t: q.t0, spell }); minGap = Math.min(minGap, q.t0 - prevStart); prevStart = q.t0; });
+      maxAtOnce = Math.max(maxAtOnce, k); maxTowns = Math.max(maxTowns, new Set(S.puffs.map((q) => q.node)).size); last = cur;
+    }
+    const towns = g.geometry.nodes.filter((n) => n.structure && !n.adjacentHexes.includes(g.robberHexId)), avg = (a) => (a.length ? a.reduce((t, x) => t + x, 0) / a.length : null);
+    return { towns: towns.length, smoked: seen.size, run, maxAtOnce, maxTowns, minGap: Math.round(minGap), cityGap: avg(gaps.city), setGap: avg(gaps.settlement), nGaps: [gaps.city.length, gaps.settlement.length], why: [...why], ticks };
   });
-  const paused = sm.why.some((w) => w !== "running" && w !== "fx") || sm.idle > 0.25; // placing a piece, or Rush's dice effects, idle the life on purpose
-  ok(sm.towns > 0 && (paused || sm.quiet === 0) && sm.maxAtOnce <= Math.max(3, Math.ceil(sm.towns / 3)) && (!sm.cities || sm.cityAvg > sm.setAvg), `${tag}: every town puffs smoke within seconds (cities more often), not all at once`, sm);
+  ok(sm.towns > 0 && sm.run >= 12000 && sm.smoked >= 1 && sm.maxTowns <= 3 && sm.maxAtOnce <= 1 && sm.minGap >= 450 && (sm.cityGap == null || sm.setGap == null || sm.cityGap < sm.setGap), `${tag}: smoke from a few towns at a time (at most 3), one new puff at a time, cities more often`, sm);
 }
 
 (async () => {
@@ -127,11 +138,13 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
       await page.goto(`http://localhost:${port}/index.html`);
       await page.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 30000 }); await sleep(500);
       await midGame(page, { mode: "classic", board: "classic", numBots: 3, botStyleMode: "all", allPreset: "intermediate" });
-      const base = await G(() => { const L = window.__colonistGame.boardLife, cv = document.getElementById("boardLife"), b = document.getElementById("board"); return { prev: cv?.previousElementSibling === b, pe: cv && getComputedStyle(cv).pointerEvents, running: L.stats.running, frames: L.stats.frames, react: L.snapshot().reactions }; });
+      const base = await G(() => { const L = window.__colonistGame.boardLife, cv = document.getElementById("boardLife"), b = document.getElementById("board"); return { prev: cv?.previousElementSibling === b, pe: cv && getComputedStyle(cv).pointerEvents, running: L.stats.running, frames: L.stats.frames, react: L.snapshot().reactions, heard: L.snapshot().heard }; });
       ok(base.prev && base.pe === "none", `[${tag}] the overlay sits right above the board and takes no taps`, base);
       ok(base.running && base.frames > 20, `[${tag}] the life loop runs`, base);
-      ok(base.react.road > 0 && base.react.town > 0 && base.react.roll > 0, `[${tag}] the game's own events reached the life (roads, towns, rolls)`, base.react);
+      ok(base.heard.road > 0 && base.react.town > 0 && base.react.roll > 0, `[${tag}] the game's own events reached the life (roads heard, towns, rolls)`, { react: base.react, heard: base.heard });
       // frame rate and cost
+      // (w82: over 2 s of a running life: first wait, at most 10 s, until it is not paused or fading back in)
+      await G(async () => { const L = window.__colonistGame.boardLife, t0 = performance.now(); while (L.stats.paused && performance.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 50)); });
       const f0 = await G(() => ({ ...window.__colonistGame.boardLife.stats, t: performance.now() })); await sleep(2000);
       const f1 = await G(() => ({ ...window.__colonistGame.boardLife.stats, t: performance.now() }));
       const fps = ((f1.frames - f0.frames) * 1000) / (f1.t - f0.t), avg = (f1.drawMs - f0.drawMs) / Math.max(1, f1.frames - f0.frames);
@@ -155,10 +168,10 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
         const g = window.__colonistGame, L = g.boardLife, cv = document.getElementById("boardLife"), size = cv && `${cv.style.width}x${cv.style.height}`, wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const d = document.createElement("div"); d.className = "rv tm"; document.body.appendChild(d);
         await wait(700); let f = L.stats.frames; await wait(1200); const rv = { frames: L.stats.frames - f, why: L.stats.paused };
-        d.remove(); await wait(900); f = L.stats.frames; await wait(600); const back1 = L.stats.frames - f;
+        d.remove(); await wait(1700); f = L.stats.frames; await wait(600); const back1 = L.stats.frames - f;
         const rc = document.createElement("canvas"); let rp = null;
         try { g._rpOpen(rc, 300, 400); await wait(700); f = L.stats.frames; await wait(1200); rp = { frames: L.stats.frames - f, why: L.stats.paused, size: `${cv.style.width}x${cv.style.height}` }; } finally { g._rpClose?.(); }
-        await wait(900); f = L.stats.frames; await wait(600);
+        await wait(1700); f = L.stats.frames; await wait(600);
         return { rv, back1, rp, back2: L.stats.frames - f, size };
       });
       ok(cov.rv.frames === 0 && cov.rv.why === "review" && cov.back1 > 3, `[${tag}] under the full-screen review no frames are drawn; closed, the life runs again`, cov);
@@ -228,14 +241,18 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
         S.wagons = [];
         const h = Geo.hexes.find((x) => x.number && x.number !== 7 && x.id !== g.robberHexId && Geo.nodes.some((n) => n.structure && n.adjacentHexes.includes(x.id) && S.patchAt(n, x)));
         const p0 = S.reactions.produce || 0, s0 = S.sparks.length;
-        S.lastProduce = 0; L.onEvent({ type: "rolled", seat: 0, total: h.number, d1: 1, d2: h.number - 1 });
+        // (w82: the ambient starts are held off meanwhile, so the calm gate leaves this roll's show alone)
+        const hold = ["nextAny", "nextBoat", "nextFlock", "nextHop"], kept = hold.map((k) => S[k]); hold.forEach((k) => { S[k] = performance.now() + 1e6; });
+        S.lastProduce = 0; S.lastStart = -1e9; L.onEvent({ type: "rolled", seat: 0, total: h.number, d1: 1, d2: h.number - 1 });
         await new Promise((r) => setTimeout(r, 900));
-        const work = S.sparks.filter((s) => s.kind === "work").length, wag = S.wagons.length;
+        const work = S.sparks.filter((s) => s.kind === "work"), wag = S.wagons.length, at = new Set(work.map((s) => `${Math.round(s.x)},${Math.round(s.y)}`)).size;
+        S.lastStart = -1e9; S.wagons = []; // (the roll's show has just started: the calm gate would hold the road's wagon back)
         const e = Geo.edges.find((x) => x.owner === 0 && !x.ship) || Geo.edges.find((x) => x.owner != null && !x.ship);
-        const r0 = S.reactions.road || 0; L.onEvent({ type: "built", seat: e.owner, piece: "road", at: e.id, how: "paid" });
-        return { produced: (S.reactions.produce || 0) - p0, work, wag, s0, fresh: S.wagons.some((w) => w.fresh && w.edges.includes(e.id)), road: (S.reactions.road || 0) - r0 };
+        const r0 = S.reactions.road || 0; L.onEvent({ type: "built", seat: e.owner, piece: "road", at: e.id, how: "paid" }); hold.forEach((k, i) => { S[k] = kept[i]; });
+        return { produced: (S.reactions.produce || 0) - p0, work: work.length, at, wag, s0, fresh: S.wagons.some((w) => w.fresh && w.edges.includes(e.id)), road: (S.reactions.road || 0) - r0 };
       });
-      ok(re.produced === 1 && re.work > 0 && re.wag > 0, `[${tag}] a roll: the producing patches work and a wagon leaves a producing town`, re);
+      // w82 calm: a roll shows on ONE producing patch, small (at most 2 sparks), and sends no wagons off (was: every producing patch, a wagon each)
+      ok(re.produced === 1 && re.work > 0 && re.work <= 2 && re.at === 1 && re.wag === 0, `[${tag}] a roll: one producing patch works (small), no wagons sent off`, re);
       ok(re.road === 1 && re.fresh, `[${tag}] a new road: a wagon drives onto it`, re);
       // a town on a corner with no worked land (desert / sea only): its growth ends by time, so the land goes back into the cached bitmap
       const pl0 = await G(async () => {
@@ -258,7 +275,7 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
         Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange"));
         const a = L.stats.frames; await new Promise((r) => setTimeout(r, 800)); const b2 = L.stats.frames, run = L.stats.running;
         delete document.hidden; document.dispatchEvent(new Event("visibilitychange"));
-        await new Promise((r) => setTimeout(r, 800));
+        await new Promise((r) => setTimeout(r, 1600)); // (w82: it comes back after 0.8 s without a pause, fading in)
         return { stopped: !run && b2 - a <= 1, again: L.stats.running && L.stats.frames > b2 };
       });
       ok(hid.stopped && hid.again, `[${tag}] a hidden page stops the loop; shown again, it runs`, hid);
@@ -268,7 +285,7 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
       await openSettings();
       const row = await G(() => { const s = document.querySelector("[data-life]"); const t = document.getElementById("shLbT"); const grp = s?.closest(".sh-group")?.querySelector(".sh-group-h")?.textContent; return s ? { on: s.getAttribute("aria-checked"), label: t?.querySelector("b")?.textContent, grp } : null; });
       ok(row && row.on === "true" && row.label === (lang === "nl" ? "Levend bord" : "Living board"), `[${tag}] Settings: "${lang === "nl" ? "Levend bord" : "Living board"}" switch, on by default`, row);
-      ok(row && row.grp === (lang === "nl" ? "Uiterlijk" : "Appearance"), `[${tag}] Settings: the switch is in the Appearance group`, row);
+      ok(row && row.grp === (lang === "nl" ? "Bord" : "Board"), `[${tag}] Settings: the switch is in the Board group`, row);
       await page.locator("[data-life]").tap(); await sleep(400);
       await closeSettings();
       const off = await G(() => { const g = window.__colonistGame, L = g.boardLife, root = document.getElementById("boardLife"); const lit = root && getComputedStyle(root).display !== "none" ? [...root.querySelectorAll("canvas")].filter((c) => c.style.display !== "none").length : 0; return { running: L.stats.running, lit, stored: localStorage.getItem("colonist.boardLife") }; });

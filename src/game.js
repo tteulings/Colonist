@@ -53,7 +53,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2091"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2095"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -5568,7 +5568,7 @@ class ColonistFullGame extends GameCore {
       } else if (oppTurn) {
         wait = `${this._av(active)}<div class="wt">${active.name} is ${this._masterBusy?.pid === active.id && this._masterBusy.kind !== "trade" ? 'thinking… <span class="th-s" data-think></span>' : "playing"}</div><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>`; // v0.76: no sub-line (a Trade tap says when trading opens)
       }
-      const wkey = `${wait.length}:${active.id}:${preRoll}:${inSetup}:${!!this.winner}:${this.pendingAction}:${this.setupAction}:${setupRound}:${this.confirmBuild?.type}`;
+      const wkey = `${wait.length}:${active.id}:${preRoll}:${inSetup}:${!!this.winner}:${this.pendingAction}:${this.setupAction}:${setupRound}:${this.confirmBuild?.type}:${this.sea?.thief || ""}`; // w87 the thief too: "Move robber" stayed after you chose the pirate (both words are as long)
 
       if (this.waitingBar.dataset.key !== wkey) {
         this.waitingBar.dataset.key = wkey;
@@ -6590,8 +6590,8 @@ class ColonistFullGame extends GameCore {
     el.hidden = false;
     el.classList.toggle("timed", !!u.ms);
     el.style.setProperty("--undo-ms", `${u.ms || 0}ms`);
-    el.innerHTML = `${icon(u.icon || "check")}<span class="ut">${u.label}</span><button type="button" class="btn primary ut-btn" data-undo aria-label="Undo: ${u.label}${this.undoStack?.length ? ` (${this.undoStack.length + 1})` : ""}">${icon("undo")}Undo${u.noun ? ` ${u.noun}` : ""}${this.undoStack?.length ? `<small class="ut-n" aria-hidden="true">${this.undoStack.length + 1}</small>` : ""}</button><span class="ut-time" aria-hidden="true"><i></i></span>`;
-    if (home?.classList.contains("tkrow")) home.style.setProperty("--ut-w", `${Math.ceil(el.getBoundingClientRect().width || 112)}px`); // v1.89 the ticker text stops before the pill
+    el.innerHTML = `${icon(u.icon || "check")}<span class="ut">${u.label}</span><button type="button" class="btn primary ut-btn" data-undo aria-label="Undo: ${u.label}${this.undoStack?.length ? ` (${this.undoStack.length + 1})` : ""}">${icon("undo")}<span class="ut-l">Undo${u.noun ? ` ${u.noun}` : ""}</span><span class="ut-s">Undo</span>${this.undoStack?.length ? `<small class="ut-n" aria-hidden="true">${this.undoStack.length + 1}</small>` : ""}</button><span class="ut-time" aria-hidden="true"><i></i></span>`;
+    if (home?.classList.contains("tkrow")) home.style.setProperty("--ut-w", `${Math.ceil(el.offsetWidth || 112)}px`); // v1.89 the ticker text stops before the pill
   }
 
   /** Take back the last placement (or Year of Plenty picks): pieces, cards, bonuses and the log line. */
@@ -7000,17 +7000,19 @@ class ColonistFullGame extends GameCore {
       const foot = !w ? `<span class="bc-n">${free ? "free" : this._piecesLeftText(human, t)}</span>`
         : w.miss ? `<span class="bc-need"><b>need</b>${w.miss.map(([r, n]) => `<span class="bc-miss">${n}<i class="mini-card"><svg viewBox="0 0 250 350" aria-hidden="true"><use href="#cardm-${r}"/></svg></i>${RESOURCE_LABEL[r]}</span>`).join("")}</span>`
         : `<span class="bc-need">${w.short}</span>`;
-      return `<button type="button" class="bc-row${pa === t ? " sel" : ""}${w ? " off" : ""}" data-bc="${t}" aria-pressed="${pa === t}" aria-disabled="${!!w}" aria-label="${label}${w ? `: ${w.text}` : ""}">`
+      return `<button type="button" class="bc-row${pa === t ? " sel" : ""}${w ? " off" : ""}" data-bc="${t}" aria-pressed="${pa === t}" aria-disabled="${!!w}" aria-label="${!w ? label : w.miss ? w.text : `${label}. ${w.text}`}">`
         + `<span class="bc-top">${uicon(t)}${icon(t, "l3x")}<span class="bc-name">${label}</span></span><span class="bc-cost">${free ? "" : this._miniCost(COSTS[t], human.resources)}</span>${foot}</button>`;
     };
-    const html = row("road", "Road") + (this.sea ? row("ship", "Ship") : "") + row("settlement", "Village") + row("city", "City");
+    const html = row("road", "Road") + (this.sea ? row("ship", "Ship") : "") + row("settlement", "Settlement") + row("city", "City");
     if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
     el.hidden = false;
+    const z = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1; // w87 the text size zooms the page: places on the screen are measured in screen px, but set in zoomed ones
     // v0.86 landscape phones: the card takes the hand's place in the side column (CSS: column + width, here: its top)
-    if (this.isLandscapePhone) { el.style.bottom = ""; el.style.top = `${Math.round(this.handArea?.getBoundingClientRect().top || 44)}px`; this._setBuildCardUp(0); return; }
+    if (this.isLandscapePhone) { el.classList.remove("tight", "two"); el.style.bottom = ""; el.style.top = `${Math.round((this.handArea?.getBoundingClientRect().top || 44) / z)}px`; this._setBuildCardUp(0); return; }
+    el.classList.remove("tight", "two"); for (const c of ["tight", "two"]) if (el.getBoundingClientRect().right > window.innerWidth - 6) el.classList.add(c); // w87 four pieces with larger text: closer together, and if that is not enough two by two
     const top = this.resourceCardStrip?.getBoundingClientRect().top || 0;
     const tot = this.handTotalEl && !this.handTotalEl.hidden ? this.handTotalEl.getBoundingClientRect().top : top;
-    el.style.bottom = `${window.innerHeight - Math.min(top + 14, tot) + 6}px`;
+    el.style.bottom = `${(window.innerHeight - Math.min(top + 14, tot) + 6) / z}px`;
     // v2.0.37 the card lies over the bottom of the board: that room comes off the board's frame (the spot you meant to build on hid under it)
     const cv = this.canvas?.getBoundingClientRect?.(), fan = parseFloat(getComputedStyle(this.app || document.body).getPropertyValue("--fan-h")) || 112;
     const cardTop = el.getBoundingClientRect().top;

@@ -193,7 +193,7 @@ async function drive(page, errors) {
   await playOn("play-seafarers", { mode: "classic", board: "seafarers", map: "beginner", numBots: 3, botStyleMode: "all", allPreset: "intermediate" }, 50);
   await playOn("play-rush", { mode: "rush", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate", rushInterval: 5 }, 50);
   // Settings in the middle of a game: the Bots tab ("Bots: Easy") and the game tab
-  for (const tab of ["game", "bots", "look", "about"]) await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(500); });
+  for (const tab of ["game", "look", "colours", "play", "review", "motion", "bots", "boards", "about"]) await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(500); });
   await G(() => window.__colonistGame.settingsUI.close?.());
   return { cuts };
 }
@@ -237,5 +237,7 @@ async function run() {
   ok(flagged.length === 0, LANG === "nl" ? "NL: no English word in any text, aria-label, toast or log line the app showed" : "EN: no Dutch word reached the English app", flagged.length);
   if (LANG === "nl") ok(trunc.length === 0 && lay.length === 0, "NL: no truncated header and no horizontal overflow at 360px", trunc.length + lay.length);
   ok(errors.length === 0, "no page errors", errors.slice(0, 2));
+  // w87 the bar at the bottom at Small, Normal and Large text: the main button's text is whole (tests/dock-w87.js, here in one theme)
+  if (!process.env.ANALYZE) { const b = await require("playwright").chromium.launch(); try { await require("./dock-w87.js").dockCheck(b, port, LANG, ok, { themes: ["A"] }); } finally { await b.close(); } }
 }
 (async () => { for (const l of LANGS) { LANG = l; console.log(`── ${l.toUpperCase()} ──`); await run(); } console.log(fails ? `\n${fails} FAILED` : "\nall ok"); process.exit(fails ? 1 : 0); })().catch((e) => { console.error(e); process.exit(2); });

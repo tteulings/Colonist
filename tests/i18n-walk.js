@@ -20,8 +20,8 @@ const SCAN = () => {
     if (!vis(b) || b.closest(".ap, [data-aibody]")) return; /* the AI page brings its own words and layout */ const r = b.getBoundingClientRect(); const t = (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 30);
     const sc = (() => { for (let e = b.parentElement; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowX; if ((o === "auto" || o === "scroll") && e.scrollWidth > e.clientWidth) return true; } return false; })(); if ((r.right > 361 || r.left < -1) && !sc) issues.push(`button off-screen: "${t}" ${Math.round(r.left)}..${Math.round(r.right)}`);
     // a label wider than its box: clipped (overflow hidden / ellipsis) or spilling out
-    const cs = getComputedStyle(b); if (b.scrollWidth > b.clientWidth + 2 && b.clientWidth > 0 && !b.classList.contains("dplay") /* its tap target is a ::before beyond the pill */) issues.push(`button text clipped: "${t}" ${b.scrollWidth}>${b.clientWidth}`);
-    b.querySelectorAll("span, b, small, i").forEach((c) => { if (!vis(c) || c.children.length > 2) return; const cc = getComputedStyle(c); if ((cc.textOverflow === "ellipsis" || cc.overflow === "hidden") && c.scrollWidth > c.clientWidth + 2 && c.clientWidth > 0 && c.textContent.trim()) issues.push(`truncated: "${c.textContent.trim().slice(0, 32)}" ${c.scrollWidth}>${c.clientWidth}`); });
+    if (b.scrollWidth > b.clientWidth + 2 && b.clientWidth > 0 && (b.innerText || "").trim() /* an icon alone has no text to cut */ && !b.classList.contains("dplay") && !b.querySelector(".dplay") /* the Play pill hangs over its card, and its tap target is a ::before beyond the pill */) issues.push(`button text clipped: "${t}" ${b.scrollWidth}>${b.clientWidth}`);
+    b.querySelectorAll("span, b, small, i").forEach((c) => { if (!vis(c) || c.children.length > 2 || c.getBoundingClientRect().width < 3 /* a label for a screen reader only */) return; const cc = getComputedStyle(c); if ((cc.textOverflow === "ellipsis" || cc.overflow === "hidden") && c.scrollWidth > c.clientWidth + 2 && c.clientWidth > 0 && c.textContent.trim()) issues.push(`truncated: "${c.textContent.trim().slice(0, 32)}" ${c.scrollWidth}>${c.clientWidth}`); });
   });
   document.querySelectorAll("h1,h2,h3,p,small,.sub,.nm,[class*=title],[class*=lbl],[class*=label]").forEach((c) => { if (!vis(c) || c.children.length > 3 || !c.textContent.trim()) return; const cc = getComputedStyle(c); if ((cc.textOverflow === "ellipsis") && c.scrollWidth > c.clientWidth + 2 && c.clientWidth > 0) issues.push(`truncated: "${c.textContent.trim().slice(0, 32)}" ${c.scrollWidth}>${c.clientWidth}`); });
   return { texts: [...texts], issues: [...new Set(issues)] };
@@ -62,7 +62,7 @@ async function walk(page, { shot, log = () => {} } = {}) {
   await closeAll();
   for (const i of [0, 1, 2]) await step("intro" + i, async () => { if (i === 0) await G(() => window.__colonistGame.onboarding.showIntro(0, true)); else await G((i) => window.__colonistGame.onboarding.showIntro(i, true), i); });
   await closeAll();
-  for (const tab of ["game", "look", "bots", "about"]) { await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(300); }); }
+  for (const tab of ["game", "look", "colours", "play", "review", "motion", "bots", "boards", "about"]) { await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(300); }); }
   await closeAll();
 
   // ── Past games, game sheet, Lessons, Bots (with three real exports) ──

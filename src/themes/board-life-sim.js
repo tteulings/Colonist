@@ -12,7 +12,9 @@ const TAU = Math.PI * 2;
 export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const PATCH_RES = ["wheat", "ore", "brick", "wood", "sheep"];
-export const LIMITS = { wagonsPerSeat: 2, wagonsBoard: 3, wagons: 3, boats: 3, puffs: 40, sparks: 80 };
+// w82 calm ("te druk"): few things move at once, each start on its own (CALM_GAP after the last eye-catching start), real quiet gaps
+export const LIMITS = { wagonsPerSeat: 1, wagonsBoard: 2, wagons: 2, boats: 1, flocks: 1, smokers: 3, puffs: 14, sparks: 16 };
+export const CALM_GAP = 1600; // ms between two eye-catching starts (a wagon, a boat, a flock, a sheep's hop, a reaction)
 
 export class LifeSim {
   /** metrics(): { tokR, tokDy, robPos(hexId) -> {x,y}, pieceK } in world units, from the renderer (the token size / robber spot are art details). */
@@ -24,13 +26,21 @@ export class LifeSim {
     this.wagons = []; this.boats = []; this.puffs = []; this.birds = []; this.sheep = []; this.sparks = [];
     this.nextPuff = new Map(); this.nextWagon = new Map(); this.nextBoat = 0; this.nextFlock = 0;
     this.grow = new Map(); // node id -> time its patches started to grow
-    this.scatterUntil = 0; this.lastProduce = 0;
-    this.reactions = {};
+    this.scatterUntil = 0; this.lastProduce = 0; this.lastStart = -1e9; this.nextHop = 0; this.smokers = new Map();
+    this.reactions = {}; this.heard = {};
   }
 
   get hs() { return this.g.geometry?.hexSize || 40; }
 
-  reset() { this.wagons = []; this.boats = []; this.puffs = []; this.birds = []; this.sheep = []; this.sparks = []; this.nextPuff.clear(); this.nextWagon.clear(); }
+  reset() { this.wagons = []; this.boats = []; this.puffs = []; this.birds = []; this.sheep = []; this.sparks = []; this.nextPuff.clear(); this.nextWagon.clear(); this.smokers.clear(); this.nextAny = null; this.nextBoat = 0; this.nextFlock = 0; }
+
+  /** w82: one eye-catching start at a time: free once CALM_GAP has passed since the last one. */
+  calm(now) { return now - this.lastStart >= CALM_GAP; }
+  started(now) { this.lastStart = now; }
+  /** Wagons on the move at most: one, two on a big board (reactions included). */
+  get wagonCap() { return this.big ? LIMITS.wagonsBoard : 1; }
+  /** A big board: five or six players, or the double board (Roar Special). */
+  get big() { return (this.g.players?.length || 0) >= 5 || this.g.settings?.board === "double"; }
 
   // ── the model ──
   signature() {
@@ -118,7 +128,8 @@ export class LifeSim {
   }
 
   /** 0..1: fades in over the first and out over the last 0.22 hex. */
-  fade(p) { const f = this.hs * 0.25; return (p.back ? 1 : clamp01(p.d / f)) * clamp01((p.L - p.d) / f) * (p.gone ? clamp01(1 - (performance.now() - p.gone) / 400) : 1); }
+  fade(p) { const f = this.hs * 0.25, now = performance.now(); return (p.back ? 1 : clamp01(p.d / f)) * Math.max(clamp01((p.L - p.d) / f), p.holdUntil ? clamp01(1 - (now - p.holdUntil) / 350) : 0) * // (w82: a wagon that stops and startles is seen whole, also with a short way home)
+     (p.gone ? clamp01(1 - (now - p.gone) / 400) : 1); }
 
   /** The robber (or pirate) blocks the way ahead: the wagon / boat stops, startles, mirrors and drives back the way it came, briskly; no fade-in. */
   turnBack(p) {
@@ -164,7 +175,7 @@ export class LifeSim {
 
   spawnWagon(seat, from = null, firstEdge = null, kind = "road") {
     const M = this.model, G = this.g.geometry, hs = this.hs;
-    if (kind !== "ship" && this.wagons.filter((w) => w.kind !== "ship").length >= LIMITS.wagons) return null;
+    if (kind !== "ship" && this.wagons.filter((w) => w.kind !== "ship" && !w.gone).length >= this.wagonCap) return null;
     const adj = (kind === "ship" ? M.shipAdj : M.roadAdj).get(seat);
     if (!adj) return null;
     const starts = from != null ? [from] : M.blds.filter((n) => n.owner === seat && adj.has(n.id)).map((n) => n.id);
@@ -172,15 +183,15 @@ export class LifeSim {
     const s = starts[Math.floor(this.R() * starts.length)];
     // not onto a road another wagon still has to drive (two would meet head-on and overlap)
     const busy = new Set(kind === "ship" ? [] : M.blocked); this.wagons.forEach((o) => { if (o.kind !== "ship" && !o.gone) o.edges.slice(this.seg(o)).forEach((e) => busy.add(e)); });
-    const w = this.walk(adj, s, 4 + Math.floor(this.R() * 5), (n) => !!G.nodes[n].structure, kind === "ship" ? null : busy, firstEdge);
+    const w = this.walk(adj, s, 2 + Math.floor(this.R() * 4), (n) => !!G.nodes[n].structure, kind === "ship" ? null : busy, firstEdge);
     if (!w.edges.length) return null;
     const endB = !!G.nodes[w.nodes[w.nodes.length - 1]].structure;
     let off = null;
     if (kind === "ship") { const side = this.R() < 0.5 ? 1 : -1; off = (n) => { const v = M.nodeN.get(n); return v ? { x: v.x * hs * 0.3 * side, y: v.y * hs * 0.3 * side } : null; }; }
     const pts = this.trimmed(w.nodes, G.nodes[s].structure ? hs * 0.32 : hs * 0.42, endB ? hs * 0.32 : hs * 0.45, off); // an open road end: the wagon has faded before it (it is ~0.3 hex long)
-    const p = this.path(pts, w.edges, { kind, seat, nodes: w.nodes, v: hs * (kind === "ship" ? 0.3 : 0.4 + this.R() * 0.12), phase: this.R() * TAU });
+    const p = this.path(pts, w.edges, { kind, seat, nodes: w.nodes, v: hs * (kind === "ship" ? 0.24 : 0.3 + this.R() * 0.06), phase: this.R() * TAU });
     if (p.L < hs * 0.35) return null;
-    if (this.wagons.some((o) => { const q = this.at(o); return Math.hypot(q.x - pts[0].x, q.y - pts[0].y) < hs * 0.5; })) return null; // not on top of another
+    if (this.wagons.some((o) => { const q = this.at(o); return Math.hypot(q.x - pts[0].x, q.y - pts[0].y) < hs * 0.7; })) return null; // not on top of another
     this.wagons.push(p);
     return p;
   }
@@ -200,7 +211,7 @@ export class LifeSim {
     const edges = [e0, ...w.edges];
     if (pe) { const n1 = M.normal.get(pe.e); pts.push({ x: n1.mx + n1.x * off, y: n1.my + n1.y * off }); edges.push(pe.e); }
     if (pts.length < 3) return null;
-    const p = this.path(pts, edges, { kind: "boat", seat: seat ?? this.portOwner(e0), v: hs * (0.26 + this.R() * 0.1), phase: this.R() * TAU });
+    const p = this.path(pts, edges, { kind: "boat", seat: seat ?? this.portOwner(e0), v: hs * (0.2 + this.R() * 0.06), phase: this.R() * TAU });
     this.boats.push(p);
     return p;
   }
@@ -214,27 +225,28 @@ export class LifeSim {
   // ── the clock ──
   step(now, dt) {
     const M = this.model, G = this.g.geometry, hs = this.hs, R = this.R;
-    // road wagons: one schedule for the whole board, so a mid-game board normally has 1-3 on the move (about one per 8 roads), spread out in
-    // time (a new one 0.9-2.5 s after the last) and over the players (the seat that has waited longest goes first), never all at once
+    // road wagons: one schedule for the whole board. w82 calm: usually ONE on the move (two only on a big board with roads enough), slow,
+    // with a real quiet gap of a few seconds after each one, and never in the same moment as another eye-catching start
     const seats = [...new Set(M.blds.map((n) => n.owner))].filter((seat) => M.roadAdj.get(seat));
     const roads = G.edges.filter((e) => e.owner != null && !e.ship).length;
-    const want = Math.max(1, Math.min(LIMITS.wagonsBoard, Math.round(roads / 8))), moving = this.wagons.filter((w) => w.kind === "road" && !w.gone && w.L - w.d > hs * 0.6).length; // (one about to arrive no longer counts: the next sets off meanwhile)
-    if (this.nextAny == null) this.nextAny = now + 400 + R() * 800;
-    // (an empty board gets its next one at once; a try that found no free road tries again shortly)
-    if (moving < want && (now >= this.nextAny || !moving) && seats.length && now >= (this.retryAt || 0)) {
+    const want = this.big && roads >= 14 ? this.wagonCap : 1, moving = this.wagons.filter((w) => w.kind !== "ship" && !w.gone).length;
+    if (this.nextAny == null) this.nextAny = now + 1500 + R() * 2500;
+    if (moving < want && now >= this.nextAny && seats.length && now >= (this.retryAt || 0) && this.calm(now)) {
       const order = seats.map((seat) => ({ seat, n: this.wagons.filter((w) => w.seat === seat && w.kind === "road").length, last: this.nextWagon.get(seat) ?? -1e9, r: R() }))
         .sort((a, b) => a.n - b.n || a.last - b.last || a.r - b.r);
       let ok = false;
       for (const o of order) { if (o.n >= LIMITS.wagonsPerSeat) continue; if (this.spawnWagon(o.seat)) { this.nextWagon.set(o.seat, now); ok = true; break; } }
-      if (ok) this.nextAny = now + 900 + R() * 1600; else this.retryAt = now + 250;
+      if (ok) { this.started(now); this.nextAny = now + 4000 + R() * 4000; } else this.retryAt = now + 400;
     }
-    seats.forEach((seat) => { if (M.shipAdj.has(seat) && !this.wagons.some((w) => w.seat === seat && w.kind === "ship") && R() < dt * 0.15) this.spawnWagon(seat, null, null, "ship"); });
-    const owned = M.ports.filter((p) => this.portOwner(p.edgeId) != null).length;
-    const wantB = Math.min(LIMITS.boats, Math.min(2, 1 + Math.floor(M.ports.length / 5)) + Math.min(2, owned));
-    if (this.boats.length < wantB && now >= this.nextBoat) {
-      const own = M.ports.filter((p) => this.portOwner(p.edgeId) != null);
-      this.spawnBoat(own.length && R() < 0.6 ? own[Math.floor(R() * own.length)] : null);
-      this.nextBoat = now + 2500 + R() * 4500;
+    // boats and Seafarers ships: at most ONE sailing, a quiet sea of several seconds between two
+    const sailing = this.boats.length + this.wagons.filter((w) => w.kind === "ship").length;
+    if (!sailing && !this.nextBoat) this.nextBoat = now + 4000 + R() * 6000;
+    if (!sailing && now >= this.nextBoat && this.calm(now)) {
+      const shipSeats = seats.filter((seat) => M.shipAdj.has(seat));
+      let ok = null;
+      if (shipSeats.length && R() < 0.5) ok = this.spawnWagon(shipSeats[Math.floor(R() * shipSeats.length)], null, null, "ship");
+      if (!ok) { const own = M.ports.filter((p) => this.portOwner(p.edgeId) != null); ok = this.spawnBoat(own.length && R() < 0.6 ? own[Math.floor(R() * own.length)] : null); }
+      if (ok) { this.started(now); this.nextBoat = 0; } else this.nextBoat = now + 1500;
     }
     const k = now < this.scatterUntil ? 1.3 : 1;
     // keep a gap: a wagon close behind another (or meeting one at a junction) waits a moment (at most 1.5 s, then it goes on)
@@ -252,36 +264,49 @@ export class LifeSim {
     this.boats.forEach((p) => { if (!(p.holdUntil && now < p.holdUntil)) p.d += p.v * dt * k; });
     this.wagons = this.wagons.filter((p) => p.d < p.L && !(p.gone && now - p.gone > 450));
     this.boats = this.boats.filter((p) => p.d < p.L);
-    // at most two new puffs in any 120 ms (whatever the frame rate): after a pause the towns do not all puff at once
-    this.puffStarts = (this.puffStarts || []).filter((t) => now - t < 120);
-    let fresh = this.puffStarts.length;
-    M.blds.forEach((n) => {
-      if (n.adjacentHexes.includes(M.robber)) return; // the robber blocks the tile: no smoke
-      const due = this.nextPuff.get(n.id);
-      if (due == null) { this.nextPuff.set(n.id, now + R() * 3000); return; }
-      if (now < due) return;
-      if (now - due > 1500 || fresh >= 2) { this.nextPuff.set(n.id, now + 150 + R() * (fresh >= 2 ? 900 : 2500)); return; }
-      fresh += 1; this.puffStarts.push(now);
+    // w82 calm: smoke from a few towns at a time (LIMITS.smokers, cities first), each for a while, then another; thin puffs some seconds apart,
+    // at most one new puff in any 500 ms (after a pause the towns do not all puff at once)
+    this.puffStarts = (this.puffStarts || []).filter((t) => now - t < 500);
+    const live = new Set(M.blds.filter((n) => !n.adjacentHexes.includes(M.robber)).map((n) => n.id)); // the robber blocks the tile: no smoke
+    [...this.smokers].forEach(([id, until]) => { if (now >= until || !live.has(id)) { this.smokers.delete(id); this.nextPuff.delete(id); } });
+    const smoking = new Set(this.puffs.map((q) => q.node)); this.smokers.forEach((_, id) => smoking.add(id)); // (a town just retired still has a puff in the air)
+    if (smoking.size < Math.min(LIMITS.smokers, live.size) && now >= (this.nextSmoker || 0)) {
+      const free = M.blds.filter((n) => live.has(n.id) && !this.smokers.has(n.id));
+      const pick = free.length ? (R() < 0.5 && free.some((n) => n.structure === "city") ? free.filter((n) => n.structure === "city") : free) : [];
+      if (pick.length) { const n = pick[Math.floor(R() * pick.length)]; this.smokers.set(n.id, now + 14000 + R() * 12000); this.nextPuff.set(n.id, now + 300 + R() * 2500); }
+      this.nextSmoker = now + 2500 + R() * 3000;
+    }
+    this.smokers.forEach((until, id) => {
+      const n = G.nodes[id], due = this.nextPuff.get(id);
+      if (!n?.structure || due == null || now < due) return;
+      if (this.puffStarts.length) { this.nextPuff.set(id, now + 300 + R() * 700); return; }
+      this.puffStarts.push(now);
       const city = n.structure === "city";
-      this.nextPuff.set(n.id, now + (city ? 1500 + R() * 1300 : 2800 + R() * 2400));
+      this.nextPuff.set(id, now + (city ? 3200 + R() * 1800 : 4200 + R() * 2600));
       this.addPuff(n, city);
     });
     this.puffs = this.puffs.filter((p) => now - p.t0 < p.life);
     if (this.puffs.length > LIMITS.puffs) this.puffs.splice(0, this.puffs.length - LIMITS.puffs);
-    if (this.birds.length < 2 && M.forests.length && now >= this.nextFlock && now >= this.scatterUntil) {
-      const h = M.forests[Math.floor(R() * M.forests.length)];
+    // one flock now and then (a quiet sky of 12-25 s in between), not a sky full of them
+    if (!this.nextFlock) this.nextFlock = now + 6000 + R() * 8000;
+    if (this.birds.length < LIMITS.flocks && M.forests.length && now >= this.nextFlock && now >= this.scatterUntil && this.calm(now)) {
+      const h = M.forests[Math.floor(R() * M.forests.length)]; this.started(now);
       this.birds.push({ hex: h.id, cx: h.center.x, cy: h.center.y, r: hs * 0.62, a0: R() * TAU, dir: R() < 0.5 ? 1 : -1, t0: now, life: 5200 + R() * 2000, n: 2 + Math.floor(R() * 2), flee: null });
-      this.nextFlock = now + 2500 + R() * 4000;
+      this.nextFlock = now + 5200 + 12000 + R() * 13000;
     }
     this.birds = this.birds.filter((b) => now - b.t0 < b.life);
     if (!this.sheep.length && M.pastures.length) M.pastures.forEach((h) => [0, 1].forEach((j) => {
       const a = (Math.PI / 3) * Math.floor(R() * 6) + Math.PI / 6 + j * Math.PI * 0.9;
-      this.sheep.push({ hex: h.id, a, r: hs * (0.6 + R() * 0.06), hopT: 0, fleeT: 0, next: now + 2000 + R() * 6000, dx: 0 });
+      this.sheep.push({ hex: h.id, a, r: hs * (0.6 + R() * 0.06), hopT: 0, fleeT: 0, dx: 0 });
     }));
-    this.sheep.forEach((s) => {
-      if (now >= s.next) { s.hopT = now; s.dx = (R() - 0.5) * 0.25; s.next = now + 3000 + R() * 7000; }
-      if (s.hopT && now - s.hopT > 600) { s.a += s.dx; s.hopT = 0; }
-    });
+    // w82 calm: a sheep hops now and then, one at a time (6-14 s apart), never at the same moment as another start
+    if (!this.nextHop) this.nextHop = now + 4000 + R() * 6000;
+    if (now >= this.nextHop && this.sheep.length && !this.sheep.some((s) => s.hopT) && this.calm(now)) {
+      const can = this.sheep.filter((s) => s.hex !== M.robber);
+      if (can.length) { const s = can[Math.floor(R() * can.length)]; s.hopT = now; s.dx = (R() - 0.5) * 0.25; this.started(now); }
+      this.nextHop = now + 6000 + R() * 8000;
+    }
+    this.sheep.forEach((s) => { if (s.hopT && now - s.hopT > 600) { s.a += s.dx; s.hopT = 0; } });
     this.sparks = this.sparks.filter((s) => now - s.t0 < s.life);
     if (this.sparks.length > LIMITS.sparks) this.sparks.splice(0, this.sparks.length - LIMITS.sparks);
   }
@@ -291,7 +316,7 @@ export class LifeSim {
     const hs = this.hs, m = this.metrics(), C = m.chim?.[city ? "city" : "settlement"] || [{ x: 0, y: -hs * 0.3 }];
     const c = C[Math.floor(this.R() * C.length)];
     if (this.wind == null) this.wind = (this.R() < 0.5 ? -1 : 1) * hs * 0.13; // one wind for the whole board
-    this.puffs.push({ x: n.x + c.x, y: n.y + c.y, t0: performance.now(), life: 3400 * big, s: big, dx: this.wind * (0.85 + this.R() * 0.3), ph: this.R() * 6, node: n.id });
+    this.puffs.push({ x: n.x + c.x, y: n.y + c.y, t0: performance.now(), life: 3000 * big, s: big, dx: this.wind * (0.85 + this.R() * 0.3), ph: this.R() * 6, node: n.id });
   }
 
   /** A sheep's place now: { x, y, alpha } (world units). */
@@ -330,29 +355,36 @@ export class LifeSim {
     this.refresh(now, true);
     const M = this.model, G = this.g.geometry, hs = this.hs;
     const count = (k) => { this.reactions[k] = (this.reactions[k] || 0) + 1; };
+    // every event heard (w82: most no longer always show something; the calm gate may skip the show)
+    const hk = e.type === "built" ? e.piece : e.type; this.heard[hk] = (this.heard[hk] || 0) + 1;
     switch (e.type) {
       case "built": {
         if (e.piece === "road") {
           const E = G.edges[e.at], adj = M.roadAdj.get(e.seat);
           if (!E || !adj) break;
           const route = this.routeTo(adj, e.seat, E);
-          if (route && this.wagons.filter((w) => w.kind !== "ship").length < LIMITS.wagons + 1) {
+          // w82: within the wagon limit and on its own moment only (a road is not a big event)
+          if (route && this.wagons.filter((w) => w.kind !== "ship" && !w.gone).length < this.wagonCap && this.calm(now) && !this.busyOn(route.edges)) {
             const endB = !!G.nodes[route.nodes[route.nodes.length - 1]].structure;
-            this.wagons.push(this.path(this.trimmed(route.nodes, hs * 0.32, endB ? hs * 0.32 : hs * 0.45), route.edges, { kind: "road", seat: e.seat, v: hs * 0.5, fresh: true, phase: 0 }));
-            count("road");
+            this.wagons.push(this.path(this.trimmed(route.nodes, hs * 0.32, endB ? hs * 0.32 : hs * 0.45), route.edges, { kind: "road", seat: e.seat, v: hs * 0.36, fresh: true, phase: 0 }));
+            this.started(now); count("road");
           }
         } else if (e.piece === "settlement" || e.piece === "city") {
           const n = G.nodes[e.at]; if (!n) break;
           this.grow.set(n.id, now);
           hooks.grew?.(now);
-          for (let i = 0; i < 6; i += 1) this.sparks.push({ x: n.x, y: n.y - hs * 0.15, a: (i / 6) * TAU + this.R() * 0.4, t0: now, life: 900, col: "#FFF6D8", kind: "ring" });
-          this.addPuff(n, e.piece === "city", 1.4);
+          // a new building keeps its small reaction (a ring of five sparks, one puff); the ambient starts wait their turn after it
+          // (two built within a moment: the second's sparks wait their turn)
+          const at = Math.max(now, (this.lastReact || -1e9) + CALM_GAP * 0.75, this.lastStart + 900); this.lastReact = at;
+          for (let i = 0; i < 5; i += 1) this.sparks.push({ x: n.x, y: n.y - hs * 0.15, a: (i / 5) * TAU + this.R() * 0.4, t0: at, life: 800, col: "#FFF6D8", kind: "ring" });
+          this.addPuff(n, e.piece === "city", 1.2); this.started(at);
           count("town");
-        } else if (e.piece === "ship") { if (this.spawnWagon(e.seat, null, null, "ship")) count("ship"); }
+        } else if (e.piece === "ship") { if (!this.boats.length && !this.wagons.some((w) => w.kind === "ship") && this.calm(now) && this.spawnWagon(e.seat, null, null, "ship")) { this.started(now); count("ship"); } }
         break;
       }
       case "rolled": {
-        if (e.total === 7) { this.scatterUntil = now + 2200; this.birds.forEach((b) => { if (!b.flee) b.flee = now; }); this.sheep.forEach((s) => { s.fleeT = now; }); count("seven"); break; }
+        // w82 calm: a 7 no longer scatters the whole board (the robber's own tile reacts when it lands: robberMoved)
+        if (e.total === 7) { count("seven"); break; }
         if (now - this.lastProduce < 1200) break;
         this.lastProduce = now;
         const total = e.total;
@@ -360,18 +392,20 @@ export class LifeSim {
         count("roll");
         break;
       }
-      case "robberMoved": this.flee(e.hex); count("robber"); break;
+      case "robberMoved": this.flee(e.hex); this.started(now); count("robber"); break;
       case "bankTraded": {
         if (!(e.rate <= 3)) break;
         const give = typeof e.give === "string" ? e.give : Object.keys(e.give || {})[0];
         const ports = (this.g.ports || []).filter((p) => (e.rate === 2 ? p.type === give : p.type === "any") && this.portOwner(p.edgeId) === e.seat);
-        if (ports.length && this.spawnBoat(ports[0], e.seat)) count("harbour");
+        if (ports.length && !this.boats.length && !this.wagons.some((w) => w.kind === "ship") && this.calm(now) && this.spawnBoat(ports[0], e.seat)) { this.started(now); count("harbour"); }
         break;
       }
-      case "traded": if (e.partner != null && this.tradeWagon(e.seat, e.partner)) count("trade"); break;
+      case "traded": if (e.partner != null && this.wagons.filter((w) => w.kind !== "ship" && !w.gone).length < this.wagonCap && this.calm(now) && this.tradeWagon(e.seat, e.partner)) { this.started(now); count("trade"); } break;
       case "award": {
         if (e.seat == null) break;
-        M.blds.filter((n) => n.owner === e.seat).forEach((n, i) => { for (let k = 0; k < 4; k += 1) this.sparks.push({ x: n.x, y: n.y - hs * 0.2, a: (k / 4) * TAU + i, t0: now + i * 120, life: 1100, col: "#FFD96B", kind: "ring" }); });
+        { const n = M.blds.filter((b) => b.owner === e.seat).sort((a, b) => (b.structure === "city") - (a.structure === "city"))[0]; // one town, not all of them
+          const at = Math.max(now, (this.lastReact || -1e9) + CALM_GAP * 0.75, this.lastStart + 900); this.lastReact = at;
+          if (n) { for (let k = 0; k < 4; k += 1) this.sparks.push({ x: n.x, y: n.y - hs * 0.2, a: (k / 4) * TAU, t0: at, life: 1000, col: "#FFD96B", kind: "ring" }); this.started(at); } }
         count("award");
         break;
       }
@@ -405,7 +439,7 @@ export class LifeSim {
       const c = q.shift();
       if (goal.has(c)) {
         const nodes = [c], edges = []; let k = c; while (prev.get(k)) { const p = prev.get(k); nodes.unshift(p.n); edges.unshift(p.e); k = p.n; }
-        if (!edges.length || edges.length > 8) return null;
+        if (!edges.length || edges.length > 8 || this.busyOn(edges)) return null;
         const w = this.path(this.trimmed(nodes, hs * 0.32, hs * 0.32), edges, { kind: "trade", seat: a, partner: b, v: hs * 0.6, phase: 0 });
         this.wagons.push(w); return w;
       }
@@ -414,18 +448,27 @@ export class LifeSim {
     return null;
   }
 
+  /** A roll's produce, w82 calm: no board-wide burst. ONE worked patch shows it (two small sparks): the human player's if it produced, else
+   *  one of the others; no wagons sent off, no sheep hopping; skipped when another start has just happened. */
   produce(total) {
     if (!this.model) return;
-    const M = this.model, G = this.g.geometry, now = performance.now(), left = new Set();
+    const M = this.model, G = this.g.geometry, now = performance.now();
+    if (!this.calm(now)) return;
+    const me = this.g.players?.find((p) => p.isHuman)?.id, cand = [];
     G.hexes.filter((h) => h.number === total && h.id !== M.robber && h.resource !== "fog").forEach((h) => {
-      M.blds.filter((n) => n.adjacentHexes.includes(h.id)).forEach((n) => {
-        const P = this.patchAt(n, h);
-        if (P) for (let k = 0; k < 4; k += 1) this.sparks.push({ x: P.spot.x, y: P.spot.y, a: this.R() * TAU, t0: now + k * 140, life: 1300, res: h.resource, kind: "work" });
-        if (!left.has(n.owner) && left.size < 3 && this.spawnWagon(n.owner, n.id)) left.add(n.owner);
-      });
-      if (h.resource === "sheep") this.sheep.forEach((s) => { if (s.hex === h.id) { s.hopT = now; s.dx = (this.R() - 0.5) * 0.3; } });
+      M.blds.filter((n) => n.adjacentHexes.includes(h.id)).forEach((n) => { const P = this.patchAt(n, h); if (P) cand.push({ P, mine: n.owner === me }); });
     });
+    if (!cand.length) return;
+    const mine = cand.filter((c) => c.mine), c = (mine.length ? mine : cand)[Math.floor(this.R() * (mine.length || cand.length))];
+    for (let k = 0; k < 2; k += 1) this.sparks.push({ x: c.P.spot.x, y: c.P.spot.y, a: this.R() * TAU, t0: now + k * 200, life: 1200, res: c.P.res, kind: "work" });
+    this.started(now);
     this.reactions.produce = (this.reactions.produce || 0) + 1;
+  }
+
+  /** Another wagon still has to drive one of these roads (two would meet head-on). */
+  busyOn(edges) {
+    const busy = new Set(); this.wagons.forEach((o) => { if (o.kind !== "ship" && !o.gone) o.edges.slice(this.seg(o)).forEach((e) => busy.add(e)); });
+    return edges.some((e) => busy.has(e));
   }
 
   // ── worked patches ──
