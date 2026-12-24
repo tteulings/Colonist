@@ -144,7 +144,7 @@ export function createBoard3D(canvas, opt = {}) {
   /** The robber: on its tile, or, while the game still asks you to go on, on the tile you chose (there in front of the trees and mountains, which make room for it once it is really there). */
   function pawn() {
     const to = marks?.chosen?.hex ? marks.chosen.id : null, h = B.hexes[to ?? B.robber], at = h && isLand(h) ? [{ m: M(h.x + T.ROB.x, T.ground(h, T.ROB.x, T.ROB.z) - 0.01, h.z + T.ROB.z, 0.15, world ? 0.88 : 0.6) }] : [], ahead = to != null && to !== B.robber, gl = renderer.getContext();
-    if (world) { const l = ahead || !at.length ? [] : [{ m: M(h.x, TOP + 0.05, h.z) }]; banEdge.fill(l); banRim.fill(l); halos.fill([...(S.halo || []), ...at.map((o) => ({ m: M(o.m.elements[12], o.m.elements[13] + 0.022, o.m.elements[14], 0, [0.36, 1, 0.36]), c: white }))]); }
+    if (world) { const l = ahead || !at.length ? [] : [{ m: M(h.x, TOP + 0.05, h.z) }]; banEdge.fill(l); banRim.fill(l); halos.fill([...(S.halo || []), ...at.map((o) => ({ m: M(o.m.elements[12], o.m.elements[13] + 0.022, o.m.elements[14], 0, [0.2, 1, 0.2]), c: white }))]); }
     [thief, thiefRim].forEach((p) => { p.fill(at); if (p.mesh) { p.mesh.onBeforeRender = ahead ? () => gl.depthRange(0, 0.5) : () => {}; p.mesh.onAfterRender = ahead ? () => gl.depthRange(0, 1) : () => {}; } });
   }
   /** The houses of all places, the one that goes up at its own height. */
