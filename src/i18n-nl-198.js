@@ -17,7 +17,7 @@ export const NL_198 = [
   // ── trade sheet ──
   ["Give one more {x} (you have {n}, giving {n2}, {n3} after)", "Geef er één {x} meer (je hebt {n}, je geeft {n2}, straks {n3})"],
   ["Get one more {x} (you have {n}, asking {n2}, {n3} after) · bank has {n4}", "Krijg er één {x} meer (je hebt {n}, je vraagt {n2}, straks {n3}) · bank heeft {n4}"],
-  ["you {n} →", "jij {n} →"], ["(have {n})", "(je hebt {n})"],
+  ["you {n} →", "jij {n} →"], ["offers you this", "biedt je dit aan"], ["(have {n})", "(je hebt {n})"],
   ...RES.map(([en, nl]) => [`${en} {n} → {n2}`, `${nl} {n} → {n2}`]),
   ["Trade {n} {x} → {y} with the bank; you keep {n2} {z}", "Ruil {n} {x} → {y} met de bank; je houdt {n2} {z} over"],
   ["Trade {n} {x} → {y} with the harbour ({n2}:1); you keep {n3} {z}", "Ruil {n} {x} → {y} met de haven ({n2}:1); je houdt {n3} {z} over"],

@@ -2753,7 +2753,7 @@ class ColonistFullGame extends GameCore {
       // v1.43: the get row is about what you can GET: the bank's stock is always on the card (tag); your own count only once
       // you ask for that card ("you 2 → 3"), so it no longer reads as what the other players hold
       const sub = side === "give" ? (n ? arrow : "") // v1.89: the card's numeral is the count; "have → after" appears only once a card is picked
-        : out ? "bank empty" : this._counter && !n ? "" : n ? `<span class="na">you ${have} → <b class="up">${after}</b></span>` : `<span class="na tbk${this._bankLow(stock)}" title="The bank has ${stock} ${name}">${icon("bank")}${stock}</span>`;
+        : out ? "bank empty" : this._counter && !n ? "" : n ? `<span class="na"><span class="yo">you</span> ${have} → <b class="up">${after}</b></span>` : `<span class="na tbk${this._bankLow(stock)}" title="The bank has ${stock} ${name}">${icon("bank")}${stock}</span>`;
       const low = side === "get" && !this._counter && stock > 0 && stock <= 3 ? `<span class="rate-tag low" title="The bank has ${stock} ${name} left">${stock} left</span>` : "";
       const label = side === "give" ? `Give one more ${name} (you have ${have}${n ? `, giving ${n}, ${after} after` : ""})` : `Get one more ${name} (you have ${have}${n ? `, asking ${n}, ${after} after` : ""})${this._counter ? "" : ` · bank has ${stock}`}`;
       return `<div class="tcell ${r}${n ? " pick" : ""}${usable ? "" : " none"}${out ? " out" : ""}" data-hand="${side === "give" ? r : ""}" data-res="${r}">
@@ -3244,11 +3244,27 @@ class ColonistFullGame extends GameCore {
     const id = this._counter?.id;
     this._counter = null;
     this._counterDress(null);
+    this._swallowTaps(this.tradeModal.getBoundingClientRect());
     this.closeTradeModal();
     this._offerTapBlockUntil = performance.now() + 450; // the second tap of a double tap on Back must not answer the offer
     this._renderRushOffers();
     const card = id != null && this.rushOffersEl?.querySelector(`[data-offer="${id}"]`);
     if (card) (card.querySelector("[data-counter-offer]") || card.querySelector("[data-accept]:not(:disabled)") || card.querySelector("[data-decline]"))?.focus?.({ preventScroll: true });
+  }
+
+  /** The second tap of a double tap, where a sheet just closed, reaches nothing below it (the dock, the hand, the board). Keyboard clicks pass. */
+  _swallowTaps(box, ms = 450) {
+    const until = performance.now() + ms, types = ["pointerdown", "pointerup", "click"];
+    let eaten = false; // a tap that began in time is swallowed whole
+    const on = (e) => {
+      if (e.type === "click" && !e.detail) return;
+      if (e.type === "pointerdown") eaten = performance.now() < until && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+      if (!eaten) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    types.forEach((t) => window.addEventListener(t, on, true));
+    setTimeout(() => types.forEach((t) => window.removeEventListener(t, on, true)), ms + 700);
   }
 
   /** The offer went away while you were writing (Rush: the cards were spent, or the dice rolled a 7). */
@@ -3495,7 +3511,7 @@ class ColonistFullGame extends GameCore {
     const yielding = (!!this.rush && this._offersYield()) || !!this._counter; // w89 (also while its counter-offer is being written)
     el.classList.toggle("yield", yielding);
     el.classList.toggle("held", !!this._offerHeld || !!this._counter);
-    const key = queue.map((o) => o.id + (this._counterSource(o.id)?.raw.countered ? "c" : "")).join(",") + this.theme?.id + "|" + collapsed + "|" + (human ? human.id + ":" + RESOURCES.map((r) => human.resources[r]).join(",") : "");
+    const key = queue.map((o) => o.id + (this._counterSource(o.id)?.raw.countered ? "c" : "") + (this._counterAllowed(this._counterSource(o.id)) ? "k" : "")).join(",") + this.theme?.id + "|" + collapsed + "|" + (human ? human.id + ":" + RESOURCES.map((r) => human.resources[r]).join(",") : "");
     if (key === this._lastOffersKey) return;
     this._lastOffersKey = key;
     const n = (res) => RESOURCES.filter((r) => res[r] > 0);
@@ -3525,17 +3541,17 @@ class ColonistFullGame extends GameCore {
       const p = this.players[o.fromId];
       const ok = this._offerPossible(p, o.give, o.want, human);
       const src = this._counterSource(o.id), can = this._counterAllowed(src), said = !!src?.raw.countered; // w89 the counter-offer: once per offer
-      return `<div class="rush-offer${o.classic ? " classic" : " rush"}${can ? " can-counter" : ""}${this.hotseat ? " no-timer" : ""}${o.classic && this.hotseat ? " hs-offer" : ""}${arriving ? " arriving" : ""}" data-offer="${o.id}" role="group" aria-label="${p.name} offers ${words(o.give)} for your ${words(o.want)}" style="--offer-ms:${CLASSIC_OFFER_MS}ms">
+      return `<div class="rush-offer${o.classic ? " classic" : " rush"}${can ? " can-counter" : ""}${n(o.give).length > 1 || n(o.want).length > 1 || (!o.classic && human && this._offerCostsBuild(human, o)) ? " full" : ""}${this.hotseat ? " no-timer" : ""}${o.classic && this.hotseat ? " hs-offer" : ""}${arriving ? " arriving" : ""}" data-offer="${o.id}" role="group" aria-label="${p.name} offers ${words(o.give)} for your ${words(o.want)}" style="--offer-ms:${CLASSIC_OFFER_MS}ms">
         ${o.classic ? this._av(p, "rush-offer-avatar") : `<button type="button" class="rush-offer-hide" data-hide aria-label="Hide offers${waiting.length ? ` (${waiting.length} more waiting)` : ""}" title="Hide offers">${this._av(p, "rush-offer-avatar")}<span class="chev" aria-hidden="true">▾</span>${waiting.length ? `<span class="om-n" aria-hidden="true">+${waiting.length}</span>` : ""}</button>`}
         <div class="rush-offer-body">
           ${(() => {
             const warn = human && this._offerCostsBuild(human, o) ? `<span class="owarn" role="img" aria-label="You could not build ${this._offerCostsBuild(human, o)} after this" title="You could not build ${this._offerCostsBuild(human, o)} after this"><svg viewBox="0 0 20 18" aria-hidden="true"><path d="M10 1.5 19 16.5H1Z" fill="#F2B233" stroke="#8A5A00" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 6.5v5" stroke="#3A2600" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.2" fill="#3A2600"/></svg></span>` : "";
             // v0.93 Rush: one compact row, "Give … → Get …" (each half stays together when it wraps)
-            return o.classic ? `${this.hotseat ? `<div class="ro-from"><b>${p.name}</b> offers</div>` : ""}<div class="rush-offer-deal"><span class="ol give">You give</span><span class="grp">${side(o.want)}${warn}</span><span class="ol get">You get</span><span class="grp">${side(o.give)}</span></div>`
+            return o.classic ? `${this.hotseat ? `<div class="ro-from"><b>${p.name}</b> <span>offers you this</span></div>` : ""}<div class="rush-offer-deal"><span class="ol give"><span class="lw">You give</span><span class="ls">Give</span></span><span class="grp">${side(o.want)}${warn}</span><span class="ol get"><span class="lw">You get</span><span class="ls">Get</span></span><span class="grp">${side(o.give)}</span></div>`
               : `<div class="rush-offer-deal"><span class="pr"><span class="ol give">Give</span><span class="grp">${side(o.want)}${warn ? warn.replace("</svg></span>", `</svg><em>no ${this._offerCostsBuild(human, o).replace(/^an? /, "").replace("development card", "card")} after</em></span>`) : ""}</span></span><span class="pr"><span class="ol get">Get</span><span class="grp">${side(o.give)}</span></span></div>`;
           })()}${said ? '<div class="ro-note">Says no. This still stands.</div>' : src?.raw.counterOf != null ? '<div class="ro-note">This is a counter-offer.</div>' : ""}
         </div>
-        ${can ? `<button type="button" class="rush-offer-counter" data-counter-offer="${o.id}" aria-label="Make ${p.name} a counter-offer">${icon("trade")}<span>Counter</span></button>` : ""}
+        ${can ? `<button type="button" class="rush-offer-counter" data-counter-offer="${o.id}" aria-label="Make ${p.name} a counter-offer" title="Counter-offer">${icon("trade")}<span>Counter</span></button>` : ""}
         <button type="button" class="rush-offer-decline" data-decline="${o.id}" aria-label="Decline">${icon("close")}${o.classic && this.hotseat ? "<span>Decline</span>" : ""}</button>
         <button type="button" class="rush-offer-accept" data-accept="${o.id}" aria-label="Accept: give ${words(o.want)}, get ${words(o.give)}" ${ok ? "" : "disabled"}>${icon("check")}${o.classic && this.hotseat ? "<span>Accept</span>" : ""}</button>
         <span class="offer-time" aria-hidden="true"><i></i></span>
