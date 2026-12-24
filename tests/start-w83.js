@@ -1,8 +1,8 @@
 // w83 the start screen's map cards in the board's style (src/map-thumbs.js, src/map-spots.js, src/map-pics.js) and the Board row (Flat / 3D).
-//   node tests/start-w83.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs . PORT)
+//   node tests/start-w83.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs . PORT)   PART=1,2,3,3b,3c,4,5 (only these sections)
 const { chromium } = require("playwright"); const path = require("path"), fs = require("fs");
 const port = +process.argv[2] || 9610, OUT = process.argv[3] || "", ROOT = path.join(__dirname, "..");
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0, total = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0, total = 0; const want = (n) => !process.env.PART || process.env.PART.split(",").includes(n);
 const ok = (c, m, x = "") => { total++; if (!c) fails++; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" && !c ? "  " + JSON.stringify(x) : ""}`); };
 const IDS = ["island", "fog", "double", "seafarers", "lake", "isthmus", "shape", "randsea"];
 const LOOK = () => {
@@ -33,11 +33,15 @@ const LOOK = () => {
     ok(r.rows.length >= 4 && near(r.rows) && r.rows[0] >= 7.5, `${t}: the same step between all rows`, r.rows); ok(near([r.lab, r.sumGap]) && r.lab <= r.rows[0], `${t}: the same step from a label and from the settings line`, [r.lab, r.sumGap]); ok(near(r.pad), `${t}: the same room on all sides of the card`, r.pad); ok(r.puz, `${t}: the puzzle's name is free of its button`); ok(!r.wide && !r.segCut.length, `${t}: nothing runs off the screen`, [r.wide, r.segCut]); ok(!r.small.length, `${t}: targets of 44 px`, r.small); ok(r.onR.l >= r.rowR.l - 1 && r.onR.r <= r.rowR.r + 1, `${t}: the chosen card is whole in view`, [r.onR, r.rowR]); if (o.start !== false) ok(r.start <= r.limit, `${t}: Start is in view`, [r.start, r.limit]); console.log(`     ${t}: rows ${r.rows.join(" ")}, label ${r.lab}, sides ${r.pad.join(" ")}, Start ends at ${r.start} of ${r.limit}, cards ${r.card} px, picture ${r.th} px`); };
 
   // 0. the data: the drawing never builds a board, and the file is what the game's own boards give
+  if (want("0")) {
   ok(!/sim\/index|makeBoard/.test(fs.readFileSync(path.join(ROOT, "src/map-thumbs.js"), "utf8")), "the drawing imports no board maker");
   for (const id of IDS) for (const n of ["", "-night"]) ok(fs.existsSync(path.join(ROOT, `assets/start3d/${id}${n}.webp`)), `the 3D picture ${id}${n} is there`);
+  }
 
   // 1. 360x780 Dutch: cards, ring, Board row, 3D and back, Settings in step
-  let p = await open(); let r = await p.look();
+  let p, r;
+  if (want("1")) {
+  p = await open(); r = await p.look();
   ok(r.n === 8, "eight map cards", r.n); fits(r, "360x780 nl light"); ok(r.board.join() === "b3d:flat radio true Plat,b3d:3d radio false 3D" && r.group === "Bord", "the row Bord: Plat | 3D", [r.board, r.group]); ok(p.got.length === 0, "no 3D picture is fetched while the board is flat", p.got); await p.shot("ok-start-flat-360-nl");
   ok(r.ok && r.op === "1" && /inset/.test(r.ring) && /3px/.test(r.ring), "the chosen card: a check on the picture and a ring of 3 px all round", r.ring);
   const flat0 = await p.G(() => document.querySelector(".hm-map-island .hm-map-pic").innerHTML);
@@ -61,18 +65,24 @@ const LOOK = () => {
     await sleep(500); await p.G(() => { document.querySelector(".sh-home").scrollTop = 0; }); if (OUT) await p.shot(`ok-start-style-${st}-${pal}-360-nl`);
   }
   await p.ctx.close();
+  }
 
   // 2. offline without the pictures: the drawings; back online they come
+  if (want("2")) {
   p = await open({ ls: { colonist_board3d: "3d" }, block3d: true }); await sleep(500); r = await p.look(); ok(r.pics === 0 && r.svg && r.board[1].includes("true") && await p.G(() => ![...document.querySelectorAll(".hm-map-3d")].some((i) => i.complete && !i.naturalWidth && i.classList.contains("in"))), "3D without internet: the drawings show, no broken picture", r.pics);
   p.page.__open = true; await p.G(() => window.dispatchEvent(new Event("online"))); await p.page.waitForFunction(() => document.querySelectorAll(".hm-map-3d.in").length >= 3, null, { timeout: 8000 }).catch(() => {}); ok((await p.look()).pics >= 3, "back online: the pictures come"); await p.ctx.close();
+  }
 
   // 3. a game to resume
+  if (want("3")) {
   for (const [w, h, lang, pal] of [[360, 780, "nl", "light"], [412, 923, "en", "night"]]) {
     p = await open({ w, h, lang, pal, ls: pal === "night" ? { colonist_board3d: "3d" } : {} }); await p.page.locator(".hm-start").tap(); await p.page.waitForFunction(() => { const g = window.__colonistGame; return !document.querySelector(".sh-home") && g.setupPhase && !g.onboardingHold; }, null, { timeout: 20000 }); await sleep(800); await p.G(() => window.__colonistGame.goHome()); await sleep(600);
     r = await p.look(); ok(await p.G(() => !!document.querySelector(".sh-continue")), `${w}x${h}: the resume row is there`); fits(r, `${w}x${h} ${lang} with a game to resume`); ok(/^b3d/.test(await p.G(() => [...document.querySelectorAll(".sh-home [data-q]")].map((x) => x.dataset.q)[2])), "Board follows Type in the reading order"); await p.shot(`ok-start-resume-${w}-${lang}`); await p.ctx.close();
   }
+  }
 
   // 3b. Fog with a game to resume on a low phone; the press effect; the marks on a dark card; dusk; larger text
+  if (want("3b")) {
   p = await open({}); await p.page.locator('[data-q="board:fog"]').tap(); await sleep(300); await p.page.locator(".hm-start").tap(); await p.page.waitForFunction(() => { const g = window.__colonistGame; return !document.querySelector(".sh-home") && g.setupPhase && !g.onboardingHold; }, null, { timeout: 20000 }); await sleep(800); await p.G(() => window.__colonistGame.goHome()); await sleep(600);
   r = await p.look(); ok(r.on === "board:fog" && await p.G(() => !!document.querySelector(".sh-continue")), "Fog and a game to resume together", r.on); fits(r, "360x780 nl Fog with a game to resume"); await p.shot("ok-start-resume-fog-360-nl"); await p.ctx.close();
   p = await open({ mobile: false }); for (const sel of [".hm-start", ".sh-gear", '[data-q="b3d:3d"]', ".hm-map-fog"]) { const l = p.page.locator(`.sh-home ${sel}`).first(); await l.hover(); await sleep(250); const up = await l.evaluate((e) => getComputedStyle(e).transform); await p.page.mouse.down(); await sleep(250); const dn = await l.evaluate((e) => getComputedStyle(e).transform); await p.page.mouse.move(2, 2); await p.page.mouse.up(); ok(up === "none" && /^matrix\(0\.9/.test(dn), `${sel}: no lift under the mouse, but it gives way when pressed`, [up, dn]); } await p.ctx.close();
@@ -80,8 +90,10 @@ const LOOK = () => {
     const m = await p.G(() => { const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), L = (v) => { c.fillStyle = v; c.fillRect(0, 0, 1, 1); const f = [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map((x) => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return f[0] * 0.2126 + f[1] * 0.7152 + f[2] * 0.0722; }; return { pal: document.documentElement.dataset.palette, k: [".hm-map-ok", ".hm-map-new"].map((q) => { const s = getComputedStyle(document.querySelector(`.sh-home ${q}`)), [a, b] = [L(s.color), L(s.backgroundColor)].sort((x, y) => y - x); return Math.round((a + 0.05) / (b + 0.05) * 100) / 100; }), src: document.querySelector(".sh-home .hm-map-3d").getAttribute("src") }; });
     ok(m.pal === pal && m.k.every((x) => x >= 4.5), `${pal}: the check and "New" read well on their colour`, m); ok(/-night/.test(m.src) === (pal === "night"), `${pal}: the 3D picture has the light of the 3D board`, m.src); await p.ctx.close(); }
   for (const [size, w, h, start] of [["normal", 320, 780, false], ["normal", 360, 780], ["normal", 412, 923], ["large", 320, 780, false], ["large", 360, 780, false]]) { p = await open({ w, h, ls: { colonist_textsize: size } }); fits(await p.look(), `text ${size} at ${w}x${h}`, { start }); await p.shot(`ok-start-text-${size}-${w}-nl`); await p.ctx.close(); }
+  }
 
   // 3c. text size Normal with a game to resume, with Fog, and both; the marks in every light style; the ring at the row's edge
+  if (want("3c")) {
   p = await open({ ls: { colonist_textsize: "normal" } }); await p.page.locator('[data-q="board:fog"]').tap(); await sleep(500); const air = () => p.G(() => { const b = document.querySelector('[data-q="mode:classic"]'), g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(), k = b.getBoundingClientRect(); return Math.round(Math.min(t.left - k.left, k.right - t.right) * 10) / 10; });
   fits(await p.look(), "text normal, Fog"); let gap = await air(); ok(gap >= 6, "text normal, Fog: air between Classic and its ring", gap); await p.shot("ok-start-text-normal-fog-360-nl");
   await p.page.locator(".hm-start").tap(); await p.page.waitForFunction(() => { const g = window.__colonistGame; return !document.querySelector(".sh-home") && g.setupPhase && !g.onboardingHold; }, null, { timeout: 20000 }); await sleep(800); await p.G(() => window.__colonistGame.goHome()); await sleep(600);
@@ -94,19 +106,24 @@ const LOOK = () => {
   ok(!low.length, "the check and \"New\" read well in every light style", low); ok(!tab.length, "the chosen tab can be read in every light style", tab);
   await p.page.locator('[data-q="board:fog"]').tap(); await sleep(300); await p.G(() => document.querySelector('[data-q="board:double"]').click()); await sleep(700); const edge = await p.G(() => { const row = document.querySelector(".hm-qmap .hm-maps"), c = row.querySelector(".hm-map.on").getBoundingClientRect(), r = row.getBoundingClientRect(), w = row.parentElement; return { on: row.querySelector(".hm-map.on").dataset.q, l: c.left - r.left, r: r.right - c.right, ml: w.hasAttribute("data-more-l"), mr: w.hasAttribute("data-more-r"), sl: row.scrollLeft }; });
   ok(edge.on === "board:double" && edge.sl > 4 && !(edge.ml && edge.l < 26) && !(edge.mr && edge.r < 26), "the ring of the chosen card does not fade at the row's edge", edge); await p.shot("ok-start-double-360-nl"); await p.ctx.close();
+  }
 
   // 4. other sizes
+  if (want("4")) {
   for (const [w, h, lang, pal, mobile, ls, start] of [[320, 640, "nl", "light", true, {}, false], [360, 640, "nl", "night", true, {}, false], [412, 923, "en", "night", true, {}], [780, 360, "nl", "light", true, {}, false], [1280, 800, "nl", "light", false, {}], [1280, 800, "en", "night", false, { colonist_board3d: "3d" }]]) {
     p = await open({ w, h, lang, pal, mobile, ls, dpr: mobile ? 2 : 1 }); await sleep(500); r = await p.look(); fits(r, `${w}x${h} ${lang} ${pal}`, { start }); if (lang === "en") ok(r.board.join().includes("Flat") && r.group === "Board", "English: Board, Flat, 3D", r.board); await p.shot(`ok-start-${w}x${h}-${lang}-${pal}${ls.colonist_board3d ? "-3d" : ""}`); await p.ctx.close();
   }
+  }
 
   // 5. the New game sheet and the lab use the same pictures
+  if (want("5")) {
   p = await open(); await p.page.locator('[data-home="adjust"]').tap(); await sleep(500);
   const sh = () => p.G(() => { const s = document.querySelector(".sh-sheet"), c = [...s.querySelectorAll(".hm-map")]; return { n: c.length, svg: c.every((x) => x.querySelector(".hm-map-2d")?.src.startsWith("data:image/svg")), on: s.querySelector(".hm-map.on")?.dataset.board, ok: s.querySelectorAll(".hm-map-ok").length, h: Math.round(c[0].getBoundingClientRect().height), in: c.filter((x) => x.querySelector(".hm-map-3d.in")).length, cut: c.filter((x) => x.offsetParent && [...x.querySelectorAll("b, .ft")].some((e) => e.getBoundingClientRect().right > x.getBoundingClientRect().right - 2)).map((x) => x.dataset.board) }; });
   r = await sh(); ok(r.n === 8 && r.svg && r.on === "island" && r.ok === 1 && !r.cut.length, "New game sheet: the same cards", r);
   await p.G(() => document.querySelector(".sh-sheet .hm-more summary").click()); await p.G(() => document.querySelector('.sh-sheet [data-board="fog"]').click()); await sleep(300); r = await sh(); ok(r.on === "fog" && r.ok === 1 && r.svg, "New game sheet: another card", r);
   await p.G(() => document.querySelector('.sh-sheet .hm-map').scrollIntoView({ block: "start" })); await sleep(200); await p.shot("ok-start-sheet-360-nl"); await p.G(async () => (await import("./src/board3d-view.js")).setBoard3d(true)); await sleep(900); ok((await sh()).in >= 2, "New game sheet: 3D pictures when Board is on 3D", await sh()); await p.ctx.close();
   p = await open(); await p.page.goto(`http://localhost:${port}/lab.html?lbapi=http://localhost:1`); await p.page.waitForSelector(".lb-thumb svg", { timeout: 25000, state: "attached" }).then(() => ok(true, "the lab: the island"), () => ok(false, "the lab: the island")); const lab = await p.G(() => { const s = document.querySelector(".lb-thumb svg"); if (!s) return null; s.scrollIntoView({ block: "center" }); const r = s.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }); ok(lab && lab[0] > 60 && lab[1] > 50, "the lab: its size", lab); await sleep(300); await p.shot("ok-start-lab-360-nl"); await p.ctx.close();
+  }
 
   ok(!errors.length, "no page errors", errors.slice(0, 5)); await b.close();
   console.log(fails ? `${fails} of ${total} FAILED` : `ALL ${total} PASS`); process.exit(fails ? 1 : 0);
