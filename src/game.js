@@ -3235,7 +3235,7 @@ class ColonistFullGame extends GameCore {
     const why = !give ? "pick to give" : !get ? "pick to get" : same ? "change it first" : "";
     send.disabled = !!why;
     send.classList.add("primary"); send.classList.remove("sent");
-    send.innerHTML = `${icon("trade")}<span class="rt"><b>Send</b><small>${why || `only to ${c.from.name}`}</small></span>`;
+    send.innerHTML = `${icon("trade")}<span class="rt"><b>Send</b><small>${why || `<span>to</span> ${c.from.name}`}</small></span>`;
     send.setAttribute("aria-label", `Send the counter-offer to ${c.from.name}${why ? `: ${why}` : ""}`);
   }
 

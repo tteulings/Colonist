@@ -43,7 +43,7 @@ const state = (G) => G(() => window.__t.state());
     await p.locator(".rush-offer-counter").tap(); await sleep(300); s = await state(G);
     const sh = await G(() => { const g = window.__colonistGame, m = g.tradeModal; return { give: { ...g.tradeOffer }, get: { ...g.tradeRequest }, txt: m.innerText.replace(/\s+/g, " "), dis: g.tradeProposalBtn.disabled, players: getComputedStyle(m.querySelector("#tradePlayers")).display, label: m.getAttribute("aria-label"), focus: m.contains(document.activeElement) }; });
     ok(s.sheet && s.hidden && sh.give.wood === 1 && sh.get.ore === 1, `${T} the sheet opens with the offer from your side`, sh);
-    ok(/Counter-offer to Blaauw/.test(sh.txt) && /only to Blaauw|change it first/.test(sh.txt) && sh.players === "none" && !/bank/i.test(sh.txt) && sh.label === "Counter-offer to Blaauw" && sh.focus, `${T} it is addressed to that one player, without the bank`, sh);
+    ok(/Counter-offer to Blaauw/.test(sh.txt) && /change it first/.test(sh.txt) && sh.players === "none" && !/bank/i.test(sh.txt) && sh.label === "Counter-offer to Blaauw" && sh.focus, `${T} it is addressed to that one player, without the bank`, sh);
     ok(sh.dis, `${T} the same deal cannot be sent back`);
     // the clock stands still, Back keeps the offer
     const clock = () => G(() => { const g = window.__colonistGame; return g.rush ? g.rush.offers[0]?.expiresAt - g.rush.clockMs : g.pendingIncomingTrade?.left; });
