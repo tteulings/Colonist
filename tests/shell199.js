@@ -70,12 +70,12 @@ async function walk(browser, vw, vh, lang, pal) {
   ok(await G(() => !!document.querySelector(".sh-home .hm-start") && !!document.querySelector(".sh-dcard") && !!document.querySelector(".sh-dcard .btn") && !document.querySelector(".sh-soon")), `[${tag}] Daily puzzle card is live (v1.99.5: no more Coming soon)`);
   ok(await G(() => !document.querySelector("[data-home=continue]")), `[${tag}] no Resume row without a saved game`);
   const txt = await G(() => document.querySelector(".sh-home").innerText);
-  ok(dutch ? /Dagpuzzel/.test(txt) && /Toch spelen|Speel de dagpuzzel/.test(txt) && /Nieuw spel/.test(txt) && !/Daily puzzle|New game/.test(txt) : /Daily puzzle/.test(txt) && /Play anyway|Play the daily puzzle/.test(txt) && /New game/.test(txt), `[${tag}] Play speaks ${lang}`);
+  ok(dutch ? /Dagpuzzel/.test(txt) && /Oplossen/.test(txt) && /Nieuw spel/.test(txt) && !/Daily puzzle|New game/.test(txt) : /Daily puzzle/.test(txt) && /Solve/.test(txt) && /New game/.test(txt), `[${tag}] Play speaks ${lang}`);
   ok(await G(() => document.querySelector(".sh-gear").getBoundingClientRect().right <= innerWidth && !document.querySelector(".hs-x, [data-hclose]:not([hidden])") ), `[${tag}] gear on the tab root, no back arrow`);
   // Daily puzzle
   await T(".sh-tab[data-tab=daily]"); await sleep(250);
   await check("Daily puzzle tab", ".sh-home"); ok(await tabs(), `[${tag}] Daily: tab bar shown`);
-  ok(await G(() => document.querySelector(".sh-tab[aria-current]").dataset.tab === "daily" && !!document.querySelector(".sh-dcard .btn") && !!document.querySelector(".dl-mydays")), `[${tag}] Daily tab: current, card and My days`);
+  ok(await G(() => document.querySelector(".sh-tab[aria-current]").dataset.tab === "daily" && !!document.querySelector(".sh-dcard .btn") && document.querySelectorAll(".pz-cal .pz-dc").length >= 28), `[${tag}] Daily tab: current, card and My days`);
   // Review
   await T(".sh-tab[data-tab=review]"); await sleep(700);
   ok(await G(() => !!window.__colonistGame._histEl && document.querySelector(".sh-tab[aria-current]")?.dataset.tab === "review"), `[${tag}] Review tab opens the past games`);
@@ -99,7 +99,7 @@ async function walk(browser, vw, vh, lang, pal) {
   // New game sheet
   await T("[data-home=adjust]"); await sleep(450);
   await check("New game sheet", ".newgame-modal .sh-main"); ok(!(await tabs()), `[${tag}] New game sheet: tab bar hidden`);
-  ok(await G(() => document.querySelectorAll(".sh-bot").length === 5 && document.querySelectorAll(".sh-tile").length === 2 && document.querySelectorAll("[data-set^='level:']").length === 3 && document.querySelectorAll("[data-set^='board:']").length === 5 && !!document.querySelector("[data-action=explain]")), `[${tag}] New game: type, 5 opponents, level, map, explain`);
+  ok(await G(() => document.querySelectorAll(".sh-bot").length === 5 && document.querySelectorAll(".sh-tile").length === 2 && document.querySelectorAll("[data-set^='level:']").length === 3 && document.querySelectorAll("[data-set^='board:']").length === 8 && !!document.querySelector("[data-action=explain]")), `[${tag}] New game: type, 5 opponents, level, eight maps, explain`);
   await T("[data-action=more]"); await sleep(700);
   await check("More rules layer", ".newgame-modal .sh-layer");
   ok(await G(() => ["winPoints", "dice", "map", "friendly", "discardLimit"].every((k) => !!document.querySelector(`.sh-layer [data-k^='${k === "friendly" ? "friendly" : k}']`)) && !!document.querySelector(".sh-layer .hs-kind")), `[${tag}] More rules: points, dice, map layout, robber, discard limit, friend on this phone`);
@@ -115,7 +115,7 @@ async function walk(browser, vw, vh, lang, pal) {
   // a game: no tab bar; Pause sheet
   await T(".hm-start"); await sleep(1500);
   ok(await G(() => !window.__colonistGame.home.open) && !(await tabs()), `[${tag}] in a game: no tab bar`);
-  ok(await G(() => { const g = document.querySelector(".sh-gear"); return !!g && !g.hidden && !!g.closest("#boardWrap .lefttop"); }), `[${tag}] in a game: the gear at the top right of the board (w63)`);
+  ok(await G(() => { const g = document.querySelector(".sh-gear"); return !!g && g.hidden && !document.querySelector("#boardWrap .sh-gear"); }), `[${tag}] in a game: no gear on the board (w66: Settings is in the menu, checked below)`);
   await G(() => window.__colonistGame.menu.show()); await sleep(450);
   await check("Pause sheet", ".sh-pause .sh-sheet");
   ok(await G(() => document.querySelectorAll(".sh-pause [data-menu]").length === 5 && !!document.querySelector(".sh-pause [data-speed]")), `[${tag}] Pause: 5 rows and the bot speed`);

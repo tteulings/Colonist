@@ -9,7 +9,7 @@ const LV = [["Simple", "Simpel"], ["Easy", "Makkelijk"], ["Medium", "Gemiddeld"]
 export const NL_198 = [
   // ── build tray, spot cards, Undo ──
   ["Touches only the coast", "Raakt alleen de kust"], ["Touches {x}", "Raakt {x}"], ["Costs {x}", "Kost {x}"], ["Produces double · {x}", "Dubbele opbrengst · {x}"],
-  ["Undo road", "Herstel weg"], ["Undo ship", "Herstel schip"], ["Undo settlement", "Herstel dorp"], ["Undo city", "Herstel stad"], ["Undo: {x}", "Herstel: {x}"], ["Undo pick", "Herstel keuze"],
+  ["Undo road", "Herstel weg"], ["Undo ship", "Herstel schip"], ["Undo settlement", "Herstel dorp"], ["Undo city", "Herstel stad"], ["Undo: {x} ({n})", "Herstel: {x} ({n})"], ["Undo: {x}", "Herstel: {x}"], ["Undo pick", "Herstel keuze"],
   ["need", "nodig"], ["{n} left", "{n} over"], ["no spot", "geen plek"], ["roads first", "eerst wegen"],
   ["Road: Road · you need {x} more", "Weg: je mist nog {x}"], ["Settle: Settlement · you need {x} more", "Dorp: je mist nog {x}"], ["City: City · you need {x} more", "Stad: je mist nog {x}"], ["Ship: Ship · you need {x} more", "Schip: je mist nog {x}"],
   ["Settle: {x}", "Dorp: {x}"], ["Road: {x}", "Weg: {x}"], ["City: {x}", "Stad: {x}"], ["Ship: {x}", "Schip: {x}"],
