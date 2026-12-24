@@ -18,13 +18,13 @@ export function openBand(q, H) {
   return [Math.max(q.under ?? q.bottom, ...low.map((k) => H - k[1])), H - Math.max(q.top, ...high.map((k) => k[3]))];
 }
 export function makeSea() {
-  const N = 192, field = new Uint16Array(N * N), dist = new DataTexture(field, N, N, RedFormat, HalfFloatType), u = { uDist: { value: dist }, uT: { value: 0 }, uR: { value: 9 }, uDark: { value: 1 }, uFree: { value: [-1e5, 1e5] } }; dist.minFilter = dist.magFilter = LinearFilter;
+  const N = 192, field = new Uint16Array(N * N), dist = new DataTexture(field, N, N, RedFormat, HalfFloatType), u = { uDist: { value: dist }, uT: { value: 0 }, uR: { value: 9 }, uDark: { value: 1 }, uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] } }; dist.minFilter = dist.magFilter = LinearFilter;
   const mat = new MeshLambertMaterial({ color: "#fff" });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = position.xz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec2 vW; uniform float uDark; uniform vec2 uFree; ${SURF}
+      varying vec2 vW; uniform float uDark; uniform vec2 uFree; uniform vec3 uMoon; ${SURF}
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }`).replace("#include <color_fragment>", `
       float d = coast(vW);
       float a = vW.x * 1.9 + vW.y * 1.3, a2 = vW.y * 2.3 - vW.x * 1.1, w = sin(a * 2.3 + uT * .5) * .025 + sin(a2 * 3.1 - uT * .33) * .018, lap = sin(uT * .8 + a * .5) * .035;
@@ -48,7 +48,19 @@ export function makeSea() {
       if (d > 1.25 && open2 > 0.) { vec2 dr = vW + vec2(.105, .2) * uT, g = vec2(dr.x * 1.1 + sin(dr.y * 1.7) * .3, dr.y * 2.3), id = floor(g); float rnd = hash1(id); // the crests drift with the swell
       vec2 q = fract(g) - .5; float arc = abs(q.y + q.x * q.x * 1.6 - .08 * sin(uT * .7 + rnd * 6.)); float on = step(.95, rnd) * smoothstep(-.1, .9, sin(uT * .5 + rnd * 400.));
       F = max(F, (1. - smoothstep(.0, .1, arc)) * smoothstep(.4, .1, abs(q.x)) * on * smoothstep(1.25, 1.6, d) * open2 * .34); }
-      diffuseColor.rgb = mix(c * uDark, vec3(.94, .99, .97) * mix(vec3(.52, .67, .71), vec3(1.), (uDark - .4) / .6), F);`);
+      diffuseColor.rgb = mix(c * uDark, vec3(.94, .99, .97) * mix(vec3(.52, .67, .71), vec3(1.), (uDark - .4) / .6), F);`).replace("#include <emissivemap_fragment>", `
+      // the moon: its mirror image in the open sea (uMoon: where it is seen, in pixels, and its size there; 0 by day), with a short path of light toward you
+      if (uMoon.z > 0.) { vec2 m = (gl_FragCoord.xy - uMoon.xy) / uMoon.z; m.y = -m.y; // from the middle of the moon, in moon widths
+      if (abs(m.x) < 3. && m.y > -3. && m.y < 6.4) {
+      float r2 = length(m), px = 1. / uMoon.z, deepw = smoothstep(.75, 1.15, d), disc = (1. - smoothstep(1. - px, 1. + px, r2)) * deepw, halo = pow(max(0., 1. - r2 / 2.7), 1.7) * .11;
+      vec3 face = mix(lin(vec3(.76, .79, .74)), lin(vec3(.63, .67, .62)), clamp(.45 + dot(m, vec2(.35, .4)), 0., 1.)); // round: lighter at its upper left, with soft seas
+      face *= 1. - .13 * (1. - smoothstep(.1, .42, length(m - vec2(-.3, -.08)))) - .15 * (1. - smoothstep(.1, .36, length(m - vec2(.28, .2)))) - .1 * (1. - smoothstep(.08, .3, length(m - vec2(-.05, .55))));
+      float row = (m.y - 1.18) / .44, k = floor(row), h1 = hash1(vec2(k, 3.7)), h2 = hash1(vec2(k, 9.1)), glint = 0.; // loose glints below it, each with its own place, width and time
+      if (k >= 0. && k < 11.) for (int i = 0; i < 2; i += 1) { float e = float(i), q1 = hash1(vec2(k + e * 17., 5.3)), q2 = hash1(vec2(k + e * 31., 1.9)); if (i == 1 && h2 < .42) break;
+        float x0 = (i == 0 ? h1 - .62 : h1 + .12) * (.55 + .06 * k) + sin(uT * .35 + q1 * 6.3) * .05, y0 = .5 + (q2 - .5) * .5, wx = .2 + .2 * q1, sh = .5 + .5 * sin(uT * .8 + q2 * 6.3);
+        glint += (1. - smoothstep(wx * .3, wx, abs(m.x - x0))) * (1. - smoothstep(.04, .24, abs(row - k - y0))) * (.55 + .45 * sh); }
+      glint *= .3 * pow(1. - clamp(row / 11., 0., 1.), 1.2);
+      diffuseColor.rgb *= 1. - disc; totalEmissiveRadiance += face * disc + (vec3(.26, .62, .56) * halo * (1. - disc) + vec3(.56, .70, .64) * glint) * deepw; } }`);
   };
   const geo = new CircleGeometry(70, 48); geo.rotateX(-Math.PI / 2); const mesh = new Mesh(geo, mat); mesh.position.y = -0.02; mesh.receiveShadow = true;
   const coast = (land, x, z) => { let d = 9; for (const h of land) { const dx = x - h.x, dz = z - h.z, q = Math.hypot(dx, dz) - 1; if (q * 0.9 >= d) continue; d = Math.min(d, Math.max((inHexN(dx, dz) - 1) * (S3 / 2), q * 0.9)); } return d; };
