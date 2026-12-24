@@ -200,7 +200,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   const seaGeo = own(new PlaneGeometry(160, 160)); seaGeo.rotateX(-Math.PI / 2); const seaMesh = new Mesh(seaGeo, seaMat); seaMesh.frustumCulled = false; seaMesh.renderOrder = 0.5;
 
   // ── the position: the shape of the land once a game (and again where fog lifts), the ground painted from it. All in small pieces: the game goes on meanwhile ──
-  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; let fine = false, spare = [], steps = [], began = 0; const mark = (n) => steps.push([n, Math.round(performance.now() - began)]); const SLOW = 120 /* ms for a sixteenth of the ground */, FIRST = 512;
+  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; let fine = false, spare = [], steps = [], began = 0; const mark = (n) => steps.push([n, Math.round(performance.now() - began)]); const SLOW = 120 /* ms for a sixteenth of the ground (512 x 512) */, FIRST = 256;
   const kinds = (B) => B.hexes.map((h) => kindOf(h)).join();
   /** Which tile is what, for the painter. */
   function chart(B) { tiles.fill(0); B.hexes.forEach((h) => { if (h.q_ == null) return; const i = ((h.r_ + 32) * 64 + h.q_ + 32) * 4; tiles[i] = kindOf(h); tiles[i + 1] = h.id; tiles[i + 2] = h.id === B.robber && isLand(h) ? 1 : 0; tiles[i + 3] = 255; }); tileT.needsUpdate = true; painted = `${B.robber}`; }
@@ -225,11 +225,10 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
 mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compile() : null; yield () => !brush || brush.done; mark("painter");
     chart(wanted); const grid = (n) => Array.from({ length: n * n }, (_, i) => [(i % n) / n, Math.floor(i / n) / n, (i % n + 1) / n, (Math.floor(i / n) + 1) / n]);
     if (!all || quick) { if (all) { paintU.uBake.value = L.bake; [skin, form].forEach((t) => t.setSize(L.bake, L.bake)); } const boxes = all ? grid(4) : near.map(boxOf); for (const i of [0, 1]) for (let k = 0; k < boxes.length; k += 1) { dab(i, boxes[k], k === boxes.length - 1); yield "gpu"; } if (all) { on.compile(); on.warm(); } ready = true; return; }
-    // first a coarse ground, so that you soon look at the world; the time it takes (as much as a sixteenth of the fine one) tells what this graphics chip can do
-    paintU.uBake.value = FIRST; [skin, form].forEach((t) => { t.setSize(FIRST, FIRST); t.set_ = false; }); dab(0, [0, 0, 1, 1], true); yield "gpu"; const t = performance.now(); dab(1, [0, 0, 1, 1], true); yield "gpu"; const ms = performance.now() - t, to = ms > SLOW * 4 ? FIRST : ms > SLOW ? Math.min(1024, L.bake) : L.bake; mark("ground " + Math.round(ms)); yield () => made.done; mark("programs"); on.warm(); yield "gpu"; ready = true; mark("ready"); on.ready?.();
-    if (to <= FIRST) return;
+    // first a coarse ground, so that you soon look at the world; the time it takes (a sixty-fourth of the fine one) tells what this graphics chip can do
+    paintU.uBake.value = FIRST; [skin, form].forEach((t) => { t.setSize(FIRST, FIRST); t.set_ = false; }); dab(0, [0, 0, 1, 1], true); yield "gpu"; const t = performance.now(); dab(1, [0, 0, 1, 1], true); yield "gpu"; const ms = performance.now() - t, to = ms * 4 > SLOW * 4 ? 512 : ms * 4 > SLOW ? Math.min(1024, L.bake) : L.bake; mark("ground " + Math.round(ms)); yield () => made.done; mark("programs"); on.warm(); yield "gpu"; ready = true; mark("ready"); on.ready?.();
     // then the fine one beside it, in pieces of some 10 ms between the pictures, and a change of robber meanwhile is painted afterwards
-    fine = true; const n = clamp(Math.ceil(Math.sqrt(ms * (to / FIRST) ** 2 / 10)), 4, 12), was = painted, old = [skin, form], neat = spare = [target(L.lean ? 1 : 3, to), target(1, to)];
+    fine = true; const n = clamp(Math.ceil(Math.sqrt(ms * (to / FIRST) ** 2 / 10)), 4, 24), was = painted, old = [skin, form], neat = spare = [target(L.lean ? 1 : 3, to), target(1, to)];
     for (const i of [0, 1]) { const l = grid(n); for (let k = 0; k < l.length; k += 1) { yield 24; const now_ = [skin, form]; [skin, form] = neat; paintU.uBake.value = to; dab(i, l[k], k === l.length - 1); [skin, form] = now_; paintU.uBake.value = FIRST; yield "gpu"; } }
     [skin, form] = neat; paintU.uBake.value = to; landU.uSkin.value = skin.texture; landU.uForm.value = form.texture; old.forEach((x) => x.dispose()); painted = was; fine = false; spare = []; mark("fine " + to + " in " + n * n); took.length = seen = 0;
   }
