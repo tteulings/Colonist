@@ -3,7 +3,8 @@
 //   position: { key, hexes: [{ id, x, z, resource, number, lake, nodes, edges }], nodes: [{ id, x, z, owner, structure, neighbors, adjacentHexes }],
 //               edges: [{ id, nodes, hexIds, owner, ship }], ports: [{ edgeId, type }], robber, pirate, seats: [{ base, dark, light, line }] }  (hex size = 1)
 //   options:  { yaw, calm(), onTap({ x, z }), onMove(), onSlow(), onLost(), pad: { x, top, bottom } or a function (css px kept free round the island), manual, traffic(t, dt) }
-//   style (optional): "table" = cardboard and wood on a table (./table.js; needs tiles: the address of the painted prints) instead of the living island.
+//   style (optional): "table" = cardboard and wood on a table instead of the living island. Needs kit: the module ./table.js, tiles: its painted prints (loadTiles), avoid(): boxes of
+//     the page where no dice may lie, level: "full" | "light" | a number of exposures, onLight(): this phone turned out to need the lighter level.
 //   traffic (optional) drives the wagons and boats from outside, e.g. the living board's own simulation: { wagons: [{ seat, x, z, ang, s }], boats: [{ x, z, ang, seat }] }.
 import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Vector4, CircleGeometry, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry, BufferGeometry, Float32BufferAttribute } from "../vendor/three-board3d.js";
 import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WINDOW, LAMP, robberGeo, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, grainFarGeo, wakeGeo, dolphinGeo, splashGeo, birdGeo } from "./geo.js";
@@ -12,8 +13,6 @@ import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
 import { U, boardMaterial, outlineMaterial } from "./material.js";
 import { makeSea, openBand } from "./sea.js";
 import { makeHerd, makeBirds, makeTrips, openPart, scare, carry, smoking } from "./herd.js";
-import { makeTable } from "./table.js";
-import { apart, seenDie } from "./dice.js";
 import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
 
 const TAU = Math.PI * 2, PUFF = 6, ROAD = 0.07, RISE = 1.3;
@@ -68,7 +67,7 @@ export function createBoard3D(canvas, opt = {}) {
   const cards = { lift: { value: 0.3 }, scr: { value: new Vector2(1, 1) }, dim: { value: 1 } }, atlas = makeAtlas(); own(atlas.tex);
   const labelMat = own(cardMaterial(atlas.tex, cards)), glowTex = own(glowTexture([[0, "rgba(255,196,110,.85)"], [0.35, "rgba(255,170,80,.32)"], [1, "rgba(255,150,60,0)"]])), glowDim = { value: 0.5 }, glowMat = own(cardMaterial(glowTex, { lift: { value: 0 }, scr: cards.scr, dim: glowDim }, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 } }));
 
-  const table = opt.style === "table" ? makeTable(renderer, { tiles: opt.tiles, level: opt.level, own, onReady: () => { dirty = true; } }) : null; if (table) sea.mesh.visible = false;
+  const table = opt.style === "table" ? opt.kit.makeTable(renderer, { tiles: opt.tiles, level: opt.level, own, onCost: (ms) => grade(ms) }) : null; if (table) sea.mesh.visible = false;
 
   // ── the position ──
   let B = null, T = null, tiles = new Map(), S = { sheep: [], chimneys: [], people: [], hens: [], walks: [], signs: [], sails: [], wheels: [], places: [] }, extent = 5.2, rise = null;
@@ -80,7 +79,7 @@ export function createBoard3D(canvas, opt = {}) {
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
     if (reshaped) { tiles = new Map(); const L = B.hexes.filter((h) => h.resource !== "sea"), solid = B.hexes.filter((h) => isLand(h) || h.lake); extent = Math.max(3, ...L.map((h) => Math.hypot(h.x, h.z) + 1)); sea.set(solid, extent + 3.6); const e = extent + 1.1; aim(); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 22 * e / 6.4 }); sun.shadow.camera.updateProjectionMatrix(); }
-    if (table) { table.set(B, HOME.yaw, reshaped); S.places = B.nodes.filter((n) => n.structure); renderer.shadowMap.needsUpdate = true; dirty = true; if (fresh) { tween = null; fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); } return; }
+    if (table) { table.set(B, HOME.yaw, reshaped); S.signs = table.ports.map((q) => ({ type: q.type, x: q.x, z: q.z })); S.places = B.nodes.filter((n) => n.structure); renderer.shadowMap.needsUpdate = true; dirty = true; if (fresh) { tween = null; fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); } return; }
     // tiles
     let land = reshaped; const skin = B.seats.map((s) => s.base).join(); B.hexes.forEach((h) => { const k = T.key(h) + skin; if (tiles.get(h.id)?.k !== k) { tiles.set(h.id, { k, ...T.buildTile(h) }); land = true; } });
     const all = [...tiles.values()], gather = (n) => all.flatMap((t) => t[n]);
@@ -100,7 +99,7 @@ export function createBoard3D(canvas, opt = {}) {
     const x = h.x + T.ROB.x, z = h.z + T.ROB.z; B.hexes.forEach((o) => { if (o.resource === "sheep" && Math.hypot(o.x - h.x, o.z - h.z) < 1.8) herd.flee(o.id, x, z, o === h); }); if (h.resource === "wood") birds.fly(h, x, z, 11, back()); S.walks.forEach(scare); since = -3; dirty = true;
   }
   /** A 7: the sheep run this way and that, the birds go up. */
-  function seven(delay = 0) { if (!B || calm()) return; soon(() => { herd.scatter(); birds.startle(back()); since = -3; dirty = true; }, delay); }
+  function seven(delay = 0) { if (!B || calm() || table) return; soon(() => { herd.scatter(); birds.startle(back()); since = -3; dirty = true; }, delay); }
   /** A place that was just built or became a city goes up in a second or so. */
   function grown(before) { const n = B.nodes.find((q) => q.structure && before.get(q.id) !== q.structure); if (!n || calm()) return; rise = { n, t: 0, big: !!before.get(n.id) }; }
 
@@ -163,8 +162,8 @@ export function createBoard3D(canvas, opt = {}) {
   const hexGeo = (r0, r1, y) => { const p = [], at = (r, i) => { const a = (60 * i - 30) * Math.PI / 180; return [Math.cos(a) * r, y, Math.sin(a) * r]; }; for (let i = 0; i < 6; i += 1) { p.push(...at(r1, i), ...at(r0, i + 1), ...at(r1, i + 1)); if (r0) p.push(...at(r1, i), ...at(r0, i), ...at(r0, i + 1)); } const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(p, 3)); return g; };
   litMat.side = litFill.side = 2 /* both sides */; const litRim = pool(hexGeo(0.84, 0.95, 0), litMat, { order: 4, shadow: false }), litTop = pool(hexGeo(0, 0.95, 0), litFill, { order: 3, shadow: false });
   /** ids: the tiles; age: how much of the light is already over (ms). */
-  function light(ids, age = 0) { if (!B) return; const l = ids.map((i) => B.hexes[i]).filter((h) => h && isLand(h)).map((h) => ({ m: M(h.x, TOP + 0.07, h.z) })); lit = l.length && age < LIT ? { ids: [...ids], from: null, age } : null; if (lit && age < 700 && !calm()) herd.hop(lit.ids); litRim.fill(lit ? l : []); litTop.fill(lit ? l : []); glowLit(); dirty = true; }
-  function glowLit() { if (!lit) return; const e = lit.from == null ? lit.age : performance.now() - lit.from, a = e >= LIT ? 0 : calm() ? 1 : Math.min(1, e / 300) * (1 - clamp((e - 1900) / 600, 0, 1)); litMat.opacity = 0.95 * a; litFill.opacity = 0.2 * a; if (e >= LIT) { lit = null; litRim.fill([]); litTop.fill([]); dirty = true; } }
+  function light(ids, age = 0) { if (!B) return; const l = ids.map((i) => B.hexes[i]).filter((h) => h && isLand(h)).map((h) => ({ m: M(h.x, TOP + 0.07, h.z) })), had = dirty; lit = l.length && age < LIT ? { ids: [...ids], from: null, age } : null; if (lit && age < 700 && !calm()) herd.hop(lit.ids); litRim.fill(lit ? l : []); litTop.fill(lit ? l : []); glowLit(); dirty = had || again(); }
+  function glowLit() { if (!lit) return; const e = lit.from == null ? lit.age : performance.now() - lit.from, a = e >= LIT ? 0 : calm() ? 1 : (table ? 1 : Math.min(1, e / 300)) * (1 - clamp((e - 1900) / 600, 0, 1)); litMat.opacity = 0.95 * a; litFill.opacity = 0.2 * a; if (e >= LIT) { lit = null; litRim.fill([]); litTop.fill([]); dirty = again() || dirty; } }
 
   // ── life ──
   function live() {
@@ -239,9 +238,9 @@ export function createBoard3D(canvas, opt = {}) {
   const pads = () => ({ x: 4, top: 20, bottom: 20, ...(typeof opt.pad === "function" ? opt.pad() : opt.pad) });
   let refW = 0, refH = 0, free = [0, 1e5], moon = null, moonNow = null, moonAt = 0, steeper = false; // free: from where to where (px from the bottom) no button or bar lies over the sea
   function resize() {
-    const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H;
+    const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; const as = [canvas.width, canvas.height, dirty, fitD, ...cam.projectionMatrix.elements, ...Object.values(v)].join(); W = r.width; H = r.height; if (!table || renderer.getPixelRatio() !== dpr || canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) { renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); } /* setting the size wipes the picture */ cam.aspect = W / H;
     if (Math.abs(W - refW) > 1 || Math.abs(H - refH) > refH * 0.3) { refW = W; refH = H; } cam.fov = 2 * Math.atan(Math.tan(23 * Math.PI / 180) * H / refH) * 180 / Math.PI; // a bar below that grows or shrinks takes sea, not a different view of the island
-    { const q = pads(); free = openBand(q, H); cam.setViewOffset(W, H, ((q.right || 0) - (q.left || 0)) / 2, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); dirty = true;
+    { const q = pads(); free = openBand(q, H); cam.setViewOffset(W, H, ((q.right || 0) - (q.left || 0)) / 2, (q.bottom - q.top) / 2, W, H); } fit(); if (home) v.d = fitD; keep(); if (!table || as !== [canvas.width, canvas.height, dirty, fitD, ...cam.projectionMatrix.elements, ...Object.values(v)].join()) dirty = true;
   }
   /** A harbour sign that is held inside the screen in the starting view steps up or down along the edge, off the roads, places and numbers there. */
   function clearSigns() {
@@ -276,7 +275,7 @@ export function createBoard3D(canvas, opt = {}) {
   function aim() { sun.position.set(...(table ? [-6, 8.6, -2.6] /* a lamp behind the table: the near sides are in the shade, so that you see how thick everything is */ : night ? [moon?.x > W / 2 ? 4.6 : -4.6, 9, -4.4] : [-3.4, 9, 5.4])).multiplyScalar((extent + 1.1) / 6.4); renderer.shadowMap.needsUpdate = true; }
   /** The moon stands where its mirror image, in the starting view, lies in the widest free water above the island (or beside it), off the buttons, bars and signs: at the upper right, where the flat board has it (moonAt, if the page knows the spot). From there on it is a true reflection. */
   function hangMoon() {
-    if (!B || W < 2) return; const P0 = pads(), key = [W, refH, P0.top, P0.moonAt, HOME.el, fitD.toFixed(1), extent, S.signs.length].join(); if (moon?.key === key) return; /* a bar that comes or goes does not move the moon */ const r = clamp(Math.min(W, H) * 0.04, 13, 21), keepOut = (P0.keep || []).concat(P0.moon || []); place({ ...HOME, ...mid0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, k0 = ppu(fitD);
+    if (!B || W < 2 || table) return; const P0 = pads(), key = [W, refH, P0.top, P0.moonAt, HOME.el, fitD.toFixed(1), extent, S.signs.length].join(); if (moon?.key === key) return; /* a bar that comes or goes does not move the moon */ const r = clamp(Math.min(W, H) * 0.04, 13, 21), keepOut = (P0.keep || []).concat(P0.moon || []); place({ ...HOME, ...mid0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, k0 = ppu(fitD);
     const full = B.hexes.filter((h) => h.resource !== "sea").map((h) => [...at(h.x, TOP, h.z), k0 * 1.12]).concat(S.signs.map((s) => [...at(s.x, 0.3, s.z), k0 * 0.62])), top = Math.max(P0.top, 0), low = H - (P0.under ?? P0.bottom); let best = null;
     for (let y = top + r + 4; y < low - r; y += 4) for (let x = r * 1.6; x < W - r * 1.6; x += 4) {
       let room = Math.min(x, W - x, y - top + r) - r; for (const [a, b, m] of full) room = Math.min(room, Math.hypot(a - x, b - y) - m - r); for (const [a, b, c, e] of keepOut) room = Math.min(room, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - e)) - r);
@@ -306,14 +305,14 @@ export function createBoard3D(canvas, opt = {}) {
     void main(){ float half_ = .3 / uPx, n = vK > 1.5 ? 1. : 2., w = 2. * half_ / n, x = mod(vP.x + half_, w) - w * .5, dx = abs(x) - (w * .5 - 1.4), y = abs(vP.y), e = max(dx, y - 3.1), i = max(dx + 1.2, y - 1.9);
       float a = 1. - smoothstep(-.4, .6, e), k = 1. - smoothstep(-.5, .5, i); if (a < .01) discard; gl_FragColor = vec4(mix(vec3(1.), uCol, k), a);\n#include <colorspace_fragment>\n}` })), { order: 9, shadow: false });
   // the tiles for the robber: a rim inside each tile, clear of the roads on its sides (they are 0.07 wide at each side of the edge). The chosen one: a broad white rim with a dark edge over its trees and mountains, but under roads and places
-  const tileMat = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, side: 2, depthWrite: false })), solid = (c) => own(new MeshBasicMaterial({ color: c, side: 2, depthWrite: false, depthTest: false })), pickFill = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.16, side: 2, depthWrite: false })), tileMarks = pool(hexGeo(0.81, 0.87, 0), tileMat, { order: 3, shadow: false }), tileEdge = pool(hexGeo(0.69, 0.895, 0), solid("#17343C"), { order: 0.4, shadow: false }), tilePick = pool(hexGeo(0.72, 0.87, 0), solid("#FFFFFF"), { order: 0.5, shadow: false }), tileFill = pool(hexGeo(0, 0.69, 0), pickFill, { order: 3, shadow: false });
+  const tileMat = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, side: 2, depthWrite: false })), solid = (c) => own(new MeshBasicMaterial({ color: c, side: 2, depthWrite: false, depthTest: false })), pickFill = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.16, side: 2, depthWrite: false })), tileMarks = pool(hexGeo(0.81, 0.87, 0), tileMat, { order: 3, shadow: false }), tileEdge = pool(hexGeo(0.69, 0.895, 0), solid("#17343C"), { order: 0.4, shadow: false }), tilePick = pool(hexGeo(0.72, 0.87, 0), solid("#FFFFFF"), { order: 0.5, shadow: false }), tileFill = pool(hexGeo(0, 0.69, 0), pickFill, { order: 3, shadow: false }), LIE = TOP + (table ? 0.056 : 0.05); if (table) [tileEdge, tilePick].forEach((p) => { p.size(0); p.mesh.material.depthTest = true; });
   const wp = new Vector3(), seen = (x, y, z) => { wp.set(x, y, z).project(cam); return [(wp.x + 1) * W / 2, (1 - wp.y) * H / 2]; }, SPOT_Y = TOP + 0.03, ends = (id, t = 0) => { const [a, b] = B.edges[id].nodes.map((i) => B.nodes[i]); return [[a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t], [b.x + (a.x - b.x) * t, b.z + (a.z - b.z) * t]]; };
   /** m: { nodes: [id], cities: [id], edges: [id], hexes: [id] or null, color, chosen: { edge, hex, id } } or null. */
   function spots(m) {
-    const was = marks?.chosen?.hex ? marks.chosen.id : null, now = m?.chosen?.hex ? m.chosen.id : null; marks = m; dirty = true; if (B && was !== now) { pawn(); renderer.shadowMap.needsUpdate = true; }
-    if (!m || !B) { nodeMarks.size(0); edgeMarks.size(0); [tileMarks, tileEdge, tilePick, tileFill].forEach((p) => p.fill([])); return; } spotU.uCol.value.set(m.color); const c = m.chosen, up = new Set(m.cities || []), corner = c && !c.edge && !c.hex, tile = (id) => ({ m: M(B.hexes[id].x, TOP + 0.05, B.hexes[id].z) }), one = now != null ? [tile(now)] : [];
+    const was = marks?.chosen?.hex ? marks.chosen.id : null, now = m?.chosen?.hex ? m.chosen.id : null; marks = m; if (B && was !== now) { pawn(); renderer.shadowMap.needsUpdate = true; } dirty = again() || dirty;
+    if (!m || !B) { nodeMarks.size(0); edgeMarks.size(0); [tileMarks, tileEdge, tilePick, tileFill].forEach((p) => p.fill([])); return; } spotU.uCol.value.set(m.color); const c = m.chosen, up = new Set(m.cities || []), corner = c && !c.edge && !c.hex, tile = (id) => ({ m: M(B.hexes[id].x, LIE, B.hexes[id].z) }), one = now != null ? [tile(now)] : [];
     tileMat.opacity = now != null ? 0.28 : 0.9; tileMarks.fill((m.hexes || []).filter((id) => id !== now).map(tile)); [tileEdge, tilePick, tileFill].forEach((p) => p.fill(one));
-    nodeMarks.fill([...new Set([...m.nodes, ...up, ...(corner ? [c.id] : [])])].map((id) => { const q = new Matrix4().makeTranslation(B.nodes[id].x, SPOT_Y, B.nodes[id].z); q.elements[1] = corner && c.id === id ? 1 : up.has(id) ? 2 : 0; return { m: q }; }));
+    nodeMarks.fill([...new Set([...m.nodes, ...(table && c && !c.hex ? [] /* a spot is chosen: no rings round the villages you could make a city of; a tap on one still works */ : up), ...(corner ? [c.id] : [])])].map((id) => { const q = new Matrix4().makeTranslation(B.nodes[id].x, SPOT_Y, B.nodes[id].z); q.elements[1] = corner && c.id === id ? 1 : up.has(id) ? 2 : 0; return { m: q }; }));
     edgeMarks.fill([...new Set([...m.edges, ...(c?.edge ? [c.id] : [])])].map((id) => { const [a, b] = ends(id), q = M((a[0] + b[0]) / 2, SPOT_Y, (a[1] + b[1]) / 2, Math.atan2(a[1] - b[1], b[0] - a[0])); q.elements[5] = c?.edge && c.id === id ? 2 : 1; return { m: q }; }));
   }
   /** The spot you meant: the one seen nearest to (px, py) on the canvas, within a fingertip of it. unclear: another one is about as near, and they lie too close together for a finger. */
@@ -325,8 +324,8 @@ export function createBoard3D(canvas, opt = {}) {
   }
   /** The village or city whose houses lie under (px, py), or null; a tap about on the middle of a road you may choose is that road. */
   function onPlace(px, py) {
-    if (!B) return null; place(); const k = ppu(), r = Math.max(k * 0.28, Math.min(14, k * 0.36)); let best = null, d0 = r;
-    B.nodes.forEach((n) => { if (!n.structure) return; const p = seen(n.x, TOP, n.z), q = seen(n.x, TOP + 0.26, n.z), dy = q[1] - p[1], dx = q[0] - p[0], t = clamp(((px - p[0]) * dx + (py - p[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(px - p[0] - dx * t, py - p[1] - dy * t); if (d < d0) { d0 = d; best = n.id; } });
+    if (!B) return null; place(); const k = ppu(), r = Math.max(k * 0.28, Math.min(14, k * 0.36)); let best = null, d0 = r; const high = (n) => (table && n.structure === "city" ? 0.5 : 0.26);
+    B.nodes.forEach((n) => { if (!n.structure) return; const p = seen(n.x, TOP, n.z), q = seen(n.x, TOP + high(n), n.z), dy = q[1] - p[1], dx = q[0] - p[0], t = clamp(((px - p[0]) * dx + (py - p[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(px - p[0] - dx * t, py - p[1] - dy * t); if (d < d0) { d0 = d; best = n.id; } });
     return best != null && marks?.edges.some((id) => { const [a, b] = ends(id), m = seen((a[0] + b[0]) / 2, SPOT_Y, (a[1] + b[1]) / 2); return Math.hypot(px - m[0], py - m[1]) < d0; }) ? null : best;
   }
   /** A sheet of the page covers the island from maxY px down: the view slides so that this tile lies above it; lower() slides it back. */
@@ -359,26 +358,28 @@ export function createBoard3D(canvas, opt = {}) {
     const two = (l, a, b, has) => { const x = [], y = []; l.forEach((o) => (has(o) ? x : y).push(o)); a.fill(x); b.fill(y); }; Object.entries(S.now).forEach(([k, l]) => (detail[k] ? detail[k].fill(l.filter((o) => P0.has(o.n))) : two(l, near[k], far[k], (o) => P0.has(o.n)))); two(S.grain, P.grain, P.grainFar, (o) => H0.has(o.h)); two(S.huts, cottages[0], cottages[1], (o) => H0.has(o.h)); [P.folk, P.hens].forEach((q) => { q.on = n; q.show(); });
   }
   // the table look: a quick picture while something changes; once all is still, the exposures add up (./photo.js), and then nothing is drawn
-  let stillAt = 0; const marked = () => { if (!marks && !lit) return; renderer.autoClear = false; renderer.render(scene, cam); renderer.autoClear = true; };
-  function settle() { const f = table.photo; if (f.n >= f.N || performance.now() - stillAt < 90 || !f.ready()) return; place(); f.expose(cam); if (f.n === f.N || f.n > 11 && f.n % 6 === 0) { f.show(); marked(); draws += 1; } }
-  /** Where the dice may come to lie: on the table beside the board, in sight in the starting view and clear of everything of the page (pad().avoid: [x0, y0, x1, y1] in px). */
-  function diceRoom(size = 0) {
-    const [w, d] = [[2.6, 1.7], [2.4, 1.4], [2.1, 1.15], [1.7, 0.9]][size];
-    const P0 = pads(), no = P0.avoid || [], keepV = { ...v }; Object.assign(v, HOME, { d: fitD, ...mid0 }); place(); const q = new Vector3(), at = (x, z) => { q.set(x, TOP, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }; let best = null, low = 1e9;
-    for (let z = -10; z <= 10; z += 0.2) for (let x = -10; x <= 10; x += 0.2) {
-      const c = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].map(([a, b]) => [x + a * w / 2, z + b * d / 2]), gap = Math.min(...c.map(([a, b]) => Math.hypot(a, b) - table.reach(a, b))); if (gap < 0.06) continue; const p = c.map((k) => at(...k)), x0 = Math.min(...p.map((k) => k[0])), x1 = Math.max(...p.map((k) => k[0])), y0 = Math.min(...p.map((k) => k[1])) - 8, y1 = Math.max(...p.map((k) => k[1]));
-      if (x0 < 8 || x1 > W - 8 || y0 < (P0.top0 ?? 8) || y1 > H - 8 || no.some((k) => x1 > k[0] - 6 && x0 < k[2] + 6 && y1 > k[1] - 6 && y0 < k[3] + 6)) continue; const s = gap + Math.abs(x - 1) * 0.15 + (z > 0 ? 0.6 : 0); if (s < low) { low = s; best = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }; }
-    }
-    Object.assign(v, keepV); place(); if (best) table.photo.grow(Math.max(table.photo.R, Math.hypot(Math.max(-best.x0, best.x1), Math.max(-best.z0, best.z1)) + 0.5)); return best || (size < 3 ? diceRoom(size + 1) : null);
+  let stillAt = 0, remark = false; const marked = (deep) => { remark = false; if (!marks && !lit) return; if (!deep) table.photo.depthOnly(cam); renderer.autoClear = false; renderer.render(scene, cam); renderer.autoClear = true; };
+  /** Only a mark or a light changed: is there no added-up picture yet to put it on? Then a whole new one has to come. */
+  function again() { if (!table) return true; if (!plenty()) return true; remark = true; return false; }
+  const plenty = () => table.photo.n > 0 && table.photo.n >= Math.min(12, table.photo.N);
+  function settle(gap) {
+    const f = table.photo; if (performance.now() - stillAt < 90) return false; if (leaner && !lit) { const l = leaner; leaner = null; l(); dirty = true; return true; } if (plenty() && (remark || (lit && gap > 31))) { over(); return true; }
+    if (f.n >= f.N) return false; place(); f.expose(cam); if (f.n === f.N || f.n > 11 && f.n % 6 === 0) over(); return true;
   }
-  /** side: 0 you, then round the table: left, across, right. seed: any number of its own, never from the game's chance. */
-  function throwFor(side, seed, limit, still) {
-    const r = diceRoom(); if (!r) return null; if (still) return table.rest(seed, r); const e = W / 2 / ppu(fitD) + 0.7, keepV = { ...v }; Object.assign(v, HOME, { d: fitD, ...mid0 }); place(); const q = new Vector3(), project = (p) => { q.set(...p).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, no = [...table.signs.map((s) => s.map(project)), ...(pads().avoid || []).map(([a, b, c, d]) => [[a, b], [c, b], [c, d], [a, d]])];
-    // at rest both dice are seen whole: room between them, and between them and the harbour cards, buttons and bars
-    const view = (ends) => { const [A, C] = ends.map((d) => seenDie(d, project)); return Math.max(0, 3 - apart(A, C)) + no.reduce((s, n) => s + Math.max(0, 2 - apart(A, n)) + Math.max(0, 2 - apart(C, n)), 0) + [...A, ...C].reduce((s, p) => s + Math.max(0, 6 - p[0], p[0] - W + 6), 0); };
-    const t = table.ready(seed, [[e, r.z1 + 2.2, 1.9], [-e, (r.z0 + r.z1) / 2 + 0.6, 1.1], [r.x0 + 0.6, r.z0 - 3.4, 1.1], [e, (r.z0 + r.z1) / 2 - 0.4, 1.1]][side], r, limit, view); Object.assign(v, keepV); place(); return t;
+  const over = () => { place(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); if (lit && lit.from == null) lit.from = performance.now() - lit.age; glowLit(); table.photo.show(); marked(); draws += 1; };
+  /** The starting view, whatever the present one is: for the dice. */
+  function homeView() {
+    if (!B || W < 2) return null; const old = { ...v }; Object.assign(v, HOME, { d: fitD, ...mid0 }); place(); const m = new Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), q = new Vector3(); Object.assign(v, old); place();
+    return { W, H, edge: W / 2 / ppu(fitD), key: [B.key, B.shape, Math.round(W), Math.round(H), ...m.elements.map((e) => e.toFixed(3))].join(), project: (p) => { q.set(...p).applyMatrix4(m); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; } };
   }
-  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); moonlight(); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; if (table) { stillAt = performance.now(); table.photo.quick(cam); marked(); } else renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
+  const toss = table ? opt.kit.makeToss({ table, view: homeView, avoid: () => opt.avoid?.() || [], idle: () => !!raf && !fingers.size && !tween, changed: () => { dirty = true; } }) : null;
+  /** Is the full picture too much for this phone? The middle one of its last nine drawing times tells, never the first few (those still make the programs). One way only: no going back up. */
+  const costs = []; let seenCosts = 0, leaner = null; // leaner: what has to change, done as soon as all is still, never in the middle of a throw
+  function grade(ms) {
+    if (typeof opt.level === "number" || (seenCosts += 1) <= 4) return; costs.push(ms); if (costs.length > 9) costs.shift(); if (costs.length < 9) return; const mid = [...costs].sort((a, b) => a - b)[4], f = table.photo;
+    if (!f.lean) { if (mid > 45) leaner = () => { f.lighter(); sharp(Math.min(dpr, 1.5)); opt.onLight?.(); }; } else if (mid > 75) { if (dpr > 1) leaner = () => sharp(1); else if (mid > 150) opt.onSlow?.(); } if (leaner) { costs.length = 0; seenCosts = 0; }
+  }
+  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); moonlight(); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; if (table) { stillAt = performance.now(); table.photo.quick(cam); marked(true); } else renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
   /** A slower phone gets fewer pixels first, then the offer to go back to the flat board; after a good while the pixels come back (each time it was too much, the wait doubles).
    *  Only quiet frames count: what a drag, a spin or the frame after it cost says little about the board at rest. */
   const FULL = dpr; let good = 0, wait = 200, rest = 0;
@@ -389,17 +390,17 @@ export function createBoard3D(canvas, opt = {}) {
   }
   function sharp(d) { dpr = d; renderer.setPixelRatio(d); dirty = true; }
   function tick(ts) {
-    raf = requestAnimationFrame(tick); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (table?.busy) { if (table.photo.ready()) { table.rolling(performance.now()); draw(); keepTrail(); } last = ts; return; } if (table && !dirty && !active && !lit) { settle(); last = ts; return; } if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
+    raf = requestAnimationFrame(tick); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (table) { if (!table.photo.ready(dirty)) return; /* the graphics chip is still busy: skip, the time goes on */ if (table.busy) { table.rolling(performance.now()); dirty = true; } if (!dirty && !active && (!lit || table.photo.N)) { if (settle(gap)) last = ts; return; } } if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
     if (tween) { tween.t = Math.min(1, tween.t + Math.min(gap, 300) / 600); /* by the clock: on a slow phone it is over just as soon */ const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-Math.min(gap, 300) * 0.005); vel.yaw *= f; vel.el *= f; keep(); }
     if (still0) { if (rise) { rise = null; born.value.z = 0; refill(); } } else clock += dt; life(clock, still0 ? 0 : dt);
-    if (!still0) pace(gap, active || !!lit);
+    if (!still0 && !table) pace(gap, active || !!lit);
     draw(); keepTrail();
   }
   function stop() { cancelAnimationFrame(raf); raf = 0; }
-  function start() { stop(); if (dead || opt.manual) return; last = performance.now(); first = null; slow = 0; dirty = true; if (lit && lit.from == null) light([]); /* an old roll that was never in sight */ raf = requestAnimationFrame(tick); }
+  function start() { stop(); if (dead || opt.manual) return; last = performance.now(); first = null; slow = 0; dirty = dirty || again(); if (lit && lit.from == null) light([]); /* an old roll that was never in sight */ raf = requestAnimationFrame(tick); }
   on("webglcontextlost", (e) => { e.preventDefault(); stop(); if (!dead) opt.onLost?.(); });
-  function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); table?.free(); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
+  function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); toss?.free(); table?.free(); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
   canvas.paintNow = () => { if (!dead && B) draw(); }; // a picture of the page (Report a problem) needs a frame drawn at that very moment
   setNight(false); resize();
-  return { get moving() { return !!tween || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.004 || !!asSeen(performance.now()) || (!!raf && first == null); /* or it moved and that is not drawn yet */ }, get since() { return first; } /* when its first picture since start() was drawn */, get ppu() { return ppu(); }, get lifted() { return !!slid; }, steep, spots, nearest, onPlace, lift, lower, closer, away, ground: (x, y) => { const g = onGround(x, y); return g && [g.x, g.z]; }, get marks() { return marks; }, get moon() { return moon && { ...moon }; }, set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, trips, pace, get waiting() { return later.length; }, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, get table() { return table; }, diceRoom, throwFor, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ shadows: baked /* this frame also drew the shadows again, as after every change of the board: some 20 calls more, once */, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
+  return { get moving() { return !!tween || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.004 || !!asSeen(performance.now()) || (!!raf && first == null); /* or it moved and that is not drawn yet */ }, get since() { return first; } /* when its first picture since start() was drawn */, get ppu() { return ppu(); }, get lifted() { return !!slid; }, steep, spots, nearest, onPlace, lift, lower, closer, away, ground: (x, y) => { const g = onGround(x, y); return g && [g.x, g.z]; }, get marks() { return marks; }, get moon() { return moon && { ...moon }; }, set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, trips, pace, get waiting() { return later.length; }, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, get table() { return table; }, toss, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ shadows: baked /* this frame also drew the shadows again, as after every change of the board: some 20 calls more, once */, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
 }

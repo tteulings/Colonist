@@ -1,12 +1,12 @@
-// w90 (mockup) 3D board, the TABLE look: the same position as a board game made of cardboard and painted wood, lying on a table under a lamp. Nothing
-// moves here. The scene (./scene.js) keeps its camera, light, picking and marks; with options.style = "table" it asks this file for everything you see:
+// w90 3D board, the TABLE look: the same position as a board game made of cardboard and painted wood, lying on a table. Nothing moves here but the dice. The scene (./scene.js) keeps its camera, light, picking and marks; with options.style = "table" it asks this file for everything you see:
 // cardboard tiles printed with the app's own tile drawings, a ring of sea pieces cut to the shape of the island, number discs, harbour cards and wooden
 // pieces in the seat colours. All shapes and prints are made here. One mesh per texture: a handful of draw calls.
 import { Mesh, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, LinearMipmapLinearFilter, Shape, Vector2, Vector3, ExtrudeGeometry, BoxGeometry, Matrix3, Quaternion, CylinderGeometry, ConeGeometry, LatheGeometry, PlaneGeometry, Matrix4 } from "../vendor/three-board3d.js";
 import { M, col, rng } from "./geo.js";
 import { makePhoto } from "./photo.js";
 import { icon } from "./labels.js";
-import { DIE, HALF, makeThrow, atRest } from "./dice.js";
+import { DIE, HALF, atRest } from "./dice.js";
+export { makeToss } from "./toss.js";
 import { TOP, isLand } from "./terrain.js";
 
 const THICK = 0.075, DESK = TOP - THICK - 0.012, SEA = 0.64, HW = 0.47, HH = 0.3 /* half a harbour card */, DISC = 0.44, TAU = Math.PI * 2, S3 = Math.sqrt(3), KINDS = ["wood", "sheep", "wheat", "brick", "ore", "desert", "gold"];
@@ -43,14 +43,16 @@ const off = (h, x, z) => { x = Math.abs(x - h.x); z = Math.abs(z - h.z); return 
 function layCards(B, land, wide) {
   const nodes = B.nodes.filter((n) => n.adjacentHexes.some((i) => isLand(B.hexes[i]))), list = B.ports.map((p) => { const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z); return { type: p.type, A, C, mx, mz, nx: (mx - h.x) / L, nz: (mz - h.z) / L }; });
   const best = (p, rest) => {
-    let low = 1e9, at = null;
-    for (let d = -0.72; d <= 0.78; d += 0.06) /* below 0.3: beside the widest row, in the bend above or under it */ for (let s = -1.6; s <= 1.6; s += 0.1) {
+    let low = 1e9, at = null, sure = false; const lost = (c) => (sure ? c >= low : c > low) /* of equals the first in the full round */, by = land.filter((h) => Math.hypot(h.x - p.mx, h.z - p.mz) < 3.4), corners = nodes.filter((n) => Math.hypot(n.x - p.mx, n.z - p.mz) < 2.9); // the others are too far away to count
+    // every spot is looked at, but a poor one no further than it takes to know that: first a coarse round for something good to beat (4 times as quick for the same answer)
+    for (const step of [4, 1]) for (let i = 0; i <= 25; i += step) for (let j = 0; j <= 32; j += step) {
+      const d = -0.72 + i * 0.06 /* below 0.3: beside the widest row, in the bend above or under it */, s = -1.6 + j * 0.1;
       const x = p.mx + p.nx * d - p.nz * s, z = p.mz + p.nz * d + p.nx * s, lim = wide * (1 - Math.max(0, z) * 0.018); let c = Math.abs(s) * 0.7 + Math.abs(d - 0.3) * 1.2 + Math.max(0, Math.abs(x) + HW - lim) * 400;
-      for (const u of [-1, -0.5, 0, 0.5, 1]) for (const w of [-1, 0, 1]) for (const h of land) c += Math.max(0, -off(h, x + u * HW, z + w * HH) - 0.03) * 8;
-      c += Math.max(0, Math.min(...land.map((h) => off(h, x, z))) - 0.44) * 7; /* on the ring, not on the table */
+      if (lost(c)) continue; for (const u of [-1, -0.5, 0, 0.5, 1]) if (!lost(c)) for (const w of [-1, 0, 1]) for (const h of by) c += Math.max(0, -off(h, x + u * HW, z + w * HH) - 0.03) * 8;
+      if (lost(c)) continue; c += Math.max(0, Math.min(...by.map((h) => off(h, x, z))) - 0.44) * 7; /* on the ring, not on the table */
       for (const o of rest) if (Math.abs(o.x - x) < HW * 2 + 0.03 && Math.abs(o.z - z) < HH * 2 + 0.03) c += 50;
-      for (const n of nodes) { const a = Math.min(x + HW, n.x + 0.3) - Math.max(x - HW, n.x - 0.3), b = Math.min(z + HH, n.z + 0.14) - Math.max(z - HH, n.z - 0.5); if (a > 0 && b > 0) c += a * b * 30; }
-      if (c < low) { low = c; at = { x, z }; }
+      for (const n of corners) { const a = Math.min(x + HW, n.x + 0.3) - Math.max(x - HW, n.x - 0.3), b = Math.min(z + HH, n.z + 0.14) - Math.max(z - HH, n.z - 0.5); if (a > 0 && b > 0) c += a * b * 30; }
+      if (!lost(c)) { low = c; at = { x, z }; sure = step === 1; }
     }
     return Object.assign(p, at);
   };
@@ -74,16 +76,18 @@ function printCanvas() {
   return { c, pos };
 }
 
-/** Everything on the table, in its own scene with its own light (./photo.js). tiles: where the painted prints are. onReady: they have arrived, draw again. */
-export function makeTable(renderer, { tiles: from, level, onReady = () => {}, own = (o) => o }) {
-  const photo = makePhoto(renderer, { level }), { scene } = photo, meshes = {};
+/** The painted prints: resolves to an image that is ready to use, fails without internet. */
+export const loadTiles = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => (i.decode ? i.decode().then(() => ok(i), () => ok(i)) : ok(i)); i.onerror = () => no(new Error(`no picture: ${url}`)); i.src = url; });
+/** Everything on the table, in its own scene with its own light (./photo.js). tiles: the painted prints (loadTiles). */
+export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => o }) {
+  const photo = makePhoto(renderer, { level, onCost }), { scene } = photo, meshes = {};
   const put = (name, sheet, m) => { const g = sheet.build ? sheet.build() : sheet; let e = meshes[name]; if (e) { e.geometry.dispose(); e.geometry = g; } else { e = meshes[name] = new Mesh(g, m); e.name = name; e.frustumCulled = false; scene.add(e); } return e; };
   // the boards of the table run away from you, not quite straight: nobody lays a game down with a ruler
   { const desk = new PlaneGeometry(90, 90, 8, 8); desk.rotateX(-Math.PI / 2); const s = new Sheet(), c = Math.cos(0.09), n = Math.sin(0.09); s.add(desk, M(0, DESK, 0), "#FFFFFF", (v) => [(v.x * n + v.z * c) / 26 + 0.5, (v.x * c - v.z * n) / 13 + 0.43]); put("desk", s, photo.deskMat); }
   // the prints of the tiles: painted by exp/table3d/paint.py, on paper with a narrow bare margin
-  const T = 512, [tc, tx] = canvas(T * 4, T * 2), tiles = own(texture(tc)); KINDS.forEach((k, i) => { tx.fillStyle = { wood: "#3C5A35", sheep: "#8FAF58", wheat: "#D2A146", brick: "#B5613F", ore: "#7D858B", desert: "#DCC294", gold: "#A98A4A" }[k]; tx.fillRect((i % 4) * T, Math.floor(i / 4) * T, T, T); });
-  let water = null, last = null; const margin = () => KINDS.forEach((_, i) => { tx.save(); tx.translate((i % 4 + 0.5) * T, (Math.floor(i / 4) + 0.5) * T); tx.scale(T / 2, T / 2); tx.beginPath(); hexPts(0.972).forEach(([a, b], q) => (q ? tx.lineTo(a, b) : tx.moveTo(a, b))); tx.closePath(); tx.lineWidth = 0.034; tx.strokeStyle = "#EFE5CC"; tx.stroke(); tx.restore(); });
-  margin(); const image = new Image(); image.onload = () => { tx.drawImage(image, 0, 0); margin(); tiles.needsUpdate = true; const [w, wx] = canvas(T, T); wx.drawImage(image, 3 * T, T, T, T, 0, 0, T, T); water = w; if (last) sea(last); photo.bake(); onReady(); }; image.src = from;
+  const T = 512, [tc, tx] = canvas(T * 4, T * 2), tiles = own(texture(tc));
+  tx.drawImage(image, 0, 0); KINDS.forEach((_, i) => { tx.save(); tx.translate((i % 4 + 0.5) * T, (Math.floor(i / 4) + 0.5) * T); tx.scale(T / 2, T / 2); tx.beginPath(); hexPts(0.972).forEach(([a, b], q) => (q ? tx.lineTo(a, b) : tx.moveTo(a, b))); tx.closePath(); tx.lineWidth = 0.034; tx.strokeStyle = "#EFE5CC"; tx.stroke(); tx.restore(); });
+  const [water, wx] = canvas(T, T); wx.drawImage(image, 3 * T, T, T, T, 0, 0, T, T);
   const print = printCanvas(), prints = own(texture(print.c)), seaC = canvas(2048, 2048), seaT = own(texture(seaC[0])), tileMat = photo.material("print", tiles), seaMat = photo.material("print", seaT), printMat = photo.material("print", prints, { linen: 0.6 }), cardMat = photo.material("edge"), paintMat = photo.material("paint");
   const at = (k, w, h) => (v) => { const q = print.pos[k]; return [q[0] + (v.x / w * 0.5 + 0.5) * q[2], 1 - (q[1] + (v.z / h * 0.5 + 0.5) * q[3])]; };
 
@@ -91,7 +95,6 @@ export function makeTable(renderer, { tiles: from, level, onReady = () => {}, ow
   let outline = [], ports = [], R0 = 6;
   let rob = null;
   function sea(B) {
-    last = B;
     const solid = B.hexes.filter((h) => h.resource !== "sea"), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, wide = Math.max(...solid.map((h) => Math.abs(h.x))) + S3 / 2, far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
     const ray = (a, w) => { const c = Math.cos(a), s = Math.sin(a); let t = far; while (t > 0 && dist(c * t, s * t) > w) t -= 0.05; for (let q = 0.05, i = 0; i < 6; i += 1) { q /= 2; t += dist(c * t, s * t) > w ? -q : q; } return t; };
     const inner = [], raw = [], outer = []; for (let i = 0; i < N; i += 1) { const a = i / N * TAU; inner.push(ray(a, 0.018)); raw.push(ray(a, SEA)); } for (let i = 0; i < N; i += 1) { let s = 0; for (let k = -14; k <= 14; k += 1) s += raw[(i + k + N) % N]; outer.push(s / 29); }
@@ -104,7 +107,7 @@ export function makeTable(renderer, { tiles: from, level, onReady = () => {}, ow
     const S = 2048, x = seaC[1], k = S / 2 / R0; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#2E95A2"; x.fillRect(0, 0, S, S); x.setTransform(k, 0, 0, k, S / 2, S / 2); x.lineJoin = x.lineCap = "round";
     const coast = () => { x.beginPath(); solid.forEach((h) => { hexPts(1).forEach(([a, b], i) => (i ? x.lineTo(h.x + a, h.z + b) : x.moveTo(h.x + a, h.z + b))); x.closePath(); }); };
     { const stops = [[1.5, "#1F5C6B"], [1.0, "#2B707C"], [0.62, "#43888C"], [0.34, "#6BA59E"], [0.16, "#A3C4B0"], [0.08, "#DDD9BC"]].map(([w, c]) => [w, col(c)]); for (let i = 0; i < 40; i += 1) { const w = 1.5 - i / 39 * 1.42; let q = 0; while (q < stops.length - 2 && stops[q + 1][0] > w) q += 1; const [a, ca] = stops[q], [b, cb] = stops[q + 1]; coast(); x.lineWidth = w; x.strokeStyle = `#${ca.clone().lerp(cb, (a - w) / (a - b)).getHexString()}`; x.stroke(); } }
-    if (water) { x.save(); x.globalCompositeOperation = "overlay"; x.globalAlpha = 0.7; const p = x.createPattern(water, "repeat"); x.scale(1 / 190, 1 / 190); x.fillStyle = p; x.fillRect(-R0 * 190, -R0 * 190, R0 * 380, R0 * 380); x.restore(); }
+    { x.save(); x.globalCompositeOperation = "overlay"; x.globalAlpha = 0.7; const p = x.createPattern(water, "repeat"); x.scale(1 / 190, 1 / 190); x.fillStyle = p; x.fillRect(-R0 * 190, -R0 * 190, R0 * 380, R0 * 380); x.restore(); }
     const r = rng(77), free = (X, Z) => ports.every((p) => Math.abs(p.x - X) > 0.62 || Math.abs(p.z - Z) > 0.34); x.strokeStyle = "rgba(238,244,232,.5)"; x.lineWidth = 0.022;
     for (let i = 0, n = 0; i < 900 && n < 64; i += 1) { const a = r() * TAU, q = get(inner, a) + 0.26 + r() * 0.4, X = Math.cos(a) * q, Z = Math.sin(a) * q; if (q > get(outer, a) - 0.14 || !free(X, Z)) continue; n += 1; x.beginPath(); x.moveTo(X - 0.1, Z); x.quadraticCurveTo(X - 0.05, Z - 0.05, X, Z); x.quadraticCurveTo(X + 0.05, Z - 0.05, X + 0.1, Z); x.stroke(); }
     ports.forEach((p) => [p.A, p.C].forEach((n) => { const X = p.x + (n.x - p.x) * 0.2, Z = p.z + (n.z - p.z) * 0.2; [[0.13, "#5E432B", []], [0.095, "#C99F6B", []], [0.095, "#8E6A43", [0.012, 0.055]]].forEach(([w, c, dash]) => { x.lineCap = "butt"; x.setLineDash(dash); x.beginPath(); x.moveTo(n.x, n.z); x.lineTo(X, Z); x.lineWidth = w; x.strokeStyle = c; x.stroke(); }); x.setLineDash([]); }));
@@ -120,7 +123,9 @@ export function makeTable(renderer, { tiles: from, level, onReady = () => {}, ow
   }
 
   // ── cardboard on it ──
+  let laid = "";
   function boards(B) {
+    const now = B.key + rob + B.hexes.map((h) => h.resource + h.number).join(); if (now === laid) return; laid = now; // a road or a village changes nothing here
     const top = new Sheet(), side = new Sheet(), face = new Sheet(), g = cut(hexPts(0.989), THICK, 0.006), disc = new CylinderGeometry(DISC, DISC, 0.05, 56), plate = cut(roundRect(HW, HH, 0.09), 0.055, 0.008);
     B.hexes.filter((h) => h.resource !== "sea").forEach((h) => {
       const r = rng(h.id * 31 + 5), gone = h.id === rob, i = Math.max(0, KINDS.indexOf(h.resource)), flip = h.id % 2 ? -1 : 1, m = M(h.x + (r() - 0.5) * 0.012, DESK + 0.012, h.z + (r() - 0.5) * 0.012, (r() - 0.5) * 0.02);
@@ -154,15 +159,15 @@ export function makeTable(renderer, { tiles: from, level, onReady = () => {}, ow
   const dice = [0, 1].map((i) => { const u = { uHalf: { value: HALF }, uTurn: { value: new Matrix3() }, uPips: { value: [1, 6, 2, 5, 3, 4] } }, m = own(photo.material("die", null, { uniforms: u })), e = new Mesh(dieGeo, m); e.frustumCulled = false; e.visible = false; e.name = `die${i}`; scene.add(e); return { e, u }; });
   let act = null; const reach = (x, z) => { const a = ((Math.atan2(z, x) / TAU) % 1 + 1) % 1 * outline.length, p = outline[Math.floor(a) % outline.length]; return p ? Math.hypot(...p) : 0; }, qa = new Quaternion(), qb = new Quaternion();
   const pose = (t) => { const F = act.t.frames, s = Math.min(F.length - 1, t * 120), i = Math.floor(s), f = s - i, A = F[i], B1 = F[Math.min(F.length - 1, i + 1)]; dice.forEach((d, k) => { const a = A[k], b = B1[k]; d.e.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); qa.set(a[3], a[4], a[5], a[6]); qb.set(b[3], b[4], b[5], b[6]); d.e.quaternion.copy(qa.slerp(qb, f)); d.e.updateMatrixWorld(); d.u.uTurn.value.setFromMatrix4(d.e.matrixWorld); }); photo.bake(); };
-  /** Works a throw out beforehand (from: [x, z, height] in board units), so that the roll itself costs nothing. */
-  const ready = (seed, from, room, limit, view) => makeThrow({ view, seed, from, room, limit, floor: DESK, tries: 150, ms: 250, hits: (x, y, z) => { const r = reach(x, z) - Math.hypot(x, z); return r > 0 && y < TOP + 0.06 || r > SEA && y < TOP + 0.75; } });
+  /** Is a die there in the way: over the board, or low over the sea at its rim? */
+  const inWay = (x, y, z) => { const r = reach(x, z) - Math.hypot(x, z); return r > 0 && y < TOP + 0.06 || r > SEA && y < TOP + 0.75; };
   /** Throws the dice for [d1, d2] in at most ms; still: they lie there at once. onLand: the first one touches the table. False if there is no throw. */
   function roll(t, two, ms, { still = false, onLand } = {}) { if (!t) return false; act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; t.pips(two).forEach((p, i) => { dice[i].u.uPips.value = p; dice[i].e.visible = true; }); if (still) { pose(99); act = null; return true; } pose(0); return true; }
   /** The next picture of the throw; false when the dice lie still. */
-  function rolling(now) { if (!act) return false; if (!photo.ready()) return true; /* a slow phone skips pictures, the throw keeps its time */ const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (t >= act.t.end) act = null; return true; }
+  function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (t >= act.t.end) act = null; return true; }
   return {
-    ready, rest: (seed, room) => atRest({ seed, room, floor: DESK }), roll, rolling, reach, dice, clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); photo.bake(); }, get busy() { return !!act; }, seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); } /* a chosen moment of the throw (tests, pictures) */,
-    set(B, yaw, reshaped, chosen) { if (reshaped) sea(B); rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
+    inWay, floor: DESK, rest: (seed, room) => atRest({ seed, room, floor: DESK }), roll, rolling, reach, dice, clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); photo.bake(); }, get busy() { return !!act; }, seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); } /* a chosen moment of the throw (tests, pictures) */,
+    get ports() { return ports; }, set(B, yaw, reshaped, chosen) { if (reshaped) { laid = ""; sea(B); } rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
     pieces, get signs() { return ports.map((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p.x + a * HW, TOP + 0.05, p.z + b * HH])); }, get outline() { return outline.map(([x, z]) => [x, TOP - 0.02, z]).concat(ports.flatMap((p) => [[p.x - 0.44, TOP, p.z], [p.x + 0.44, TOP, p.z]])); },
     photo, light(night) { photo.light(night); },
     free() { Object.values(meshes).forEach((m) => m.geometry.dispose()); photo.free(); },

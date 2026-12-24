@@ -3,10 +3,11 @@
 // there, or without internet, the drawing shows: a card is never empty. The cards on screen follow at once when the style, the night mode or Board changes.
 import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
 import { effectivePalette } from "./themes/manager.js";
-import { board3dOn } from "./board3d-view.js";
-const dark = () => effectivePalette() === "night", src = (id) => `./assets/start3d/${id}${dark() ? "-night" : ""}.webp`;
+import * as B3D from "./board3d-view.js"; // (a namespace: a stale cached older file must not stop the app during an update)
+const { board3dOn } = B3D, table = () => !!B3D.board3dTable?.();
+const dark = () => effectivePalette() === "night", src = (id) => `./assets/${table() && id === "island" ? "table3d/card" : `start3d/${id}`}${dark() ? "-night" : ""}.webp`; // w90 the table is there for that map only
 const loaded = new Set(); // pictures this page has shown: a card written again shows them straight away
-const key = () => (board3dOn() ? `3d:${dark() ? 1 : 0}:` : "") + thumbKey();
+const key = () => (board3dOn() ? `${table() ? "table" : "3d"}:${dark() ? 1 : 0}:` : "") + thumbKey();
 const flat = (id) => `<img class="hm-map-2d${thumbKey().endsWith(":day") ? " mt-day" : ""}" alt="" draggable="false" decoding="sync" src="${mapThumbSrc(id)}">`; // mt-day: a style with one daylight board (dimmed on a dark screen, themes/shell.css)
 const inner = (id) => { if (!board3dOn()) return flat(id); const s = src(id), has = loaded.has(s); return `${flat(id)}<img class="hm-map-3d${has ? " in" : ""}" alt="" draggable="false" decoding="${has ? "sync" : "async"}"${has ? "" : ' loading="lazy"'} src="${s}">`; };
 let later = 0;

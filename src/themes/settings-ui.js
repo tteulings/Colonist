@@ -201,11 +201,11 @@ export class SettingsUI {
   }
   mount(k, el) { this.el.querySelector(`[data-mount="${k}"]`)?.replaceWith(el); }
 
-  /** The one theme picker: five flat themes and 3D island (a still of the 3D board over a drawing, which shows until the still is there, or without internet). */
+  /** The one theme picker: five flat themes, 3D island and Game table (a still of the 3D board over a drawing, which shows until the still is there, or without internet). */
   boardHtml() {
     const look = lookId(), dark = effectivePalette() === "night"; // (by dusk the day picture, as on the start screen: src/map-pics.js)
     const card = (id, name, pic) => `<button type="button" class="st-lk${id === look ? " on" : ""}" role="radio" data-look="${id}" aria-checked="${id === look}"><span class="st-lk-pic" aria-hidden="true">${pic}<i></i></span><span class="st-lk-n">${name}</span></button>`;
-    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${THEME_ORDER.map((id) => card(id, esc(THEMES[id].name), stylePic(id))).join("")}${card("3d", "3D island", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/start3d/island${dark ? "-night" : ""}.webp">`)}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
+    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${THEME_ORDER.map((id) => card(id, esc(THEMES[id].name), stylePic(id))).join("")}${card("3d", "3D island", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/start3d/island${dark ? "-night" : ""}.webp">`)}${card("table", "Game table", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/table3d/card${dark ? "-night" : ""}.webp">`)}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
   }
   /** Another theme was picked, or 3D stopped or came back: the cards and the rows that depend on it follow; nothing else is drawn again. */
   syncBoard() {
@@ -248,7 +248,7 @@ export class SettingsUI {
         link("about", "About Katan", val(esc(`${newer ? tt("Version {x} is ready", { x: upd.version }) : tt("Version {x}", { x: APP_VERSION })} · ${tt("save your data")}`))))}
       ${feedback().settingsHtml(link("intro", esc(tt("How does Katan work?")), esc(tt("Cards, robber, winning"))))}`;
     this.mount("sound", this.soundPane);
-    body.querySelector(".st-lk-3d")?.addEventListener("error", (e) => e.target.remove());
+    body.querySelectorAll(".st-lk-3d").forEach((i) => i.addEventListener("error", (e) => e.target.remove()));
   }
 
   /** Layer: placing, undo, the bots' thoughts, the explained set-up */
@@ -369,9 +369,10 @@ export class SettingsUI {
 }
 
 const SWATCH_3D = `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="#2C93A6"/><path d="M4,17 L18,9 L32,17 V22 L18,30 L4,22Z" fill="#B98A4E"/><path d="M4,17 L18,9 L32,17 L18,25Z" fill="#8CBF5A"/><path d="M18,20 V13 L22,10.5 L26,13 V17.5Z" fill="#FFF6E2"/><path d="M16.8,13.4 L22,8 L27.2,13.4 L22,11.6Z" fill="#C8502A"/></svg>`;
+const SWATCH_TABLE = `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="#7A4B27"/><path d="M0,11 H36 M0,25 H36" stroke="#5E381C" stroke-width="1.2"/><path d="M18,6 L28.4,12 V24 L18,30 L7.6,24 V12Z" fill="#C9A66E"/><path d="M18,5 L28.4,11 V23 L18,29 L7.6,23 V11Z" fill="#7FA24B"/><circle cx="18" cy="17" r="6" fill="#FBF6E8"/><circle cx="18" cy="17" r="2" fill="#B5301C"/></svg>`;
 /** Round theme swatches (top bar on desktop). */
 export function renderQuickToggle(container, game, after) {
-  if (!container) return; const look = lookId(), all = [...THEME_ORDER.map((id) => [id, THEMES[id].name, THEMES[id].swatch()]), ["3d", "3D island", SWATCH_3D]];
+  if (!container) return; const look = lookId(), all = [...THEME_ORDER.map((id) => [id, THEMES[id].name, THEMES[id].swatch()]), ["3d", "3D island", SWATCH_3D], ["table", "Game table", SWATCH_TABLE]];
   container.innerHTML = all.map(([id, name, pic]) => `<button type="button" role="radio" data-q="${id}" aria-checked="${id === look}" class="${id === look ? "on" : ""}" title="${name}" aria-label="${name}">${pic}</button>`).join("");
   container.querySelectorAll("[data-q]").forEach((b) => {
     if (THEMES[b.dataset.q]) b.addEventListener("pointerenter", () => prefetchFonts(THEMES[b.dataset.q]));

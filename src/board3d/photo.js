@@ -43,7 +43,7 @@ const VERT = `attribute vec4 local; attribute vec3 localN; varying vec3 vW, vN, 
   void main(){ vec4 w4 = modelMatrix * vec4(position, 1.); vW = w4.xyz; vN = mat3(modelMatrix) * normal; vC = color; vUv = uv; vL = local.xyz; vS = local.w; vLN = localN; gl_Position = projectionMatrix * viewMatrix * w4; }`;
 const FRAG = `${COMMON}
   uniform sampler2D map; uniform vec4 uBlur; uniform float uHalf; uniform float uLinen; varying vec3 vW, vN, vC, vL, vLN; varying vec2 vUv; varying float vS;
-  uniform float uExp, uNight; uniform vec2 uRes;
+  uniform float uExp, uNight, uSpin; uniform vec2 uRes;
   #if KIND == 4
   uniform mat3 uTurn; uniform float uPips[6];
   #endif
@@ -53,11 +53,12 @@ const FRAG = `${COMMON}
   void main(){
     vec3 Ng = normalize(vN), N = Ng, V = normalize(cameraPosition - vW), alb = vC; float rough = .6, coat = 1.;
     #if KIND == 0
+      coat = 1. - .5 * uNight;
       float away = smoothstep(uBlur.z, uBlur.z + 6.5, length(vW.xz));
       #ifdef QUICK
       vec4 t = texture2D(map, vUv, away * 1.6); alb = pow(t.rgb, vec3(2.2)); rough = max(t.a, .56); // the lamp is a point here: its mirror image would show every pore
       #else
-      vec4 t = texture2D(map, vUv + uBlur.xy * away); alb = pow(t.rgb, vec3(2.2)); vec4 g = texture2D(uGrain, vW.xz * vec2(1.7, .8)); rough = clamp(t.a + (g.b - .5) * .3, .22, .8);
+      vec4 t = texture2D(map, vUv + uBlur.xy * away); alb = pow(t.rgb, vec3(2.2)); vec4 g = texture2D(uGrain, vW.xz * vec2(1.7, .8)); rough = clamp(t.a + (g.b - .5) * .3, .22 + .34 * uNight, .8); // by lamplight no shiny patch near the lamp
       vec2 e = vec2(1. / 2048., 0.); N = normalize(Ng + vec3(texture2D(map, vUv + e.yx).a - t.a, 0., texture2D(map, vUv + e.xy).a - t.a) * .10);
       #endif
     #elif KIND == 1
@@ -93,7 +94,7 @@ const FRAG = `${COMMON}
     vec3 P = vW + Ng * .010 + L * .012, dif, irr; float s, ao = 1.;
     #ifdef QUICK
       // both look-ups go once to the map and then step around in it: cheap
-      float r0 = ign(gl_FragCoord.xy) * 6.2832; s = 0.; if (nl > 0.) { vec4 q0 = uKeyM * vec4(P, 1.); vec3 k0 = q0.xyz / q0.w * .5 + .5; for (int i = 0; i < SOFT; i++) { float an = r0 + float(i) * 2.39996; s += step(k0.z, texture2D(uKeyD, k0.xy + vec2(cos(an), sin(an)) * sqrt((float(i) + .5) / float(SOFT)) * uSoft * uSpan).r); } s /= float(SOFT); }
+      float r0 = ign(gl_FragCoord.xy) * 6.2832 + uSpin; s = 0.; if (nl > 0.) { vec4 q0 = uKeyM * vec4(P, 1.); vec3 k0 = q0.xyz / q0.w * .5 + .5; for (int i = 0; i < SOFT; i++) { float an = r0 + float(i) * 2.39996; s += step(k0.z, texture2D(uKeyD, k0.xy + vec2(cos(an), sin(an)) * sqrt((float(i) + .5) / float(SOFT)) * uSoft * uSpan).r); } s /= float(SOFT); }
       float occ = 0.; vec2 t0 = (uTopM * vec4(vW + Ng * .02, 1.)).xy * .5 + .5; for (int i = 0; i < DENT; i++) { float q = (float(i) + .5) / float(DENT), an = r0 + float(i) * 2.39996, d = .03 + .42 * q * q; float h = mix(uTopY.x, uTopY.y, texture2D(uTopD, t0 + vec2(cos(an), -sin(an)) * d * uSpan).r); occ += clamp((h - vW.y - .012) / (d * 1.2), 0., 1.) * mix(1., .55, q); } ao = 1. - .75 * occ / float(DENT);
       irr = max(vec3(0.), uIrr[0] + uIrr[1] * N.x + uIrr[2] * N.y + uIrr[3] * N.z) * ao;
     #else
@@ -114,30 +115,31 @@ const FRAG = `${COMMON}
 const FILM = `vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
   vec3 film(vec3 c, vec2 p){ vec2 q = p - .5; c *= 1. - VIG * smoothstep(.1, .62, dot(q, q) * 1.35); c *= .66; float l = dot(c, vec3(.2126, .7152, .0722)); vec3 a = crv(c), b = c * (crv(vec3(l)).x / max(l, 1e-4)); c = mix(a, min(b, vec3(1.)), .45); return pow(c, vec3(1. / 2.2)); }`;
 
-export function makePhoto(renderer, { night = false, level = "full" } = {}) {
+export function makePhoto(renderer, { night = false, level = "full", onCost = () => {} } = {}) {
   const gl = renderer.getContext(), deep = !!gl.getExtension("EXT_color_buffer_float") || !!gl.getExtension("EXT_color_buffer_half_float"); gl.getExtension("OES_texture_float_linear");
   const scene = new Scene(), trash = [], own = (o) => { trash.push(o); return o; }, u = (v) => ({ value: v }), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
-  const U = { uKeyAt: u(new Vector3(-10, 12, -7)), uKey: u(new Color()), uAxis: u(new Vector3()), uSkyLo: u(new Color()), uSkyHi: u(new Color()), uSkyKey: u(new Color()), uBounce: u(new Color()), uDir: u(new Vector3(0, 1, 0)), uIrr: u([0, 1, 2, 3].map(() => new Vector3())), uWinU: u(new Vector3()), uWinV: u(new Vector3()), uRef2: u(1), uSoft: u(0.04), uFill: u(1.25), uSpan: u(1 / 14), uKeyM: u(new Matrix4()), uDirM: u(new Matrix4()), uTopM: u(new Matrix4()), uKeyD: u(null), uDirD: u(null), uTopD: u(null), uTopY: u(new Vector2()), uGrain: u(own(grain())), uBlur: { value: { x: 0, y: 0, z: 6, w: 0 } }, uExp: u(1), uNight: u(0), uRes: u(new Vector2(1, 1)) };
-  const lean = level === "light", SIZE = lean ? 1024 : 2048, N = lean || !deep ? 0 : level === "full" ? 64 : +level, map = (n) => { const t = own(new WebGLRenderTarget(n, n, { minFilter: NEAREST, magFilter: NEAREST, generateMipmaps: false })); t.depthTexture = own(new DepthTexture(n, n, FLOAT)); t.depthTexture.minFilter = t.depthTexture.magFilter = NEAREST; return t; };
-  const keyT = map(SIZE), topT = map(1024), stepT = N ? map(SIZE) : null, dirT = N ? map(1024) : null, keyCam = new PerspectiveCamera(40, 1, 1, 60), dirCam = new OrthographicCamera(-8, 8, 8, -8, 0.1, 40), topCam = new OrthographicCamera(-8, 8, 8, -8, 0, 4), blind = own(new MeshBasicMaterial({ side: 2 })); blind.colorWrite = false; topCam.up.set(0, 0, -1);
+  const U = { uKeyAt: u(new Vector3(-10, 12, -7)), uKey: u(new Color()), uAxis: u(new Vector3()), uSkyLo: u(new Color()), uSkyHi: u(new Color()), uSkyKey: u(new Color()), uBounce: u(new Color()), uDir: u(new Vector3(0, 1, 0)), uIrr: u([0, 1, 2, 3].map(() => new Vector3())), uWinU: u(new Vector3()), uWinV: u(new Vector3()), uRef2: u(1), uSoft: u(0.04), uFill: u(1.25), uSpan: u(1 / 14), uKeyM: u(new Matrix4()), uDirM: u(new Matrix4()), uTopM: u(new Matrix4()), uKeyD: u(null), uDirD: u(null), uTopD: u(null), uTopY: u(new Vector2()), uGrain: u(own(grain())), uBlur: { value: { x: 0, y: 0, z: 6, w: 0 } }, uExp: u(1), uNight: u(0), uSpin: u(0), uRes: u(new Vector2(1, 1)) };
+  let lean = level === "light"; const SIZE = lean ? 1024 : 2048, many = () => (!deep ? 0 : lean ? 16 : level === "full" ? 64 : +level); let N = many(); const map = (n) => { const t = own(new WebGLRenderTarget(n, n, { minFilter: NEAREST, magFilter: NEAREST, generateMipmaps: false })); t.depthTexture = own(new DepthTexture(n, n, FLOAT)); t.depthTexture.minFilter = t.depthTexture.magFilter = NEAREST; return t; };
+  const keyT = map(SIZE), topT = map(1024), stepT = N && !lean ? map(SIZE) : null, dirT = N && !lean ? map(1024) : null, keyCam = new PerspectiveCamera(40, 1, 1, 60), dirCam = new OrthographicCamera(-8, 8, 8, -8, 0.1, 40), topCam = new OrthographicCamera(-8, 8, 8, -8, 0, 4), blind = own(new MeshBasicMaterial({ side: 2 })); blind.colorWrite = false; topCam.up.set(0, 0, -1);
   const fill = (frag, uniforms, o = {}) => own(new ShaderMaterial({ vertexShader: FULL, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...o }));
   const pass = (m, t) => { const c = renderer.autoClear; renderer.autoClear = false; quad.material = m; renderer.setRenderTarget(t); renderer.render(flat, eye); renderer.autoClear = c; };
   // the wood is worked out once, on the graphics chip
   const deskT = own(new WebGLRenderTarget(2048, lean ? 1024 : 2048, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); deskT.texture.wrapS = deskT.texture.wrapT = MIRROR; deskT.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); pass(fill(WOOD, {}), deskT); renderer.setRenderTarget(null);
   let sumT = null, oneT = null, n = 0, R = 7, look = null, W = 0, H = 0, vig = 0.3;
   const addMat = fill("varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, vUv); }", { t: u(null) }, { blending: 5, blendSrc: 201, blendDst: 201, blendSrcAlpha: 201, blendDstAlpha: 201, transparent: true });
-  const showMat = fill(`varying vec2 vUv; uniform sampler2D t; uniform float k, uExp; ${COMMON.match(/float ign[^\n]*/)[0].replace("`", "")}\n${FILM.replaceAll("VIG", "uVig").replace("vec3 crv", "uniform float uVig; vec3 crv")} void main(){ vec3 c = film(texture2D(t, vUv).rgb * k * uExp, vUv); gl_FragColor = vec4(c + (ign(gl_FragCoord.xy) - .5) / 255., 1.); }`, { t: u(null), k: u(1), uExp: U.uExp, uVig: u(0.3) });
+  const showMat = fill(`varying vec2 vUv; uniform sampler2D t; uniform float k, uExp, uRaw; ${COMMON.match(/float ign[^\n]*/)[0].replace("`", "")}\n${FILM.replaceAll("VIG", "uVig").replace("vec3 crv", "uniform float uVig; vec3 crv")} void main(){ vec3 c = texture2D(t, vUv).rgb * k; if (uRaw < .5) c = film(c * uExp, vUv); /* the lighter level adds up finished pictures */ gl_FragColor = vec4(c + (ign(gl_FragCoord.xy) - .5) / 255., 1.); }`, { t: u(null), k: u(1), uRaw: u(0), uExp: U.uExp, uVig: u(0.3) });
   /** Two programs for every kind of surface: a full one for the exposures and a plain one (few look-ups, no fine grain) for the quick picture. */
+  const quicks = [], taps = () => (lean ? { SOFT: 3, DENT: 2 } : { SOFT: 4, DENT: 3 });
   function material(kind, tex = null, o = {}) {
     const uniforms = { ...U, uVig: showMat.uniforms.uVig, map: u(tex), uLinen: u(o.linen ?? 1), uHalf: u(1), ...o.uniforms }, fragmentShader = FRAG.replace("FILM", FILM.replaceAll("VIG", "uVig").replace("vec3 crv", "uniform float uVig; vec3 crv")), make = (defines) => own(new ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, defines: { KIND: KIND[kind], ...defines }, vertexColors: true, toneMapped: false })), m = make({});
-    m.userData.quick = make({ QUICK: 1, SOFT: lean ? 3 : 4, DENT: lean ? 2 : 3 }); m.userData.quick.userData.full = m; return m;
+    m.userData.quick = make({ QUICK: 1, ...taps() }); quicks.push(m.userData.quick); m.userData.quick.userData.full = m; return m;
   }
   const wear = (k) => scene.children.forEach((e) => { const m = e.material.userData[k]; if (m) e.material = m; });
   const deskMat = material("desk", deskT.texture);
 
   /** Light of the room and the lamp. */
   function light(o) {
-    night = !!o; look = night ? { at: [-5.4, 9.0, 1.4], size: [0.7, 0.7], key: [1.62, 1.12, 0.66], lo: [0.050, 0.043, 0.045], hi: [0.10, 0.092, 0.105], side: [0.16, 0.10, 0.06], bounce: [0.05, 0.032, 0.02], exp: 0.92, soft: 0.05, vig: 0.42 } : { at: [-11.4, 11.0, 2.4], size: [2.6, 2.6], key: [1.16, 1.07, 0.95], lo: [0.17, 0.155, 0.14], hi: [0.27, 0.278, 0.30], side: [0.26, 0.27, 0.285], bounce: [0.075, 0.058, 0.042], exp: 1.0, soft: 0.085, vig: 0.26 };
+    night = !!o; look = night ? { at: [-7.8, 13.4, 2.0], size: [1.0, 1.0], key: [1.62, 1.12, 0.66], lo: [0.050, 0.043, 0.045], hi: [0.10, 0.092, 0.105], side: [0.16, 0.10, 0.06], bounce: [0.05, 0.032, 0.02], exp: 0.92, soft: 0.05, vig: 0.42 } : { at: [-11.4, 11.0, 2.4], size: [2.6, 2.6], key: [1.16, 1.07, 0.95], lo: [0.17, 0.155, 0.14], hi: [0.27, 0.278, 0.30], side: [0.26, 0.27, 0.285], bounce: [0.075, 0.058, 0.042], exp: 1.0, soft: 0.085, vig: 0.26 };
     const p = new Vector3(...look.at), a = p.clone().normalize(), U1 = new Vector3(0, 1, 0).cross(a).normalize(), V1 = a.clone().cross(U1); U.uAxis.value.copy(a); U.uWinU.value.copy(U1); U.uWinV.value.copy(V1); U.uKeyAt.value.copy(p); U.uKey.value.setRGB(...look.key); U.uSkyLo.value.setRGB(...look.lo); U.uSkyHi.value.setRGB(...look.hi); U.uSkyKey.value.setRGB(...look.side); U.uBounce.value.setRGB(...look.bounce); U.uRef2.value = p.lengthSq(); U.uExp.value = look.exp; U.uSoft.value = look.soft; showMat.uniforms.uVig.value = look.vig; U.uNight.value = night ? 1 : 0;
     // the same room as four numbers per colour, for the quick picture
     const room = (d) => { const k = Math.max(0, d.dot(a)) ** 2, q = Math.min(1, Math.max(0, d.y + 0.1)), s = q * q * (3 - 2 * q); return [0, 1, 2].map((i) => look.lo[i] + (look.hi[i] - look.lo[i]) * s + look.side[i] * k + look.hi[i] * Math.max(0, d.z) * U.uFill.value); }, dirs = Array.from({ length: 256 }, (_, i) => way(i, 256)), E = (m) => { const s = [0, 0, 0]; dirs.forEach((d) => { const w = 2 * Math.max(0, d.dot(m)) / dirs.length; if (w) room(d).forEach((c, i) => { s[i] += c * w; }); }); return new Vector3(...s); };
@@ -157,19 +159,32 @@ export function makePhoto(renderer, { night = false, level = "full" } = {}) {
   function size() { const c = gl.canvas, w = c.width, h = c.height; if (w === W && h === H) return; W = w; H = h; U.uRes.value.set(W, H); n = 0; if (!N) return; sumT?.dispose(); oneT?.dispose(); const o = { type: HalfFloatType, minFilter: NEAREST, magFilter: NEAREST, generateMipmaps: false }; oneT = new WebGLRenderTarget(W, H, o); sumT = new WebGLRenderTarget(W, H, { ...o, depthBuffer: false }); }
   const clear = new Color("#000");
   /** One quick picture, straight to the screen. */
-  function quick(cam) { size(); baked(); n = 0; const p = new Vector3(...look.at); U.uKeyAt.value.copy(p); U.uKeyM.value.copy(keyM0); U.uKeyD.value = keyT.depthTexture; U.uBlur.value.x = U.uBlur.value.y = 0; wear("quick"); renderer.setRenderTarget(null); renderer.setClearColor(clear, 1); renderer.clear(); renderer.render(scene, cam); if (!gate) close("quick"); }
-  /** The graphics chip works behind our back: never give it a new picture before it has finished the last one. */
-  let gate = null, t0 = 0; const cost = { quick: 0, step: 0 }, close = (k) => { gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); gate.k = k; };
-  function ready() { if (!gate) return true; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; cost[gate.k] = performance.now() - t0; gl.deleteSync(gate); gate = null; return true; }
+  function quick(cam) { size(); baked(); n = 0; const p = new Vector3(...look.at); U.uKeyAt.value.copy(p); U.uKeyM.value.copy(keyM0); U.uKeyD.value = keyT.depthTexture; U.uBlur.value.x = U.uBlur.value.y = U.uSpin.value = 0; wear("quick"); renderer.setRenderTarget(null); renderer.setClearColor(clear, 1); renderer.clear(); renderer.render(scene, cam); close("quick"); }
+  /** The graphics chip works behind our back: never let more than two pictures wait there. */
+  const gates = [], cost = { quick: 0, step: 0 }; let usual = 250; const close = (k) => { const g = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); gates.push({ g, k, t: performance.now() }); };
+  /** May the next picture be drawn? On a page where nothing else moves a browser may report very late that one is done: then the clock decides, at three times what it usually takes. hurry: you touched something, that waits less. */
+  function ready(hurry) {
+    const now = performance.now(); for (let i = gates.length - 1; i >= 0; i -= 1) { const { g, k, t } = gates[i], done = gl.clientWaitSync(g, 0, 0) !== gl.TIMEOUT_EXPIRED; if (!done && now - t < 1000) continue; gl.deleteSync(g); gates.splice(i, 1); if (done) { cost[k] = now - t; usual = Math.min(1000, Math.max(60, (now - t) * 3)); if (k === "quick") onCost(now - t); } }
+    return !gates.length || (gates.length < 2 && now - gates[0].t > (hurry ? Math.min(120, usual) : usual));
+  }
   /** One more exposure of the same view; true while more are wanted. */
   function expose(cam) {
-    if (!N || n >= N) return false; size(); const i = n, f = (k, a) => (0.5 + (i + 1) * a) % 1 - 0.5; if (!i) { renderer.setRenderTarget(sumT); renderer.setClearColor(clear, 0); renderer.clear(); }
+    if (!N || n >= N) return false; size(); if (lean) return add(cam); const i = n, f = (k, a) => (0.5 + (i + 1) * a) % 1 - 0.5; if (!i) { renderer.setRenderTarget(sumT); renderer.setClearColor(clear, 0); renderer.clear(); }
     renderer.setClearColor(clear, 1); const p = new Vector3(...look.at).addScaledVector(U.uWinU.value, f(0, R2[0]) * 2 * look.size[0]).addScaledVector(U.uWinV.value, f(0, R2[1]) * 2 * look.size[1]); U.uKeyAt.value.copy(p); keyFrom(p, stepT);
     const d = way(i); U.uDir.value.copy(d); dirCam.left = dirCam.bottom = -R; dirCam.right = dirCam.top = R; dirCam.position.copy(d).multiplyScalar(R + 2); dirCam.near = 0.5; dirCam.far = 2 * R + 4; dirCam.up.set(0, d.y > 0.95 ? 0 : 1, d.y > 0.95 ? 1 : 0); dirCam.lookAt(0, 0, 0); dirCam.updateProjectionMatrix(); depth(dirT, dirCam, U.uDirM.value); U.uDirD.value = dirT.depthTexture;
     const e = cam.projectionMatrix.elements, k = [e[8], e[9]], b = Math.sqrt((i + 0.5) / N), an = i * 2.39996; e[8] += ((i * G) % 1 - 0.5) * 2.2 / W; e[9] += ((0.5 + i * R2[1]) % 1 - 0.5) * 2.2 / H; U.uBlur.value.x = Math.cos(an) * b * 0.0032; U.uBlur.value.y = Math.sin(an) * b * 0.0064;
     wear("full"); renderer.setRenderTarget(oneT); renderer.clear(); renderer.render(scene, cam); e[8] = k[0]; e[9] = k[1]; addMat.uniforms.t.value = oneT.texture; pass(addMat, sumT); renderer.setRenderTarget(null); n += 1; close("step"); return n < N;
   }
+  /** The lighter level: the quick picture a few times over, with the look-ups turned and the view shifted by part of a pixel. That takes the grain out of the shadows. */
+  function add(cam) {
+    baked(); const i = n; U.uKeyAt.value.set(...look.at); U.uKeyM.value.copy(keyM0); U.uKeyD.value = keyT.depthTexture; U.uBlur.value.x = U.uBlur.value.y = 0; U.uSpin.value = i * 2.39996 / 3; if (!i) { renderer.setRenderTarget(sumT); renderer.setClearColor(clear, 0); renderer.clear(); }
+    renderer.setClearColor(clear, 1); const e = cam.projectionMatrix.elements, k = [e[8], e[9]]; e[8] += ((i * G) % 1 - 0.5) * 1.6 / W; e[9] += ((0.5 + i * R2[1]) % 1 - 0.5) * 1.6 / H; wear("quick"); renderer.setRenderTarget(oneT); renderer.clear(); renderer.render(scene, cam); e[8] = k[0]; e[9] = k[1]; addMat.uniforms.t.value = oneT.texture; pass(addMat, sumT); renderer.setRenderTarget(null); n += 1; close("step"); return n < N;
+  }
+  /** This phone needs the lighter level. For good: it never goes back up while the table is there. */
+  function lighter() { if (lean) return; lean = true; N = many(); n = 0; quicks.forEach((m) => { Object.assign(m.defines, taps()); m.needsUpdate = true; }); }
+  /** Only the depth of everything on the table, for marks that lie on the tiles but under the pieces. */
+  function depthOnly(cam) { const c = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.clearDepth(); scene.overrideMaterial = blind; renderer.render(scene, cam); scene.overrideMaterial = null; renderer.autoClear = c; }
   /** What is there so far, on the screen. */
-  function show() { if (!n) return; showMat.uniforms.t.value = sumT.texture; showMat.uniforms.k.value = 1 / n; pass(showMat, null); }
-  return { scene, material, deskMat, light, bake, quick, expose, ready, cost, show, grow(r) { if (Math.abs(r - R) > 1e-3) { R = r; U.uSpan.value = 0.5 / R; bake(); } }, focus(r) { U.uBlur.value.z = r; }, restart() { n = 0; }, get n() { return n; }, get N() { return N; }, level, get R() { return R; }, free() { trash.forEach((o) => o.dispose()); sumT?.dispose(); oneT?.dispose(); } };
+  function show() { if (!n) return; showMat.uniforms.t.value = sumT.texture; showMat.uniforms.k.value = 1 / n; showMat.uniforms.uRaw.value = lean ? 1 : 0; pass(showMat, null); }
+  return { scene, material, deskMat, light, bake, quick, expose, ready, cost, show, grow(r) { if (Math.abs(r - R) > 1e-3) { R = r; U.uSpan.value = 0.5 / R; bake(); } }, focus(r) { U.uBlur.value.z = r; }, restart() { n = 0; }, get n() { return n; }, get N() { return N; }, get lean() { return lean; }, lighter, depthOnly, get R() { return R; }, free() { trash.forEach((o) => o.dispose()); sumT?.dispose(); oneT?.dispose(); } };
 }

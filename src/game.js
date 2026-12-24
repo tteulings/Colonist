@@ -5795,7 +5795,7 @@ class ColonistFullGame extends GameCore {
   // ── Sound effects (synthesised in src/sound.js: soft wood, paper and mallet sounds) ──
   // Muted by the Sounds toggle, silent until the first user gesture, throttled in the engine.
   sfx = {
-    diceRoll: () => this.sound.play("diceRoll"),
+    diceRoll: () => { const play = (left) => this.sound.play("diceRoll", left); if (!this._b3d?.holdSound?.(play)) play(); }, // w90 dice on the 3D table: from their first landing on
     diceResult: () => this.sound.play("diceResult"),
     buildRoad: () => this.sound.play("buildRoad"),
     buildSettlement: () => this.sound.play("buildSettlement"),

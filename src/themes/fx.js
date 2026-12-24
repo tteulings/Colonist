@@ -110,7 +110,8 @@ export class Fx {
     const tumble = chip ? Math.max(chip.d, 28) : Math.max(34, Math.min(50, br.width * 0.05));
     const size = chip ? chip.d : tumble, k = size / tumble;
     const ex = chip ? chip.x : br.left + br.width / 2 - size, ey = chip ? chip.y : br.top + Math.min(br.height * 0.14, 90);
-    const dice = [d1, d2].map((fin, i) => {
+    const land = this.reduced ? 380 : 880 * this.M.k * sp, thrown = !!this.game?._b3d?.throwDice?.(d1, d2, land, this.reduced); // w90 two real dice on the 3D table: then none fly over the page
+    const dice = thrown ? [] : [d1, d2].map((fin, i) => {
       const el = this.actor(`<div class="die3">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face" data-n="${n}">${dieSvg(n)}</div>`).join("")}</div>`, 0, 0, tumble, "fx-die");
       el.style.height = `${tumble}px`;
       // the actor is `tumble` wide and scales about its centre: shift so its scaled box lands on the slot
@@ -134,7 +135,6 @@ export class Fx {
     });
     // hand-over: one frame after the game has rendered the chip (it does so at the returned time), swap the tumbling
     // dice for the chip's own — same place, same size, so nothing moves — and pop the total in
-    const land = this.reduced ? 380 : 880 * this.M.k * sp;
     window.setTimeout(() => requestAnimationFrame(() => {
       dice.forEach((e) => e.remove());
       const c = document.getElementById("lastDiceDisplay");

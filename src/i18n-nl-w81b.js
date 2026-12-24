@@ -1,7 +1,8 @@
 // w81 Dutch for the 3D board (src/board3d-view.js, Settings > Board, the start screen). [English, Dutch] pairs, loaded by i18n-nl.js.
 export const NL_W81B = [
-  ["Flat", "Plat"], ["3D island", "3D-eiland"], ["More colours", "Meer kleuren"],
+  ["Flat", "Plat"], ["3D island", "3D-eiland"], ["Game table", "Speeltafel"], ["More colours", "Meer kleuren"],
   ["Turn and zoom the island.", "Draai en zoom het eiland."],
+  ["Only on the Island map with up to 4 players for now. Other maps show the 3D island.", "Voorlopig alleen op de kaart Eiland met hooguit 4 spelers. Andere kaarten tonen het 3D-eiland."],
   ["The marks of Analysis are on the flat board.", "De tekens van Analyse staan op het platte bord."],
   ["Pick on the flat board. 3D comes back by itself.", "Kies op het platte bord. 3D komt vanzelf terug."],
   ["3D did not work here, so the board is flat. Tap 3D to try again.", "3D werkte hier niet, dus het bord is plat. Tik op 3D om het opnieuw te proberen."],
