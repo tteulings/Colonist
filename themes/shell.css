@@ -13,6 +13,7 @@ html {
   --sh-focus: 3px solid var(--accent, #D9714E);
 }
 html[data-palette="night"], html[data-palette="dusk"] { --sh-teal-ink: color-mix(in srgb, var(--primary, #26706F) 40%, #BFEDE8); }
+html[data-theme="classic"] { --sh-teal-ink: var(--primary, #1F7480); } /* w84 Classic has light sheets by day and night, and its --brand-ink is white (for the sea): the chosen tab could not be read */
 
 /* ───────── buttons on the Play tab (the themed .btn look, outside .app) ───────── */
 .sh-home .btn {
