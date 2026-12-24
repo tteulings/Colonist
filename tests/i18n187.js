@@ -25,6 +25,8 @@ const AI_SKIP = /^(Samenvatting uit de cijfers|Voor dit spel samengesteld|Vraag 
   const { looksEnglish } = await import(pathToFileURL(path.join(__dirname, "i18n-words.mjs")).href);
   const i18n = await import(pathToFileURL(path.join(__dirname, "..", "src", "i18n.js")).href).catch(() => null); // node: no DOM, only the pure parts
 
+  const want = (k) => !process.env.PART || process.env.PART.split(",").includes(k); // PART=rules,screens,game: a part of the work (rules: sections 1 to 5)
+  if (want("rules")) {
   // ── 1 default language ──
   for (const [locale, saved, want] of [["en-US", null, "en"], ["nl-NL", null, "en"], ["nl-BE", null, "en"], ["de-DE", null, "en"], ["nl-NL", "en", "en"], ["en-US", "nl", "nl"]]) {
     const { b, page } = await open(port, saved, { locale });
@@ -115,12 +117,13 @@ const AI_SKIP = /^(Samenvatting uit de cijfers|Voor dit spel samengesteld|Vraag 
     await b.close();
   }
 
-  // ── 3 the screens in Dutch ──
-  {
+  }
+  // ── 3 the screens in Dutch (Home to Bots, then a game and the other modes: each a page of its own) ──
+  for (const half of ["screens", "game"].filter(want)) {
     const { b, page, errors } = await open(port, "nl", { locale: "en-US" });
     const seen = new Set(); let screens = 0;
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${SH}/nl-${name}.png` }); };
-    const res = await walk(page, { shot, log: () => {} });
+    const res = await walk(page, { shot, log: () => {}, half });
     if (process.env.LEFT) require("fs").writeFileSync(process.env.LEFT, JSON.stringify(res.out.map((s) => ({ n: s.name, e: s.texts.map((t) => [t, looksEnglish(t.replace(NAMES, " "))]).filter(([, w]) => w.length).map(([t]) => t), i: s.issues })), null, 1));
     for (const s of res.out) {
       screens++;
