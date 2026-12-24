@@ -8,7 +8,7 @@ import { outlineMaterial } from "./material.js";
 import { icon } from "./labels.js";
 import { TOP, isLand } from "./terrain.js";
 
-const THICK = 0.21, DESK = TOP - THICK - 0.012, SEA = 0.7, DISC = 0.45, TAU = Math.PI * 2, S3 = Math.sqrt(3), KINDS = ["wood", "sheep", "wheat", "brick", "ore", "desert", "gold"];
+const THICK = 0.21, DESK = TOP - THICK - 0.012, SEA = 0.64, HW = 0.47, HH = 0.3 /* half a harbour card */, DISC = 0.45, TAU = Math.PI * 2, S3 = Math.sqrt(3), KINDS = ["wood", "sheep", "wheat", "brick", "ore", "desert", "gold"];
 const CARD_EDGE = "#C9B48C", CARD_CORE = "#A98F63";
 /** Triangles with a normal, a colour and a place in one texture. */
 class Sheet {
@@ -36,6 +36,25 @@ const texture = (c, wrap) => { const t = new CanvasTexture(c); t.colorSpace = SR
 /** How far (x, z) lies outside a tile (negative: inside). */
 const off = (h, x, z) => { x = Math.abs(x - h.x); z = Math.abs(z - h.z); return Math.max(x, x * 0.5 + z * S3 / 2) - S3 / 2; };
 
+/** Where the harbour cards lie: near their own side of the island, on the screen in the starting view (which is as wide as the land), off the land, off each
+ *  other and clear of every corner where a village or city may come, now or later. The printed jetties lead to the two corners. */
+function layCards(B, land, wide) {
+  const nodes = B.nodes.filter((n) => n.adjacentHexes.some((i) => isLand(B.hexes[i]))), list = B.ports.map((p) => { const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z); return { type: p.type, A, C, mx, mz, nx: (mx - h.x) / L, nz: (mz - h.z) / L }; });
+  const best = (p, rest) => {
+    let low = 1e9, at = null;
+    for (let d = -0.72; d <= 0.78; d += 0.06) /* below 0.3: beside the widest row, in the bend above or under it */ for (let s = -1.6; s <= 1.6; s += 0.1) {
+      const x = p.mx + p.nx * d - p.nz * s, z = p.mz + p.nz * d + p.nx * s, lim = wide * (1 - Math.max(0, z) * 0.018); let c = Math.abs(s) * 0.7 + Math.abs(d - 0.3) * 1.2 + Math.max(0, Math.abs(x) + HW - lim) * 400;
+      for (const u of [-1, -0.5, 0, 0.5, 1]) for (const w of [-1, 0, 1]) for (const h of land) c += Math.max(0, -off(h, x + u * HW, z + w * HH) - 0.03) * 8;
+      c += Math.max(0, Math.min(...land.map((h) => off(h, x, z))) - 0.44) * 7; /* on the ring, not on the table */
+      for (const o of rest) if (Math.abs(o.x - x) < HW * 2 + 0.03 && Math.abs(o.z - z) < HH * 2 + 0.03) c += 50;
+      for (const n of nodes) { const a = Math.min(x + HW, n.x + 0.3) - Math.max(x - HW, n.x - 0.3), b = Math.min(z + HH, n.z + 0.14) - Math.max(z - HH, n.z - 0.5); if (a > 0 && b > 0) c += a * b * 30; }
+      if (c < low) { low = c; at = { x, z }; }
+    }
+    return Object.assign(p, at);
+  };
+  list.sort((a, b) => Math.abs(b.mx) - Math.abs(a.mx)).forEach((p, i) => best(p, list.slice(0, i))); for (let k = 0; k < 2; k += 1) list.forEach((p) => best(p, list.filter((o) => o !== p))); return list;
+}
+
 // ── prints ──
 /** Table top: broad boards with a quiet grain. Repeats. */
 function woodCanvas() {
@@ -53,12 +72,12 @@ function printCanvas() {
   // a number lies with its grey back up while the robber stands on the tile
   [2, 3, 4, 5, 6, 8, 9, 10, 11, 12].flatMap((n) => [[n, false], [n, true]]).forEach(([n, gone], i) => {
     const px = (i % 8) * 256, py = Math.floor(i / 8) * 256, hot = n === 6 || n === 8, ink = gone ? "#3E4240" : hot ? "#B5301C" : "#26302F"; pos[gone ? `x${n}` : n] = [px / W, py / H, 256 / W, 256 / H]; x.fillStyle = gone ? "#A7A294" : "#F8EFD9"; x.fillRect(px, py, 256, 256); x.save(); x.translate(px + 128, py + 128);
-    x.beginPath(); x.arc(0, 0, 113, 0, TAU); x.lineWidth = 5; x.strokeStyle = gone ? "#7E7A6E" : hot ? "#D08A6C" : "#C7B188"; x.stroke(); x.fillStyle = ink; x.font = "700 162px Outfit, system-ui, sans-serif"; x.textBaseline = "alphabetic"; x.save(); x.scale(1, 1.14); /* tall figures: they lie down, you look at them aslant */ x.fillText(n, 0, 36); x.restore(); const k = 6 - Math.abs(7 - n); for (let j = 0; j < k; j += 1) { x.beginPath(); x.arc((j - (k - 1) / 2) * 25, 78, 9.5, 0, TAU); x.fill(); } x.restore();
+    x.beginPath(); x.arc(0, 0, 113, 0, TAU); x.lineWidth = 5; x.strokeStyle = gone ? "#7E7A6E" : hot ? "#D08A6C" : "#C7B188"; x.stroke(); x.fillStyle = ink; x.font = "700 162px Outfit, system-ui, sans-serif"; x.textBaseline = "alphabetic"; x.save(); x.scale(1, 1.06); /* tall figures: they lie down, you look at them aslant */ x.fillText(n, 0, 40); x.restore(); const k = 6 - Math.abs(7 - n); for (let j = 0; j < k; j += 1) { x.beginPath(); x.arc((j - (k - 1) / 2) * 25, 78, 9.5, 0, TAU); x.fill(); } x.restore();
   });
   const RIM = { wood: "#4F8A46", brick: "#C0623F", sheep: "#7D9F45", wheat: "#C9952F", ore: "#6C7D94", any: "#8A6A44" };
   ["any", "wood", "brick", "sheep", "wheat", "ore"].forEach((k, i) => {
     const w = 512, h = 256, px = (i % 4) * w, py = 768 + Math.floor(i / 4) * h, any = k === "any"; pos[k] = [px / W, py / H, w / W, h / H]; x.save(); x.translate(px + w / 2, py + h / 2); x.fillStyle = RIM[k]; x.fillRect(-w / 2, -h / 2, w, h); x.beginPath(); x.roundRect(-w / 2 + 22, -h / 2 + 22, w - 44, h - 44, 44); x.fillStyle = "#F8EFD9"; x.fill();
-    x.fillStyle = "#26302F"; x.font = "700 172px Outfit, system-ui, sans-serif"; x.textBaseline = "alphabetic"; x.fillText(any ? "3:1" : "2:1", any ? 0 : 84, 62); if (!any) { x.translate(-146, 2); x.scale(1.9, 1.8); icon(x, k); } x.restore();
+    x.fillStyle = "#26302F"; x.font = "700 180px Outfit, system-ui, sans-serif"; x.textBaseline = "alphabetic"; x.fillText(any ? "3:1" : "2:1", any ? 0 : 84, 62); if (!any) { x.translate(-146, 2); x.scale(1.9, 1.8); icon(x, k); } x.restore();
   });
   return { c, pos };
 }
@@ -82,13 +101,13 @@ export function makeTable(scene, { art, onReady = () => {}, own = (o) => o }) {
   // ── the ring of sea ──
   let rob = null, outline = [], ports = [], R0 = 6;
   function sea(B) {
-    const solid = B.hexes.filter((h) => h.resource !== "sea"), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
+    const solid = B.hexes.filter((h) => h.resource !== "sea"), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, wide = Math.max(...solid.map((h) => Math.abs(h.x))) + S3 / 2, far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
     const ray = (a, w) => { const c = Math.cos(a), s = Math.sin(a); let t = far; while (t > 0 && dist(c * t, s * t) > w) t -= 0.05; for (let q = 0.05, i = 0; i < 6; i += 1) { q /= 2; t += dist(c * t, s * t) > w ? -q : q; } return t; };
     const inner = [], raw = [], outer = []; for (let i = 0; i < N; i += 1) { const a = i / N * TAU; inner.push(ray(a, 0.018)); raw.push(ray(a, SEA)); } for (let i = 0; i < N; i += 1) { let s = 0; for (let k = -14; k <= 14; k += 1) s += raw[(i + k + N) % N]; outer.push(s / 29); }
     const get = (l, a) => { const q = ((a / TAU) % 1 + 1) % 1 * N, i = Math.floor(q), f = q - i; return l[i % N] * (1 - f) + l[(i + 1) % N] * f; };
     outline = outer.filter((_, i) => i % 12 === 0).map((r, i) => { const a = i * 12 / N * TAU; return [Math.cos(a) * r, Math.sin(a) * r]; }); R0 = Math.max(...outer) + 0.1;
     // harbour cards lie on the ring, straight for the reader
-    ports = B.ports.map((p) => { const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z), nx = (mx - h.x) / L, nz = (mz - h.z) / L, d = 0.38 + 0.08 * Math.abs(nx); return { type: p.type, A, C, x: mx + nx * d, z: mz + nz * (d + 0.03), nx, nz }; });
+    ports = layCards(B, solid, wide);
     const P = ports.map((p) => Math.atan2(p.z, p.x)), gap = (a, b) => Math.abs(((a - b) % TAU + TAU * 1.5) % TAU - Math.PI), cuts = Array.from({ length: 6 }, (_, i) => { let best = 0, m = -1; for (let k = -20; k <= 20; k += 1) { const a = (i + 0.5) / 6 * TAU + k * 0.0145, q = Math.min(...P.map((b) => gap(a, b)), 0.3) - Math.abs(k) * 0.002; if (q > m) { m = q; best = a; } } return best; });
     // print: shallow water along the coast, deeper outwards, small waves, a jetty from each harbour card to its two corners
     const S = 2048, x = seaC[1], k = S / 2 / R0; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#2E95A2"; x.fillRect(0, 0, S, S); x.setTransform(k, 0, 0, k, S / 2, S / 2); x.lineJoin = x.lineCap = "round";
@@ -110,7 +129,7 @@ export function makeTable(scene, { art, onReady = () => {}, own = (o) => o }) {
 
   // ── cardboard on it ──
   function boards(B) {
-    const top = new Sheet(), side = new Sheet(), face = new Sheet(), g = cut(hexPts(0.978), THICK, 0.012), disc = new CylinderGeometry(DISC, DISC, 0.05, 44), HW = 0.44, HH = 0.26, plate = cut(roundRect(HW, HH, 0.09), 0.055, 0.008);
+    const top = new Sheet(), side = new Sheet(), face = new Sheet(), g = cut(hexPts(0.978), THICK, 0.012), disc = new CylinderGeometry(DISC, DISC, 0.05, 44), plate = cut(roundRect(HW, HH, 0.09), 0.055, 0.008);
     B.hexes.filter((h) => h.resource !== "sea").forEach((h) => {
       const r = rng(h.id * 31 + 5), gone = h.id === rob, i = Math.max(0, KINDS.indexOf(h.resource)), flip = h.id % 2 ? -1 : 1, m = M(h.x + (r() - 0.5) * 0.008, DESK + 0.012, h.z + (r() - 0.5) * 0.008, (r() - 0.5) * 0.016);
       top.add(g, m, "#FFFFFF", (v) => [(i % 4 + 0.5 + v.x * flip * 0.5 * 0.99) / 4, 1 - (Math.floor(i / 4) + 0.5 + v.z * 0.5 * 0.99) / 2], 0); side.add(g, m, edge(THICK), null, 1);
@@ -121,19 +140,19 @@ export function makeTable(scene, { art, onReady = () => {}, own = (o) => o }) {
   }
 
   // ── painted wood ──
-  /** Paint on wood: the rounded edges catch the lamp. */
-  const paint = (c) => { const a = col(c), hi = a.clone().multiplyScalar(1.28).add(col("#1C1814")), up = a.clone().multiplyScalar(1.05); return (v, n) => { const k = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)); return n.y > 0.97 ? up : k < 0.93 && k > 0.72 && n.y > 0.3 ? hi : a; }; };
+  /** Paint on wood. From above you see little but tops, so the shapes must come from light and shade: slopes that face the lamp are clearly lighter than those that turn away. r: how far the part is turned. */
+  const paint = (c, r = 0) => { const a = col(c), lift = col("#1C1814"), cs = Math.cos(r), sn = Math.sin(r), tone = new Map(); return (v, n) => { if (n.y < 0.3) return a; const k = n.y > 0.97 ? 1.08 : Math.round((1.12 - 0.75 * (n.x * cs + n.z * sn) - 0.35 * (n.z * cs - n.x * sn)) * 20) / 20; if (!tone.has(k)) tone.set(k, a.clone().multiplyScalar(k).add(k > 1 ? lift.clone().multiplyScalar((k - 1) * 3) : col("#000"))); return tone.get(k); }; };
   const gabled = (w, wall, ridge, d, b = 0.018) => { const s = new Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, wall); s.lineTo(0, ridge); s.lineTo(-w / 2, wall); s.closePath(); const g = new ExtrudeGeometry(s, { depth: d - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelOffset: -b, bevelSegments: 2 }); g.translate(0, 0, -d / 2 + b); return g; };
-  const turned = (pts, n = 30) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), n), bar = cut(roundRect(0.5, 0.075, 0.03, 3), 0.115, 0.02), house = gabled(0.36, 0.22, 0.42, 0.42), stack = cut(roundRect(0.045, 0.045, 0.012, 2), 0.22, 0.008), hall = gabled(0.35, 0.29, 0.5, 0.44), tower = turned([[0.16, 0], [0.166, 0.012], [0.16, 0.03], [0.15, 0.5], [0.19, 0.515], [0.19, 0.53], [0.02, 0.84], [0.001, 0.845]]);
+  const turned = (pts, n = 30) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), n), bar = cut(roundRect(0.5, 0.075, 0.03, 3), 0.115, 0.02), house = gabled(0.34, 0.2, 0.38, 0.38), stack = cut(roundRect(0.045, 0.045, 0.012, 2), 0.22, 0.008), hall = gabled(0.36, 0.3, 0.52, 0.5), tower = (r, h) => turned([[r, 0], [r + 0.006, 0.012], [r, 0.03], [r * 0.95, h], [r * 1.22, h + 0.015], [r * 1.22, h + 0.035], [0.02, h + r * 2.3], [0.001, h + r * 2.32]]), keep = tower(0.175, 0.62), turret = tower(0.135, 0.4), knob = turned([[0.001, -0.055], [0.04, -0.04], [0.056, 0], [0.04, 0.04], [0.001, 0.056]], 14) /* unpainted wood on top of a city's towers: two light dots from above */;
   const robber = turned([[0.001, 0], [0.2, 0], [0.21, 0.02], [0.21, 0.06], [0.19, 0.085], [0.165, 0.1], [0.135, 0.3], [0.1, 0.5], [0.085, 0.58], [0.135, 0.6], [0.14, 0.625], [0.09, 0.645], [0.125, 0.69], [0.142, 0.76], [0.13, 0.84], [0.085, 0.92], [0.035, 1], [0.001, 1.03]]);
   function pieces(B, yaw, chosen) {
     const s = new Sheet(), base = (o) => col(B.seats[o].base);
     B.edges.filter((e) => e.owner != null).forEach((e) => {
-      const [A, C] = e.nodes.map((i) => B.nodes[i]), dx = C.x - A.x, dz = C.z - A.z, len = Math.hypot(dx, dz), room = (n) => (n.structure === "city" ? 0.27 : n.structure ? 0.21 : 0.1), a = room(A), b = len - room(C), t = (a + b) / 2 / len, L = b - a; s.add(bar, M(A.x + dx * t, TOP, A.z + dz * t, -Math.atan2(dz, dx) + (rng(e.id + 9)() - 0.5) * 0.05, [L, 1, 1]), paint(base(e.owner)));
+      const [A, C] = e.nodes.map((i) => B.nodes[i]), dx = C.x - A.x, dz = C.z - A.z, len = Math.hypot(dx, dz), room = (n) => (n.structure === "city" ? 0.3 : n.structure ? 0.21 : 0.1), a = room(A), b = len - room(C), t = (a + b) / 2 / len, L = b - a; s.add(bar, M(A.x + dx * t, TOP, A.z + dz * t, -Math.atan2(dz, dx) + (rng(e.id + 9)() - 0.5) * 0.05, [L, 1, 1]), paint(base(e.owner)));
     });
     B.nodes.filter((n) => n.structure).forEach((n) => {
       const c = paint(base(n.owner)), at0 = M(n.x, TOP, n.z, yaw + 0.42 + (rng(n.id * 3 + 1)() - 0.5) * 0.3), on = (...a) => at0.clone().multiply(M(...a));
-      if (n.structure === "city") { s.add(tower, on(-0.15, 0, 0.02), c); s.add(hall, on(0.12, 0, 0, Math.PI / 2 - 0.0001), c); } else { s.add(house, on(0, 0, 0), c); s.add(stack, on(0.09, 0.2, -0.09), c); }
+      if (n.structure === "city") { /* always the same way round: a broad hall between a tall and a low tower, twice the width of a village */ const to = (x, z, r = 0) => M(n.x + Math.cos(yaw) * x + Math.sin(yaw) * z, TOP, n.z - Math.sin(yaw) * x + Math.cos(yaw) * z, yaw + r); const d = base(n.owner), k = paint(d); s.add(hall, to(0.02, 0.02, Math.PI / 2), paint(d, Math.PI / 2)); s.add(keep, to(-0.23, 0), k); s.add(turret, to(0.27, 0.05), k); [[-0.23, 0, 1.02, 1], [0.27, 0.05, 0.71, 0.85]].forEach(([x, z, y, q]) => s.add(knob, to(x, z).multiply(M(0, y, 0, 0, q)), "#F0D9AE")); } else { s.add(house, on(0, 0, 0), c); s.add(stack, on(0.09, 0.2, -0.09), c); }
     });
     rob = chosen ?? B.robber; const h = B.hexes[rob]; if (h && isLand(h)) s.add(robber, M(h.x + 0.46, TOP, h.z - 0.3), (v) => (v.y > 0.59 && v.y < 0.635 ? "#C49A62" : v.y > 0.05 && v.y < 0.09 ? "#5A4334" : "#2C2320"));
     const g = s.build(); put("rim", outlineGeo(g), rimMat, { flat: true, order: 1 }); put("wood", g, plainMat, { order: 2 });
