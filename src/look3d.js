@@ -53,7 +53,7 @@ function paint() {
   const H = document.documentElement.dataset.board === "C" ? 236 : 256; // the picture part of a card: Silhouette has its name higher up
   for (const [k, [bg, ...pics]] of Object.entries(CARDS)) {
     const list = pics.length ? pics : [[k, 125, 142, 196]], im = list.map(([p, x, y, w]) => [have.get(name(p)), x, y, w]); if (im.some(([u]) => !u)) continue;
-    const g = `<rect x="14" y="14" width="222" height="${H}" rx="11" fill="${bg}"/><ellipse cx="125" cy="222" rx="82" ry="17" fill="#3A2E20" opacity=".13"/>${im.map(([u, x, y, w]) => `<image href="${u}" x="${x - w / 2}" y="${y - w / 2}" width="${w}" height="${w}"/>`).join("")}`;
+    const g = `<rect x="14" y="14" width="222" height="${H}" rx="11" fill="${bg}"/><g style="transform:var(--l3c,none)"><ellipse cx="125" cy="222" rx="82" ry="17" fill="#3A2E20" opacity=".13"/>${im.map(([u, x, y, w]) => `<image href="${u}" x="${x - w / 2}" y="${y - w / 2}" width="${w}" height="${w}"/>`).join("")}</g>`; // --l3c: smaller and higher where a count covers the lower half (your hand)
     put(`card-${k}`, g, true); put(`cardm-${k}`, g, true);
   }
   return true;

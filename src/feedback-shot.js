@@ -67,7 +67,7 @@ function cloneTree(root, skip) {
     if (el.nodeType === 3) return document.createTextNode(el.nodeValue);
     if (el.nodeType !== 1 || SKIP_TAGS.has(el.tagName.toUpperCase())) return null;
     if (skip && el.matches(skip)) return null;
-    const cs = getComputedStyle(el), look = el instanceof SVGElement && /display:\s*var\(--i[23][^)]*\)/.exec(el.getAttribute("style") || "")?.[0]; // w84 drawn or 3D inside a symbol: decided where it is used
+    const cs = getComputedStyle(el), look = el instanceof SVGElement && /display:\s*var\(--i[23][^)]*\)|transform:\s*var\(--l3c[^)]*\)/.exec(el.getAttribute("style") || "")?.[0]; // w84 drawn or 3D inside a symbol: decided where it is used
     if (cs.display === "none" && !look) return null;
     const tag = el.tagName, isSvg = el instanceof SVGElement, svgChild = isSvg && inSvg;
     // a box wholly off the screen (and not fixed content that could be on it): skipped, which keeps big off-screen lists cheap
@@ -101,7 +101,7 @@ function cloneTree(root, skip) {
       for (const m of st.matchAll(/url\(['"]?#([^'")]+)/g)) ids.add(m[1]);
       if (tag === "CANVAS") st += `width:${el.getBoundingClientRect().width}px;height:${el.getBoundingClientRect().height}px;`; if (el.paintNow) st += `opacity:${el.classList.contains("on") ? 1 : 0};`; // (also while it still fades in or out)
     }
-    if (isSvg && document.documentElement.dataset.look3d) { const a = cs.getPropertyValue("--i2"), b = cs.getPropertyValue("--i3"); if (a || b) st += `--i2:${a || "inline"};--i3:${b || "none"};`; } // w84 drawn or 3D: per place (themes/avatar.css)
+    if (isSvg && document.documentElement.dataset.look3d) { const a = cs.getPropertyValue("--i2"), b = cs.getPropertyValue("--i3"), l = cs.getPropertyValue("--l3c"); if (a || b) st += `--i2:${a || "inline"};--i3:${b || "none"};${l ? `--l3c:${l};` : ""}`; } // w84 drawn or 3D: per place (themes/avatar.css)
     if (look) st += `${look};`;
     if (st) c.setAttribute("style", st);
     // pseudo-elements with content: a class and a rule of their own
