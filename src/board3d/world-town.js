@@ -4,7 +4,7 @@ import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry } from "../
 import { Batch, M, rng, col, mixc, box, cone, cyl, ico, gable, SEAT, WINDOW } from "./geo.js";
 import { placeGeos, hillY } from "./places.js";
 
-const TAU = Math.PI * 2, PLASTER = ["#DCCDAA", "#D2BC93", "#C9BAA0"], TIMBER = "#5B4433", STONE = "#B9B1A1", STONE2 = "#9A9384", SLATE = "#5A5F68";
+const TAU = Math.PI * 2, PLASTER = ["#F3E9CF", "#EBDDBE", "#E9DFCA"], TIMBER = "#5B4433", STONE = "#B9B1A1", STONE2 = "#9A9384", SLATE = "#5A5F68";
 /** A geometry with round shading: points, their own normals and colours (linear). */
 function smoothGeo(P, N, C) { const g = new BufferGeometry(), at = (n, a, k) => g.setAttribute(n, new Float32BufferAttribute(a, k)); at("position", P, 3); at("normal", N, 3); at("color", C, 3); at("mk", new Float32Array(P.length / 3), 1); return g; }
 function blobs(list, lean) { // round lumps: [x, y, z, rx, ry, colour below, colour above]
@@ -21,7 +21,7 @@ export const rock = () => blobs([[0, 0.012, 0, 0.034, 0.026, "#6A635A", "#A39A8A
 export const bale = () => { const b = new Batch(); b.add(cyl(0.019, 0.019, 0.026, 8), M(0, 0.017, 0, [Math.PI / 2, 0, 0]), (x, y) => (Math.abs(y) > 0.012 ? "#C9A25A" : "#DDBB74")); return b.build(); };
 
 function house(kind, near) {
-  const b = new Batch(), [W, D, H, R] = [[0.050, 0.070, 0.036, 0.070], [0.046, 0.086, 0.034, 0.066], [0.062, 0.062, 0.044, 0.084]][kind], wall = PLASTER[kind], sh = (s) => col("#fff").clone().multiplyScalar(s), e = near ? 0.008 : 0.019 /* from afar the roofs carry the colour */, X = W / 2 + e, Z = D / 2 + e;
+  const b = new Batch(), [W, D, H, R] = [[0.050, 0.070, 0.044, 0.078], [0.046, 0.086, 0.042, 0.074], [0.062, 0.062, 0.050, 0.090]][kind], wall = PLASTER[kind], sh = (s) => col("#fff").clone().multiplyScalar(s), e = near ? 0.007 : 0.010, X = W / 2 + e, Z = D / 2 + e;
   b.add(box(W, H + 0.03, D), M(0, H / 2 - 0.015, 0), (x, y, z) => (Math.abs(z) > D / 2 - 0.002 ? wall : mixc(wall, "#A5947A", 0.18)));
   if (kind < 2) { const g = (s) => b.tri([-W / 2, H, s * D / 2], [s * W / 2 * (s > 0 ? 1 : -1), H, s * D / 2], [0, R - 0.004, s * D / 2], col(wall)); g(1); b.tri([W / 2, H, -D / 2], [-W / 2, H, -D / 2], [0, R - 0.004, -D / 2], col(wall)); b.quad([X, H - 0.005, Z], [X, H - 0.005, -Z], [0, R, -Z], [0, R, Z], sh(1), SEAT); b.quad([-X, H - 0.005, -Z], [-X, H - 0.005, Z], [0, R, Z], [0, R, -Z], sh(0.86), SEAT); b.quad([-0.004, R - 0.002, Z], [0.004, R - 0.002, Z], [0.004, R - 0.002, -Z], [-0.004, R - 0.002, -Z], sh(0.6), SEAT); }
   else { const r = 0.014, P = [-r, R, 0], Q = [r, R, 0], A = [-X, H - 0.004, Z], C = [X, H - 0.004, Z], F = [X, H - 0.004, -Z], G = [-X, H - 0.004, -Z]; b.quad(A, C, Q, P, sh(1), SEAT); b.quad(F, G, P, Q, sh(0.84), SEAT); b.tri(C, F, Q, sh(0.95), SEAT); b.tri(G, A, P, sh(0.9), SEAT); }
@@ -52,12 +52,13 @@ export function layoutTown(n, dirs, view, y) {
   const free = (x, z, r) => got.every(([a, b, q]) => Math.hypot(a - x, b - z) > r + q), lane = (x, z) => Math.min(...dirs.map((d) => { const u = Math.cos(d), v = Math.sin(d), t = x * u + z * v; return t > 0 ? Math.abs(-x * v + z * u) : 9; }));
   if (!city) {
     put("village", 0, 0, 0, 1.0, { shade: 0, t: 0 }); out[0].m = M(n.x, y, n.z, -turn, [1.08, 1, 1.08]); put("yard", Math.cos(view) * 0.01, Math.sin(view) * 0.01, view, 0.5, { shade: 0, t: 0.6 }); got.push([0, 0, 0.026]);
-    dirs.forEach((d, q) => [0.075, 0.138, 0.2, 0.258].forEach((r, i) => [-1, 1].forEach((s) => { if (i === 3 && (q + (s > 0 ? 1 : 0) + n.id) % 3) return; const off = 0.070 + R() * 0.012, x = Math.cos(d) * r - Math.sin(d) * off * s, z = Math.sin(d) * r + Math.cos(d) * off * s; if (!free(x, z, 0.027) || lane(x, z) < 0.056) return; got.push([x, z, 0.030]); put("h" + ((i + q + n.id) % 3), x, z, d + (R() < 0.6 ? Math.PI / 2 * -s : 0) + (R() - 0.5) * 0.3, [0.96 + R() * 0.2, 0.9 + R() * 0.3, 0.96 + R() * 0.16]); })));
-    for (let i = 0; i < 60 && got.length < 21; i += 1) { const a = R() * TAU, r = 0.1 + R() * 0.17, x = Math.cos(a) * r, z = Math.sin(a) * r; if (lane(x, z) < 0.058 || !free(x, z, 0.03)) continue; got.push([x, z, 0.03]); put("h" + (i % 3), x, z, a + (R() - 0.5), [0.9, 0.9 + R() * 0.2, 0.9]); }
+    // six or seven good houses, one on each side of each lane, gable or eaves to it: a street, not a heap
+    dirs.forEach((d, q) => [-1, 1].forEach((s) => { const r = 0.158 + R() * 0.02, off = 0.092 + R() * 0.008, x = Math.cos(d) * r - Math.sin(d) * off * s, z = Math.sin(d) * r + Math.cos(d) * off * s; got.push([x, z, 0.05]); put("h" + ((q * 2 + (s > 0 ? 1 : 0) + n.id) % 3), x, z, d + ((q + n.id) % 2 ? Math.PI / 2 : 0) + (R() - 0.5) * 0.16, [1.42 + R() * 0.12, 1.42 + R() * 0.2, 1.36 + R() * 0.12], { shade: (R() - 0.5) * 0.2 }); }));
+    { const d = dirs[(n.id + 1) % 3], s = n.id % 2 ? 1 : -1, r = 0.292, x = Math.cos(d) * r - Math.sin(d) * 0.098 * s, z = Math.sin(d) * r + Math.cos(d) * 0.098 * s; put("h1", x, z, d + (R() - 0.5) * 0.2, [1.26, 1.3, 1.2], { shade: -0.08 }); }
     return out;
   }
   put("city", 0, 0, 0, 1, { shade: 0, t: 0 }); put("wall", 0, 0, 0, 1, { shade: 0, t: 0.15 }); out.forEach((o) => { o.m = M(n.x, y, n.z, -turn); });
-  const up = (x, z) => hillY(Math.hypot(x, z)) - 0.004, back = view + Math.PI, kx = Math.cos(back) * 0.045, kz = Math.sin(back) * 0.045; put("tower", kx, kz, view, 1.12, { y: up(kx, kz) - 0.01, shade: 0.05, t: 0.75 }); got.push([kx, kz, 0.072]);
+  const up = (x, z) => hillY(Math.hypot(x, z)) - 0.004, back = view + Math.PI, kx = Math.cos(back) * 0.045, kz = Math.sin(back) * 0.045; put("tower", kx, kz, view, [1.4, 1.75, 1.4], { y: up(kx, kz) - 0.01, shade: 0.05, t: 0.75 }); got.push([kx, kz, 0.088]);
   const ca = back + (n.id % 2 ? 1.25 : -1.25), cx = Math.cos(ca) * 0.18, cz = Math.sin(ca) * 0.18; put("hall", cx, cz, view + 0.35, 1.05, { y: up(cx, cz) - 0.008, shade: 0, t: 0.6 }); got.push([cx, cz, 0.052], [cx + Math.cos(view + 0.35) * 0.05, cz + Math.sin(view + 0.35) * 0.05, 0.04]);
   for (let ring = 0; ring < 6; ring += 1) { const r = 0.098 + ring * 0.047, k = Math.round(TAU * r / 0.062); for (let i = 0; i < k; i += 1) { const a = (i + (ring % 2) * 0.5) / k * TAU + (R() - 0.5) * 0.1, rr = r + (R() - 0.5) * 0.012, x = Math.cos(a) * rr, z = Math.sin(a) * rr, lim = 0.292 + 0.03 * Math.cos(3 * wrap(a - turn) + Math.PI); if (rr > lim || lane(x, z) < 0.045 || !free(x, z, 0.026)) continue; got.push([x, z, 0.026]); put("h" + ((i * 2 + ring + n.id) % 3), x, z, a + (R() < 0.65 ? 0 : Math.PI / 2) + (R() - 0.5) * 0.2, [0.88 + R() * 0.14, (1.35 - rr * 1.2) * (0.85 + R() * 0.3), 0.86 + R() * 0.14], { y: up(x, z), t: 0.2 + R() * 0.4 }); } }
   return out;

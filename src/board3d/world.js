@@ -60,7 +60,7 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
     float n = fb(p * 3.1), f = fb(p * 13.), g = vn(p * 61.), b = vn(p * 1.3 + 7.); gl = .06; vec3 c; float w = f * .010 + g * .0025;
     float pa = fb(p * 6.3 + 40.); vec3 grass = mix(mix(C(70., 92., 42.), C(108., 122., 60.), n), C(146., 142., 84.), smoothstep(.45, .8, b) * .6); grass = mix(grass, C(140., 118., 80.), smoothstep(.60, .74, pa) * .5); grass *= .74 + .5 * f;
     if (k == 1) { c = mix(C(44., 62., 30.), C(76., 88., 42.), smoothstep(.3, .75, n)) * (.7 + .6 * f); w *= 1.6; }
-    else if (k == 2) { vec3 q = parcel(id, l); float t = q.y; c = mix(C(84., 116., 48.), C(128., 148., 70.), n) * (t < 1. ? .88 : t < 2. ? 1.1 : 1.); if (t == 3.) c = mix(c, C(166., 162., 92.), .5); if (t == 2.) c = mix(c, C(104., 132., 72.), .5); c = mix(c, C(148., 126., 84.), smoothstep(.58, .72, pa) * .55); c = mix(c, C(166., 160., 96.), smoothstep(.55, .8, b) * .35); c *= .74 + .5 * f; float r = abs(fract((l.x * cos(q.z) + l.y * sin(q.z)) * 9.) - .5) * 2.; if (t == 1.) c *= .95 + .1 * smoothstep(.4, .6, r); c = mix(c, C(82., 96., 44.), 1. - smoothstep(.012, .04, q.x)); c = mix(grass, c, smoothstep(.02, .1, e)); }
+    else if (k == 2) { vec3 q = parcel(id, l); float t = q.y; c = mix(C(74., 122., 58.), C(118., 156., 82.), n) * (t < 1. ? .88 : t < 2. ? 1.1 : 1.); if (t == 3.) c = mix(c, C(150., 168., 98.), .5); if (t == 2.) c = mix(c, C(96., 138., 80.), .5); c = mix(c, C(140., 132., 86.), smoothstep(.58, .72, pa) * .4); c = mix(c, C(146., 164., 98.), smoothstep(.55, .8, b) * .35); c *= .74 + .5 * f; float r = abs(fract((l.x * cos(q.z) + l.y * sin(q.z)) * 9.) - .5) * 2.; if (t == 1.) c *= .95 + .1 * smoothstep(.4, .6, r); c = mix(c, C(82., 96., 44.), 1. - smoothstep(.012, .04, q.x)); c = mix(grass, c, smoothstep(.02, .1, e)); }
     else if (k == 3) { vec3 q = parcel(id, l); float t = q.y, s = (l.x * -sin(q.z) + l.y * cos(q.z)) + (y - .15) * .55 + .012 * sin((l.x * cos(q.z) + l.y * sin(q.z)) * 5. + id), row = .5 + .5 * sin(s * 6.28318 * 21.), tram = smoothstep(.40, .46, abs(fract(s * 4.2) - .5));
       if (t < 1.) { c = mix(C(214., 164., 60.), C(236., 196., 98.), n * .7 + .3 * f); c *= .86 + .22 * row; c = mix(c, C(168., 122., 52.), tram * .7); w = .016 + .006 * row - .014 * tram; } // ripe grain
       else if (t < 2.) { c = mix(C(222., 194., 124.), C(204., 170., 98.), n) * (.86 + .2 * row); w = .003 * row; } // stubble
@@ -104,7 +104,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6) };
   const mine = (m) => { mats.push(m); return own(m); }, landMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: landU, vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }", fragmentShader: `${LIGHT}
     varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR;
-    void main(){ vec2 q = vP.xz / (2. * uR) + .5; vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
+    void main(){ vec2 q = vP.xz / (2. * uR) + .5; vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); alb *= 1. + uNight * .55 * smoothstep(.02, .10, alb.g - max(alb.r, alb.b) * .9); /* pasture by moonlight */ vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
       float px = length(fwidth(vP.xz)), near = 1. - smoothstep(.004, .012, px); 
 #ifdef LITE
       vec4 t = vec4(.5);
@@ -168,7 +168,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
         c = mix(c, vec3(4.2, 2.1, .62), vGlow * uNight);
         gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   }
-  let haloK = 0.6; const haloU = { uC: u(new Color()), uA: u(0.6) }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); gl_FragColor = vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * (1. - smoothstep(.80, 1., w))); }" }));
+  let haloK = 0.6; const haloU = { uC: u(new Color()), uA: u(0.6) }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); float k = 1. - smoothstep(.80, 1., w); gl_FragColor = min(vS.r, min(vS.g, vS.b)) > .97 ? vec4(.96, .91, .78, .72 * k) /* the robber */ : vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * k); }" }));
   // ── the water: how deep it is comes from the height map, so the foam follows every rock ──
   const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uGlit: u(1), uDeep: u(new Color("#0d4a72")), uMid: u(new Color("#1a7f93")), uShal: u(new Color("#5cbcab")) };
   const seaMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: seaU, vertexShader: "varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `${LIGHT}
@@ -239,7 +239,7 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
     while (job) {
       const r = job.next(); if (r.done) { job = null; const w = wanted; recolour(w); w.on.ready?.(); return; } if (sync) continue;
       if (r.value === "gpu") { const f = gl_.fenceSync(gl_.SYNC_GPU_COMMANDS_COMPLETE, 0); gl_.flush(); return hold(() => { if (gl_.isContextLost()) { return true; } const q = gl_.clientWaitSync(f, 0, 0); if (q === gl_.TIMEOUT_EXPIRED) return false; gl_.deleteSync(f); return true; }); }
-      if (typeof r.value === "number") { wait = r.value; break; } if (typeof r.value === "function") return hold(r.value); if (performance.now() - t > 7) { wait = 4; break; }
+      if (typeof r.value === "number") { wait = r.value; break; } if (typeof r.value === "function") return hold(r.value); if (performance.now() - t > (ready ? 7 : 14)) { wait = ready ? 4 : 0; break; }
     }
     if (job) timer = setTimeout(pump, wait);
   }
@@ -259,6 +259,7 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
   function light(night) {
     haloU.uC.value.set(night ? "#B98A52" : "#F2E6C6").convertLinearToSRGB(); haloK = night ? 0.32 : 0.8;
     const c = (k, r, g, b) => U[k].value.setRGB(r, g, b); U.uNight.value = night ? 1 : 0;
+    seaU.uDeep.value.set(night ? "#0d4a72" : "#176f86"); seaU.uMid.value.set(night ? "#1a7f93" : "#2390a0"); // by day toward the colour of the page
     if (night) { seaU.uGlit.value = 0.05; c("uSun", 0.27, 0.37, 0.58); c("uSkyTop", 0.034, 0.056, 0.115); c("uSkyLow", 0.044, 0.068, 0.12); c("uGround", 0.030, 0.036, 0.05); c("uHaze", 0.035, 0.065, 0.115); U.uExp.value = 1.0; U.uFog.value = [13, 0.05, 0.6, 1.0]; U.uCloud.value.set(0.45, 0.53); }
     else { seaU.uGlit.value = 1.5; c("uSun", 3.7, 3.02, 2.12); c("uSkyTop", 0.30, 0.44, 0.68); c("uSkyLow", 0.42, 0.50, 0.58); c("uGround", 0.17, 0.145, 0.10); c("uHaze", 0.50, 0.64, 0.80); U.uExp.value = 0.62; U.uFog.value = [14, 0.035, 0.55, 0.9]; U.uCloud.value.set(0.42, 0.55); }
   }

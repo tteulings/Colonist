@@ -129,7 +129,7 @@ class View {
       } catch (e) { console.warn("[3D board]", e); this.fail(navigator.onLine === false ? tt("The 3D board is not on this phone yet. It needs the internet once.") : tt("The 3D board could not start. The board stays flat."), !loaded, !loaded); return; } finally { this.loading = false; }
       this.look(); return;
     }
-    if (this.style !== islandStyle(g)) { this.drop(); this.look(); return; } // a new game on a map with the other look
+    if (this.style != null && this.style !== islandStyle(g)) { this.drop(); this.look(); return; } // a new game on a map with the other look
     this.board.steep?.(g.setupPhase && !g.sea);
     const now = performance.now(), wait = this.shown && now - this.last < 300; // Rush: many builds in a row share a rebuild
     if (!wait) { const sig = this.mod.boardSig(g); if (sig !== this.sig) { try { this.markKey = null; this.board.set(this.mod.position(g), this.shown ? 0 : LOOK_S); } catch (e) { console.warn("[3D board]", e); this.fail(tt("The 3D board could not show this board. The board stays flat.")); return; } this.sig = sig; this.last = now; } }
@@ -151,7 +151,7 @@ class View {
     const top = Math.max(12, L.top - w.top), bottom = Math.max(phone && !wide ? 24 : 16, w.bottom - L.low), keep = [];
     if (wide) { const put = (r, m = 6) => r && keep.push([r.left - w.left - m, r.top - w.top - m, r.right - w.left + m, r.bottom - w.top + m]); document.querySelectorAll("#boardWrap .board-tools .btn").forEach((b) => put(box(b))); if (phone) keep.push([w.width - 160, top - 6, w.width, top + 50]); /* the dice */ else keep.push([0, 0, 250, 104]); /* whose turn */ }
     const zoom = phone && !wide && tools && this.night_ ? box("#boardWrap .board-tools .btn") : null; /* the moon hangs at the height of the zoom buttons, as on the flat board: there the sea may not fade away */
-    el.style.setProperty("--b3dt", zoom ? "12px" : phone ? `${Math.min(72, Math.round(wide ? Math.max(0, top - 12) : top))}px` : "0px"); el.style.setProperty("--b3db", !phone ? "0px" : wide ? "10px" : "40px"); // where the 3D sea fades into the page's
+    el.style.setProperty("--b3dt", zoom ? "12px" : phone ? `${Math.min(this.style === "world" && !this.night_ ? 130 : 72, Math.round(wide ? Math.max(0, top - 12) : top))}px` : "0px"); el.style.setProperty("--b3db", !phone ? "0px" : wide ? "10px" : this.style === "world" && !this.night_ ? "125px" : "40px"); // where the 3D sea fades into the page's
     return { x: phone && !wide ? 16 : 12 /* the outermost city stays whole */, top, bottom, keep, moonAt: zoom ? [Math.round(w.width * 0.8), Math.round(zoom.top + zoom.height / 2 - w.top)] : null };
   }
   flat() { const g = this.g; this.shown = false; delete g.worldToScreen; delete g.screenToWorld; this.okay(null); delete g.resetViewTransform; delete g.zoomBy; if (g.canvas) g.canvas.style.visibility = ""; this.board?.stop(); this.canvas?.classList.remove("on"); g.requestBoardDraw?.(); this.words(); this.hush(); }
