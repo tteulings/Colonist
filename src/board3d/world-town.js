@@ -4,7 +4,7 @@ import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry } from "../
 import { Batch, M, rng, col, mixc, box, cone, cyl, ico, gable, SEAT, WINDOW } from "./geo.js";
 import { placeGeos, hillY } from "./places.js";
 
-const TAU = Math.PI * 2, PLASTER = ["#F3E9CF", "#EBDDBE", "#E9DFCA"], TIMBER = "#5B4433", STONE = "#B9B1A1", STONE2 = "#9A9384", SLATE = "#5A5F68";
+const TAU = Math.PI * 2, PLASTER = ["#F3E9CF", "#EBDDBE", "#E9DFCA"], TIMBER = "#5B4433", STONE = "#B9B1A1", STONE2 = "#9A9384", CASTLE = "#F1E9D6", SLATE = "#5A5F68";
 /** A geometry with round shading: points, their own normals and colours (linear). */
 function smoothGeo(P, N, C) { const g = new BufferGeometry(), at = (n, a, k) => g.setAttribute(n, new Float32BufferAttribute(a, k)); at("position", P, 3); at("normal", N, 3); at("color", C, 3); at("mk", new Float32Array(P.length / 3), 1); return g; }
 function blobs(list, lean) { // round lumps: [x, y, z, rx, ry, colour below, colour above]
@@ -32,8 +32,8 @@ function house(kind, near) {
 }
 /** The castle in the middle of a city: a keep with four round towers under pointed roofs. */
 function keep(near) {
-  const b = new Batch(), n = near ? 10 : 6; b.add(box(0.088, 0.17, 0.088), M(0, 0.075, 0), (x, y, z) => (Math.abs(z) > 0.04 ? STONE : mixc(STONE, STONE2, 0.5))); b.add(cone(0.062, 0.075, 4), M(0, 0.197, 0, Math.PI / 4), (x) => (x > 0 ? 1 : 0.84), SEAT);
-  [[-1, -1, 0.21], [1, -1, 0.25], [1, 1, 0.18], [-1, 1, 0.18]].forEach(([x, z, h]) => { b.add(cyl(0.020, 0.023, h + 0.02, n), M(x * 0.048, h / 2 - 0.01, z * 0.048), (a, y) => (y > h / 2 - 0.02 ? "#CFC7B6" : STONE)); b.add(cyl(0.025, 0.022, 0.012, n), M(x * 0.048, h, z * 0.048), "#CFC7B6"); b.add(cone(0.027, 0.066, n), M(x * 0.048, h + 0.039, z * 0.048), (a) => (a > 0 ? 1 : 0.88), SEAT); if (near) [0.45, 0.78].forEach((t) => b.add(box(0.006, 0.013, 0.004), M(x * 0.048, h * t, z * 0.048 + 0.021), "#2B2622", WINDOW)); });
+  const b = new Batch(), n = near ? 10 : 6; b.add(box(0.088, 0.17, 0.088), M(0, 0.075, 0), (x, y, z) => (Math.abs(z) > 0.04 ? CASTLE : mixc(CASTLE, STONE2, 0.35))); [[0, 1], [0, -1], [1, 0], [-1, 0]].forEach(([i, k]) => { b.add(box(i ? 0.012 : 0.1, 0.02, k ? 0.012 : 0.1), M(i * 0.045, 0.168, k * 0.045), CASTLE); }); b.add(box(0.04, 0.03, 0.04), M(0, 0.17, 0), mixc(CASTLE, STONE2, 0.2)); // an open roof of light stone, so that it stands out from the roofs of the houses
+  [[-1, -1, 0.21], [1, -1, 0.25], [1, 1, 0.18], [-1, 1, 0.18]].forEach(([x, z, h]) => { b.add(cyl(0.020, 0.023, h + 0.02, n), M(x * 0.048, h / 2 - 0.01, z * 0.048), (a, y) => (y > h / 2 - 0.02 ? "#FBF6E8" : CASTLE)); b.add(cyl(0.025, 0.022, 0.012, n), M(x * 0.048, h, z * 0.048), "#FBF6E8"); b.add(cone(0.027, 0.066, n), M(x * 0.048, h + 0.039, z * 0.048), (a) => (a > 0 ? 1 : 0.88), SEAT); if (near) [0.45, 0.78].forEach((t) => b.add(box(0.006, 0.013, 0.004), M(x * 0.048, h * t, z * 0.048 + 0.021), "#2B2622", WINDOW)); });
   [-1, 0, 1].forEach((i) => b.add(box(0.008, 0.017, 0.003), M(i * 0.024, 0.12, 0.0445), "#2B2622", WINDOW)); b.add(cyl(0.0015, 0.002, 0.07, 4), M(0.048, 0.33, -0.048), TIMBER); return b.build();
 }
 function church(near) {
@@ -53,14 +53,14 @@ export function layoutTown(n, dirs, view, y) {
   if (!city) {
     put("village", 0, 0, 0, 1.0, { shade: 0, t: 0 }); out[0].m = M(n.x, y, n.z, -turn, [1.08, 1, 1.08]); put("yard", Math.cos(view) * 0.01, Math.sin(view) * 0.01, view, 0.5, { shade: 0, t: 0.6 }); got.push([0, 0, 0.026]);
     // six or seven good houses, one on each side of each lane, gable or eaves to it: a street, not a heap
-    dirs.forEach((d, q) => [-1, 1].forEach((s) => { const r = 0.158 + R() * 0.02, off = 0.092 + R() * 0.008, x = Math.cos(d) * r - Math.sin(d) * off * s, z = Math.sin(d) * r + Math.cos(d) * off * s; got.push([x, z, 0.05]); put("h" + ((q * 2 + (s > 0 ? 1 : 0) + n.id) % 3), x, z, d + ((q + n.id) % 2 ? Math.PI / 2 : 0) + (R() - 0.5) * 0.16, [1.42 + R() * 0.12, 1.42 + R() * 0.2, 1.36 + R() * 0.12], { shade: (R() - 0.5) * 0.2 }); }));
-    { const d = dirs[(n.id + 1) % 3], s = n.id % 2 ? 1 : -1, r = 0.292, x = Math.cos(d) * r - Math.sin(d) * 0.098 * s, z = Math.sin(d) * r + Math.cos(d) * 0.098 * s; put("h1", x, z, d + (R() - 0.5) * 0.2, [1.26, 1.3, 1.2], { shade: -0.08 }); }
+    dirs.forEach((d, q) => [-1, 1].forEach((s) => { const r = 0.160 + R() * 0.02, off = 0.100 + R() * 0.008, x = Math.cos(d) * r - Math.sin(d) * off * s, z = Math.sin(d) * r + Math.cos(d) * off * s; got.push([x, z, 0.05]); put("h" + ((q * 2 + (s > 0 ? 1 : 0) + n.id) % 3), x, z, d + ((q + n.id) % 2 ? Math.PI / 2 : 0) + (R() - 0.5) * 0.16, [1.76 + R() * 0.12, 1.66 + R() * 0.2, 1.56 + R() * 0.12], { shade: (R() - 0.5) * 0.2 }); }));
+    { const d = dirs[(n.id + 1) % 3], s = n.id % 2 ? 1 : -1, r = 0.292, x = Math.cos(d) * r - Math.sin(d) * 0.098 * s, z = Math.sin(d) * r + Math.cos(d) * 0.098 * s; put("h1", x, z, d + (R() - 0.5) * 0.2, [1.5, 1.5, 1.36], { shade: -0.08 }); }
     return out;
   }
   put("city", 0, 0, 0, 1, { shade: 0, t: 0 }); put("wall", 0, 0, 0, 1, { shade: 0, t: 0.15 }); out.forEach((o) => { o.m = M(n.x, y, n.z, -turn); });
-  const up = (x, z) => hillY(Math.hypot(x, z)) - 0.004, back = view + Math.PI, kx = Math.cos(back) * 0.045, kz = Math.sin(back) * 0.045; put("tower", kx, kz, view, [1.4, 1.75, 1.4], { y: up(kx, kz) - 0.01, shade: 0.05, t: 0.75 }); got.push([kx, kz, 0.088]);
-  const ca = back + (n.id % 2 ? 1.25 : -1.25), cx = Math.cos(ca) * 0.18, cz = Math.sin(ca) * 0.18; put("hall", cx, cz, view + 0.35, 1.05, { y: up(cx, cz) - 0.008, shade: 0, t: 0.6 }); got.push([cx, cz, 0.052], [cx + Math.cos(view + 0.35) * 0.05, cz + Math.sin(view + 0.35) * 0.05, 0.04]);
-  for (let ring = 0; ring < 6; ring += 1) { const r = 0.098 + ring * 0.047, k = Math.round(TAU * r / 0.062); for (let i = 0; i < k; i += 1) { const a = (i + (ring % 2) * 0.5) / k * TAU + (R() - 0.5) * 0.1, rr = r + (R() - 0.5) * 0.012, x = Math.cos(a) * rr, z = Math.sin(a) * rr, lim = 0.292 + 0.03 * Math.cos(3 * wrap(a - turn) + Math.PI); if (rr > lim || lane(x, z) < 0.045 || !free(x, z, 0.026)) continue; got.push([x, z, 0.026]); put("h" + ((i * 2 + ring + n.id) % 3), x, z, a + (R() < 0.65 ? 0 : Math.PI / 2) + (R() - 0.5) * 0.2, [0.88 + R() * 0.14, (1.35 - rr * 1.2) * (0.85 + R() * 0.3), 0.86 + R() * 0.14], { y: up(x, z), t: 0.2 + R() * 0.4 }); } }
+  const up = (x, z) => hillY(Math.hypot(x, z)) - 0.004, back = view + Math.PI, kx = Math.cos(back) * 0.045, kz = Math.sin(back) * 0.045; put("tower", kx, kz, view, [2.0, 2.5, 2.0], { y: up(kx, kz) - 0.01, shade: 0.05, t: 0.75 }); got.push([kx, kz, 0.105]);
+  const ca = back + (n.id % 2 ? 1.25 : -1.25), cx = Math.cos(ca) * 0.18, cz = Math.sin(ca) * 0.18; put("hall", cx, cz, view + 0.35, 1.3, { y: up(cx, cz) - 0.008, shade: 0, t: 0.6 }); got.push([cx, cz, 0.052], [cx + Math.cos(view + 0.35) * 0.05, cz + Math.sin(view + 0.35) * 0.05, 0.04]);
+  for (let ring = 0; ring < 3; ring += 1) { const r = 0.135 + ring * 0.068, k = Math.round(TAU * r / 0.094); for (let i = 0; i < k; i += 1) { const a = (i + (ring % 2) * 0.5) / k * TAU + (R() - 0.5) * 0.1, rr = r + (R() - 0.5) * 0.012, x = Math.cos(a) * rr, z = Math.sin(a) * rr, lim = 0.292 + 0.03 * Math.cos(3 * wrap(a - turn) + Math.PI); if (rr > lim || lane(x, z) < 0.05 || !free(x, z, 0.036)) continue; got.push([x, z, 0.036]); put("h" + ((i * 2 + ring + n.id) % 3), x, z, a + (R() < 0.65 ? 0 : Math.PI / 2) + (R() - 0.5) * 0.2, [1.3 + R() * 0.14, 1.25 + R() * 0.25, 1.24 + R() * 0.14], { y: up(x, z), t: 0.2 + R() * 0.4 }); } }
   return out;
 }
 export const flagTop = (n, dirs, view, y) => { const t = layoutTown(n, dirs, view, y).find((o) => o.g === "tower").m, e = t.elements; return [e[12] + (e[0] * 0.048 - e[8] * 0.048), e[13] + 0.345 * e[5], e[14] + (e[2] * 0.048 - e[10] * 0.048)]; };
