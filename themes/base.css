@@ -1118,8 +1118,14 @@ body.home-open > .update-chip:not(.in-row) { display: none; }
   .app .bbtn { width: 74px; }
   .app .side-actions .btn { width: 120px; }
   .primary-slot { width: 128px; }
+  #scoreboard { grid-template-columns: minmax(0, 1fr); } /* one row per player: the old two-column phone rule (styles.css, up to 1080 px) left each player 148 px, the points over the name */
   .prow { padding: 8px 10px; gap: 9px; }
   .prow .avatar { --av: 40px; }
+  .prow .vp { text-shadow: none; }
+  /* the numbers fit beside the points: tighter, onto a second line only when they must; the gold pill already says who holds an award */
+  .prow .stats { flex-wrap: wrap; gap: 1px 7px; font-size: 13px; }
+  .prow .stats .ic { font-size: 16px; }
+  .prow .stats .badges { display: none; }
 }
 @media (min-width: 901px) and (min-height: 501px) and (max-width: 1100px) {
   .costs { display: none; }
@@ -2566,7 +2572,7 @@ button.sx-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .app .rush-offer.rush .rush-offer-deal { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 0; font-size: 13px; line-height: 1.2; }
 .app .rush-offer.rush .rush-offer-deal .ol { display: inline-block; min-width: 30px; }
 .app .rush-offer.rush .owarn { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; }
-.app .rush-offer.rush .owarn em { font-style: normal; font-size: 11.5px; font-weight: 750; color: #8A5A00; }
+.app .rush-offer.rush .owarn em { font-style: normal; font-size: 11.5px; font-weight: 750; color: var(--warn-ink, #8A5A00); } /* light text on the dark card */
 /* the "+n more" count sits on the avatar inside the card (no chip over the card's edge) */
 .rush-offers .rush-offer.rush ~ .offer-more, .rush-offers:has(.rush-offer.rush) .offer-more { display: none; }
 .app .rush-offer-hide .om-n { position: absolute; left: -2px; top: -1px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--badge, #234); color: var(--badge-ink, #fff); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-sizing: border-box; }
