@@ -3,6 +3,7 @@
 //   position: { key, hexes: [{ id, x, z, resource, number, lake, nodes, edges }], nodes: [{ id, x, z, owner, structure, neighbors, adjacentHexes }],
 //               edges: [{ id, nodes, hexIds, owner, ship }], ports: [{ edgeId, type }], robber, pirate, seats: [{ base, dark, light, line }] }  (hex size = 1)
 //   options:  { yaw, calm(), onTap({ x, z }), onMove(), onSlow(), onLost(), pad: { x, top, bottom } or a function (css px kept free round the island), manual, traffic(t, dt) }
+//   style (optional): "table" = cardboard and wood on a table (./table.js; needs art(): the tile drawings as SVG symbols) instead of the living island.
 //   traffic (optional) drives the wagons and boats from outside, e.g. the living board's own simulation: { wagons: [{ seat, x, z, ang, s }], boats: [{ x, z, ang, seat }] }.
 import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Vector4, CircleGeometry, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry, BufferGeometry, Float32BufferAttribute } from "../vendor/three-board3d.js";
 import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WINDOW, LAMP, robberGeo, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, grainFarGeo, wakeGeo, dolphinGeo, splashGeo, birdGeo } from "./geo.js";
@@ -11,6 +12,7 @@ import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
 import { U, boardMaterial, outlineMaterial } from "./material.js";
 import { makeSea, openBand } from "./sea.js";
 import { makeHerd, makeBirds, makeTrips, openPart, scare, carry, smoking } from "./herd.js";
+import { makeTable } from "./table.js";
 import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
 
 const TAU = Math.PI * 2, PUFF = 6, ROAD = 0.07, RISE = 1.3;
@@ -65,6 +67,8 @@ export function createBoard3D(canvas, opt = {}) {
   const cards = { lift: { value: 0.3 }, scr: { value: new Vector2(1, 1) }, dim: { value: 1 } }, atlas = makeAtlas(); own(atlas.tex);
   const labelMat = own(cardMaterial(atlas.tex, cards)), glowTex = own(glowTexture([[0, "rgba(255,196,110,.85)"], [0.35, "rgba(255,170,80,.32)"], [1, "rgba(255,150,60,0)"]])), glowDim = { value: 0.5 }, glowMat = own(cardMaterial(glowTex, { lift: { value: 0 }, scr: cards.scr, dim: glowDim }, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 } }));
 
+  const table = opt.style === "table" ? makeTable(scene, { art: opt.art, own, onReady: () => { dirty = true; } }) : null; if (table) sea.mesh.visible = false;
+
   // ── the position ──
   let B = null, T = null, tiles = new Map(), S = { sheep: [], chimneys: [], people: [], hens: [], walks: [], signs: [], sails: [], wheels: [], places: [] }, extent = 5.2, rise = null;
   const seatCol = (o) => (B.tint[o] || (B.tint[o] = col(B.seats[o].base))), roadPts = [];
@@ -75,6 +79,7 @@ export function createBoard3D(canvas, opt = {}) {
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
     if (reshaped) { tiles = new Map(); const L = B.hexes.filter((h) => h.resource !== "sea"), solid = B.hexes.filter((h) => isLand(h) || h.lake); extent = Math.max(3, ...L.map((h) => Math.hypot(h.x, h.z) + 1)); sea.set(solid, extent + 3.6); const e = extent + 1.1; aim(); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 22 * e / 6.4 }); sun.shadow.camera.updateProjectionMatrix(); }
+    if (table) { table.set(B, HOME.yaw, reshaped); S.places = B.nodes.filter((n) => n.structure); renderer.shadowMap.needsUpdate = true; dirty = true; if (fresh) { tween = null; fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); } return; }
     // tiles
     let land = reshaped; const skin = B.seats.map((s) => s.base).join(); B.hexes.forEach((h) => { const k = T.key(h) + skin; if (tiles.get(h.id)?.k !== k) { tiles.set(h.id, { k, ...T.buildTile(h) }); land = true; } });
     const all = [...tiles.values()], gather = (n) => all.flatMap((t) => t[n]);
@@ -121,6 +126,7 @@ export function createBoard3D(canvas, opt = {}) {
   }
   /** The robber: on its tile, or, while the game still asks you to go on, on the tile you chose (there in front of the trees and mountains, which make room for it once it is really there). */
   function pawn() {
+    if (table) { table.pieces(B, HOME.yaw, marks?.chosen?.hex ? marks.chosen.id : null); return; }
     const to = marks?.chosen?.hex ? marks.chosen.id : null, h = B.hexes[to ?? B.robber], at = h && isLand(h) ? [{ m: M(h.x + T.ROB.x, T.ground(h, T.ROB.x, T.ROB.z) - 0.01, h.z + T.ROB.z, 0.15, 0.6) }] : [], ahead = to != null && to !== B.robber, gl = renderer.getContext();
     [thief, thiefRim].forEach((p) => { p.fill(at); if (p.mesh) { p.mesh.onBeforeRender = ahead ? () => gl.depthRange(0, 0.5) : () => {}; p.mesh.onAfterRender = ahead ? () => gl.depthRange(0, 1) : () => {}; } });
   }
@@ -188,7 +194,7 @@ export function createBoard3D(canvas, opt = {}) {
   }
   function openSea(x, z, p, boats) { const q = new Vector3(x, 0, z).project(cam), X = (q.x + 1) * W / 2, Y = (1 - q.y) * H / 2, far_ = (l, r) => l.every((o) => Math.hypot(o.x - x, o.z - z) > r); return X > 34 && X < W - 34 && Y > p.top + 6 && Y < H - p.bottom - 20 && far_(B.hexes.filter((h) => h.resource !== "sea"), 1.72) && far_(S.signs, 0.95) && far_(boats.map((s) => ({ x: s.m.elements[12], z: s.m.elements[14] })), 1.1); }
   function life(t, dt) {
-    if (!B) return; const close = lod.close; // people, hens and wheels are only worth their triangles close up
+    if (!B || table) return; const close = lod.close; // people, hens and wheels are only worth their triangles close up
     if (rise) { rise.t += dt; const over = rise.t >= RISE; born.value.set(rise.n.x, rise.n.z, over ? 0 : 0.72, over ? 1 : smooth(0.15, 1, rise.t / RISE)); if (over) { rise = null; renderer.shadowMap.needsUpdate = true; } refill(); }
     if (later.length && dt > 0) { const l = later; later = []; l.forEach((q) => { if ((q.s -= dt) <= 0) q.f(); else later.push(q); }); } since += dt;
     const blob = [], shade = (x, y, z, r, s) => blob.push(M(x, y, z, r, [s, 1, s * 0.62]));
@@ -217,11 +223,11 @@ export function createBoard3D(canvas, opt = {}) {
   const cam = new PerspectiveCamera(46, 1, 0.3, 140), EL = [0.56, 1.45], v = { ...HOME, d: 20, x: 0, z: 0 }, lod = { near: null, close: false, far: 1 }; let vel = { yaw: 0, el: 0 }, fitD = 20, tween = null; const mid0 = { x: 0, z: 0 }; // the middle of the island as you see it in the starting view
   const place = (o = v) => { const c = Math.cos(o.el); cam.position.set(o.x + Math.sin(o.yaw) * c * o.d, TOP + Math.sin(o.el) * o.d, o.z + Math.cos(o.yaw) * c * o.d); cam.lookAt(o.x, TOP, o.z); cam.updateMatrixWorld(); };
   let slid = null, slack = 0;
-  const DMIN = 2.4, EL0 = 0.84, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
+  const DMIN = 2.4, EL0 = table ? 0.92 : 0.84, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
   function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1) + slack, dx = v.x - mid0.x, dz = v.z - mid0.z, l = Math.hypot(dx, dz); if (l > r) { v.x = mid0.x + dx * r / l; v.z = mid0.z + dz * r / l; } }
   function fit() {
     if (!B) return; B.framed ||= new Set(); B.hexes.forEach((h, i) => { if (h.resource !== "sea") B.framed.add(i); }); // the frame is the same all game: no building, and no fog that turns out to be sea, moves the island
-    const pts = B.hexes.filter((_, i) => B.framed.has(i)).flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.96, TOP, h.z + Math.sin(a) * 0.96]; })).map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H, midX = ((P0.left || 0) - (P0.right || 0)) / W, wide = W > H, keepOut = wide ? P0.keep || [] : [], SX = 2.55;
+    const pts = B.hexes.filter((_, i) => B.framed.has(i)).flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.96, TOP, h.z + Math.sin(a) * 0.96]; })).concat(table ? table.outline : []).map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H, midX = ((P0.left || 0) - (P0.right || 0)) / W, wide = W > H, keepOut = wide ? P0.keep || [] : [], SX = 2.55;
     // on a wide screen the harbour signs are part of the picture, and nothing may lie under the buttons in its corners
     const q = new Vector3(), box = (d) => { place({ ...HOME, ...mid0, d }); let l = 9, r = -9, t = 9, b = -9, hit = false; const take = (x, y, a, c) => { l = Math.min(l, x - a); r = Math.max(r, x + a); t = Math.min(t, y - c); b = Math.max(b, y + c); if (!hit && keepOut.length) { const X = (x + 1) * W / 2, Y = (1 - y) * H / 2, A = a * W / 2, C = c * H / 2; hit = keepOut.some((k) => X + A > k[0] && X - A < k[2] && Y + C > k[1] && Y - C < k[3]); } };
       pts.forEach((p) => { q.copy(p).project(cam); take(q.x, q.y, 0, 0); }); if (wide) S.signs.forEach((s) => { q.set(s.x, 0.3, s.z).applyMatrix4(cam.matrixWorldInverse); const h = clamp(0.19 * ppu(-q.z), 7.4, 17) + 1; q.applyMatrix4(cam.projectionMatrix); take(q.x, q.y, h * SX / (W / 2), h / (H / 2)); }); return [l - midX, r - midX, t - mid, b - mid, hit]; };
@@ -266,7 +272,7 @@ export function createBoard3D(canvas, opt = {}) {
   function home() { slid = null; slack = 0; vel = { yaw: 0, el: 0 }; const to = { ...HOME, yaw: Math.round((v.yaw - HOME.yaw) / TAU) * TAU + HOME.yaw, d: fitD, ...mid0 }; if (calm()) { Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
 
   /** Where the light comes from: by day over your left shoulder, at night from the moon, behind the island, on its own side. */
-  function aim() { sun.position.set(...(night ? [moon?.x > W / 2 ? 4.6 : -4.6, 9, -4.4] : [-3.4, 9, 5.4])).multiplyScalar((extent + 1.1) / 6.4); renderer.shadowMap.needsUpdate = true; }
+  function aim() { sun.position.set(...(table ? [-6, 8.6, -2.6] /* a lamp behind the table: the near sides are in the shade, so that you see how thick everything is */ : night ? [moon?.x > W / 2 ? 4.6 : -4.6, 9, -4.4] : [-3.4, 9, 5.4])).multiplyScalar((extent + 1.1) / 6.4); renderer.shadowMap.needsUpdate = true; }
   /** The moon stands where its mirror image, in the starting view, lies in the widest free water above the island (or beside it), off the buttons, bars and signs: at the upper right, where the flat board has it (moonAt, if the page knows the spot). From there on it is a true reflection. */
   function hangMoon() {
     if (!B || W < 2) return; const P0 = pads(), key = [W, refH, P0.top, P0.moonAt, HOME.el, fitD.toFixed(1), extent, S.signs.length].join(); if (moon?.key === key) return; /* a bar that comes or goes does not move the moon */ const r = clamp(Math.min(W, H) * 0.04, 13, 21), keepOut = (P0.keep || []).concat(P0.moon || []); place({ ...HOME, ...mid0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, k0 = ppu(fitD);
@@ -336,14 +342,14 @@ export function createBoard3D(canvas, opt = {}) {
 
   function setNight(o) {
     night = !!o; aim(); u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#C6D6F6" : "#FFE9C4"); sun.intensity = o ? 1.15 : 2.75; sky.color.set(o ? "#AFC0DC" : "#E4F2FF"); sky.groundColor.set(o ? "#6A7480" : "#D9C49A"); sky.intensity = o ? 1.15 : 1.65; sea.u.uDark.value = o ? 0.4 : 1;
-    line.color.set(o ? "#D5DAD6" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.84 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(o ? "#10323E" : "#2F939D"); dirty = true;
+    line.color.set(o ? "#D5DAD6" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.84 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(table ? table.light(night, sun, sky) : o ? "#10323E" : "#2F939D"); dirty = true;
   }
 
   // ── the loop: full speed while you move the board, 30 a second for the life on it, nothing at all when stopped or (reduced motion) still ──
   let baked = false, raf = 0, last = 0, slow = 0, draws = 0;
   function level() { // how much detail the zoom is worth
     const p = ppu(); lod.far = 1 - smooth(58, 105, p); u.uFar.value = lod.far; glowDim.value = 0.42 - 0.32 * lod.far; /* from afar the houses must stay apart */ u.uGrow.value = clamp((1.1 + 0.5 * (1 - lod.far)) / p, 0.004, 0.045); lod.stale ||= lod.near === null; lod.near = lod.close = p > 100;
-    split();
+    if (table) { table.rim(clamp(1 / p, 0.004, 0.032)); return; } split();
   }
   /** Close up only the places and fields you can see get their full shape, the others stay simple. */
   function split() {
@@ -371,7 +377,7 @@ export function createBoard3D(canvas, opt = {}) {
   function stop() { cancelAnimationFrame(raf); raf = 0; }
   function start() { stop(); if (dead || opt.manual) return; last = performance.now(); first = null; slow = 0; dirty = true; if (lit && lit.from == null) light([]); /* an old roll that was never in sight */ raf = requestAnimationFrame(tick); }
   on("webglcontextlost", (e) => { e.preventDefault(); stop(); if (!dead) opt.onLost?.(); });
-  function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
+  function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); table?.free(); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
   canvas.paintNow = () => { if (!dead && B) draw(); }; // a picture of the page (Report a problem) needs a frame drawn at that very moment
   setNight(false); resize();
   return { get moving() { return !!tween || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.004 || !!asSeen(performance.now()) || (!!raf && first == null); /* or it moved and that is not drawn yet */ }, get since() { return first; } /* when its first picture since start() was drawn */, get ppu() { return ppu(); }, get lifted() { return !!slid; }, steep, spots, nearest, onPlace, lift, lower, closer, away, ground: (x, y) => { const g = onGround(x, y); return g && [g.x, g.z]; }, get marks() { return marks; }, get moon() { return moon && { ...moon }; }, set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, trips, pace, get waiting() { return later.length; }, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ shadows: baked /* this frame also drew the shadows again, as after every change of the board: some 20 calls more, once */, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };

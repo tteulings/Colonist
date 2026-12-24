@@ -33,7 +33,7 @@ export function makeAtlas() {
   const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4; tex.minFilter = LinearMipmapLinearFilter;
   return { tex, at: (k) => pos[k] || pos.pany };
 }
-function icon(x, k) {
+export function icon(x, k) {
   const e = (a, b, r, s, c, t = 0) => { x.beginPath(); x.ellipse(a, b, r, s, t, 0, TAU); x.fillStyle = c; x.fill(); };
   if (k === "wood") { x.fillStyle = "#7A5A3C"; x.fillRect(-6, 22, 12, 24); [[34, 6, 32], [28, -14, 12], [20, -44, -14]].forEach(([w, a, b], i) => { x.beginPath(); x.moveTo(0, a - 22); x.lineTo(w, b); x.lineTo(-w, b); x.closePath(); x.fillStyle = ["#457A42", "#5E9A55", "#7DB56C"][i]; x.fill(); }); }
   if (k === "brick") [[-34, 8], [2, 8], [-16, -20]].forEach(([a, b]) => { x.fillStyle = "#D06A45"; x.fillRect(a, b, 33, 24); x.strokeStyle = "#7E3C22"; x.lineWidth = 4; x.strokeRect(a, b, 33, 24); });
