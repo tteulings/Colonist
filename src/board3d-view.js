@@ -28,7 +28,7 @@ export function webglOk() { try { const c = document.createElement("canvas"), gl
 
 /** A choice that will not wait lies open: cards to hand back, the robber, a trade offer, a pick. */
 export function forced(g) {
-  const h = g.players?.find((p) => p.isHuman); return !!(needsFlat(g) || picking(g) || g.pendingDiscard || g.devPick || g.pendingIncomingTrade || g._robberInProgress?.() || g._seaHumanBlocked?.() || (g.rush?.seven && h) || (g.tradeModal && g.tradeModal.style.display !== "none" && g.tradeModal.offsetParent));
+  const h = g.players?.find((p) => p.isHuman); const idle = g._isAutoGlow?.() && g.trayMode !== "build" && !g.confirmBuild; /* spots that light up by themselves because you can pay for them can wait */ return !!(needsFlat(g) || (!idle && picking(g)) || g.pendingDiscard || g.devPick || g.pendingIncomingTrade || g._robberInProgress?.() || g._seaHumanBlocked?.() || (g.rush?.seven && h) || (g.tradeModal && g.tradeModal.style.display !== "none" && g.tradeModal.offsetParent));
 }
 
 /** True while the player has to (or chose to) use the flat board. */
