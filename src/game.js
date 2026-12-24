@@ -5560,7 +5560,8 @@ class ColonistFullGame extends GameCore {
     document.querySelector("#ticker")?.classList.toggle("act", robberAct);
     // the setup step chip only where the line has room (phones show it in the dock instead)
     const stepChip = this.setupPhase && humanTurn && this.setupAction && window.innerWidth > 430 ? `Setup ${setupRound} of 2` : "";
-    const promptKey = prompt + "|" + stepChip + "|" + (tray?.mode || "");
+    const pirateTile = !!this.sea && this.pendingAction === "robber" && !!this.confirmBuild && this._seaHexKind(this.confirmBuild.id) === "pirate"; // ⚓ from a sea tile to a land tile the words can stay the same, the icon not
+    const promptKey = prompt + "|" + stepChip + "|" + (tray?.mode || "") + (pirateTile ? "|pirate" : "");
     if (promptKey !== (this._tickerPromptKey || "|")) {
       this._tickerPromptKey = promptKey;
       this._tickerPrompt = prompt;
@@ -5570,7 +5571,7 @@ class ColonistFullGame extends GameCore {
       if (prompt && this.tickerText) {
         this.tickerText.innerHTML = sbpLine || `<span class="tk-main">${prompt}</span>${stepChip ? `<span class="tk-step">${stepChip}</span>` : ""}`;
         const ic = (this._flash && this._flash.until > Date.now() && this._flash.text === prompt && this._flash.ic) || { gold: "gold", thief: "robber", moveShip: "ship", moved: "ship", setupPiece: "ship", island: "island" }[tray?.mode] // ⚓
-          || (this.sea && this.pendingAction === "robber" && this.confirmBuild && this._seaHexKind(this.confirmBuild.id) === "pirate" ? "pirate" : null)
+          || (pirateTile ? "pirate" : null)
           || (this.pendingDiscard || this.pendingAction === "robber" || tray?.mode === "victims" ? "robber"
           : tray?.mode === "cards" || tray?.mode === "pick" ? "devcard" : this.confirmBuild?.type || (this.pendingAction !== "build" && this.pendingAction) || this.setupAction || "build");
         if (this.tickerIcon) this.tickerIcon.innerHTML = icon(ic);
@@ -7274,7 +7275,8 @@ class ColonistFullGame extends GameCore {
     const oh = el.querySelector(".steal-h"), nh = t.content.querySelector(".steal-h");
     if (!!oh !== !!nh) return false;
     olds.forEach((b, i) => { if (b.innerHTML !== news[i].innerHTML) b.innerHTML = news[i].innerHTML; if (b.getAttribute("aria-label") !== news[i].getAttribute("aria-label")) b.setAttribute("aria-label", news[i].getAttribute("aria-label") || ""); });
-    if (oh) { const ns = nh.querySelector("small"), os = oh.querySelector("small"); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML; }
+    if (oh) { const ns = nh.querySelector("small"), os = oh.querySelector("small"); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML;
+      const ni = nh.firstElementChild, oi = oh.firstElementChild; if (ni && oi && ni.tagName !== "SPAN" && oi.outerHTML !== ni.outerHTML) oi.replaceWith(ni); } // ⚓ pirate or robber
     return true;
   }
 
