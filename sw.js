@@ -21,6 +21,7 @@ const SHELL = [
   "./assets/icons/ui-end-turn.svg", "./assets/icons/ui-logo.svg", "./assets/icons/ui-trade.svg",
   "./assets/avatars/avatar-human.svg", "./assets/avatars/avatar-pioneer.svg", "./assets/avatars/avatar-sage.svg",
   "./assets/avatars/avatar-vector.svg", "./assets/pwa/apple-touch-icon.png", "./assets/pwa/icon-192.png",
+  "./assets/favicon-xmas.svg", "./manifest-xmas.webmanifest", "./assets/pwa/apple-touch-icon-xmas.png", "./assets/pwa/icon-192-xmas.png", // w92 the seasonal look
   "./src/sim/review/grade.js",
   "./src/review/setup-spots.js", "./src/board-link.js", "./src/sim/bots/basis.js", "./src/sim/bots/search.js", "./src/sim/bots/parallel.js", "./src/sim/bots/aims.js",
 ];

@@ -1,0 +1,16 @@
+{
+  "name": "Katan",
+  "short_name": "Katan",
+  "description": "Catan-style board game against AI opponents.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#297785",
+  "theme_color": "#297785",
+  "icons": [
+    { "src": "assets/pwa/icon-192-xmas.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/pwa/icon-512-xmas.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/pwa/icon-maskable-512-xmas.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

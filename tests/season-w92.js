@@ -27,8 +27,9 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 (async () => {
   const b = await chromium.launch(); const errors = [];
-  const open = async ({ w = 360, h = 780, lang = "nl", pal = "light", force = "xmas", season = "on" } = {}) => {
-    const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: lang === "nl" ? "nl-NL" : "en-US" });
+  const open = async ({ w = 360, h = 780, lang = "nl", pal = "light", force = "xmas", season = "on", sw = false } = {}) => {
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: sw ? "allow" : "block", locale: lang === "nl" ? "nl-NL" : "en-US" });
+    await ctx.addInitScript(() => { const mo = new MutationObserver(() => { if (document.body) { window.__atBody = document.documentElement.classList.contains("season-xmas"); mo.disconnect(); } }); mo.observe(document.documentElement, { childList: true, subtree: true }); });
     await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); },
       { colonist_sound: "off", colonist_lang: lang, "colonist.palette": pal, colonist_review_auto: "off", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.autoDarkToast": "1", "colonist.seasonForce": force, "colonist.season": season });
     const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(e.message));
@@ -52,9 +53,14 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     // 2. the start screen, Dutch, light: the season's class, and the same layout as without it
     const home = await p.G((f) => ({ cls: document.documentElement.classList.contains("season-xmas"), rects: (0, eval)(`(${f})`)() }), RECTS.toString());
     ok(home.cls, "start screen: the Christmas look is on");
+    const LOGO = () => { const e = document.querySelector(".hm-logo"), r = e?.getBoundingClientRect(); return { atBody: window.__atBody, hat: e ? getComputedStyle(e).getPropertyValue("--kt-xmas").trim() : "?", icon: document.querySelector('link[rel="icon"]')?.getAttribute("href"), rect: r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : "" }; };
+    const logo = await p.G(LOGO);
+    ok(logo.atBody === true && logo.hat === "inline" && /favicon-xmas\.svg$/.test(logo.icon), "logo: the Christmas hat and the tab icon are there before the page body (no flash on the splash)", logo);
     await p.shot("season-home-360-nl-light");
     const off0 = await p.G((f) => { localStorage.setItem("colonist.season", "off"); window.dispatchEvent(new Event("colonist-season")); return { cls: document.documentElement.classList.contains("season-xmas"), rects: (0, eval)(`(${f})`)() }; }, RECTS.toString());
     ok(!off0.cls, "setting off: the look goes at once");
+    const logo0 = await p.G(LOGO);
+    ok(logo0.hat === "" && /favicon\.svg$/.test(logo0.icon) && logo0.rect === logo.rect, "logo: setting off, the plain logo and tab icon, in the same place", { on: logo, off: logo0 });
     ok(JSON.stringify(off0.rects) === JSON.stringify(home.rects) && home.rects.length > 5, `start screen: every button and card in the same place with and without it (${home.rects.length})`, home.rects.filter((r, i) => r !== off0.rects[i]).slice(0, 4));
     await p.G(() => { localStorage.setItem("colonist.season", "on"); window.dispatchEvent(new Event("colonist-season")); });
 
@@ -89,6 +95,25 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     p = await open({ force: "none" });
     const none = await p.G(() => ({ cls: document.documentElement.className, style: !!document.getElementById("season-style") }));
     ok(!/season-/.test(none.cls) && !none.style, "outside the season: no class, no style", none);
+    const ic = await p.G(() => ({ icon: document.querySelector('link[rel="icon"]')?.getAttribute("href"), hat: getComputedStyle(document.querySelector(".hm-logo") || document.body).getPropertyValue("--kt-xmas").trim(), atBody: window.__atBody }));
+    ok(/\/favicon\.svg$/.test(ic.icon) && ic.hat === "" && ic.atBody === false, "outside the season: the normal logo and tab icon from the start", ic);
+    await p.ctx.close();
+    // 6. the app icon: in the season the page points to a second manifest that differs only in its icons, every icon is there, and
+    // the game still starts offline after one visit (sw.js has the new files)
+    p = await open({ force: "xmas", sw: true });
+    const app = await p.G(async () => { const href = (q) => document.querySelector(q)?.getAttribute("href"), mf = href('link[rel="manifest"]'), a = await (await fetch("./manifest.webmanifest")).json(), x = await (await fetch(mf)).json();
+      const strip = (m) => JSON.stringify({ ...m, icons: null }), sizes = await Promise.all(x.icons.map((i) => new Promise((r) => { const im = new Image(); im.onload = () => r(`${im.naturalWidth}x${im.naturalHeight}` === i.sizes); im.onerror = () => r(false); im.src = i.src; })));
+      return { mf, touch: href('link[rel="apple-touch-icon"]'), same: strip(a) === strip(x), icons: x.icons.length === a.icons.length && x.icons.every((i, k) => i.sizes === a.icons[k].sizes && (i.purpose || "") === (a.icons[k].purpose || "") && /-xmas\.png$/.test(i.src)), sizes }; });
+    ok(/manifest-xmas\.webmanifest$/.test(app.mf) && /apple-touch-icon-xmas\.png$/.test(app.touch), "app icon: in the season the page points to the Christmas manifest and home-screen icon", app);
+    ok(app.same && app.icons && app.sizes.every(Boolean), "app icon: the Christmas manifest has the same name, id, start_url and scope; only its icons differ, all there at their size", app);
+    await p.page.evaluate(() => navigator.serviceWorker?.ready).catch(() => 0);
+    const cached = await p.page.waitForFunction(async () => { const k = (await caches.keys()).find((n) => n.startsWith("colonist-")); if (!k) return false; const c = await caches.open(k); return !!(await c.match("./manifest-xmas.webmanifest")) && !!(await c.match("./assets/pwa/apple-touch-icon-xmas.png")); }, null, { timeout: 60000, polling: 1000 }).then(() => true, () => false);
+    await p.page.close(); await p.ctx.setOffline(true);
+    const q = await p.ctx.newPage(), failed = []; q.on("requestfailed", (r) => failed.push(r.url()));
+    await q.goto(`http://localhost:${port}/index.html?lbapi=http://localhost:1`).catch(() => 0);
+    const offStart = await q.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 25000 }).then(() => true, () => false);
+    const offLinks = await q.evaluate(() => document.querySelector('link[rel="manifest"]')?.getAttribute("href")).catch(() => "");
+    ok(cached && offStart && /xmas/.test(offLinks) && !failed.some((u) => /xmas/.test(u)), "app icon: offline after one visit the game starts, with the Christmas files from the cache", { cached, offStart, failed: failed.filter((u) => /xmas|manifest/.test(u)) });
     await p.ctx.close();
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }
