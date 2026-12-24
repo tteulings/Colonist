@@ -2326,6 +2326,7 @@ html[data-lab] .table .board-wrap { position: absolute !important; inset: 0 !imp
   .app.tray-open .dock .tray > .vgrid { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 40px; gap: 6px; flex: none; }
   /* four or five (5-6 players): still a row each, so that names and cards stay whole; the hand steps aside for them */
   .app.steal-pick .dock:has(.vgrid > .victim:nth-child(4)) .hand { opacity: 0; pointer-events: none; }
+  html[data-textsize="large"] .app.steal-pick .dock:has(.vgrid > .victim:nth-child(3)) .hand { opacity: 0; pointer-events: none; } /* large text: three reach it too */
   html[data-textsize="large"] .app.tray-open .dock .tray > .vgrid[data-n="5"] { grid-auto-rows: 35px; gap: 4px; }
   html[data-textsize="large"] .app.tray-open .dock .tray > .vgrid[data-n="5"] > .victim { height: 35px; }
   .app.tray-open .dock .tray > .vgrid > .victim { grid-column: auto; height: 40px; min-height: 0; padding: 0 6px; gap: 6px; flex-direction: row; justify-content: flex-start; align-items: center; text-align: left; }
