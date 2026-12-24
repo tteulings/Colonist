@@ -17,7 +17,7 @@ export const NL_198 = [
   // ── trade sheet ──
   ["Give one more {x} (you have {n}, giving {n2}, {n3} after)", "Geef er één {x} meer (je hebt {n}, je geeft {n2}, straks {n3})"],
   ["Get one more {x} (you have {n}, asking {n2}, {n3} after) · bank has {n4}", "Krijg er één {x} meer (je hebt {n}, je vraagt {n2}, straks {n3}) · bank heeft {n4}"],
-  ["you {n} →", "jij {n} →"], ["(have {n})", "(je hebt {n})"],
+  ["you {n} →", "jij {n} →"], ["offers you this", "biedt je dit aan"], ["(have {n})", "(je hebt {n})"],
   ...RES.map(([en, nl]) => [`${en} {n} → {n2}`, `${nl} {n} → {n2}`]),
   ["Trade {n} {x} → {y} with the bank; you keep {n2} {z}", "Ruil {n} {x} → {y} met de bank; je houdt {n2} {z} over"],
   ["Trade {n} {x} → {y} with the harbour ({n2}:1); you keep {n3} {z}", "Ruil {n} {x} → {y} met de haven ({n2}:1); je houdt {n3} {z} over"],
@@ -35,6 +35,14 @@ export const NL_198 = [
   ["{x}: accepts · tap to trade", "{x}: accepteert · tik om te ruilen"], ["{x}: declines", "{x}: weigert"], ["{x}: counter-offer", "{x}: tegenbod"],
   ["accepts · tap to trade", "accepteert · tik om te ruilen"], ["declines", "weigert"], ["counter-offer", "tegenbod"],
   ["✓ Traded with {x}: {y} → {z}", "✓ Geruild met {x}: {y} → {z}"], ["Traded {n} {x} → {y}", "Geruild: {n} {x} → {y}"],
+  // w89 the counter-offer: the offer card's third button, the sheet addressed to one player, the answer, the log
+  ["Counter", "Tegenbod"], ["Counter-offer", "Tegenbod"], ["Make {x} a counter-offer", "Doe {x} een tegenbod"], ["Counter-offer to {x}", "Tegenbod aan {x}"], ["First offer:", "Eerste aanbod:"], ["only from {x}", "alleen van {x}"],
+  ["Back to the offer", "Terug naar het aanbod"], ["to the first offer", "naar het aanbod"], ["Send", "Stuur"], ["to", "naar"], ["change it first", "wijzig eerst iets"], ["pick to give", "kies wat je geeft"], ["pick to get", "kies wat je krijgt"],
+  ["Send the counter-offer to {x}", "Stuur het tegenbod naar {x}"], ["Send the counter-offer to {x}: change it first", "Stuur het tegenbod naar {x}: wijzig eerst iets"], ["Send the counter-offer to {x}: pick to give", "Stuur het tegenbod naar {x}: kies wat je geeft"], ["Send the counter-offer to {x}: pick to get", "Stuur het tegenbod naar {x}: kies wat je krijgt"],
+  ["Says no. This still stands.", "Zegt nee. Dit blijft staan."], ["This is a counter-offer.", "Dit is een tegenbod."], ["That offer is no longer open.", "Dat aanbod is niet meer geldig."], ["{x} says yes: got {y} for {z}", "{x} zegt ja: {y} gekregen voor {z}"], ["{x} makes you a counter-offer", "{x} doet je een tegenbod"],
+  ["You offer {x} {y} for {z} instead.", "Jij biedt {x} in plaats daarvan {y} voor {z}."], ["{x} offers {y} {z} for {w} instead.", "{x} biedt {y} in plaats daarvan {z} voor {w}."], ["{x} said no to your counter-offer.", "{x} zei nee tegen je tegenbod."], ["{x} said no to {y}'s counter-offer.", "{x} zei nee tegen het tegenbod van {y}."],
+  ["{x} accepted your counter-offer: got {y} for {z}.", "{x} nam je tegenbod aan: {y} gekregen voor {z}."], ["{x} accepted {y}'s counter-offer: got {z} for {w}.", "{x} nam het tegenbod van {y} aan: {z} gekregen voor {w}."],
+  ["Get one more {x} (you have {n})", "Krijg er één {x} meer (je hebt {n})"], ["Get one more {x} (you have {n}, asking {n2}, {n3} after)", "Krijg er één {x} meer (je hebt {n}, je vraagt {n2}, straks {n3})"],
   // ── dev cards ──
   ...DEV.flatMap(([en, nl, ten, tnl]) => [[`${en}: ${ten}`, `${nl}: ${tnl}`], [`${en}: ${ten} — playable next turn`, `${nl}: ${tnl} — speelbaar volgende beurt`], [`${en}: ${ten} — playable after roll`, `${nl}: ${tnl} — speelbaar na de worp`], [ten, tnl],
     [`${en}: {n} (tap to play)`, `${nl}: {n} (tik om te spelen)`], [`${en}: {n} (playable next turn)`, `${nl}: {n} (speelbaar volgende beurt)`], [`${en}: {n} (playable after roll)`, `${nl}: {n} (speelbaar na de worp)`], [`${en}: {n}`, `${nl}: {n}`]]),
