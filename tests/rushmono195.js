@@ -39,12 +39,17 @@ async function run(W, H, lang) {
     await new Promise((r) => setTimeout(r, 120)); } });
   await sleep(600);
   await G(() => { const g = window.__colonistGame; g.onboarding?.closeTips?.(); document.querySelectorAll("#dockTip").forEach((e) => (e.hidden = true)); g._hideTip?.(); });
-  const settle = async () => { // out of any 7 / robber business, no dev card pending
+  // between two steps of this script (a snapshot, a tap) Rush would roll, pay out and trade: there the table is held with the game's own pause.
+  // It runs in every check that is about the running game: the 7 s with a choice open, the dice after a pick, a pick past its limit
+  const run_ = (on) => G((on) => { window.__colonistGame.uiPaused = !on; }, on);
+  const settle = async () => { // out of any 7 / robber business, no dev card pending; the table is held from that very moment
+    await run_(true);
     for (let i = 0; i < 80; i++) {
       const s = await G(() => { const g = window.__colonistGame; if (g.rush.paused || g.pendingDiscard || g.pendingAction === "robber") { try { if (g.pendingDiscard) g._discardAuto(); else if (g.rush.seven) g._rushAutoFinishHumanRobber(g._me()); } catch (_) {} return false; }
-        return g.phase === "main" && !g.devPick && !g.freeRoadsRemaining && !g.robberVictimOptions?.length; });
+        if (g.phase !== "main" || g.devPick || g.freeRoadsRemaining || g.robberVictimOptions?.length) return false; g.uiPaused = true; return true; });
       if (s) return; await sleep(400);
     }
+    ok(false, `${tag}: the table comes to rest between two cards`);
   };
   const give = (t, extra) => G(([t, extra]) => { const g = window.__colonistGame, h = g.players[0]; h.devCards[t] = 1; h.rushDevPlayed = false; g.players.forEach((p) => g._dropUndo?.());
     if (extra) extra(); g.renderResourceCards(); }, [t, null]);
@@ -52,11 +57,11 @@ async function run(W, H, lang) {
   const play = async (t) => { await tapEl(`.card[data-dev="${t}"]`); await tapEl("[data-dev-go]"); };
   // the table stands still: no roll, no bot move, the choice stays open, for longer than a whole roll interval
   const holdCheck = async (label, expectTray) => {
-    const a = await G(SNAP); let bad = [];
+    const a = await G(SNAP); let bad = []; await run_(true);
     for (let i = 0; i < 24; i++) { await sleep(300); const s = await G(SNAP);
       if (s.roll !== a.roll) bad.push("rolled"); if (JSON.stringify(s.bots) !== JSON.stringify(a.bots)) bad.push("a bot moved"); if (JSON.stringify(s.res) !== JSON.stringify(a.res)) bad.push("your hand changed");
       if (expectTray && s.tray !== expectTray) bad.push("picker closed"); if (s.log !== a.log && !/Roll|Rush/.test("")) { /* the feed may carry offers, not game moves */ } }
-    const z = await G(SNAP);
+    await run_(false); const z = await G(SNAP);
     ok(!bad.length, `${tag} ${label}: 7 s with the choice open: no roll, no bot move, picker stays`, [...new Set(bad)].join(",") || `roll #${z.roll}, ${z.hudLabel}`);
     return z;
   };
@@ -84,14 +89,17 @@ async function run(W, H, lang) {
     const want = lang === "nl" ? new RegExp(`Monopolie: \\+${owed} graan van ${donors} spelers`) : new RegExp(`Monopoly: \\+${owed} Grain from ${donors} players`);
     ok(want.test(tx), `${tag} Monopoly: the result toast`, tx);
     await shot("mono-done");
-    const r1 = (await G(SNAP)).roll; await sleep(6500); ok((await G(SNAP)).roll > r1, `${tag} Monopoly: the dice run again after the pick`);
+    await run_(true); const r1 = (await G(SNAP)).roll; await sleep(6500); ok((await G(SNAP)).roll > r1, `${tag} Monopoly: the dice run again after the pick`);
     // Keep: the card comes back
     await settle(); await give("monopoly"); await play("monopoly");
     const k0 = await G(SNAP); ok(k0.tray === "pick" && k0.cards.monopoly === 0, `${tag} Keep: card is in play`);
     await tapEl("#dockPicker [data-pick-cancel]"); const k1 = await G(SNAP);
     ok(!k1.dp && k1.cards.monopoly === 1 && !k1.played, `${tag} Keep: the card is back in the hand, nothing spent`, JSON.stringify({ dp: k1.dp, m: k1.cards.monopoly, played: k1.played }));
+    const back = await G(() => { const e = document.querySelector('.card[data-dev="monopoly"]'), r = e?.getBoundingClientRect(); return { card: !!r?.width, ready: !!e?.classList.contains("ds-ready"), hit: !!r && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
+    ok(back.card && back.ready && back.hit, `${tag} Keep: the card is in the hand at once, and can be played`, back);
     // left open past the limit: the card is given back by itself
-    await settle(); await play("monopoly"); await G(() => { window.__colonistGame.rush.choiceMs = 44200; }); await sleep(1800);
+    await settle(); await play("monopoly"); { const s = await G(SNAP); ok(s.dp?.type === "monopoly" && s.tray === "pick", `${tag} a kept card opens its pick again`, s.tray); }
+    await run_(true); await G(() => { window.__colonistGame.rush.choiceMs = 44200; }); await sleep(1800);
     const k2 = await G(SNAP); ok(!k2.dp && k2.cards.monopoly === 1 && k2.tray !== "pick", `${tag} an open pick past the limit gives the card back`, JSON.stringify({ dp: k2.dp, m: k2.cards.monopoly }));
     await G(() => { window.__colonistGame.players[0].devCards.monopoly = 0; });
   }
