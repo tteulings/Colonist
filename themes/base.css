@@ -2807,3 +2807,38 @@ html[data-textsize="large"] { zoom: 1.25; --dvh: calc(100dvh / 1.25); --dvw: cal
 .app .trade-sheet.counter .sheet-head .btn.icon-only { width: 44px; height: 44px; }
 .app .trade-sheet.counter .trade-foot .btnrow.two { grid-template-columns: auto minmax(0, 1fr); } /* the send button keeps the name whole */
 .rush-offer.rush .ro-note { padding-bottom: 3px; }
+/* Little room (a narrow phone, or larger text: a container query does see the zoom): the deal on one line, the three buttons on the line below. */
+.rush-offers { container: offers / inline-size; }
+@container offers (max-width: 325px) {
+  .app .rush-offer.can-counter.classic:not(.hs-offer) { flex-wrap: wrap; gap: 5px 6px; padding-bottom: 10px; }
+  .app .rush-offer.can-counter.classic:not(.hs-offer) .rush-offer-body { flex: 1 1 calc(100% - 60px); }
+  .app .rush-offer.can-counter.classic:not(.hs-offer) .rush-offer-deal .grp { flex-wrap: wrap; min-width: 0; }
+  .app .rush-offer.can-counter.classic:not(.hs-offer) .rush-offer-deal { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 1px 5px; margin: 0; }
+  .app .rush-offer.can-counter.classic:not(.hs-offer) .rush-offer-deal .ol { min-width: 0; font-size: 12px; }
+  .app .rush-offer.can-counter.classic:not(.hs-offer) .rush-offer-deal .oc .ocard { --cw: 18px; }
+  .app .rush-offer.can-counter.classic:not(.hs-offer) .rush-offer-deal .ol.get { margin-left: 4px; }
+  .app .rush-offer.can-counter.classic:not(.hs-offer) .rush-offer-counter { flex: 1 1 44px; flex-direction: row; gap: 6px; height: 44px; font-size: 14px; }
+}
+@container offers (max-width: 295px) { /* the Rush card is smaller */
+  .app .rush-offer.can-counter.rush { flex-wrap: wrap; gap: 5px 6px; padding-bottom: 10px; }
+  .app .rush-offer.can-counter.rush .rush-offer-body { flex: 1 1 calc(100% - 60px); }
+  .app .rush-offer.can-counter.rush .rush-offer-deal .grp { flex-wrap: wrap; min-width: 0; }
+  .app .rush-offer.can-counter.rush .rush-offer-deal { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 1px 5px; margin: 0; }
+  .app .rush-offer.can-counter.rush .rush-offer-deal .ol { min-width: 0; font-size: 12px; }
+  .app .rush-offer.can-counter.rush .rush-offer-deal .oc .ocard { --cw: 18px; }
+  .app .rush-offer.can-counter.rush .rush-offer-deal .ol.get { margin-left: 4px; }
+  .app .rush-offer.can-counter.rush .rush-offer-counter { flex: 1 1 44px; flex-direction: row; gap: 6px; height: 44px; font-size: 14px; }
+}
+@container offers (max-width: 400px) { /* two kinds of cards on one side need the same */
+  .app .rush-offer.can-counter:not(.hs-offer):has(.plus, .owarn em) { flex-wrap: wrap; gap: 5px 6px; padding-bottom: 10px; }
+  .app .rush-offer.can-counter:not(.hs-offer):has(.plus, .owarn em) .rush-offer-body { flex: 1 1 calc(100% - 60px); }
+  .app .rush-offer.can-counter:not(.hs-offer):has(.plus, .owarn em) .rush-offer-deal .grp { flex-wrap: wrap; min-width: 0; }
+  .app .rush-offer.can-counter:not(.hs-offer):has(.plus, .owarn em) .rush-offer-counter { flex: 1 1 44px; flex-direction: row; gap: 6px; height: 44px; font-size: 14px; }
+  .rush-offer.hs-offer .rush-offer-body { flex-basis: 100%; order: 2; } /* pass & play: Counter beside the face, the answers below */
+  .rush-offer.hs-offer > .avatar, .rush-offer.hs-offer .rush-offer-counter { order: 1; }
+  .rush-offer.hs-offer .rush-offer-counter { margin-left: auto; }
+  .app .rush-offer.hs-offer .rush-offer-decline, .app .rush-offer.hs-offer .rush-offer-accept { order: 3; flex: 1; justify-content: center; }
+}
+.trade-sheet.counter .trade-foot { container: tfoot / inline-size; }
+@container tfoot (max-width: 310px) { .app .trade-sheet.counter #tradeExecuteBtn small { display: none; } }
+@container tfoot (max-width: 270px) { .app .trade-sheet.counter .btn.route .ic { display: none; } }

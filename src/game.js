@@ -3190,7 +3190,7 @@ class ColonistFullGame extends GameCore {
   /** The trade sheet for a counter-offer, filled in with the offer seen from your side. */
   _openCounter(id) {
     const src = this._counterSource(id);
-    if (!this.tradeModal || !this._counterAllowed(src) || (this.hotseat && (this.hsCoverOn != null || this._hsAway()))) return;
+    if (!this.tradeModal || !this._counterAllowed(src) || (this.hotseat && (this.hsCoverOn != null || this.viewerId !== src.to.id))) return;
     if (this.tradeModal.style.display !== "none") this.closeTradeModal();
     if (this.trayMode) this.closeTray();
     this.hideDevCardPicker?.();
