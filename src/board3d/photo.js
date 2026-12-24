@@ -34,7 +34,7 @@ const WOOD = `varying vec2 vUv;
     gl_FragColor = vec4(pow(c, vec3(1. / 2.2)), clamp(.40 + .10 * late + .25 * pore + .22 * (blot - .5) + .3 * seam, 0., 1.)); }`;
 
 const COMMON = `
-  uniform vec3 uKeyAt, uKey, uAxis, uSkyLo, uSkyHi, uSkyKey, uBounce, uDir, uIrr[4], uWinU, uWinV; uniform float uRef2, uQuick, uSoft, uFill; uniform mat4 uKeyM, uDirM, uTopM; uniform sampler2D uKeyD, uDirD, uTopD, uGrain; uniform vec2 uTopY;
+  uniform vec3 uKeyAt, uKey, uAxis, uSkyLo, uSkyHi, uSkyKey, uBounce, uDir, uIrr[4], uWinU, uWinV; uniform float uRef2, uSoft, uFill, uSpan; uniform mat4 uKeyM, uDirM, uTopM; uniform sampler2D uKeyD, uDirD, uTopD, uGrain; uniform vec2 uTopY;
   /** The room, by direction: a dim floor, a lighter ceiling, brighter on the side of the window. */
   vec3 room(vec3 d){ float k = max(0., dot(d, uAxis)); return mix(uSkyLo, uSkyHi, smoothstep(-.1, .9, d.y)) + uSkyKey * k * k + uSkyHi * max(0., d.z) * uFill; }
   float lit(sampler2D t, mat4 m, vec3 p){ vec4 q = m * vec4(p, 1.); vec3 c = q.xyz / q.w * .5 + .5; return c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1. || c.z > 1. ? 1. : step(c.z, texture2D(t, c.xy).r); }
@@ -53,39 +53,62 @@ const FRAG = `${COMMON}
   void main(){
     vec3 Ng = normalize(vN), N = Ng, V = normalize(cameraPosition - vW), alb = vC; float rough = .6, coat = 1.;
     #if KIND == 0
-      vec2 far = vUv; float away = smoothstep(uBlur.z, uBlur.z + 6.5, length(vW.xz)); vec4 t = texture2D(map, far + uBlur.xy * away, uQuick * away * 1.6); alb = pow(t.rgb, vec3(2.2)); rough = t.a; vec4 g = texture2D(uGrain, vW.xz * vec2(1.7, .8)); rough = clamp(rough + (g.b - .5) * .3, .22, .8);
-      vec2 e = vec2(1. / 2048., 0.); float h0 = t.a; N = normalize(Ng + vec3(texture2D(map, far + e.yx).a - h0, 0., texture2D(map, far + e.xy).a - h0) * .10);
+      float away = smoothstep(uBlur.z, uBlur.z + 6.5, length(vW.xz));
+      #ifdef QUICK
+      vec4 t = texture2D(map, vUv, away * 1.6); alb = pow(t.rgb, vec3(2.2)); rough = max(t.a, .56); // the lamp is a point here: its mirror image would show every pore
+      #else
+      vec4 t = texture2D(map, vUv + uBlur.xy * away); alb = pow(t.rgb, vec3(2.2)); vec4 g = texture2D(uGrain, vW.xz * vec2(1.7, .8)); rough = clamp(t.a + (g.b - .5) * .3, .22, .8);
+      vec2 e = vec2(1. / 2048., 0.); N = normalize(Ng + vec3(texture2D(map, vUv + e.yx).a - t.a, 0., texture2D(map, vUv + e.xy).a - t.a) * .10);
+      #endif
     #elif KIND == 1
-      alb = texture2D(map, vUv).rgb * vC; vec2 q = vW.xz * 1.55; float px = length(fwidth(q)) * 128.; float k = uLinen * (1. - smoothstep(.5, 1.6, px)); vec2 e = vec2(1. / 256., 0.); float a0 = texture2D(uGrain, q).a, ax = texture2D(uGrain, q + e).a - a0, az = texture2D(uGrain, q + e.yx).a - a0; if (Ng.y > .5) N = normalize(Ng - vec3(ax, 0., az) * .55 * k);
-      alb *= 1. - .05 * k * (1. - a0); alb *= .97 + .06 * texture2D(uGrain, vW.xz * .9 + vS).b; rough = .60 + .16 * texture2D(uGrain, vW.xz * .37).b; coat = .6;
+      alb = texture2D(map, vUv).rgb * vC; rough = .68; coat = .6;
+      #ifndef QUICK
+      vec2 q = vW.xz * 1.55; float px = length(fwidth(q)) * 128.; float k = uLinen * (1. - smoothstep(.5, 1.6, px)); vec2 e = vec2(1. / 256., 0.); float a0 = texture2D(uGrain, q).a, ax = texture2D(uGrain, q + e).a - a0, az = texture2D(uGrain, q + e.yx).a - a0; if (Ng.y > .5) N = normalize(Ng - vec3(ax, 0., az) * .55 * k);
+      alb *= 1. - .05 * k * (1. - a0); alb *= .97 + .06 * texture2D(uGrain, vW.xz * .9 + vS).b; rough = .60 + .16 * texture2D(uGrain, vW.xz * .37).b;
+      #endif
     #elif KIND == 2
-      float f = texture2D(uGrain, vec2(vW.x + vW.z, vL.y * 5.) * vec2(1.3, 1.)).r, g = texture2D(uGrain, (vW.xz + vL.y) * 4.).g; alb *= .72 + .36 * f + .22 * (g - .5); rough = .92; coat = .35;
+      rough = .92; coat = .35;
+      #ifdef QUICK
+      alb *= .9;
+      #else
+      float f = texture2D(uGrain, vec2(vW.x + vW.z, vL.y * 5.) * vec2(1.3, 1.)).r, g = texture2D(uGrain, (vW.xz + vL.y) * 4.).g; alb *= .72 + .36 * f + .22 * (g - .5);
+      #endif
     #elif KIND == 4
       // a die: cast resin, the pips are drilled out and painted
       vec3 l = vL / uHalf, a3 = abs(l); int ax = a3.x > a3.y && a3.x > a3.z ? 0 : a3.y > a3.z ? 1 : 2; vec2 q = ax == 0 ? l.yz : ax == 1 ? l.xz : l.xy; float sg = ax == 0 ? l.x : ax == 1 ? l.y : l.z; int side = ax * 2 + (sg > 0. ? 0 : 1); float num = 0.; for (int i = 0; i < 6; i++) if (i == side) num = uPips[i];
-      vec2 c = clamp(floor(q / .5 + .5), -1., 1.), d = q - c * .5; bool mid = c == vec2(0.), slash = c.x * c.y > .5, other = c.x * c.y < -.5, row = c.x == 0. && c.y != 0. ? false : c.y == 0. && c.x != 0.; bool on = mid ? mod(num, 2.) > .5 : slash ? num > 1.5 : other ? num > 3.5 : row ? num > 5.5 : false;
+      vec2 pc = clamp(floor(q / .5 + .5), -1., 1.), d = q - pc * .5; bool mid = pc == vec2(0.), slash = pc.x * pc.y > .5, other = pc.x * pc.y < -.5, row = pc.x == 0. && pc.y != 0. ? false : pc.y == 0. && pc.x != 0.; bool on = mid ? mod(num, 2.) > .5 : slash ? num > 1.5 : other ? num > 3.5 : row ? num > 5.5 : false;
       float r = length(d) / .185, w = max(fwidth(length(q)) / .185, .02), k = on ? 1. - smoothstep(1. - w, 1. + w, r) : 0.; vec4 g = texture2D(uGrain, q * .9 + num); alb = vec3(.80, .745, .63) * (.96 + .07 * g.b); rough = .30 + .14 * g.b;
       if (k > 0.) { vec2 o = d / .185; vec3 nl = ax == 0 ? vec3(0., o) : ax == 1 ? vec3(o.x, 0., o.y) : vec3(o, 0.); N = normalize(Ng - uTurn * nl * .85 * k * smoothstep(.15, 1., r)); alb = mix(alb, vec3(.018, .022, .028), k); rough = .42; }
     #else
       // painted wood: the grain shows through the paint as long dents, a hint of wear on the edges, a satin finish
-      vec3 l = vL + vS * 3.7; vec2 q = abs(vLN.x) > .7 ? vec2(l.z, l.y) : abs(vLN.y) > .7 ? vec2(l.x, l.z) : vec2(l.x, l.y); vec4 g = texture2D(uGrain, q * vec2(.55, 1.4)), g2 = texture2D(uGrain, q * 2.3); vec2 e = vec2(0., 1. / 256.); float dn = texture2D(uGrain, q * vec2(.55, 1.4) + e).r - g.r;
-      N = normalize(Ng + (abs(Ng.y) > .7 ? vec3(0., 0., dn) : vec3(0., dn, 0.)) * .42 + (vec3(g2.g, g2.b, g2.r) - .5) * .035); float gr = smoothstep(.3, .72, g.r); alb = alb * (.80 + .30 * gr + .08 * (g2.g - .5)) + .016 * gr; float ed = 1. - smoothstep(.80, .985, max(abs(vLN.x), max(abs(vLN.y), abs(vLN.z)))); alb = mix(alb, alb * 1.45 + .03, ed * (.45 + .45 * smoothstep(.35, .75, g2.b))); rough = .36 + .16 * g2.b + .1 * (1. - g.r);
+      vec3 l = vL + vS * 3.7; vec2 q = abs(vLN.x) > .7 ? vec2(l.z, l.y) : abs(vLN.y) > .7 ? vec2(l.x, l.z) : vec2(l.x, l.y); vec4 g = texture2D(uGrain, q * vec2(.55, 1.4)); float gr = smoothstep(.3, .72, g.r), ed = 1. - smoothstep(.80, .985, max(abs(vLN.x), max(abs(vLN.y), abs(vLN.z))));
+      #ifdef QUICK
+      vec4 g2 = vec4(.5);
+      #else
+      vec4 g2 = texture2D(uGrain, q * 2.3); float dn = texture2D(uGrain, q * vec2(.55, 1.4) + vec2(0., 1. / 256.)).r - g.r; N = normalize(Ng + (abs(Ng.y) > .7 ? vec3(0., 0., dn) : vec3(0., dn, 0.)) * .42 + (vec3(g2.g, g2.b, g2.r) - .5) * .035);
+      #endif
+      alb = alb * (.80 + .30 * gr + .08 * (g2.g - .5)) + .016 * gr; alb = mix(alb, alb * 1.45 + .03, ed * (.45 + .45 * smoothstep(.35, .75, g2.b))); rough = .36 + .16 * g2.b + .1 * (1. - g.r);
     #endif
     float nv = max(.02, dot(N, V)), a = rough * rough; vec3 Lv = uKeyAt - vW, L = normalize(Lv), H = normalize(L + V); float nl = max(0., dot(N, L)) * smoothstep(-.02, .08, dot(Ng, L)), fall = uRef2 / dot(Lv, Lv);
-    vec3 P = vW + Ng * .010 + L * .012; float s, ao = 1.;
-    if (uQuick > .5) {
-      float r0 = ign(gl_FragCoord.xy) * 6.2832; vec3 T = normalize(cross(L, vec3(0., 1., .01))), Bt = cross(L, T); s = 0.; for (int i = 0; i < 12; i++) { float q = (float(i) + .5) / 12., an = r0 + float(i) * 2.39996; s += lit(uKeyD, uKeyM, P + (T * cos(an) + Bt * sin(an)) * sqrt(q) * uSoft); } s /= 12.;
-      float occ = 0.; for (int i = 0; i < 10; i++) { float q = (float(i) + .5) / 10., an = r0 + float(i) * 2.39996, d = .03 + .42 * q * q; vec2 o = vec2(cos(an), sin(an)) * d; vec4 c = uTopM * vec4(vW + Ng * .02 + vec3(o.x, 0., o.y), 1.); float h = mix(uTopY.x, uTopY.y, texture2D(uTopD, c.xy * .5 + .5).r); occ += clamp((h - vW.y - .012) / (d * 1.2) , 0., 1.) * mix(1., .55, q); } ao = 1. - .75 * occ / 10.;
-    } else s = lit(uKeyD, uKeyM, P);
-    vec3 dif, irr;
-    if (uQuick > .5) irr = max(vec3(0.), uIrr[0] + uIrr[1] * N.x + uIrr[2] * N.y + uIrr[3] * N.z) * ao;
-    else { float v = dot(Ng, uDir) > 0. ? lit(uDirD, uDirM, vW + Ng * .010 + uDir * .012) : 0.; irr = room(uDir) * 2. * max(0., dot(N, uDir)) * v; }
+    vec3 P = vW + Ng * .010 + L * .012, dif, irr; float s, ao = 1.;
+    #ifdef QUICK
+      // both look-ups go once to the map and then step around in it: cheap
+      float r0 = ign(gl_FragCoord.xy) * 6.2832; s = 0.; if (nl > 0.) { vec4 q0 = uKeyM * vec4(P, 1.); vec3 k0 = q0.xyz / q0.w * .5 + .5; for (int i = 0; i < SOFT; i++) { float an = r0 + float(i) * 2.39996; s += step(k0.z, texture2D(uKeyD, k0.xy + vec2(cos(an), sin(an)) * sqrt((float(i) + .5) / float(SOFT)) * uSoft * uSpan).r); } s /= float(SOFT); }
+      float occ = 0.; vec2 t0 = (uTopM * vec4(vW + Ng * .02, 1.)).xy * .5 + .5; for (int i = 0; i < DENT; i++) { float q = (float(i) + .5) / float(DENT), an = r0 + float(i) * 2.39996, d = .03 + .42 * q * q; float h = mix(uTopY.x, uTopY.y, texture2D(uTopD, t0 + vec2(cos(an), -sin(an)) * d * uSpan).r); occ += clamp((h - vW.y - .012) / (d * 1.2), 0., 1.) * mix(1., .55, q); } ao = 1. - .75 * occ / float(DENT);
+      irr = max(vec3(0.), uIrr[0] + uIrr[1] * N.x + uIrr[2] * N.y + uIrr[3] * N.z) * ao;
+    #else
+      s = lit(uKeyD, uKeyM, P); float v = dot(Ng, uDir) > 0. ? lit(uDirD, uDirM, vW + Ng * .010 + uDir * .012) : 0.; irr = room(uDir) * 2. * max(0., dot(N, uDir)) * v;
+    #endif
     irr += uBounce * (.55 - .45 * Ng.y) ;
     dif = alb * (uKey * (nl * s * fall) + irr);
     float F0 = .04, fk = pow(1. - max(0., dot(H, V)), 5.), F = F0 + (1. - F0) * fk; vec3 spec = uKey * (3.14159 * min(6., D(max(0., dot(N, H)), max(a, .05)) * Vs(max(nl, .001), nv, a)) * F * nl * s * fall);
-    vec3 R = reflect(-V, N); float Fv = F0 + (max(1. - rough, F0) - F0) * pow(1. - nv, 5.); spec += room(normalize(mix(R, N, a))) * Fv * ao * (uQuick > .5 ? 1. : .9);
+    vec3 R = reflect(-V, N); float Fv = F0 + (max(1. - rough, F0) - F0) * pow(1. - nv, 5.); spec += room(normalize(mix(R, N, a))) * Fv * ao;
     vec3 c = dif + spec * coat;
-    if (uQuick > .5) { gl_FragColor = vec4(film(c * uExp, gl_FragCoord.xy / uRes), 1.); } else gl_FragColor = vec4(c, 1.);
+    #ifdef QUICK
+      gl_FragColor = vec4(film(c * uExp, gl_FragCoord.xy / uRes), 1.);
+    #else
+      gl_FragColor = vec4(c, 1.);
+    #endif
   }`;
 /** From light to picture: a film curve with a soft shoulder and toe, on brightness mostly, so that the colours of the players stay theirs; a slightly darker rim. */
 const FILM = `vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
@@ -94,17 +117,22 @@ const FILM = `vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43
 export function makePhoto(renderer, { night = false, level = "full" } = {}) {
   const gl = renderer.getContext(), deep = !!gl.getExtension("EXT_color_buffer_float") || !!gl.getExtension("EXT_color_buffer_half_float"); gl.getExtension("OES_texture_float_linear");
   const scene = new Scene(), trash = [], own = (o) => { trash.push(o); return o; }, u = (v) => ({ value: v }), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
-  const U = { uKeyAt: u(new Vector3(-10, 12, -7)), uKey: u(new Color()), uAxis: u(new Vector3()), uSkyLo: u(new Color()), uSkyHi: u(new Color()), uSkyKey: u(new Color()), uBounce: u(new Color()), uDir: u(new Vector3(0, 1, 0)), uIrr: u([0, 1, 2, 3].map(() => new Vector3())), uWinU: u(new Vector3()), uWinV: u(new Vector3()), uRef2: u(1), uQuick: u(1), uSoft: u(0.04), uFill: u(1.25), uKeyM: u(new Matrix4()), uDirM: u(new Matrix4()), uTopM: u(new Matrix4()), uKeyD: u(null), uDirD: u(null), uTopD: u(null), uTopY: u(new Vector2()), uGrain: u(own(grain())), uBlur: { value: { x: 0, y: 0, z: 6, w: 0 } }, uExp: u(1), uNight: u(0), uRes: u(new Vector2(1, 1)) };
+  const U = { uKeyAt: u(new Vector3(-10, 12, -7)), uKey: u(new Color()), uAxis: u(new Vector3()), uSkyLo: u(new Color()), uSkyHi: u(new Color()), uSkyKey: u(new Color()), uBounce: u(new Color()), uDir: u(new Vector3(0, 1, 0)), uIrr: u([0, 1, 2, 3].map(() => new Vector3())), uWinU: u(new Vector3()), uWinV: u(new Vector3()), uRef2: u(1), uSoft: u(0.04), uFill: u(1.25), uSpan: u(1 / 14), uKeyM: u(new Matrix4()), uDirM: u(new Matrix4()), uTopM: u(new Matrix4()), uKeyD: u(null), uDirD: u(null), uTopD: u(null), uTopY: u(new Vector2()), uGrain: u(own(grain())), uBlur: { value: { x: 0, y: 0, z: 6, w: 0 } }, uExp: u(1), uNight: u(0), uRes: u(new Vector2(1, 1)) };
   const lean = level === "light", SIZE = lean ? 1024 : 2048, N = lean || !deep ? 0 : level === "full" ? 64 : +level, map = (n) => { const t = own(new WebGLRenderTarget(n, n, { minFilter: NEAREST, magFilter: NEAREST, generateMipmaps: false })); t.depthTexture = own(new DepthTexture(n, n, FLOAT)); t.depthTexture.minFilter = t.depthTexture.magFilter = NEAREST; return t; };
   const keyT = map(SIZE), topT = map(1024), stepT = N ? map(SIZE) : null, dirT = N ? map(1024) : null, keyCam = new PerspectiveCamera(40, 1, 1, 60), dirCam = new OrthographicCamera(-8, 8, 8, -8, 0.1, 40), topCam = new OrthographicCamera(-8, 8, 8, -8, 0, 4), blind = own(new MeshBasicMaterial({ side: 2 })); blind.colorWrite = false; topCam.up.set(0, 0, -1);
   const fill = (frag, uniforms, o = {}) => own(new ShaderMaterial({ vertexShader: FULL, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...o }));
   const pass = (m, t) => { const c = renderer.autoClear; renderer.autoClear = false; quad.material = m; renderer.setRenderTarget(t); renderer.render(flat, eye); renderer.autoClear = c; };
   // the wood is worked out once, on the graphics chip
-  const deskT = own(new WebGLRenderTarget(2048, lean ? 1024 : 2048, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); deskT.texture.wrapS = deskT.texture.wrapT = MIRROR; deskT.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); pass(fill(WOOD, {}), deskT); renderer.setRenderTarget(null);
+  const deskT = own(new WebGLRenderTarget(2048, lean ? 1024 : 2048, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); deskT.texture.wrapS = deskT.texture.wrapT = MIRROR; deskT.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); pass(fill(WOOD, {}), deskT); renderer.setRenderTarget(null);
   let sumT = null, oneT = null, n = 0, R = 7, look = null, W = 0, H = 0, vig = 0.3;
   const addMat = fill("varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, vUv); }", { t: u(null) }, { blending: 5, blendSrc: 201, blendDst: 201, blendSrcAlpha: 201, blendDstAlpha: 201, transparent: true });
   const showMat = fill(`varying vec2 vUv; uniform sampler2D t; uniform float k, uExp; ${COMMON.match(/float ign[^\n]*/)[0].replace("`", "")}\n${FILM.replaceAll("VIG", "uVig").replace("vec3 crv", "uniform float uVig; vec3 crv")} void main(){ vec3 c = film(texture2D(t, vUv).rgb * k * uExp, vUv); gl_FragColor = vec4(c + (ign(gl_FragCoord.xy) - .5) / 255., 1.); }`, { t: u(null), k: u(1), uExp: U.uExp, uVig: u(0.3) });
-  function material(kind, tex = null, o = {}) { const m = own(new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG.replace("FILM", FILM.replaceAll("VIG", "uVig").replace("vec3 crv", "uniform float uVig; vec3 crv")), uniforms: { ...U, uVig: showMat.uniforms.uVig, map: u(tex), uLinen: u(o.linen ?? 1), uHalf: u(1), ...o.uniforms }, defines: { KIND: KIND[kind] }, vertexColors: true, side: o.side ?? 0, toneMapped: false })); return m; }
+  /** Two programs for every kind of surface: a full one for the exposures and a plain one (few look-ups, no fine grain) for the quick picture. */
+  function material(kind, tex = null, o = {}) {
+    const uniforms = { ...U, uVig: showMat.uniforms.uVig, map: u(tex), uLinen: u(o.linen ?? 1), uHalf: u(1), ...o.uniforms }, fragmentShader = FRAG.replace("FILM", FILM.replaceAll("VIG", "uVig").replace("vec3 crv", "uniform float uVig; vec3 crv")), make = (defines) => own(new ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, defines: { KIND: KIND[kind], ...defines }, vertexColors: true, toneMapped: false })), m = make({});
+    m.userData.quick = make({ QUICK: 1, SOFT: lean ? 3 : 4, DENT: lean ? 2 : 3 }); m.userData.quick.userData.full = m; return m;
+  }
+  const wear = (k) => scene.children.forEach((e) => { const m = e.material.userData[k]; if (m) e.material = m; });
   const deskMat = material("desk", deskT.texture);
 
   /** Light of the room and the lamp. */
@@ -129,7 +157,7 @@ export function makePhoto(renderer, { night = false, level = "full" } = {}) {
   function size() { const c = gl.canvas, w = c.width, h = c.height; if (w === W && h === H) return; W = w; H = h; U.uRes.value.set(W, H); n = 0; if (!N) return; sumT?.dispose(); oneT?.dispose(); const o = { type: HalfFloatType, minFilter: NEAREST, magFilter: NEAREST, generateMipmaps: false }; oneT = new WebGLRenderTarget(W, H, o); sumT = new WebGLRenderTarget(W, H, { ...o, depthBuffer: false }); }
   const clear = new Color("#000");
   /** One quick picture, straight to the screen. */
-  function quick(cam) { size(); baked(); n = 0; const p = new Vector3(...look.at); U.uKeyAt.value.copy(p); U.uKeyM.value.copy(keyM0); U.uKeyD.value = keyT.depthTexture; U.uQuick.value = 1; U.uBlur.value.x = U.uBlur.value.y = 0; renderer.setRenderTarget(null); renderer.setClearColor(clear, 1); renderer.clear(); renderer.render(scene, cam); if (!gate) close("quick"); }
+  function quick(cam) { size(); baked(); n = 0; const p = new Vector3(...look.at); U.uKeyAt.value.copy(p); U.uKeyM.value.copy(keyM0); U.uKeyD.value = keyT.depthTexture; U.uBlur.value.x = U.uBlur.value.y = 0; wear("quick"); renderer.setRenderTarget(null); renderer.setClearColor(clear, 1); renderer.clear(); renderer.render(scene, cam); if (!gate) close("quick"); }
   /** The graphics chip works behind our back: never give it a new picture before it has finished the last one. */
   let gate = null, t0 = 0; const cost = { quick: 0, step: 0 }, close = (k) => { gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); gate.k = k; };
   function ready() { if (!gate) return true; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; cost[gate.k] = performance.now() - t0; gl.deleteSync(gate); gate = null; return true; }
@@ -138,10 +166,10 @@ export function makePhoto(renderer, { night = false, level = "full" } = {}) {
     if (!N || n >= N) return false; size(); const i = n, f = (k, a) => (0.5 + (i + 1) * a) % 1 - 0.5; if (!i) { renderer.setRenderTarget(sumT); renderer.setClearColor(clear, 0); renderer.clear(); }
     renderer.setClearColor(clear, 1); const p = new Vector3(...look.at).addScaledVector(U.uWinU.value, f(0, R2[0]) * 2 * look.size[0]).addScaledVector(U.uWinV.value, f(0, R2[1]) * 2 * look.size[1]); U.uKeyAt.value.copy(p); keyFrom(p, stepT);
     const d = way(i); U.uDir.value.copy(d); dirCam.left = dirCam.bottom = -R; dirCam.right = dirCam.top = R; dirCam.position.copy(d).multiplyScalar(R + 2); dirCam.near = 0.5; dirCam.far = 2 * R + 4; dirCam.up.set(0, d.y > 0.95 ? 0 : 1, d.y > 0.95 ? 1 : 0); dirCam.lookAt(0, 0, 0); dirCam.updateProjectionMatrix(); depth(dirT, dirCam, U.uDirM.value); U.uDirD.value = dirT.depthTexture;
-    const e = cam.projectionMatrix.elements, k = [e[8], e[9]], b = Math.sqrt((i + 0.5) / N), an = i * 2.39996; e[8] += ((i * G) % 1 - 0.5) * 2.2 / W; e[9] += ((0.5 + i * R2[1]) % 1 - 0.5) * 2.2 / H; U.uBlur.value.x = Math.cos(an) * b * 0.0032; U.uBlur.value.y = Math.sin(an) * b * 0.0064; U.uQuick.value = 0;
-    renderer.setRenderTarget(oneT); renderer.clear(); renderer.render(scene, cam); e[8] = k[0]; e[9] = k[1]; addMat.uniforms.t.value = oneT.texture; pass(addMat, sumT); renderer.setRenderTarget(null); n += 1; close("step"); return n < N;
+    const e = cam.projectionMatrix.elements, k = [e[8], e[9]], b = Math.sqrt((i + 0.5) / N), an = i * 2.39996; e[8] += ((i * G) % 1 - 0.5) * 2.2 / W; e[9] += ((0.5 + i * R2[1]) % 1 - 0.5) * 2.2 / H; U.uBlur.value.x = Math.cos(an) * b * 0.0032; U.uBlur.value.y = Math.sin(an) * b * 0.0064;
+    wear("full"); renderer.setRenderTarget(oneT); renderer.clear(); renderer.render(scene, cam); e[8] = k[0]; e[9] = k[1]; addMat.uniforms.t.value = oneT.texture; pass(addMat, sumT); renderer.setRenderTarget(null); n += 1; close("step"); return n < N;
   }
   /** What is there so far, on the screen. */
   function show() { if (!n) return; showMat.uniforms.t.value = sumT.texture; showMat.uniforms.k.value = 1 / n; pass(showMat, null); }
-  return { scene, material, deskMat, light, bake, quick, expose, ready, cost, show, grow(r) { if (Math.abs(r - R) > 1e-3) { R = r; bake(); } }, focus(r) { U.uBlur.value.z = r; }, restart() { n = 0; }, get n() { return n; }, get N() { return N; }, level, get R() { return R; }, free() { trash.forEach((o) => o.dispose()); sumT?.dispose(); oneT?.dispose(); } };
+  return { scene, material, deskMat, light, bake, quick, expose, ready, cost, show, grow(r) { if (Math.abs(r - R) > 1e-3) { R = r; U.uSpan.value = 0.5 / R; bake(); } }, focus(r) { U.uBlur.value.z = r; }, restart() { n = 0; }, get n() { return n; }, get N() { return N; }, level, get R() { return R; }, free() { trash.forEach((o) => o.dispose()); sumT?.dispose(); oneT?.dispose(); } };
 }

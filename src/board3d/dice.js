@@ -44,16 +44,29 @@ export function pips(up, n, R) { const v = Array(6); v[up] = n; v[up ^ 1] = 7 - 
 /** A throw that ends in time; it does not depend on the roll, so it can be worked out before there is one. Tries throws until one lies flat, the dice having touched and not leaning on each other. A throw is the same
  *  anywhere on a table, so it is moved until it ends inside `room` ({ x0, x1, z0, z1 }); hits(x, y, z) says where the board and its pieces are in the way.
  *  { frames: 120 a second, [x, y, z, qx, qy, qz, qw] for each die; pips(roll): the numbers on the sides of each die; first: s of the first landing; end }. */
-export function makeThrow({ seed, from, room, floor, limit = 0.8, tries = 45, ms = 1e9, hits = () => false }) {
+export function makeThrow({ seed, from, room, floor, limit = 0.8, tries = 45, ms = 1e9, hits = () => false, view = () => 0 }) {
   const R = rng(seed), P = rng(seed + 77), mid = [(room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2]; let best = null, low = 1e9, n = 0; const t0 = performance.now();
   for (; n < tries && !(best && performance.now() - t0 > ms); n += 1) {
     const t = thrown(R, from, mid, floor, limit); if (!t) continue; const ends = t.dice.map((d) => d.p), up = t.dice.map((d) => AX.map((a) => turn(d.q, a)[1])); if (up.some((u) => Math.max(...u) < 0.998)) continue;
     const put = (k, a, b) => { const l = Math.min(ends[0][k], ends[1][k]) - DIE * 0.62, h = Math.max(ends[0][k], ends[1][k]) + DIE * 0.62, w = Math.max(0, h - l - (b - a)); return [clampTo(mid[k ? 1 : 0] - (l + h) / 2, a - l, b - h), w]; }, [dx, ox] = put(0, room.x0, room.x1), [dz, oz] = put(2, room.z0, room.z1), gap = Math.hypot(ends[0][0] - ends[1][0], ends[0][2] - ends[1][2]);
     let c = (ox + oz) * 20 + Math.max(0, DIE * 1.3 - gap) * 6 + Math.max(0, gap - 1.7) + (t.touch ? 0 : 0.35) + Math.max(0, 0.45 - t.end); if (c < low) c += t.frames.reduce((q, f) => q + f.filter((d) => hits(d[0] + dx, d[1] - HALF * 1.4, d[2] + dz)).length, 0) * 0.5;
-    if (c < low) { low = c; best = { ...t, dx, dz, up: up.map((u) => u.indexOf(Math.max(...u))) }; } if (c < 0.05) break;
+    if (c < low) c += view(ends.map((e, i) => [e[0] + dx, e[1], e[2] + dz, ...t.dice[i].q])); if (c < low) { low = c; best = { ...t, dx, dz, up: up.map((u) => u.indexOf(Math.max(...u))) }; } if (c < 0.05) break;
   }
-  if (!best) return null; const ord = best.dice[0].p[0] <= best.dice[1].p[0] ? [0, 1] : [1, 0]; // the first number lies on the left
+  if (!best || low > GOOD) return null; const ord = best.dice[0].p[0] <= best.dice[1].p[0] ? [0, 1] : [1, 0]; // the first number lies on the left
   best.frames.forEach((f) => f.forEach((d) => { d[0] += best.dx; d[2] += best.dz; }));
   return { frames: best.frames, pips: (roll) => best.up.map((u, i) => pips(u, roll[ord[i]], P)), top: best.up, first: best.first, end: best.end, cost: low, tries: Math.min(tries, n + 1), touch: best.touch };
+}
+const GOOD = 0.9; // worse than this lies on the board, half out of sight or on the other die: not a throw to show
+/** The outline on the screen of a die that lies there: its eight corners through project([x, y, z]) -> [px, py]. */
+export const seenDie = (d, project) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const c = turn(d.slice(3), [i & 1 ? HALF : -HALF, i & 2 ? HALF : -HALF, i & 4 ? HALF : -HALF]); return project([d[0] + c[0], d[1] + c[1], d[2] + c[2]]); });
+/** The room in px between two convex shapes on the screen, given by points (below 0: one covers part of the other). */
+export function apart(A, B) {
+  let best = -1e9; const hull = (l) => { const p = [...l].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (q) => { const o = []; q.forEach((c) => { while (o.length > 1 && (o.at(-1)[0] - o.at(-2)[0]) * (c[1] - o.at(-2)[1]) - (o.at(-1)[1] - o.at(-2)[1]) * (c[0] - o.at(-2)[0]) <= 0) o.pop(); o.push(c); }); return o.slice(0, -1); }; return [...half(p), ...half(p.reverse())]; };
+  [hull(A), hull(B)].forEach((h) => h.forEach((a, i) => { const b = h[(i + 1) % h.length], nx = b[1] - a[1], ny = a[0] - b[0], l = Math.hypot(nx, ny) || 1, s = (P) => P.map((p) => (p[0] * nx + p[1] * ny) / l), x = s(A), y = s(B); best = Math.max(best, Math.min(...x) - Math.max(...y), Math.min(...y) - Math.max(...x)); })); return best;
+}
+/** Two dice that already lie there: for calm motion, a game that is opened again, and when no throw was found in time. */
+export function atRest({ seed, room, floor }) {
+  const R = rng(seed), P = rng(seed + 77), w = room.x1 - room.x0, at = [0.28, 0.72].map((k, i) => { const a = (R() - 0.5) * 0.9; return [room.x0 + w * k, floor + HALF, (room.z0 + room.z1) / 2 + (i ? -1 : 1) * Math.min(0.2, (room.z1 - room.z0 - DIE * 1.3) / 2), 0, Math.sin(a / 2), 0, Math.cos(a / 2)]; });
+  return { frames: [at], pips: (roll) => roll.map((n) => pips(2, n, P)), top: [2, 2], first: 0, end: 0, cost: 0, tries: 0, touch: 0 };
 }
 const clampTo = (v, a, b) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));

@@ -6,7 +6,7 @@ import { Mesh, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorS
 import { M, col, rng } from "./geo.js";
 import { makePhoto } from "./photo.js";
 import { icon } from "./labels.js";
-import { DIE, HALF, makeThrow } from "./dice.js";
+import { DIE, HALF, makeThrow, atRest } from "./dice.js";
 import { TOP, isLand } from "./terrain.js";
 
 const THICK = 0.075, DESK = TOP - THICK - 0.012, SEA = 0.64, HW = 0.47, HH = 0.3 /* half a harbour card */, DISC = 0.44, TAU = Math.PI * 2, S3 = Math.sqrt(3), KINDS = ["wood", "sheep", "wheat", "brick", "ore", "desert", "gold"];
@@ -34,7 +34,7 @@ const edge = (h) => (v) => (v.y > h * 0.86 ? "#EFE4CB" : v.y > h * 0.7 || v.y < 
 const hexPts = (r) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [Math.cos(a) * r, Math.sin(a) * r]; });
 const roundRect = (w, h, r, n = 5) => [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]].flatMap(([sx, sz, q]) => Array.from({ length: n + 1 }, (_, i) => { const a = (q + i / n) * Math.PI / 2; return [sx * (w - r) + Math.cos(a) * r, sz * (h - r) + Math.sin(a) * r]; }));
 const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
-const texture = (c, wrap) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; t.minFilter = LinearMipmapLinearFilter; if (wrap) t.wrapS = t.wrapT = 1000; return t; };
+const texture = (c, wrap) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; t.minFilter = LinearMipmapLinearFilter; if (wrap) t.wrapS = t.wrapT = 1000; return t; };
 /** How far (x, z) lies outside a tile (negative: inside). */
 const off = (h, x, z) => { x = Math.abs(x - h.x); z = Math.abs(z - h.z); return Math.max(x, x * 0.5 + z * S3 / 2) - S3 / 2; };
 
@@ -143,8 +143,8 @@ export function makeTable(renderer, { tiles: from, level, onReady = () => {}, ow
       const [A, C] = e.nodes.map((i) => B.nodes[i]), dx = C.x - A.x, dz = C.z - A.z, len = Math.hypot(dx, dz), room = (n) => (n.structure === "city" ? 0.27 : n.structure ? 0.21 : 0.1), a = room(A), b = len - room(C), t = (a + b) / 2 / len, L = b - a; s.add(bar, M(A.x + dx * t, TOP, A.z + dz * t, -Math.atan2(dz, dx) + (rng(e.id + 9)() - 0.5) * 0.06, [L, 1, 1]), base(e.owner));
     });
     B.nodes.filter((n) => n.structure).forEach((n) => {
-      const c = base(n.owner), r = (rng(n.id * 3 + 1)() - 0.5), city = n.structure === "city", at0 = M(n.x, TOP, n.z, yaw + (city ? -0.27 + r * 0.16 : 0.42 + r * 0.3)), seed = s.seed;
-      if (city) CITY.forEach(([g, x, y, z, w = 0, roof]) => s.add(g, at0.clone().multiply(M(x, y, z, w)), roof ? c.clone().lerp(col("#FFF3DC"), 0.13) : c)); else { s.add(house, at0, c); s.add(stack, at0.clone().multiply(M(0.09, 0.2, -0.09)), c); }
+      const own_ = base(n.owner), dim = Math.max(0, 1 - (own_.r * 0.2126 + own_.g * 0.7152 + own_.b * 0.0722) / 0.16), c = n.structure === "city" ? own_.clone().multiplyScalar(1 + 0.7 * dim).lerp(col("#FFF3DC"), 0.03 * dim) : own_ /* a city shows more of its sides than of its top: dark colours get lighter paint, so that it reads as the colour of its roads */, r = (rng(n.id * 3 + 1)() - 0.5), city = n.structure === "city", at0 = M(n.x, TOP, n.z, yaw + (city ? -0.36 + r * 0.16 : 0.42 + r * 0.3)), seed = s.seed;
+      if (city) CITY.forEach(([g, x, y, z, w = 0, roof]) => s.add(g, at0.clone().multiply(M(x, y, z, w)), roof ? c.clone().lerp(col("#FFF3DC"), 0.12) : c)); else { s.add(house, at0, c); s.add(stack, at0.clone().multiply(M(0.09, 0.2, -0.09)), c); }
     });
     rob = chosen ?? B.robber; const h = B.hexes[rob]; if (h && isLand(h)) s.add(robber, M(h.x + 0.42, TOP, h.z - 0.5, 0, [1.3, 0.95, 1.3]), (v) => (v.y > 0.585 && v.y < 0.64 || v.y > 0.05 && v.y < 0.09 ? "#D8B27A" : "#241B18")); /* dark, with two bands of bare wood; behind the number, never on it */
     put("wood", s, paintMat); photo.bake();
@@ -155,15 +155,15 @@ export function makeTable(renderer, { tiles: from, level, onReady = () => {}, ow
   let act = null; const reach = (x, z) => { const a = ((Math.atan2(z, x) / TAU) % 1 + 1) % 1 * outline.length, p = outline[Math.floor(a) % outline.length]; return p ? Math.hypot(...p) : 0; }, qa = new Quaternion(), qb = new Quaternion();
   const pose = (t) => { const F = act.t.frames, s = Math.min(F.length - 1, t * 120), i = Math.floor(s), f = s - i, A = F[i], B1 = F[Math.min(F.length - 1, i + 1)]; dice.forEach((d, k) => { const a = A[k], b = B1[k]; d.e.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); qa.set(a[3], a[4], a[5], a[6]); qb.set(b[3], b[4], b[5], b[6]); d.e.quaternion.copy(qa.slerp(qb, f)); d.e.updateMatrixWorld(); d.u.uTurn.value.setFromMatrix4(d.e.matrixWorld); }); photo.bake(); };
   /** Works a throw out beforehand (from: [x, z, height] in board units), so that the roll itself costs nothing. */
-  const ready = (seed, from, room, limit) => makeThrow({ seed, from, room, limit, floor: DESK, ms: 60, hits: (x, y, z) => y < TOP + 0.8 && Math.hypot(x, z) < reach(x, z) + 0.05 });
+  const ready = (seed, from, room, limit, view) => makeThrow({ view, seed, from, room, limit, floor: DESK, tries: 150, ms: 250, hits: (x, y, z) => { const r = reach(x, z) - Math.hypot(x, z); return r > 0 && y < TOP + 0.06 || r > SEA && y < TOP + 0.75; } });
   /** Throws the dice for [d1, d2] in at most ms; still: they lie there at once. onLand: the first one touches the table. False if there is no throw. */
   function roll(t, two, ms, { still = false, onLand } = {}) { if (!t) return false; act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; t.pips(two).forEach((p, i) => { dice[i].u.uPips.value = p; dice[i].e.visible = true; }); if (still) { pose(99); act = null; return true; } pose(0); return true; }
   /** The next picture of the throw; false when the dice lie still. */
-  function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (t >= act.t.end) act = null; return true; }
+  function rolling(now) { if (!act) return false; if (!photo.ready()) return true; /* a slow phone skips pictures, the throw keeps its time */ const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (t >= act.t.end) act = null; return true; }
   return {
-    ready, roll, rolling, reach, dice, clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); photo.bake(); }, get busy() { return !!act; }, seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); } /* a chosen moment of the throw (tests, pictures) */,
+    ready, rest: (seed, room) => atRest({ seed, room, floor: DESK }), roll, rolling, reach, dice, clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); photo.bake(); }, get busy() { return !!act; }, seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); } /* a chosen moment of the throw (tests, pictures) */,
     set(B, yaw, reshaped, chosen) { if (reshaped) sea(B); rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
-    pieces, get outline() { return outline.map(([x, z]) => [x, TOP - 0.02, z]).concat(ports.flatMap((p) => [[p.x - 0.44, TOP, p.z], [p.x + 0.44, TOP, p.z]])); },
+    pieces, get signs() { return ports.map((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p.x + a * HW, TOP + 0.05, p.z + b * HH])); }, get outline() { return outline.map(([x, z]) => [x, TOP - 0.02, z]).concat(ports.flatMap((p) => [[p.x - 0.44, TOP, p.z], [p.x + 0.44, TOP, p.z]])); },
     photo, light(night) { photo.light(night); },
     free() { Object.values(meshes).forEach((m) => m.geometry.dispose()); photo.free(); },
   };

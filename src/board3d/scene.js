@@ -13,12 +13,13 @@ import { U, boardMaterial, outlineMaterial } from "./material.js";
 import { makeSea, openBand } from "./sea.js";
 import { makeHerd, makeBirds, makeTrips, openPart, scare, carry, smoking } from "./herd.js";
 import { makeTable } from "./table.js";
+import { apart, seenDie } from "./dice.js";
 import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
 
 const TAU = Math.PI * 2, PUFF = 6, ROAD = 0.07, RISE = 1.3;
 export function createBoard3D(canvas, opt = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); // throws when there is no WebGL
-  let dpr = Math.min(devicePixelRatio || 1, 2), W = 1, H = 1, night = false, dirty = true, clock = 3, dead = false;
+  let dpr = Math.min(devicePixelRatio || 1, opt.level === "light" ? 1.5 : 2), W = 1, H = 1, night = false, dirty = true, clock = 3, dead = false;
   const calm = opt.calm || (() => false), scene = new Scene(), u = U(), HOME = { yaw: opt.yaw ?? 0, el: 0.84 }, off = new AbortController(), trash = [], own = (o) => { trash.push(o); return o; };
   renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.shadowMap.autoUpdate = false; // shadows are baked when the position changes; what moves has a soft blob
   const born = { value: new Vector4(0, 0, 0, 1) }, RISING = "if (uBorn.z > 0. && distance(position.xz, uBorn.xy) < uBorn.z && position.y > .165) transformed.y = mix(.15, position.y, uBorn.w);";
@@ -361,16 +362,22 @@ export function createBoard3D(canvas, opt = {}) {
   let stillAt = 0; const marked = () => { if (!marks && !lit) return; renderer.autoClear = false; renderer.render(scene, cam); renderer.autoClear = true; };
   function settle() { const f = table.photo; if (f.n >= f.N || performance.now() - stillAt < 90 || !f.ready()) return; place(); f.expose(cam); if (f.n === f.N || f.n > 11 && f.n % 6 === 0) { f.show(); marked(); draws += 1; } }
   /** Where the dice may come to lie: on the table beside the board, in sight in the starting view and clear of everything of the page (pad().avoid: [x0, y0, x1, y1] in px). */
-  function diceRoom(w = 2.3, d = 1.0) {
+  function diceRoom(size = 0) {
+    const [w, d] = [[2.6, 1.7], [2.4, 1.4], [2.1, 1.15], [1.7, 0.9]][size];
     const P0 = pads(), no = P0.avoid || [], keepV = { ...v }; Object.assign(v, HOME, { d: fitD, ...mid0 }); place(); const q = new Vector3(), at = (x, z) => { q.set(x, TOP, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }; let best = null, low = 1e9;
     for (let z = -10; z <= 10; z += 0.2) for (let x = -10; x <= 10; x += 0.2) {
       const c = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].map(([a, b]) => [x + a * w / 2, z + b * d / 2]), gap = Math.min(...c.map(([a, b]) => Math.hypot(a, b) - table.reach(a, b))); if (gap < 0.06) continue; const p = c.map((k) => at(...k)), x0 = Math.min(...p.map((k) => k[0])), x1 = Math.max(...p.map((k) => k[0])), y0 = Math.min(...p.map((k) => k[1])) - 8, y1 = Math.max(...p.map((k) => k[1]));
       if (x0 < 8 || x1 > W - 8 || y0 < (P0.top0 ?? 8) || y1 > H - 8 || no.some((k) => x1 > k[0] - 6 && x0 < k[2] + 6 && y1 > k[1] - 6 && y0 < k[3] + 6)) continue; const s = gap + Math.abs(x - 1) * 0.15 + (z > 0 ? 0.6 : 0); if (s < low) { low = s; best = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }; }
     }
-    Object.assign(v, keepV); place(); if (best) table.photo.grow(Math.max(table.photo.R, Math.hypot(Math.max(-best.x0, best.x1), Math.max(-best.z0, best.z1)) + 0.5)); return best || (w > 1.7 ? diceRoom(1.6, 0.85) : null);
+    Object.assign(v, keepV); place(); if (best) table.photo.grow(Math.max(table.photo.R, Math.hypot(Math.max(-best.x0, best.x1), Math.max(-best.z0, best.z1)) + 0.5)); return best || (size < 3 ? diceRoom(size + 1) : null);
   }
   /** side: 0 you, then round the table: left, across, right. seed: any number of its own, never from the game's chance. */
-  function throwFor(side, seed, limit) { const r = diceRoom(); if (!r) return null; const e = W / 2 / ppu(fitD) + 1.2; return table.ready(seed, [[e, r.z1 + 3.2, 1.7], [-e, (r.z0 + r.z1) / 2 + 0.6, 1.1], [r.x0 + 0.6, r.z0 - 3.4, 1.1], [e, (r.z0 + r.z1) / 2 - 0.4, 1.1]][side], r, limit); }
+  function throwFor(side, seed, limit, still) {
+    const r = diceRoom(); if (!r) return null; if (still) return table.rest(seed, r); const e = W / 2 / ppu(fitD) + 0.7, keepV = { ...v }; Object.assign(v, HOME, { d: fitD, ...mid0 }); place(); const q = new Vector3(), project = (p) => { q.set(...p).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, no = [...table.signs.map((s) => s.map(project)), ...(pads().avoid || []).map(([a, b, c, d]) => [[a, b], [c, b], [c, d], [a, d]])];
+    // at rest both dice are seen whole: room between them, and between them and the harbour cards, buttons and bars
+    const view = (ends) => { const [A, C] = ends.map((d) => seenDie(d, project)); return Math.max(0, 3 - apart(A, C)) + no.reduce((s, n) => s + Math.max(0, 2 - apart(A, n)) + Math.max(0, 2 - apart(C, n)), 0) + [...A, ...C].reduce((s, p) => s + Math.max(0, 6 - p[0], p[0] - W + 6), 0); };
+    const t = table.ready(seed, [[e, r.z1 + 2.2, 1.9], [-e, (r.z0 + r.z1) / 2 + 0.6, 1.1], [r.x0 + 0.6, r.z0 - 3.4, 1.1], [e, (r.z0 + r.z1) / 2 - 0.4, 1.1]][side], r, limit, view); Object.assign(v, keepV); place(); return t;
+  }
   function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); moonlight(); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; if (table) { stillAt = performance.now(); table.photo.quick(cam); marked(); } else renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
   /** A slower phone gets fewer pixels first, then the offer to go back to the flat board; after a good while the pixels come back (each time it was too much, the wait doubles).
    *  Only quiet frames count: what a drag, a spin or the frame after it cost says little about the board at rest. */
@@ -382,7 +389,7 @@ export function createBoard3D(canvas, opt = {}) {
   }
   function sharp(d) { dpr = d; renderer.setPixelRatio(d); dirty = true; }
   function tick(ts) {
-    raf = requestAnimationFrame(tick); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (table?.busy) { table.rolling(performance.now()); draw(); keepTrail(); last = ts; return; } if (table && !dirty && !active && !lit) { settle(); last = ts; return; } if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
+    raf = requestAnimationFrame(tick); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (table?.busy) { if (table.photo.ready()) { table.rolling(performance.now()); draw(); keepTrail(); } last = ts; return; } if (table && !dirty && !active && !lit) { settle(); last = ts; return; } if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
     if (tween) { tween.t = Math.min(1, tween.t + Math.min(gap, 300) / 600); /* by the clock: on a slow phone it is over just as soon */ const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-Math.min(gap, 300) * 0.005); vel.yaw *= f; vel.el *= f; keep(); }
     if (still0) { if (rise) { rise = null; born.value.z = 0; refill(); } } else clock += dt; life(clock, still0 ? 0 : dt);
     if (!still0) pace(gap, active || !!lit);
