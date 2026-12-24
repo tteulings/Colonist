@@ -73,7 +73,7 @@ async function walk(page, { shot, log = () => {}, half = "" } = {}) {
   await step("review-overview", async () => { await page.evaluate((i) => window.__colonistGame.histView(i, "review"), ids[0]); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 }); await sleep(2500); });
   const tabs = await G(() => [...document.querySelectorAll(".rv-tabs [data-rvt]")].map((b) => b.dataset.rvt));
   for (const t of tabs) {
-    if (t === "overview" || t === "ai") continue;
+    if (t === "ai") continue;
     await step("review-" + t, async () => { await page.locator(`.rv-tabs [data-rvt=${t}]`).tap(); await sleep(1200); });
 
     if (t === "moves") {
@@ -83,7 +83,7 @@ async function walk(page, { shot, log = () => {}, half = "" } = {}) {
     }
   }
   await step("review-ai", async () => { await page.locator(`.rv-tabs [data-rvt=ai]`).tap(); await sleep(2500); });
-  await step("review-player", async () => { await page.locator(`.rv-tabs [data-rvt=overview]`).tap(); await sleep(800); try { await page.locator("[data-rvp], .rsc-h").first().tap({ timeout: 2000 }); } catch (_) {} await sleep(800); });
+  await step("review-player", async () => { await page.locator(`.rv-tabs [data-rvt=game]`).tap(); await sleep(800); try { await page.locator("[data-rvp], .rsc-h, [data-rvtab]").first().tap({ timeout: 2000 }); } catch (_) {} await sleep(800); });
   await closeAll(); await G(() => { const g = window.__colonistGame; try { g._rvCloseReview?.(true); } catch (_) {} try { g.histClose(); } catch (_) {} }); await sleep(400);
   await step("lessons", async () => { await G(() => window.__colonistGame.goHome()); await sleep(500); await page.locator("[data-tab=review]").tap(); await sleep(900); await page.locator("[data-pxdoor=lessons]").tap(); await sleep(1500); }); // v1.99: Lessons sit behind the Terugblik tab's Games | Lessons door
   await step("lessons-cat", async () => { await page.locator("[data-lnopen]").first().tap(); await sleep(700); });

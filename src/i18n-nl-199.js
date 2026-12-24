@@ -118,7 +118,7 @@ export const NL_199 = [
   ["Finish for", "Maak af voor"],
   ["Drop it", "Wegdoen"],
   ["Discard the run?", "Run wegdoen?"],
-  ["Cancel", "Annuleer"],
+  ["Cancel", "Annuleren"],
   ["Run discarded.", "Run weggedaan."],
   ["You can start again.", "Je kunt opnieuw beginnen."],
   ["That day then counts as not played. You can still practise it.", "Die dag telt dan als niet gespeeld. Oefenen kan daarna nog."],

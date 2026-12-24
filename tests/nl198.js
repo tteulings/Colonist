@@ -69,10 +69,10 @@ async function reviewRun(page, G, step) {
       await G((id) => window.__colonistGame.histView(id, "review"), ids[k]);
       await sleep(2500);
       const tabs = await G(() => [...document.querySelectorAll(".rv-tabs [data-rvt]")].map((b) => b.dataset.rvt));
-      for (const t of [...tabs, "overview"]) { await G((t) => document.querySelector(`.rv-tabs [data-rvt=${t}]`)?.click(), t); await sleep(1500); await G(() => document.querySelector("[data-rvchip]")?.click()); await sleep(600); }
+      for (const t of [...tabs, "game"]) { await G((t) => document.querySelector(`.rv-tabs [data-rvt=${t}]`)?.click(), t); await sleep(1500); await G(() => document.querySelector("[data-rvchip]")?.click()); await sleep(600); }
       await G(() => document.querySelector("[data-rvfirst], [data-rvj]")?.click()); await sleep(2500);
       for (let i = 0; i < 6; i++) { await G(() => (document.querySelector("[data-rvnav='1']") || document.querySelector("[data-rvnext]"))?.click()); await sleep(900); }
-      if (k === 0) { await G(() => document.querySelector(".rv-tabs [data-rvt=overview]")?.click()); await sleep(25000); }
+      if (k === 0) { await G(() => document.querySelector(".rv-tabs [data-rvt=game]")?.click()); await sleep(25000); }
     }, { cut: true });
     await G(() => { const g = window.__colonistGame; try { g._rvCloseReview?.(true); } catch (_) {} try { g.histClose(); } catch (_) {} });
   }
