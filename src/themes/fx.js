@@ -3,6 +3,8 @@
 // personality (theme.motion, see SPEC §2). With reduced motion every effect becomes a short
 // cross-fade to its end state; the information (who got what) stays visible in the Journal.
 // Effects never block input: game flow is driven by the game's own timers, not by these animations.
+import { look as seasonLook } from "./season.js"; // w92 the seasonal look
+const FLAKE_SVG = `<svg viewBox="-10 -10 20 20" width="14" height="14" aria-hidden="true" style="display:block"><g stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" fill="none" style="filter:drop-shadow(0 0 1px rgba(40,70,100,.6))">${[0, 60, 120].map((a) => `<g transform="rotate(${a})"><path d="M0,-8.5 V8.5 M-2.6,-6.2 L0,-4 L2.6,-6.2 M-2.6,6.2 L0,4 L2.6,6.2"/></g>`).join("")}</g></svg>`;
 import { motionReduced, dieSvg, cardSvg, cardBackSvg, icon } from "./manager.js";
 import { DEV_NAME } from "./art-util.js";
 import { RESOURCES } from "../sim/index.js";
@@ -318,6 +320,7 @@ export class Fx {
   confetti(container) {
     if (this.reduced || !container) return;
     const cols = this.game.theme.confettiColors || ["#D9714E", "#E2C27A", "#3CA9B0"];
+    const flakes = !!seasonLook()?.flakes;
     const r = rect(container);
     let seed = 9;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -326,6 +329,8 @@ export class Fx {
       el.className = "fx-conf";
       el.style.left = `${(i * 37) % Math.max(200, r.width)}px`;
       el.style.background = cols[i % cols.length];
+      // w92 the seasonal look: a few of them are snowflakes (Christmas)
+      if (flakes && i % 6 === 2) { el.style.background = "none"; el.style.width = el.style.height = "14px"; el.innerHTML = FLAKE_SVG; }
       container.appendChild(el);
       const x = (rnd() - 0.5) * 160, rot = 360 + rnd() * 540, fall = r.height * (0.75 + rnd() * 0.2);
       el.animate([{ transform: "translate(0,-30px) rotate(0)", opacity: 1 }, { transform: `translate(${x * 0.6}px,${fall * 0.45}px) rotate(${rot * 0.5}deg)`, offset: 0.5 }, { transform: `translate(${x}px,${fall}px) rotate(${rot}deg)`, opacity: 0 }],
