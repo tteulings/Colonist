@@ -316,7 +316,7 @@ export class SettingsUI {
     pick("[data-live]", "data-live", (v) => setLiveWin(v));
     sw("[data-refine]", setLiveRefine);
     sw("[data-life]", (v) => { setBoardLifePref(v); g.boardLife?.changed(); }); // w80 Living board
-    sw("[data-season]", (v) => { setSeasonOn(v); g.requestBoardDraw?.(); g.board3d?.seasonChanged?.(); }); // w92 the seasonal look: off (or on) at once
+    sw("[data-season]", (v) => { setSeasonOn(v); g.requestBoardDraw?.(); g._b3d?.seasonChanged?.(); }); // w92 the seasonal look: off (or on) at once
     bindMotionSettings(body); // w71 (src/motion-settings.js); iOS: the tap asks for motion access
     sw("[data-rvauto]", (v) => { try { localStorage.setItem("colonist_review_auto", v ? "on" : "off"); } catch (_) {} });
     pick("[data-rvlevel]", "data-rvlevel", (v) => { writePref({ depth: v }); body.querySelector("#shRmT small").textContent = DEPTH_SUB[v]; g._raPick = null; try { g._dpRefresh?.(); g._raRedraw?.(); } catch (_) {} }); // w72 the card and Review again follow

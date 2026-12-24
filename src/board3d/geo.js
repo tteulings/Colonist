@@ -3,6 +3,8 @@
 export const PLAIN = 0, SEAT = 1, WINDOW = 2, TRIM = 3, LAMP = 4, YARD = 5;
 import { BufferGeometry, Float32BufferAttribute, Color, Matrix4, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, LatheGeometry, Vector2, ExtrudeGeometry, Shape, Euler, Quaternion, TorusGeometry, PlaneGeometry } from "../vendor/three-board3d.js";
 
+import { look as seasonLook } from "../themes/season.js"; // w92 the seasonal look (read when a geometry is built)
+export const SNOW3 = "#F4F8FB";
 export const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 export const col = (c) => (c instanceof Color ? c : new Color(c));
 export const mixc = (a, b, t) => col(a).clone().lerp(col(b), t);
@@ -156,13 +158,14 @@ export function sheepGeo() {
   return b.build();
 }
 export function pineGeo() {
-  const b = new Batch(); b.add(cyl(0.02, 0.026, 0.1, 5), M(0, 0.05, 0), "#7A5A3C");
-  [[0.115, 0.2, 0.17], [0.09, 0.17, 0.27], [0.06, 0.14, 0.37]].forEach(([r, h, y], i) => b.add(cone(r, h, 7), M(0, y, 0, i * 0.5), ["#3E7A48", "#4C8C52", "#62A460"][i]));
+  const b = new Batch(), snow = !!seasonLook()?.snow; b.add(cyl(0.02, 0.026, 0.1, 5), M(0, 0.05, 0), "#7A5A3C");
+  // w92 the seasonal look: the top of each tier white with snow
+  [[0.115, 0.2, 0.17], [0.09, 0.17, 0.27], [0.06, 0.14, 0.37]].forEach(([r, h, y], i) => b.add(cone(r, h, 7), M(0, y, 0, i * 0.5), snow ? (x, yy) => (yy > h * (i === 2 ? -0.05 : 0.12) ? SNOW3 : ["#3E7A48", "#4C8C52", "#62A460"][i]) : ["#3E7A48", "#4C8C52", "#62A460"][i]));
   return b.build();
 }
 export function treeGeo() {
   const b = new Batch(); b.add(cyl(0.02, 0.028, 0.15, 5), M(0, 0.07, 0), "#7A5A3C");
-  b.add(ico(0.115, 1), M(0, 0.22, 0, 0.4, [1, 0.95, 1]), (x, y) => (y > 0.035 ? "#8CC077" : y > -0.04 ? "#6FAE60" : "#548F52"));
+  const snow = !!seasonLook()?.snow; b.add(ico(0.115, 1), M(0, 0.22, 0, 0.4, [1, 0.95, 1]), (x, y) => (snow && y > 0.06 ? SNOW3 : y > 0.035 ? "#8CC077" : y > -0.04 ? "#6FAE60" : "#548F52"));
   return b.build();
 }
 /** One tuft of standing grain: thin stalks with a small ear on top. */
