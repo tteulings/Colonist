@@ -148,7 +148,6 @@ const SNOW_EDGE = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="96" hei
 // a few still flakes for the start screen's background (faint, in the theme's own colours underneath)
 const FLAKES = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="220" viewBox="0 0 180 220" fill="#FFFFFF">${[[18, 30, 1.6, 0.5], [92, 14, 1.1, 0.4], [150, 52, 1.9, 0.45], [60, 88, 1.3, 0.35], [128, 120, 1.0, 0.4], [30, 150, 1.8, 0.4], [104, 182, 1.4, 0.45], [168, 196, 1.1, 0.35], [76, 210, 0.9, 0.3]].map(([x, y, r, o]) => `<circle cx="${x}" cy="${y}" r="${r}" fill-opacity="${o}"/>`).join("")}</svg>`);
 // the logo's cap of snow (over the logo's top, 40 x 12 at the logo's size)
-const LOGO_CAP = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="14" viewBox="0 0 40 14"><path d="M7,8 Q10,1.6 20,1.2 Q30,1.6 33,8 Q30.4,10.6 28.4,8.6 Q26,12.4 23.4,9.2 Q20.6,11.8 18,9 Q15,12.6 12.4,9 Q9.6,11 7,8Z" fill="#FFFFFF" stroke="#B9CCDA" stroke-width=".7"/></svg>`);
 // the decorated fir of the board, as a picture for the start screen's header and the menu (still)
 const TREE = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="60" viewBox="-22 -62 44 64"><ellipse cx="3" cy="0" rx="17" ry="3" fill="#061A26" fill-opacity=".3"/><rect x="-3" y="-8" width="6" height="9" fill="#6B4A2E"/>${[[-6, 21, -26], [-22, 16, -40], [-36, 11, -54]].map(([b, h, t]) => { const sy = t + (b - t) * 0.36, sx = h * 0.36; return `<path d="M${-h},${b} L0,${t} L${h},${b} Q0,${b + 4} ${-h},${b}Z" fill="#2E7A44" stroke="#1C5530" stroke-width="1.4" stroke-linejoin="round"/><path d="M0,${t} L${h},${b} Q${h * 0.5},${b + 2.4} 0,${b + 3}Z" fill="#103C20" fill-opacity=".3"/><path d="M0,${t - 0.6} L${sx + 1},${sy} Q${sx * 0.5},${sy + 2.6} 0,${sy + 0.6} Q${-sx * 0.5},${sy + 2.8} ${-sx - 1},${sy}Z" fill="#FBFDFF" stroke="#D2DEE8" stroke-width=".7"/>`; }).join("")}${[[-14, -12], [-8, -9.6], [-2, -8.6], [4, -9], [10, -10.6], [15, -12.6], [-11, -29], [-5, -27.4], [1, -27], [7, -28], [11, -29.6]].map(([x, y], i) => `<circle cx="${x}" cy="${y + 0.6}" r="1.7" fill="${BULBS[i % 4]}" stroke="#3C240C" stroke-opacity=".55" stroke-width=".5"/>`).join("")}${[[-6, -18, "#C8402E"], [7, -20, "#E0B43A"], [-2, -34, "#E0B43A"], [5, -43, "#C8402E"]].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${c}"/>`).join("")}<path d="${Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 2.6 : 6; return `${i ? "L" : "M"}${(Math.cos(a) * r).toFixed(2)},${(-56 + Math.sin(a) * r).toFixed(2)}`; }).join(" ")}Z" fill="#FFD45A" stroke="#A8761E" stroke-width=".9"/></svg>`);
 
@@ -169,10 +168,22 @@ html.season-${id} .menu-sheet .sh-sheet-head { background: ${TREE} right 56px ce
 /* the start screen: a few still flakes over its own background, under its cards */
 html.season-${id} .home.sh-home::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${FLAKES} 0 0 / 180px 220px repeat; } /* (its own layer: the start screen keeps its own sea, overlay and Dusk sunset) */
 /* the logo: a cap of snow (over its top, outside the layout) */
-html.season-${id} .home.sh-home .sh-brand .hm-logo { background: ${LOGO_CAP} center top / 100% auto no-repeat; overflow: visible; }
 /* the map cards: a thin snow edge on the picture (the board stays clear) */
 html.season-${id} .hm-map::after { background: var(--season-snow) left top / 64px auto repeat-x; }
 `;
+
+/** The installed app's icon: the manifest keeps one address (manifest.webmanifest); sw.js answers it with the Christmas icons in the
+ *  season when the setting is on. A worker cannot read localStorage, so the page leaves the setting in a small cache entry of its own
+ *  (SEASON_CACHE in sw.js, kept when old caches are cleaned up), at start and on every change. */
+export const SEASON_CACHE = "colonist-season", SEASON_ENTRY = "./__season.json";
+function tellWorker() {
+  try {
+    if (typeof caches === "undefined") return;
+    let force = null; try { force = window.__colonistSeasonForce || localStorage.getItem("colonist.seasonForce"); } catch (_) { force = null; }
+    const body = JSON.stringify({ on: seasonOn(), force: force || null, wd: !!navigator.webdriver });
+    caches.open(SEASON_CACHE).then((c) => c.put(SEASON_ENTRY, new Response(body, { headers: { "content-type": "application/json" } }))).catch(() => {});
+  } catch (_) { /* no cache storage (private mode, an old browser): the normal manifest */ }
+}
 
 /** Puts the season's class and style on the page (or takes them off); call again when the setting changes. */
 export function applySeasonUi() {
@@ -180,6 +191,11 @@ export function applySeasonUi() {
   const id = seasonId(), H = document.documentElement;
   [...H.classList].filter((c) => c.startsWith("season-")).forEach((c) => H.classList.remove(c));
   let st = document.getElementById("season-style");
+  const icon = document.querySelector('link[rel="icon"]'), want = `./assets/favicon${id === "xmas" ? "-xmas" : ""}.svg`; // the tab icon follows (the home-screen icon stays: phones keep it)
+  if (icon && icon.getAttribute("href") !== want) icon.setAttribute("href", want);
+  const touch = document.querySelector('link[rel="apple-touch-icon"]'), th = `./assets/pwa/apple-touch-icon${id === "xmas" ? "-xmas" : ""}.png`;
+  if (touch && touch.getAttribute("href") !== th) touch.setAttribute("href", th);
+  tellWorker();
   if (!id) { st?.remove(); return; }
   if (!st) { st = document.createElement("style"); st.id = "season-style"; document.head.appendChild(st); }
   st.textContent = CSS(id);

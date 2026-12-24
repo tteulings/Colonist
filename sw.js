@@ -1,6 +1,6 @@
 // Network-first service worker: always try fresh files (the app updates often),
 // fall back to the cache so the game still starts offline.
-const CACHE = "colonist-v2098";
+const CACHE = "colonist-v2099";
 const SHELL = [
   "./", "./index.html", "./styles.css", "./manifest.webmanifest", "./assets/favicon.svg",
   "./themes/base.css", "./themes/theme-sunny.css", "./themes/theme-wood.css", "./themes/theme-silhouette.css", "./themes/theme-classic.css", "./themes/six.css", "./themes/seafarers.css", "./themes/hotseat.css", "./themes/stats.css", "./themes/avatar.css", "./themes/avatar-detail.css", "./src/avatar-anim.js", "./themes/review.css", "./themes/review-ai.css", "./themes/sunny-night.css", "./themes/sunny-dusk.css", "./themes/profiles.css", "./themes/history.css", "./src/history.js", "./themes/lessons.css", "./src/lessons.js", "./src/lessons-data.js", "./src/lessons-row.js", "./src/lessons-eval.js", "./src/lessons-view.js", "./src/lessons-geo.js", "./src/lessons-worker.js", "./themes/bots.css", "./themes/coherence.css", "./themes/i18n.css", "./themes/post.css", "./src/post-model.js", "./src/post-facts.js", "./src/review/verdict.js", "./src/review/verdict-data.js", "./src/post-text.js", "./src/post-ui.js", "./src/post-snippet.js", "./src/post-map.js", "./src/post-board.js", "./src/post-tabs.js", "./src/post-hist.js", "./src/bots-mountain.js", "./src/post-install.js", "./src/post-home.js", "./src/post-game.js", "./src/review/home-items.js", "./src/i18n-nl-199p.js", "./src/i18n-nl-199r.js", "./src/i18n-nl-199l.js", "./src/i18n-nl-201.js", "./src/i18n-nl-w51.js", "./src/i18n-nl-w81.js", "./src/i18n-nl-w67.js", "./src/i18n-nl-w43s.js", "./src/i18n-nl-w49.js", "./src/review/coach-rules.js", "./src/review/analysis-facts.js", "./src/review/analysis-text.js", "./src/ui-icons.js", "./src/resources.js", "./src/core/constants.js", "./src/sim/core/constants.js", "./src/sim/index.js", "./src/core/events.js", "./src/sim/core/events.js", "./src/api/engine.js", "./src/sim/core/engine.js", "./src/api/actions.js", "./src/sim/core/actions.js", "./src/ui/intent.js", "./src/bots/registry.js", "./src/sim/bots/registry.js", "./src/bots/index.js", "./src/sim/bots/play.js", "./src/bots/host.js", "./src/sim/bots/host.js", "./src/bots/legacy.js", "./src/sim/bots/legacy.js", "./src/bots/search.js", "./src/sim/bots/search-bot.js", "./src/bots/probe.js", "./src/sim/bots/probe.js", "./src/bots/inapp.js", "./src/bots-page.js", "./src/nav.js", "./src/bot-stats.js",
@@ -21,6 +21,7 @@ const SHELL = [
   "./assets/icons/ui-end-turn.svg", "./assets/icons/ui-logo.svg", "./assets/icons/ui-trade.svg",
   "./assets/avatars/avatar-human.svg", "./assets/avatars/avatar-pioneer.svg", "./assets/avatars/avatar-sage.svg",
   "./assets/avatars/avatar-vector.svg", "./assets/pwa/apple-touch-icon.png", "./assets/pwa/icon-192.png",
+  "./assets/favicon-xmas.svg", "./assets/pwa/apple-touch-icon-xmas.png", "./assets/pwa/icon-192-xmas.png", // w92 the seasonal look
   "./src/sim/review/grade.js",
   "./src/review/setup-spots.js", "./src/board-link.js", "./src/sim/bots/basis.js", "./src/sim/bots/search.js", "./src/sim/bots/parallel.js", "./src/sim/bots/aims.js",
 ];
@@ -28,10 +29,29 @@ const SHELL = [
 // v1.34: the page asks a new worker which version it brings (index.html), so a cold launch that already runs
 // the new files offers no update; colonist-v184 → "1.34" (CACHE is bumped with APP_VERSION every release)
 // v2.0: from 2.0 on the version is written out (the old "colonist-vABBC" pattern cannot say 2.0 or 2.0.1); it must equal APP_VERSION
-const VERSION = "2.0.98";
+const VERSION = "2.0.99";
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "version" && event.ports[0]) event.ports[0].postMessage({ version: VERSION });
 });
+
+// w92 the seasonal look, the installed app's icon: one manifest address. In the season (the same dates as SEASONS in
+// src/themes/season.js; tests/season-w92.js checks every day of the year against it) and with the setting on, the worker answers
+// manifest.webmanifest with the Christmas icons; only the icon paths differ. The page leaves the setting in SEASON_CACHE
+// ({ on, force, wd }); with no entry, a broken one or any error: the normal manifest.
+const SEASON_CACHE = "colonist-season", SEASON_ENTRY = "./__season.json";
+const XMAS_ICONS = { "assets/pwa/icon-192.png": "assets/pwa/icon-192-xmas.png", "assets/pwa/icon-512.png": "assets/pwa/icon-512-xmas.png", "assets/pwa/icon-maskable-512.png": "assets/pwa/icon-maskable-512-xmas.png" };
+function xmasDay(d) { const m = d.getMonth() + 1; return m === 12 || (m === 1 && d.getDate() <= 6); } // 1 December to 6 January
+async function seasonManifest(response) {
+  try {
+    if (!response || response.status !== 200) return response;
+    const hit = await (await caches.open(SEASON_CACHE)).match(SEASON_ENTRY); if (!hit) return response;
+    const s = await hit.json(); if (!s || typeof s !== "object" || s.on !== true || s.force === "none") return response;
+    if (!(s.force === "xmas" || (!s.force && !s.wd && xmasDay(new Date())))) return response;
+    const m = await response.clone().json(); if (!Array.isArray(m.icons) || !m.icons.every((i) => XMAS_ICONS[i.src])) return response;
+    m.icons = m.icons.map((i) => ({ ...i, src: XMAS_ICONS[i.src] }));
+    return new Response(JSON.stringify(m, null, 2), { status: 200, headers: { "content-type": "application/manifest+json" } });
+  } catch (e) { return response; }
+}
 
 self.addEventListener("install", (event) => {
   // The shell is fetched past the HTTP cache too, or a fresh SW could precache stale files.
@@ -48,7 +68,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE && key !== SEASON_CACHE /* w92: the season setting, not an old version */).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -79,5 +99,6 @@ self.addEventListener("fetch", (event) => {
         return cached().then((hit) => hit || response); // not OK: the cached copy if there is one, else the error as it is
       })
       .catch(() => cached())
+      .then((r) => (/\/manifest\.webmanifest$/.test(new URL(request.url).pathname) ? seasonManifest(r) : r))
   );
 });
