@@ -192,6 +192,8 @@ class View {
   dom() {
     if (!document.getElementById("b3dCss")) { const s = document.createElement("style"); s.id = "b3dCss"; s.textContent = CSS; document.head.appendChild(s); }
     const c = (this.canvas = document.createElement("canvas")); c.id = "board3d"; c.tabIndex = 0; c.setAttribute("role", "img"); this.g.canvas.after(c);
+    // the board picks as the finger lifts; the click the browser makes of that same touch afterwards would press whatever the pick just opened there (a player in "Steal from"). As on the flat board: a touch on the board never becomes a click
+    c.addEventListener("touchend", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     const b = (this.btn = document.createElement("button")); b.id = "b3dBtn"; b.type = "button"; b.className = "btn"; b.hidden = true; b.setAttribute("data-i18n-skip", ""); b.addEventListener("click", () => { if (this.shown) this.toFlat(false); else { this.hold = null; this.flatAt = 0; this.look(); } }); (document.querySelector("#boardWrap .board-tools") || document.getElementById("boardWrap")).appendChild(b);
     this.ro = new ResizeObserver(() => this.board?.resize()); this.ro.observe(document.getElementById("boardWrap"));
   }
@@ -237,6 +239,15 @@ const CSS = `
 #b3dBtn{pointer-events:auto;min-width:48px;height:44px;padding:0 12px;font-weight:700}
 #b3dBtn[hidden]{display:none}
 #b3dOk{position:absolute;left:0;top:0;width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;font-size:22px;z-index:3;transition:none}
-#boardWrap:has(#board3d.on) #turnBanner{pointer-events:none}
-#boardWrap:has(#board3d.on) #turnBanner button{pointer-events:auto}
+@media (min-width:901px) and (min-height:501px){
+#boardWrap:has(#board3d.on) #turnBanner{position:relative;box-sizing:border-box;max-width:264px}
+#boardWrap:has(#board3d.on) #turnBanner .banner-text span{-webkit-line-clamp:3}
+#boardWrap:has(#board3d.on) #turnBanner:has(#cancelActionBtn:not([hidden])){width:264px;gap:9px}
+#boardWrap:has(#board3d.on) #turnBanner:has(#cancelActionBtn:not([hidden])) .banner-text{flex:1;padding-right:0}
+#boardWrap:has(#board3d.on) #turnBanner:has(#cancelActionBtn:not([hidden])) .banner-text b{font-size:18px;line-height:28px;padding-right:84px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#boardWrap:has(#board3d.on) #turnBanner:has(#cancelActionBtn:not([hidden])) .banner-text span{line-height:1.25;font-size:13px}
+#boardWrap:has(#board3d.on) #cancelActionBtn{position:absolute;right:6px;top:6px;height:30px;min-height:30px;padding:0 10px;font-size:13px}
+#boardWrap:has(#board3d.on) #cancelActionBtn::after{content:"";position:absolute;inset:-6px -6px -8px -6px}
+#boardWrap:has(#board3d.on) #cancelActionBtn .kbd{display:none}
+}
 html[data-motion="reduced"] #board3d{transition:none}`;
