@@ -53,7 +53,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2096"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2097"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -193,6 +193,7 @@ const HAND_MOVERS = new Set(["stole", "discarded", "traded", "bankTraded", "gold
 
 const CONFIRM_MODES = ["always", "unsure", "never"];
 const UNDO_MODES = ["timed", "always"]; // Settings > Game > Undo: 8 seconds (default) | Always (until something new happens)
+const STEAL_SHEET_GUARD_MS = 350; // the "Steal from" sheet takes no finger or mouse in its first moment on screen
 const CONFIRM_TAP_GUARD_MS = 380; // a 2nd tap this soon on a picked spot is a double tap, never a confirm
 const ROBBER_SETTLE_MS = 2800; // one victim (or none): the robber move resolves by itself after this
 const SHORT_DEV = { knight: "Knight", roadBuilding: "Roads", yearOfPlenty: "Plenty", monopoly: "Monopoly" };
@@ -1422,7 +1423,8 @@ class ColonistFullGame extends GameCore {
       if (this.phase === "pre_roll" && !robberMode && !this.pendingDiscard) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y); const n = this.findNodeAt(w.x, w.y, () => true), sw = this._seaShipWhy?.(player, w.x, w.y, n); if (sw) this._flashPrompt(sw, 4500, "ship"); else if (n != null) this._flashPrompt("Roll the dice first, then build."); } // w69 your own ship (nearer than the corner): why it can't move yet
       return;
     }
-    if (this.pendingDiscard || this.robberVictimOptions?.length > 0) return;
+    if (this.pendingDiscard) return;
+    if (this.robberVictimOptions?.length > 0) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y), v = this._stealAt(w.x, w.y, event.t ?? event.timeStamp); if (v != null) this._applySteal(player, v); return; }
 
     const { x: sx, y: sy } = this.getCanvasPoint(event);
     const world = this.screenToWorld(sx, sy);
@@ -1439,6 +1441,9 @@ class ColonistFullGame extends GameCore {
         this._applyRobber(player, cb.id, cb.victim);
         return;
       }
+      const when = event.t ?? event.timeStamp; if (cb && this._stealTooSoon(when)) return; // the second half of a double tap: it confirms nothing and chooses nobody
+      const rob = cb ? this._stealAt(x, y, when) : null; // w86 a tap on a marked village or city of the chosen tile = that player in "Steal from"
+      if (rob != null) { if (this.confirmPlacements) { cb.victim = rob; this.sfx.click(); this.render(); } else this._applyRobber(player, cb.id, rob); return; }
       const hexId = this.findHexAt(x, y);
       if (hexId == null) return;
       const legalHex = this.api.robberHexes(player.id).has(hexId); // the engine's moveRobber targets
@@ -1866,7 +1871,7 @@ class ColonistFullGame extends GameCore {
       // Hover targets come from the tap point itself (never from an earlier drag)
       const world = this.screenToWorld(p.x, p.y);
       this.updateHoverTargets(world.x, world.y);
-      this.handleBoardClick({ clientX: ts.startCX ?? touch.clientX, clientY: ts.startCY ?? touch.clientY });
+      this.handleBoardClick({ clientX: ts.startCX ?? touch.clientX, clientY: ts.startCY ?? touch.clientY, t: ts.startTime });
       this.hoverNodeId = this.hoverEdgeId = this.hoverHexId = null;
       this.hoverTooltip = "";
       this.renderStatusAndControls();
@@ -2190,6 +2195,7 @@ class ColonistFullGame extends GameCore {
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    if (key === "enter" && target?.closest?.("button, a[href], [role='button']")) return; // Enter on a focused button is that button's own press (a player in "Steal from", Cancel)
     if (key === "enter" && this.confirmBuild && this.currentPlayer?.isHuman) {
       // Enter confirms the selected spot / robber tile (Confirm placements on)
       this._confirmViaIcon();
@@ -2572,6 +2578,7 @@ class ColonistFullGame extends GameCore {
       <div class="sheet-head"><h3 id="tradeTitle">${icon("trade")}Trade</h3>
         <button type="button" id="tradeModalClose" class="btn ghost icon-only" aria-label="Close">${icon("close")}</button></div>
       <div class="trade-body" id="tradeBody">
+        <div id="tradeCounterLine" class="tcline" hidden></div>
         <div class="tlbl give"><span>You give</span><small class="tlbl-na">tap a card to give it</small></div>
         <div id="tradeOfferGrid" class="tgrid give" role="group" aria-label="You give"></div>
         <div class="tlbl"><span>You get</span><small class="tlbl-na">from the bank or a player</small></div>
@@ -2636,6 +2643,7 @@ class ColonistFullGame extends GameCore {
 
   closeTradeModal() {
     if (!this.tradeModal) return;
+    if (this._counter) { this._counterClose(); return; } // w89 a counter-offer: closing the sheet goes back to the offer
     if (this.tradeModal.style.display !== "none" && this.tradeProposalResult) {
       this.tradeProposalResult.innerHTML = ""; // drop any pending counter-offer buttons
     }
@@ -2686,7 +2694,7 @@ class ColonistFullGame extends GameCore {
 
   /** Add (+1) or take back (-1) one card on the give or get side. Never give and get the same kind. */
   _tradePick(side, r, d) {
-    const player = this.currentPlayer;
+    const player = this._tradeSeat();
     if (!player?.isHuman) return;
     const mine = side === "give" ? this.tradeOffer : this.tradeRequest;
     const other = side === "give" ? this.tradeRequest : this.tradeOffer;
@@ -2707,14 +2715,15 @@ class ColonistFullGame extends GameCore {
   }
 
   buildTradeGrids() {
-    const player = this.currentPlayer;
+    const player = this._tradeSeat();
     if (!player) return;
     this._renderTradePicks(this.tradeOfferGrid, "give", player);
     this._renderTradePicks(this.tradeRequestGrid, "get", player);
     this._renderTradePlayers(player);
     // w51: your own harbours in the "You give" header (the cards carry each rate; this says why)
     const na = document.querySelector(".tlbl.give .tlbl-na");
-    if (na) {
+    if (na && this._counter) { na.classList.remove("ports"); na.innerHTML = "<span>tap a card to give it</span>"; } // no bank in a counter-offer
+    else if (na) {
       const own = new Set(); [...player.settlements, ...player.cities].forEach((id) => (this.geometry?.nodes[id]?.ports || []).forEach((t) => own.add(t)));
       const rates = [...(own.has("any") ? ['<span class="hb">3:1</span>'] : []), ...RESOURCES.filter((r) => own.has(r)).map((r) => `<span class="hb">2:1${icon(r)}</span>`)];
       na.innerHTML = rates.length ? `<span>Your harbours</span> ${rates.join(" ")}` : "<span>tap a card to give it</span>";
@@ -2740,7 +2749,7 @@ class ColonistFullGame extends GameCore {
       const name = RESOURCE_LABEL[r];
       const stock = this.bank[r];
       const usable = side === "give" ? have > 0 : true;
-      const out = side === "get" && stock <= 0;
+      const out = side === "get" && stock <= 0 && !this._counter; // (a counter-offer goes to one player: the bank's stock says nothing)
       const rate = this.getPlayerTradeRate(player, r);
       // v1.31 (ux-132): one meaning per number. The card's numeral is what you hold NOW; under every card (give and get)
       // "4 → 2": now → after this trade, so nobody has to count. The bank route's own result is on its button.
@@ -2750,11 +2759,11 @@ class ColonistFullGame extends GameCore {
       // v1.43: the get row is about what you can GET: the bank's stock is always on the card (tag); your own count only once
       // you ask for that card ("you 2 → 3"), so it no longer reads as what the other players hold
       const sub = side === "give" ? (n ? arrow : "") // v1.89: the card's numeral is the count; "have → after" appears only once a card is picked
-        : out ? "bank empty" : n ? `<span class="na">you ${have} → <b class="up">${after}</b></span>` : `<span class="na tbk${this._bankLow(stock)}" title="The bank has ${stock} ${name}">${icon("bank")}${stock}</span>`;
-      const low = side === "get" && stock > 0 && stock <= 3 ? `<span class="rate-tag low" title="The bank has ${stock} ${name} left">${stock} left</span>` : "";
-      const label = side === "give" ? `Give one more ${name} (you have ${have}${n ? `, giving ${n}, ${after} after` : ""})` : `Get one more ${name} (you have ${have}${n ? `, asking ${n}, ${after} after` : ""}) · bank has ${stock}`;
+        : out ? "bank empty" : this._counter && !n ? "" : n ? `<span class="na"><span class="yo">you</span> ${have} → <b class="up">${after}</b></span>` : `<span class="na tbk${this._bankLow(stock)}" title="The bank has ${stock} ${name}">${icon("bank")}${stock}</span>`;
+      const low = side === "get" && !this._counter && stock > 0 && stock <= 3 ? `<span class="rate-tag low" title="The bank has ${stock} ${name} left">${stock} left</span>` : "";
+      const label = side === "give" ? `Give one more ${name} (you have ${have}${n ? `, giving ${n}, ${after} after` : ""})` : `Get one more ${name} (you have ${have}${n ? `, asking ${n}, ${after} after` : ""})${this._counter ? "" : ` · bank has ${stock}`}`;
       return `<div class="tcell ${r}${n ? " pick" : ""}${usable ? "" : " none"}${out ? " out" : ""}" data-hand="${side === "give" ? r : ""}" data-res="${r}">
-        <button type="button" class="tpick" data-${side}="${r}" aria-label="${label}" ${usable ? "" : "aria-disabled=\"true\""}>${side === "give" ? `<span class="rate-tag${rate < baseRate ? " port" : ""}" title="${rate} ${name} for 1 card from the bank">${rate}:1</span>` : low}<span class="tcard card" data-card="${r}" data-n="${Math.max(1, Math.min(num, 4))}">${cardSvg(r)}${side === "give" ? `<span class="tnum">${num}</span>` : ""}</span><small${side === "get" ? ' class="stock"' : ""}>${sub}</small></button>
+        <button type="button" class="tpick" data-${side}="${r}" aria-label="${label}" ${usable ? "" : "aria-disabled=\"true\""}>${side === "give" ? this._counter ? "" : `<span class="rate-tag${rate < baseRate ? " port" : ""}" title="${rate} ${name} for 1 card from the bank">${rate}:1</span>` : low}<span class="tcard card" data-card="${r}" data-n="${Math.max(1, Math.min(num, 4))}">${cardSvg(r)}${side === "give" ? `<span class="tnum">${num}</span>` : ""}</span><small${side === "get" ? ' class="stock"' : ""}>${sub}</small></button>
         ${n ? `<b class="tbadge">${n}</b>` : ""}<button type="button" class="tminus" data-${side}-minus="${r}" aria-label="${side === "give" ? "Give" : "Get"} one ${name} less" ${n ? "" : "tabindex=\"-1\" aria-hidden=\"true\""}>${icon("minus")}</button>
       </div>`;
     }).join("");
@@ -2862,7 +2871,7 @@ class ColonistFullGame extends GameCore {
   /** Your hand changed while the sheet is open (Rush rolls, a steal): redraw it, keep picks you can still pay. */
   _syncTradeSheet() {
     if (!this.tradeModal || this.tradeModal.style.display === "none") return;
-    const player = this.currentPlayer;
+    const player = this._tradeSeat();
     if (!player?.isHuman) return;
     RESOURCES.forEach((r) => { this.tradeOffer[r] = Math.min(this.tradeOffer[r], player.resources[r]); });
     const hint = document.querySelector("#tradeHint");
@@ -2893,6 +2902,7 @@ class ColonistFullGame extends GameCore {
   }
 
   updateTradeButtons() {
+    if (this._counter) { this._counterButtons(); return; }
     const player = this.currentPlayer;
     if (!player || !player.isHuman) return;
     const offerTotal = sumResources(this.tradeOffer);
@@ -2941,6 +2951,7 @@ class ColonistFullGame extends GameCore {
 
   /** Bank / harbour route: your rate × each card you get, in one tap. */
   handleHumanBankTrade() {
+    if (this._counter) { this.closeTradeModal(); return; } // w89 the left button is "Back" in a counter-offer
     const player = this.currentPlayer;
     if (!player || !player.isHuman || this.winner || this.phase !== "main" || (this._robberInProgress() || this._seaHumanBlocked()) /* ⚓ gold pick */) return;
     const plan = this._bankPlan(player);
@@ -2986,6 +2997,7 @@ class ColonistFullGame extends GameCore {
 
   /** Footer "Offer" button: ask every player at once. */
   _onTradeProposalBtn() {
+    if (this._counter) { this._sendCounter(); return; }
     this.handleHumanPlayerTrade();
   }
 
@@ -3085,7 +3097,7 @@ class ColonistFullGame extends GameCore {
    * non-blocking card as in Rush — board and hand stay usable — and declined automatically
    * after 15 s (a thin bar shows the time left).
    */
-  showIncomingTrade(fromPlayer, give, want, to = this._me()) {
+  showIncomingTrade(fromPlayer, give, want, to = this._me(), counterOf = null) {
     return new Promise((resolve) => {
       // pass & play, one person asks another: the cover hands over the phone even if they can't pay
       // (the ✓ is then disabled), so the answer never gives their hand away
@@ -3093,15 +3105,16 @@ class ColonistFullGame extends GameCore {
       if (ask ? !hasResources(fromPlayer.resources, give) : !this._offerPossible(fromPlayer, give, want, to)) { resolve(false); return; }
       this._offerSeq = (this._offerSeq || 0) + 1;
       const id = this._offerSeq;
-      this.pendingIncomingTrade = { fromPlayer, to, give, want, resolve, id, ask, ms: CLASSIC_OFFER_MS };
+      this.pendingIncomingTrade = { fromPlayer, to, give, want, resolve, id, ask, counterOf, ms: CLASSIC_OFFER_MS };
+      const own = this.pendingIncomingTrade;
       // pass & play: no time limit (the phone first has to reach the right person)
       // v1.2x: touching / holding the card pauses the countdown (as in Rush)
       if (!this.hotseat) {
-        let left = CLASSIC_OFFER_MS;
+        own.left = CLASSIC_OFFER_MS;
         const tick = () => {
           if (this.pendingIncomingTrade?.id !== id) return;
-          if (!this._offerHeld) left -= 100;
-          if (left > 0) { this._later(tick, 100); return; }
+          if (!this._offerHeld && !this._counter) own.left -= 100; // w89 the clock stands still while you write a counter-offer
+          if (own.left > 0) { this._later(tick, 100); return; }
           this.emit({ type: "tradeAnswered", answer: "expired", from: fromPlayer.id });
           this.resolveIncomingTrade(false, true);
         };
@@ -3150,6 +3163,179 @@ class ColonistFullGame extends GameCore {
     this._renderRushOffers();
     this.render();
     resolve(accepted);
+  }
+
+  // ── w89 A counter-offer to the player who made you an offer (Classic card, Rush card, pass & play) ──
+
+  /** Whose cards the trade sheet is about: yours, or in a counter-offer the person who got the offer (Classic: it is then another player's turn). */
+  _tradeSeat() { return this._counter?.human || this.currentPlayer; }
+
+  /** The open offer with this id, the same shape for the Classic card and a Rush card: { raw, id, from, to, give, want } (give / want as its maker sees them), or null. */
+  _counterSource(id) {
+    const pit = this.pendingIncomingTrade;
+    if (!this.rush) return pit && pit.id === id ? { raw: pit, id, from: pit.fromPlayer, to: pit.to || this._me(), give: pit.give, want: pit.want } : null;
+    const o = this.rush.offers?.find((x) => x.id === id);
+    return o ? { raw: o, id, from: this.players[o.fromId], to: this._me(), give: o.give, want: o.want } : null;
+  }
+
+  /**
+   * May this offer be answered with a counter-offer? One per offer, one level deep, and only where it can lead to something. Judged by what
+   * everybody at the table can see (points, hand sizes, the bot's level), so a missing button says nothing about a hidden hand.
+   */
+  _counterAllowed(src) {
+    if (!src?.to?.isHuman || !src.from || this.winner || this.autoplayInterval || src.raw.countered || src.raw.counterOf != null) return false;
+    if (sumResources(src.to.resources) < 1 || sumResources(src.from.resources) < 1) return false;
+    if (this.rush && (this.rush.paused || this.phase !== "main" || this._rushHumanReady())) return false;
+    if (src.from.isHuman) return true;
+    const strat = this._aiStrat(src.from);
+    if (isRulesBot(src.from) || strat.trading === "none" || strat.trading === "conservative") return false; // never trades on another's terms
+    if (this._aiHelpsLeader(src.to)) return false;
+    return !(strat.awareness === "advanced" && src.to.publicVictoryPoints >= src.from.publicVictoryPoints + 2);
+  }
+
+  /** The trade sheet for a counter-offer, filled in with the offer seen from your side. */
+  _openCounter(id) {
+    const src = this._counterSource(id);
+    if (!this.tradeModal || !this._counterAllowed(src) || (this.hotseat && (this.hsCoverOn != null || this.viewerId !== src.to.id))) return;
+    if (this.tradeModal.style.display !== "none") this.closeTradeModal();
+    if (this.trayMode) this.closeTray();
+    this.hideDevCardPicker?.();
+    this._offerHeld = false;
+    this._counter = { id, human: src.to, from: src.from };
+    this._clearTradeAnswers();
+    this.tradeOffer = makeEmptyResources(); this.tradeRequest = makeEmptyResources();
+    RESOURCES.forEach((r) => { this.tradeOffer[r] = Math.min(src.want[r] || 0, src.to.resources[r]); this.tradeRequest[r] = src.give[r] || 0; });
+    this._counterDress(src);
+    this.tradeModal.style.display = "";
+    this._tradeHint("");
+    this._refreshTradeGrids();
+    this._renderRushOffers();
+    this._syncScrim?.();
+    this.sfx.click();
+    this.tradeModal.querySelector("#tradeBody [data-give]:not([aria-disabled])")?.focus?.({ preventScroll: true });
+  }
+
+  /** The sheet's words and parts for a counter-offer (src) or an ordinary trade (null). */
+  _counterDress(src) {
+    const el = this.tradeModal, q = (s) => el.querySelector(s);
+    el.classList.toggle("counter", !!src);
+    const line = q("#tradeCounterLine");
+    line.hidden = !src;
+    line.innerHTML = src ? `${this._av(src.from)}<span class="tcl"><b>Counter-offer to ${src.from.name}</b><small><span>First offer:</span> ${this._tradeDealHtml(src.want, src.give)}</small></span>` : "";
+    q("#tradeTitle").innerHTML = `${icon("trade")}${src ? "Counter-offer" : "Trade"}`;
+    q("#tradeModalClose").setAttribute("aria-label", src ? "Back to the offer" : "Close");
+    q("#tradeRequestGrid").previousElementSibling.querySelector(".tlbl-na").textContent = src ? `only from ${src.from.name}` : "from the bank or a player";
+    if (src) el.setAttribute("aria-label", `Counter-offer to ${src.from.name}`); else el.removeAttribute("aria-label");
+    if (src) el.removeAttribute("aria-labelledby"); else el.setAttribute("aria-labelledby", "tradeTitle");
+  }
+
+  /** The two footer buttons of a counter-offer: back to the offer, or send it. */
+  _counterButtons() {
+    const c = this._counter, src = this._counterSource(c.id), give = sumResources(this.tradeOffer), get = sumResources(this.tradeRequest);
+    const same = !!src && RESOURCES.every((r) => this.tradeOffer[r] === (src.want[r] || 0) && this.tradeRequest[r] === (src.give[r] || 0));
+    const back = this.tradeExecuteBtn, send = this.tradeProposalBtn;
+    back.disabled = false;
+    back.classList.remove("ready", "idle");
+    back.innerHTML = `${icon("undo")}<span class="rt"><b>Back</b><small>to the first offer</small></span>`;
+    back.setAttribute("aria-label", "Back to the offer");
+    const why = !give ? "pick to give" : !get ? "pick to get" : same ? "change it first" : "";
+    send.disabled = !!why;
+    send.classList.add("primary"); send.classList.remove("sent");
+    send.innerHTML = `${icon("trade")}<span class="rt"><b>Send</b><small>${why || `<span>to</span> ${c.from.name}`}</small></span>`;
+    send.setAttribute("aria-label", `Send the counter-offer to ${c.from.name}${why ? `: ${why}` : ""}`);
+  }
+
+  /** The sheet goes away and the offer card comes back as it was (its clock ran no further meanwhile). */
+  _counterClose() {
+    const id = this._counter?.id;
+    this._counter = null;
+    this._counterDress(null);
+    this._swallowTaps(this.tradeModal.getBoundingClientRect());
+    this.closeTradeModal();
+    this._offerTapBlockUntil = performance.now() + 450; // the second tap of a double tap on Back must not answer the offer
+    this._renderRushOffers();
+    const card = id != null && this.rushOffersEl?.querySelector(`[data-offer="${id}"]`);
+    if (card) (card.querySelector("[data-counter-offer]") || card.querySelector("[data-accept]:not(:disabled)") || card.querySelector("[data-decline]"))?.focus?.({ preventScroll: true });
+  }
+
+  /** The second tap of a double tap, where a sheet just closed, reaches nothing below it (the dock, the hand, the board). Keyboard clicks pass. */
+  _swallowTaps(box, ms = 450) {
+    const until = performance.now() + ms, types = ["pointerdown", "pointerup", "click"];
+    let eaten = false; // a tap that began in time is swallowed whole
+    const on = (e) => {
+      if (e.type === "click" && !e.detail) return;
+      if (e.type === "pointerdown") eaten = performance.now() < until && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+      if (!eaten) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    types.forEach((t) => window.addEventListener(t, on, true));
+    setTimeout(() => types.forEach((t) => window.removeEventListener(t, on, true)), ms + 700);
+  }
+
+  /** The offer went away while you were writing (Rush: the cards were spent, or the dice rolled a 7). */
+  _counterGone() {
+    this._counter = null;
+    this._counterDress(null);
+    this.closeTradeModal();
+    this.pushToast("That offer is no longer open.", "important");
+  }
+
+  /** Send: your `respondTrade` with the answer "counter". The bot answers at once by its own rules; a person gets the phone. */
+  _sendCounter() {
+    const c = this._counter, src = c && this._counterSource(c.id);
+    if (!src || this.tradeProposalBtn.disabled) return;
+    const give = copyResources(this.tradeOffer), want = copyResources(this.tradeRequest);
+    const r = this.api.act({ actor: src.to.id, type: "respondTrade", offer: src.id, answer: "counter", give, want }, { counter: true });
+    if (r.ok) return;
+    // a counter-offer the bot has no cards for is a plain no, with the same words as any other no: the answer never tells what it holds
+    if (!src.from.isHuman && hasResources(src.to.resources, give) && !hasResources(src.from.resources, want)) this._counterNo(src, give, want);
+    else this._tradeHint(this._say(r.reason));
+  }
+
+  /** The counter-offer itself (UiEngine._do_respondTrade). */
+  _counterNow(id, give, want) {
+    const src = this._counterSource(id);
+    if (!src) return;
+    give = { ...makeEmptyResources(), ...give }; want = { ...makeEmptyResources(), ...want };
+    if (src.from.isHuman) { this._counterToPerson(src, give, want); return; }
+    if (!this.aiEvaluateTrade(src.from, give, want, src.to)) { this._counterNo(src, give, want); return; }
+    this.emit({ type: "tradeAnswered", answer: "counterMade", seat: src.to.id, to: src.from.id, give, want });
+    const at = document.querySelector("#tradeRequestGrid .pick")?.getBoundingClientRect();
+    this._stTrade(src.from, src.to, want, give); // (as an accepted offer: the bot's side first)
+    RESOURCES.forEach((x) => { src.to.resources[x] += want[x] - give[x]; src.from.resources[x] += give[x] - want[x]; });
+    this.emit({ type: "traded", seat: src.to.id, partner: src.from.id, gave: give, got: want, style: "counter" });
+    if (this.rush) this.rush.offers = this.rush.offers.filter((o) => o.id !== id); else this.pendingIncomingTrade = null;
+    this._counter = null;
+    this._counterDress(null);
+    this.closeTradeModal();
+    this._offerAnsweredAt = performance.now();
+    this._animateTradeCards(give, want, at ? { getBoundingClientRect: () => at } : null);
+    this.pushToast(`${src.from.name} says yes: got ${resourceString(want)} for ${resourceString(give)}`, "important");
+    if (this.rush) this._rushAfterAction(src.to);
+    this._renderRushOffers();
+    this.render();
+    src.raw.resolve?.(true);
+  }
+
+  /** The bot says no: the first offer stays on the table with a fresh clock, without a second counter-offer. */
+  _counterNo(src, give, want) {
+    this.emit({ type: "tradeAnswered", answer: "counterMade", seat: src.to.id, to: src.from.id, give, want });
+    this.emit({ type: "tradeAnswered", answer: "counterRejected", seat: src.from.id, to: src.to.id });
+    src.raw.countered = true;
+    if (this.rush) src.raw.expiresAt = this.rush.clockMs + RUSH_OFFER_MS; else src.raw.left = CLASSIC_OFFER_MS;
+    this._counterClose();
+    this.render();
+  }
+
+  /** Pass & play, a person's offer: the counter-offer takes its place and the phone goes back to the one who asked (who can say yes or no). */
+  _counterToPerson(src, give, want) {
+    this.emit({ type: "tradeAnswered", answer: "counterMade", seat: src.to.id, to: src.from.id, give, want });
+    this._counter = null;
+    this._counterDress(null);
+    this.closeTradeModal();
+    this.pendingIncomingTrade = null;
+    this.showIncomingTrade(src.to, give, want, src.from, src.id).then(this._guard((ok) => src.raw.resolve(ok ? "countered" : "counterNo")));
   }
 
   /** A bought card flies from the Buy button into your hand; the ticker names it. Nothing else. */
@@ -3230,7 +3416,42 @@ class ColonistFullGame extends GameCore {
     return b ? (b.dataset.victim != null ? "v" : "s") + (b.dataset.victim ?? b.dataset.steal) : null;
   }
 
+  /** Is a press at time t (the finger's own time) still part of the tap that opened "Steal from"? */
+  _stealTooSoon(t) { return !!this._stealKey && (t || performance.now()) < this._stealSeen + STEAL_SHEET_GUARD_MS; }
+
+  /** While you choose whom to rob: the tile, and where the villages and cities (for the pirate: ships) of those players stand: { hexId, spots: [{ x, y, owner, node }] }, or null. Read-only. */
+  _stealSpots() {
+    const me = this.currentPlayer, cb = this.confirmBuild?.type === "robber" ? this.confirmBuild : null, opts = this.robberVictimOptions?.length ? this.robberVictimOptions : null;
+    if (!me?.isHuman || this.winner || !(opts || (this.pendingAction === "robber" && cb))) return null;
+    const hexId = opts ? this.robberHexId : cb.id, hex = this.geometry.hexes[hexId]; if (!hex) return null;
+    const who = opts || this._stealVictims(hexId, me), out = [], pirate = !!this.sea && hex.resource === "sea";
+    if (pirate) hex.edges.forEach((id) => { const e = this.geometry.edges[id]; if (e.ship && who.includes(e.owner)) { const [a, b] = e.nodes.map((n) => this.geometry.nodes[n]); out.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, owner: e.owner, node: null }); } });
+    else hex.corners && this.geometry.nodes.forEach((n) => { if (n.structure && n.adjacentHexes.includes(hexId) && who.includes(n.owner)) out.push({ x: n.x, y: n.y, owner: n.owner, node: n.id }); });
+    return { hexId, spots: out, sel: cb?.victim ?? null, many: who.length > 1 };
+  }
+
+  /** The rings round those villages and cities. at(p): a board point in the units ctx draws in; px: one css pixel in those units. */
+  _drawStealSpots(ctx, at, px, hexSize) {
+    const s = this._stealSpots(); if (!s) return;
+    const r = Math.max(13 * px, hexSize * 0.36);
+    ctx.save();
+    s.spots.forEach((q) => { const p = at(q), on = s.sel == null || s.sel === q.owner; ctx.globalAlpha = on ? 1 : 0.45;
+      [[6.5, "rgba(16,30,36,.75)"], [4, "#FFFFFF"], [1.6, this._classicPc(q.owner).base]].forEach(([w, c]) => { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.lineWidth = w * px; ctx.strokeStyle = c; ctx.stroke(); }); });
+    ctx.restore();
+  }
+
+  /** The player whose village, city or ship on the chosen tile lies right under this tap, or null. Never within the double tap that chose the tile, and never where the tap may mean the next tile. */
+  _stealAt(x, y, t) {
+    const s = this._stealSpots(); if (!s?.many || this._stealTooSoon(t)) return null;
+    const k = this._tapK(), reach = Math.min(20 / k, this.geometry.hexSize * 0.42); let best = null, d0 = reach;
+    s.spots.forEach((q) => { const d = Math.hypot(q.x - x, q.y - y); if (d < d0) { d0 = d; best = q.owner; } });
+    return best;
+  }
+
   _trayPtrDown(e) {
+    // timed by when the finger came down, not by when a slow page hears of it
+    this._trayEarly = !!this._stealKey && this._stealTooSoon(e.timeStamp);
+    if (this._trayEarly) { this._trayEndHold(); return; }
     const key = this._victimKeyAt(e.clientX, e.clientY, e.target);
     this._trayDown = key ? { key, x: e.clientX, y: e.clientY, t: performance.now() } : null;
   }
@@ -3308,9 +3529,11 @@ class ColonistFullGame extends GameCore {
       ["pointerup", "pointercancel", "pointerleave"].forEach((t) => el.addEventListener(t, off));
     }
     const pit = this.pendingIncomingTrade;
+    if (this._counter && !this._counterSource(this._counter.id)) this._counterGone();
     if (this.rush?.offers?.length) {
       const keep = this.rush.offers.filter((o) => this._offerPossible(this.players[o.fromId], o.give, o.want));
       if (keep.length !== this.rush.offers.length) this.rush.offers = keep;
+      if (this._counter && !this._counterSource(this._counter.id)) this._counterGone();
       this._armRushOffer();
     }
     let pitOk = !!pit && this._offerPossible(pit.fromPlayer, pit.give, pit.want, pit.to);
@@ -3326,9 +3549,10 @@ class ColonistFullGame extends GameCore {
     const human = pit?.to || this._me();
     const collapsed = !!this.rush && !!this._offersCollapsed && queue.length > 0; // v0.93: folded into a small "offers" pill
     // v2.00.6 while the robber / steal picker is open the offer card waits (its clock stands still in a 7 anyway): it sat on the lower third of the victim buttons
-    const yielding = !!this.rush && this._offersYield();
+    const yielding = (!!this.rush && this._offersYield()) || !!this._counter; // w89 (also while its counter-offer is being written)
     el.classList.toggle("yield", yielding);
-    const key = queue.map((o) => o.id).join(",") + this.theme?.id + "|" + collapsed + "|" + (human ? human.id + ":" + RESOURCES.map((r) => human.resources[r]).join(",") : "");
+    el.classList.toggle("held", !!this._offerHeld || !!this._counter);
+    const key = queue.map((o) => o.id + (this._counterSource(o.id)?.raw.countered ? "c" : "") + (this._counterAllowed(this._counterSource(o.id)) ? "k" : "")).join(",") + this.theme?.id + "|" + collapsed + "|" + (human ? human.id + ":" + RESOURCES.map((r) => human.resources[r]).join(",") : "");
     if (key === this._lastOffersKey) return;
     this._lastOffersKey = key;
     const n = (res) => RESOURCES.filter((r) => res[r] > 0);
@@ -3357,16 +3581,18 @@ class ColonistFullGame extends GameCore {
     el.innerHTML = more + offers.map((o) => {
       const p = this.players[o.fromId];
       const ok = this._offerPossible(p, o.give, o.want, human);
-      return `<div class="rush-offer${o.classic ? " classic" : " rush"}${this.hotseat ? " no-timer" : ""}${o.classic && this.hotseat ? " hs-offer" : ""}${arriving ? " arriving" : ""}" data-offer="${o.id}" role="group" aria-label="${p.name} offers ${words(o.give)} for your ${words(o.want)}" style="--offer-ms:${CLASSIC_OFFER_MS}ms">
+      const src = this._counterSource(o.id), can = this._counterAllowed(src), said = !!src?.raw.countered; // w89 the counter-offer: once per offer
+      return `<div class="rush-offer${o.classic ? " classic" : " rush"}${can ? " can-counter" : ""}${n(o.give).length > 1 || n(o.want).length > 1 || (!o.classic && human && this._offerCostsBuild(human, o)) ? " full" : ""}${this.hotseat ? " no-timer" : ""}${o.classic && this.hotseat ? " hs-offer" : ""}${arriving ? " arriving" : ""}" data-offer="${o.id}" role="group" aria-label="${p.name} offers ${words(o.give)} for your ${words(o.want)}" style="--offer-ms:${CLASSIC_OFFER_MS}ms">
         ${o.classic ? this._av(p, "rush-offer-avatar") : `<button type="button" class="rush-offer-hide" data-hide aria-label="Hide offers${waiting.length ? ` (${waiting.length} more waiting)` : ""}" title="Hide offers">${this._av(p, "rush-offer-avatar")}<span class="chev" aria-hidden="true">▾</span>${waiting.length ? `<span class="om-n" aria-hidden="true">+${waiting.length}</span>` : ""}</button>`}
         <div class="rush-offer-body">
           ${(() => {
             const warn = human && this._offerCostsBuild(human, o) ? `<span class="owarn" role="img" aria-label="You could not build ${this._offerCostsBuild(human, o)} after this" title="You could not build ${this._offerCostsBuild(human, o)} after this"><svg viewBox="0 0 20 18" aria-hidden="true"><path d="M10 1.5 19 16.5H1Z" fill="#F2B233" stroke="#8A5A00" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 6.5v5" stroke="#3A2600" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.2" fill="#3A2600"/></svg></span>` : "";
             // v0.93 Rush: one compact row, "Give … → Get …" (each half stays together when it wraps)
-            return o.classic ? `${this.hotseat ? `<div class="ro-from"><b>${p.name}</b> offers</div>` : ""}<div class="rush-offer-deal"><span class="ol give">You give</span><span class="grp">${side(o.want)}${warn}</span><span class="ol get">You get</span><span class="grp">${side(o.give)}</span></div>`
+            return o.classic ? `${this.hotseat ? `<div class="ro-from"><b>${p.name}</b> <span>offers you this</span></div>` : ""}<div class="rush-offer-deal"><span class="ol give"><span class="lw">You give</span><span class="ls">Give</span></span><span class="grp">${side(o.want)}${warn}</span><span class="ol get"><span class="lw">You get</span><span class="ls">Get</span></span><span class="grp">${side(o.give)}</span></div>`
               : `<div class="rush-offer-deal"><span class="pr"><span class="ol give">Give</span><span class="grp">${side(o.want)}${warn ? warn.replace("</svg></span>", `</svg><em>no ${this._offerCostsBuild(human, o).replace(/^an? /, "").replace("development card", "card")} after</em></span>`) : ""}</span></span><span class="pr"><span class="ol get">Get</span><span class="grp">${side(o.give)}</span></span></div>`;
-          })()}
+          })()}${said ? '<div class="ro-note">Says no. This still stands.</div>' : src?.raw.counterOf != null ? '<div class="ro-note">This is a counter-offer.</div>' : ""}
         </div>
+        ${can ? `<button type="button" class="rush-offer-counter" data-counter-offer="${o.id}" aria-label="Make ${p.name} a counter-offer" title="Counter-offer">${icon("trade")}<span>Counter</span></button>` : ""}
         <button type="button" class="rush-offer-decline" data-decline="${o.id}" aria-label="Decline">${icon("close")}${o.classic && this.hotseat ? "<span>Decline</span>" : ""}</button>
         <button type="button" class="rush-offer-accept" data-accept="${o.id}" aria-label="Accept: give ${words(o.want)}, get ${words(o.give)}" ${ok ? "" : "disabled"}>${icon("check")}${o.classic && this.hotseat ? "<span>Accept</span>" : ""}</button>
         <span class="offer-time" aria-hidden="true"><i></i></span>
@@ -3380,6 +3606,7 @@ class ColonistFullGame extends GameCore {
     };
     el.querySelectorAll("[data-accept]").forEach((b) => b.addEventListener("click", () => resolve(Number(b.dataset.accept), true)));
     el.querySelectorAll("[data-decline]").forEach((b) => b.addEventListener("click", () => resolve(Number(b.dataset.decline), false)));
+    el.querySelector("[data-counter-offer]")?.addEventListener("click", (e) => { if (performance.now() >= (this._offerTapBlockUntil || 0)) this._openCounter(Number(e.currentTarget.dataset.counterOffer)); });
     el.querySelector("[data-hide]")?.addEventListener("click", () => { this._offersCollapsed = true; this._lastOffersKey = null; this._renderRushOffers(); });
     this._updateOfferTimers();
     this._setOfferRoom();
@@ -4421,7 +4648,7 @@ class ColonistFullGame extends GameCore {
     const ctx = this.ctx;
     const s = this.geometry.hexSize / 74;
     const cb = this.confirmBuild;
-    const ic = this.getConfirmIconCenter();
+    const ic = this.getConfirmIconCenter(); if (!ic) return;
     const cx = ic.x;
 
     // Position icon above the spot
@@ -4508,6 +4735,7 @@ class ColonistFullGame extends GameCore {
 
   getConfirmIconCenter() {
     if (!this.confirmBuild) return null;
+    if (this.confirmBuild.type === "robber" && this.confirmBuild.victim == null && this.currentPlayer && this._stealVictims(this.confirmBuild.id, this.currentPlayer).length > 1) return null; // several to rob: first choose whom, so no tick (nor Enter) that would place the robber without
     const s = this.geometry.hexSize / 74;
     const cb = this.confirmBuild;
     const p = this.getBuildPosition(cb);
@@ -4547,8 +4775,9 @@ class ColonistFullGame extends GameCore {
         return;
       }
       if (hex.id === sel || hex.id === this.hoverHexId) {
-        // v0.82: a thin soft outline on the tile under the finger / the picked one (no heavy white rim)
+        // v0.82: a thin soft outline on the tile under the finger; w86 the picked one a white one with a dark edge
         this.drawHexPath(hex.corners, true);
+        if (hex.id === sel) { [[7, "rgba(16,30,36,.7)"], [4, "#FFFFFF"]].forEach(([w, c]) => { ctx.lineWidth = w * px; ctx.strokeStyle = c; ctx.stroke(); }); return; }
         ctx.strokeStyle = "rgba(20, 32, 36, 0.3)";
         ctx.lineWidth = 2 * px;
         ctx.stroke();
@@ -5517,7 +5746,8 @@ class ColonistFullGame extends GameCore {
     document.querySelector("#ticker")?.classList.toggle("act", robberAct);
     // the setup step chip only where the line has room (phones show it in the dock instead)
     const stepChip = this.setupPhase && humanTurn && this.setupAction && window.innerWidth > 430 ? `Setup ${setupRound} of 2` : "";
-    const promptKey = prompt + "|" + stepChip + "|" + (tray?.mode || "");
+    const pirateTile = !!this.sea && this.pendingAction === "robber" && !!this.confirmBuild && this._seaHexKind(this.confirmBuild.id) === "pirate"; // ⚓ from a sea tile to a land tile the words can stay the same, the icon not
+    const promptKey = prompt + "|" + stepChip + "|" + (tray?.mode || "") + (pirateTile ? "|pirate" : "");
     if (promptKey !== (this._tickerPromptKey || "|")) {
       this._tickerPromptKey = promptKey;
       this._tickerPrompt = prompt;
@@ -5527,7 +5757,7 @@ class ColonistFullGame extends GameCore {
       if (prompt && this.tickerText) {
         this.tickerText.innerHTML = sbpLine || `<span class="tk-main">${prompt}</span>${stepChip ? `<span class="tk-step">${stepChip}</span>` : ""}`;
         const ic = (this._flash && this._flash.until > Date.now() && this._flash.text === prompt && this._flash.ic) || { gold: "gold", thief: "robber", moveShip: "ship", moved: "ship", setupPiece: "ship", island: "island" }[tray?.mode] // ⚓
-          || (this.sea && this.pendingAction === "robber" && this.confirmBuild && this._seaHexKind(this.confirmBuild.id) === "pirate" ? "pirate" : null)
+          || (pirateTile ? "pirate" : null)
           || (this.pendingDiscard || this.pendingAction === "robber" || tray?.mode === "victims" ? "robber"
           : tray?.mode === "cards" || tray?.mode === "pick" ? "devcard" : this.confirmBuild?.type || (this.pendingAction !== "build" && this.pendingAction) || this.setupAction || "build");
         if (this.tickerIcon) this.tickerIcon.innerHTML = icon(ic);
@@ -5602,7 +5832,7 @@ class ColonistFullGame extends GameCore {
     if (buildPanel) buildPanel.style.display = this.pendingDiscard ? "none" : ""; // hidden while discarding; otherwise shown, disabled when not usable
 
     // Hide trade panel when not in main phase or during robber
-    if (robberBlocking || !humanTurn || !mainPhase) this.hideTradePanel();
+    if (robberBlocking || (!this._counter && (!humanTurn || !mainPhase))) this.hideTradePanel(); // (w89 a counter-offer is written in a bot's turn)
 
     this.nextTurnBtn.disabled = !!this.winner || humanTurn || this.autoplayInterval != null || this.isRush();
     const canBuildNow = humanTurn && this._buildPhase() && !robberBlocking;
@@ -6278,10 +6508,13 @@ class ColonistFullGame extends GameCore {
     $("#journalClose")?.addEventListener("click", () => this.toggleLog(false));
     $("#mBuildBtn")?.addEventListener("click", () => this.openBuildTray());
     $("#dockPicker")?.addEventListener("click", (e) => {
+      if (this._trayEarly && e.detail) { this._trayEarly = false; return; } // the click of a press that came too early (a key press has detail 0 and always counts)
       // v2.00.6 a victim button already handled on pointerup (see _trayPtrUp) must not act twice on the click that follows
       if (this._trayPtrAt && performance.now() - this._trayPtrAt < 700 && e.target.closest?.("[data-victim],[data-steal]")) { this._trayPtrAt = 0; return; }
       this._onTrayClick(e);
     });
+    // w86 "Steal from" stood where the action buttons are: the second half of a double tap on a player must not end the turn or roll the dice (keys, detail 0, always count)
+    $("#dockPicker")?.parentElement?.addEventListener("click", (e) => { if (e.detail && !this._stealKey && (e.timeStamp || performance.now()) < (this._stealShut ?? -1e9) + 450) { e.stopPropagation(); e.preventDefault(); } }, true);
     $("#dockPicker")?.addEventListener("pointerdown", (e) => this._trayPtrDown(e));
     $("#dockPicker")?.addEventListener("pointerup", (e) => this._trayPtrUp(e));
     $("#dockPicker")?.addEventListener("pointercancel", () => this._trayPtrEnd());
@@ -6515,7 +6748,7 @@ class ColonistFullGame extends GameCore {
     const n = sumResources(p.resources), pts = this.displayVictoryPoints(p), nl = langNow() === "nl";
     const cards = nl ? `${n} ${n === 1 ? "kaart" : "kaarten"}` : `${n} card${n === 1 ? "" : "s"}`;
     const aria = `${p.name}: ${cards}, ${pts} ${nl ? (pts === 1 ? "punt" : "punten") : (pts === 1 ? "point" : "points")}`.replace(/"/g, "&quot;");
-    return { aria, html: `${this._av(p)}<span class="vn"><b class="who pc-${p.id}">${p.name}</b><small>${n} card${n === 1 ? "" : "s"} · ${pts} pts</small></span>` };
+    return { aria, html: `${this._av(p)}<span class="vn"><b class="who pc-${p.id}">${p.name}</b>${this.isMobileLayout && !this.isLandscapePhone ? `<small class="vs"><span>${n}${icon("cards")}</span> <span>${pts} ${nl ? "pnt" : pts === 1 ? "pt" : "pts"}</span></small>` : `<small>${n} card${n === 1 ? "" : "s"} · ${pts} pts</small>`}</span>` };
   }
 
   _victimGrid(btns) {
@@ -6919,7 +7152,7 @@ class ColonistFullGame extends GameCore {
       const lead = pir ? pir.hint : `Robber on ${where} · ${blocks}${own}`, sub = pir ? pir.sub : `${where} · ${blocks}`;
       if (vic.length > 1 && (!cb.victim || this.confirmPlacements)) {
         return { mode: "robber", hint: "Steal from…",
-          html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>${pir ? lead : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
+          html: `<div class="steal-h">${icon(pir ? "pirate" : "robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>${pir ? sub : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
             return tbtn(`data-victim="${id}" aria-pressed="${cb.victim === id}" aria-label="${vi.aria}"`, vi.html, `victim pc-${id}${cb.victim === id ? " sel" : ""}`); }))
             + (this.confirmPlacements ? tbtn(`data-rob-now ${cb.victim != null ? "" : "disabled"}`, `${icon("check")}<span>Place</span>`, "primary") : "")
             + close("data-rob-undo", "Pick another tile") };
@@ -7036,7 +7269,7 @@ class ColonistFullGame extends GameCore {
   _setBuildCardUp(up) {
     if (Math.abs(up - (this._bcUp || 0)) <= 2) return;
     this._bcUp = up;
-    this._setTrayUp(Math.max(this._stealUp || 0, up), up > 0);
+    this._setTrayUp(up, up > 0);
   }
 
   /** The room a picker or the build card takes off the bottom of the board (phones). Fitted (not zoomed in by the player): the board is
@@ -7204,11 +7437,17 @@ class ColonistFullGame extends GameCore {
       else if (steal && this._patchTray(el, v.html)) el.__key = key;
       else { el.__key = key; el.innerHTML = v ? v.html : ""; }
     }
+    // a press in the first moment the players of "Steal from" are on screen is a double tap or a late one, never a choice. The moment starts at the first picture of them, but at most 300 ms after they open: a slow phone must not go on refusing presses
+    const opens = v && (v.mode === "victims" || v.mode === "robber") ? `${v.mode}:${this.confirmBuild?.id ?? ""}` : null;
+    if (opens !== this._stealKey) {
+      const at = performance.now(); if (!opens) this._stealShut = at; // the action buttons are back in its place, see the click guard at #dockPicker
+      this._stealKey = opens; this._stealSeen = at + 300;
+      if (opens) requestAnimationFrame(() => requestAnimationFrame(() => { if (this._stealKey === opens) this._stealSeen = Math.min(this._stealSeen, performance.now()); }));
+    }
     this._updateTrayCountdown();
-    // v2.00 the robber pickers sit above the hand fan (css); the board is fitted into the room above them
-    const up = v && (v.mode === "victims" || v.mode === "robber") && el.querySelector(".victim") && this.isMobileLayout && !this.isLandscapePhone ? Math.round(el.getBoundingClientRect().height + 8 + 16) : 0;
-    this._stealUp = up;
-    this._setTrayUp(Math.max(up, this._bcUp || 0)); // v2.0.37 (the open build card's room too, see _renderBuildCard)
+    // w86 the robber's players are a row in the place of the action buttons: the board keeps its size and place, only the hand steps aside
+    this.app?.classList.toggle("steal-pick", !!opens);
+    this._setTrayUp(this._bcUp || 0); // v2.0.37 (the open build card's room, see _renderBuildCard)
     return v;
   }
 
@@ -7222,7 +7461,8 @@ class ColonistFullGame extends GameCore {
     const oh = el.querySelector(".steal-h"), nh = t.content.querySelector(".steal-h");
     if (!!oh !== !!nh) return false;
     olds.forEach((b, i) => { if (b.innerHTML !== news[i].innerHTML) b.innerHTML = news[i].innerHTML; if (b.getAttribute("aria-label") !== news[i].getAttribute("aria-label")) b.setAttribute("aria-label", news[i].getAttribute("aria-label") || ""); });
-    if (oh) { const ns = nh.querySelector("small"), os = oh.querySelector("small"); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML; }
+    if (oh) { const ns = nh.querySelector("small"), os = oh.querySelector("small"); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML;
+      const ni = nh.firstElementChild, oi = oh.firstElementChild; if (ni && oi && ni.tagName !== "SPAN" && oi.outerHTML !== ni.outerHTML) oi.replaceWith(ni); } // ⚓ pirate or robber
     return true;
   }
 
@@ -7784,6 +8024,7 @@ class ColonistFullGame extends GameCore {
     this.drawRoads();
     if (this.sea) { drawClassicSea(this, this.ctx); this.drawPorts(); } // ⚓ ships, pirate, +2 chips, ship spots; v0.94: harbours above the ships
     this.drawStructures();
+    this._drawStealSpots(this.ctx, (p) => p, 1 / (this.view.scale || 1), this.geometry.hexSize);
     this.drawBuildableHighlights();
     this.drawAnalysisOverlay(this.ctx); // analysis mode: the bot's candidate scores
     this.drawPlacementAnims();

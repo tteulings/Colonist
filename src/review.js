@@ -476,6 +476,12 @@ export function installReview(Cls) {
     if (pre && me && JSON.stringify(me.resources) !== h0) this._rvPush(pre, "ptrade", { with: pit?.fromPlayer?.id ?? null, incoming: true });
     return r;
   });
+  wrap("_sendCounter", function (orig, ...a) { // w89 a counter-offer the bot accepted: the same deal between players
+    const c = this._counter, me = c?.human, pre = me ? this._rvPre(me) : null, h0 = me ? JSON.stringify(me.resources) : "";
+    const r = orig.call(this, ...a);
+    if (pre && JSON.stringify(me.resources) !== h0) this._rvPush(pre, "ptrade", { with: c.from.id, incoming: true });
+    return r;
+  });
   wrap("handleHumanBuyDevCard", function (orig, ...a) {
     const p = this.currentPlayer;
     const pre = this._rvPre(p);
