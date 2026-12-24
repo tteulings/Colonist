@@ -56,6 +56,8 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const LOGO = () => { const e = document.querySelector(".hm-logo"), r = e?.getBoundingClientRect(); return { atBody: window.__atBody, hat: e ? getComputedStyle(e).getPropertyValue("--kt-xmas").trim() : "?", icon: document.querySelector('link[rel="icon"]')?.getAttribute("href"), rect: r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : "" }; };
     const logo = await p.G(LOGO);
     ok(logo.atBody === true && logo.hat === "inline" && /favicon-xmas\.svg$/.test(logo.icon), "logo: the Christmas hat and the tab icon are there before the page body (no flash on the splash)", logo);
+    const drawn = await p.G(async () => { const im = new Image(); im.src = document.querySelector('link[rel="icon"]').href; try { await im.decode(); } catch (e) { return { bad: String(e) }; } const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); x.drawImage(im, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 40).data; let red = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 180 && d[i + 1] < 70 && d[i + 2] < 70) red++; return { red }; });
+    ok(drawn.red > 20, "logo: the Christmas tab icon is a picture the browser can draw, with the red hat", drawn);
     await p.shot("season-home-360-nl-light");
     const off0 = await p.G((f) => { localStorage.setItem("colonist.season", "off"); window.dispatchEvent(new Event("colonist-season")); return { cls: document.documentElement.classList.contains("season-xmas"), rects: (0, eval)(`(${f})`)() }; }, RECTS.toString());
     ok(!off0.cls, "setting off: the look goes at once");
