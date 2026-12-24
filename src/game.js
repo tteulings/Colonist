@@ -5567,7 +5567,7 @@ class ColonistFullGame extends GameCore {
       } else if (oppTurn) {
         wait = `${this._av(active)}<div class="wt">${active.name} is ${this._masterBusy?.pid === active.id && this._masterBusy.kind !== "trade" ? 'thinking… <span class="th-s" data-think></span>' : "playing"}</div><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>`; // v0.76: no sub-line (a Trade tap says when trading opens)
       }
-      const wkey = `${wait.length}:${active.id}:${preRoll}:${inSetup}:${!!this.winner}:${this.pendingAction}:${this.setupAction}:${setupRound}:${this.confirmBuild?.type}`;
+      const wkey = `${wait.length}:${active.id}:${preRoll}:${inSetup}:${!!this.winner}:${this.pendingAction}:${this.setupAction}:${setupRound}:${this.confirmBuild?.type}:${this.sea?.thief || ""}`; // w87 the thief too: "Move robber" stayed after you chose the pirate (both words are as long)
 
       if (this.waitingBar.dataset.key !== wkey) {
         this.waitingBar.dataset.key = wkey;
