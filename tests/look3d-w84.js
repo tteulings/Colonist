@@ -1,6 +1,6 @@
 // w84 the look follows the board (src/look3d.js): Board = Flat: every avatar and icon drawn, in every style, and nothing fetched; Board = 3D: pictures of 3D
 // models for the avatars, the hand cards and the large icons; the log, the bank line, the chips and the bottom tabs keep the drawn signs.
-//   node tests/look3d-w84.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs . PORT)   ONLY=rule|shots
+//   node tests/look3d-w84.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs . PORT)   ONLY=rule|shots   PART=3d-360|flat-360|3d-412|flat-412 (one of the pictures)
 const { chromium } = require("playwright"); const path = require("path"), fs = require("fs");
 const port = +process.argv[2] || 9614, OUT = process.argv[3] || "", ONLY = process.env.ONLY || "", sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, total = 0; const ok = (c, m, x = "") => { total++; if (!c) fails++; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" && !c ? "  " + JSON.stringify(x).slice(0, 500) : ""}`); };
@@ -58,7 +58,7 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
       const q = await open({ board: "3d", block: true }); await sleep(600); s = await q.G(SHOWS); ok(s.html === "" && await q.G(() => !document.querySelector("#themeSprite .l3")), "3D without the pictures: drawn", s); q.block = false; await q.G(() => window.dispatchEvent(new Event("online"))); ok(await on(q), "they come with the network");
       const r = await q.G(async () => { const { captureScreen } = await import("./src/feedback-shot.js"); window.__colonistGame.goHome?.(); const c = await captureScreen(); return c && { b: c.bytes }; }); ok(r?.b > 5000, "the picture for a report is made in 3D", r); await q.ctx.close();
     }
-    if (ONLY !== "rule") for (const [w, h, lang, pal] of [[360, 780, "nl", "light"], [412, 923, "en", "night"]]) for (const board of ["3d", "flat"]) {
+    if (ONLY !== "rule") for (const [w, h, lang, pal] of [[360, 780, "nl", "light"], [412, 923, "en", "night"]]) for (const board of ["3d", "flat"]) { if (process.env.PART && process.env.PART !== `${board}-${w}`) continue;
       const p = await open({ w, h, lang, pal, board }), tag = `${board}-${w}-${lang}`; if (board === "3d") ok(await on(p), `${tag}: the look is 3D from the start`);
       await play(p); if (board === "3d") ok(await p.wait(() => window.__colonistGame._b3d?.shown), `${tag}: the 3D board shows`); await sleep(1500); await p.shot(`ok-look-${tag}`);
       const rep = await p.G(async () => { // what the picture for a report is made of: each large icon in it brings its 3D picture (3D) or none (Flat)
