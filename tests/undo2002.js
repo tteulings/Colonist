@@ -52,6 +52,7 @@ const LIB = () => {
     me,
     rich() { const m = me(); R.forEach((r) => { g.bank[r] += 20; m.resources[r] += 8; g.bank[r] -= 8; }); g._aiTrkNote?.(m, Object.fromEntries(R.map((r) => [r, 8])), 1); g.render(); },
     ser() {
+      g._aiTrk(); // w65 the public card tracker is made when first asked for, and the saved state holds it: make it before, not in between two readings
       const s = JSON.parse(JSON.stringify(g.serializeState()));
       if (s.stats) delete s.stats.ms;
       const t = g._aiTrk();
