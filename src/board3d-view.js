@@ -85,7 +85,7 @@ class View {
   }
   /** The legal spots, and the one that waits for Place. */
   marks() {
-    if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, key = s ? `${this.sig.length}|${g.currentPlayer.id}|${s.nodes}|${s.cities}|${s.edges}|${s.hexes}|${c ? c.type + c.id : ""}` : ""; if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.(s && { nodes: s.nodes, cities: s.cities || [], edges: s.edges, hexes: s.hexes || null, color: this.mod.seatColor(g, g.currentPlayer), chosen: c ? { edge: c.type === "road", hex: c.type === "robber", id: c.id } : null }); }
+    if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, rob = g._stealSpots?.() || null, up = rob ? rob.spots.filter((q) => q.node != null && (rob.sel == null || rob.sel === q.owner)).map((q) => q.node) : s?.cities || [], key = s || rob ? `${this.sig.length}|${g.currentPlayer.id}|${s?.nodes}|${up}|${s?.edges}|${s?.hexes}|${rob ? "rob" + rob.hexId : c ? c.type + c.id : ""}` : ""; /* the robber: the tile, and rings round whom you can rob there */ if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.((s || rob) && { nodes: s?.nodes || [], cities: up, edges: s?.edges || [], hexes: s?.hexes || null, color: rob ? "#E0A100" : this.mod.seatColor(g, g.currentPlayer), chosen: rob ? { hex: true, id: rob.hexId } : c ? { edge: c.type === "road", hex: false, id: c.id } : null }); }
     this.above(c); this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
   }
   /** On a phone the sheet "Steal from" may lie over the tile you chose: the island slides up. */
@@ -165,13 +165,13 @@ class View {
     const g = this.g; if (g.sea) { if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); return; } if (p.x == null) return; if (this.built && performance.now() - this.built.t < 350 && Math.hypot(p.px - this.built.x, p.py - this.built.y) < 24) return; // the second half of a double tap is not the next pick
     if (this.fresh) { const t = this.board.since; if (t == null || (p.at ?? performance.now()) < t + 350) return; this.fresh = false; } // just swapped: that finger was on its way to the flat picture
     const had = this.pieces();
-    const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = this.canvas.getBoundingClientRect(); let { x, y } = at; this.marks(); g._tapScale = this.board.ppu / G.hexSize; const own = s && !s.hexes ? this.board.onPlace(p.px, p.py) : null;
-    if (own != null) ({ x, y } = G.nodes[own]); // on a village or city itself: a city there, or nothing; never a road beside it
+    const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = this.canvas.getBoundingClientRect(); let { x, y } = at; this.marks(); g._tapScale = this.board.ppu / G.hexSize; const rob = g._stealSpots?.(), own = (s && !s.hexes) || rob ? this.board.onPlace(p.px, p.py) : null;
+    if (own != null && (!rob || rob.many) && (!rob || rob.spots.some((q) => q.node === own))) ({ x, y } = G.nodes[own]); // on a village or city itself: a city there, or nothing; never a road beside it
     else if (s && !s.hexes && (g.setupPhase || !this.meant(x, y))) { // set-up: always the nearest spot; later the game's own rule (corner or road, "when unsure") goes first, and the nearest spot in sight only helps where it finds nothing
       const n = this.board.nearest(p.px, p.py); if (n?.unclear) { g._tapScale = 0; this.board.closer(p.px, p.py); return; }
       if (n?.edge) { const [a, b] = G.edges[n.id].nodes.map((i) => G.nodes[i]); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; } else if (n) ({ x, y } = G.nodes[n.id]);
     }
-    const q = g.worldToScreen(x, y); try { g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight }); } finally { g._tapScale = 0; } g.renderStatusAndControls(); if (this.pieces() !== had) this.built = { t: performance.now(), x: p.px, y: p.py }; this.look();
+    const q = g.worldToScreen(x, y); try { g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight, t: p.at }); } finally { g._tapScale = 0; } g.renderStatusAndControls(); if (this.pieces() !== had) this.built = { t: performance.now(), x: p.px, y: p.py }; this.look();
   }
   /** Would the game itself find a spot under this tap? */
   meant(x, y) { const g = this.g; try { return !!g._buildTargetAt(g.currentPlayer, x, y); } catch (_) { return false; } }

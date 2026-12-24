@@ -567,6 +567,7 @@ export class SvgBoardRenderer {
     this.drawRobber(ctx, rob, robT, reduced, devK);
     if (g.sea) drawPirateAndChips(this, ctx, now, reduced, devK, drawSpec); // ⚓ pirate, +2 island chips
 
+    g._drawStealSpots?.(ctx, (p) => this.toArt(p.x, p.y), 1 / (this.u * g.view.scale), g.geometry.hexSize / this.u); // w86 whom you can rob on the chosen tile
     if (g.sea) this.drawSeaPills(ctx); // ⚓ harbour pills on top of ships (v0.94)
 
     // 8. placement hints + ghost + confirm
@@ -760,8 +761,9 @@ export class SvgBoardRenderer {
       }
       if (h.id === sel || h.id === g.hoverHexId) {
         ctx.save(); ctx.translate(c.x, c.y);
-        ctx.lineWidth = Math.max(2, 1.5 * px); ctx.strokeStyle = "rgba(20,32,36,.3)"; ctx.lineJoin = "round";
-        ctx.stroke(HEX_P(93));
+        ctx.lineJoin = "round";
+        if (h.id === sel) [[7, "rgba(16,30,36,.7)"], [4, "#FFFFFF"]].forEach(([w, c]) => { ctx.lineWidth = w * px; ctx.strokeStyle = c; ctx.stroke(HEX_P(90)); }); // w86 the chosen tile stands out
+        else { ctx.lineWidth = Math.max(2, 1.5 * px); ctx.strokeStyle = "rgba(20,32,36,.3)"; ctx.stroke(HEX_P(93)); }
         ctx.restore();
       }
     });
