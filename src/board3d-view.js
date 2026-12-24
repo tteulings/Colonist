@@ -91,7 +91,7 @@ class View {
   /** On a phone the sheet "Steal from" may lie over the tile you chose: the island slides up. */
   above(c) {
     if (!c || c.type !== "robber" || !this.g.isMobileLayout) { this.board.lower?.(); return; } if (this.board.lifted) return;
-    const e = document.getElementById("dockPicker"), r = e && !e.hidden ? e.getBoundingClientRect() : null, R = this.canvas.getBoundingClientRect(); if (r?.height && r.top > R.top + 120 && r.top < R.bottom) this.board.lift?.(c.id, r.top - R.top);
+    const e = document.getElementById("dockPicker"), r = e && !e.hidden ? e.getBoundingClientRect() : null, R = this.canvas.getBoundingClientRect(); if (r?.height && r.width > R.width * 0.6 /* not the buttons beside the board of a phone on its side */ && r.top > R.top + 120 && r.top < R.bottom) this.board.lift?.(c.id, r.top - R.top);
   }
   /** On a computer the chosen spot gets its tick beside it, as on the flat board (a phone has Place in the bar below). */
   okay(c) {
