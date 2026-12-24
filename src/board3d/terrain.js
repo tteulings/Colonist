@@ -16,7 +16,8 @@ const P = {
 };
 const CLIFF = "#2B3438";
 
-export function makeTerrain(B, home) {
+/** world (optional, ./world.js): the land of another look; it gives the height and what grows on a tile, the works round the places stay. */
+export function makeTerrain(B, home, world = null) {
   const HEX = B.hexes, NODE = B.nodes, EDGE = B.edges, K = HEX.length > 24 ? 9 : 12, RT = 0.955, hc = Math.cos(home.yaw), hs = Math.sin(home.yaw);
   const robbed = (h) => h.id === B.robber, corners = (h) => h.nodes.map((i) => NODE[i]), placesOn = (h) => corners(h).filter((n) => n.structure);
   const ROB = { x: 0.4, z: -0.12 };
@@ -32,6 +33,7 @@ export function makeTerrain(B, home) {
     const all = [0, 1, 2, 3, 4, 5].map((k) => pit0({ id: h.id + k })).find((p) => near.every((n) => Math.hypot(h.x + p.x - n.x, h.z + p.z - n.z) > 0.8)); h._pk = key(h); h._pits = [...(all ? [all] : []), ...big]; return h._pits;
   };
   function relief(h, x, z) {
+    if (world) return world.land.at(h.x + x, h.z + z) - TOP;
     const e = 1 - inHexN(x, z); let c = 1; for (let i = 0; i < 6; i += 1) { const a = (60 * i - 30) * Math.PI / 180; c = Math.min(c, smooth(0.36, 0.66, Math.hypot(x - Math.cos(a), z - Math.sin(a)))); }
     const f = smooth(0.03, 0.4, e) * c, s = h.id * 1.7, n = Math.sin(x * 3.1 + s) * Math.cos(z * 2.7 - s) * 0.5 + Math.sin(x * 6.3 - z * 4.9 + s * 2) * 0.25;
     switch (h.lake ? "lake" : h.resource) {
@@ -61,6 +63,10 @@ export function makeTerrain(B, home) {
   function buildTile(h) {
     const land = new Batch(), decor = new Batch(), out = { pines: [], trees: [], grain: [], sheep: [], sails: [], wheels: [], houses: [] }, dark = robbed(h), dim = (c) => (dark ? mixc(c, CLIFF, 0.42) : col(c)), shade = dark ? 0.62 : 1, kind = h.lake ? "lake" : h.resource;
     if (kind === "sea") return { frozen: null, ...out };
+    if (world) { const towns = placesOn(h), none = { quad() {}, tri() {} }; Object.assign(out, world.plant(h, (x, z, r) => !towns.some((n) => { const dx = h.x + x - n.x, dz = h.z + z - n.z, d = Math.hypot(dx, dz), c = n.structure === "city", off = Math.abs(Math.atan2(dx * (h.z - n.z) - dz * (h.x - n.x), dx * (h.x - n.x) + dz * (h.z - n.z))); return d < (c ? 0.44 : 0.32) + r || (d < (c ? 0.76 : 0.64) && off < 0.62); }) && !(dark && Math.hypot(x - ROB.x, z - ROB.z) < 0.17 + r)));
+      if (kind === "sheep") { const R0 = rng(h.id * 977 + 4); for (let i = 0; i < 40 && out.sheep.length < 9; i += 1) { const x = (R0() * 2 - 1) * 0.7, z = (R0() * 2 - 1) * 0.75; if (roam(h, x, z)) out.sheep.push({ h, x, z, k: R0(), a: R0() * 6, s: 0.7 }); } }
+      if (kind === "fog") { const r0 = rng(h.id * 977 + 77); for (let i = 0; i < 17; i += 1) { const a = i * 2.4, r = 0.1 + 0.62 * Math.sqrt(i / 17), s = 0.13 + r0() * 0.12; decor.add(ico(s, 1), M(h.x + Math.cos(a) * r, TOP + 0.05 + r0() * 0.05, h.z + Math.sin(a) * r, r0() * 6, [1.5, 0.45, 1.2]), "#DCE6EA"); } }
+      if (isLand(h)) { const big = bigOn(h); towns.forEach((n) => works(h, n, big.has(n.id), none, decor, out, dim, shade)); } return { frozen: [none, decor.freeze()], ...out }; }
     const T = P[kind], pits = pitsOf(h);
     // the beach under every tile, sloping into the water; left out under the middle (a pit is dug deeper than the beach)
     if (kind !== "fog") {

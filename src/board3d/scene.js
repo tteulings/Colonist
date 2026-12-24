@@ -3,12 +3,16 @@
 //   position: { key, hexes: [{ id, x, z, resource, number, lake, nodes, edges }], nodes: [{ id, x, z, owner, structure, neighbors, adjacentHexes }],
 //               edges: [{ id, nodes, hexIds, owner, ship }], ports: [{ edgeId, type }], robber, pirate, seats: [{ base, dark, light, line }] }  (hex size = 1)
 //   options:  { yaw, calm(), onTap({ x, z }), onMove(), onSlow(), onLost(), pad: { x, top, bottom } or a function (css px kept free round the island), manual, traffic(t, dt) }
+//   style (optional): "world" = a realistic landscape seen from the air (./world.js) instead of the living island; level: "full" or "light".
 //   traffic (optional) drives the wagons and boats from outside, e.g. the living board's own simulation: { wagons: [{ seat, x, z, ang, s }], boats: [{ x, z, ang, seat }] }.
 import { WebGLRenderer, Scene, PerspectiveCamera, Color, Mesh, InstancedMesh, MeshBasicMaterial, ShaderMaterial, DirectionalLight, HemisphereLight, PCFShadowMap, SRGBColorSpace, NoToneMapping, Vector3, Matrix4, Vector4, CircleGeometry, AdditiveBlending, Raycaster, Plane, Vector2, PlaneGeometry, BufferGeometry, Float32BufferAttribute } from "../vendor/three-board3d.js";
 import { Batch, M, rng, col, mixc, box, cyl, gable, joined, outlineGeo, SEAT, WINDOW, LAMP, robberGeo, wagonGeo, wheelGeo, legGeo, WHEELS, LEGS, WHEEL_R, barrel, crate, boatGeo, sheepGeo, pineGeo, treeGeo, grainGeo, grainFarGeo, wakeGeo, dolphinGeo, splashGeo, birdGeo } from "./geo.js";
 import { placeGeos, layoutPlace, sideAngles, flagAt, RADIUS, hillY, villagerGeo, henGeo, sailGeo, headWheelGeo, flagGeo } from "./places.js";
 import { makeTerrain, isLand, clamp, smooth, TOP } from "./terrain.js";
 import { U, boardMaterial, outlineMaterial } from "./material.js";
+import { makeWorld } from "./world.js";
+import { plant } from "./world-land.js";
+import { townGeos, layoutTown, flagTop, roadGeos, pine, leaf, bush, rock, bale } from "./world-town.js";
 import { makeSea, openBand } from "./sea.js";
 import { makeHerd, makeBirds, makeTrips, openPart, scare, carry, smoking } from "./herd.js";
 import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
@@ -20,11 +24,13 @@ export function createBoard3D(canvas, opt = {}) {
   const calm = opt.calm || (() => false), scene = new Scene(), u = U(), HOME = { yaw: opt.yaw ?? 0, el: 0.84 }, off = new AbortController(), trash = [], own = (o) => { trash.push(o); return o; };
   renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.shadowMap.autoUpdate = false; // shadows are baked when the position changes; what moves has a soft blob
   const born = { value: new Vector4(0, 0, 0, 1) }, RISING = "if (uBorn.z > 0. && distance(position.xz, uBorn.xy) < uBorn.z && position.y > .165) transformed.y = mix(.15, position.y, uBorn.w);";
-  const mat = own(boardMaterial(u)), decorMat = own(boardMaterial(u, RISING)), line = own(outlineMaterial(u));
-  { const f = decorMat.onBeforeCompile; decorMat.onBeforeCompile = (s) => { f(s); s.uniforms.uBorn = born; s.vertexShader = "uniform vec4 uBorn;\n" + s.vertexShader; }; decorMat.customProgramCacheKey = () => "b3d-decor"; }
-  const flagMat = own(boardMaterial(u, "float fw = position.x * 7.; transformed.z += sin(position.x * 48. - uT * 6. + instanceMatrix[3].x) * .016 * fw; transformed.y -= position.x * .12 + sin(position.x * 30. - uT * 5.) * .004 * fw;")); flagMat.customProgramCacheKey = () => "b3d-flag"; mat.customProgramCacheKey = () => "b3d"; line.customProgramCacheKey = () => "b3d-line";
-  const sun = new DirectionalLight("#fff", 1), sky = new HemisphereLight("#fff", "#fff", 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; scene.add(sun, sky);
-  const sea = own(makeSea()); sea.mesh.renderOrder = 0.5; /* after the land, so that the water under the island costs nothing; before the light rims, which write no depth */ scene.add(sea.mesh);
+  const sun = new DirectionalLight("#fff", 1), sky = new HemisphereLight("#fff", "#fff", 1);
+  const world = opt.style === "world" ? makeWorld(renderer, { own, level: opt.level, home: HOME, sun }) : null, dress = (extra = "", o) => (world ? world.piece(u.uFar, u.uNight, extra, o) : own(boardMaterial(u, extra)));
+  const mat = dress(), decorMat = dress(RISING), line = own(outlineMaterial(u));
+  if (world) { decorMat.uniforms.uBorn = born; decorMat.vertexShader = "uniform vec4 uBorn;\n" + decorMat.vertexShader; } else { const f = decorMat.onBeforeCompile; decorMat.onBeforeCompile = (s) => { f(s); s.uniforms.uBorn = born; s.vertexShader = "uniform vec4 uBorn;\n" + s.vertexShader; }; decorMat.customProgramCacheKey = () => "b3d-decor"; }
+  const flagMat = dress("float fw = position.x * 7.; transformed.z += sin(position.x * 48. - uT * 6. + instanceMatrix[3].x) * .016 * fw; transformed.y -= position.x * .12 + sin(position.x * 30. - uT * 5.) * .004 * fw;"); if (!world) { flagMat.customProgramCacheKey = () => "b3d-flag"; mat.customProgramCacheKey = () => "b3d"; } line.customProgramCacheKey = () => "b3d-line";
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; scene.add(sun, sky);
+  const sea = own(world ? world.sea : makeSea()); sea.mesh.renderOrder = 0.5; /* after the land, so that the water under the island costs nothing; before the light rims, which write no depth */ scene.add(sea.mesh);
   const landMat = own(boardMaterial(u)); { const f = landMat.onBeforeCompile; landMat.onBeforeCompile = (s) => { f(s); sea.onSand(s); }; landMat.customProgramCacheKey = () => "b3d-land"; }
 
   // ── pools: one shape, any number of instances ──
@@ -37,18 +43,20 @@ export function createBoard3D(canvas, opt = {}) {
       fill(list) { P.size(list.length); list.forEach((o, i) => P.at(i, o.m, o.c || white)); P.done(true); }, free() { if (mesh) mesh.dispose(); },
     }; pools.push(P); return P;
   }
-  const pools = [], G = placeGeos(), near = {}, far = {}, both = {}, rims = {}, detail = {};
+  const pools = [], G = world ? townGeos() : placeGeos(), near = {}, far = {}, both = {}, rims = {}, detail = {};
   const LINE = { order: 1, shadow: false }, OVER = { order: 2, cast: true };
   Object.entries(G.near).forEach(([k, g]) => { near[k] = pool(g, mat, OVER); far[k] = pool(G.far[k], mat, OVER); rims[k] = pool(outlineGeo(G.far[k]), line, LINE); });
   Object.entries(G.both).forEach(([k, g]) => { both[k] = pool(g, mat, OVER); rims[k] = pool(outlineGeo(g), line, LINE); });
   Object.entries(G.detail).forEach(([k, g]) => { detail[k] = pool(g, mat, { order: 2 }); });
   const cottages = [pool(G.near.h1.clone(), mat, { cast: true }), pool(G.far.h1.clone(), mat, { cast: true })];
-  const roadGeo = (() => { const b = new Batch(), w = ROAD, t = 0.062, q = 0.05, f = (a, c, d, e, s) => b.quad(a, c, d, e, col("#fff").clone().multiplyScalar(s), SEAT); f([-0.5, t, q], [0.5, t, q], [0.5, t, -q], [-0.5, t, -q], 1); [1, -1].forEach((s) => { const A = [-0.5 * s, 0, s * w], B = [0.5 * s, 0, s * w], C = [0.5 * s, t, s * q], D = [-0.5 * s, t, s * q]; f(A, B, C, D, 0.72); const E = [-0.5 * s, -0.09, s * w], F = [0.5 * s, -0.09, s * w]; f(E, F, B, A, 0.6); }); return b.build(); })();
-  const jointGeo = (() => { const b = new Batch(); b.add(cyl(0.05, ROAD, 0.062, 12), M(0, 0.031, 0), (x, y) => (y > 0.03 ? 1 : 0.72), SEAT); b.add(cyl(ROAD, ROAD, 0.09, 12), M(0, -0.045, 0), 0.6, SEAT); return b.build(); })();
+  const paved = world && roadGeos(), DECK = world ? 0.02 : 0.062, roadGeo = paved ? paved[0] : (() => { const b = new Batch(), w = ROAD, t = 0.062, q = 0.05, f = (a, c, d, e, s) => b.quad(a, c, d, e, col("#fff").clone().multiplyScalar(s), SEAT); f([-0.5, t, q], [0.5, t, q], [0.5, t, -q], [-0.5, t, -q], 1); [1, -1].forEach((s) => { const A = [-0.5 * s, 0, s * w], B = [0.5 * s, 0, s * w], C = [0.5 * s, t, s * q], D = [-0.5 * s, t, s * q]; f(A, B, C, D, 0.72); const E = [-0.5 * s, -0.09, s * w], F = [0.5 * s, -0.09, s * w]; f(E, F, B, A, 0.6); }); return b.build(); })();
+  const jointGeo = paved ? paved[1] : (() => { const b = new Batch(); b.add(cyl(0.05, ROAD, 0.062, 12), M(0, 0.031, 0), (x, y) => (y > 0.03 ? 1 : 0.72), SEAT); b.add(cyl(ROAD, ROAD, 0.09, 12), M(0, -0.045, 0), 0.6, SEAT); return b.build(); })();
   const roads = pool(roadGeo, mat, OVER), joints = pool(jointGeo, mat, OVER), roadRim = pool(outlineGeo(roadGeo), line, LINE), jointRim = pool(outlineGeo(jointGeo), line, LINE);
   let marks = null; const thief = pool(robberGeo(), mat, OVER), thiefRim = pool(outlineGeo(robberGeo()), line, LINE);
   const P = { pines: pool(pineGeo(), mat, { cast: true }), trees: pool(treeGeo(), mat, { cast: true }), grain: pool(grainGeo()), grainFar: pool(grainFarGeo()), sheep: pool(sheepGeo()), sails: pool(sailGeo()), wheels: pool(headWheelGeo()), flags: pool(flagGeo(), flagMat), folk: pool(villagerGeo()), hens: pool(henGeo()), wagons: pool(wagonGeo()), wagonWheels: pool(wheelGeo()), legs: pool(legGeo()), boats: pool(boatGeo()) };
-  const birdMat = own(boardMaterial(u, "transformed.y += abs(position.z) * sin(uT * 12. + instanceMatrix[3].x * 7.) * .75;")); birdMat.customProgramCacheKey = () => "b3d-bird"; P.birds = pool(birdGeo(), birdMat, { shadow: false });
+  const birdMat = dress("transformed.y += abs(position.z) * sin(uT * 12. + instanceMatrix[3].x * 7.) * .75;"); if (!world) birdMat.customProgramCacheKey = () => "b3d-bird"; P.birds = pool(birdGeo(), birdMat, { shadow: false });
+  const SWAY = "float sw = position.y * position.y; transformed.x += sin(uT * 1.3 + instanceMatrix[3].x * 3. + instanceMatrix[3].z * 2.) * .16 * sw; transformed.z += cos(uT * 1.1 + instanceMatrix[3].x * 2.) * .10 * sw;", lean = !!world?.L.lean, leafy = world && dress(SWAY, { leafy: true }), wild = world ? { pine: pool(pine(lean), leafy, { cast: true }), leaf: pool(leaf(lean), leafy, { cast: true }), bush: pool(bush(), leafy, { cast: true }), rock: pool(rock(), leafy, { cast: true }), bale: pool(bale(), mat, { cast: true }) } : null;
+  if (world) [...Object.values(rims), roadRim, jointRim, thiefRim].forEach((p) => { p.on = false; });
   const herd = makeHerd((h, x, z) => T.roam(h, x, z)), birds = makeBirds(), trips = makeTrips(); let since = 9, later = []; // seconds since something last set off by itself; answers that wait until the board is in sight
   const GAP = 1.6, soon = (f, s) => { if (s > 0 && !calm()) later.push({ s, f }); else f(); };
   const blobGeo = new CircleGeometry(1, 12); blobGeo.rotateX(-Math.PI / 2); const blobMat = own(new MeshBasicMaterial({ color: "#0F2A2A", transparent: true, opacity: 0.24, depthWrite: false })), blobs = pool(blobGeo, blobMat, { order: 3, shadow: false });
@@ -73,13 +81,14 @@ export function createBoard3D(canvas, opt = {}) {
     const fresh = !B || B.key !== p.key; if (fresh) { herd.clear(); birds.clear(); trips.clear(); later = []; S.walks = []; rise = null; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
     const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
-    if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
+    if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME, world && { get land() { return world.land; }, plant: (h, ok) => plant(world.land, h, ok, lean) }); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
     if (reshaped) { tiles = new Map(); const L = B.hexes.filter((h) => h.resource !== "sea"), solid = B.hexes.filter((h) => isLand(h) || h.lake); extent = Math.max(3, ...L.map((h) => Math.hypot(h.x, h.z) + 1)); sea.set(solid, extent + 3.6); const e = extent + 1.1; aim(); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 22 * e / 6.4 }); sun.shadow.camera.updateProjectionMatrix(); }
+    if (world && world.set(B, extent)) still("land", world.mesh, world.landMat);
     // tiles
     let land = reshaped; const skin = B.seats.map((s) => s.base).join(); B.hexes.forEach((h) => { const k = T.key(h) + skin; if (tiles.get(h.id)?.k !== k) { tiles.set(h.id, { k, ...T.buildTile(h) }); land = true; } });
     const all = [...tiles.values()], gather = (n) => all.flatMap((t) => t[n]);
     if (land) {
-      still("land", joined(all.filter((t) => t.frozen).map((t) => t.frozen[0])), landMat); still("decor", joined(all.filter((t) => t.frozen).map((t) => t.frozen[1])), decorMat);
+      if (!world) still("land", joined(all.filter((t) => t.frozen).map((t) => t.frozen[0])), landMat); else Object.keys(wild).forEach((n) => wild[n].fill(gather(n).map((o) => ({ m: o.m, c: new Color(o.t, o.t, o.t) })))); still("decor", joined(all.filter((t) => t.frozen).map((t) => t.frozen[1])), decorMat);
       ["pines", "trees", "grain"].forEach((n) => { const l = gather(n).map((o) => ({ m: o.m, h: o.h, c: new Color(o.tint, o.tint, o.tint) })); if (n === "grain") S.grain = l; else P[n].fill(l); });
       S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); herd.set(S.sheep); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
       S.huts = gather("houses");
@@ -101,10 +110,10 @@ export function createBoard3D(canvas, opt = {}) {
   function pieces() {
     const L = Object.fromEntries(Object.keys(rims).map((k) => [k, []])), D = { yard: [], market: [] }, view = Math.PI / 2 - HOME.yaw; S.places = B.nodes.filter((n) => n.structure); S.chimneys = []; const flags = [];
     S.places.forEach((n) => {
-      n.dirs = sideAngles(n, B.nodes); const parts = layoutPlace(n, n.dirs, view, TOP), base = seatCol(n.owner), roof = [];
+      n.dirs = sideAngles(n, B.nodes); const parts = (world ? layoutTown : layoutPlace)(n, n.dirs, view, TOP), base = seatCol(n.owner), roof = [];
       parts.forEach((o) => { const c = base.clone(); if (o.s > 0) c.lerp(white, o.s * 0.5); else c.multiplyScalar(1 + o.s); (D[o.g] || L[o.g]).push({ m: o.m, c, n: n.id, t: o.t }); if (o.g === "h1" || o.g === "h2") roof.push(o.m); });
       roof.filter((_, i) => i % 3 === n.id % 3).slice(0, n.structure === "city" ? 3 : 1).forEach((m) => { const e = m.elements; S.chimneys.push({ p: S.places.indexOf(n), x: e[12], y: e[13] + 0.18 * e[5], z: e[14] }); });
-      if (n.structure === "city") { const f = flagAt(n, n.dirs, view, TOP); flags.push({ m: M(f[0], f[1], f[2], HOME.yaw + 0.25, 0.9), c: base, n: n.id }); }
+      if (n.structure === "city") { const f = (world ? flagTop : flagAt)(n, n.dirs, view, TOP); flags.push({ m: M(f[0], f[1], f[2], HOME.yaw + 0.25, 0.9), c: base, n: n.id }); }
     });
     S.parts = { ...L, ...D }; S.now = {}; S.flags = flags; refill(); smoke.size(S.chimneys.length * PUFF);
     // roads: up to the yard at a place, on to each other at a corner; where two players meet the one who passes through keeps the corner
@@ -207,8 +216,8 @@ export function createBoard3D(canvas, opt = {}) {
       if (trips.step(dt, S.walks, S.big ? 2 : 1, since >= GAP)) since = 0; carts = S.walks.filter((w) => w.on).map((w) => { const p = along(w, w.d), q = along(w, w.d + 0.09), o = along(w, w.d - 0.09); return { x: p[0], z: p[1], yaw: -Math.atan2((q[1] - o[1]) * w.dir, (q[0] - o[0]) * w.dir) + Math.PI * smooth(0, 1, w.turn || 0), up: w.jolt > 0 ? Math.abs(Math.sin((0.75 - w.jolt) / 0.375 * Math.PI)) * 0.07 : 0, s: smooth(0.3, 0.46, Math.min(w.d, w.L - w.d)) * big, roll: w.roll, seat: w.seat, way: w }; });
       boats = (B.hexes.some((h) => h.resource === "sea" || h.resource === "fog") ? [] /* ships are pieces there */ : S.sails0).map((w, i) => { const a = w.a + t * w.v * 0.5, r = w.r + Math.sin(a * 6) * 0.1, x = Math.cos(a) * r, z = Math.sin(a) * r; return { m: afloat(M(x, 0, z, -a - (w.v > 0 ? 1 : -1) * Math.PI / 2, 1.1), t, i), c: w.c }; });
     }
-    wakes.fill(boats.map((b) => { const e = b.m.elements; return { m: M(e[12], 0.002, e[14], Math.atan2(-e[2], e[0])) }; })); boats.push(...S.ships.map((s, i) => ({ m: afloat(s.m, t, i + 9, 0.55), c: s.c }))); P.boats.fill(boats); surprise(t, boats); boats.forEach((o) => shade(o.m.elements[12] + 0.04, 0.012, o.m.elements[14], Math.atan2(-o.m.elements[2], o.m.elements[0]), 0.26)); P.wagons.fill(carts.map((c) => { shade(c.x, TOP + 0.064, c.z, c.yaw, 0.12 * c.s); return { m: M(c.x, TOP + 0.062 + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)), c: seatCol(c.seat) }; })); P.wagonWheels.size(carts.length * 4); P.legs.size(carts.length * 4);
-    carts.forEach((c, i) => { const base = M(c.x, TOP + 0.062 + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)); WHEELS.forEach(([x, y, z], k) => P.wagonWheels.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, -c.roll / WHEEL_R / c.s || 0])))); LEGS.forEach(([x, y, z, ph], k) => P.legs.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, Math.sin(c.roll * 60 + ph) * 0.42])))); }); if (carts.length) { P.wagonWheels.done(); P.legs.done(); } S.carts = carts;
+    wakes.fill(boats.map((b) => { const e = b.m.elements; return { m: M(e[12], 0.002, e[14], Math.atan2(-e[2], e[0])) }; })); boats.push(...S.ships.map((s, i) => ({ m: afloat(s.m, t, i + 9, 0.55), c: s.c }))); P.boats.fill(boats); surprise(t, boats); boats.forEach((o) => shade(o.m.elements[12] + 0.04, 0.012, o.m.elements[14], Math.atan2(-o.m.elements[2], o.m.elements[0]), 0.26)); P.wagons.fill(carts.map((c) => { shade(c.x, TOP + DECK + 0.002, c.z, c.yaw, 0.12 * c.s); return { m: M(c.x, TOP + DECK + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)), c: seatCol(c.seat) }; })); P.wagonWheels.size(carts.length * 4); P.legs.size(carts.length * 4);
+    carts.forEach((c, i) => { const base = M(c.x, TOP + DECK + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)); WHEELS.forEach(([x, y, z], k) => P.wagonWheels.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, -c.roll / WHEEL_R / c.s || 0])))); LEGS.forEach(([x, y, z, ph], k) => P.legs.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, Math.sin(c.roll * 60 + ph) * 0.42])))); }); if (carts.length) { P.wagonWheels.done(); P.legs.done(); } S.carts = carts;
     blobs.size(blob.length); blob.forEach((m, i) => blobs.at(i, m)); if (blob.length) blobs.done();
     S.chimneys.forEach((c, i) => { const thick = smoking(t, c.p, S.places.length); for (let k = 0; k < PUFF; k += 1) { const q = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.03 + q * 0.13; E[1] = smooth(0, 0.1, q) * (1 - smooth(0.35, 1, q)) * 0.55 * thick; E[12] = c.x + q * q * 0.22 + Math.sin(q * 5 + i) * 0.015; E[13] = c.y + q * 0.4; E[14] = c.z - q * q * 0.06; smoke.at(i * PUFF + k, mm); } }); if (S.chimneys.length) smoke.done();
   }
@@ -266,7 +275,7 @@ export function createBoard3D(canvas, opt = {}) {
   function home() { slid = null; slack = 0; vel = { yaw: 0, el: 0 }; const to = { ...HOME, yaw: Math.round((v.yaw - HOME.yaw) / TAU) * TAU + HOME.yaw, d: fitD, ...mid0 }; if (calm()) { Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
 
   /** Where the light comes from: by day over your left shoulder, at night from the moon, behind the island, on its own side. */
-  function aim() { sun.position.set(...(night ? [moon?.x > W / 2 ? 4.6 : -4.6, 9, -4.4] : [-3.4, 9, 5.4])).multiplyScalar((extent + 1.1) / 6.4); renderer.shadowMap.needsUpdate = true; }
+  function aim() { sun.position.set(...(night ? [moon?.x > W / 2 ? 4.6 : -4.6, 9, -4.4] : world ? [-6.6, 6.2, 1.5] : [-3.4, 9, 5.4])).multiplyScalar((extent + 1.1) / 6.4); renderer.shadowMap.needsUpdate = true; }
   /** The moon stands where its mirror image, in the starting view, lies in the widest free water above the island (or beside it), off the buttons, bars and signs: at the upper right, where the flat board has it (moonAt, if the page knows the spot). From there on it is a true reflection. */
   function hangMoon() {
     if (!B || W < 2) return; const P0 = pads(), key = [W, refH, P0.top, P0.moonAt, HOME.el, fitD.toFixed(1), extent, S.signs.length].join(); if (moon?.key === key) return; /* a bar that comes or goes does not move the moon */ const r = clamp(Math.min(W, H) * 0.04, 13, 21), keepOut = (P0.keep || []).concat(P0.moon || []); place({ ...HOME, ...mid0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, k0 = ppu(fitD);
@@ -336,7 +345,7 @@ export function createBoard3D(canvas, opt = {}) {
 
   function setNight(o) {
     night = !!o; aim(); u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#C6D6F6" : "#FFE9C4"); sun.intensity = o ? 1.15 : 2.75; sky.color.set(o ? "#AFC0DC" : "#E4F2FF"); sky.groundColor.set(o ? "#6A7480" : "#D9C49A"); sky.intensity = o ? 1.15 : 1.65; sea.u.uDark.value = o ? 0.4 : 1;
-    line.color.set(o ? "#D5DAD6" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.84 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(o ? "#10323E" : "#2F939D"); dirty = true;
+    line.color.set(o ? "#D5DAD6" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.84 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(o ? "#10323E" : "#2F939D"); if (world) { world.light(night); scene.background = null; renderer.setClearColor(o ? "#1B2A3C" : "#A9BFD0", 1); blobMat.opacity = 0.2; glowDim.value = 0.3; } dirty = true;
   }
 
   // ── the loop: full speed while you move the board, 30 a second for the life on it, nothing at all when stopped or (reduced motion) still ──
@@ -351,7 +360,7 @@ export function createBoard3D(canvas, opt = {}) {
     const P0 = new Set(n ? S.places.filter((q) => sees(q.x, q.z, 0.4, 108)).map((q) => q.id) : []), H0 = new Set(n ? B.hexes.filter((h) => sees(h.x, h.z, 0.8, 135)).map((h) => h.id) : []), key = `${n}|${[...P0]}|${[...H0]}`; if (key === lod.key && !lod.stale) return; lod.key = key; lod.stale = false;
     const two = (l, a, b, has) => { const x = [], y = []; l.forEach((o) => (has(o) ? x : y).push(o)); a.fill(x); b.fill(y); }; Object.entries(S.now).forEach(([k, l]) => (detail[k] ? detail[k].fill(l.filter((o) => P0.has(o.n))) : two(l, near[k], far[k], (o) => P0.has(o.n)))); two(S.grain, P.grain, P.grainFar, (o) => H0.has(o.h)); two(S.huts, cottages[0], cottages[1], (o) => H0.has(o.h)); [P.folk, P.hens].forEach((q) => { q.on = n; q.show(); });
   }
-  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); moonlight(); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
+  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); moonlight(); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); world?.frame(clock, v.d); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
   /** A slower phone gets fewer pixels first, then the offer to go back to the flat board; after a good while the pixels come back (each time it was too much, the wait doubles).
    *  Only quiet frames count: what a drag, a spin or the frame after it cost says little about the board at rest. */
   const FULL = dpr; let good = 0, wait = 200, rest = 0;
