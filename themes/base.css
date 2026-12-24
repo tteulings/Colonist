@@ -1424,73 +1424,66 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 .tray .vn b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
 .tray .vn small { font-size: 11px; font-weight: 650; color: var(--ink-soft); }
 .app .tray .victim.sel { box-shadow: inset 0 0 0 2px var(--pc, var(--accent)); }
-/* v0.81 "Steal from…": a small sheet that rises from the dock over the hand, the victims' portraits
-   large and tappable (portrait above name, cards and VP) */
+/* w86 "Steal from…" on a phone: one low row at the very bottom, in the place of the action buttons (user: the board got very small and the screen full).
+   The board keeps its size and place; the hand, not needed now, steps out of the way (.app.steal-pick), so a taller row (3+ players, large text) covers only that. */
 .steal-h { display: none; }
 @media (max-width: 900px) and (min-height: 501px) {
   .app .actions { position: relative; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]):has(.victim) {
-    position: absolute; left: 0; right: 0; bottom: 0; height: auto; z-index: 8; flex-wrap: wrap; align-items: stretch; gap: 6px;
-    padding: 8px; border-radius: var(--sheet-radius, 18px) var(--sheet-radius, 18px) var(--btn-radius) var(--btn-radius);
-    background: var(--sheet); background-image: var(--sheet-image, none); border: var(--sheet-border); box-shadow: 0 -6px 20px rgba(0,0,0,.18); }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .steal-h { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; min-height: 24px; padding: 0 4px;
-    font-family: var(--font-display); font-weight: var(--display-weight, 800); font-size: 16px; color: var(--heading); }
-  .app .tray .steal-h .ic { font-size: 20px; flex: none; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) {
+    position: absolute; left: 0; right: 0; bottom: 0; height: auto; z-index: 8; flex-wrap: wrap; align-items: stretch; gap: 5px;
+    padding: 5px 7px 7px; border-radius: var(--sheet-radius, 18px); background: var(--sheet); background-image: var(--sheet-image, none); border: var(--sheet-border); box-shadow: 0 -4px 14px rgba(0,0,0,.16); }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .steal-h { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; min-height: 20px; padding: 0 4px;
+    font-family: var(--font-display); font-weight: var(--display-weight, 800); font-size: 14px; line-height: 1.1; color: var(--heading); }
+  .app .tray .steal-h .ic { font-size: 17px; flex: none; }
   /* v2.00.6 Rush: the time left for the robber / steal choice, written in place by _updateTrayCountdown */
-  .app .tray .steal-h .steal-t { flex: none; font-family: var(--font-body); font-size: 12px; font-weight: 800; line-height: 1; padding: 4px 8px; border-radius: 999px; font-variant-numeric: tabular-nums;
+  .app .tray .steal-h .steal-t { flex: none; font-family: var(--font-body); font-size: 12px; font-weight: 800; line-height: 1; padding: 3px 7px; border-radius: 999px; font-variant-numeric: tabular-nums;
     color: var(--ink-soft); background: color-mix(in srgb, var(--ink, #222) 9%, transparent); }
   .app .tray .steal-h .steal-t[hidden] { display: none; }
   .app .tray .steal-h .steal-t.low { color: #fff; background: var(--danger, #c0392b); }
   .app .tray .steal-h > span { white-space: nowrap; flex: none; }
-  /* v0.82: the tile line wraps to (at most) two lines instead of ending in "…" on a 360 px phone */
-  .app .tray .steal-h small { font-family: var(--font-body); font-size: 11.5px; font-weight: 650; line-height: 1.25; color: var(--ink-soft); margin-left: auto; min-width: 0; text-align: right;
+  .app .tray .steal-h small { font-family: var(--font-body); font-size: 11.5px; font-weight: 650; line-height: 1.15; color: var(--ink-soft); margin-left: auto; min-width: 0; text-align: right;
     overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim { flex: 1 1 0; flex-direction: column; justify-content: center; align-items: center; gap: 3px; padding: 8px 4px 6px; text-align: center; height: auto; min-height: 104px; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .avatar { --av: 52px; --av-ring: 3px; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vn { align-items: center; max-width: 100%; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vn b { font-size: 13.5px; max-width: 100%; white-space: nowrap; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vn small { white-space: nowrap; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim { flex: 1 1 0; flex-direction: row; justify-content: flex-start; align-items: center; gap: 5px; padding: 4px; text-align: left; height: auto; min-height: 50px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .avatar { --av: 32px; --av-ring: 2px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vn { align-items: flex-start; min-width: 0; max-width: 100%; line-height: 1.15; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vn b { font-size: 13.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vn small { font-size: 12px; white-space: normal; overflow: visible; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vs { display: flex; flex-wrap: wrap; gap: 0 8px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vs > span { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vs .ic { font-size: 14px; }
   .app .tray:is([data-mode="robber"], [data-mode="victims"]):has(.victim) > :is(.tclose, .primary) { flex: 0 0 44px; height: auto; }
+  /* 3 and more: every player in the same row, portrait above the name */
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .vgrid { flex: 1 1 0; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 4px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .vgrid:is([data-n="4"]) { --n: 4; } .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .vgrid[data-n="5"] { --n: 5; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid > .victim:last-child:nth-child(odd) { grid-column: auto; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim { flex-direction: column; justify-content: center; gap: 1px; padding: 4px 1px 3px; text-align: center; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .avatar { --av: 28px; --av-ring: 2px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn { align-items: center; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vs { justify-content: center; gap: 0 6px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn b { font-size: 12px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn small { font-size: 11px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid:is([data-n="4"], [data-n="5"]) .victim .vn b { font-size: 11px; letter-spacing: -.02em; }
+  /* five of them at Large text: the page is zoomed by 1.25, so 36px is 45 on the screen and 9.6px reads as 12 */
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]):has(.vgrid[data-n="5"]) { gap: 3px; padding-left: 5px; padding-right: 5px; }
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]):has(.vgrid[data-n="5"]) > .tclose { flex-basis: 36px; }
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid[data-n="5"] { gap: 3px; }
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid[data-n="5"] .victim { padding-left: 0; padding-right: 0; }
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid[data-n="5"] .victim .vn b { font-size: 9.6px; }
+  /* one player or nobody: the same row, the words above its two buttons */
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .tinfo { flex: 1 1 100%; min-height: 34px; padding: 2px 6px; background: none; border: 0; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .tinfo .avatar { --av: 30px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .tinfo > span:not(.avatar) { flex: 1; display: block; white-space: normal; overflow: visible; font-size: 13px; line-height: 1.15; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .tinfo > span small { display: block; font-size: 11.5px; overflow: visible; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]):not(:has(.victim)) > .tbtn { flex: 1 1 0; flex-direction: row; gap: 6px; min-height: 46px; height: auto; font-size: 13px; }
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]):not(:has(.victim)) > .tbtn .ic { font-size: 20px; }
+  .app .hand { transition: opacity 180ms ease-out; }
+  .app.steal-pick .hand, .app.steal-pick .hand * { pointer-events: none !important; }
+  .app.steal-pick .hand { opacity: 0; }
 }
-/* v0.86: 3+ victims: a two-column grid of rows (portrait left, full name and "cards · VP" right); an odd
-   last victim spans the full width. Two or fewer keep the big portraits side by side. */
+/* v0.86: 3+ victims in a grid of rows (landscape and computers; a phone has its own row above) */
 .tray > .vgrid { flex: 3 1 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; min-width: 0; }
-.tray .vgrid > .victim:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tray .vgrid > .victim { min-width: 0; height: auto; }
-/* v2.00 what the human can know of a victim's hand: certain cards (icon + count) first, then "?k"; known + ? = the hand size */
-.tray .vn .vh { display: flex; flex-wrap: wrap; gap: 2px 3px; margin-top: 2px; max-width: 100%; justify-content: inherit; }
-.app .tray:is([data-mode="robber"], [data-mode="victims"]) .victim .vn .vh { justify-content: center; }
-.app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn .vh { justify-content: flex-start; }
-.tray .vh .vr { display: inline-flex; align-items: center; gap: 1px; padding: 0 4px 0 2px; height: 16px; border-radius: 999px; font-style: normal; line-height: 1;
-  background: color-mix(in srgb, var(--ink, #222) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink, #222) 14%, transparent); }
-.tray .vh .vr img { width: 13px; height: 13px; flex: none; display: block; }
-.tray .vh .vr b { font-size: 11px; font-weight: 800; color: var(--ink); letter-spacing: 0; overflow: visible; white-space: nowrap; }
-.tray .vh .vq { padding-left: 5px; background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-soft, #666) 45%, transparent); }
-.tray .vh .vq b { color: var(--ink-soft); }
 .tray .vgrid .vn b, .tray .vgrid .vn small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-@media (max-width: 900px) and (min-height: 501px) {
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim { flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; padding: 6px 8px; min-height: 58px; text-align: left; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .avatar { --av: 40px; --av-ring: 2.5px; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn { align-items: flex-start; min-width: 0; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn b { font-size: 14.5px; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn small { font-size: 12.5px; }
-}
-/* v2.00 the hand fan (cards + bank counts) stays visible while you pick whom to rob: the picker sits ABOVE the fan (the board is refitted above it,
-   see _renderTray), and 3, 5 and 6 victims share one row each of three compact columns */
-@media (max-width: 900px) and (min-height: 501px) {
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]):has(.victim) { bottom: calc(100% + var(--fan-h) + 8px + var(--hand-pill, 16px)); border-radius: var(--sheet-radius, 18px); } /* --hand-pill: the cards-total pill rides 9 px above the fan */
-  .app .tray .vgrid:is([data-n="3"], [data-n="5"], [data-n="6"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .app .tray .vgrid:is([data-n="3"], [data-n="5"], [data-n="6"]) > .victim:last-child:nth-child(odd) { grid-column: auto; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid:is([data-n="3"], [data-n="5"], [data-n="6"]) .victim { flex-direction: column; justify-content: flex-start; align-items: center; gap: 3px; padding: 6px 3px 5px; min-height: 0; text-align: center; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid:is([data-n="3"], [data-n="5"], [data-n="6"]) .victim .avatar { --av: 34px; --av-ring: 2px; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid:is([data-n="3"], [data-n="5"], [data-n="6"]) .victim .vn { align-items: center; max-width: 100%; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid:is([data-n="3"], [data-n="5"], [data-n="6"]) .victim .vn b { font-size: 13px; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid:is([data-n="3"], [data-n="5"], [data-n="6"]) .victim .vn small { font-size: 11px; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid:is([data-n="3"], [data-n="5"], [data-n="6"]) .victim .vn .vh { justify-content: center; }
-  .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn .vh { gap: 2px; }
-  .tray .vh .vr b { font-size: 10.5px; }
-  .tray .vh .vr img { width: 12px; height: 12px; }
-}
 @media (max-height: 500px) and (orientation: landscape) { .tray > .vgrid { grid-template-columns: minmax(0, 1fr); flex: none; } }
 /* v0.81 robber / discard: the ticker is an instruction in the primary accent, not a log line */
 .app .ticker.act, .app .mtop .ticker.act { background: var(--primary); background-image: var(--primary-image); color: var(--primary-ink); border-color: transparent; }
@@ -2281,6 +2274,8 @@ html[data-lab] .table .board-wrap { position: absolute !important; inset: 0 !imp
   .app.tray-open .dock .tray .tbtn { font-size: 12px; gap: 4px; padding: 0 4px; justify-content: center; }
   .app.tray-open .dock .tray .tbtn .ic { font-size: 18px; }
   .app.tray-open .dock .tray > [data-discard-ok] { grid-column: 1 / -1; }
+  /* one button per row where the words need it ("Annuleren", "Bevestigen"); still lower than the dock it replaces */
+  .app.tray-open .dock .tray > :is([data-place-cancel], [data-place]), .app.tray-open .dock .tray:not(:has(.victim)) > :is([data-rob-undo], [data-rob-now]) { grid-column: 1 / -1; }
   /* steal: one target per row (name and cards readable); four or more share two columns */
   /* (3+ victims come in a .vgrid: it spans the tray, one 40 px row each; four or more: two columns, short rows) */
   .app.tray-open .dock .tray > .victim { grid-column: 1 / -1; justify-content: flex-start; }
@@ -2787,3 +2782,129 @@ html[data-textsize="large"] { zoom: 1.25; --dvh: calc(100dvh / 1.25); --dvw: cal
     -webkit-backdrop-filter: blur(5px) saturate(1.15); backdrop-filter: blur(5px) saturate(1.15); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
   .app #boardWrap .dice-tray .die-svg { opacity: .82; } /* the dice faces too: a harbour under them still shows */
 }
+
+/* ── w89 the counter-offer: a third button on the offer card, and the trade sheet addressed to one player ── */
+.app .rush-offer-counter { flex: none; min-width: 54px; height: 46px; padding: 0 3px; border-radius: 14px; background: var(--btn); border: var(--btn-border); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; font: 750 11.5px/1.1 var(--font-body); }
+.app .rush-offer-counter .ic { font-size: 20px; }
+.app .rush-offer.can-counter { gap: 6px; }
+.app .rush-offer.can-counter .rush-offer-deal .oc .on { display: none; }
+.rush-offer .ro-note { margin-top: 3px; font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--ink-soft); }
+.app .rush-offer.hs-offer .rush-offer-counter { flex-direction: row; gap: 5px; padding: 0 12px; height: 44px; border-radius: 999px; font-size: 14px; }
+.tcline { display: flex; align-items: center; gap: 8px; margin: 2px 48px 6px 0; min-height: 34px; }
+.tcline[hidden] { display: none; }
+.tcline .avatar { --av: 32px; --av-ring: 2px; flex: none; }
+.tcline .tcl { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.tcline .tcl b { font-size: 15px; font-weight: 800; color: var(--heading); }
+.tcline .tcl small { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); }
+.tcline .tcl small .rd { display: inline-flex; align-items: center; gap: 1px; color: var(--ink); }
+.tcline .tcl small .rd .ic { font-size: 17px; }
+.app .trade-sheet.counter .tplayers { display: none; }
+.app .trade-sheet.counter .sheet-head .btn.icon-only { width: 44px; height: 44px; }
+.app .trade-sheet.counter .trade-foot .btnrow.two { grid-template-columns: auto minmax(0, 1fr); } /* the send button keeps the name whole */
+.rush-offer.rush .ro-note { padding-bottom: 3px; }
+/* Little room (a narrow phone, larger text, or two kinds of cards; a container query does see the zoom): everything stays on one row, so the card
+   does not grow: "Jij geeft" is "Geef", the buttons are 44 px, the warning sits by the face. */
+.rush-offers { container: offers / inline-size; --tap: 44px; } /* 44 px on the glass at every text size */
+html[data-textsize="normal"] .rush-offers { --tap: 39.5px; }
+html[data-textsize="large"] .rush-offers { --tap: 35.5px; }
+.rush-offer-deal .ls { display: none; }
+@container offers (max-width: 325px) {
+  .app .rush-offer.classic.can-counter:not(.hs-offer) { gap: 4px; padding-left: 5px; padding-right: 5px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) > .avatar { --av: 28px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-hide { width: 34px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-decline { width: var(--tap); height: var(--tap); }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-counter { min-width: var(--tap); height: var(--tap); padding: 0 3px; gap: 0; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-counter .ic { font-size: 18px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-counter > span:not(.ic) { font-size: 11px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-accept { width: calc(var(--tap) + 2px); height: calc(var(--tap) + 2px); }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal { column-gap: 4px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .lw { display: none; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .ls { display: inline; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .ol { min-width: 0; font-size: 12px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .oc .on, .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .plus { display: none; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .oc { gap: 1px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .oc b { font-size: 14px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .oc .ocard { --cw: 18px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .grp { gap: 4px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .rush-offer-deal .pr { gap: 4px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .owarn { position: absolute; left: 3px; bottom: 7px; margin: 0; z-index: 1; pointer-events: none; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .owarn svg { width: 16px; height: 14px; }
+  .app .rush-offer.classic.can-counter:not(.hs-offer) .owarn em { display: none; }
+}
+@container offers (max-width: 295px) { /* the Rush card is smaller */
+  .app .rush-offer.rush.can-counter { gap: 4px; padding-left: 5px; padding-right: 5px; }
+  .app .rush-offer.rush.can-counter > .avatar { --av: 28px; }
+  .app .rush-offer.rush.can-counter .rush-offer-hide { width: 34px; }
+  .app .rush-offer.rush.can-counter .rush-offer-decline { width: var(--tap); height: var(--tap); }
+  .app .rush-offer.rush.can-counter .rush-offer-counter { min-width: var(--tap); height: var(--tap); padding: 0 3px; gap: 0; }
+  .app .rush-offer.rush.can-counter .rush-offer-counter .ic { font-size: 18px; }
+  .app .rush-offer.rush.can-counter .rush-offer-counter > span:not(.ic) { font-size: 11px; }
+  .app .rush-offer.rush.can-counter .rush-offer-accept { width: calc(var(--tap) + 2px); height: calc(var(--tap) + 2px); }
+  .app .rush-offer.rush.can-counter .rush-offer-deal { column-gap: 4px; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .lw { display: none; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .ls { display: inline; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .ol { min-width: 0; font-size: 12px; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .oc .on, .app .rush-offer.rush.can-counter .rush-offer-deal .plus { display: none; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .oc { gap: 1px; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .oc b { font-size: 14px; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .oc .ocard { --cw: 18px; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .grp { gap: 4px; }
+  .app .rush-offer.rush.can-counter .rush-offer-deal .pr { gap: 4px; }
+  .app .rush-offer.rush.can-counter .owarn { position: absolute; left: 3px; bottom: 7px; margin: 0; z-index: 1; pointer-events: none; }
+  .app .rush-offer.rush.can-counter .owarn svg { width: 16px; height: 14px; }
+  .app .rush-offer.rush.can-counter .owarn em { display: none; }
+}
+@container offers (max-width: 400px) {
+  .app .rush-offer.full:not(.hs-offer) { gap: 4px; padding-left: 5px; padding-right: 5px; }
+  .app .rush-offer.full:not(.hs-offer) > .avatar { --av: 28px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-hide { width: 34px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-decline { width: var(--tap); height: var(--tap); }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-counter { min-width: var(--tap); height: var(--tap); padding: 0 3px; gap: 0; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-counter .ic { font-size: 18px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-counter > span:not(.ic) { font-size: 11px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-accept { width: calc(var(--tap) + 2px); height: calc(var(--tap) + 2px); }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal { column-gap: 4px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .lw { display: none; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .ls { display: inline; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .ol { min-width: 0; font-size: 12px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .oc .on, .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .plus { display: none; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .oc { gap: 1px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .oc b { font-size: 14px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .oc .ocard { --cw: 18px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .grp { gap: 4px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .pr { gap: 4px; }
+  .app .rush-offer.full:not(.hs-offer) .owarn { position: absolute; left: 3px; bottom: 7px; margin: 0; z-index: 1; pointer-events: none; }
+  .app .rush-offer.full:not(.hs-offer) .owarn svg { width: 16px; height: 14px; }
+  .app .rush-offer.full:not(.hs-offer) .owarn em { display: none; }
+  /* pass & play: the face, who offers and Counter; the deal; the answers */
+  .rush-offer.hs-offer .rush-offer-body { display: contents; }
+  .rush-offer.hs-offer > .avatar, .rush-offer.hs-offer .ro-from, .rush-offer.hs-offer .rush-offer-counter { order: 1; }
+  .rush-offer.hs-offer .ro-from { flex: 1; min-width: 0; margin: 0; }
+  .rush-offer.hs-offer .rush-offer-deal, .rush-offer.hs-offer .ro-note { order: 2; flex: 1 1 100%; margin-top: 0; }
+  .app .rush-offer.hs-offer .rush-offer-decline, .app .rush-offer.hs-offer .rush-offer-accept { order: 3; flex: 1; justify-content: center; }
+}
+/* no room for the word Counter: only its icon */
+@container offers (max-width: 300px) { .app .rush-offer.full.can-counter:not(.hs-offer) .rush-offer-counter > span:not(.ic) { display: none; } }
+@container offers (max-width: 255px) { .app .rush-offer.can-counter:not(.hs-offer) .rush-offer-counter > span:not(.ic) { display: none; } }
+/* two kinds of cards on 320 px with larger text */
+@container offers (max-width: 270px) {
+  .app .rush-offer.classic.full:not(.hs-offer) > .avatar { --av: 24px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal { column-gap: 2px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal :is(.grp, .pr) { gap: 2px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .ol { font-size: 11px; }
+  .app .rush-offer.full:not(.hs-offer) .rush-offer-deal .oc .ocard { --cw: 15px; }
+  .app .rush-offer.classic.full:not(.hs-offer) .rush-offer-deal .ol { min-width: max-content; }
+  .app .rush-offer.classic.full:not(.hs-offer) .rush-offer-deal .oc .ocard { --cw: 14px; }
+}
+@container offers (max-width: 255px) {
+  .app .rush-offer.classic.full:not(.hs-offer) > .avatar { display: none; } /* the line at the top says who plays */
+  .app .rush-offer.classic.full:not(.hs-offer) .owarn { position: static; }
+  .app .rush-offer.classic.full:not(.hs-offer) .owarn svg { width: 13px; height: 12px; }
+  .app .rush-offer.rush.full { flex-wrap: wrap; justify-content: flex-end; }
+  .app .rush-offer.rush.full .rush-offer-body { flex: 1 1 calc(100% - 60px); }
+}
+.trade-sheet .trade-body { container: tbody / inline-size; }
+@container tbody (max-width: 320px) { .tcell .tpick small .yo { display: none; } } /* "you 1 → 2" was cut: the numbers alone fit */
+.trade-sheet.counter .trade-foot { container: tfoot / inline-size; }
+@container tfoot (max-width: 310px) { .app .trade-sheet.counter #tradeExecuteBtn small { display: none; } }
+@container tfoot (max-width: 270px) { .app .trade-sheet.counter .btn.route .ic { display: none; } }

@@ -46,7 +46,7 @@ export function createBoard3D(canvas, opt = {}) {
   const roadGeo = (() => { const b = new Batch(), w = ROAD, t = 0.062, q = 0.05, f = (a, c, d, e, s) => b.quad(a, c, d, e, col("#fff").clone().multiplyScalar(s), SEAT); f([-0.5, t, q], [0.5, t, q], [0.5, t, -q], [-0.5, t, -q], 1); [1, -1].forEach((s) => { const A = [-0.5 * s, 0, s * w], B = [0.5 * s, 0, s * w], C = [0.5 * s, t, s * q], D = [-0.5 * s, t, s * q]; f(A, B, C, D, 0.72); const E = [-0.5 * s, -0.09, s * w], F = [0.5 * s, -0.09, s * w]; f(E, F, B, A, 0.6); }); return b.build(); })();
   const jointGeo = (() => { const b = new Batch(); b.add(cyl(0.05, ROAD, 0.062, 12), M(0, 0.031, 0), (x, y) => (y > 0.03 ? 1 : 0.72), SEAT); b.add(cyl(ROAD, ROAD, 0.09, 12), M(0, -0.045, 0), 0.6, SEAT); return b.build(); })();
   const roads = pool(roadGeo, mat, OVER), joints = pool(jointGeo, mat, OVER), roadRim = pool(outlineGeo(roadGeo), line, LINE), jointRim = pool(outlineGeo(jointGeo), line, LINE);
-  const thief = pool(robberGeo(), mat, OVER), thiefRim = pool(outlineGeo(robberGeo()), line, LINE);
+  let marks = null; const thief = pool(robberGeo(), mat, OVER), thiefRim = pool(outlineGeo(robberGeo()), line, LINE);
   const P = { pines: pool(pineGeo(), mat, { cast: true }), trees: pool(treeGeo(), mat, { cast: true }), grain: pool(grainGeo()), grainFar: pool(grainFarGeo()), sheep: pool(sheepGeo()), sails: pool(sailGeo()), wheels: pool(headWheelGeo()), flags: pool(flagGeo(), flagMat), folk: pool(villagerGeo()), hens: pool(henGeo()), wagons: pool(wagonGeo()), wagonWheels: pool(wheelGeo()), legs: pool(legGeo()), boats: pool(boatGeo()) };
   const birdMat = own(boardMaterial(u, "transformed.y += abs(position.z) * sin(uT * 12. + instanceMatrix[3].x * 7.) * .75;")); birdMat.customProgramCacheKey = () => "b3d-bird"; P.birds = pool(birdGeo(), birdMat, { shadow: false });
   const herd = makeHerd((h, x, z) => T.roam(h, x, z)), birds = makeBirds(), trips = makeTrips(); let since = 9, later = []; // seconds since something last set off by itself; answers that wait until the board is in sight
@@ -74,7 +74,7 @@ export function createBoard3D(canvas, opt = {}) {
     const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
-    if (reshaped) { tiles = new Map(); const L = B.hexes.filter((h) => h.resource !== "sea"), solid = B.hexes.filter((h) => isLand(h) || h.lake); extent = Math.max(3, ...L.map((h) => Math.hypot(h.x, h.z) + 1)); sea.set(solid, extent + 3.6); const e = extent + 1.1; sun.position.set(-3.4, 9, 5.4).multiplyScalar(e / 6.4); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 22 * e / 6.4 }); sun.shadow.camera.updateProjectionMatrix(); }
+    if (reshaped) { tiles = new Map(); const L = B.hexes.filter((h) => h.resource !== "sea"), solid = B.hexes.filter((h) => isLand(h) || h.lake); extent = Math.max(3, ...L.map((h) => Math.hypot(h.x, h.z) + 1)); sea.set(solid, extent + 3.6); const e = extent + 1.1; aim(); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 22 * e / 6.4 }); sun.shadow.camera.updateProjectionMatrix(); }
     // tiles
     let land = reshaped; const skin = B.seats.map((s) => s.base).join(); B.hexes.forEach((h) => { const k = T.key(h) + skin; if (tiles.get(h.id)?.k !== k) { tiles.set(h.id, { k, ...T.buildTile(h) }); land = true; } });
     const all = [...tiles.values()], gather = (n) => all.flatMap((t) => t[n]);
@@ -85,7 +85,7 @@ export function createBoard3D(canvas, opt = {}) {
       S.huts = gather("houses");
     }
     ports(); pieces(); if (before) grown(before); birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber), S.places); live(); if (!fresh && robberWas !== B.robber) soon(() => robberCame(robberWas), delay); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
-    if (fresh) { fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
+    if (fresh) { tween = null; fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
   }
   // ── what lives here answers to the game (never with reduced motion) ──
   const back = () => { const c = 1 / Math.tan(HOME.el); return [Math.sin(HOME.yaw) * c, Math.cos(HOME.yaw) * c]; }; // per unit of height, how much nearer to you something in the air is than the ground it is seen over
@@ -117,7 +117,12 @@ export function createBoard3D(canvas, opt = {}) {
     roads.fill(R); roadRim.fill(R); joints.fill(J); jointRim.fill(J);
     const ships = B.edges.filter((e) => e.owner != null && e.ship).map((e) => { const [A, C] = e.nodes.map((i) => B.nodes[i]); let x = (A.x + C.x) / 2, z = (A.z + C.z) / 2; const l = e.hexIds.map((i) => B.hexes[i]).filter((h) => h.resource !== "sea"); if (l.length === 1) { const d = Math.hypot(x - l[0].x, z - l[0].z); x += (x - l[0].x) / d * 0.36; z += (z - l[0].z) / d * 0.36; } return { m: M(x, -0.005, z, -Math.atan2(C.z - A.z, C.x - A.x) + (A.x > C.x ? Math.PI : 0), 1.25), c: seatCol(e.owner) }; });
     if (B.pirate != null) { const h = B.hexes[B.pirate]; ships.push({ m: M(h.x, -0.005, h.z, 0.4, 1.9), c: col("#2A2530") }); } S.ships = ships;
-    const rh = B.robber != null ? B.hexes[B.robber] : null, rob = rh && isLand(rh) ? [{ m: M(rh.x + T.ROB.x, T.ground(rh, T.ROB.x, T.ROB.z) - 0.01, rh.z + T.ROB.z, 0.15, 0.6) }] : []; thief.fill(rob); thiefRim.fill(rob);
+    pawn();
+  }
+  /** The robber: on its tile, or, while the game still asks you to go on, on the tile you chose (there in front of the trees and mountains, which make room for it once it is really there). */
+  function pawn() {
+    const to = marks?.chosen?.hex ? marks.chosen.id : null, h = B.hexes[to ?? B.robber], at = h && isLand(h) ? [{ m: M(h.x + T.ROB.x, T.ground(h, T.ROB.x, T.ROB.z) - 0.01, h.z + T.ROB.z, 0.15, 0.6) }] : [], ahead = to != null && to !== B.robber, gl = renderer.getContext();
+    [thief, thiefRim].forEach((p) => { p.fill(at); if (p.mesh) { p.mesh.onBeforeRender = ahead ? () => gl.depthRange(0, 0.5) : () => {}; p.mesh.onAfterRender = ahead ? () => gl.depthRange(0, 1) : () => {}; } });
   }
   /** The houses of all places, the one that goes up at its own height. */
   const lifted = new Matrix4(), grownBy = (t) => { const k = clamp((rise.t / RISE - t * 0.6) / 0.4, 0, 1), s = 1 - k; return Math.max(0.001, 1 + 1.4 * -(s ** 3) + 0.4 * s * s); };
@@ -211,8 +216,9 @@ export function createBoard3D(canvas, opt = {}) {
   // ── camera: a turntable round a point on the board ──
   const cam = new PerspectiveCamera(46, 1, 0.3, 140), EL = [0.56, 1.45], v = { ...HOME, d: 20, x: 0, z: 0 }, lod = { near: null, close: false, far: 1 }; let vel = { yaw: 0, el: 0 }, fitD = 20, tween = null; const mid0 = { x: 0, z: 0 }; // the middle of the island as you see it in the starting view
   const place = (o = v) => { const c = Math.cos(o.el); cam.position.set(o.x + Math.sin(o.yaw) * c * o.d, TOP + Math.sin(o.el) * o.d, o.z + Math.cos(o.yaw) * c * o.d); cam.lookAt(o.x, TOP, o.z); cam.updateMatrixWorld(); };
+  let slid = null, slack = 0;
   const DMIN = 2.4, EL0 = 0.84, dMax = () => fitD * 1.3, ppu = (d = v.d) => H / (2 * Math.tan(cam.fov * Math.PI / 360) * d);
-  function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1), dx = v.x - mid0.x, dz = v.z - mid0.z, l = Math.hypot(dx, dz); if (l > r) { v.x = mid0.x + dx * r / l; v.z = mid0.z + dz * r / l; } }
+  function keep() { v.el = clamp(v.el, ...EL); v.d = clamp(v.d, DMIN, dMax()); const r = extent * 0.85 * clamp(1.15 - (v.d - DMIN) / Math.max(1, fitD - DMIN), 0.12, 1) + slack, dx = v.x - mid0.x, dz = v.z - mid0.z, l = Math.hypot(dx, dz); if (l > r) { v.x = mid0.x + dx * r / l; v.z = mid0.z + dz * r / l; } }
   function fit() {
     if (!B) return; B.framed ||= new Set(); B.hexes.forEach((h, i) => { if (h.resource !== "sea") B.framed.add(i); }); // the frame is the same all game: no building, and no fog that turns out to be sea, moves the island
     const pts = B.hexes.filter((_, i) => B.framed.has(i)).flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [h.x + Math.cos(a) * 0.96, TOP, h.z + Math.sin(a) * 0.96]; })).map((p) => new Vector3(...p)), P0 = pads(), mid = (P0.bottom - P0.top) / H, midX = ((P0.left || 0) - (P0.right || 0)) / W, wide = W > H, keepOut = wide ? P0.keep || [] : [], SX = 2.55;
@@ -221,10 +227,10 @@ export function createBoard3D(canvas, opt = {}) {
       pts.forEach((p) => { q.copy(p).project(cam); take(q.x, q.y, 0, 0); }); if (wide) S.signs.forEach((s) => { q.set(s.x, 0.3, s.z).applyMatrix4(cam.matrixWorldInverse); const h = clamp(0.19 * ppu(-q.z), 7.4, 17) + 1; q.applyMatrix4(cam.projectionMatrix); take(q.x, q.y, h * SX / (W / 2), h / (H / 2)); }); return [l - midX, r - midX, t - mid, b - mid, hit]; };
     const centre = (d) => { for (let i = 0; i < 6; i += 1) { const [l, r, t, b] = box(d), k = d * Math.tan(cam.fov * Math.PI / 360), s = (l + r) / 2 * k * cam.aspect, u = (t + b) / 2 * k / Math.sin(HOME.el), c = Math.cos(HOME.yaw), n = Math.sin(HOME.yaw); mid0.x += c * s - n * u; mid0.z += -n * s - c * u; } return box(d); };
     const fits = (d) => { const [l, r, t, b, hit] = centre(d), X = 1 - (P0.x * 2 + (P0.left || 0) + (P0.right || 0)) / W, Y = 1 - (P0.top + P0.bottom) / H; return !hit && l > -X && r < X && t > -Y && b < Y; }, old = { ...mid0 }; let b = 90; const solve = (el) => { HOME.el = el; let a = 5; b = 90; for (let i = 0; i < 18; i += 1) { const m = (a + b) / 2; mid0.x = mid0.z = 0; if (fits(m)) b = m; else a = m; } return b; };
-    const was = HOME.el, d0 = solve(EL0); if (!wide && ppu(d0) < 31) for (const el of [1.2, 1.1, 1, 0.92, EL0]) if (solve(el) <= d0 * 1.02) break; if (Math.abs(v.el - was) < 1e-3) v.el = HOME.el; mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns();
+    const was = HOME.el, d0 = solve(steeper && !wide ? 1.15 : EL0); if (!(steeper && !wide) && !wide && ppu(d0) < 31) for (const el of [1.2, 1.1, 1, 0.92, EL0]) if (solve(el) <= d0 * 1.02) break; if (Math.abs(v.el - was) < 1e-3) v.el = HOME.el; mid0.x = mid0.z = 0; centre(b); v.x += mid0.x - old.x; v.z += mid0.z - old.z; fitD = b; clearSigns(); hangMoon();
   }
   const pads = () => ({ x: 4, top: 20, bottom: 20, ...(typeof opt.pad === "function" ? opt.pad() : opt.pad) });
-  let refW = 0, refH = 0, free = [0, 1e5]; // free: from where to where (px from the bottom) no button or bar lies over the sea
+  let refW = 0, refH = 0, free = [0, 1e5], moon = null, moonNow = null, moonAt = 0, steeper = false; // free: from where to where (px from the bottom) no button or bar lies over the sea
   function resize() {
     const r = canvas.getBoundingClientRect(), home = Math.abs(v.d - fitD) < 0.01; if (r.width < 2 || r.height < 2) return; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H;
     if (Math.abs(W - refW) > 1 || Math.abs(H - refH) > refH * 0.3) { refW = W; refH = H; } cam.fov = 2 * Math.atan(Math.tan(23 * Math.PI / 180) * H / refH) * 180 / Math.PI; // a bar below that grows or shrinks takes sea, not a different view of the island
@@ -242,28 +248,101 @@ export function createBoard3D(canvas, opt = {}) {
   }
   const ray = new Raycaster(), flat = new Plane(new Vector3(0, 1, 0), -TOP), xy = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, onGround = (px, py) => { place(); ray.setFromCamera(new Vector2(px / W * 2 - 1, 1 - py / H * 2), cam); return ray.ray.intersectPlane(flat, new Vector3()); };
   const zoomAt = (k, x0, y0, x1 = x0, y1 = y0) => { const a = onGround(x0, y0); v.d = clamp(v.d * k, DMIN, dMax()); const b = onGround(x1, y1); if (a && b) { v.x += clamp(a.x - b.x, -2, 2); v.z += clamp(a.z - b.z, -2, 2); } keep(); dirty = true; };
-  const fingers = new Map(), sig = { signal: off.signal }, on = (n, f, o) => canvas.addEventListener(n, f, { ...sig, ...o }), span = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, l: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; }; let pinch = null, lastMove = 0, tap = null;
-  on("pointerdown", (e) => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* a made-up pointer */ } const [x, y] = xy(e); tap = fingers.size ? null : { x, y, t: performance.now() }; fingers.set(e.pointerId, { x, y, pan: e.button === 2 || e.shiftKey }); vel = { yaw: 0, el: 0 }; tween = null; pinch = fingers.size === 2 ? span() : null; });
+  const fingers = new Map(), sig = { signal: off.signal }, on = (n, f, o) => canvas.addEventListener(n, f, { ...sig, ...o }), span = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, l: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; }; let pinch = null, lastMove = 0, tap = null, first = null;
+  on("pointerdown", (e) => { try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* a made-up pointer */ } const [x, y] = xy(e); 
+    const old = asSeen(e.timeStamp), rest = tween ? tween.to : old && !vel.yaw && !vel.el ? { ...v } : null; if (old && !fingers.size) { Object.assign(v, old); dirty = true; } // you aimed at the picture you saw as the finger went down: the view stands still there, and goes on after your tap
+    tap = fingers.size || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.01 /* it only stopped the island turning */ ? null : { x, y, t: performance.now(), ts: e.timeStamp, at: Math.min(e.timeStamp || Infinity, performance.now()), rest }; fingers.set(e.pointerId, { x, y, pan: e.button === 2 || e.shiftKey }); vel = { yaw: 0, el: 0 }; tween = null; pinch = fingers.size === 2 ? span() : null; });
   on("pointermove", (e) => {
     const f = fingers.get(e.pointerId); if (!f) return; const [x, y] = xy(e), dx = x - f.x, dy = y - f.y, ox = f.x, oy = f.y; if (tap) { if (Math.hypot(x - tap.x, y - tap.y) < 7) return; tap = null; } f.x = x; f.y = y; opt.onMove?.(); lastMove = performance.now();
     if (fingers.size === 2 && pinch) { const n = span(); zoomAt(pinch.l / n.l, pinch.x, pinch.y, n.x, n.y); pinch = n; return; } if (fingers.size > 2) return; if (f.pan) { zoomAt(1, ox, oy, x, y); return; }
     const k = 4.2 / Math.min(W, 620); v.yaw -= dx * k; v.el += dy * k * 0.8; vel = { yaw: vel.yaw * 0.5 - dx * k * 0.5, el: vel.el * 0.5 + dy * k * 0.4 }; keep(); dirty = true;
   });
-  const up = (e) => { if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? span() : null; if (calm() || performance.now() - lastMove > 60 || fingers.size) vel = { yaw: 0, el: 0 }; if (tap && e.type === "pointerup" && performance.now() - tap.t < 450) { const g = onGround(tap.x, tap.y); if (g) opt.onTap?.({ x: g.x, z: g.z }); } tap = null; };
+  /** The view in the last picture before the moment t, if it is not the present one. A slow phone hears of a finger some pictures late. */
+  const trail = [], asSeen = (t) => { const now = performance.now(), at = t > 0 && t <= now ? t : now, o = trail.findLast((q) => q.t <= at)?.v; return o && ["yaw", "el", "d", "x", "z"].some((k) => Math.abs(o[k] - v[k]) > 1e-6) ? o : null; }, keepTrail = () => { const t = performance.now(); first ??= t; trail.push({ t, v: { ...v } }); while (trail.length > 1 && trail[1].t < t - 1500) trail.shift(); };
+  const up = (e) => { if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? span() : null; if (calm() || performance.now() - lastMove > 60 || fingers.size) vel = { yaw: 0, el: 0 }; if (tap && e.type === "pointerup" && (e.timeStamp > 0 && tap.ts > 0 ? e.timeStamp - tap.ts : performance.now() - tap.t) < 700 /* how long the finger was down, not how late a slow phone hears of it */) { if (tap.rest) tween = { from: { ...v }, to: tap.rest, t: 0 }; const g = onGround(tap.x, tap.y); opt.onTap?.({ x: g?.x, z: g?.z, px: tap.x, py: tap.y, at: tap.at }); } tap = null; };
   on("pointerup", up); on("pointercancel", up); on("contextmenu", (e) => e.preventDefault()); on("wheel", (e) => { e.preventDefault(); opt.onMove?.(); tween = null; zoomAt(Math.exp(clamp(e.deltaY, -80, 80) * 0.0022), ...xy(e)); }, { passive: false });
   on("keydown", (e) => { const k = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key]; if (k) { v.yaw += k[0]; v.el += k[1]; keep(); dirty = true; e.preventDefault(); } else if (e.key === "+" || e.key === "=") zoomAt(0.88, W / 2, H / 2); else if (e.key === "-") zoomAt(1.14, W / 2, H / 2); else return; opt.onMove?.(); });
   ["gesturestart", "gesturechange"].forEach((n) => on(n, (e) => e.preventDefault(), { passive: false })); // iOS page zoom
-  function home() { vel = { yaw: 0, el: 0 }; const to = { ...HOME, yaw: Math.round((v.yaw - HOME.yaw) / TAU) * TAU + HOME.yaw, d: fitD, ...mid0 }; if (calm()) { Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
+  function home() { slid = null; slack = 0; vel = { yaw: 0, el: 0 }; const to = { ...HOME, yaw: Math.round((v.yaw - HOME.yaw) / TAU) * TAU + HOME.yaw, d: fitD, ...mid0 }; if (calm()) { Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
+
+  /** Where the light comes from: by day over your left shoulder, at night from the moon, behind the island, on its own side. */
+  function aim() { sun.position.set(...(night ? [moon?.x > W / 2 ? 4.6 : -4.6, 9, -4.4] : [-3.4, 9, 5.4])).multiplyScalar((extent + 1.1) / 6.4); renderer.shadowMap.needsUpdate = true; }
+  /** The moon stands where its mirror image, in the starting view, lies in the widest free water above the island (or beside it), off the buttons, bars and signs: at the upper right, where the flat board has it (moonAt, if the page knows the spot). From there on it is a true reflection. */
+  function hangMoon() {
+    if (!B || W < 2) return; const P0 = pads(), key = [W, refH, P0.top, P0.moonAt, HOME.el, fitD.toFixed(1), extent, S.signs.length].join(); if (moon?.key === key) return; /* a bar that comes or goes does not move the moon */ const r = clamp(Math.min(W, H) * 0.04, 13, 21), keepOut = (P0.keep || []).concat(P0.moon || []); place({ ...HOME, ...mid0, d: fitD }); const q = new Vector3(), at = (x, y, z) => { q.set(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, k0 = ppu(fitD);
+    const full = B.hexes.filter((h) => h.resource !== "sea").map((h) => [...at(h.x, TOP, h.z), k0 * 1.12]).concat(S.signs.map((s) => [...at(s.x, 0.3, s.z), k0 * 0.62])), top = Math.max(P0.top, 0), low = H - (P0.under ?? P0.bottom); let best = null;
+    for (let y = top + r + 4; y < low - r; y += 4) for (let x = r * 1.6; x < W - r * 1.6; x += 4) {
+      let room = Math.min(x, W - x, y - top + r) - r; for (const [a, b, m] of full) room = Math.min(room, Math.hypot(a - x, b - y) - m - r); for (const [a, b, c, e] of keepOut) room = Math.min(room, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - e)) - r);
+      let tail = 9; for (const [a, b, m] of full) tail = Math.min(tail, (Math.hypot(a - x, b - y - r * 3) - m) / r); // room for the path of light
+      const c = Math.min(room, r * 1.5) + Math.min(tail, 2) * r * 0.5 - (y > H * 0.45 ? r * 2 : 0) - Math.abs(x - W * 0.8) * 0.08; if (!best || c > best.c) best = { c, x, y, room };
+    }
+    if (P0.moonAt) { const [x, y] = P0.moonAt; best = { x, y, room: Math.min(...full.map(([a, b, m]) => Math.hypot(a - x, b - y) - m - r)) }; }
+    if (!best) return; const ray3 = new Vector3(best.x / W * 2 - 1, 1 - best.y / H * 2, 0.5).unproject(cam).sub(cam.position).normalize(); const side = moon?.x > W / 2; moon = { key, x: best.x, y: best.y, r, room: best.room, dir: [ray3.x, -ray3.y, ray3.z] }; if (night && side !== moon.x > W / 2) aim();
+  }
+  /** Before every frame at night: where the moon's mirror image is seen now. It glides when its place changes. */
+  function moonlight() {
+    if (!moon || !night) { sea.u.uMoon.value = [0, 0, 0]; moonNow = null; return; } const now = performance.now(), k = moonNow ? 1 - Math.exp(-(now - moonAt) / 250) : 1, a = moonNow || moon.dir; moonAt = now; moonNow = moon.dir.map((q, i) => a[i] + (q - a[i]) * k);
+    const p = new Vector3(moonNow[0], -moonNow[1], moonNow[2]).multiplyScalar(10).add(cam.position), ahead = p.clone().applyMatrix4(cam.matrixWorldInverse).z < 0; p.project(cam); sea.u.uMoon.value = ahead ? [(p.x + 1) / 2 * W * dpr, (p.y + 1) / 2 * H * dpr, moon.r * dpr] : [0, 0, 0];
+  }
+  /** While you choose spots all over the island (set-up) an upright phone looks down more steeply: the far rows lie further apart, for your finger. */
+  function steep(on) { on = !!on; if (on === steeper) return; const home_ = !tween && Math.abs(v.d - fitD) < 0.01 && Math.abs(v.el - HOME.el) < 1e-3 && Math.abs(v.yaw - HOME.yaw) < 1e-3, was = { ...v }; steeper = on; if (!B) return; fit(); Object.assign(v, was); if (home_) home(); keep(); dirty = true; }
+
+  // ── the spots you may choose: rings and dashes of the same size at every zoom, over everything that stands on the island ──
+  const spotU = { uScr: cards.scr, uCol: { value: new Color("#fff") }, uPx: { value: 0.02 } };
+  const nodeMarks = pool(new PlaneGeometry(2, 2), own(new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: spotU, vertexShader: "varying vec2 vP; varying float vK; varying vec3 vT; uniform vec2 uScr; void main(){ vK = instanceMatrix[0][1]; vT = vec3(instanceMatrix[0][2], instanceMatrix[2][0], instanceMatrix[2][1]); vP = position.xy * 17.; vec4 c = projectionMatrix * viewMatrix * vec4(instanceMatrix[3].xyz, 1.); c.xy += vP / (uScr * .5) * c.w; gl_Position = c; }",
+    fragmentShader: `varying vec2 vP; varying float vK; varying vec3 vT; uniform vec3 uCol; float ring(float r, float a, float w){ return 1. - smoothstep(w - .6, w + .6, abs(r - a)); }
+    void main(){ float r = length(vP), R = vK > 1.5 ? 14. : vK > .5 ? 12. : 8., own_ = step(2.5, vK), dark = ring(r, R, 2.6 + own_ * .4) * .6, white = ring(r, R, 1.4 + own_ * .8), dot_ = vK > 1.5 ? 0. : 1. - smoothstep(-.6, .6, r - (vK > .5 ? 9.4 : 4.)), rim = vK > 1.5 ? 0. : 1. - smoothstep(-.6, .6, r - (vK > .5 ? 9.4 : 5.4)); // a city: the house stays clear
+      vec3 c = mix(vec3(.06, .09, .11), vec3(1.), max(white, rim)); c = mix(c, uCol, dot_); c = mix(c, vT, own_ * ring(r, R, 1.)); /* whom you can rob: the ring in that player's colour, with a white edge */ float a = max(max(dark, white), rim); if (a < .01) discard; gl_FragColor = vec4(c, a);\n#include <colorspace_fragment>\n}` })), { order: 9, shadow: false });
+  const edgeGeo = new PlaneGeometry(1, 2); edgeGeo.rotateX(-Math.PI / 2);
+  const edgeMarks = pool(edgeGeo, own(new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: spotU, vertexShader: "varying vec2 vP; varying float vK; uniform float uPx; void main(){ vK = instanceMatrix[1][1]; vP = vec2(position.x / uPx, position.z * 5.5); mat4 m = instanceMatrix; m[1][1] = 1.; gl_Position = projectionMatrix * viewMatrix * m * vec4(position.x * .6, 0., position.z * 5.5 * uPx, 1.); vP.x *= .6; }",
+    fragmentShader: `varying vec2 vP; varying float vK; uniform vec3 uCol; uniform float uPx;
+    void main(){ float half_ = .3 / uPx, n = vK > 1.5 ? 1. : 2., w = 2. * half_ / n, x = mod(vP.x + half_, w) - w * .5, dx = abs(x) - (w * .5 - 1.4), y = abs(vP.y), e = max(dx, y - 3.1), i = max(dx + 1.2, y - 1.9);
+      float a = 1. - smoothstep(-.4, .6, e), k = 1. - smoothstep(-.5, .5, i); if (a < .01) discard; gl_FragColor = vec4(mix(vec3(1.), uCol, k), a);\n#include <colorspace_fragment>\n}` })), { order: 9, shadow: false });
+  // the tiles for the robber: a rim inside each tile, clear of the roads on its sides (they are 0.07 wide at each side of the edge). The chosen one: a broad white rim with a dark edge over its trees and mountains, but under roads and places
+  const tileMat = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, side: 2, depthWrite: false })), solid = (c) => own(new MeshBasicMaterial({ color: c, side: 2, depthWrite: false, depthTest: false })), pickFill = own(new MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.16, side: 2, depthWrite: false })), tileMarks = pool(hexGeo(0.81, 0.87, 0), tileMat, { order: 3, shadow: false }), tileEdge = pool(hexGeo(0.69, 0.895, 0), solid("#17343C"), { order: 0.4, shadow: false }), tilePick = pool(hexGeo(0.72, 0.87, 0), solid("#FFFFFF"), { order: 0.5, shadow: false }), tileFill = pool(hexGeo(0, 0.69, 0), pickFill, { order: 3, shadow: false });
+  const wp = new Vector3(), seen = (x, y, z) => { wp.set(x, y, z).project(cam); return [(wp.x + 1) * W / 2, (1 - wp.y) * H / 2]; }, SPOT_Y = TOP + 0.03, ends = (id, t = 0) => { const [a, b] = B.edges[id].nodes.map((i) => B.nodes[i]); return [[a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t], [b.x + (a.x - b.x) * t, b.z + (a.z - b.z) * t]]; };
+  /** m: { nodes: [id], cities: [id], tints: { id: color } for rings in a colour of their own, or null, edges: [id], hexes: [id] or null, color, chosen: { edge, hex, id } } or null. */
+  function spots(m) {
+    const was = marks?.chosen?.hex ? marks.chosen.id : null, now = m?.chosen?.hex ? m.chosen.id : null; marks = m; dirty = true; if (B && was !== now) { pawn(); renderer.shadowMap.needsUpdate = true; }
+    if (!m || !B) { nodeMarks.size(0); edgeMarks.size(0); [tileMarks, tileEdge, tilePick, tileFill].forEach((p) => p.fill([])); return; } spotU.uCol.value.set(m.color); const c = m.chosen, up = new Set(m.cities || []), corner = c && !c.edge && !c.hex, tile = (id) => ({ m: M(B.hexes[id].x, TOP + 0.05, B.hexes[id].z) }), one = now != null ? [tile(now)] : [];
+    tileMat.opacity = now != null ? 0.28 : 0.9; tileMarks.fill((m.hexes || []).filter((id) => id !== now).map(tile)); [tileEdge, tilePick, tileFill].forEach((p) => p.fill(one));
+    nodeMarks.fill([...new Set([...m.nodes, ...up, ...(corner ? [c.id] : [])])].map((id) => { const q = new Matrix4().makeTranslation(B.nodes[id].x, SPOT_Y, B.nodes[id].z); q.elements[1] = corner && c.id === id ? 1 : up.has(id) ? (m.tints?.[id] ? 3 : 2) : 0; if (q.elements[1] === 3) { const t = new Color(m.tints[id]); q.elements[2] = t.r; q.elements[8] = t.g; q.elements[9] = t.b; } return { m: q }; }));
+    edgeMarks.fill([...new Set([...m.edges, ...(c?.edge ? [c.id] : [])])].map((id) => { const [a, b] = ends(id), q = M((a[0] + b[0]) / 2, SPOT_Y, (a[1] + b[1]) / 2, Math.atan2(a[1] - b[1], b[0] - a[0])); q.elements[5] = c?.edge && c.id === id ? 2 : 1; return { m: q }; }));
+  }
+  /** The spot you meant: the one seen nearest to (px, py) on the canvas, within a fingertip of it. unclear: another one is about as near, and they lie too close together for a finger. */
+  function nearest(px, py, reach = 24) {
+    if (!marks || !B) return null; place(); const max = Math.max(reach, ppu() * 0.36); let best = null, next = null; const put = (o) => { if (!best || o.dist < best.dist) { next = best; best = o; } else if (!next || o.dist < next.dist) next = o; };
+    [...marks.nodes, ...(marks.cities || [])].forEach((id) => { const [x, y] = seen(B.nodes[id].x, SPOT_Y, B.nodes[id].z); put({ id, edge: false, dist: Math.hypot(px - x, py - y), x, y }); });
+    marks.edges.forEach((id) => { const [p, q] = ends(id, 0.22).map(([x, z]) => seen(x, SPOT_Y, z)), dx = q[0] - p[0], dy = q[1] - p[1], t = clamp(((px - p[0]) * dx + (py - p[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); put({ id, edge: true, dist: Math.hypot(px - p[0] - dx * t, py - p[1] - dy * t), x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 }); });
+    if (!best || best.dist > max) return null; best.unclear = !!next && next.dist - best.dist < 7 && Math.hypot(next.x - best.x, next.y - best.y) < 22 && v.d > DMIN * 1.5; return best;
+  }
+  /** The village or city whose houses lie under (px, py), or null; a tap about on the middle of a road you may choose is that road. */
+  function onPlace(px, py) {
+    if (!B) return null; place(); const k = ppu(), r = Math.max(k * 0.28, Math.min(14, k * 0.36)); let best = null, d0 = r;
+    B.nodes.forEach((n) => { if (!n.structure) return; const p = seen(n.x, TOP, n.z), q = seen(n.x, TOP + 0.26, n.z), dy = q[1] - p[1], dx = q[0] - p[0], t = clamp(((px - p[0]) * dx + (py - p[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(px - p[0] - dx * t, py - p[1] - dy * t); if (d < d0) { d0 = d; best = n.id; } });
+    return best != null && marks?.edges.some((id) => { const [a, b] = ends(id), m = seen((a[0] + b[0]) / 2, SPOT_Y, (a[1] + b[1]) / 2); return Math.hypot(px - m[0], py - m[1]) < d0; }) ? null : best;
+  }
+  /** A sheet of the page covers the island from maxY px down: the view slides so that this tile lies above it; lower() slides it back. */
+  function lift(id, maxY) {
+    const h = B?.hexes[id]; if (!h || slid) return; place(); const [x, y] = seen(h.x, TOP, h.z), half = Math.max(...[0, 1, 2, 3, 4, 5].map((i) => seen(h.x + Math.cos((60 * i - 30) * Math.PI / 180), TOP, h.z + Math.sin((60 * i - 30) * Math.PI / 180))[1])) - y, to = maxY - half * 1.12 - 10; if (y <= to) return;
+    const a = onGround(x, y), b = onGround(x, to); if (!a || !b) return; slid = { x: a.x - b.x, z: a.z - b.z }; slack = Math.hypot(slid.x, slid.z); slide(slid.x, slid.z);
+  }
+  function lower() { if (!slid) return; const l = slid; slid = null; slack = 0; slide(-l.x, -l.z); }
+  function slide(x, z) { vel = { yaw: 0, el: 0 }; const to = { ...(tween ? tween.to : v) }; to.x += x; to.z += z; if (calm()) { tween = null; Object.assign(v, to); dirty = true; } else tween = { from: { ...v }, to, t: 0 }; }
+  /** Nearer to the spots under (px, py), so that a finger can tell them apart; back() returns once you have picked. */
+  let nearer = false;
+  function closer(px, py) { if (nearer && tween) return; /* already on its way there */ const was = { ...v }; vel = { yaw: 0, el: 0 }; zoomAt(0.36, px, py); const to = { ...v }; nearer = true; if (calm()) return; Object.assign(v, was); tween = { from: was, to, t: 0 }; }
+  function away() { if (nearer) { nearer = false; home(); } }
 
   function setNight(o) {
-    night = !!o; u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#C6D6F6" : "#FFE9C4"); sun.intensity = o ? 1.15 : 2.75; sky.color.set(o ? "#AFC0DC" : "#E4F2FF"); sky.groundColor.set(o ? "#6A7480" : "#D9C49A"); sky.intensity = o ? 1.15 : 1.65; sea.u.uDark.value = o ? 0.4 : 1;
+    night = !!o; aim(); u.uNight.value = o ? 1 : 0; sun.color.set(o ? "#C6D6F6" : "#FFE9C4"); sun.intensity = o ? 1.15 : 2.75; sky.color.set(o ? "#AFC0DC" : "#E4F2FF"); sky.groundColor.set(o ? "#6A7480" : "#D9C49A"); sky.intensity = o ? 1.15 : 1.65; sea.u.uDark.value = o ? 0.4 : 1;
     line.color.set(o ? "#D5DAD6" : "#FBF6EA"); smokeU.uA.value = o ? 0.35 : 0.7; smokeU.uC.value.set(o ? "#A9BACB" : "#FFFFFF"); blobMat.opacity = o ? 0.35 : 0.24; cards.dim.value = o ? 0.84 : 1; if (fixed.glow) fixed.glow.visible = night; scene.background = new Color(o ? "#10323E" : "#2F939D"); dirty = true;
   }
 
   // ── the loop: full speed while you move the board, 30 a second for the life on it, nothing at all when stopped or (reduced motion) still ──
   let baked = false, raf = 0, last = 0, slow = 0, draws = 0;
   function level() { // how much detail the zoom is worth
-    const p = ppu(); lod.far = 1 - smooth(58, 105, p); u.uFar.value = lod.far; glowDim.value = 0.5 - 0.28 * lod.far; u.uGrow.value = clamp((1.1 + 0.5 * (1 - lod.far)) / p, 0.004, 0.045); lod.stale ||= lod.near === null; lod.near = lod.close = p > 100;
+    const p = ppu(); lod.far = 1 - smooth(58, 105, p); u.uFar.value = lod.far; glowDim.value = 0.42 - 0.32 * lod.far; /* from afar the houses must stay apart */ u.uGrow.value = clamp((1.1 + 0.5 * (1 - lod.far)) / p, 0.004, 0.045); lod.stale ||= lod.near === null; lod.near = lod.close = p > 100;
     split();
   }
   /** Close up only the places and fields you can see get their full shape, the others stay simple. */
@@ -272,7 +351,7 @@ export function createBoard3D(canvas, opt = {}) {
     const P0 = new Set(n ? S.places.filter((q) => sees(q.x, q.z, 0.4, 108)).map((q) => q.id) : []), H0 = new Set(n ? B.hexes.filter((h) => sees(h.x, h.z, 0.8, 135)).map((h) => h.id) : []), key = `${n}|${[...P0]}|${[...H0]}`; if (key === lod.key && !lod.stale) return; lod.key = key; lod.stale = false;
     const two = (l, a, b, has) => { const x = [], y = []; l.forEach((o) => (has(o) ? x : y).push(o)); a.fill(x); b.fill(y); }; Object.entries(S.now).forEach(([k, l]) => (detail[k] ? detail[k].fill(l.filter((o) => P0.has(o.n))) : two(l, near[k], far[k], (o) => P0.has(o.n)))); two(S.grain, P.grain, P.grainFar, (o) => H0.has(o.h)); two(S.huts, cottages[0], cottages[1], (o) => H0.has(o.h)); [P.folk, P.hens].forEach((q) => { q.on = n; q.show(); });
   }
-  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
+  function draw() { place(); level(); glowLit(); cards.scr.value.set(W, H); spotU.uPx.value = 1 / ppu(); moonlight(); cards.lift.value = 0.1 + 0.2 * (1 - smooth(0.5, 0.95, v.el)); sea.u.uT.value = clock; sea.u.uFree.value = [free[0] * dpr, free[1] * dpr]; baked = renderer.shadowMap.needsUpdate; renderer.render(scene, cam); if (lit && lit.from == null) lit.from = performance.now() - lit.age; dirty = false; draws += 1; }
   /** A slower phone gets fewer pixels first, then the offer to go back to the flat board; after a good while the pixels come back (each time it was too much, the wait doubles).
    *  Only quiet frames count: what a drag, a spin or the frame after it cost says little about the board at rest. */
   const FULL = dpr; let good = 0, wait = 200, rest = 0;
@@ -284,16 +363,16 @@ export function createBoard3D(canvas, opt = {}) {
   function sharp(d) { dpr = d; renderer.setPixelRatio(d); dirty = true; }
   function tick(ts) {
     raf = requestAnimationFrame(tick); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
-    if (tween) { tween.t = Math.min(1, tween.t + dt / 0.6); const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-dt * 5); vel.yaw *= f; vel.el *= f; keep(); }
+    if (tween) { tween.t = Math.min(1, tween.t + Math.min(gap, 300) / 600); /* by the clock: on a slow phone it is over just as soon */ const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-Math.min(gap, 300) * 0.005); vel.yaw *= f; vel.el *= f; keep(); }
     if (still0) { if (rise) { rise = null; born.value.z = 0; refill(); } } else clock += dt; life(clock, still0 ? 0 : dt);
     if (!still0) pace(gap, active || !!lit);
-    draw();
+    draw(); keepTrail();
   }
   function stop() { cancelAnimationFrame(raf); raf = 0; }
-  function start() { stop(); if (dead || opt.manual) return; last = performance.now(); slow = 0; dirty = true; if (lit && lit.from == null) light([]); /* an old roll that was never in sight */ raf = requestAnimationFrame(tick); }
+  function start() { stop(); if (dead || opt.manual) return; last = performance.now(); first = null; slow = 0; dirty = true; if (lit && lit.from == null) light([]); /* an old roll that was never in sight */ raf = requestAnimationFrame(tick); }
   on("webglcontextlost", (e) => { e.preventDefault(); stop(); if (!dead) opt.onLost?.(); });
   function dispose() { if (dead) return; dead = true; stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
   canvas.paintNow = () => { if (!dead && B) draw(); }; // a picture of the page (Report a problem) needs a frame drawn at that very moment
   setNight(false); resize();
-  return { set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, trips, pace, get waiting() { return later.length; }, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ shadows: baked /* this frame also drew the shadows again, as after every change of the board: some 20 calls more, once */, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
+  return { get moving() { return !!tween || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.004 || !!asSeen(performance.now()) || (!!raf && first == null); /* or it moved and that is not drawn yet */ }, get since() { return first; } /* when its first picture since start() was drawn */, get ppu() { return ppu(); }, get lifted() { return !!slid; }, steep, spots, nearest, onPlace, lift, lower, closer, away, ground: (x, y) => { const g = onGround(x, y); return g && [g.x, g.z]; }, get marks() { return marks; }, get moon() { return moon && { ...moon }; }, set, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, trips, pace, get waiting() { return later.length; }, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ shadows: baked /* this frame also drew the shadows again, as after every change of the board: some 20 calls more, once */, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP } };
 }

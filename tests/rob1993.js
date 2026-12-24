@@ -75,7 +75,7 @@ const FAN = () => {
   const cards = [...document.querySelectorAll(".hand .card")], bks = [...document.querySelectorAll(".hand .bk-lbl")], pill = [...document.querySelectorAll(".hand-total")];
   const seen = (e) => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (x < 0 || x > innerWidth || y < 0 || y > innerHeight) return false; const t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t) || t.contains(e) && !t.closest(".tray")); };
   const tray = document.querySelector(".tray"), hand = document.querySelector(".hand"), tb = tray?.getBoundingClientRect().bottom, ht = hand?.getBoundingClientRect().top;
-  return { cards: cards.length, cardsSeen: cards.filter(seen).length, bks: bks.length, bksSeen: bks.filter(seen).length, pills: pill.length, pillsSeen: pill.filter(seen).length, pillTop: pill[0]?.getBoundingClientRect().top, trayBottom: tb, handTop: ht };
+  return { cards: cards.length, cardsSeen: cards.filter(seen).length, bks: bks.length, bksSeen: bks.filter(seen).length, pills: pill.length, pillsSeen: pill.filter(seen).length, pillTop: pill[0]?.getBoundingClientRect().top, trayBottom: tb, trayTop: tray?.getBoundingClientRect().top, vh: innerHeight, handOff: !!hand && getComputedStyle(hand).pointerEvents === "none" && !!document.querySelector(".app.steal-pick"), handTop: ht };
 };
 
 async function show(page, ids, mode) {
@@ -113,7 +113,7 @@ async function show(page, ids, mode) {
       ok(P[s.A].aria.startsWith(`${P[s.A].name}: ${nA} ${nl ? "kaarten" : "cards"}, `) && /(points|punten)$/.test(P[s.A].aria), `${tag} ${mode}: aria-label`, P[s.A].aria);
       ok(!/(lumber|grain|ore|wool|brick|hout|graan|erts|wol|baksteen|unknown|onbekend)/i.test(ids.map((i) => P[i].aria).join(" ")), `${tag} ${mode}: aria names no resource`, P[s.C].aria);
       const F = await page.evaluate(FAN);
-      ok(F.cards >= 3 && F.cardsSeen === F.cards && F.bks === F.cards && F.bksSeen === F.bks && F.pills === 1 && F.pillsSeen === 1 && F.trayBottom <= F.pillTop && F.trayBottom <= F.handTop + 1, `${tag} ${mode}: the hand fan and its bank counts stay visible, the picker sits above them`, F);
+      ok(F.cards >= 3 && F.pills === 1 && F.trayTop >= F.handTop && F.trayBottom <= F.vh && F.handOff, `${tag} ${mode}: w86 the picker is a row at the very bottom, the hand steps aside`, F);
       ok(!R.trayOver && !R.pageOver, `${tag} ${mode}: no horizontal overflow`, { tray: R.trayOver, page: R.pageOver });
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, cfg.shot + (mode === "robber" ? "-robber" : "") + ".png") }); }
     }
@@ -151,7 +151,7 @@ async function show(page, ids, mode) {
       ok(ids.every((id) => P[id] && P[id].txt === "" && P[id].cards === sumOf(P[id].real)), `six ${mode}: every row shows its card count only`);
       ok(ids.every((id) => P[id] && !P[id].over && P[id].right <= R.vw + 0.5) && !R.pageOver && !R.trayOver, `six ${mode}: nothing overflows at 360`, { page: R.pageOver, tray: R.trayOver, h: ids.map((i) => P[i]?.h) });
       const F6 = await page.evaluate(FAN);
-      ok(F6.cardsSeen === F6.cards && F6.bksSeen === F6.bks && F6.pillsSeen === 1 && F6.cards >= 3 && F6.trayBottom <= F6.handTop + 1, `six ${mode}: the hand fan and its bank counts stay visible`, F6);
+      ok(F6.cards >= 3 && F6.trayTop >= F6.handTop && F6.trayBottom <= F6.vh && F6.handOff, `six ${mode}: w86 the picker is a row at the very bottom, the hand steps aside`, F6);
       if (SHOTS && mode === "victims") await page.screenshot({ path: path.join(SHOTS, "rob1-360x780-en-light-six.png") });
     }
     ok(errors.length === 0, "six: no page errors", errors.slice(0, 2));
