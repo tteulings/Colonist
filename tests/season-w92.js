@@ -98,22 +98,43 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const ic = await p.G(() => ({ icon: document.querySelector('link[rel="icon"]')?.getAttribute("href"), hat: getComputedStyle(document.querySelector(".hm-logo") || document.body).getPropertyValue("--kt-xmas").trim(), atBody: window.__atBody }));
     ok(/\/favicon\.svg$/.test(ic.icon) && ic.hat === "" && ic.atBody === false, "outside the season: the normal logo and tab icon from the start", ic);
     await p.ctx.close();
-    // 6. the app icon: in the season the page points to a second manifest that differs only in its icons, every icon is there, and
-    // the game still starts offline after one visit (sw.js has the new files)
+    // 6. the app icon: one manifest address; through the worker it has the Christmas icons only in the season with the setting on
+    // (the page leaves the setting in a small cache entry); the worker's dates equal season.js on every day; a broken entry gives
+    // the normal manifest; it works offline; an update still cleans up old caches and keeps the entry
     p = await open({ force: "xmas", sw: true });
-    const app = await p.G(async () => { const href = (q) => document.querySelector(q)?.getAttribute("href"), mf = href('link[rel="manifest"]'), a = await (await fetch("./manifest.webmanifest")).json(), x = await (await fetch(mf)).json();
-      const strip = (m) => JSON.stringify({ ...m, icons: null }), sizes = await Promise.all(x.icons.map((i) => new Promise((r) => { const im = new Image(); im.onload = () => r(`${im.naturalWidth}x${im.naturalHeight}` === i.sizes); im.onerror = () => r(false); im.src = i.src; })));
-      return { mf, touch: href('link[rel="apple-touch-icon"]'), same: strip(a) === strip(x), icons: x.icons.length === a.icons.length && x.icons.every((i, k) => i.sizes === a.icons[k].sizes && (i.purpose || "") === (a.icons[k].purpose || "") && /-xmas\.png$/.test(i.src)), sizes }; });
-    ok(/manifest-xmas\.webmanifest$/.test(app.mf) && /apple-touch-icon-xmas\.png$/.test(app.touch), "app icon: in the season the page points to the Christmas manifest and home-screen icon", app);
-    ok(app.same && app.icons && app.sizes.every(Boolean), "app icon: the Christmas manifest has the same name, id, start_url and scope; only its icons differ, all there at their size", app);
-    await p.page.evaluate(() => navigator.serviceWorker?.ready).catch(() => 0);
-    const cached = await p.page.waitForFunction(async () => { const k = (await caches.keys()).find((n) => n.startsWith("colonist-")); if (!k) return false; const c = await caches.open(k); return !!(await c.match("./manifest-xmas.webmanifest")) && !!(await c.match("./assets/pwa/apple-touch-icon-xmas.png")); }, null, { timeout: 60000, polling: 1000 }).then(() => true, () => false);
+    await p.page.evaluate(() => navigator.serviceWorker.ready.then(() => 0)).catch(() => 0);
+    await p.page.reload(); await p.page.waitForFunction(() => window.__colonistGame && navigator.serviceWorker.controller, null, { timeout: 30000 }).catch(() => 0); await sleep(600);
+    const MF = () => p.G(async () => { const r = await fetch("./manifest.webmanifest"), t = await r.text(); try { return JSON.parse(t); } catch (e) { return { bad: t.slice(0, 80) }; } });
+    const link = await p.G(() => ({ mf: document.querySelector('link[rel="manifest"]')?.getAttribute("href"), touch: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href"), ctl: !!navigator.serviceWorker.controller }));
+    ok(link.ctl && link.mf === "./manifest.webmanifest" && /apple-touch-icon-xmas\.png$/.test(link.touch), "app icon: one manifest address; the home-screen icon of the page is the Christmas one", link);
+    const raw = JSON.parse(require("fs").readFileSync(path.join(__dirname, "..", "manifest.webmanifest"), "utf8"));
+    const strip = (m) => JSON.stringify({ ...m, icons: null }), xm = await MF();
+    const sizes = await p.G(async (icons) => Promise.all(icons.map((i) => new Promise((r) => { const im = new Image(); im.onload = () => r(`${im.naturalWidth}x${im.naturalHeight}` === i.sizes); im.onerror = () => r(false); im.src = i.src; }))), xm.icons || []);
+    ok(strip(xm) === strip(raw) && xm.icons?.length === raw.icons.length && xm.icons.every((i, k) => i.src === raw.icons[k].src.replace(/\.png$/, "-xmas.png") && i.sizes === raw.icons[k].sizes && (i.purpose || "") === (raw.icons[k].purpose || "")) && sizes.every(Boolean), "app icon: in the season, setting on: the same manifest with only the three icon paths changed, all there at their size", { xm, sizes });
+    const set = (o) => p.G(async (o) => { const c = await caches.open("colonist-season"); await c.put("./__season.json", new Response(typeof o === "string" ? o : JSON.stringify(o))); }, o);
+    const isPlain = (m) => JSON.stringify(m) === JSON.stringify(raw);
+    await p.G(() => { localStorage.setItem("colonist.season", "off"); window.dispatchEvent(new Event("colonist-season")); }); await sleep(300);
+    ok(isPlain(await MF()), "app icon: setting off: the normal manifest");
+    await p.G(() => { localStorage.setItem("colonist.season", "on"); localStorage.setItem("colonist.seasonForce", "none"); window.dispatchEvent(new Event("colonist-season")); }); await sleep(300);
+    ok(isPlain(await MF()), "app icon: outside the season: the normal manifest");
+    await set("{not json"); ok(isPlain(await MF()), "app icon: a broken entry: the normal manifest");
+    await set({ on: true, force: null, wd: false }); const today = await MF();
+    const days = await p.G(async () => { const m = await import("./src/themes/season.js"), src = await (await fetch("./sw.js")).text(), f = new Function(`${src.match(/function xmasDay\(d\) \{[^\n]*\}/)[0]}; return xmasDay;`)(); const bad = [];
+      for (let t = new Date(2026, 0, 1); t < new Date(2028, 0, 1); t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) if (f(t) !== (m.seasonFor(t)?.id === "xmas")) bad.push(t.toDateString());
+      return { bad, jan7: f(new Date(2027, 0, 7)), jan6: f(new Date(2027, 0, 6)), now: f(new Date()) }; });
+    ok(!days.bad.length && days.jan6 && !days.jan7, "app icon: the worker's dates equal season.js on every day of 2026 and 2027 (6 January yes, 7 January no)", days);
+    ok(days.now ? !isPlain(today) : isPlain(today), "app icon: by today's date (no test switch) the worker follows the calendar", { now: days.now });
+    await set({ on: true, force: "xmas", wd: true });
+    const cleanup = await p.G(async () => { await caches.open("colonist-v0001").then((c) => c.put("./x", new Response("old"))); const reg = await navigator.serviceWorker.register("./sw.js?update=" + Date.now());
+      await new Promise((r) => { const w = reg.installing || reg.waiting; if (!w) return r(); w.addEventListener("statechange", () => w.state === "activated" && r()); setTimeout(r, 40000); });
+      await new Promise((r) => setTimeout(r, 800)); const k = await caches.keys(); return { keys: k, entry: !!(await (await caches.open("colonist-season")).match("./__season.json")) }; });
+    ok(!cleanup.keys.includes("colonist-v0001") && cleanup.keys.includes("colonist-season") && cleanup.entry && cleanup.keys.some((k) => /^colonist-v\d/.test(k)), "app icon: an update still removes an old cache and keeps the season entry", cleanup);
     await p.page.close(); await p.ctx.setOffline(true);
     const q = await p.ctx.newPage(), failed = []; q.on("requestfailed", (r) => failed.push(r.url()));
     await q.goto(`http://localhost:${port}/index.html?lbapi=http://localhost:1`).catch(() => 0);
     const offStart = await q.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 25000 }).then(() => true, () => false);
-    const offLinks = await q.evaluate(() => document.querySelector('link[rel="manifest"]')?.getAttribute("href")).catch(() => "");
-    ok(cached && offStart && /xmas/.test(offLinks) && !failed.some((u) => /xmas/.test(u)), "app icon: offline after one visit the game starts, with the Christmas files from the cache", { cached, offStart, failed: failed.filter((u) => /xmas|manifest/.test(u)) });
+    const offMf = await q.evaluate(async () => { try { return (await (await fetch("./manifest.webmanifest")).json()).icons.map((i) => i.src); } catch (e) { return String(e); } }).catch((e) => String(e));
+    ok(offStart && Array.isArray(offMf) && offMf.every((s) => /-xmas\.png$/.test(s)) && !failed.some((u) => /xmas|manifest|\/src\//.test(u)), "app icon: offline after one visit the game starts, and the manifest still has the Christmas icons", { offStart, offMf, failed: failed.slice(0, 4) });
     await p.ctx.close();
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }

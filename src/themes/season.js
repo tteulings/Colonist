@@ -172,6 +172,19 @@ html.season-${id} .home.sh-home::before { content: ""; position: fixed; inset: 0
 html.season-${id} .hm-map::after { background: var(--season-snow) left top / 64px auto repeat-x; }
 `;
 
+/** The installed app's icon: the manifest keeps one address (manifest.webmanifest); sw.js answers it with the Christmas icons in the
+ *  season when the setting is on. A worker cannot read localStorage, so the page leaves the setting in a small cache entry of its own
+ *  (SEASON_CACHE in sw.js, kept when old caches are cleaned up), at start and on every change. */
+export const SEASON_CACHE = "colonist-season", SEASON_ENTRY = "./__season.json";
+function tellWorker() {
+  try {
+    if (typeof caches === "undefined") return;
+    let force = null; try { force = window.__colonistSeasonForce || localStorage.getItem("colonist.seasonForce"); } catch (_) { force = null; }
+    const body = JSON.stringify({ on: seasonOn(), force: force || null, wd: !!navigator.webdriver });
+    caches.open(SEASON_CACHE).then((c) => c.put(SEASON_ENTRY, new Response(body, { headers: { "content-type": "application/json" } }))).catch(() => {});
+  } catch (_) { /* no cache storage (private mode, an old browser): the normal manifest */ }
+}
+
 /** Puts the season's class and style on the page (or takes them off); call again when the setting changes. */
 export function applySeasonUi() {
   if (typeof document === "undefined") return;
@@ -180,8 +193,9 @@ export function applySeasonUi() {
   let st = document.getElementById("season-style");
   const icon = document.querySelector('link[rel="icon"]'), want = `./assets/favicon${id === "xmas" ? "-xmas" : ""}.svg`; // the tab icon follows (the home-screen icon stays: phones keep it)
   if (icon && icon.getAttribute("href") !== want) icon.setAttribute("href", want);
-  const x = id === "xmas" ? "-xmas" : "", links = [['link[rel="manifest"]', `./manifest${x}.webmanifest`], ['link[rel="apple-touch-icon"]', `./assets/pwa/apple-touch-icon${x}.png`]];
-  links.forEach(([q, h]) => { const l = document.querySelector(q); if (l && l.getAttribute("href") !== h) l.setAttribute("href", h); });
+  const touch = document.querySelector('link[rel="apple-touch-icon"]'), th = `./assets/pwa/apple-touch-icon${id === "xmas" ? "-xmas" : ""}.png`;
+  if (touch && touch.getAttribute("href") !== th) touch.setAttribute("href", th);
+  tellWorker();
   if (!id) { st?.remove(); return; }
   if (!st) { st = document.createElement("style"); st.id = "season-style"; document.head.appendChild(st); }
   st.textContent = CSS(id);

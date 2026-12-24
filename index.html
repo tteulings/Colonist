@@ -19,8 +19,7 @@
         try { var ls = localStorage, f = window.__colonistSeasonForce || ls.getItem("colonist.seasonForce"), d = new Date(), m = d.getMonth() + 1, x;
           if (f === "none" || ls.getItem("colonist.season") === "off") x = false; else if (f) x = f === "xmas"; else x = !navigator.webdriver && (m === 12 || (m === 1 && d.getDate() <= 6));
           if (x) { document.documentElement.classList.add("season-xmas"); var l = document.querySelector('link[rel="icon"]'); if (l) l.href = "./assets/favicon-xmas.svg";
-            var mf = document.querySelector('link[rel="manifest"]'), at = document.querySelector('link[rel="apple-touch-icon"]'); // the app icon too: the same app (id, start_url, scope, name), other icons
-            if (mf) mf.href = "./manifest-xmas.webmanifest"; if (at) at.href = "./assets/pwa/apple-touch-icon-xmas.png"; } } catch (e) {}
+            var at = document.querySelector('link[rel="apple-touch-icon"]'); if (at) at.href = "./assets/pwa/apple-touch-icon-xmas.png"; } } catch (e) {} // (the manifest keeps its one address: sw.js gives it the Christmas icons)
       })();
     </script>
     <script>
