@@ -5,7 +5,7 @@
 import { OctahedronGeometry } from "../vendor/three-board3d.js";
 import { Batch, M, rng, col, mixc, box, cone, cyl, ico, gable, lathe, WINDOW, LAMP } from "./geo.js";
 import { RADIUS } from "./places.js";
-import { look as seasonLook } from "../themes/season.js"; // w92 the seasonal look
+import { look3d, snowLine, groundSnow, decoratedFir } from "./season3d.js"; // w92 the seasonal look
 
 export const TOP = 0.15, S3 = Math.sqrt(3), TAU = Math.PI * 2;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -19,7 +19,7 @@ const CLIFF = "#2B3438";
 
 /** world (optional, ./world.js): the land of another look; it gives the height and what grows on a tile, the works round the places stay. */
 export function makeTerrain(B, home, world = null) {
-  const SEASON = seasonLook(), SNOWY = !!SEASON?.snow; // w92 the seasonal look (read when the island is built)
+  const SEASON = look3d(); // w92 the seasonal look (read when the island is built)
   const HEX = B.hexes, NODE = B.nodes, EDGE = B.edges, K = HEX.length > 24 ? 9 : 12, RT = 0.955, hc = Math.cos(home.yaw), hs = Math.sin(home.yaw);
   const robbed = (h) => h.id === B.robber, corners = (h) => h.nodes.map((i) => NODE[i]), placesOn = (h) => corners(h).filter((n) => n.structure);
   const ROB = { x: 0.4, z: -0.12 };
@@ -57,7 +57,7 @@ export function makeTerrain(B, home, world = null) {
 
   /** A mountain: a cone with ridges, darker bands and snow. */
   function peak(b, X0, Z0, r, H, i, id, dim, snow = 0.66) {
-    if (SNOWY) snow = Math.min(snow, 0.44); // w92 the seasonal look: more of the peak white
+    snow = snowLine(snow); // w92 the seasonal look: more of the peak white
     const g = cone(r, H, 8, 7), a = g.attributes.position;
     for (let k = 0; k < a.count; k += 1) { const X = a.getX(k), Y = a.getY(k), Z = a.getZ(k), t = Math.atan2(Z, X), q = 1 + 0.2 * Math.sin(t * 3 + id + i * 2) * (Y > H * 0.45 ? 0.3 : 1) + 0.07 * Math.sin(Y * 25 + t * 5) + 0.07 * (k % 2 ? 1 : -1) * (Y < H * 0.42 ? 1 : 0) * (Math.floor((Y / H + 0.5) * 7.01) % 2 ? 1 : -0.4); a.setXYZ(k, X * q, Y, Z * q); }
     b.add(g, M(X0, TOP + H / 2 - 0.03, Z0, i * 1.1 + id), (X, Y, Z) => { const t = Y / H + 0.5; return dim(t > snow + 0.09 * Math.sin(Math.atan2(Z, X) * 3 + i) ? "#F7FAFC" : ["#76869A", "#8A9AAD", "#7D8DA0", "#98A7B8", "#8595A8", "#A8B5C4", "#93A2B4", "#B0BCC9", "#A3B1C0"][Math.min(8, Math.floor(t * 9))]); });
@@ -80,7 +80,7 @@ export function makeTerrain(B, home, world = null) {
     const colorAt = (x, z, y) => {
       const n = Math.sin(x * 17.3 + z * 9.1 + h.id) * 0.5 + Math.sin(z * 23.7 - x * 5.3) * 0.5; let c = mixc(T[0], n > 0 ? T[2] : T[1], Math.abs(n) * 0.13 + clamp((y - 0.07) * 1.6, 0, 0.3) * (n > 0 ? 1 : 0.4));
       if (kind === "brick") pits.forEach((p) => { const r = Math.hypot((x - p.x) / 1.15, z - p.z) / p.s; if (r < 0.13) c = col("#8A4528"); else if (r < 0.2) c = col("#A8502F"); else if (r < 0.27) c = col("#C0623F"); });
-      if (SNOWY && (kind === "wood" || kind === "ore") && Math.sin(x * 7.1 + h.id * 2.3) * Math.cos(z * 6.3 - h.id) > 0.62 - (kind === "ore" ? 0.12 : 0)) c = c.clone().lerp(col("#F2F6F9"), 0.82); // a few patches of snow (w92)
+      c = groundSnow(kind, x, z, h.id, c); // w92 a few patches of snow
       if (kind === "gold" && y < 0.02 && 1 - inHexN(x, z) > 0.12) c = col("#7CC4CC"); if (kind === "lake" && 1 - inHexN(x, z) < 0.1) c = col("#C9BC8C"); return dark ? c.lerp(col(CLIFF), 0.42) : c;
     };
     const cor = [0, 1, 2, 3, 4, 5].map((i) => { const a = (60 * i - 30) * Math.PI / 180; return [Math.cos(a) * RT, Math.sin(a) * RT]; });
@@ -135,10 +135,7 @@ export function makeTerrain(B, home, world = null) {
     if (kind === "desert" && SEASON?.tree) { // w92 the decorated fir, on the side away from the robber's spot (ROB), clear of the towns
       const spot = [[-0.36, 0.16], [-0.3, -0.34], [0.05, 0.42], [-0.05, -0.45]].find(([x, z]) => clear(x, z, 0.14, { town: 0.62 }) && Math.hypot(x - ROB.x, z - ROB.z) > 0.42);
       if (spot) { const [x, z] = spot, y = ground(h, x, z), X = h.x + x, Z = h.z + z; used.push({ x, z, r: 0.2 });
-        decor.add(cyl(0.018, 0.022, 0.06, 6), M(X, y + 0.03, Z), "#6B4A2E");
-        [[0.13, 0.17, 0.13], [0.1, 0.15, 0.22], [0.066, 0.13, 0.31]].forEach(([r, hh, yy], i) => decor.add(cone(r, hh, 8), M(X, y + yy, Z, i * 0.4), (cx, cy) => (cy > hh * 0.18 ? "#F4F8FB" : ["#2E7A44", "#33844A", "#3C9052"][i])));
-        decor.add(new OctahedronGeometry(0.022), M(X, y + 0.395, Z, 0.4), "#FFD45A", LAMP);
-        for (let k = 0; k < 14; k += 1) { const a = k * 2.4, t = (k % 7) / 7, rr = 0.11 - t * 0.075, yy = 0.09 + t * 0.24 + (k > 6 ? 0.012 : 0); decor.add(ico(0.0085), M(X + Math.cos(a) * rr, y + yy, Z + Math.sin(a) * rr), ["#FFD86E", "#C8402E", "#FFF0B5", "#E0B43A", "#FF9F5A"][k % 5], LAMP); }
+        decoratedFir(decor, X, y, Z);
       }
     }
     if (kind === "desert") {
