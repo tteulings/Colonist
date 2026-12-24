@@ -6963,7 +6963,7 @@ class ColonistFullGame extends GameCore {
       const lead = pir ? pir.hint : `Robber on ${where} · ${blocks}${own}`, sub = pir ? pir.sub : `${where} · ${blocks}`;
       if (vic.length > 1 && (!cb.victim || this.confirmPlacements)) {
         return { mode: "robber", hint: "Steal from…",
-          html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>${pir ? lead : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
+          html: `<div class="steal-h">${icon(pir ? "pirate" : "robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>${pir ? sub : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
             return tbtn(`data-victim="${id}" aria-pressed="${cb.victim === id}" aria-label="${vi.aria}"`, vi.html, `victim pc-${id}${cb.victim === id ? " sel" : ""}`); }))
             + (this.confirmPlacements ? tbtn(`data-rob-now ${cb.victim != null ? "" : "disabled"}`, `${icon("check")}<span>Place</span>`, "primary") : "")
             + close("data-rob-undo", "Pick another tile") };

@@ -1463,6 +1463,12 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
   .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn b { font-size: 12px; }
   .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid .victim .vn small { font-size: 11px; }
   .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid:is([data-n="4"], [data-n="5"]) .victim .vn b { font-size: 11px; letter-spacing: -.02em; }
+  /* five of them at Large text: the page is zoomed by 1.25, so 36px is 45 on the screen and 9.6px reads as 12 */
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]):has(.vgrid[data-n="5"]) { gap: 3px; padding-left: 5px; padding-right: 5px; }
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]):has(.vgrid[data-n="5"]) > .tclose { flex-basis: 36px; }
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid[data-n="5"] { gap: 3px; }
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid[data-n="5"] .victim { padding-left: 0; padding-right: 0; }
+  html[data-textsize="large"] .app .tray:is([data-mode="robber"], [data-mode="victims"]) .vgrid[data-n="5"] .victim .vn b { font-size: 9.6px; }
   /* one player or nobody: the same row, the words above its two buttons */
   .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .tinfo { flex: 1 1 100%; min-height: 34px; padding: 2px 6px; background: none; border: 0; }
   .app .tray:is([data-mode="robber"], [data-mode="victims"]) > .tinfo .avatar { --av: 30px; }
