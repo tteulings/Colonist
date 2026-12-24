@@ -62,8 +62,8 @@ class View {
     if (this.dead) setTimeout(() => document.dispatchEvent(new CustomEvent("colonist:board3d")), 0);
     this.on = on; this.dead = ""; this.hold = null; this.fails = 0; this.gaveUp = false; clearInterval(this.timer); clearTimeout(this.again);
     if (!on) { this.drop(); this.veil(); return; }
-    if (!this.wired) { this.wired = true; const down = (n) => (e) => { if (e.target === this.g.canvas) this.press = { on: n, at: performance.now() }; }; window.addEventListener("pointerdown", down(true), true); ["pointerup", "pointercancel"].forEach((k) => window.addEventListener(k, () => { if (this.press) this.press = { on: false, at: performance.now() }; }, true)); document.addEventListener("visibilitychange", () => { if (!document.hidden) this.retry(); this.sync(); }); window.addEventListener("online", () => { this.tried = false;  if (this.dead && this.net) { this.fails = 0; if (this.gaveUp) { this.gaveUp = false; clearInterval(this.timer); this.timer = setInterval(() => this.look(), 350); } } this.retry(); }); document.addEventListener("colonist:palette", () => { this.night(); this.sync(); }); onLang(() => this.words()); }
-    this.gen0 = this.g.gameGen; this.timer = setInterval(() => this.look(), 350); this.tried = false; // w93 index.html fetches the files with the page; prepare() builds the board behind the start screen
+    if (!this.wired) { this.wired = true; const down = (n) => (e) => { if (e.target === this.g.canvas) this.press = { on: n, at: performance.now() }; }; window.addEventListener("pointerdown", down(true), true); ["pointerup", "pointercancel"].forEach((k) => window.addEventListener(k, () => { if (this.press) this.press = { on: false, at: performance.now() }; }, true)); document.addEventListener("visibilitychange", () => { if (!document.hidden) this.retry(); this.sync(); }); window.addEventListener("online", () => { this.tried = this.bare = false;  if (this.dead && this.net) { this.fails = 0; if (this.gaveUp) { this.gaveUp = false; clearInterval(this.timer); this.timer = setInterval(() => this.look(), 350); } } this.retry(); }); document.addEventListener("colonist:palette", () => { this.night(); this.sync(); }); onLang(() => this.words()); }
+    this.gen0 = this.g.gameGen; this.timer = setInterval(() => this.look(), 350); this.tried = this.bare = false; // w93 index.html fetches the files with the page; prepare() builds the board behind the start screen
     if (!webglOk()) { this.fail(tt("3D does not work on this phone or browser. The board stays flat.")); return; }
     this.veil(); this.sync();
   }
@@ -116,7 +116,7 @@ class View {
   veil() {
     const g = this.g, w = document.getElementById("boardWrap"), home = !!(g.onboardingHold || g.home?.open), now = performance.now(); if (!w) return;
     if (home || this.gen2 !== g.gameGen) { this.gen2 = g.gameGen; this.seen = false; this.since = null; }
-    let up = this.on && !this.dead && !this.fails && !this.shown && !this.seen && !this.hold && !needsFlat(g);
+    let up = this.on && !this.dead && !this.fails && !this.bare && !this.shown && !this.seen && !this.hold && !needsFlat(g);
     if (up && !home && !document.hidden) { this.since ??= now; const left = this.since + (g.isRush?.() ? RUSH_MS : forced(g) ? PICK_MS : WAIT_MS) - now; if (left <= 0) up = false; else { clearTimeout(this.lift); this.lift = setTimeout(() => this.veil(), left); } }
     if (!up && !home && !this.shown) this.seen = true; // the flat board has been in sight: from here on 3D comes in later, as it always did
     if (up === !!this.veiled) return; this.veiled = up; clearTimeout(this.lift); this.css();
@@ -137,9 +137,9 @@ class View {
     this.loading = true; let loaded = false; const gen = (this.gen = (this.gen || 0) + 1);
     try {
       const [mod] = await Promise.all([import("./board3d/adapter.js"), Promise.race([document.fonts?.load("700 100px Outfit", "0123456789:"), new Promise((r) => setTimeout(r, 1200))]).catch(() => 0)]); if (gen !== this.gen || !this.on) return;
-      this.mod = mod; loaded = true; this.dom(); this.canvas.style.visibility = "hidden";
+      this.mod = mod; loaded = true; this.bare = false; this.dom(); this.canvas.style.visibility = "hidden";
       this.board = mod.createBoard3D(this.canvas, { calm: motionReduced, pad: () => this.pads(), onTap: (p) => this.tap(p), onSlow: () => this.slow(), onLost: () => this.fail(tt("The 3D board stopped. The flat board is back."), true) }); this.night(); this.sig = "";
-    } catch (e) { console.warn("[3D board]", e); if (early && this.covered()) { if (gen === this.gen) this.drop(); return; } this.fail(navigator.onLine === false ? tt("The 3D board is not on this phone yet. It needs the internet once.") : tt("The 3D board could not start. The board stays flat."), !loaded, !loaded); } finally { if (gen === this.gen) this.loading = false; }
+    } catch (e) { console.warn("[3D board]", e); if (early && this.covered()) { this.bare = !loaded; /* the files are not to be had: no sea to wait behind */ if (gen === this.gen) this.drop(); return; } this.fail(navigator.onLine === false ? tt("The 3D board is not on this phone yet. It needs the internet once.") : tt("The 3D board could not start. The board stays flat."), !loaded, !loaded); } finally { if (gen === this.gen) this.loading = false; }
   }
   async show() {
     if (this.loading) return; const g = this.g;
