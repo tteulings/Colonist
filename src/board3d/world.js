@@ -7,7 +7,7 @@ import { makeLand, kindOf, isLand } from "./world-land.js";
 import { clamp } from "./terrain.js";
 
 const REPEAT = 1000, NEAREST = 1003, RGBA = 1023;
-export const LEVELS = { full: { bake: 2048, grid: 230, map: 512, taps: 5, lean: false }, light: { bake: 1024, grid: 140, map: 384, taps: 1, lean: true } };
+export const LEVELS = { full: { bake: 2048, grid: 200, map: 400, taps: 4, lean: false }, light: { bake: 1024, grid: 130, map: 300, taps: 1, lean: true } };
 
 /** Seamless grain: r fine, g middle, b broad, a crests. */
 function grainTexture() {
@@ -27,12 +27,12 @@ const LIGHT = `
   uniform vec3 uSunDir, uSun, uSkyTop, uSkyLow, uGround, uHaze; uniform vec4 uFog; uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; uniform float uT, uNight, uExp; uniform sampler2D uGrain; uniform vec2 uCloud;
   float sunAt(vec3 p){ vec4 q = uShadowM * vec4(p, 1.); vec3 c = q.xyz / q.w; if (c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1. || c.z > 1.) return 1.; c.z -= .0012;
     #if TAPS > 1
-    float s = texture(uShadow, c) * 2.; const float r = 1.5 / 2048.; s += texture(uShadow, c + vec3(r, .4 * r, 0.)) + texture(uShadow, c + vec3(-r, -.4 * r, 0.)) + texture(uShadow, c + vec3(-.4 * r, r, 0.)) + texture(uShadow, c + vec3(.4 * r, -r, 0.)); return s / 6.;
+    const float r = 2.1 / 2048.; float s = texture(uShadow, c + vec3(r, .4 * r, 0.)) + texture(uShadow, c + vec3(-r, -.4 * r, 0.)) + texture(uShadow, c + vec3(-.4 * r, r, 0.)) + texture(uShadow, c + vec3(.4 * r, -r, 0.)); return smoothstep(0., 1., s * .25);
     #else
     return texture(uShadow, c);
     #endif
   }
-  float cloud(vec2 p){ vec2 q = p * .021 + vec2(uT * .0011, uT * .0005); float n = texture2D(uGrain, q).b * .7 + texture2D(uGrain, q * 2.3 + .37).b * .3; return 1. - uCloud.x * smoothstep(uCloud.y, uCloud.y + .13, n); }
+  float cloud(vec2 p){ vec2 q = p * .021 + vec2(uT * .0011, uT * .0005); float n = texture2D(uGrain, q).b; return 1. - uCloud.x * smoothstep(uCloud.y, uCloud.y + .13, n); }
   vec3 sky(vec3 n){ return mix(uGround, mix(uSkyLow, uSkyTop, clamp(n.y, 0., 1.)), smoothstep(-.6, .35, n.y)); }
   vec3 air(vec3 c, vec3 p){ float d = distance(p, cameraPosition), f = (1. - exp(-max(0., d - uFog.x) * uFog.y)) * uFog.z * exp(-max(0., p.y) * uFog.w); return mix(c, uHaze, f); }
   vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
@@ -58,9 +58,9 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
   /** Colour (rgb) and fine height (w) of one kind of ground; gloss goes out by itself. */
   vec4 kind(int k, float id, vec2 p, vec2 l, float y, float sl, float e, out float gl){
     float n = fb(p * 3.1), f = fb(p * 13.), g = vn(p * 61.), b = vn(p * 1.3 + 7.); gl = .06; vec3 c; float w = f * .010 + g * .0025;
-    vec3 grass = mix(mix(C(74., 104., 42.), C(116., 138., 62.), n), C(142., 146., 78.), smoothstep(.5, .8, b) * .55); grass *= .82 + .36 * f;
+    float pa = fb(p * 6.3 + 40.); vec3 grass = mix(mix(C(70., 92., 42.), C(108., 122., 60.), n), C(146., 142., 84.), smoothstep(.45, .8, b) * .6); grass = mix(grass, C(140., 118., 80.), smoothstep(.60, .74, pa) * .5); grass *= .74 + .5 * f;
     if (k == 1) { c = mix(C(44., 62., 30.), C(76., 88., 42.), smoothstep(.3, .75, n)) * (.7 + .6 * f); w *= 1.6; }
-    else if (k == 2) { vec3 q = parcel(id, l); float t = q.y; c = mix(C(98., 138., 52.), C(140., 166., 74.), n) * (t < 1. ? .92 : t < 2. ? 1.1 : t < 3. ? 1. : 1.02); if (t == 3.) c = mix(c, C(170., 172., 88.), .4); c *= .84 + .3 * f; float r = abs(fract((l.x * cos(q.z) + l.y * sin(q.z)) * 9.) - .5) * 2.; if (t == 1.) c *= .95 + .1 * smoothstep(.4, .6, r); c = mix(c, C(82., 96., 44.), 1. - smoothstep(.012, .04, q.x)); c = mix(grass, c, smoothstep(.02, .1, e)); }
+    else if (k == 2) { vec3 q = parcel(id, l); float t = q.y; c = mix(C(84., 116., 48.), C(128., 148., 70.), n) * (t < 1. ? .88 : t < 2. ? 1.1 : 1.); if (t == 3.) c = mix(c, C(166., 162., 92.), .5); if (t == 2.) c = mix(c, C(104., 132., 72.), .5); c = mix(c, C(148., 126., 84.), smoothstep(.58, .72, pa) * .55); c = mix(c, C(166., 160., 96.), smoothstep(.55, .8, b) * .35); c *= .74 + .5 * f; float r = abs(fract((l.x * cos(q.z) + l.y * sin(q.z)) * 9.) - .5) * 2.; if (t == 1.) c *= .95 + .1 * smoothstep(.4, .6, r); c = mix(c, C(82., 96., 44.), 1. - smoothstep(.012, .04, q.x)); c = mix(grass, c, smoothstep(.02, .1, e)); }
     else if (k == 3) { vec3 q = parcel(id, l); float t = q.y, s = (l.x * -sin(q.z) + l.y * cos(q.z)) + (y - .15) * .55 + .012 * sin((l.x * cos(q.z) + l.y * sin(q.z)) * 5. + id), row = .5 + .5 * sin(s * 6.28318 * 21.), tram = smoothstep(.40, .46, abs(fract(s * 4.2) - .5));
       if (t < 1.) { c = mix(C(214., 164., 60.), C(236., 196., 98.), n * .7 + .3 * f); c *= .86 + .22 * row; c = mix(c, C(168., 122., 52.), tram * .7); w = .016 + .006 * row - .014 * tram; } // ripe grain
       else if (t < 2.) { c = mix(C(222., 194., 124.), C(204., 170., 98.), n) * (.86 + .2 * row); w = .003 * row; } // stubble
@@ -68,8 +68,8 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
       else { c = mix(C(196., 172., 70.), C(168., 164., 66.), n) * (.86 + .22 * row); w = .012 + .005 * row; } // still turning
       float ed = smoothstep(.012, .036, q.x); c = mix(C(104., 112., 50.) * (.8 + .4 * f), c, ed); w *= ed; float in_ = smoothstep(.055, .1, e + (n - .5) * .05); c = mix(grass, c, in_); w = mix(f * .008, w, in_); }
     else if (k == 4) { vec2 pt = uPit[int(mod(id, 6.))].xy; float r = length((l - pt) * vec2(.88, 1.)) + (vn(p * 2.3 + vec2(40., 0.)) - .5) * .09, inp = 1. - smoothstep(.40, .50, r); vec3 clay = mix(C(186., 92., 54.), C(214., 128., 82.), n); float st = sin(y * 170. + n * 3.); clay *= .82 + .12 * st + .22 * f; clay = mix(clay, C(142., 62., 38.), smoothstep(.5, 1.6, sl) * .75); vec3 dry = mix(C(190., 124., 84.), C(164., 132., 78.), smoothstep(.4, .7, n)) * (.8 + .4 * f); c = mix(mix(grass, dry, smoothstep(.08, .24, e + (n - .5) * .2) * .85), clay, inp); w = f * .012 + inp * .004 * st; float wet = (1. - smoothstep(-.055, -.045, y)) * inp; c = mix(c, C(66., 116., 112.), wet); gl = mix(gl, .9, wet); w *= 1. - wet; }
-    else if (k == 5) { float h = y - .15, st = fb(vec2(p.x * 2. + y * 3., y * 26. + n * 3.)), rock_ = smoothstep(.45, .95, sl + (n - .5) * .5); vec3 rock = mix(C(96., 98., 104.), C(158., 154., 148.), st); rock = mix(rock, C(126., 112., 98.), smoothstep(.55, .8, fb(p * 1.7 + 4.)) * .6); rock *= .72 + .5 * f; vec3 scree = mix(C(128., 124., 112.), C(150., 146., 134.), f), alp = mix(C(88., 104., 54.), C(124., 126., 78.), n) * (.8 + .4 * f); c = mix(alp, scree, smoothstep(.1, .3, h + (n - .5) * .2)); c = mix(c, rock, rock_); w = mix(f * .012, st * .034 + f * .02, rock_);
-      float sn = smoothstep(.40, .50, h + (n - .5) * .22 - max(0., sl - 1.5) * .11); c = mix(c, vec3(.86, .90, .96), sn); w = mix(w, n * .012, sn); gl = mix(.10, .22, sn); }
+    else if (k == 5) { float h = y - .15, st = fb(vec2(p.x * 2. + y * 3., y * 26. + n * 3.)), rock_ = smoothstep(.45, .95, sl + (n - .5) * .5); vec3 rock = mix(C(96., 98., 104.), C(158., 154., 148.), st); rock = mix(rock, C(126., 112., 98.), smoothstep(.55, .8, fb(p * 1.7 + 4.)) * .6); float ck = abs(vn(vec2(p.x * 9. + p.y * 4., p.y * 9. - p.x * 4.) + n * 3.) - .5) + .35 * abs(vn(p * 27.) - .5), crack = 1. - smoothstep(.0, .075, ck), bed = fract(y * 21. + n * 2.4 + p.x * .5), ledge = smoothstep(.0, .16, bed) * smoothstep(1., .55, bed); rock = mix(rock, C(112., 98., 84.), step(.5, fract(y * 10.5 + n * 1.2 + p.x * .25)) * .35); rock *= (.66 + .55 * f) * (.84 + .20 * ledge) * (1. - .5 * crack); vec3 scree = mix(C(128., 124., 112.), C(150., 146., 134.), f), alp = mix(C(88., 104., 54.), C(124., 126., 78.), n) * (.8 + .4 * f); c = mix(alp, scree, smoothstep(.1, .3, h + (n - .5) * .2)); c = mix(c, rock, rock_); w = mix(f * .012, st * .022 + f * .02 + ledge * .008 - crack * .02, rock_);
+      float hol = (H(p + vec2(.07, 0.)) + H(p - vec2(.07, 0.)) + H(p + vec2(0., .07)) + H(p - vec2(0., .07))) * .25 - y, sn = smoothstep(.30, .44, h + (n - .5) * .16 - max(0., sl - 1.05) * .20 + clamp(hol * 5., -.08, .2)); sn *= 1. - .55 * crack * rock_; sn = smoothstep(.2, .8, sn + (f - .5) * .35); c = mix(c, vec3(.80, .85, .93), sn); w = mix(w, n * .014 + f * .004, sn); gl = mix(.10, .22, sn); }
     else if (k == 6) { float q = sin((p.x * .9 + p.y * 1.9 + 1.1 * fb(p * 1.6)) * 58.); c = mix(C(224., 192., 132.), C(238., 214., 160.), n) * (.92 + .1 * f) * (.97 + .03 * q); c = mix(c, C(198., 158., 104.), smoothstep(.35, .9, sl) * .5); w = .0035 * q + g * .001; c = mix(grass, c, smoothstep(.02, .14, e + (n - .5) * .16)); }
     else if (k == 7) { c = mix(mix(grass, C(176., 146., 84.), smoothstep(.35, .7, n) * .8), C(206., 166., 84.), smoothstep(.62, .8, f)); float wet = 1. - smoothstep(.105, .118, y); c = mix(c, C(58., 122., 128.), wet); gl = mix(gl, .95, wet); w *= 1. - wet; }
     else if (k == 8) { float wet = 1. - smoothstep(.098, .112, y); c = mix(grass, C(170., 156., 110.), 1. - smoothstep(.112, .135, y)); c = mix(c, mix(C(34., 92., 108.), C(78., 148., 140.), smoothstep(-.02, .1, y)), wet); gl = mix(gl, 1., wet); w *= 1. - wet; }
@@ -86,7 +86,7 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
     float n = fb(p * 5.), f = fb(p * 21.), off = texture2D(uH, p / (2. * uR) + .5).g; bool out_ = t.r < .5; float coast = max(smoothstep(.135, .10, y + (n - .5) * .03), out_ ? smoothstep(.10, .26, off + (n - .5) * .34) : 0.);
     if (out_ || y < .12 && t.r != 4. && t.r != 7. && t.r != 8.) { vec3 sand = mix(C(226., 206., 160.), C(202., 176., 126.), n) * (.93 + .12 * f), rock = mix(C(112., 106., 98.), C(164., 154., 138.), fb(vec2(p.x * 3. + p.y * 3., y * 40.))) * (.7 + .5 * f); float rk = smoothstep(.55, .95, sl + (n - .5) * .3); vec3 s = mix(sand, rock, rk); s = mix(s, s * vec3(.66, .63, .58), smoothstep(.035, .006, y)); c.rgb = mix(c.rgb, s, max(coast, out_ ? smoothstep(.6, 1., sl) : 0.)); c.w = mix(c.w, rk * f * .03 + (1. - rk) * f * .004, coast); gl = mix(gl, mix(.05, .4, smoothstep(.03, .0, y)), coast); }
     // the low ground between two tiles: an old track with verges, so that every tile can be told apart
-    if (!out_) { vec2 q = l; float s = 1. - inhex(q), wv = (vn(p * 7.) - .5) * .02, tr = 1. - smoothstep(.014, .030, abs(s + wv)); vec4 o = vec4(0.); c.rgb = mix(c.rgb, C(74., 86., 40.) * (.75 + .5 * f), (1. - smoothstep(.03, .085, s + wv)) * .55 * (1. - coast)); c.rgb = mix(c.rgb, mix(C(196., 172., 128.), C(168., 140., 98.), f), tr * .82 * (1. - coast)); c.w *= 1. - tr * .7;
+    if (!out_) { vec2 pw = p + wb * .5 + (vec2(vn(p * 1.9 + 9.), vn(p * 1.9 + 77.)) - .5) * .045; float s = 1. - inhex(pw - mid(axial(pw))), wv = 0., tw = .010 + .009 * vn(p * 5. + 3.), tr = 1. - smoothstep(tw, tw + .017, s); tr *= .62 + .38 * smoothstep(.25, .5, f + n * .3); float rut = smoothstep(.004, .0, abs(s - tw * .55)); vec4 o = vec4(0.); c.rgb = mix(c.rgb, C(74., 86., 40.) * (.75 + .5 * f), (1. - smoothstep(.03, .085, s + wv)) * .55 * (1. - coast)); c.rgb = mix(c.rgb, mix(C(200., 176., 132.), C(158., 130., 92.), f) * (1. - .25 * rut), tr * .86 * (1. - coast)); c.w *= 1. - tr * .7;
       if (t.b > .5) { float in_ = smoothstep(.02, .08, s), lu = dot(c.rgb, vec3(.3, .6, .1)); c.rgb = mix(c.rgb, mix(vec3(lu), vec3(.09, .10, .115), .5) * .8, in_ * .62); } }
     return c; }
   void main(){ vec2 p = (vUv - .5) * 2. * uR; float gl; vec4 c = ground(p, gl);
@@ -97,67 +97,98 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   const L = LEVELS[level] || LEVELS.full, u = (v) => ({ value: v }), grain = own(grainTexture()), waves = own(waveTexture()), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
   const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uCloud: u(new Vector2(0.4, 0.55)) };
   const tiles = new Uint8Array(64 * 64 * 4), tileT = own(new DataTexture(tiles, 64, 64, RGBA)); tileT.minFilter = tileT.magFilter = NEAREST;
-  const target = () => { const t = own(new WebGLRenderTarget(L.bake, L.bake, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); return t; }, skin = target(), form = target();
+  const target = (aniso) => { const t = own(new WebGLRenderTarget(L.bake, L.bake, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }, skin = target(L.lean ? 1 : 3), form = target(1);
   const paintU = { uH: u(null), uTiles: u(tileT), uGrain: u(grain), uR: u(6), uO: { value: [0, 0, 0, 0] }, uOut: u(0), uPit: { value: [] } }, painter = own(new ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT.replace("BAKE", `${L.bake}.`), uniforms: paintU, depthTest: false, depthWrite: false }));
   let land = null, field = null, meshGeo = null, sig = "", shape = "";
 
   // ── materials ──
-  const defines = { TAPS: L.taps }, landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6) };
-  const landMat = own(new ShaderMaterial({ defines, uniforms: landU, vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }", fragmentShader: `${LIGHT}
+  const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6) };
+  const mine = (m) => { mats.push(m); return own(m); }, landMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: landU, vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }", fragmentShader: `${LIGHT}
     varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR;
     void main(){ vec2 q = vP.xz / (2. * uR) + .5; vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
-      float px = length(fwidth(vP.xz)), near = 1. - smoothstep(.004, .012, px); vec4 t = texture2D(uGrain, vP.xz * 5.5), t2 = texture2D(uGrain, vP.xz * 1.6 + .3); alb *= 1. + ((t.r - .5) * .55 + (t.g - .5) * .3) * near + (t2.g - .5) * .16; g += (t.rg - .5) * .35 * near;
+      float px = length(fwidth(vP.xz)), near = 1. - smoothstep(.004, .012, px); 
+#ifdef LITE
+      vec4 t = vec4(.5);
+#else
+      vec4 t = texture2D(uGrain, vP.xz * 5.5);
+#endif
+      alb *= 1. + ((t.r - .5) * .55 + (t.g - .5) * .3) * near; g += (t.rg - .5) * .35 * near;
       vec3 N = normalize(vec3(-g.x, 1., -g.y)), V = normalize(cameraPosition - vP); float nl = max(0., dot(N, uSunDir)), sh = nl > 0. ? sunAt(vP + vec3(0., .004, 0.) + N * .006) * cloud(vP.xz) : 0.; float ao = a.a;
       vec3 c = alb * (uSun * nl * sh + sky(N) * ao + uGround * (1. - ao) * .5); vec3 h = normalize(V + uSunDir); float sp = pow(max(0., dot(N, h)), mix(12., 160., s.b)) * s.b; c += uSun * sp * sh * (.25 + 1.6 * s.b * s.b); if (s.b > .5) c = mix(c, sky(reflect(-V, vec3(0., 1., 0.))) * .8, (s.b - .5) * .5);
       gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   /** The material of everything that stands on the land. extra: moves the points; leafy: light shines a little through it, and its colour is broken up. */
-  function piece(uFar, uNight, extra = "", { leafy = false, stone = true } = {}) {
-    return own(new ShaderMaterial({ defines: { ...defines, ...(leafy ? { LEAFY: 1 } : {}), ...(stone ? { STONE: 1 } : {}) }, uniforms: { ...U, uFar, uNight }, vertexColors: true, vertexShader: `attribute float mk; uniform float uFar, uNight, uT; varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat;
-      void main(){ vec3 transformed = position, tn = vec3(1.); vec4 w = vec4(position, 1.); mat3 r = mat3(1.);
+  function piece(uFar, uNight, extra = "", { leafy = false, paved = false, cold = false } = {}) {
+    return mine(new ShaderMaterial({ defines: { ...defines, ...(leafy ? { LEAFY: 1 } : {}), ...(paved ? { PAVED: 1 } : {}), ...(cold ? { COLD: 1 } : {}) }, uniforms: { ...U, uFar, uNight }, vertexColors: true, vertexShader: `attribute float mk; uniform float uFar, uNight, uT; varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
+      void main(){ vR = vec2(0.); vec3 transformed = position, tn = vec3(1.); vec4 w = vec4(position, 1.); mat3 r = mat3(1.);
       #ifdef USE_INSTANCING_COLOR
         tn = instanceColor.rgb;
       #endif
-      vC = color; vGlow = 0.; vSeat = mk > .5 && mk < 1.5 ? 1. : 0.; if (mk > 3.5 && mk < 4.5) vGlow = 1.; else if (mk > 1.5 && mk < 2.5) vGlow = .92; else if (vSeat > .5) vC = color * tn;
+      vC = color; vGlow = 0.; vSeat = mk > .5 && mk < 1.5 ? 1. : 0.; if (mk > 3.5 && mk < 4.5) vGlow = 1.; else if (mk > 1.5 && mk < 2.5) vGlow = .92; else if (vSeat > .5) { vC = color * tn; vC = max(vec3(0.), mix(vec3(dot(vC, vec3(.2126, .7152, .0722))), vC, 1.12)); }
       #ifdef LEAFY
         vC = color * tn;
       #endif
       ${extra}
       #ifdef USE_INSTANCING
-        r = mat3(instanceMatrix); w = instanceMatrix * vec4(transformed, 1.); vec3 s2 = vec3(dot(r[0], r[0]), dot(r[1], r[1]), dot(r[2], r[2])); vN = r * (normal / max(s2, vec3(1e-9)));
+        r = mat3(instanceMatrix); w = instanceMatrix * vec4(transformed, 1.); vR = vec2(position.x * length(r[0]), position.z); vec3 s2 = vec3(dot(r[0], r[0]), dot(r[1], r[1]), dot(r[2], r[2])); vN = r * (normal / max(s2, vec3(1e-9)));
       #else
         w = vec4(transformed, 1.); vN = normal;
       #endif
       vL = position + w.xyz * .2; vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: `${LIGHT}
-      varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat;
+      varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
       void main(){ vec3 N = normalize(vN), alb = vC; float px = length(fwidth(vP)), near = 1. - smoothstep(.003, .012, px), ao = 1.;
       #ifdef LEAFY
-        vec4 t = texture2D(uGrain, vP.xz * 4.7 + vP.y * 2.3); alb *= .72 + .56 * t.g; N = normalize(N + (vec3(t.r, t.g, t.b) - .5) * 1.1);
+        vec4 t = texture2D(uGrain, vP.xz * 4.7 + vP.y * 2.3); 
+#ifdef LITE
+        vec4 t3 = vec4(.5);
+#else
+        vec4 t3 = texture2D(uGrain, vP.xz * 17. + vP.y * 9.);
+#endif
+        alb *= (.60 + .62 * t.g) * mix(1., .55 + .9 * t3.r, near); { vec3 Ve = normalize(cameraPosition - vP); float edge = 1. - abs(dot(N, Ve)); if (near > .05 && edge > .46 + (t.g * .55 + t3.b * .45 - .5) * 1.7) discard; } N = normalize(N + (vec3(t.r, t.g, t.b) - .5) * 1.2 + (t3.rgb - .5) * 1.3 * near);
       #else
-        vec4 t = texture2D(uGrain, vP.xz * 9. + vec2(vP.y * 7., vP.y * 5.)); alb *= 1. + (t.r - .5) * .34 * near + (t.g - .5) * .16;
+        vec4 t = texture2D(uGrain, vP.xz * 9. + vec2(vP.y * 7., vP.y * 5.)); alb *= 1. + (t.r - .5) * .34 * near + (t.g - .5) * .16; if (vSeat > .5) { float up = normalize(vN).y; alb *= .95 + (t.g - .5) * .30; if (up < .93 && up > .2) { float rw = vP.y * 230.; alb *= 1. - near * .34 * smoothstep(.55, .95, fract(rw)) - near * .18 * step(.5, fract(floor(rw) * .37 + (vP.x + vP.z) * 60.)); } }
+      #endif
+      #ifdef PAVED
+        { vec2 q = vec2(vR.x / .019, vR.y / .0118); q.x += .5 * mod(floor(q.y), 2.); vec2 f = abs(fract(q) - .5), id = floor(q); float jt = smoothstep(.34, .47, f.x) + smoothstep(.30, .46, f.y), rn = fract(sin(dot(id, vec2(12.99, 78.23))) * 437.5); alb *= mix(1., (.80 + .34 * rn) * (1. - .42 * min(1., jt)), near * .9); N = normalize(N + near * .35 * vec3((fract(q.x) - .5) * f.x, 0., (fract(q.y) - .5) * f.y)); }
       #endif
         ao = clamp(.55 + (vP.y - .15) * 5., .62, 1.); if (vP.y < .1) ao = 1.;
         float nd = dot(N, uSunDir), nl = max(0., nd), sh = sunAt(vP + normalize(vN) * .012) * cloud(vP.xz);
       #ifdef LEAFY
-        nl = max(0., nd * .72 + .28);
+        nl = max(0., nd * .78 + .22);
       #endif
-        vec3 c = alb * (uSun * nl * sh + sky(N) * ao); c += alb * vSeat * uNight * .10; c = mix(c, vec3(2.6, 1.35, .42), vGlow * uNight);
+        vec3 c = alb * (uSun * nl * sh + sky(N) * ao); c += alb * uNight * (vec3(.30, .16, .055) + vSeat * .12);
+#if defined(LEAFY) || defined(COLD)
+        c -= alb * uNight * vec3(.28, .15, .05);
+#endif
+        c = mix(c, vec3(4.2, 2.1, .62), vGlow * uNight);
         gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   }
   // ── the water: how deep it is comes from the height map, so the foam follows every rock ──
-  const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uDeep: u(new Color("#07364f")), uMid: u(new Color("#12707f")), uShal: u(new Color("#4fb0a2")) };
-  const seaMat = own(new ShaderMaterial({ defines, uniforms: seaU, vertexShader: "varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `${LIGHT}
-    varying vec3 vP; uniform sampler2D uH, uW; uniform float uR; uniform vec3 uDeep, uMid, uShal;
-    void main(){ vec2 p = vP.xz, q = p / (2. * uR) + .5; float in_ = q.x > .002 && q.y > .002 && q.x < .998 && q.y < .998 ? 1. : 0., y = in_ > .5 ? texture2D(uH, q).r : -.75; y = mix(y, -.75, smoothstep(.72, .98, length(q - .5) * 2.)); float D = max(0., -y), off = in_ > .5 ? texture2D(uH, q).g : 3.;
-      vec2 w1 = p * .23 + uT * vec2(.011, .017), w2 = p * .61 - uT * vec2(.021, -.012), w3 = p * 1.7 + uT * vec2(-.03, .043); vec3 a = texture2D(uW, w1).rgb, b = texture2D(uW, w2).rgb, d = texture2D(uW, w3).rgb; float calm_ = .35 + .65 * smoothstep(.02, .3, D); vec2 s = ((a.rg - .5) * .30 + (b.rg - .5) * .22 + (d.rg - .5) * .12) * calm_;
-      vec3 V = normalize(cameraPosition - vP), N = normalize(vec3(-s.x, 1., -s.y)); float sh = sunAt(vec3(p.x, .01, p.y)) * cloud(p), bl = texture2D(uGrain, p * .035).b;
-      vec3 c = mix(uShal, uMid, smoothstep(.0, .24, D)); c = mix(c, uDeep, smoothstep(.12, .55, D + (bl - .5) * .16)); vec3 bed = vec3(.60, .50, .32); c = mix(bed * .8, c, smoothstep(-.02, .085, D + (d.b - .5) * .02));
-      float nl = max(0., dot(N, uSunDir)); c *= uSun * (.35 + .65 * nl) * sh * .55 + uSkyTop * 1.15; c += c * (a.b - .42) * .55; // lit from within, lighter on the backs of the waves
+  const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uGlit: u(1), uDeep: u(new Color("#0d4a72")), uMid: u(new Color("#1a7f93")), uShal: u(new Color("#5cbcab")) };
+  const seaMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: seaU, vertexShader: "varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `${LIGHT}
+    varying vec3 vP; uniform sampler2D uH, uW; uniform float uR; uniform vec3 uDeep, uMid, uShal; uniform float uGlit;
+    void main(){ vec2 p = vP.xz, q = p / (2. * uR) + .5; vec2 hh = texture2D(uH, q).rg; float in_ = q.x > .002 && q.y > .002 && q.x < .998 && q.y < .998 ? 1. : 0., off = in_ > .5 ? hh.g : 3., y = in_ > .5 ? hh.r : -.75; y = mix(y, -.75, smoothstep(.72, .98, length(q - .5) * 2.)); float D = max(0., -y);
+      vec2 w1 = p * .23 + uT * vec2(.011, .017), w2 = p * .61 - uT * vec2(.021, -.012), w3 = p * 1.7 + uT * vec2(-.03, .043); vec3 a = texture2D(uW, w1).rgb, b = texture2D(uW, w2).rgb;
+#ifdef LITE
+      vec3 d = b, g = a;
+#else
+      vec3 d = texture2D(uW, w3).rgb, g = texture2D(uW, p * .087 + uT * vec2(.006, .009)).rgb;
+#endif
+      float calm_ = .35 + .65 * smoothstep(.02, .3, D); vec2 s = ((g.rg - .5) * .34 + (a.rg - .5) * .34 + (b.rg - .5) * .24 + (d.rg - .5) * .14) * calm_;
+      vec3 V = normalize(cameraPosition - vP), N = normalize(vec3(-s.x, 1., -s.y)); vec4 cl = texture2D(uGrain, p * .021 + vec2(uT * .0011, uT * .0005)); float bl = cl.b, sh = 1. - uCloud.x * smoothstep(uCloud.y, uCloud.y + .13, cl.b); 
+#ifndef LITE
+      if (off < 1.6)
+#else
+      if (off < .5)
+#endif
+      sh *= sunAt(vec3(p.x, .01, p.y));
+      vec3 c = mix(uShal, uMid, smoothstep(.0, .20, D)); c = mix(c, uDeep, smoothstep(.06, .74, D + (bl - .5) * .3)); c *= .86 + .42 * bl; vec3 bed = vec3(.60, .50, .32); c = mix(bed * .8, c, smoothstep(-.02, .085, D + (d.b - .5) * .02));
+      float nl = max(0., dot(N, uSunDir)); c *= uSun * (.35 + .65 * nl) * sh * .55 + uSkyTop * 1.15; c += c * ((a.b - .42) * .8 + (g.b - .42) * .8) * calm_; // lit from within, lighter on the backs of the waves
       float fr = .02 + .98 * pow(1. - max(0., dot(N, V)), 5.); vec3 R = reflect(-V, N); c = mix(c, mix(uSkyLow, uSkyTop, clamp(R.y, 0., 1.)) * 1.05, fr);
-      vec3 h = normalize(V + uSunDir); float sp = pow(max(0., dot(N, h)), 420.) * 9. + pow(max(0., dot(N, h)), 48.) * .16; c += uSun * sp * sh;
+      vec3 h = normalize(V + uSunDir); float dh = max(0., dot(N, h)), sp = min(1.6, pow(dh, 300.) * 7. + pow(dh, 40.) * .12) * min(1., uGlit) + min(.5, pow(max(0., h.y), 6.)) * smoothstep(.66, .84, d.b * .55 + b.b * .45 + (a.b - .4) * .5) * uGlit; c += uSun * sp * sh;
       // foam: two rows of waves that run in, broken up, and a rim that comes and goes against the shore
-      if (D < .24 && in_ > .5) { float n = texture2D(uGrain, p * .55).g, n2 = texture2D(uGrain, p * 2.6 + uT * .012).r, n3 = texture2D(uGrain, p * 6.1 - uT * .01).r, ph = off * 5.2 + uT * .34 + n * 2.6, f = fract(ph), row = smoothstep(.70, .95, f) * (1. - smoothstep(.95, 1., f)), fade = 1. - smoothstep(.02, .20, D);
+      if (D < .24 && in_ > .5 && off > .04) { float n = texture2D(uGrain, p * .55).g, n2 = texture2D(uGrain, p * 2.6 + uT * .012).r, n3 = texture2D(uGrain, p * 6.1 - uT * .01).r, ph = off * 5.2 + uT * .34 + n * 2.6, f = fract(ph), row = smoothstep(.70, .95, f) * (1. - smoothstep(.95, 1., f)), fade = 1. - smoothstep(.02, .20, D);
         float rim = 1. - smoothstep(.003, .020 + .008 * sin(uT * .8 + n * 9.), D), F = max(row * fade * smoothstep(.40, .60, n2 * .5 + n * .5), rim * (.7 + .4 * n3)); F *= .55 + .45 * smoothstep(.35, .6, n3); c = mix(c, vec3(.92, .96, .97) * (uSun * .42 * sh + uSkyTop * 1.1), clamp(F, 0., 1.) * .9); }
-      { float cr = smoothstep(.74, .92, a.b * .62 + b.b * .5) * smoothstep(.3, .5, D) * smoothstep(.45, .7, texture2D(uGrain, p * .9 + uT * .01).r); c = mix(c, vec3(.85, .92, .95) * (uSun * .4 * sh + uSkyTop), cr * .35); }
+      if (D > .3) { float cr = smoothstep(.74, .92, a.b * .62 + b.b * .5) * smoothstep(.3, .5, D) * smoothstep(.45, .7, texture2D(uGrain, p * .9 + uT * .01).r); c = mix(c, vec3(.85, .92, .95) * (uSun * .4 * sh + uSkyTop), cr * .35); }
       gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   const seaGeo = own(new PlaneGeometry(160, 160)); seaGeo.rotateX(-Math.PI / 2); const seaMesh = new Mesh(seaGeo, seaMat); seaMesh.frustumCulled = false; seaMesh.renderOrder = 0.5;
 
@@ -179,11 +210,17 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   // ── light ──
   function light(night) {
     const c = (k, r, g, b) => U[k].value.setRGB(r, g, b); U.uNight.value = night ? 1 : 0;
-    if (night) { c("uSun", 0.42, 0.55, 0.80); c("uSkyTop", 0.075, 0.115, 0.20); c("uSkyLow", 0.10, 0.14, 0.20); c("uGround", 0.030, 0.036, 0.05); c("uHaze", 0.035, 0.065, 0.115); U.uExp.value = 1.25; U.uFog.value = [13, 0.05, 0.6, 1.0]; U.uCloud.value.set(0.45, 0.53); }
-    else { c("uSun", 3.5, 2.92, 2.15); c("uSkyTop", 0.30, 0.44, 0.68); c("uSkyLow", 0.42, 0.50, 0.58); c("uGround", 0.17, 0.145, 0.10); c("uHaze", 0.50, 0.64, 0.80); U.uExp.value = 0.62; U.uFog.value = [14, 0.035, 0.55, 0.9]; U.uCloud.value.set(0.42, 0.55); }
+    if (night) { seaU.uGlit.value = 0.05; c("uSun", 0.27, 0.37, 0.58); c("uSkyTop", 0.034, 0.056, 0.115); c("uSkyLow", 0.044, 0.068, 0.12); c("uGround", 0.030, 0.036, 0.05); c("uHaze", 0.035, 0.065, 0.115); U.uExp.value = 1.0; U.uFog.value = [13, 0.05, 0.6, 1.0]; U.uCloud.value.set(0.45, 0.53); }
+    else { seaU.uGlit.value = 1.5; c("uSun", 3.7, 3.02, 2.12); c("uSkyTop", 0.30, 0.44, 0.68); c("uSkyLow", 0.42, 0.50, 0.58); c("uGround", 0.17, 0.145, 0.10); c("uHaze", 0.50, 0.64, 0.80); U.uExp.value = 0.62; U.uFog.value = [14, 0.035, 0.55, 0.9]; U.uCloud.value.set(0.42, 0.55); }
   }
+  // ── how long a picture takes here: a slower phone gets the lighter level by itself ──
+  const gl = renderer.getContext(), took = []; let gate = null, t0 = 0, seen = 0, lite = L.lean;
+  function lighter() { if (lite) return; lite = true; mats.forEach((m) => { m.defines.TAPS = 1; m.defines.LITE = 1; m.needsUpdate = true; }); }
+  /** Asks (never waits) whether the last picture is done. True: this device needs the lighter level. */
+  function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
+  function drawn() { if (gate || lite) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, piece, landMat, set, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } }, repaint: paint,
+    U, L, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, set, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } }, repaint: paint,
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
     frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; U.uSunDir.value.copy(sun.position).normalize(); },
   };
