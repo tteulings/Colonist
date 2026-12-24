@@ -117,8 +117,8 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
       vec3 c = alb * (uSun * nl * sh + sky(N) * ao + uGround * (1. - ao) * .5); vec3 h = normalize(V + uSunDir); float sp = pow(max(0., dot(N, h)), mix(12., 160., s.b)) * s.b; c += uSun * sp * sh * (.25 + 1.6 * s.b * s.b); if (s.b > .5) c = mix(c, sky(reflect(-V, vec3(0., 1., 0.))) * .8, (s.b - .5) * .5);
       gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   /** The material of everything that stands on the land. extra: moves the points; leafy: light shines a little through it, and its colour is broken up. */
-  function piece(uFar, uNight, extra = "", { leafy = false, paved = false, cold = false } = {}) {
-    return mine(new ShaderMaterial({ defines: { ...defines, ...(leafy ? { LEAFY: 1 } : {}), ...(paved ? { PAVED: 1 } : {}), ...(cold ? { COLD: 1 } : {}) }, uniforms: { ...U, uFar, uNight }, vertexColors: true, vertexShader: `attribute float mk; uniform float uFar, uNight, uT; varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
+  function piece(uFar, uNight, extra = "", { leafy = false, paved = false, cold = false, rocky = false, whole = false } = {}) {
+    return mine(new ShaderMaterial({ defines: { ...defines, ...(leafy ? { LEAFY: 1 } : {}), ...(paved ? { PAVED: 1 } : {}), ...(cold ? { COLD: 1 } : {}), ...(rocky ? { ROCKY: 1 } : {}), ...(whole ? { WHOLE: 1 } : {}) }, uniforms: { ...U, uFar, uNight }, vertexColors: true, vertexShader: `attribute float mk; uniform float uFar, uNight, uT; varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
       void main(){ vR = vec2(0.); vec3 transformed = position, tn = vec3(1.); vec4 w = vec4(position, 1.); mat3 r = mat3(1.);
       #ifdef USE_INSTANCING_COLOR
         tn = instanceColor.rgb;
@@ -143,25 +143,33 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
 #else
         vec4 t3 = texture2D(uGrain, vP.xz * 17. + vP.y * 9.);
 #endif
-        alb *= (.60 + .62 * t.g) * mix(1., .55 + .9 * t3.r, near); { vec3 Ve = normalize(cameraPosition - vP); float edge = 1. - abs(dot(N, Ve)); if (near > .05 && edge > .46 + (t.g * .55 + t3.b * .45 - .5) * 1.7) discard; } N = normalize(N + (vec3(t.r, t.g, t.b) - .5) * 1.2 + (t3.rgb - .5) * 1.3 * near);
+        alb *= (.60 + .62 * t.g) * mix(1., .55 + .9 * t3.r, near); 
+#ifndef WHOLE
+        { vec3 Ve = normalize(cameraPosition - vP); float edge = 1. - abs(dot(N, Ve)); if (near > .05 && edge > .46 + (t.g * .55 + t3.b * .45 - .5) * 1.7) discard; }
+#endif
+        N = normalize(N + (vec3(t.r, t.g, t.b) - .5) * 1.2 + (t3.rgb - .5) * 1.3 * near);
       #else
         vec4 t = texture2D(uGrain, vP.xz * 9. + vec2(vP.y * 7., vP.y * 5.)); alb *= 1. + (t.r - .5) * .34 * near + (t.g - .5) * .16; if (vSeat > .5) { float up = normalize(vN).y; alb *= .95 + (t.g - .5) * .30; if (up < .93 && up > .2) { float rw = vP.y * 230.; alb *= 1. - near * .34 * smoothstep(.55, .95, fract(rw)) - near * .18 * step(.5, fract(floor(rw) * .37 + (vP.x + vP.z) * 60.)); } }
       #endif
       #ifdef PAVED
         { vec2 q = vec2(vR.x / .019, vR.y / .0118); q.x += .5 * mod(floor(q.y), 2.); vec2 f = abs(fract(q) - .5), id = floor(q); float jt = smoothstep(.34, .47, f.x) + smoothstep(.30, .46, f.y), rn = fract(sin(dot(id, vec2(12.99, 78.23))) * 437.5); alb *= mix(1., (.80 + .34 * rn) * (1. - .42 * min(1., jt)), near * .9); N = normalize(N + near * .35 * vec3((fract(q.x) - .5) * f.x, 0., (fract(q.y) - .5) * f.y)); }
       #endif
+      #ifdef ROCKY
+        { float n = texture2D(uGrain, vP.xz * .8).g, st = fract(vP.y * 24. + n * 3. + (vP.x + vP.z) * 1.3), lg = smoothstep(0., .2, st) * smoothstep(1., .5, st); vec4 q = texture2D(uGrain, vec2(vP.x + vP.z * .6, vP.y * 1.6) * 3.1); alb *= (.62 + .62 * q.g) * (.80 + .26 * lg) * (1. - .5 * near * smoothstep(.80, .95, t.a)); N = normalize(N + (q.rgb - .5) * vec3(1.3, .8, 1.3)); }
+      #endif
         ao = clamp(.55 + (vP.y - .15) * 5., .62, 1.); if (vP.y < .1) ao = 1.;
         float nd = dot(N, uSunDir), nl = max(0., nd), sh = sunAt(vP + normalize(vN) * .012) * cloud(vP.xz);
       #ifdef LEAFY
         nl = max(0., nd * .78 + .22);
       #endif
-        vec3 c = alb * (uSun * nl * sh + sky(N) * ao); c += alb * uNight * (vec3(.30, .16, .055) + vSeat * .12);
+        vec3 c = alb * (uSun * nl * sh + sky(N) * ao); c += alb * uNight * mix(vec3(.30, .16, .055) * (1.15 - .45 * dot(alb, vec3(.3333))), vec3(.085, .080, .078), vSeat);
 #if defined(LEAFY) || defined(COLD)
         c -= alb * uNight * vec3(.28, .15, .05);
 #endif
         c = mix(c, vec3(4.2, 2.1, .62), vGlow * uNight);
         gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   }
+  const haloU = { uC: u(new Color()), uA: u(0.6) }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); gl_FragColor = vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * (1. - smoothstep(.80, 1., w))); }" }));
   // ── the water: how deep it is comes from the height map, so the foam follows every rock ──
   const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uGlit: u(1), uDeep: u(new Color("#0d4a72")), uMid: u(new Color("#1a7f93")), uShal: u(new Color("#5cbcab")) };
   const seaMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: seaU, vertexShader: "varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `${LIGHT}
@@ -209,6 +217,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
 
   // ── light ──
   function light(night) {
+    haloU.uC.value.set(night ? "#B98A52" : "#F2E6C6").convertLinearToSRGB(); haloU.uA.value = night ? 0.42 : 0.78;
     const c = (k, r, g, b) => U[k].value.setRGB(r, g, b); U.uNight.value = night ? 1 : 0;
     if (night) { seaU.uGlit.value = 0.05; c("uSun", 0.27, 0.37, 0.58); c("uSkyTop", 0.034, 0.056, 0.115); c("uSkyLow", 0.044, 0.068, 0.12); c("uGround", 0.030, 0.036, 0.05); c("uHaze", 0.035, 0.065, 0.115); U.uExp.value = 1.0; U.uFog.value = [13, 0.05, 0.6, 1.0]; U.uCloud.value.set(0.45, 0.53); }
     else { seaU.uGlit.value = 1.5; c("uSun", 3.7, 3.02, 2.12); c("uSkyTop", 0.30, 0.44, 0.68); c("uSkyLow", 0.42, 0.50, 0.58); c("uGround", 0.17, 0.145, 0.10); c("uHaze", 0.50, 0.64, 0.80); U.uExp.value = 0.62; U.uFog.value = [14, 0.035, 0.55, 0.9]; U.uCloud.value.set(0.42, 0.55); }
@@ -220,7 +229,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
   function drawn() { if (gate || lite) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, set, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } }, repaint: paint,
+    U, L, haloMat, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, set, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } }, repaint: paint,
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
     frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; U.uSunDir.value.copy(sun.position).normalize(); },
   };
