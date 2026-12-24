@@ -193,6 +193,7 @@ const HAND_MOVERS = new Set(["stole", "discarded", "traded", "bankTraded", "gold
 
 const CONFIRM_MODES = ["always", "unsure", "never"];
 const UNDO_MODES = ["timed", "always"]; // Settings > Game > Undo: 8 seconds (default) | Always (until something new happens)
+const STEAL_SHEET_GUARD_MS = 350; // the "Steal from" sheet takes no finger or mouse in its first moment on screen
 const CONFIRM_TAP_GUARD_MS = 380; // a 2nd tap this soon on a picked spot is a double tap, never a confirm
 const ROBBER_SETTLE_MS = 2800; // one victim (or none): the robber move resolves by itself after this
 const SHORT_DEV = { knight: "Knight", roadBuilding: "Roads", yearOfPlenty: "Plenty", monopoly: "Monopoly" };
@@ -1422,7 +1423,8 @@ class ColonistFullGame extends GameCore {
       if (this.phase === "pre_roll" && !robberMode && !this.pendingDiscard) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y); const n = this.findNodeAt(w.x, w.y, () => true), sw = this._seaShipWhy?.(player, w.x, w.y, n); if (sw) this._flashPrompt(sw, 4500, "ship"); else if (n != null) this._flashPrompt("Roll the dice first, then build."); } // w69 your own ship (nearer than the corner): why it can't move yet
       return;
     }
-    if (this.pendingDiscard || this.robberVictimOptions?.length > 0) return;
+    if (this.pendingDiscard) return;
+    if (this.robberVictimOptions?.length > 0) { const c = this.getCanvasPoint(event), w = this.screenToWorld(c.x, c.y), v = this._stealAt(w.x, w.y, event.t ?? event.timeStamp); if (v != null) this._applySteal(player, v); return; }
 
     const { x: sx, y: sy } = this.getCanvasPoint(event);
     const world = this.screenToWorld(sx, sy);
@@ -1439,6 +1441,9 @@ class ColonistFullGame extends GameCore {
         this._applyRobber(player, cb.id, cb.victim);
         return;
       }
+      const when = event.t ?? event.timeStamp; if (cb && this._stealTooSoon(when)) return; // the second half of a double tap: it confirms nothing and chooses nobody
+      const rob = cb ? this._stealAt(x, y, when) : null; // w86 a tap on a marked village or city of the chosen tile = that player in "Steal from"
+      if (rob != null) { if (this.confirmPlacements) { cb.victim = rob; this.sfx.click(); this.render(); } else this._applyRobber(player, cb.id, rob); return; }
       const hexId = this.findHexAt(x, y);
       if (hexId == null) return;
       const legalHex = this.api.robberHexes(player.id).has(hexId); // the engine's moveRobber targets
@@ -1866,7 +1871,7 @@ class ColonistFullGame extends GameCore {
       // Hover targets come from the tap point itself (never from an earlier drag)
       const world = this.screenToWorld(p.x, p.y);
       this.updateHoverTargets(world.x, world.y);
-      this.handleBoardClick({ clientX: ts.startCX ?? touch.clientX, clientY: ts.startCY ?? touch.clientY });
+      this.handleBoardClick({ clientX: ts.startCX ?? touch.clientX, clientY: ts.startCY ?? touch.clientY, t: ts.startTime });
       this.hoverNodeId = this.hoverEdgeId = this.hoverHexId = null;
       this.hoverTooltip = "";
       this.renderStatusAndControls();
@@ -2190,6 +2195,7 @@ class ColonistFullGame extends GameCore {
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    if (key === "enter" && target?.closest?.("button, a[href], [role='button']")) return; // Enter on a focused button is that button's own press (a player in "Steal from", Cancel)
     if (key === "enter" && this.confirmBuild && this.currentPlayer?.isHuman) {
       // Enter confirms the selected spot / robber tile (Confirm placements on)
       this._confirmViaIcon();
@@ -3230,7 +3236,42 @@ class ColonistFullGame extends GameCore {
     return b ? (b.dataset.victim != null ? "v" : "s") + (b.dataset.victim ?? b.dataset.steal) : null;
   }
 
+  /** Is a press at time t (the finger's own time) still part of the tap that opened "Steal from"? */
+  _stealTooSoon(t) { return !!this._stealKey && (t || performance.now()) < this._stealSeen + STEAL_SHEET_GUARD_MS; }
+
+  /** While you choose whom to rob: the tile, and where the villages and cities (for the pirate: ships) of those players stand: { hexId, spots: [{ x, y, owner, node }] }, or null. Read-only. */
+  _stealSpots() {
+    const me = this.currentPlayer, cb = this.confirmBuild?.type === "robber" ? this.confirmBuild : null, opts = this.robberVictimOptions?.length ? this.robberVictimOptions : null;
+    if (!me?.isHuman || this.winner || !(opts || (this.pendingAction === "robber" && cb))) return null;
+    const hexId = opts ? this.robberHexId : cb.id, hex = this.geometry.hexes[hexId]; if (!hex) return null;
+    const who = opts || this._stealVictims(hexId, me), out = [], pirate = !!this.sea && hex.resource === "sea";
+    if (pirate) hex.edges.forEach((id) => { const e = this.geometry.edges[id]; if (e.ship && who.includes(e.owner)) { const [a, b] = e.nodes.map((n) => this.geometry.nodes[n]); out.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, owner: e.owner, node: null }); } });
+    else hex.corners && this.geometry.nodes.forEach((n) => { if (n.structure && n.adjacentHexes.includes(hexId) && who.includes(n.owner)) out.push({ x: n.x, y: n.y, owner: n.owner, node: n.id }); });
+    return { hexId, spots: out, sel: cb?.victim ?? null, many: who.length > 1 };
+  }
+
+  /** The rings round those villages and cities. at(p): a board point in the units ctx draws in; px: one css pixel in those units. */
+  _drawStealSpots(ctx, at, px, hexSize) {
+    const s = this._stealSpots(); if (!s) return;
+    const r = Math.max(13 * px, hexSize * 0.36);
+    ctx.save();
+    s.spots.forEach((q) => { const p = at(q), on = s.sel == null || s.sel === q.owner; ctx.globalAlpha = on ? 1 : 0.45;
+      [[6.5, "rgba(16,30,36,.75)"], [4, "#FFFFFF"], [1.6, this._classicPc(q.owner).base]].forEach(([w, c]) => { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.lineWidth = w * px; ctx.strokeStyle = c; ctx.stroke(); }); });
+    ctx.restore();
+  }
+
+  /** The player whose village, city or ship on the chosen tile lies right under this tap, or null. Never within the double tap that chose the tile, and never where the tap may mean the next tile. */
+  _stealAt(x, y, t) {
+    const s = this._stealSpots(); if (!s?.many || this._stealTooSoon(t)) return null;
+    const k = this._tapK(), reach = Math.min(20 / k, this.geometry.hexSize * 0.42); let best = null, d0 = reach;
+    s.spots.forEach((q) => { const d = Math.hypot(q.x - x, q.y - y); if (d < d0) { d0 = d; best = q.owner; } });
+    return best;
+  }
+
   _trayPtrDown(e) {
+    // timed by when the finger came down, not by when a slow page hears of it
+    this._trayEarly = !!this._stealKey && this._stealTooSoon(e.timeStamp);
+    if (this._trayEarly) { this._trayEndHold(); return; }
     const key = this._victimKeyAt(e.clientX, e.clientY, e.target);
     this._trayDown = key ? { key, x: e.clientX, y: e.clientY, t: performance.now() } : null;
   }
@@ -4421,7 +4462,7 @@ class ColonistFullGame extends GameCore {
     const ctx = this.ctx;
     const s = this.geometry.hexSize / 74;
     const cb = this.confirmBuild;
-    const ic = this.getConfirmIconCenter();
+    const ic = this.getConfirmIconCenter(); if (!ic) return;
     const cx = ic.x;
 
     // Position icon above the spot
@@ -4508,6 +4549,7 @@ class ColonistFullGame extends GameCore {
 
   getConfirmIconCenter() {
     if (!this.confirmBuild) return null;
+    if (this.confirmBuild.type === "robber" && this.confirmBuild.victim == null && this.currentPlayer && this._stealVictims(this.confirmBuild.id, this.currentPlayer).length > 1) return null; // several to rob: first choose whom, so no tick (nor Enter) that would place the robber without
     const s = this.geometry.hexSize / 74;
     const cb = this.confirmBuild;
     const p = this.getBuildPosition(cb);
@@ -4547,8 +4589,9 @@ class ColonistFullGame extends GameCore {
         return;
       }
       if (hex.id === sel || hex.id === this.hoverHexId) {
-        // v0.82: a thin soft outline on the tile under the finger / the picked one (no heavy white rim)
+        // v0.82: a thin soft outline on the tile under the finger; w86 the picked one a white one with a dark edge
         this.drawHexPath(hex.corners, true);
+        if (hex.id === sel) { [[7, "rgba(16,30,36,.7)"], [4, "#FFFFFF"]].forEach(([w, c]) => { ctx.lineWidth = w * px; ctx.strokeStyle = c; ctx.stroke(); }); return; }
         ctx.strokeStyle = "rgba(20, 32, 36, 0.3)";
         ctx.lineWidth = 2 * px;
         ctx.stroke();
@@ -5517,7 +5560,8 @@ class ColonistFullGame extends GameCore {
     document.querySelector("#ticker")?.classList.toggle("act", robberAct);
     // the setup step chip only where the line has room (phones show it in the dock instead)
     const stepChip = this.setupPhase && humanTurn && this.setupAction && window.innerWidth > 430 ? `Setup ${setupRound} of 2` : "";
-    const promptKey = prompt + "|" + stepChip + "|" + (tray?.mode || "");
+    const pirateTile = !!this.sea && this.pendingAction === "robber" && !!this.confirmBuild && this._seaHexKind(this.confirmBuild.id) === "pirate"; // ⚓ from a sea tile to a land tile the words can stay the same, the icon not
+    const promptKey = prompt + "|" + stepChip + "|" + (tray?.mode || "") + (pirateTile ? "|pirate" : "");
     if (promptKey !== (this._tickerPromptKey || "|")) {
       this._tickerPromptKey = promptKey;
       this._tickerPrompt = prompt;
@@ -5527,7 +5571,7 @@ class ColonistFullGame extends GameCore {
       if (prompt && this.tickerText) {
         this.tickerText.innerHTML = sbpLine || `<span class="tk-main">${prompt}</span>${stepChip ? `<span class="tk-step">${stepChip}</span>` : ""}`;
         const ic = (this._flash && this._flash.until > Date.now() && this._flash.text === prompt && this._flash.ic) || { gold: "gold", thief: "robber", moveShip: "ship", moved: "ship", setupPiece: "ship", island: "island" }[tray?.mode] // ⚓
-          || (this.sea && this.pendingAction === "robber" && this.confirmBuild && this._seaHexKind(this.confirmBuild.id) === "pirate" ? "pirate" : null)
+          || (pirateTile ? "pirate" : null)
           || (this.pendingDiscard || this.pendingAction === "robber" || tray?.mode === "victims" ? "robber"
           : tray?.mode === "cards" || tray?.mode === "pick" ? "devcard" : this.confirmBuild?.type || (this.pendingAction !== "build" && this.pendingAction) || this.setupAction || "build");
         if (this.tickerIcon) this.tickerIcon.innerHTML = icon(ic);
@@ -6278,10 +6322,13 @@ class ColonistFullGame extends GameCore {
     $("#journalClose")?.addEventListener("click", () => this.toggleLog(false));
     $("#mBuildBtn")?.addEventListener("click", () => this.openBuildTray());
     $("#dockPicker")?.addEventListener("click", (e) => {
+      if (this._trayEarly && e.detail) { this._trayEarly = false; return; } // the click of a press that came too early (a key press has detail 0 and always counts)
       // v2.00.6 a victim button already handled on pointerup (see _trayPtrUp) must not act twice on the click that follows
       if (this._trayPtrAt && performance.now() - this._trayPtrAt < 700 && e.target.closest?.("[data-victim],[data-steal]")) { this._trayPtrAt = 0; return; }
       this._onTrayClick(e);
     });
+    // w86 "Steal from" stood where the action buttons are: the second half of a double tap on a player must not end the turn or roll the dice (keys, detail 0, always count)
+    $("#dockPicker")?.parentElement?.addEventListener("click", (e) => { if (e.detail && !this._stealKey && (e.timeStamp || performance.now()) < (this._stealShut ?? -1e9) + 450) { e.stopPropagation(); e.preventDefault(); } }, true);
     $("#dockPicker")?.addEventListener("pointerdown", (e) => this._trayPtrDown(e));
     $("#dockPicker")?.addEventListener("pointerup", (e) => this._trayPtrUp(e));
     $("#dockPicker")?.addEventListener("pointercancel", () => this._trayPtrEnd());
@@ -6515,7 +6562,7 @@ class ColonistFullGame extends GameCore {
     const n = sumResources(p.resources), pts = this.displayVictoryPoints(p), nl = langNow() === "nl";
     const cards = nl ? `${n} ${n === 1 ? "kaart" : "kaarten"}` : `${n} card${n === 1 ? "" : "s"}`;
     const aria = `${p.name}: ${cards}, ${pts} ${nl ? (pts === 1 ? "punt" : "punten") : (pts === 1 ? "point" : "points")}`.replace(/"/g, "&quot;");
-    return { aria, html: `${this._av(p)}<span class="vn"><b class="who pc-${p.id}">${p.name}</b><small>${n} card${n === 1 ? "" : "s"} · ${pts} pts</small></span>` };
+    return { aria, html: `${this._av(p)}<span class="vn"><b class="who pc-${p.id}">${p.name}</b>${this.isMobileLayout && !this.isLandscapePhone ? `<small class="vs"><span>${n}${icon("cards")}</span> <span>${pts} ${nl ? "pnt" : pts === 1 ? "pt" : "pts"}</span></small>` : `<small>${n} card${n === 1 ? "" : "s"} · ${pts} pts</small>`}</span>` };
   }
 
   _victimGrid(btns) {
@@ -6919,7 +6966,7 @@ class ColonistFullGame extends GameCore {
       const lead = pir ? pir.hint : `Robber on ${where} · ${blocks}${own}`, sub = pir ? pir.sub : `${where} · ${blocks}`;
       if (vic.length > 1 && (!cb.victim || this.confirmPlacements)) {
         return { mode: "robber", hint: "Steal from…",
-          html: `<div class="steal-h">${icon("robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>${pir ? lead : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
+          html: `<div class="steal-h">${icon(pir ? "pirate" : "robber")}<span>Steal from…</span><b class="steal-t" hidden></b><small>${pir ? sub : `${where} · ${blocks}${own}`}</small></div>` + this._victimGrid(vic.map((id) => { const p = this.players[id]; const vi = this._victimInner(p);
             return tbtn(`data-victim="${id}" aria-pressed="${cb.victim === id}" aria-label="${vi.aria}"`, vi.html, `victim pc-${id}${cb.victim === id ? " sel" : ""}`); }))
             + (this.confirmPlacements ? tbtn(`data-rob-now ${cb.victim != null ? "" : "disabled"}`, `${icon("check")}<span>Place</span>`, "primary") : "")
             + close("data-rob-undo", "Pick another tile") };
@@ -7036,7 +7083,7 @@ class ColonistFullGame extends GameCore {
   _setBuildCardUp(up) {
     if (Math.abs(up - (this._bcUp || 0)) <= 2) return;
     this._bcUp = up;
-    this._setTrayUp(Math.max(this._stealUp || 0, up), up > 0);
+    this._setTrayUp(up, up > 0);
   }
 
   /** The room a picker or the build card takes off the bottom of the board (phones). Fitted (not zoomed in by the player): the board is
@@ -7204,11 +7251,17 @@ class ColonistFullGame extends GameCore {
       else if (steal && this._patchTray(el, v.html)) el.__key = key;
       else { el.__key = key; el.innerHTML = v ? v.html : ""; }
     }
+    // a press in the first moment the players of "Steal from" are on screen is a double tap or a late one, never a choice. The moment starts at the first picture of them, but at most 300 ms after they open: a slow phone must not go on refusing presses
+    const opens = v && (v.mode === "victims" || v.mode === "robber") ? `${v.mode}:${this.confirmBuild?.id ?? ""}` : null;
+    if (opens !== this._stealKey) {
+      const at = performance.now(); if (!opens) this._stealShut = at; // the action buttons are back in its place, see the click guard at #dockPicker
+      this._stealKey = opens; this._stealSeen = at + 300;
+      if (opens) requestAnimationFrame(() => requestAnimationFrame(() => { if (this._stealKey === opens) this._stealSeen = Math.min(this._stealSeen, performance.now()); }));
+    }
     this._updateTrayCountdown();
-    // v2.00 the robber pickers sit above the hand fan (css); the board is fitted into the room above them
-    const up = v && (v.mode === "victims" || v.mode === "robber") && el.querySelector(".victim") && this.isMobileLayout && !this.isLandscapePhone ? Math.round(el.getBoundingClientRect().height + 8 + 16) : 0;
-    this._stealUp = up;
-    this._setTrayUp(Math.max(up, this._bcUp || 0)); // v2.0.37 (the open build card's room too, see _renderBuildCard)
+    // w86 the robber's players are a row in the place of the action buttons: the board keeps its size and place, only the hand steps aside
+    this.app?.classList.toggle("steal-pick", !!opens);
+    this._setTrayUp(this._bcUp || 0); // v2.0.37 (the open build card's room, see _renderBuildCard)
     return v;
   }
 
@@ -7222,7 +7275,8 @@ class ColonistFullGame extends GameCore {
     const oh = el.querySelector(".steal-h"), nh = t.content.querySelector(".steal-h");
     if (!!oh !== !!nh) return false;
     olds.forEach((b, i) => { if (b.innerHTML !== news[i].innerHTML) b.innerHTML = news[i].innerHTML; if (b.getAttribute("aria-label") !== news[i].getAttribute("aria-label")) b.setAttribute("aria-label", news[i].getAttribute("aria-label") || ""); });
-    if (oh) { const ns = nh.querySelector("small"), os = oh.querySelector("small"); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML; }
+    if (oh) { const ns = nh.querySelector("small"), os = oh.querySelector("small"); if (ns && os && os.innerHTML !== ns.innerHTML) os.innerHTML = ns.innerHTML;
+      const ni = nh.firstElementChild, oi = oh.firstElementChild; if (ni && oi && ni.tagName !== "SPAN" && oi.outerHTML !== ni.outerHTML) oi.replaceWith(ni); } // ⚓ pirate or robber
     return true;
   }
 
@@ -7784,6 +7838,7 @@ class ColonistFullGame extends GameCore {
     this.drawRoads();
     if (this.sea) { drawClassicSea(this, this.ctx); this.drawPorts(); } // ⚓ ships, pirate, +2 chips, ship spots; v0.94: harbours above the ships
     this.drawStructures();
+    this._drawStealSpots(this.ctx, (p) => p, 1 / (this.view.scale || 1), this.geometry.hexSize);
     this.drawBuildableHighlights();
     this.drawAnalysisOverlay(this.ctx); // analysis mode: the bot's candidate scores
     this.drawPlacementAnims();

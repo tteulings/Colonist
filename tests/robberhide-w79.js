@@ -92,7 +92,7 @@ const READ = () => {
         const p = R.picks[id];
         ok(p.chips === 0, `${tag} ${mode}: seat ${id} no resource chips`, p.chips);
         ok(!RES_WORDS.test(p.text) && !RES_WORDS.test(p.aria), `${tag} ${mode}: seat ${id} no resource names in text / aria`, { text: p.text, aria: p.aria });
-        ok(new RegExp(`(^|\\D)${p.cards} (cards?|kaarten|kaart)\\b`).test(p.text) && new RegExp(`(^|\\D)${p.cards} (cards?|kaarten|kaart)\\b`).test(p.aria), `${tag} ${mode}: seat ${id} shows its card count (${p.cards})`, { text: p.text, aria: p.aria });
+        ok(new RegExp(`(^|\\D)${p.cards}(\\D|$)`).test(p.text) /* w86 a phone shows the number with a card icon */ && new RegExp(`(^|\\D)${p.cards} (cards?|kaarten|kaart)\\b`).test(p.aria), `${tag} ${mode}: seat ${id} shows its card count (${p.cards})`, { text: p.text, aria: p.aria });
         ok(!p.over, `${tag} ${mode}: seat ${id} no overflow`);
       }
       ok(!R.pageOver, `${tag} ${mode}: no horizontal page scroll`);
