@@ -86,14 +86,25 @@ class View {
   /** The legal spots, and the one that waits for Place. */
   marks() {
     if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, key = s ? `${this.sig.length}|${g.currentPlayer.id}|${s.nodes}|${s.cities}|${s.edges}|${s.hexes}|${c ? c.type + c.id : ""}` : ""; if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.(s && { nodes: s.nodes, cities: s.cities || [], edges: s.edges, hexes: s.hexes || null, color: this.mod.seatColor(g, g.currentPlayer), chosen: c ? { edge: c.type === "road", hex: c.type === "robber", id: c.id } : null }); }
-    this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
+    this.above(c); this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
+  }
+  /** On a phone the sheet "Steal from" may lie over the tile you chose: the island slides up. */
+  above(c) {
+    if (!c || c.type !== "robber" || !this.g.isMobileLayout) { this.board.lower?.(); return; } if (this.board.lifted) return;
+    const e = document.getElementById("dockPicker"), r = e && !e.hidden ? e.getBoundingClientRect() : null, R = this.canvas.getBoundingClientRect(); if (r?.height && r.top > R.top + 120 && r.top < R.bottom) this.board.lift?.(c.id, r.top - R.top);
   }
   /** On a computer the chosen spot gets its tick beside it, as on the flat board (a phone has Place in the bar below). */
   okay(c) {
     if (!c) { this.tick?.remove(); this.tick = null; return; } let b = this.tick; if (!b) { b = this.tick = document.createElement("button"); b.type = "button"; b.id = "b3dOk"; b.className = "btn primary"; b.textContent = "\u2713"; b.setAttribute("aria-label", tt("Place")); b.addEventListener("click", () => { this.g._confirmViaIcon(); this.look(); }); this.canvas.after(b); }
-    // above the spot; if a text or button of the page lies there (the prompt at the top left), beside or under it
-    const clear = ([x, y]) => { const R = this.canvas.getBoundingClientRect(); return [[4, 4], [40, 4], [22, 22], [4, 40], [40, 40]].every(([dx, dy]) => document.elementsFromPoint(R.left + x + dx, R.top + y + dy).find((e) => e !== b && !b.contains(e)) === this.canvas); };
-    let side = 0, last = 0; const at = () => { if (this.tick !== b || !this.shown || b.dataset.at !== c.type + c.id) return; const q = this.g.worldToScreen(this.g.getBuildPosition(c).x, this.g.getBuildPosition(c).y); const spots = [[-22, -64], [-22, 20], [20, -22], [-64, -22]].map(([dx, dy]) => [Math.round(q.x + dx), Math.round(q.y + dy)]), now = performance.now(); if (now - last > 200) { last = now; if (!clear(spots[side])) side = Math.max(0, spots.findIndex(clear)); } b.style.transform = `translate(${spots[side][0]}px,${spots[side][1]}px)`; requestAnimationFrame(at); }; if (b.dataset.at !== c.type + c.id) { b.dataset.at = c.type + c.id; at(); }
+    // beside the spot, above it if that is free: never over another spot you may mean (the village at the top end of a road), nor under a text or button of the page
+    if (b.dataset.at === c.type + c.id) return; b.dataset.at = c.type + c.id; const g = this.g, G = g.geometry, S = c.type === "robber" ? null : g.api.spots(g.currentPlayer.id, { free: g.freeRoadsRemaining > 0 }), near = !S ? [] : [...[...S.settlement, ...S.city].map((id) => G.nodes[id]), ...[...S.road].map((id) => { const [a, d] = G.edges[id].nodes.map((n) => G.nodes[n]); return { x: (a.x + d.x) / 2, y: (a.y + d.y) / 2 }; })];
+    const D = [[0, -44], [44, 0], [-44, 0], [0, 44], [33, -33], [-33, -33], [33, 33], [-33, 33], [62, 0], [-62, 0], [0, -62], [0, 62]]; let side = 0, last = -1e9;
+    const cost = (q, [dx, dy], R, over, l) => { const x = q.x + dx, y = q.y + dy; return x < 24 || y < 24 || x > R.width - 24 || y > R.height - 24 || over.some((r) => x + 24 > r.left - R.left && x - 24 < r.right - R.left && y + 24 > r.top - R.top && y - 24 < r.bottom - R.top) ? 100 : l.filter((o) => Math.hypot(o.x - x, o.y - y) < 36).length; };
+    const at = () => {
+      if (this.tick !== b || !this.shown || b.dataset.at !== c.type + c.id) return; const p = g.getBuildPosition(c), q = g.worldToScreen(p.x, p.y), now = performance.now();
+      if (now - last > 200) { last = now; const R = this.canvas.getBoundingClientRect(), over = [...document.querySelectorAll("#turnBanner, #boardWrap .dice-tray, #undoToast, #boardWrap .board-tools .btn, #boardWrap .sh-toast")].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height), l = near.map((n) => g.worldToScreen(n.x, n.y)), k = D.map((d) => cost(q, d, R, over, l)), low = Math.min(...k); if (k[side] > low) side = k.indexOf(low); }
+      b.style.transform = `translate(${Math.round(q.x + D[side][0] - 22)}px,${Math.round(q.y + D[side][1] - 22)}px)`; requestAnimationFrame(at);
+    }; at();
   }
   /** The tiles that pay light up for as long as they do on the flat board. */
   glow() { const g = this.g, r = g.highlightRoll || this.due; if (!this.shown || !r?.number || r === this.roll) return; this.roll = r; this.board.light(g.geometry.hexes.filter((h) => h.number === r.number && h.id !== g.robberHexId && h.resource !== "fog").map((h) => h.id), this.age(r)); }
@@ -115,7 +126,7 @@ class View {
     const now = performance.now(), wait = this.shown && now - this.last < 300; // Rush: many builds in a row share a rebuild
     if (!wait) { const sig = this.mod.boardSig(g); if (sig !== this.sig) { try { this.markKey = null; this.board.set(this.mod.position(g), this.shown ? 0 : LOOK_S); } catch (e) { console.warn("[3D board]", e); this.fail(tt("The 3D board could not show this board. The board stays flat.")); return; } this.sig = sig; this.last = now; } }
     if (!this.shown) {
-      this.shown = true; this.upAt = now; this.seenAt = Date.now(); this.words(); const v = this.board, V = (x, y) => { const [a, b] = this.mod.toBoard(g, x, y), p = v.project(a, v._.TOP, b); return { x: p[0], y: p[1] }; };
+      this.shown = true; this.fresh = true; this.upAt = now; this.seenAt = Date.now(); this.words(); const v = this.board, V = (x, y) => { const [a, b] = this.mod.toBoard(g, x, y), p = v.project(a, v._.TOP, b); return { x: p[0], y: p[1] }; };
       g.worldToScreen = V; g.screenToWorld = (x, y) => { const p = v.ground(x, y) || [0, 0]; return this.mod.fromBoard(g, ...p); }; g.resetViewTransform = () => v.home(); g.zoomBy = (k) => { v.view.d /= k; v.zoomed(); }; // while 3D shows, the page's own effects and buttons use this view
       v.resize(); this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g.canvas.style.visibility = "hidden"; g.boardLife?.clear(); this.words();
     }
@@ -152,13 +163,15 @@ class View {
   /** A tap on the 3D board while you can build: the flat board comes up for the rest of this turn (or until you have built). */
   tap(p) {
     const g = this.g; if (g.sea) { if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); return; } if (p.x == null) return; if (this.built && performance.now() - this.built.t < 350 && Math.hypot(p.px - this.built.x, p.py - this.built.y) < 24) return; // the second half of a double tap is not the next pick
+    if (this.fresh) { const t = this.board.since; if (t == null || (p.at ?? performance.now()) < t + 350) return; this.fresh = false; } // just swapped: that finger was on its way to the flat picture
     const had = this.pieces();
-    const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = this.canvas.getBoundingClientRect(); let { x, y } = at; this.marks();
-    if (s && !s.hexes && (g.setupPhase || !this.meant(x, y))) { // set-up: always the nearest spot; later the game's own rule (corner or road, "when unsure") goes first, and the nearest spot in sight only helps where it finds nothing
-      const n = this.board.nearest(p.px, p.py); if (n?.unclear) { this.board.closer(p.px, p.py); return; }
+    const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = this.canvas.getBoundingClientRect(); let { x, y } = at; this.marks(); g._tapScale = this.board.ppu / G.hexSize; const own = s && !s.hexes ? this.board.onPlace(p.px, p.py) : null;
+    if (own != null) ({ x, y } = G.nodes[own]); // on a village or city itself: a city there, or nothing; never a road beside it
+    else if (s && !s.hexes && (g.setupPhase || !this.meant(x, y))) { // set-up: always the nearest spot; later the game's own rule (corner or road, "when unsure") goes first, and the nearest spot in sight only helps where it finds nothing
+      const n = this.board.nearest(p.px, p.py); if (n?.unclear) { g._tapScale = 0; this.board.closer(p.px, p.py); return; }
       if (n?.edge) { const [a, b] = G.edges[n.id].nodes.map((i) => G.nodes[i]); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; } else if (n) ({ x, y } = G.nodes[n.id]);
     }
-    const q = g.worldToScreen(x, y); g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight }); g.renderStatusAndControls(); if (this.pieces() !== had) this.built = { t: performance.now(), x: p.px, y: p.py }; this.look();
+    const q = g.worldToScreen(x, y); try { g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight }); } finally { g._tapScale = 0; } g.renderStatusAndControls(); if (this.pieces() !== had) this.built = { t: performance.now(), x: p.px, y: p.py }; this.look();
   }
   /** Would the game itself find a spot under this tap? */
   meant(x, y) { const g = this.g; try { return !!g._buildTargetAt(g.currentPlayer, x, y); } catch (_) { return false; } }
@@ -223,5 +236,7 @@ const CSS = `
 #board3d:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
 #b3dBtn{pointer-events:auto;min-width:48px;height:44px;padding:0 12px;font-weight:700}
 #b3dBtn[hidden]{display:none}
-#b3dOk{position:absolute;left:0;top:0;width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;font-size:22px;z-index:3}
+#b3dOk{position:absolute;left:0;top:0;width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;font-size:22px;z-index:3;transition:none}
+#boardWrap:has(#board3d.on) #turnBanner{pointer-events:none}
+#boardWrap:has(#board3d.on) #turnBanner button{pointer-events:auto}
 html[data-motion="reduced"] #board3d{transition:none}`;

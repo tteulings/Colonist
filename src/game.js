@@ -976,6 +976,8 @@ class ColonistFullGame extends GameCore {
     // the legal spots are the engine's: set-up settlements, or the roads (Seafarers: and ships) next to the new settlement
     const spots = this.api.spots(player.id);
     let target = null;
+    // w86 a second tap on the new village itself is no choice of a road
+    if (this.setupAction === "road" && this._placeAt(x, y) != null) { this.confirmBuild = null; this._flashPrompt(`${this.isMobileLayout ? "Tap" : "Click"} a road next to it`); this.drawCanvasScene(); return; }
     if (this.setupAction === "settlement") {
       const nodeId = this.findNodeAt(x, y, (id) => spots.settlement.has(id));
       if (nodeId != null) target = { type: "settlement", id: nodeId };
@@ -1395,7 +1397,7 @@ class ColonistFullGame extends GameCore {
     const lb = this._lastBuild;
     if (!lb || performance.now() - lb.t > CONFIRM_TAP_GUARD_MS) return false;
     const { x: sx, y: sy } = this.getCanvasPoint(event);
-    const w = this.screenToWorld(sx, sy), k = this.view.scale || 1;
+    const w = this.screenToWorld(sx, sy), k = this._tapK();
     return Math.hypot(w.x - lb.x, w.y - lb.y) * k < 48;
   }
 
@@ -1513,7 +1515,7 @@ class ColonistFullGame extends GameCore {
     }
     if (!auto && this._isAutoGlow() && !this._spotLit(target)) {
       // v2.0.37 the finger is on a corner that can't take a settlement (too close, not connected): say why, rather than pick the quiet road beside it
-      const n = this.findNodeAt(x, y, () => true), nd = n != null ? this.geometry.nodes[n] : null, L = this.geometry.hexSize, k = this.view.scale || 1;
+      const n = this.findNodeAt(x, y, () => true), nd = n != null ? this.geometry.nodes[n] : null, L = this.geometry.hexSize, k = this._tapK();
       if (nd && Math.hypot(x - nd.x, y - nd.y) <= Math.max(0.36 * L, Math.min(14 / k, 0.3 * L))) {
         const why = this._tapWhy(player, x, y);
         if (why) { this.confirmBuild = null; this._flashPrompt(why); this.sfx.error?.(); this.render(); return; }
@@ -1627,9 +1629,10 @@ class ColonistFullGame extends GameCore {
     const edgeType = (id) => (sea ? this._seaEdgeType(player, id, pa === "build" ? null : pa, free, S) : "road");
     if (wantSet || wantCity) node = this.findNodeAt(x, y, (id) => (wantCity && S.city.has(id)) || (wantSet && S.settlement.has(id)));
     if (wantRoad || wantShip) edge = this.findEdgeAt(x, y, (id) => (sea ? edgeType(id) != null : S.road.has(id)));
+    if (node == null && edge != null && this._placeAt(x, y) != null) edge = null; // on the village itself
     if (node != null && edge != null) {
       ambiguous = true;
-      const k = this.view.scale || 1; // world units -> CSS px
+      const k = this._tapK(); // world units -> CSS px
       const n = this.geometry.nodes[node];
       const [a, b] = this.geometry.edges[edge].nodes.map((id) => this.geometry.nodes[id]);
       const L = Math.hypot(b.x - a.x, b.y - a.y) || this.geometry.hexSize;
@@ -1887,7 +1890,7 @@ class ColonistFullGame extends GameCore {
       if (this.setupPhase) {
         const spots = this.api.spots(player.id);
         if (this.setupAction === "settlement") return this.findNodeAt(w.x, w.y, (id) => spots.settlement.has(id)) != null;
-        if (this.setupAction === "road") return this.sea ? !!this._seaSetupEdgeAt(player, w.x, w.y) : this.findEdgeAt(w.x, w.y, (id) => spots.road.has(id)) != null;
+        if (this.setupAction === "road") return this._placeAt(w.x, w.y) != null ? false : this.sea ? !!this._seaSetupEdgeAt(player, w.x, w.y) : this.findEdgeAt(w.x, w.y, (id) => spots.road.has(id)) != null;
         return false;
       }
       if (this.pendingAction === "robber") { const id = this.findHexAt(w.x, w.y); return id != null && this.api.robberHexes(player.id).has(id); }
@@ -2317,7 +2320,7 @@ class ColonistFullGame extends GameCore {
           return;
         }
       } else if (this.setupAction === "road") {
-        const edgeId = this.sea ? this._seaSetupEdgeAt(player, worldX, worldY)?.id ?? null // ⚓
+        const edgeId = this._placeAt(worldX, worldY) != null ? null : this.sea ? this._seaSetupEdgeAt(player, worldX, worldY)?.id ?? null // ⚓
           : this.findEdgeAt(worldX, worldY, (id) => this.api.spots(player.id).road.has(id));
         if (edgeId != null) {
           this.hoverEdgeId = edgeId;
@@ -2388,9 +2391,18 @@ class ColonistFullGame extends GameCore {
 
   /** Nearest node within a finger-sized radius (≥ 22 CSS px, ≥ 38% of an edge — v0.73: was 28%, smaller
    *  than the corner zone of _buildTargetAt when zoomed in); `accept` limits it to legal spots. */
+  /** Css px per world unit under a finger: the flat board's zoom, or the 3D board's during a tap there. */
+  _tapK() { return this._tapScale || this.view.scale || 1; }
+
+  /** w86 The village or city that lies under the tap itself, or null. Such a tap never means a road beside it. */
+  _placeAt(x, y) {
+    const G = this.geometry, L = G.hexSize, id = this.findNodeAt(x, y, (n) => G.nodes[n].structure != null);
+    return id != null && Math.hypot(x - G.nodes[id].x, y - G.nodes[id].y) <= Math.max(0.28 * L, Math.min(14 / this._tapK(), 0.36 * L)) ? id : null;
+  }
+
   findNodeAt(x, y, accept = null) {
     let bestId = null;
-    const hitRadius = Math.max(TAP_REACH_PX / (this.view.scale || 1), this.geometry.hexSize * 0.38);
+    const hitRadius = Math.max(TAP_REACH_PX / this._tapK(), this.geometry.hexSize * 0.38);
     let bestDist = hitRadius;
     this.geometry.nodes.forEach((node) => {
       if (accept && !accept(node.id)) return;
@@ -2406,7 +2418,7 @@ class ColonistFullGame extends GameCore {
   /** Nearest edge within a finger-sized radius (v2.0.1: ≥ 22 CSS px like corners, was 16: a 44 px target); `accept` limits it to legal spots. */
   findEdgeAt(x, y, accept = null) {
     let bestId = null;
-    const hitRadius = Math.max(TAP_REACH_PX / (this.view.scale || 1), this.geometry.hexSize * 0.18);
+    const hitRadius = Math.max(TAP_REACH_PX / this._tapK(), this.geometry.hexSize * 0.18);
     let bestDist = hitRadius;
     this.geometry.edges.forEach((edge) => {
       if (accept && !accept(edge.id)) return;
@@ -4504,6 +4516,8 @@ class ColonistFullGame extends GameCore {
   }
 
   hitTestConfirmIcon(worldX, worldY) {
+    // w86 the 3D board neither: its tick is a button of its own beside the spot
+    if (this._b3d?.shown && !this._viaIcon) return false;
     // v0.73: phones draw no ✓ on the board (the Place pill confirms), so a finger must never hit an
     // invisible one: its zone sat right above the picked spot and swallowed taps on the corner above
     // a picked road, building the road. Only Place's own synthetic tap (_confirmViaIcon) gets through.
