@@ -6,10 +6,13 @@
 //  NL: no recorded text may hold an English word (dictionary: every English key word no Dutch value uses + the extra list below + a few shapes like
 //      "4 of 9", "Ore on 4"), no truncated header (a text cut by an ellipsis) and no horizontal overflow.
 //  EN: the mirror: no Dutch word may reach the English app.
+//  PARTS: the work is cut into parts, each with a page of its own (a fresh app) in ONE browser, JOBS (3) at a time; most of the time is waiting, so they
+//  overlap well. node tests/nl198.js --list names them (nl-screens, nl-review ... en-dock412). PART=nl-game,en-game runs only those (the same checks, on
+//  what those parts showed), so a run can hold a lock briefly: for p in $(node tests/nl198.js --list); do flock LOCK env PART=$p node tests/nl198.js PORT; done
 //  OUT=file.json writes {lang, seen:[[text, step]], english:[...], truncated:[...]} (used to compare versions; asserts are then skipped when NOASSERT=1).
 const path = require("path"); const fs = require("fs"); const { pathToFileURL } = require("url");
 const { open, sleep, walk, EXPORTS } = require("./i18n-walk.js");
-const port = +process.argv[2] || 9021; let LANG = "nl"; const LANGS = process.argv[3] ? [process.argv[3].toLowerCase()] : ["nl", "en"]; // no language given: Dutch, then the English mirror
+const port = +process.argv[2] || 9021; const LANGS = /^(nl|en)$/i.test(process.argv[3] || "") ? [process.argv[3].toLowerCase()] : ["nl", "en"]; // no language given: Dutch, then the English mirror
 let fails = 0; const ok = (c, m, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + (typeof x === "string" ? x : JSON.stringify(x)) : ""}`); if (!c && !process.env.NOASSERT) fails++; };
 const SH = process.env.SHOTS || "";
 const NAMES = /\b(Katan|Blaauw|Geelen|Groen|Roodhart|Rosa|Van Geelen|Groenewoud|Pimpel|Mevrouw|Kolonel|Dominee|Professor|De Wit|Draet|AI|Rush|Monte Carlo|Sunny Island|Bot|Elo|SE|pp|k|Claude|Colonist)\b/g;
@@ -75,23 +78,29 @@ async function reviewRun(page, G, step) {
   }
   await G(() => { try { localStorage.setItem("colonist_review_auto", "off"); } catch (_) {} });
 }
-async function drive(page, errors) {
+const DOCK = [320, 360, 412], PARTS = ["screens", "review", "walkgame", "game", "modes", "play-classic", "play-seafarers", "play-rush", ...DOCK.map((w) => "dock" + w)];
+const ALL = LANGS.flatMap((l) => PARTS.map((p) => l + "-" + p));
+const PICK = process.env.PART ? process.env.PART.split(",").flatMap((p) => { const l = ALL.filter((x) => x === p || x.startsWith(p + "-") && LANGS.includes(p)); if (!l.length) { console.error("no such part: " + p); process.exit(2); } return l; }) : ALL;
+const JOBS = +process.env.JOBS || 3;
+/** One part of the tour on its own page. */
+async function drive(page, part, lang) {
   const G = (f, a) => page.evaluate(f, a);
-  const step = async (name, fn, { cut = true } = {}) => { await G((n) => { window.__step = n; }, name); try { await fn(); } catch (e) { console.log("  step failed:", name, String(e).slice(0, 140)); } await sleep(450); if (cut) { const c = await G(CUT); c.forEach((x) => cuts.set(x, name)); } if (SH) await page.screenshot({ path: `${SH}/${LANG}-${name}.png` }).catch(() => {}); };
+  const step = async (name, fn, { cut = true } = {}) => { await G((n) => { window.__step = n; }, name); try { await fn(); } catch (e) { console.log("  step failed:", name, String(e).slice(0, 140)); } await sleep(450); if (cut) { const c = await G(CUT); c.forEach((x) => cuts.set(x, name)); } if (SH) await page.screenshot({ path: `${SH}/${lang}-${name}.png` }).catch(() => {}); };
   const cuts = new Map();
   const { humanStepFn } = require("./tlib-human.js");
   // 1 the static screens (Home, Menu, New game, Settings, Past games, review tabs, Lessons, Bots ...) from the v1.87 walker
   await G((n) => { window.__step = n; }, "walker");
-  if (process.env.REVIEWONLY) { for (const f of EXPORTS) { if (!fs.existsSync(f)) continue; const ex = JSON.parse(fs.readFileSync(f, "utf8")); await G(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex); } await reviewRun(page, G, step); return { cuts }; }
-  if (!process.env.SKIPWALK) { const res = await walk(page, { log: () => {} }); for (const s of res.out) for (const i of s.issues) if (!/walk step failed/.test(i)) cuts.set(i, "walk:" + s.name); await reviewRun(page, G, step); }
+  if (part === "review") { for (const f of EXPORTS) { if (!fs.existsSync(f)) continue; const ex = JSON.parse(fs.readFileSync(f, "utf8")); await G(async (ex) => { const g = window.__colonistGame; const { meta, format, v, ...rec } = ex; await g.hist.put({ ...meta, id: meta.id }, rec, { quiet: true }); }, ex); } await reviewRun(page, G, step); return { cuts }; }
+  if (part === "screens" || part === "walkgame") { const res = await walk(page, { half: part === "screens" ? "screens" : "game" }); for (const s of res.out) for (const i of s.issues) if (!/walk step failed/.test(i)) cuts.set(i, "walk:" + s.name); else console.log("  walk step failed:", s.name, i.slice(18, 140)); return { cuts }; }
   await G(() => { window.__step = "after-walk"; });
   // 2 a fresh Classic game, played by hand through its states
   const fresh = async (settings) => { await G((st) => { const g = window.__colonistGame; try { g.removeGameOverOverlay?.(); } catch (_) {} g.goHome(); g.startNewGame(st); }, settings); await sleep(1500); await G(() => window.__colonistGame.home?.close?.()); await sleep(400); };
-  await fresh({ mode: "classic", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate" });
   await page.evaluate(humanStepFn);
+  const until = async (cond, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = await G((c) => { const g = window.__colonistGame; const me = g.players[0]; return eval(c); }, cond); if (r) return true; await G(() => { const g = window.__colonistGame; if (g.currentPlayer?.isHuman && (g.setupPhase || g.pendingAction)) window.__humanStep({ sloppy: 0 }); }); await sleep(120); } return false; };
+  if (part === "game") {
+  await fresh({ mode: "classic", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate" });
   await step("setup-start", async () => {});
   await step("setup-spot-picked", async () => { await G(() => { const g = window.__colonistGame; if (g.setupAction === "settlement") { const id = g.getBestInitialSettlementNode(g.players[0]); g._tapNode?.(id); g.confirmBuild = { type: "settlement", id }; g.render(); } }); });
-  const until = async (cond, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = await G((c) => { const g = window.__colonistGame; const me = g.players[0]; return eval(c); }, cond); if (r) return true; await G(() => { const g = window.__colonistGame; if (g.currentPlayer?.isHuman && (g.setupPhase || g.pendingAction)) window.__humanStep({ sloppy: 0 }); }); await sleep(120); } return false; };
   await G(() => { const g = window.__colonistGame; g.confirmBuild = null; g.render(); });
   await until("!g.setupPhase && g.phase === 'pre_roll' && g.currentPlayer.isHuman");
   await step("preroll", async () => {});
@@ -161,6 +170,8 @@ async function drive(page, errors) {
   await step("end-bottom", async () => { await G(() => { const e = document.querySelector(".gs-scroll"); if (e) e.scrollTop = 99999; }); });
   await step("game-over-human", async () => { await G(() => { const g = window.__colonistGame; g.removeGameOverOverlay?.(); g.winner = g.players[0]; g.phase = "game_over"; g.showGameOverOverlay(); }); await sleep(3500); });
   await step("game-over-human-bottom", async () => { await G(() => { const e = document.querySelector(".gs-scroll"); if (e) e.scrollTop = 99999; }); });
+  }
+  if (part === "modes") {
   // Rush
   await fresh({ mode: "rush", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate", rushInterval: 8 });
   await step("rush-setup", async () => { await sleep(500); });
@@ -181,6 +192,8 @@ async function drive(page, errors) {
   await fresh({ mode: "classic", board: "classic", map: "balanced", numBots: 2, botStyleMode: "all", allPreset: "intermediate", humans: [true, false] });
   await step("hotseat-cover", async () => { await sleep(800); });
   await step("hotseat-ack", async () => { await G(() => { window.__colonistGame._hsAck?.(); }); await sleep(600); });
+  }
+  if (!part.startsWith("play-")) return { cuts };
   // play on: whole games played by the "sloppy human" with the clocks compressed, so every toast, bot offer, steal and log line of a real game reaches the recorder
   await G(() => { if (window.__sped) return; window.__sped = 1; const st = window.setTimeout, si = window.setInterval; window.setTimeout = (f, ms, ...r) => st(f, (ms || 0) >= 4000 ? ms : (ms || 0) / 6, ...r); window.setInterval = (f, ms, ...r) => si(f, Math.max(1, (ms || 0) / 6), ...r); });
   const playOn = async (name, settings, secs) => {
@@ -189,16 +202,16 @@ async function drive(page, errors) {
     while (Date.now() - t0 < secs * 1000) { const r = await G(() => { const g = window.__colonistGame; if (g.winner) return "over"; try { window.__humanStep({ sloppy: 0 }); } catch (_) {} return ""; }); if (r === "over") break; await sleep(90); if (++i % 40 === 0) { await G(() => document.querySelector(".toast, .lsn-toast")?.click?.()); (await G(CUT)).forEach((x) => cuts.set(x, name)); } }
     await G(() => window.__colonistGame.toggleLog(true)); await sleep(500); await G(() => window.__colonistGame.toggleLog(false));
   };
-  await playOn("play-classic", { mode: "classic", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate" }, 70);
-  await playOn("play-seafarers", { mode: "classic", board: "seafarers", map: "beginner", numBots: 3, botStyleMode: "all", allPreset: "intermediate" }, 50);
-  await playOn("play-rush", { mode: "rush", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate", rushInterval: 5 }, 50);
+  if (part === "play-classic") await playOn("play-classic", { mode: "classic", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate" }, 70);
+  if (part === "play-seafarers") await playOn("play-seafarers", { mode: "classic", board: "seafarers", map: "beginner", numBots: 3, botStyleMode: "all", allPreset: "intermediate" }, 50);
+  if (part === "play-rush") await playOn("play-rush", { mode: "rush", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate", rushInterval: 5 }, 50);
   // Settings in the middle of a game: the Bots tab ("Bots: Easy") and the game tab
-  for (const tab of ["game", "look", "colours", "play", "review", "motion", "bots", "boards", "about"]) await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(500); });
+  if (part === "play-rush") for (const tab of ["game", "look", "colours", "play", "review", "motion", "bots", "boards", "about"]) await step("settings-" + tab, async () => { await G((t) => window.__colonistGame.settingsUI.open(t), tab); await sleep(500); });
   await G(() => window.__colonistGame.settingsUI.close?.());
   return { cuts };
 }
 
-async function run() {
+async function run(lang, parts, browser) {
   const { looksEnglish } = await import(pathToFileURL(path.join(__dirname, "i18n-words.mjs")).href);
   const { NL, NLP } = await import(pathToFileURL(path.join(__dirname, "..", "src", "i18n-nl.js")).href);
   // the Dutch-only words (mirror check): words of Dutch values that appear in no English key
@@ -212,32 +225,52 @@ async function run() {
   const nlOnlyHas = (x) => nlOnly.has(x);
   const looksNl = (t) => wordsOf(t.replace(NAMES, " ")).filter((w) => nlOnly.has(w));
 
-  let seen, misses, cuts = new Map(), errors = [];
+  let seen, misses, errors = []; const cuts = new Map(), dock = new Map(), tour = parts.filter((p) => !p.startsWith("dock"));
   if (process.env.ANALYZE) { const j = JSON.parse(fs.readFileSync(process.env.ANALYZE, "utf8")); seen = j.seen; misses = j.misses; j.trunc.forEach(([x, s]) => cuts.set(x, s)); j.lay.forEach(([x, s]) => cuts.set(x, s)); }
   else {
-    const o = await open(port, LANG, { locale: "en-US" }); const page = o.page; errors = o.errors;
-    await page.addInitScript(RECORDER); await page.evaluate(RECORDER);
-    try { ({ cuts } = await drive(page, errors)); } catch (e) { console.log("drive failed", e); }
-    seen = await page.evaluate(() => [...window.__nlrec.entries()]);
-    misses = await page.evaluate(async () => { const i = await import("/src/i18n.js"); return [...i.misses]; });
-    await o.b.close();
+    const all = new Map(), mis = new Set(), order = new Map(); // merged in the order of the parts, so a text keeps the first step that showed it
+    await Promise.all(parts.map((part) => pool(async () => {
+      const t0 = Date.now();
+      // w87 the bar at the bottom at Small, Normal and Large text: the main button's text is whole (tests/dock-w87.js, here in one theme)
+      if (part.startsWith("dock")) { const l = []; dock.set(part, l); await require("./dock-w87.js").dockCheck(browser, port, lang, (...a) => l.push(a), { themes: ["A"], widths: [+part.slice(4)] }); }
+      else {
+        const o = await open(port, lang, { locale: "en-US", browser }); const page = o.page;
+        await page.addInitScript(RECORDER); await page.evaluate(RECORDER);
+        let c = new Map(); try { ({ cuts: c } = await drive(page, part, lang)); } catch (e) { console.log("drive failed", part, e); errors.push(`${part}: ${e}`); }
+        order.set(part, { c, seen: await page.evaluate(() => [...window.__nlrec.entries()]), misses: await page.evaluate(async () => { const i = await import("/src/i18n.js"); return [...i.misses]; }) });
+        errors.push(...o.errors); await o.ctx.close();
+      }
+      console.log(`  ${lang}-${part}: ${Math.round((Date.now() - t0) / 1000)} s`);
+    })));
+    for (const p of tour) { const r = order.get(p); if (!r) continue; r.seen.forEach(([k, s]) => { if (!all.has(k)) all.set(k, s); }); r.misses.forEach((m) => mis.add(m)); r.c.forEach((s, x) => cuts.set(x, s)); }
+    seen = [...all]; misses = [...mis];
   }
+  console.log(`── ${lang.toUpperCase()} ──`);
+  if (tour.length || process.env.ANALYZE) {
   const texts = seen.map(([k, s]) => [k, s]).filter(([k]) => !AI_SKIP.test(k.replace(/^@\w+ /, "")));
   const bare = (k) => k.replace(/^@[\w-]+ /, "");
   let flagged = [];
-  if (LANG === "nl") flagged = texts.map(([k, s]) => [bare(k), s, looksEn(bare(k))]).filter(([, , w]) => w.length);
+  if (lang === "nl") flagged = texts.map(([k, s]) => [bare(k), s, looksEn(bare(k))]).filter(([, , w]) => w.length);
   else flagged = texts.map(([k, s]) => [bare(k), s, looksNl(bare(k))]).filter(([, , w]) => w.length);
   const trunc = [...cuts.entries()].filter(([x]) => /^(cut|clamped)/.test(x));
   const lay = [...cuts.entries()].filter(([x]) => !/^(cut|clamped)/.test(x));
-  if (process.env.OUT) fs.writeFileSync(process.env.OUT.replace(/(\.json)?$/, LANGS.length > 1 ? "-" + LANG + "$1" : "$1"), JSON.stringify({ lang: LANG, seen: texts, flagged, trunc, lay, misses }, null, 1));
-  console.log(`recorded ${texts.length} texts (${LANG}), ${flagged.length} flagged, ${trunc.length} truncated`);
+  if (process.env.OUT) fs.writeFileSync(process.env.OUT.replace(/(\.json)?$/, LANGS.length > 1 ? "-" + lang + "$1" : "$1"), JSON.stringify({ lang, seen: texts, flagged, trunc, lay, misses }, null, 1));
+  console.log(`recorded ${texts.length} texts (${lang}), ${flagged.length} flagged, ${trunc.length} truncated`);
   flagged.forEach(([t, s, w]) => console.log(`  [${s}] ${t.slice(0, 110)}   <${w.slice(0, 4).join(",")}>`));
   trunc.forEach(([t, s]) => console.log(`  TRUNC [${s}] ${t}`));
   lay.forEach(([t, s]) => console.log(`  LAYOUT [${s}] ${t}`));
-  ok(flagged.length === 0, LANG === "nl" ? "NL: no English word in any text, aria-label, toast or log line the app showed" : "EN: no Dutch word reached the English app", flagged.length);
-  ok(trunc.length === 0 && lay.length === 0, LANG.toUpperCase() + ": no truncated header and no horizontal overflow at 360px", trunc.length + lay.length);
+  ok(flagged.length === 0, lang === "nl" ? "NL: no English word in any text, aria-label, toast or log line the app showed" : "EN: no Dutch word reached the English app", flagged.length);
+  ok(trunc.length === 0 && lay.length === 0, lang.toUpperCase() + ": no truncated header and no horizontal overflow at 360px", trunc.length + lay.length);
   ok(errors.length === 0, "no page errors", errors.slice(0, 2));
-  // w87 the bar at the bottom at Small, Normal and Large text: the main button's text is whole (tests/dock-w87.js, here in one theme)
-  if (!process.env.ANALYZE) { const b = await require("playwright").chromium.launch(); try { await require("./dock-w87.js").dockCheck(b, port, LANG, ok, { themes: ["A"] }); } finally { await b.close(); } }
+  }
+  for (const p of parts) (dock.get(p) || []).forEach((a) => ok(...a));
 }
-(async () => { for (const l of LANGS) { LANG = l; console.log(`── ${l.toUpperCase()} ──`); await run(); } console.log(fails ? `\n${fails} FAILED` : "\nall ok"); process.exit(fails ? 1 : 0); })().catch((e) => { console.error(e); process.exit(2); });
+// JOBS parts at a time, over both languages
+let busy = 0; const line = [];
+const pool = (fn) => new Promise((res, rej) => { line.push(() => { busy++; fn().then(res, rej).finally(() => { busy--; line.shift()?.(); }); }); if (busy < JOBS) line.shift()(); });
+(async () => {
+  if (process.argv.includes("--list")) return console.log(ALL.join("\n"));
+  const browser = process.env.ANALYZE ? null : await require("playwright").chromium.launch();
+  try { await Promise.all(LANGS.map((l) => [l, PICK.filter((p) => p.startsWith(l + "-")).map((p) => p.slice(l.length + 1))]).filter(([, p]) => p.length).map(([l, p]) => run(l, p, browser))); } finally { await browser?.close(); }
+  console.log(fails ? `\n${fails} FAILED` : "\nall ok"); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

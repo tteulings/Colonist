@@ -28,7 +28,7 @@ const SCAN = () => {
 };
 
 async function open(port, lang, opt = {}) {
-  const b = await chromium.launch();
+  const b = opt.browser || await chromium.launch(); // (browser: share one, each caller its own context)
   const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: opt.locale || "en-US" });
   const page = await ctx.newPage(); const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -42,14 +42,15 @@ async function open(port, lang, opt = {}) {
   return { b, ctx, page, errors };
 }
 
-/** Walk the screens; returns [{ name, texts, issues }]. `shot(name)` is called after each screen when given. */
-async function walk(page, { shot, log = () => {} } = {}) {
+/** Walk the screens; returns [{ name, texts, issues }]. `shot(name)` is called after each screen when given. half: "screens" (Home to Bots) or "game" (a game and the other modes) alone. */
+async function walk(page, { shot, log = () => {}, half = "" } = {}) {
   const G = (f, a) => page.evaluate(f, a); const out = [];
   const grab = async (name) => { await sleep(500); const r = await G(SCAN); r.html = await G(async () => { const i = await import("/src/i18n.js"); return i.mixedHtml(); }); out.push({ name, ...r }); log(name, r.texts.length, r.issues.length); if (shot) await shot(name); };
   const step = async (name, fn) => { try { await fn(); await grab(name); } catch (e) { out.push({ name, texts: [], issues: [`walk step failed: ${String(e).slice(0, 160)}`] }); log(name, "FAILED", String(e).slice(0, 160)); } };
   const tap = async (sel, i = 0) => { await page.locator(sel).nth(i).tap({ timeout: 4000 }); await sleep(450); };
   const closeAll = async () => { await G(() => { const g = window.__colonistGame; try { g.menu?.close?.(); } catch (_) {} try { g.settingsUI?.close?.(); } catch (_) {} document.querySelectorAll(".newgame-modal").forEach((e) => e.remove()); try { g.onboarding?.endIntro?.(); } catch (_) {} try { g.histClose?.(); } catch (_) {} try { g.botsClose?.(); } catch (_) {} try { g.lessonsClose?.(); } catch (_) {} }); await sleep(300); };
 
+  if (half !== "game") {
   // ── Home, Menu, New game, How to play, Settings ──
   await step("home", async () => { await G(() => window.__colonistGame.goHome()); await sleep(500); });
   await step("menu", async () => { await G(() => window.__colonistGame.menu.show()); });
@@ -91,6 +92,8 @@ async function walk(page, { shot, log = () => {} } = {}) {
   await step("bot-profile", async () => { await page.locator(".bpg-row, [data-open]").first().tap({ timeout: 3000 }); await sleep(700); });
   await closeAll();
 
+  }
+  if (half === "screens") return { out, G, grab, step, tap, closeAll };
   // ── a game: set-up, main phase, build, trade, cards, journal, stats, end ──
   const { humanStepFn } = require("./tlib-human.js");
   await G(() => { const g = window.__colonistGame; g.goHome(); g.startNewGame({ mode: "classic", board: "classic", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "intermediate" }); });
