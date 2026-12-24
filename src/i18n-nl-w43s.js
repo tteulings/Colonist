@@ -21,7 +21,7 @@ export const NL_W43S = [
   ["Other spots: points vs your pick.", "Andere plekken: punten t.o.v. jouw keuze."],
   ["Other spots: points vs the pick.", "Andere plekken: punten t.o.v. de keuze."],
   ["{a} before your first pick · picks {c} vs best", "{a} vóór jouw eerste keuze · keuzes {c} t.o.v. beste"], ["{a} before the first pick · picks {c} vs best", "{a} vóór de eerste keuze · keuzes {c} t.o.v. beste"],
-  ["Win chance of every player from before the set-up to the end, you from {a} before your first pick to {n2}", "Winkans van elke speler van vóór de beginopstelling tot het eind, jij van {a} vóór je eerste keuze tot {n2}"],
+  ["Win chance of every player from before the set-up to the end, you from {a} before your first pick to {b}", "Winkans van elke speler van vóór de beginopstelling tot het eind, jij van {a} vóór je eerste keuze tot {b}"],
   ["Before your first pick: {a} (fair share {b}, dashed).", "Vóór jouw eerste keuze: {a} (eerlijk deel {b}, gestippeld)."], ["Before the first pick: {a} (fair share {b}, dashed).", "Vóór de eerste keuze: {a} (eerlijk deel {b}, gestippeld)."],
   ["The rows add up: from {a} before the first pick to {b} at the end. The fair share {c} is only a reference.", "De rijen tellen op: van {a} vóór de eerste keuze tot {b} aan het eind. Het eerlijk deel {c} is alleen een referentie."],
   ["Before the first pick is the win chance right before the player’s first pick, measured by that pick’s own check: board, seat order and the picks before it.", "Vóór de eerste keuze is de winkans vlak vóór de eerste keuze van de speler, gemeten door de check van die keuze zelf: bord, stoelvolgorde en de keuzes ervoor."],
