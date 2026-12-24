@@ -121,14 +121,16 @@ async function run(W, H, lang) {
     await settle(); await give("roadBuilding"); const before = await G(SNAP);
     await play("roadBuilding"); let s = await G(SNAP); ok(s.free === 2, `${tag} Road Building: two free roads`, s.free);
     s = await holdCheck("Road Building", null);
+    const seen = []; // on a miss: where each tap went, what lay there and what the table was doing
     for (let n = 0; n < 2; n++) {
       const pt = await G(() => { const g = window.__colonistGame, h = g.players[0]; const e = g.geometry.edges.find((e) => g.canBuildRoad(h, e.id, { free: true })); if (!e) return null;
         const a = g.geometry.nodes[e.nodes[0]], c = g.geometry.nodes[e.nodes[1]]; const sc = g.worldToScreen((a.x + c.x) / 2, (a.y + c.y) / 2); const r = g.canvas.getBoundingClientRect();
         return { x: r.left + (sc.x * r.width) / g.boardWidth, y: r.top + (sc.y * r.height) / g.boardHeight }; });
-      if (!pt) break; await page.touchscreen.tap(pt.x, pt.y); await sleep(500);
+      const look = () => G((p) => { const g = window.__colonistGame, e = p && document.elementFromPoint(p.x, p.y); return { p, at: e && (e.id || e.className), free: g.freeRoadsRemaining, action: g.pendingAction, phase: g.phase, seven: g.rush.paused, held: g.uiPaused, tray: g.trayMode, confirm: g.confirmBuild }; }, pt);
+      seen.push(await look()); if (!pt) break; await page.touchscreen.tap(pt.x, pt.y); await sleep(500); seen.push(await look());
       if (await G(() => !!window.__colonistGame.confirmBuild)) { await G(() => window.__colonistGame._confirmViaIcon()); await sleep(400); }
     }
-    const after = await G(SNAP); ok(after.roads - before.roads === 2 && after.free === 0, `${tag} Road Building: both roads placed`, after.roads - before.roads);
+    const after = await G(SNAP); ok(after.roads - before.roads === 2 && after.free === 0, `${tag} Road Building: both roads placed`, after.roads - before.roads === 2 ? 2 : { roads: after.roads - before.roads, free: after.free, seen });
     await shot("road-done");
   }
   // ── Knight ──
