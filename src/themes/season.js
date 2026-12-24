@@ -171,7 +171,7 @@ html.season-${id} .home.sh-home::before { content: ""; position: fixed; inset: 0
 /* the logo: a cap of snow (over its top, outside the layout) */
 html.season-${id} .home.sh-home .sh-brand .hm-logo { background: ${LOGO_CAP} center top / 100% auto no-repeat; overflow: visible; }
 /* the map cards: a thin snow edge on the picture (the board stays clear) */
-html.season-${id} .hm-map::after { background: var(--season-snow) left top / 64px auto repeat-x; opacity: .9; }
+html.season-${id} .hm-map::after { background: var(--season-snow) left top / 64px auto repeat-x; }
 `;
 
 /** Puts the season's class and style on the page (or takes them off); call again when the setting changes. */
