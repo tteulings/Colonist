@@ -21,7 +21,7 @@ void main(){
 
 /** S: the dice of the island are shown S times the table's size, S chosen so that a die is about PX wide on the screen in the starting view (the values must be read at 360 on
  *  every map). The throw is worked out at the table's size (./dice.js): toss.js sees everything here divided by S ("die units"), the scene gets it back multiplied. */
-let S = 1.5; const PX = 30; // w112 a die is about 30 px wide on the screen at the starting view, whatever the size of the map (at least 28 at 360): S follows from the view
+let S = 1.5; const PX = 33; // w112 a die is about 30 px wide where the raft lies (measured at the middle of the board, 33: the raft lies farther off), whatever the size of the map; at least 28 at 360
 /** makeRaft(scene, { own, radius(): where the island ends for the dice, in world units, signs(): [[x, z]] harbour signs, boats(): [[x, z]], light(): { sun, night } })
  *  → the "table" makeToss needs (in die units): reach, floor, inWay, signs, fixed(V), rest, roll, rolling, clearDice, busy, dice; view(V): the starting view in die units. */
 export function makeRaft(scene, { own, radius, signs = () => [], boats = () => [], light }) {
