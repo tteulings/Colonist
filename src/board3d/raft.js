@@ -37,10 +37,12 @@ export function makeRaft(scene, { own, radius, signs = () => [], boats = () => [
   const lit = () => { const L = light(); sunU.uSun.value.copy(L.sun).normalize(); if (L.night) { sunU.uSunC.value.set(0.42, 0.46, 0.56); sunU.uSky.value.set(0.22, 0.25, 0.32); } else { sunU.uSunC.value.set(0.78, 0.74, 0.66); sunU.uSky.value.set(0.42, 0.45, 0.5); } };
   /** the raft under the room of the throws (the same place for every roll on this screen), y: how far it has come up (0..1) */
   const lay = (r, up, a = 1) => { wood.opacity = a; wood.depthWrite = a > 0.99; const w = (r.x1 - r.x0) * S + 0.35, d = (r.z1 - r.z0) * S + 0.3; if (!size || size[0] !== w || size[1] !== d) { size = [w, d]; build(w, d); } raft.position.set((r.x0 + r.x1) / 2 * S, -0.16 * (1 - up), (r.z0 + r.z1) / 2 * S); raft.visible = up > 0; };
+  /** the raft under the room of the throws, and wider where a die would lie over its edge: both dice wholly on the wood (a turned die reaches HALF * 1.42 from its middle) */
+  const onWood = (r, end) => { if (!r) return r; const e = HALF * 1.42 + 0.08; return { x0: Math.min(r.x0, ...end.map((d) => d[0] - e)), x1: Math.max(r.x1, ...end.map((d) => d[0] + e)), z0: Math.min(r.z0, ...end.map((d) => d[2] - e)), z1: Math.max(r.z1, ...end.map((d) => d[2] + e)) }; };
   const inWay = (x, y, z) => Math.hypot(x, z) * S < radius() && y * S < TOP + 0.75;
   const quad = (x, z, a, b) => [[x - a, TOP + 0.05, z - b], [x + a, TOP + 0.05, z - b], [x + a, TOP + 0.05, z + b], [x - a, TOP + 0.05, z + b]];
   function roll(t, two, ms, { still = false, onLand } = {}) {
-    if (!t) return false; lit(); room = toss?.room || room; act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; since = act.at; t.pips(two).forEach((p, i) => { dice[i].u.uPips.value = p; dice[i].u.uA.value = 1; dice[i].e.visible = true; });
+    if (!t) return false; lit(); room = onWood(toss?.room || room, t.frames.at(-1)); act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; since = act.at; t.pips(two).forEach((p, i) => { dice[i].u.uPips.value = p; dice[i].u.uA.value = 1; dice[i].e.visible = true; });
     if (still) { pose(99); act = null; restAt = performance.now(); if (room) lay(room, 1); return true; } restAt = 0; pose(0); if (room) lay(room, 0); return true;
   }
   /** The next picture of the throw; false when the dice lie still. */
