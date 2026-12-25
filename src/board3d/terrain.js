@@ -64,7 +64,7 @@ export function makeTerrain(B, home, world = null) {
   }
 
   // w99 a map without a desert (living island): the tree stands on the beach of an outer tile, away from the jetties, the corners and the towns
-  const COAST_TREE = (() => { if (!SEASON?.tree || world || HEX.some((h) => h.resource === "desert")) return null; const land = HEX.filter((h) => h.resource !== "sea" && h.resource !== "fog" && !h.lake), far = Math.max(...land.map((h) => Math.hypot(h.x, h.z)), 0);
+  const COAST_TREE = (() => { if (!SEASON?.tree || world || HEX.some((h) => h.resource === "desert" && !h.lake)) return null; /* (the lake of the Lake map is a desert tile under water) */ const land = HEX.filter((h) => h.resource !== "sea" && h.resource !== "fog" && !h.lake), far = Math.max(...land.map((h) => Math.hypot(h.x, h.z)), 0);
     const jetty = (B.ports || []).flatMap((p) => (EDGE[p.edgeId]?.nodes || []).map((i) => NODE[i])).filter(Boolean);
     for (const h of land.filter((q) => Math.hypot(q.x, q.z) > far * 0.8).sort((a, b) => (a.x * hs + a.z * hc) - (b.x * hs + b.z * hc))) { const L = Math.hypot(h.x, h.z) || 1, x = (h.x / L) * 0.6, z = (h.z / L) * 0.6, X = h.x + x, Z = h.z + z;
       if (NODE.every((n) => Math.hypot(n.x - X, n.z - Z) > 0.3) && jetty.every((n) => Math.hypot(n.x - X, n.z - Z) > 0.7) && placesOn(h).every((n) => Math.hypot(n.x - X, n.z - Z) > 0.7)) return { id: h.id, x, z }; }
