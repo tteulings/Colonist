@@ -3,14 +3,15 @@
 // there, or without internet, the drawing shows: a card is never empty. The cards on screen follow at once when the style, the night mode or Board changes.
 import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
 import { effectivePalette } from "./themes/manager.js";
-import { board3dOn, worldShown } from "./board3d-view.js";
+import * as B3D from "./board3d-view.js"; // (a namespace: a stale cached older file must not stop the app during an update)
+const { board3dOn, worldShown } = B3D, table = () => !!B3D.board3dTable?.() && seats <= 4; // w90 the table is there for the Island with up to 4 players
 const WORLD = ["island", "seafarers", "randsea"]; // the maps with a picture of the realistic world (assets/start3d/<id>-world.webp)
-const dark = () => effectivePalette() === "night", src = (id) => `./assets/start3d/${WORLD.includes(id) && worldShown(seats, id) ? `${id}-world` : id}${dark() ? "-night" : ""}.webp`;
+const dark = () => effectivePalette() === "night", src = (id) => `./assets/${id === "island" && table() ? "table3d/card" : `start3d/${WORLD.includes(id) && worldShown(seats, id) ? `${id}-world` : id}`}${dark() ? "-night" : ""}.webp`;
 let seats = 4;
 /** How many players are chosen: a card shows the look that opens with that many (worldShown in src/board3d-view.js). */
 export const mapSeats = (n) => { seats = n; };
 const loaded = new Set(); // pictures this page has shown: a card written again shows them straight away
-const key = () => (board3dOn() ? `3d:${dark() ? 1 : 0}${worldShown(seats) ? "w" : ""}:` : "") + thumbKey();
+const key = () => (board3dOn() ? `${table() ? "table" : "3d"}:${dark() ? 1 : 0}${worldShown(seats) ? "w" : ""}:` : "") + thumbKey();
 const flat = (id) => `<img class="hm-map-2d${thumbKey().endsWith(":day") ? " mt-day" : ""}" alt="" draggable="false" decoding="sync" src="${mapThumbSrc(id)}">`; // mt-day: a style with one daylight board (dimmed on a dark screen, themes/shell.css)
 const inner = (id) => { if (!board3dOn()) return flat(id); const s = src(id), has = loaded.has(s); return `${flat(id)}<img class="hm-map-3d${has ? " in" : ""}" alt="" draggable="false" decoding="${has ? "sync" : "async"}"${has ? "" : ' loading="lazy"'} src="${s}">`; };
 let later = 0;
