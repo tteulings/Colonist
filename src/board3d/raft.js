@@ -39,14 +39,16 @@ export function makeRaft(scene, { own, radius, signs = () => [], boats = () => [
   const lay = (r, up, a = 1) => { wood.opacity = a; wood.depthWrite = a > 0.99; const w = (r.x1 - r.x0) * S + 0.35, d = (r.z1 - r.z0) * S + 0.3; if (!size || size[0] !== w || size[1] !== d) { size = [w, d]; build(w, d); } raft.position.set((r.x0 + r.x1) / 2 * S, -0.16 * (1 - up), (r.z0 + r.z1) / 2 * S); raft.visible = up > 0; };
   /** the raft under the room of the throws, and wider where a die would lie over its edge: both dice wholly on the wood (a turned die reaches HALF * 1.42 from its middle) */
   const onWood = (r, end) => { if (!r) return r; const e = HALF * 1.42 + 0.08; return { x0: Math.min(r.x0, ...end.map((d) => d[0] - e)), x1: Math.max(r.x1, ...end.map((d) => d[0] + e)), z0: Math.min(r.z0, ...end.map((d) => d[2] - e)), z1: Math.max(r.z1, ...end.map((d) => d[2] + e)) }; };
+  /** how far the raft has come up at moment t of the throw, and how much of it is seen: it comes as the dice come into sight, and is all there as the first lands */
+  const up = (t) => { const f = Math.max(0.12, act.t.first), k = Math.min(1, Math.max(0, (t - f * 0.6) / (f * 0.4))); return [k, k * k * (3 - 2 * k)]; };
   const inWay = (x, y, z) => Math.hypot(x, z) * S < radius() && y * S < TOP + 0.75;
   const quad = (x, z, a, b) => [[x - a, TOP + 0.05, z - b], [x + a, TOP + 0.05, z - b], [x + a, TOP + 0.05, z + b], [x - a, TOP + 0.05, z + b]];
   function roll(t, two, ms, { still = false, onLand } = {}) {
     if (!t) return false; lit(); room = onWood(toss?.room || room, t.frames.at(-1)); act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; since = act.at; t.pips(two).forEach((p, i) => { dice[i].e.scale.setScalar(S); dice[i].u.uPips.value = p; dice[i].u.uA.value = 1; dice[i].e.visible = true; });
-    if (still) { pose(99); act = null; restAt = performance.now(); if (room) lay(room, 1); return true; } restAt = 0; pose(0); if (room) lay(room, 0); return true;
+    if (still) { pose(99); act = null; restAt = performance.now(); if (room) lay(room, 1); return true; } restAt = 0; pose(0); if (room) lay(room, 0, 0); return true;
   }
   /** The next picture of the throw; false when the dice lie still. */
-  function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (room) lay(room, Math.min(1, t / Math.max(0.12, act.t.first))); /* it comes up while the dice fly in, and is there as they land */ if (t >= act.t.end) { act = null; restAt = now; } return true; }
+  function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (room) lay(room, ...up(t)); /* it comes up while the dice fly in, and is there as they land */ if (t >= act.t.end) { act = null; restAt = now; } return true; }
   return {
     reach: () => (radius() + 0.45) / S, get floor() { return dk(); }, inWay, get signs() { return signs().map(([x, z]) => quad(x / S, z / S, 0.3 / S, 0.18 / S)); },
     /** where the raft may never lie, in px of the starting view: the harbour signs and the boats, with room to spare */
@@ -57,6 +59,6 @@ export function makeRaft(scene, { own, radius, signs = () => [], boats = () => [
     clearDice() { act = null; restAt = 0; dice.forEach((d) => { d.e.visible = false; }); raft.visible = false; },
     /** after the result: k from 1 (all there) to 0 (gone) */
     fade(k) { dice.forEach((d) => { d.u.uA.value = k; }); if (room) lay(room, 1, k); /* the raft and the dice fade together */ if (k <= 0) { dice.forEach((d) => { d.e.visible = false; }); raft.visible = false; } },
-    seek(t) { act.at = performance.now() - t * 1000 / act.k; since = act.at; pose(t); if (room) lay(room, Math.min(1, t / Math.max(0.12, act.t.first))); }, light: lit,
+    seek(t) { act.at = performance.now() - t * 1000 / act.k; since = act.at; pose(t); if (room) lay(room, ...up(t)); }, light: lit,
   };
 }
