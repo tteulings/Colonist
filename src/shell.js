@@ -406,6 +406,7 @@ export class Home {
       const spots = [now, fit(at[k][0] - F - 2), ...(k ? [fit(at[k - 1][0] - F - 2)] : []), ...(at[k + 1] ? [fit(at[k + 1][1] - W)] : [])].filter((x) => at[k][0] >= x && at[k][1] <= x + W), good = (x) => (whole(x) > 1 ? 2 : 0) + (clear(x) ? 1 : 0);
       const best = spots.reduce((a, x) => (a == null || good(x) > good(a) ? x : a), null) ?? fit(at[k][0] - F - 2); if (best !== now) row.scrollLeft = best;
     }
+    if (!row.__sized && typeof ResizeObserver === "function") { row.__sized = new ResizeObserver(() => { if (row.isConnected) this.revealStyle(); else row.__sized.disconnect(); }); for (const e of row.children) row.__sized.observe(e); } // another style brings another letter: the cards get other widths just after the pick
     this.mapFade(row);
   }
   /** w51 r5 the map row fades at an edge where more cards wait (the cue that it scrolls); the listener is set once per rendered row. */
