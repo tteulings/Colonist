@@ -273,13 +273,13 @@ export function createBoard3D(canvas, opt = {}) {
     const solid = B.hexes.filter((h) => h.resource !== "sea"), R = Math.max(2, ...solid.map((h) => Math.hypot(h.x, h.z))), p = pads(), cv = canvas.getBoundingClientRect(), avoid = [...(opt.avoid?.() || [])].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - cv.left - 10, r.top - cv.top - 10, r.right - cv.left + 10, r.bottom - cv.top + 10]);
     const hexes = solid.map((h) => { const c = seen(h.x, TOP, h.z), e = seen(h.x + 0.95, TOP, h.z); return [c[0], c[1], Math.hypot(e[0] - c[0], e[1] - c[1])]; }), signs = S.signs.map((q) => seen(q.x, 0.2, q.z)), boats = boatsAt.map(([x, z]) => seen(x, 0.1, z));
     const was = others.map((b) => { const c = seen(b.x, b.y, b.z), t = seen(b.x, b.y + b.r, b.z); return [c[0], c[1], Math.hypot(t[0] - c[0], t[1] - c[1])]; });
-    const toward = Math.atan2(-cam.position.z, -cam.position.x), out = [];
+    const toward = Math.atan2(-cam.position.z, -cam.position.x), out = []; const top0 = opt.openTop ? Math.max(8, opt.openTop() - cv.top) : p.top; // the sea right under the bar is open too: the buttons are kept off one by one (avoid)
     for (const k of [1, 0.8]) { const r = (night ? 1 : 0.74) * k;
       for (let i = -9; i <= 9; i += 1) for (let rr = R + 0.9; rr <= R + 5; rr += 0.45) {
         const a = toward + i * 0.17, x = Math.cos(a) * rr, z = Math.sin(a) * rr, y = TOP + 0.35 + r;
         if (solid.some((h) => Math.hypot(h.x - x, h.z - z) < 0.9 + r * 0.6)) continue;
         const c = seen(x, y, z), t = seen(x, y + r, z), rp = Math.hypot(t[0] - c[0], t[1] - c[1]); if (!(rp > 8)) continue;
-        if (c[0] < rp + 8 || c[0] > W - rp - 8 || c[1] < p.top + rp + 6 || c[1] > H - p.bottom - rp - 6) continue;
+        if (c[0] < rp + 8 || c[0] > W - rp - 8 || c[1] < top0 + rp + 6 || c[1] > H - p.bottom - rp - 6) continue;
         if (avoid.some(([x0, y0, x1, y1]) => c[0] + rp > x0 && c[0] - rp < x1 && c[1] + rp > y0 && c[1] - rp < y1)) continue;
         if (hexes.some(([X, Y, hr]) => Math.hypot(X - c[0], Y - c[1]) < rp * 0.75 + hr * 0.85) || signs.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < rp + 30) || boats.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < rp + 30) || was.some(([X, Y, wr]) => Math.hypot(X - c[0], Y - c[1]) < rp + wr + 12)) continue;
         out.push({ x, y, z, r, py: c[1] + rr * 0.01 });

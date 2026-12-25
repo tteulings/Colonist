@@ -33,7 +33,7 @@ void main(){
     a = clamp(spark + tip + pts * .9 + core, 0., 1.) * fade;
   } else if (vK.r < 1.5) { // the streak of light on the water: broken ripples, brightest under the burst
     float s = exp(-vUv.x * vUv.x * 7.) * (1. - smoothstep(.15, 1., abs(vUv.y + .1))) * (.55 + .45 * sin(vUv.y * 26. + seed + vUv.x * 3.));
-    a = s * mix(.2, .7, uNight) * fade * g; c = mix(c1, c2, .3);
+    a = s * mix(.3, .9, uNight) * fade * g; c = mix(c1, c2, .3);
   } else { // the thin smoke trail the rocket left, from the sea up to the burst, drifting a little
     float y = vUv.y * .5 + .5, x = vUv.x + sin(y * 7. + seed) * .25 * y, line = 1. - smoothstep(.08, .3, abs(x));
     a = line * smoothstep(0., .25, y) * (1. - smoothstep(.85, 1., y)) * mix(.42, .3, uNight) * (1. - smoothstep(.3, 1., age)); c = mix(vec3(.93, .93, .9), vec3(.75, .72, .7), uNight); if (uNight > .5) a *= .7;
@@ -73,7 +73,7 @@ export function makeFireworks(scene, { own, order = 8 }) {
         const foot = o.sea + 0.02, top_ = b.y - b.r * 0.15; m.makeScale(b.r * 0.16, top_ - foot, 1).setPosition(b.x, (top_ + foot) / 2, b.z); mesh.setMatrixAt(i, m); k.setXYZ(i, 2, age, tag); i += 1; // the smoke trail first, under the burst
         m.makeScale(b.r * 2, b.r * 2, 1).setPosition(b.x, b.y, b.z); mesh.setMatrixAt(i, m); k.setXYZ(i, 0, age, tag); i += 1;
         { const dx = o.cam.x - b.x, dz = o.cam.z - b.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L; // the streak on the water under the burst, long towards you
-          m.makeRotationY(Math.atan2(-ux, -uz)).multiply(rx).scale(sc.set(b.r * 0.55, b.r * 2.2, 1)).setPosition(b.x + ux * b.r * 0.5, o.sea + 0.015, b.z + uz * b.r * 0.5); mesh.setMatrixAt(i, m); k.setXYZ(i, 1, age, tag); i += 1; }
+          m.makeRotationY(Math.atan2(-ux, -uz)).multiply(rx).scale(sc.set(b.r * 0.55, b.r * 2.2, 1)).setPosition(b.x + ux * b.r * 0.5, o.sea + 0.05, b.z + uz * b.r * 0.5); mesh.setMatrixAt(i, m); k.setXYZ(i, 1, age, tag); i += 1; }
       });
       mesh.count = i; mesh.instanceMatrix.needsUpdate = true; k.needsUpdate = true; mesh.visible = true;
     },
