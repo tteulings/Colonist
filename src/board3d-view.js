@@ -4,7 +4,7 @@
 // and Analysis step by step the flat board is there, and 3D comes back by itself. The 3D board never writes to the game and never runs inside the game's own calls:
 // a change only asks for a look at the board a moment later.
 // w90 "Game table" is a second 3D theme: the same board, picked and turned the same way, as cardboard and wood on a table, with real dice (src/board3d/table.js, only loaded
-// for it). So far it is there for the Island (with up to six players); every other map shows the 3D island (tableFits).
+// for it). So far it is there for the Island (with up to six players); every other map shows the 3D world (tableFits).
 import { t as tt, onLang } from "./i18n.js";
 import { harbourBadges, harbourScale } from "./themes/art-util.js";
 import { motionReduced, effectivePalette, storedThemeId, saveThemeId, THEMES } from "./themes/manager.js";
@@ -29,24 +29,27 @@ export function tableFits(g) {
   const H = g.geometry?.hexes, big = H?.length === 30 && (g.settings?.board || "island") === "island"; /* w108 the Island for five or six players */ if (g.sea || g.fog || (H?.length !== 19 && !big) || H.some((h) => h.resource === "sea" || h.resource === "fog" || h.lake)) return false; const n = H.length;
   const x = H.reduce((s, h) => s + h.center.x, 0) / n, y = H.reduce((s, h) => s + h.center.y, 0) / n; return H.every((h) => Math.hypot(h.center.x - x, h.center.y - y) < g.geometry.hexSize * (big ? 5 : 3.6));
 }
+const TABLE_MAPS = ["island"]; // the maps the game table can show (tableFits looks at the board itself)
 const styleOf = (g) => (board3dTable() && tableFits(g) ? "table" : islandStyle(g)); // which 3D board this game gets
 /** The level of detail that suited this phone (measured, see scene.js grade). After two weeks it may show again what it can do. */
 const tableLevel = () => { const [l, day] = (get(TABLE_LEVEL) || "").split(":"); return l === "full" ? "full" : l && +l > 0 ? +l : l === "light" && Date.now() / 864e5 - day < 14 ? "light" : "full"; };
 /** The line under the themes in Settings while 3D is the pick: what the board really does now ("" for a flat theme). */
-export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? (board3dTable() ? `<span>Only on the Island map for now. Other maps show the 3D island.</span>` : `<span>Turn and zoom the island.</span>`) : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
-/** w85 3D is a theme of its own: its menus, cards and the flat board for picking are Sunny Island's. Going to 3D remembers the flat theme, going back to flat returns to it
- *  (or to `theme`). Who had 3D on before this keeps the look they had: their theme only changes with a pick. */
+export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? (board3dTable() ? `<span>Only on the Island map for now. Other maps show the 3D world.</span>` : `<span>Turn and zoom the island.</span>`) : view.gaveUp ? "3D did not work here, so the board is drawn. Tap the style to try again." : "3D stopped for a moment, so the board is drawn. It tries again by itself.");
+/** w85 3D is a theme of its own: its menus, cards and the flat board for picking are Sunny Island's. Going to 3D remembers the drawn style, going back returns to it
+ *  (or to `theme`). */
 export function setBoard3d(on, theme = "", look = "") {
   if (look) put(LOOK, look);
   const was = get(KEY) === "3d", g = view?.g, now = g?.theme?.id || storedThemeId(), kept = get(FLAT);
   if (on && !was) put(FLAT, now);
   put(KEY, on ? "3d" : "flat"); view?.choice(!!on);
-  const to = on ? (was ? now : "A") : THEMES[theme] ? theme : was && THEMES[kept] ? kept : now;
+  const to = on ? "A" : THEMES[theme] ? theme : was && THEMES[kept] ? kept : now;
   if (to !== now) { if (g) g.setTheme(to); else saveThemeId(to); }
   document.dispatchEvent(new CustomEvent("colonist:board3d-pick")); // w83 the start screen's Board row and pictures follow
 }
-/** The chosen theme as the pickers show it: "3d", "table" or a flat theme's id. */
-export const lookId = () => (board3dOn() ? (board3dTable() ? "table" : "3d") : view?.g.theme?.id || storedThemeId());
+/** w110 The chosen style, one choice for the whole app: "3d" (3D world), "table" (Game table) or a drawn style's id. It is what you chose, also while 3D cannot be shown: then styleNote says so. */
+export const lookId = () => (get(KEY) === "3d" ? (board3dTable() ? "table" : "3d") : view?.g.theme?.id || storedThemeId());
+/** One short line on the chosen style when the board will not look like this now ("" when it will): 3D is not there on this phone, or the game table does not have this map yet. */
+export const styleNote = (id, board = "island") => (id !== "3d" && id !== "table" ? "" : lookId() !== id ? "" : view?.dead ? "3D is off now" : id === "table" && !TABLE_MAPS.includes(board) ? "Here: 3D world" : "");
 export const pickLook = (id) => (id === "3d" || id === "table" ? setBoard3d(true, "", id === "table" ? "table" : "island") : setBoard3d(false, id));
 export function webglOk() { try { const c = document.createElement("canvas"), gl = c.getContext("webgl2"); gl?.getExtension("WEBGL_lose_context")?.loseContext(); return !!gl; } catch (_) { return false; } }
 
@@ -74,6 +77,7 @@ export function picking(g) {
 }
 
 let view = null;
+if (get(KEY) === "3d" && storedThemeId() !== "A") { put(FLAT, storedThemeId()); saveThemeId("A"); } // w110 one style for the whole app: who has had 3D on since before w85 could still have the menus of another style
 export function installBoard3d(game) {
   if (document.documentElement.dataset.lab || view) return null;
   view = new View(game); game._b3d = view; if (board3dOn()) view.choice(true); else view.words(); return view;
@@ -307,13 +311,13 @@ class View {
     if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the flat board. 3D comes back by itself."), { kind: "pick" }); } else if (this.shown && !this.anaNote && this.g._analysisShown?.() && !forced(this.g)) { this.anaNote = true; this.note(tt("The marks of Analysis are on the flat board."), { kind: "ana", action: { label: tt("Use the flat board"), onClick: () => { this.hold = { ana: true }; this.look(); } } }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the flat board"), onClick: () => setBoard3d(false) } }); }
   }
   words() {
-    if (this.waitT) this.waitT.textContent = tt("Loading the 3D board\u2026"); const g = this.g, soon = this.on && !this.dead && !this.gaveUp && !this.shown && !this.veiled && !this.hold && !needsFlat(g) && (!this.board || this.board.ready === false), offer = !this.on && get(USED) === "1" && !needsFlat(g), back = this.on && !this.shown && !!this.hold && !needsFlat(g);
-    if (!this.btn && !soon && !offer && !this.shown) return; const b = this.button(); b.hidden = !this.shown && !back && !soon && !offer; b.disabled = soon; /* 3D is on its way: a quiet sign, not a button */ const s = this.shown ? tt("Flat") : soon ? "3D\u2026" : "3D"; if (b.textContent !== s) b.textContent = s; b.setAttribute("aria-label", this.shown ? tt("Show the flat board") : soon ? tt("Loading the 3D board\u2026") : tt("Show the 3D board")); this.canvas?.setAttribute("aria-label", tt("The board in 3D. Drag to turn, pinch to zoom."));
+    if (this.waitT) this.waitT.textContent = tt("Loading the 3D board\u2026"); const g = this.g, soon = this.on && !this.dead && !this.gaveUp && !this.shown && !this.veiled && !this.hold && !needsFlat(g) && (!this.board || this.board.ready === false), back = this.on && !this.shown && (!!this.hold || (!!this.dead && !this.covered())) && !needsFlat(g); // w110 no button while the board looks as you chose: another style is in the menu
+    if (!this.btn && !soon && !back) return; const b = this.button(); b.hidden = !back && !soon; b.disabled = soon; /* 3D is on its way: a quiet sign, not a button */ const s = soon ? "3D\u2026" : "3D"; if (b.textContent !== s) b.textContent = s; b.setAttribute("aria-label", soon ? tt("Loading the 3D board\u2026") : tt("Show the 3D board")); this.canvas?.setAttribute("aria-label", tt("The board in 3D. Drag to turn, pinch to zoom."));
   }
-  /** The button Flat / 3D beside the zoom buttons. */
+  /** The button 3D beside the zoom buttons: only when 3D is not in sight although you chose it (it failed, it is on its way, or Analysis asked for the drawn board). */
   button() {
     if (this.btn) return this.btn; this.css();
-    const b = (this.btn = document.createElement("button")); b.id = "b3dBtn"; b.type = "button"; b.className = "btn"; b.hidden = true; b.setAttribute("data-i18n-skip", ""); b.addEventListener("click", () => { this.hand = true; if (!this.on) setBoard3d(true); else if (this.shown) this.toFlat(false); else { this.hold = null; this.flatAt = 0; this.look(); } }); (document.querySelector("#boardWrap .board-tools") || document.getElementById("boardWrap")).appendChild(b);
+    const b = (this.btn = document.createElement("button")); b.id = "b3dBtn"; b.type = "button"; b.className = "btn"; b.hidden = true; b.setAttribute("data-i18n-skip", ""); b.addEventListener("click", () => { this.hand = true; if (this.dead) setBoard3d(true); else { this.hold = null; this.flatAt = 0; this.look(); } }); (document.querySelector("#boardWrap .board-tools") || document.getElementById("boardWrap")).appendChild(b);
     return b;
   }
   dom() {

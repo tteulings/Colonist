@@ -287,7 +287,7 @@ a.sh-set-row, button.sh-set-row { cursor: pointer; }
 /* w85 Board: the theme picker, a picture per theme */
 .sh-settings .sh-set-row[hidden] { display: none; }
 .st-lk-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
-.st-lk-row > small { min-height: 2.7em; font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); } /* one or two lines: the page keeps its place */
+.st-lk-row > small { font: 550 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
 .st-lks { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(88px, 30%), 1fr)); gap: 8px; } /* three beside each other; two with large text on a narrow phone */
 .st-lk { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: var(--seg-bg); color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .app .tm-settings .st-lk:hover, .st-lk:hover { transform: none; }
@@ -537,9 +537,9 @@ html[data-motion="reduced"] .sh-sheet, html[data-motion="reduced"] .sh-layer.ent
 .hm-qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 /* Home: a swipe row, two and a half cards per view (a cut card always shows half), with a fade at an edge where more cards wait */
 .hm-mrow { position: relative; min-width: 0; }
-.hm-mrow[data-more-r] .hm-maps { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
-.hm-mrow[data-more-l] .hm-maps { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }
-.hm-mrow[data-more-l][data-more-r] .hm-maps { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
+.hm-mrow[data-more-r] :is(.hm-maps, .hm-sts) { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.hm-mrow[data-more-l] :is(.hm-maps, .hm-sts) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }
+.hm-mrow[data-more-l][data-more-r] :is(.hm-maps, .hm-sts) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
 .hm-qmap .hm-map { flex: 0 0 calc((100% - 12px) / 2.5); padding: 4px 3px 4px; gap: 2px; }
 .hm-qmap .hm-map-f, .hm-qmap .hm-map-f .fts { gap: 6px; }
 .hm-qmap .hm-map-nm { gap: 1px 4px; min-height: 28px; align-content: center; } /* two lines for every card, so the row keeps its height when cards leave it (5-6 players) */
@@ -602,8 +602,8 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 [data-theme="A"]:is([data-palette="night"], [data-palette="dusk"]) :is(.hm-map-ok, .hm-map-new) { background: var(--accent); color: #14232B; } /* dark on the light amber accent */
 @media (max-height: 860px) and (min-width: 350px) and (max-width: 700px) { /* (w90 Type and Board each have a row: Flat, 3D and Game table do not fit beside Type) */
   .sh-home:is(.has-save, .mid-text) .hm-quick > * { grid-column: 1 / -1; } .hm-rwhy { white-space: nowrap; }
-  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden], .hm-twhy)) { grid-template-columns: minmax(0, 1fr) auto; }
-  html[data-textsize="normal"] .sh-home .hm-quick:has(.hm-rwhy:not([hidden], .hm-twhy)) { grid-template-columns: 1.7fr 1fr; } /* "Classic only" takes its own width, the rest is air round "Classic" */
+  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
+  html[data-textsize="normal"] .sh-home .hm-quick:has(.hm-rwhy:not([hidden])) { grid-template-columns: 1.7fr 1fr; } /* "Classic only" takes its own width, the rest is air round "Classic" */
 }
 @media (max-height: 800px) and (max-width: 700px) { /* a low phone: Start stays above the tab bar, also after today's puzzle and with Fog's line under the players */
   .home.sh-home .hm-brand.sh-brand { min-height: 46px; } .sh-home { --pad: 12px; } .sh-home .hm-quick .sh-seg { padding: 2px 3px; } .hm-qmap .hm-map { --pic: 80px; }
@@ -646,5 +646,15 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 .sh-motion-test.hit .sh-mt-ic { display: inline-block; }
 .sh-flip-test { padding-top: 0; }
 @media (prefers-reduced-motion: reduce) { .sh-meter i { transition: none; } }
-.hm-quick .sh-seg:has([data-q^="b3d:"]) { grid-auto-columns: auto; } .hm-quick .sh-seg button[data-q^="b3d:"] { min-width: 44px; padding: 0 3px; white-space: nowrap; } /* w90 every button as wide as its word */
+/* w110 the Style row on the start screen: small cards that scroll sideways, as high as the other rows */
+.hm-sts { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .hm-sts::-webkit-scrollbar { display: none; }
+.hm-st { --sth: 58px; position: relative; flex: 0 0 auto; display: flex; flex-direction: column; height: var(--sth); min-width: 88px; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: var(--seg-bg); color: var(--ink); cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
+.hm-st-pic { position: relative; flex: 1; width: 100%; min-height: 0; overflow: hidden; background: #3FA6B2; } .hm-st-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+html:is([data-palette="night"], [data-palette="dusk"]) .hm-st-pic .mt-day { filter: brightness(.82) saturate(.92); }
+.hm-st b { flex: none; padding: 2px 8px 4px; font: 700 12px/1.2 var(--font-body); text-align: center; white-space: nowrap; }
+.hm-st small { position: absolute; left: 0; right: 0; top: 0; padding: 3px 6px 2px; background: rgba(16, 28, 34, .8); color: #fff; font: 700 10.5px/1.2 var(--font-body); text-align: center; white-space: nowrap; } .hm-st small[hidden] { display: none; }
+@media (max-height: 800px) and (max-width: 700px) { .sh-home:is(.has-save, .mid-text, :has(.hm-fognote:not([hidden]), [data-pz-card="done"])) .hm-st { --sth: 48px; } .sh-home:is(.has-save, .mid-text, :has(.hm-fognote:not([hidden]), [data-pz-card="done"])) .hm-st b { padding: 1px 8px 3px; } }
+html .sh-home .hm-st::after { content: ""; width: auto; height: auto; transform: none; opacity: 1; background: none; transition: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
+.hm-st.on { background: var(--sheet); } .hm-st.on b { color: var(--heading); font-weight: 800; } html .sh-home .hm-st.on::after { box-shadow: inset 0 0 0 3px var(--accent); }
+.sh-home .hm-st:hover { transform: none; box-shadow: none; } .sh-home .hm-st:active { transform: scale(.98); }
 .hm-fognote { text-wrap: balance; } /* w81 r2 Fog: the line under the players breaks evenly (no lone word on the second line) */

@@ -21,7 +21,7 @@ import { readPref, writePref } from "../review/depth.js";
 import { reviewModel } from "../review/evaluate.js"; // w72 one depth choice (the card, Review again, Settings)
 import { t as tt, lang, onLang } from "../i18n.js";
 import * as B3D from "../board3d-view.js"; // w81, w85 (namespaces: a stale cached older file must not stop the app during an update)
-import * as MT from "../map-thumbs.js"; // w85 the pictures of the themes
+import * as PICS from "../map-pics.js"; // w110 the styles, as on the start screen
 import { setupSpotsPref, SETUP_SPOTS_KEY } from "../review/evaluate.js"; // w48 Start spots in review: All / Fast
 import { gamesBoard } from "../games-board.js"; // w48 the games leaderboard group
 import { feedback } from "../feedback.js"; // w70 Help: Report a problem, My reports
@@ -90,8 +90,7 @@ const LAYERS = { colours: "More colours", play: "During the game", review: "Revi
 const reviewDepth = () => { try { reviewModel(); return readPref().depth; } catch (_) { return "std"; } }; // (w72 the one stored choice; an old model choice is carried over first)
 const lifeSub = () => (motionReduced() ? "Stands still while motion is reduced." : "Boats, sheep, smoke and fields."); // (no such row in 3D: it is the drawn board that lives)
 const { board3dOn, board3dSub } = B3D, lookId = () => (B3D.lookId ? B3D.lookId() : board3dOn() ? "3d" : storedThemeId()), pickLook = (id) => (B3D.pickLook ? B3D.pickLook(id) : B3D.setBoard3d(id === "3d"));
-const lookSub = () => board3dSub() || THEMES[lookId()].mood; // what the chosen theme is, or why 3D is not there now
-const stylePic = (id) => `<img${id === "A" || id === "paper" ? "" : ' class="mt-day"'} alt="" draggable="false" src="${MT.styleThumbSrc?.(id) || ""}">`; // (mt-day: a style with one daylight board, dimmed on a dark screen)
+const lookSub = () => board3dSub() || THEMES[lookId()]?.mood || ""; // what the chosen theme is, or why 3D is not there now
 
 /** Settings (level 2, back arrow): the main page and its layers.
  *  open(target, { from }): a layer's name ("colours" | "play" | "review" | "motion" | "bots" | "boards" | "about") opens that layer, "game" scrolls to the Game group,
@@ -203,11 +202,11 @@ export class SettingsUI {
   }
   mount(k, el) { this.el.querySelector(`[data-mount="${k}"]`)?.replaceWith(el); }
 
-  /** The one theme picker: five flat themes, 3D and Game table (the words of the Board row on the start screen) (a still of the 3D board over a drawing, which shows until the still is there, or without internet). */
+  /** The one style picker: the same styles, names and pictures as on the start screen (src/map-pics.js). */
   boardHtml() {
-    const look = lookId(), dark = effectivePalette() === "night"; // (by dusk the day picture, as on the start screen: src/map-pics.js)
+    const look = lookId();
     const card = (id, name, pic) => `<button type="button" class="st-lk${id === look ? " on" : ""}" role="radio" data-look="${id}" aria-checked="${id === look}"><span class="st-lk-pic" aria-hidden="true">${pic}<i></i></span><span class="st-lk-n">${name}</span></button>`;
-    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${THEME_ORDER.map((id) => card(id, esc(THEMES[id].name), stylePic(id))).join("")}${card("3d", "<span data-i18n-skip>3D</span>", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/start3d/island${B3D.worldShown?.() ? "-world" : ""}${dark ? "-night" : ""}.webp">`)}${card("table", "Game table", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/table3d/card${dark ? "-night" : ""}.webp">`)}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
+    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${(PICS.styles?.() || []).map(([id, name, pic]) => card(id, esc(name), pic)).join("")}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
   }
   /** Another theme was picked, or 3D stopped or came back: the cards and the rows that depend on it follow; nothing else is drawn again. */
   syncBoard() {
@@ -233,7 +232,7 @@ export class SettingsUI {
     const lv = shakeLevel(), shake = lv === "light" ? (lang() === "nl" ? "zacht" : "light") : low(SHAKE_NAME[lv] || "Off");
     body.innerHTML = `
       <section class="sh-profile" aria-label="Profile"><span class="sh-profile-av" aria-hidden="true">${g.profileAvatarHtml?.() || avatarSvg(0, "sh-av")}</span><div class="sh-set-t"><b>${me ? esc(me) : "You"}</b><small>Your character and name</small></div><button type="button" class="btn sm" data-go="character">Change</button></section>
-      ${this.group("shBoardH", "Board", this.boardHtml() +
+      ${this.group("shBoardH", "Style", this.boardHtml() +
         row("Living board", lifeSub(), swBtn("data-life", boardLifePref(), "shLbT"), "shLbT").replace(">", `${board3dOn() ? " hidden" : ""}>`))}
       ${this.group("shLookH", "Appearance",
         row("Colours", this.sunny() ? "" : "Only for Sunny Island and Paper.", seg("data-pal", "Colours", [["auto", "Auto"], ["light", "Light"], ["night", "Dark"]], colour), "shColT", true) +
@@ -376,7 +375,7 @@ const SWATCH_3D = `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="#
 const SWATCH_TABLE = `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="#7A4B27"/><path d="M0,11 H36 M0,25 H36" stroke="#5E381C" stroke-width="1.2"/><path d="M18,6 L28.4,12 V24 L18,30 L7.6,24 V12Z" fill="#C9A66E"/><path d="M18,5 L28.4,11 V23 L18,29 L7.6,23 V11Z" fill="#7FA24B"/><circle cx="18" cy="17" r="6" fill="#FBF6E8"/><circle cx="18" cy="17" r="2" fill="#B5301C"/></svg>`;
 /** Round theme swatches (top bar on desktop). */
 export function renderQuickToggle(container, game, after) {
-  if (!container) return; const look = lookId(), all = [...THEME_ORDER.map((id) => [id, THEMES[id].name, THEMES[id].swatch()]), ["3d", "3D", SWATCH_3D], ["table", "Game table", SWATCH_TABLE]];
+  if (!container) return; const look = lookId(), all = [["3d", "3D world", SWATCH_3D], ["table", "Game table", SWATCH_TABLE], ...THEME_ORDER.map((id) => [id, THEMES[id].name, THEMES[id].swatch()])];
   container.innerHTML = all.map(([id, name, pic]) => `<button type="button" role="radio" data-q="${id}" aria-checked="${id === look}" class="${id === look ? "on" : ""}" title="${name}" aria-label="${name}">${pic}</button>`).join("");
   container.querySelectorAll("[data-q]").forEach((b) => {
     if (THEMES[b.dataset.q]) b.addEventListener("pointerenter", () => prefetchFonts(THEMES[b.dataset.q]));
