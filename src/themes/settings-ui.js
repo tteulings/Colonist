@@ -31,7 +31,7 @@ export function getTextSize() { try { const v = localStorage.getItem("colonist_t
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.1.5";
+export const APP_VERSION = "2.1.7";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -206,7 +206,7 @@ export class SettingsUI {
   boardHtml() {
     const look = lookId(), dark = effectivePalette() === "night"; // (by dusk the day picture, as on the start screen: src/map-pics.js)
     const card = (id, name, pic) => `<button type="button" class="st-lk${id === look ? " on" : ""}" role="radio" data-look="${id}" aria-checked="${id === look}"><span class="st-lk-pic" aria-hidden="true">${pic}<i></i></span><span class="st-lk-n">${name}</span></button>`;
-    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${THEME_ORDER.map((id) => card(id, esc(THEMES[id].name), stylePic(id))).join("")}${card("3d", "3D island", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/start3d/island${dark ? "-night" : ""}.webp">`)}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
+    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${THEME_ORDER.map((id) => card(id, esc(THEMES[id].name), stylePic(id))).join("")}${card("3d", "3D island", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/start3d/island${B3D.worldShown?.() ? "-world" : ""}${dark ? "-night" : ""}.webp">`)}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
   }
   /** Another theme was picked, or 3D stopped or came back: the cards and the rows that depend on it follow; nothing else is drawn again. */
   syncBoard() {

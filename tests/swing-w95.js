@@ -20,7 +20,7 @@ let fails = 0, total = 0; const ok = (c, m, x = "") => { total++; if (!c) fails+
   const SLOW = (p, k = 6) => p.G((k) => { const B = window.__colonistGame._b3d.board, s = B.swing, r = B.release; window.__ms = []; B.swing = (o) => { if (o.ms) window.__ms.push(o.ms); s({ ...o, ms: (o.ms || 600) * k }); }; B.release = (ms) => { window.__ms.push(ms); r(ms * k); }; }, k);
   try {
     if (ONLY !== "rules") {
-      const p = await open({ dpr: 2 }); ok(await p.until(UP, LONG), "a new game opens in 3D"); await sleep(400); await p.G(() => { const g = window.__colonistGame; g._b3d.look = () => 0; g._cancelPendingWork?.(); });
+      const p = await open({ dpr: 2 }); ok(await p.until(UP, LONG), "a new game opens in 3D"); await sleep(400); await p.G(() => { const g = window.__colonistGame; g._b3d.look = () => 0; /* (not _cancelPendingWork: that makes it a new game) */ });
       // the 3D picture from straight above against the flat board: every corner
       const off = await p.G(() => { const g = window.__colonistGame, v = g._b3d, B = v.board, f = Object.getPrototypeOf(g).worldToScreen, was = { ...B.view }, o = v.pose(), R = g.canvas.getBoundingClientRect(), C = v.canvas.getBoundingClientRect(); window.__o = o; window.__w = was; Object.assign(B.view, o); const d = g.geometry.nodes.map((n) => { const a = f.call(g, n.x, n.y), [x, z] = v.mod.toBoard(g, n.x, n.y), q = B.project(x, B._.TOP, z); return Math.hypot(R.left + a.x * R.width / g.boardWidth - C.left - q[0], R.top + a.y * R.height / g.boardHeight - C.top - q[1]); }); Object.assign(B.view, was); return Math.max(...d); });
       ok(off < 1, "the first 3D picture lies exactly over the flat board (px)", off); console.log("     off by at most", off.toFixed(2), "px");
@@ -28,7 +28,7 @@ let fails = 0, total = 0; const ok = (c, m, x = "") => { total++; if (!c) fails+
         await p.G(() => { const v = window.__colonistGame._b3d; v.board.stop(); v.canvas.style.visibility = "hidden"; window.__colonistGame.canvas.style.visibility = ""; window.__colonistGame.requestBoardDraw(); }); await sleep(700); await p.shot("swing-flat"); await p.G(() => { const v = window.__colonistGame._b3d; v.canvas.style.visibility = ""; window.__colonistGame.canvas.style.visibility = "hidden"; });
         for (const k of [0, 0.25, 0.5, 0.75, 1]) { await p.G((k) => { const B = window.__colonistGame._b3d.board, s = k * k * (3 - 2 * k); ["yaw", "el", "d", "x", "z"].forEach((n) => { B.view[n] = window.__o[n] + (window.__w[n] - window.__o[n]) * s; }); return new Promise((r) => requestAnimationFrame(() => { B.frame(3, 0); requestAnimationFrame(r); })); }, k); await p.shot(`swing-${Math.round(k * 100)}`); }
         // and live: a tap on the button, down and up again, twenty times slower
-        await p.G(() => { const v = window.__colonistGame._b3d; delete v.look; v.board.start(); }); await sleep(1500); await SLOW(p, 20);
+        await p.G(() => { const v = window.__colonistGame._b3d; delete v.look; v.board.start(); }); await sleep(1500); ok(await p.G(UP), "3D is still there before the live tap"); await SLOW(p, 20);
         for (const way of ["down", "up"]) { await p.G(() => document.getElementById("b3dBtn").click()); const n = []; for (let i = 0; i < 40; i++) { await p.shot(`live-${way}-${i}`); n.push(await p.G(() => { const v = window.__colonistGame._b3d; return +v.board.view.el.toFixed(2); })); if (await p.G(way === "up" ? UP : DOWN)) break; } console.log("     live", way, n.join(" ")); await p.shot(`live-${way}-end`); }
       } await p.ctx.close();
     }
