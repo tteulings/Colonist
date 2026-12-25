@@ -94,7 +94,7 @@
     </script>
     <!-- v1.27: fetch the start-up modules in parallel (without these the browser only finds each import after parsing its parent: one round trip per level).
          Same URLs as the imports (game.js keeps its ?v=); a stale entry costs one extra fetch, a missing one only its head start. -->
-    <link rel="modulepreload" href="./src/game.js?v=2213" />
+    <link rel="modulepreload" href="./src/game.js?v=2215" />
     <link rel="modulepreload" href="./src/i18n.js" />
     <link rel="modulepreload" href="./src/i18n-nl.js" />
     <link rel="modulepreload" href="./src/themes/manager.js" />
@@ -157,7 +157,7 @@
     <script>
       // w93 Board = 3D: its files come in with the page (after everything the start screen needs), so that a game opens in 3D. Flat fetches none of them.
       try {
-        if (window.WebGL2RenderingContext && localStorage.getItem("colonist_board3d") === "3d" && !document.documentElement.dataset.lab) ["vendor/three-board3d", "board3d/adapter", "board3d/scene", "board3d/geo", "board3d/herd", "board3d/labels", "board3d/material", "board3d/places", "board3d/raise", "board3d/sea", "board3d/terrain", "board3d/world", "board3d/world-land", "board3d/world-town"].concat(localStorage.getItem("colonist_board3d_look") === "table" ? ["board3d/table", "board3d/table-season", "board3d/photo", "board3d/toss", "board3d/dice"] : []).forEach(function (f) {
+        if (window.WebGL2RenderingContext && localStorage.getItem("colonist_board3d") === "3d" && !document.documentElement.dataset.lab) ["vendor/three-board3d", "board3d/adapter", "board3d/scene", "board3d/geo", "board3d/herd", "board3d/labels", "board3d/material", "board3d/places", "board3d/raise", "board3d/sea", "board3d/terrain", "board3d/world", "board3d/world-land", "board3d/world-town", "board3d/raft", "board3d/toss", "board3d/dice"].concat(localStorage.getItem("colonist_board3d_look") === "table" ? ["board3d/table", "board3d/table-season", "board3d/photo"] : []).forEach(function (f) {
           var l = document.createElement("link"); l.rel = "modulepreload"; l.setAttribute("fetchpriority", "low"); l.href = "./src/" + f + ".js"; document.head.appendChild(l);
         });
         if (window.WebGL2RenderingContext && localStorage.getItem("colonist_board3d") === "3d" && localStorage.getItem("colonist_board3d_look") === "table" && !document.documentElement.dataset.lab) { var t = document.createElement("link"); t.rel = "preload"; t.as = "image"; t.setAttribute("fetchpriority", "low"); t.href = "./assets/table3d/tiles.webp"; document.head.appendChild(t); }
@@ -301,33 +301,33 @@
     </script>
     <!-- v1.27: the stylesheets follow the splash, so the splash paints while they load (the app below still waits for them).
          Legacy styles sit in a low-priority cascade layer: the themed CSS below always wins -->
-    <style>@import url("./styles.css?v=2213") layer(legacy);</style>
-    <link rel="stylesheet" href="./themes/base.css?v=2213" />
-    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2213" />
-    <link rel="stylesheet" href="./themes/theme-wood.css?v=2213" />
-    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2213" />
-    <link rel="stylesheet" href="./themes/theme-classic.css?v=2213" />
-    <link rel="stylesheet" href="./themes/six.css?v=2213" />
-    <link rel="stylesheet" href="./themes/seafarers.css?v=2213" />
-    <link rel="stylesheet" href="./themes/hotseat.css?v=2213" />
-    <link rel="stylesheet" href="./themes/stats.css?v=2213" />
-    <link rel="stylesheet" href="./themes/avatar.css?v=2213" />
-    <link rel="stylesheet" href="./themes/avatar-detail.css?v=2213" />
-    <link rel="stylesheet" href="./themes/review.css?v=2213" />
-    <link rel="stylesheet" href="./themes/review-ai.css?v=2213" />
-    <link rel="stylesheet" href="./themes/sunny-night.css?v=2213" />
-    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2213" />
-    <link rel="stylesheet" href="./themes/theme-paper.css?v=2213" />
-    <link rel="stylesheet" href="./themes/profiles.css?v=2213" />
-    <link rel="stylesheet" href="./themes/history.css?v=2213" />
-    <link rel="stylesheet" href="./themes/lessons.css?v=2213" />
-    <link rel="stylesheet" href="./themes/bots.css?v=2213" />
-    <link rel="stylesheet" href="./themes/coherence.css?v=2213" />
-    <link rel="stylesheet" href="./themes/i18n.css?v=2213" />
-    <link rel="stylesheet" href="./themes/shell.css?v=2213" />
-    <link rel="stylesheet" href="./themes/daily.css?v=2213" />
-    <link rel="stylesheet" href="./themes/post.css?v=2213" />
-    <link rel="stylesheet" href="./themes/feedback.css?v=2213" />
+    <style>@import url("./styles.css?v=2215") layer(legacy);</style>
+    <link rel="stylesheet" href="./themes/base.css?v=2215" />
+    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2215" />
+    <link rel="stylesheet" href="./themes/theme-wood.css?v=2215" />
+    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2215" />
+    <link rel="stylesheet" href="./themes/theme-classic.css?v=2215" />
+    <link rel="stylesheet" href="./themes/six.css?v=2215" />
+    <link rel="stylesheet" href="./themes/seafarers.css?v=2215" />
+    <link rel="stylesheet" href="./themes/hotseat.css?v=2215" />
+    <link rel="stylesheet" href="./themes/stats.css?v=2215" />
+    <link rel="stylesheet" href="./themes/avatar.css?v=2215" />
+    <link rel="stylesheet" href="./themes/avatar-detail.css?v=2215" />
+    <link rel="stylesheet" href="./themes/review.css?v=2215" />
+    <link rel="stylesheet" href="./themes/review-ai.css?v=2215" />
+    <link rel="stylesheet" href="./themes/sunny-night.css?v=2215" />
+    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2215" />
+    <link rel="stylesheet" href="./themes/theme-paper.css?v=2215" />
+    <link rel="stylesheet" href="./themes/profiles.css?v=2215" />
+    <link rel="stylesheet" href="./themes/history.css?v=2215" />
+    <link rel="stylesheet" href="./themes/lessons.css?v=2215" />
+    <link rel="stylesheet" href="./themes/bots.css?v=2215" />
+    <link rel="stylesheet" href="./themes/coherence.css?v=2215" />
+    <link rel="stylesheet" href="./themes/i18n.css?v=2215" />
+    <link rel="stylesheet" href="./themes/shell.css?v=2215" />
+    <link rel="stylesheet" href="./themes/daily.css?v=2215" />
+    <link rel="stylesheet" href="./themes/post.css?v=2215" />
+    <link rel="stylesheet" href="./themes/feedback.css?v=2215" />
     <div class="app" id="app">
       <header class="topbar" id="topbar">
         <div class="brand">
@@ -561,7 +561,7 @@
     </div>
     <div id="fxLayer" aria-hidden="true"></div>
 
-    <script type="module" src="./src/game.js?v=2213"></script>
+    <script type="module" src="./src/game.js?v=2215"></script>
     <script>
       // Updates: sw.js and its imports are never taken from the HTTP cache (updateViaCache), the
       // registration is re-checked whenever the app comes back to the foreground, and a new
