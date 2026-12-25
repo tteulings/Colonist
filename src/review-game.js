@@ -1722,7 +1722,7 @@ export const ReviewGameMixin = {
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
       const g = this.geometry;
       (this._rpMarks = () => { let ring = "";
-      if (b.focus) { const p = rvPos(g, b.focus), [x, y] = this._rpXY(p), r = p.hex ? g.hexSize * this._rpU() * (this._b3d?.lent?.up ? 0.84 : 0.6) : p.edge ? 15 : 18; m = { c: [x, y], r, sw: [7, 3.6], ...slim(this, b.focus) }; ring = outline(m, `stroke="#fff" stroke-width="${m.sw[0]}"`) + outline(m, `stroke="var(--accent, #F0B45C)" stroke-width="${m.sw[1]}"`); }
+      if (b.focus) { const p = rvPos(g, b.focus), [x, y] = this._rpXY(p), r = p.hex ? g.hexSize * this._rpU() * (this._b3d?.lent?.up ? 0.84 : 0.6) : p.edge ? 15 : 18; const m = { c: [x, y], r, sw: [7, 3.6], ...slim(this, b.focus) }; ring = outline(m, `stroke="#fff" stroke-width="${m.sw[0]}"`) + outline(m, `stroke="var(--accent, #F0B45C)" stroke-width="${m.sw[1]}"`); }
       svg.innerHTML = ring; })();
     }
     el.querySelector(".rs-tog")?.setAttribute("hidden", "");
