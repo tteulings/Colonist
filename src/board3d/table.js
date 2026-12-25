@@ -9,7 +9,7 @@ import { DIE, HALF, atRest } from "./dice.js";
 export { makeToss } from "./toss.js";
 import { TOP, isLand } from "./terrain.js";
 
-const THICK = 0.075, DESK = TOP - THICK - 0.012, SEA = 0.64, HW = 0.47, HH = 0.3 /* half a harbour card */, DISC = 0.44, TAU = Math.PI * 2, S3 = Math.sqrt(3), KINDS = ["wood", "sheep", "wheat", "brick", "ore", "desert", "gold"];
+const THICK = 0.075, DESK = TOP - THICK - 0.012, SEA = 0.64, SIDE = 0.3 /* the sea left and right of the widest row: narrower, so that its edge stays on the screen while the tiles are as large as the screen allows */, HW = 0.47, HH = 0.3 /* half a harbour card */, DISC = 0.44, TAU = Math.PI * 2, S3 = Math.sqrt(3), KINDS = ["wood", "sheep", "wheat", "brick", "ore", "desert", "gold"];
 const BRIGHT = col("#FFFFFF").multiplyScalar(1.22) /* coated paper: the numbers stand out */, CARD_EDGE = "#CDBE9F", CARD_CORE = "#9C8A6C";
 /** Triangles with a normal, a colour and a place in one texture. */
 class Sheet {
@@ -97,7 +97,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   function sea(B) {
     const solid = B.hexes.filter((h) => h.resource !== "sea"), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, wide = Math.max(...solid.map((h) => Math.abs(h.x))) + S3 / 2, far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
     const ray = (a, w) => { const c = Math.cos(a), s = Math.sin(a); let t = far; while (t > 0 && dist(c * t, s * t) > w) t -= 0.05; for (let q = 0.05, i = 0; i < 6; i += 1) { q /= 2; t += dist(c * t, s * t) > w ? -q : q; } return t; };
-    const inner = [], raw = [], outer = []; for (let i = 0; i < N; i += 1) { const a = i / N * TAU; inner.push(ray(a, 0.018)); raw.push(ray(a, SEA)); } for (let i = 0; i < N; i += 1) { let s = 0; for (let k = -14; k <= 14; k += 1) s += raw[(i + k + N) % N]; outer.push(s / 29); }
+    const inner = [], raw = [], outer = []; for (let i = 0; i < N; i += 1) { const a = i / N * TAU; inner.push(ray(a, 0.018)); raw.push(Math.min(ray(a, SEA), (wide + SIDE) / Math.max(1e-3, Math.abs(Math.cos(a))))); } for (let i = 0; i < N; i += 1) { let s = 0; for (let k = -14; k <= 14; k += 1) s += raw[(i + k + N) % N]; outer.push(s / 29); }
     const get = (l, a) => { const q = ((a / TAU) % 1 + 1) % 1 * N, i = Math.floor(q), f = q - i; return l[i % N] * (1 - f) + l[(i + 1) % N] * f; };
     outline = outer.filter((_, i) => i % 12 === 0).map((r, i) => { const a = i * 12 / N * TAU; return [Math.cos(a) * r, Math.sin(a) * r]; }); R0 = Math.max(...outer) + 0.1;
     // harbour cards lie on the ring, straight for the reader
