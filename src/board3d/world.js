@@ -5,6 +5,7 @@ import { ShaderMaterial, WebGLRenderTarget, OrthographicCamera, PlaneGeometry, B
 import { rng } from "./geo.js";
 import { landJob, kindOf, isLand } from "./world-land.js";
 import { clamp } from "./terrain.js";
+import { seasonWorld } from "./season3d.js"; // w99 the winter look, in the season
 
 const REPEAT = 1000, NEAREST = 1003, RGBA = 1023;
 export const LEVELS = { full: { bake: 2048, grid: 200, map: 300, taps: 4, lean: false }, light: { bake: 1024, grid: 130, map: 300, taps: 1, lean: true } };
@@ -92,8 +93,8 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
     if (uOut == 0) { float y = H(p), o = 0.; for (int i = 0; i < 12; i++) { float an = float(i) * .5236; vec2 d = vec2(cos(an), sin(an)); for (int j = 1; j < 4; j++) { float r = .035 * float(j * j); o += clamp((H(p + d * r) - y) / r - .06, 0., 1.4) * (j == 1 ? .4 : .5); } } gl_FragColor = vec4(pow(c.rgb, vec3(1. / 2.2)), clamp(1. - o / 13., .25, 1.)); }
     else { float hx = hw.y - hw.x, hz = hw.z - hw.x, k = 2.5 * uR / 256.; vec2 s = vec2(H(p + vec2(k * .5, 0.)) - H(p - vec2(k * .5, 0.)), H(p + vec2(0., k * .5)) - H(p - vec2(0., k * .5))) / k + vec2(hx, hz) / q * .8; s = s / (1. + length(s)); gl_FragColor = vec4(s * .5 + .5, gl, 1.); } }`;
 
-export function makeWorld(renderer, { own, level = "full", home, sun }) {
-  const L = LEVELS[level] || LEVELS.full, u = (v) => ({ value: v }), grain = own(grainTexture()), waves = own(waveTexture()), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
+export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
+  const own = (x) => own0(seasonWorld(x)), L = LEVELS[level] || LEVELS.full, u = (v) => ({ value: v }), grain = own(grainTexture()), waves = own(waveTexture()), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
   const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uCloud: u(new Vector2(0.4, 0.55)) };
   const tiles = new Uint8Array(64 * 64 * 4), tileT = own(new DataTexture(tiles, 64, 64, RGBA)); tileT.minFilter = tileT.magFilter = NEAREST;
   const target = (aniso, N = L.bake) => { const t = own(new WebGLRenderTarget(N, N, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }; let skin = target(L.lean ? 1 : 3), form = target(1);

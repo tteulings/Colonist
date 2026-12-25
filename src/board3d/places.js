@@ -3,6 +3,7 @@
 // three shapes (own size and shade each); the seat colour is the tint of the instance. Seen from afar a house is only its walls and roof.
 import { TorusGeometry } from "../vendor/three-board3d.js";
 import { Batch, M, rng, col, mixc, box, cone, cyl, ico, gable, PLAIN, SEAT, WINDOW, TRIM, LAMP, YARD } from "./geo.js";
+import { look3d, roofSnow, gableLights } from "./season3d.js"; // w92 the seasonal look
 
 const CREAM = "#F1E6CC", WOOD = "#A57A50", DARK = "#6E4C30", STONE = "#CDC4B1", STONE2 = "#ADA492", TAU = Math.PI * 2;
 const WALL = 0.74, WALL2 = 0.62, ROOF = 1, ROOF2 = 0.86; // how much of the seat colour a wall and a roof show
@@ -17,6 +18,11 @@ function house(kind, near) {
     const e = 0.007, x = W / 2 + e, z = f + e, r = 0.026, q = (a, c, d, g, s) => (g ? b.quad(a, c, d, g, col("#fff").clone().multiplyScalar(s), SEAT) : b.tri(a, c, d, col("#fff").clone().multiplyScalar(s), SEAT));
     const A = [-x, H, z], B = [x, H, z], C = [x, H, -z], E = [-x, H, -z], P = [-r, R, 0], Q = [r, R, 0]; q(A, B, Q, P, ROOF); q(C, E, P, Q, ROOF2); q(B, C, Q, null, 0.93); q(E, A, P, null, 0.9);
   }
+  // w92 the seasonal look: snow on the upper half of the roof (its own colour, not the seat's), and on a near house a string of tiny
+  // warm lights along the front gable (lamps: they glow at night)
+  const L = look3d();
+  if (L?.snow) roofSnow(b, kind < 2 ? { gable: true, W: W + 0.012, H, R, D: D + (kind ? 0.018 : -0.004), z0: kind ? 0 : -0.007 } : { hip: true, W, H, R, f });
+  if (L?.lights && near && kind < 2) gableLights(b, W, H, R, f + (kind ? 0.009 : 0.004));
   const pane = (x, y, w, h, z = f, s = 1) => { if (near) b.add(box(w + 0.007, h + 0.007, 0.004), M(x, y, s * (z + 0.0005)), CREAM, TRIM); const p = near ? box(w, h, 0.006) : null; if (p) b.add(p, M(x, y, s * (z + 0.001)), "#2A2420", WINDOW); else { const a = [x - w / 2, y - h / 2, z + 0.001], c = [x + w / 2, y + h / 2, z + 0.001]; b.quad(a, [c[0], a[1], a[2]], c, [a[0], c[1], a[2]], col("#2A2420"), WINDOW); } };
   if (!near) { [-1, 1].forEach((s) => pane(s * W * 0.22, H * 0.68, 0.016, 0.022)); return b.build(); }
   b.add(box(W + 0.006, 0.022, D + 0.006), M(0, 0.006, 0), STONE, TRIM);

@@ -223,7 +223,7 @@ function tellWorker() {
 
 /** Puts the season's class and style on the page (or takes them off); call again when the setting changes. */
 export function applySeasonUi() {
-  if (typeof document === "undefined") return;
+  if (typeof document === "undefined" || !document.documentElement) return; // (no page: a node test)
   const L = look(), id = L?.id || "", base = seasonBase(L), H = document.documentElement;
   [...H.classList].filter((c) => c.startsWith("season-")).forEach((c) => H.classList.remove(c));
   let st = document.getElementById("season-style");
