@@ -537,9 +537,9 @@ html[data-motion="reduced"] .sh-sheet, html[data-motion="reduced"] .sh-layer.ent
 .hm-qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 /* Home: a swipe row, two and a half cards per view (a cut card always shows half), with a fade at an edge where more cards wait */
 .hm-mrow { position: relative; min-width: 0; }
-.hm-mrow[data-more-r] :is(.hm-maps, .hm-sys) { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
-.hm-mrow[data-more-l] :is(.hm-maps, .hm-sys) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }
-.hm-mrow[data-more-l][data-more-r] :is(.hm-maps, .hm-sys) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
+.hm-mrow[data-more-r] .hm-maps { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.hm-mrow[data-more-l] .hm-maps { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }
+.hm-mrow[data-more-l][data-more-r] .hm-maps { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
 .hm-qmap .hm-map { flex: 0 0 calc((100% - 12px) / 2.5); padding: 4px 3px 4px; gap: 2px; }
 .hm-qmap .hm-map-f, .hm-qmap .hm-map-f .fts { gap: 6px; }
 .hm-qmap .hm-map-nm { gap: 1px 4px; min-height: 28px; align-content: center; } /* two lines for every card, so the row keeps its height when cards leave it (5-6 players) */
@@ -648,11 +648,13 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 @media (prefers-reduced-motion: reduce) { .sh-meter i { transition: none; } }
 /* w110 the Style row on the start screen: small cards that scroll sideways, as high as the other rows */
 .hm-sys { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .hm-sys::-webkit-scrollbar { display: none; }
+.hm-mrow:is([data-more-l], [data-more-r]) .hm-sys { --fl: 0px; --fr: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); } .hm-mrow[data-more-l] .hm-sys { --fl: 14px; } .hm-mrow[data-more-r] .hm-sys { --fr: 14px; } /* small cards: a short fade */
+html[data-textsize="normal"] .hm-sy.hm-sy { min-width: 70px; } html[data-textsize="normal"] .hm-sy.hm-sy b { font-size: 11px; padding-inline: 4px; } html[data-textsize="normal"] .hm-sy:has(small:not([hidden])) { min-width: 94px; } /* the page is drawn 1.12 times as large there */
 .hm-sy { --sth: 58px; position: relative; flex: 0 0 auto; display: flex; flex-direction: column; height: var(--sth); min-width: 88px; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: var(--seg-bg); color: var(--ink); cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
 .hm-sy-pic { position: relative; flex: 1; width: 100%; min-height: 0; overflow: hidden; background: #3FA6B2; } .hm-sy-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 html:is([data-palette="night"], [data-palette="dusk"]) .hm-sy-pic .mt-day { filter: brightness(.82) saturate(.92); }
 .hm-sy:has(small:not([hidden])) { min-width: 102px; } @media (max-width: 340px) { .hm-sy { min-width: 78px; } }
-.hm-sy b { flex: none; padding: 2px 6px 4px; font: 700 12px/1.2 var(--font-body); text-align: center; white-space: nowrap; }
+.hm-sy b { flex: none; padding: 2px 5px 4px; font: 700 12px/1.2 var(--font-body); text-align: center; white-space: nowrap; }
 .hm-sy small { position: absolute; left: 0; right: 0; top: 0; padding: 3px 6px 2px; background: rgba(16, 28, 34, .8); color: #fff; font: 700 10.5px/1.2 var(--font-body); text-align: center; white-space: nowrap; } .hm-sy small[hidden] { display: none; }
 @media (max-height: 800px) and (max-width: 700px) { .sh-home:is(.has-save, .mid-text, :has(.hm-fognote:not([hidden]), [data-pz-card="done"])) .hm-sy { --sth: 48px; } .sh-home:is(.has-save, .mid-text, :has(.hm-fognote:not([hidden]), [data-pz-card="done"])) .hm-sy b { padding: 1px 6px 3px; } }
 html .sh-home .hm-sy::after { content: ""; width: auto; height: auto; transform: none; opacity: 1; background: none; transition: none; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }

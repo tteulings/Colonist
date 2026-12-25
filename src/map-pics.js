@@ -30,7 +30,7 @@ export function repaintMapPics() { const k = key(); document.querySelectorAll(".
 if (typeof document !== "undefined" && typeof MutationObserver === "function") {
   const pic = (e) => e.target?.classList?.contains("hm-map-3d");
   document.addEventListener("load", (e) => { if (pic(e)) { loaded.add(e.target.getAttribute("src")); e.target.classList.add("in"); } }, true); // (load and error do not bubble)
-  document.addEventListener("error", (e) => { if (pic(e)) { e.target.closest(".hm-map-pic").dataset.key = ""; e.target.remove(); } }, true);
+  document.addEventListener("error", (e) => { if (e.target?.classList?.contains("st-lk-3d")) e.target.remove(); /* the style cards, here and in Settings: the drawing under it stays */ if (pic(e)) { e.target.closest(".hm-map-pic").dataset.key = ""; e.target.remove(); } }, true);
   window.addEventListener("online", repaintMapPics); // the ones that failed try again
   new MutationObserver(repaintMapPics).observe(document.documentElement, { attributes: true, attributeFilter: ["data-board", "data-theme", "data-palette"] }); // runs after the whole switch, so the style has its new colours
   for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.addEventListener(ev, repaintMapPics); // 3D stopped or came back; Flat / 3D picked here or in Settings
