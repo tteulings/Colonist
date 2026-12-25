@@ -6,6 +6,7 @@
 //     replay's control panel: the hand, "Better: A · You did: B", one line of why, and the A/B score split in
 //     the AI Lab's own table (same terms, colours and letters as its Choice step).
 // Pass & play: each person gets their own lines under their name. Styles: themes/review.css.
+import { rvMarks } from "./review-game.js";
 import { summarize, decide, totals } from "./sim/index.js";
 import { tileOf } from "./sim/index.js";
 const R5 = [["wood", "Lumber"], ["brick", "Brick"], ["sheep", "Wool"], ["wheat", "Grain"], ["ore", "Ore"]];
@@ -199,18 +200,19 @@ export const ReviewUiMixin = {
     ui.querySelectorAll(".gs-vpr").forEach((row) => { const v = st.vp[Math.min(f.s, st.N)][+row.dataset.pid]; row.querySelector("b").style.width = `${(v / maxV) * 100}%`; row.querySelector(".gs-vpv").textContent = v; });
     const glow = ui.querySelector(".gs-rp-glow");
     glow.setAttribute("viewBox", `0 0 ${Math.round(br.width)} ${Math.round(br.height)}`);
-    glow.innerHTML = this._rvMarks(f.focus);
+    (this._rpMarks = () => { glow.innerHTML = this._rvMarks(f.focus); })();
     this.boardRenderer?.requestDraw?.();
   },
 
   /** A (better: teal ring + letter) and B (what was done: white dashed ring) on the board. */
   _rvMarks(focus) {
     if (!focus) return "";
-    const V = this.view, g = this.geometry;
-    const xy = (p) => [p.x * V.scale + V.offsetX, p.y * V.scale + V.offsetY];
+    if (this._b3d?.lent?.up) return `<g class="rv-marks">${rvMarks(this, { same: true, x: {} }, focus.a, focus.b)}</g>`; // w111 the same marks as on a step
+    const g = this.geometry;
+    const xy = (p) => this._rpXY(p);
     const at = (f) => {
       if (!f) return null;
-      if (f.hex != null) { const h = g.hexes[f.hex]; return { c: xy(h.center), r: g.hexSize * V.scale * 0.62 }; }
+      if (f.hex != null) { const h = g.hexes[f.hex]; return { c: xy(h.center), r: g.hexSize * this._rpU() * 0.62 }; }
       if (f.city != null || f.node != null) return { c: xy(g.nodes[f.city ?? f.node]), r: 16 };
       if (f.edge != null) { const [a, b] = g.edges[f.edge].nodes.map((n) => xy(g.nodes[n])); return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], r: 13 }; }
       return null;

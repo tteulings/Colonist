@@ -280,6 +280,7 @@
 .gs-rp-tapfx.go { animation: rpTap 650ms ease-out both; }
 @keyframes rpTap { 0% { opacity: .95; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.15); } }
 .gs-replay.is-paused .gs-rp-board::after { content: "Paused"; position: absolute; left: 12px; top: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.4); color: #fff; font: 700 12.5px var(--font-body); pointer-events: none; }
+html[lang^="nl"] .gs-replay.is-paused .gs-rp-board::after { content: "Gepauzeerd"; }
 .gs-replay.rv-show.is-paused .gs-rp-board::after { display: none; }
 .gs-fly { position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 3px 8px; border-radius: 999px; background: var(--pc); color: var(--pc-ink); font: 800 14px var(--font-display); box-shadow: 0 0 0 2px #fff, 0 4px 12px rgba(0,0,0,.25); pointer-events: none; }
 .gs-fly .ic { font-size: var(--fs-l); }
