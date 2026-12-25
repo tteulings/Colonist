@@ -59,8 +59,8 @@ const P_LAYER = "    { vec3 SN = vec3(.86, .89, .93); float lay = smoothstep(.12
   + " float edge = smoothstep(.035, .06, e) * (1. - smoothstep(.07, .15 + (vn(p * 3.1 + 11.) - .5) * .07, e)) * smoothstep(.36, .56, vn(p * 1.7 + 3.)); c.rgb = mix(c.rgb, SN, edge * lay * .85); c.w *= 1. - edge * lay * .5; }" // a soft uneven snow edge inside each tile, off the road lines, with gaps
   + " else { float rim = (1. - coast) * lay * (.86 + .12 * smoothstep(.2, .0, off)); c.rgb = mix(c.rgb, SN, rim); c.w *= 1. - rim * .8; } }\n";
 const R_AT2 = "N = normalize(N + (vec3(t.r, t.g, t.b) - .5) * 1.2 + (t3.rgb - .5) * 1.3 * near);", R_SNOW = " alb = mix(alb, mix(vec3(.86, .90, .95), vec3(.36, .38, .43), uNight), smoothstep(.72, .93, N.y) * .7 * smoothstep(.19, .24, vP.y)); /* w99 snow on the tops of the trees */";
-// at night snow is grey (a touch of blue) and darker than the roads and houses: only the windows and the tree glow
-const N_LAND = "/* pasture by moonlight */", N_LAND2 = " alb = mix(alb, alb * vec3(.50, .52, .56), uNight * smoothstep(.28, .5, min(alb.r, min(alb.g, alb.b)))); /* w99 snow by night */";
+// at night snow is a plain grey (less blue than the ground round it), about half as bright, and darker than the roads and houses: only the windows and the tree glow
+const N_LAND = "/* pasture by moonlight */", N_LAND2 = " alb = mix(alb, vec3(dot(alb, vec3(.3, .59, .11))) * vec3(.21, .2, .18), uNight * smoothstep(.16, .4, min(alb.r, min(alb.g, alb.b))) * (1. - smoothstep(.1, .22, max(alb.r, max(alb.g, alb.b)) - min(alb.r, min(alb.g, alb.b))))); /* w99 snow by night: a plain grey, about half as bright, a touch warm so the blue moonlight does not turn it into rivers */";
 const N_PIECE = "        ao = clamp(.55 + (vP.y - .15) * 5., .62, 1.);", N_PIECE2 = "        alb = mix(alb, alb * vec3(.48, .50, .55), uNight * smoothstep(.5, .72, min(alb.r, min(alb.g, alb.b))) * (1. - vSeat) * (1. - vGlow)); /* w99 snow by night */\n";
 /** Gives a material of the world its winter, in the season with the setting on (anything else passes unchanged). */
 export function seasonWorld(m) {
