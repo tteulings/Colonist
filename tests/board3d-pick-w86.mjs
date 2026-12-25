@@ -41,6 +41,23 @@ for (const [name, w, h, pad] of [["360x780", 360, 581, { x: 16, top: 112, bottom
   b.steep(false);
 }
 }
+{ // w99 Christmas: the tree on the desert is not in the picking. Every corner and road spot near it picks itself, and none of them is "a place"
+  globalThis.__colonistSeasonForce = "xmas"; const { placed } = await import("../src/board3d/tree-spot.js");
+  for (const [board, P] of [["island", toPosition(applyBoard(createBoardGeometry(1000, 1000), BOARD), 7)], ["six players", toPosition(late(createBoardGeometry), 8)]]) {
+    P.nodes.forEach((q) => { q.owner = q.structure = null; }); P.edges.forEach((e) => { e.owner = null; }); const isLand = (i) => P.hexes[i].resource !== "sea";
+    const b = createBoard3D(canvas(360, 581), { manual: true, calm: () => true, pad: () => ({ x: 16, top: 112, bottom: 136 }) }); b.steep(true); b.set(P); b.resize(); b.frame(1, 0.03); const home = { ...b.view };
+    const tree = [...placed.values()].sort((a, c) => c.s - a.s)[0]; ok(!!tree, `${board}, Christmas: the desert has its tree`, tree || null); if (!tree) continue;
+    const near = (x, z) => Math.hypot(x - tree.x, z - tree.z) < 1.3, nodes = P.nodes.filter((q) => q.adjacentHexes.some(isLand)).map((q) => q.id), all = P.edges.filter((e) => e.hexIds.some(isLand)).map((e) => e.id);
+    const mid = (e) => { const [p, q] = P.edges[e].nodes.map((i) => P.nodes[i]); return [(p.x + q.x) / 2, (p.z + q.z) / 2]; }, cs = nodes.filter((id) => near(P.nodes[id].x, P.nodes[id].z)), es = all.filter((e) => near(...mid(e)));
+    for (const [view, o] of [["the starting view", {}], ["turned a third", { yaw: 1.05 }], ["the lowest view", { yaw: -0.6, el: 0.56 }]]) {
+      Object.assign(b.view, home, o); b.frame(1, 0.03); let own = 0, free = 0; const at = (x, z) => b.project(x, 0.18, z);
+      b.spots({ nodes, edges: [], color: "#c22" }); cs.forEach((id) => { const q = at(P.nodes[id].x, P.nodes[id].z); if (b.nearest(...q)?.id === id) own += 1; if (b.onPlace(...q) == null) free += 1; });
+      b.spots({ nodes: [], edges: all, color: "#c22" }); es.forEach((e) => { const q = at(...mid(e)); if (b.nearest(...q)?.id === e) own += 1; if (b.onPlace(...q) == null) free += 1; });
+      ok(own === cs.length + es.length && free === own, `${board}, Christmas, ${view}: each of the ${cs.length} corners and ${es.length} road spots by the tree picks itself`, { own, free, tree });
+    }
+  }
+  delete globalThis.__colonistSeasonForce;
+}
 { // a tap while the camera moves picks what you saw as the finger went down, also when a slow phone hears of it some pictures late
   let T = 1000, cb = null, got = []; const L = {}, c = canvas(360, 581); c.addEventListener = (k, f) => { (L[k] ||= []).push(f); }; const real = performance; set("performance", { now: () => T }); set("requestAnimationFrame", (f) => ((cb = f), 1));
   const P = toPosition(applyBoard(createBoardGeometry(1000, 1000), BOARD)), isLand = (i) => P.hexes[i].resource !== "sea"; P.nodes.forEach((q) => { q.owner = q.structure = null; }); P.edges.forEach((e) => { e.owner = null; }); const nodes = P.nodes.filter((q) => q.adjacentHexes.some(isLand)).map((q) => q.id);
