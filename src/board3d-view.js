@@ -115,7 +115,7 @@ class View {
     this.lentPut(); const v = this.board, r = L.box.getBoundingClientRect(), size = `${Math.round(r.width)}x${Math.round(r.height)}`;
     try {
       const sig = this.mod.boardSig(g), first = L.sig === "", moved = sig !== L.sig || size !== L.size; if (moved) { L.sig = sig; this.sig = sig; this.markKey = null; v.steep?.(false); v.spots?.(null); v.light?.([]); v.toss?.clear?.(); v.set(this.mod.position(g), 0); v.finish?.(); if (size !== L.size || first) { L.size = size; v.resize(); L.box.querySelector(".rs-marks, .gs-rp-glow")?.setAttribute("viewBox", `0 0 ${Math.round(r.width)} ${Math.round(r.height)}`); } v.home(true); }
-      if (v.ready === false) { if (L.up) L.since = performance.now(); L.up = false; this.canvas.style.visibility = "hidden"; this.lentPut(); if (!v.running) v.start(); return; } L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g._rpMarks?.(); }
+      if (v.ready === false) { if (L.up) L.since = performance.now(); L.up = false; this.canvas.style.visibility = "hidden"; this.lentPut(); if (v.running) v.stop(); /* nothing to draw before there is land; ready starts it */ return; } L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g._rpMarks?.(); }
     } catch (e) { console.warn("[3D board]", e); this.lentBack(); }
   }
   /** 3D is not to be had here: the drawn board, for as long as this review or replay is open. */
