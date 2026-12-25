@@ -602,8 +602,8 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 [data-theme="A"]:is([data-palette="night"], [data-palette="dusk"]) :is(.hm-map-ok, .hm-map-new) { background: var(--accent); color: #14232B; } /* dark on the light amber accent */
 @media (max-height: 860px) and (min-width: 350px) and (max-width: 700px) { /* (w90 Type and Board each have a row: Flat, 3D and Game table do not fit beside Type) */
   .sh-home:is(.has-save, .mid-text) .hm-quick > * { grid-column: 1 / -1; } .hm-rwhy { white-space: nowrap; }
-  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
-  html[data-textsize="normal"] .sh-home .hm-quick:has(.hm-rwhy:not([hidden])) { grid-template-columns: 1.7fr 1fr; } /* "Classic only" takes its own width, the rest is air round "Classic" */
+  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden], .hm-twhy)) { grid-template-columns: minmax(0, 1fr) auto; }
+  html[data-textsize="normal"] .sh-home .hm-quick:has(.hm-rwhy:not([hidden], .hm-twhy)) { grid-template-columns: 1.7fr 1fr; } /* "Classic only" takes its own width, the rest is air round "Classic" */
 }
 @media (max-height: 800px) and (max-width: 700px) { /* a low phone: Start stays above the tab bar, also after today's puzzle and with Fog's line under the players */
   .home.sh-home .hm-brand.sh-brand { min-height: 46px; } .sh-home { --pad: 12px; } .sh-home .hm-quick .sh-seg { padding: 2px 3px; } .hm-qmap .hm-map { --pic: 80px; }
@@ -615,10 +615,10 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
   /* text size Normal with Fog or a game to resume: the puzzle card is one row (name and button) */
   .sh-home.mid-text:is(.has-save, :has(.hm-fognote:not([hidden]))) .sh-dcard[data-pz-card] > .dl-top { display: none; }
   .home.sh-home.mid-text.has-save .hm-col { gap: 8px; } .sh-home.mid-text.has-save { --row: 8px; --lab: 6px; } .sh-home.mid-text.has-save .hm-qmap .hm-map.hm-map { --pic: 48px; }
-  /* w90 Board has a row of its own: with a game to resume the date above the daily puzzle goes, and at Normal everything stands a little closer */
-  html:not([data-textsize="large"]) .sh-home.has-save .sh-dcard[data-pz-card] > .dl-top { display: none; }
-  .home.sh-home.mid-text.has-save .hm-col { gap: 6px; } .sh-home.mid-text.has-save { --row: 7px; } .sh-home.mid-text.has-save .sh-continue { min-height: 52px; padding: 4px 12px; }
-  .sh-home.mid-text.has-save .sh-card.sh-dcard { padding: 8px var(--pad); } .sh-home.mid-text.has-save .sh-new { padding-top: 8px; }
+  /* w90 Board has a row of its own: the date above the daily puzzle goes with a game to resume or at Normal, and at Normal everything stands a little closer together */
+  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-dcard[data-pz-card] > .dl-top { display: none; }
+  .home.sh-home.mid-text .hm-col { gap: 6px; } .sh-home.mid-text.mid-text { --row: 7px; --lab: 6px; --pad: 9px; } .sh-home.mid-text .sh-continue { min-height: 52px; padding: 4px 12px; }
+  .sh-home.mid-text .sh-card.sh-dcard { padding: 8px 12px; } .sh-home.mid-text .hm-qmap .hm-map.hm-map { --pic: 56px; } .sh-home.mid-text:is(.has-save, :has(.hm-fognote:not([hidden]))) .hm-qmap .hm-map.hm-map { --pic: 48px; }
 }
 @media (min-width: 350px) and (max-width: 400px) { .home.sh-home.mid-text .sh-brand h1 .hm-sub { white-space: nowrap; letter-spacing: .08em; } }
 @media (max-width: 400px) { /* larger text on a narrow phone: the six people of "6 players" fit their button; at Large a row's name stands above its buttons */
@@ -647,5 +647,5 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 .sh-motion-test.hit .sh-mt-ic { display: inline-block; }
 .sh-flip-test { padding-top: 0; }
 @media (prefers-reduced-motion: reduce) { .sh-meter i { transition: none; } }
-.hm-quick .sh-seg:has([data-q^="b3d:"]) { grid-auto-columns: auto; } .hm-quick .sh-seg button[data-q^="b3d:"] { padding: 0 3px; white-space: nowrap; } .hm-tabnote { margin-top: calc(4px - var(--row)); } .hm-quick:has(.hm-tabnote:not([hidden])) .hm-fognote { display: none; } /* one line, not two */ /* w90 every button as wide as its word */
+.hm-quick .sh-seg:has([data-q^="b3d:"]) { grid-auto-columns: auto; } .hm-quick .sh-seg button[data-q^="b3d:"] { min-width: 44px; padding: 0 3px; white-space: nowrap; } /* w90 every button as wide as its word */
 .hm-fognote { text-wrap: balance; } /* w81 r2 Fog: the line under the players breaks evenly (no lone word on the second line) */

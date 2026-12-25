@@ -95,6 +95,8 @@ class View {
     if (!webglOk()) { this.fail(tt("3D does not work on this phone or browser. The board stays flat.")); return; }
     this.veil(); this.sync();
   }
+  /** w92 the seasonal look was switched: the island is built again with (or without) it, at once. */
+  seasonChanged() { if (!this.on || this.dead || !this.board) return; this.drop(); this.look(); }
   /** The game changed something: look at it after the game's own work is done. */
   sync() { if (!this.on) this.words(); const r = this.g.highlightRoll; if (this.on && r) this.due = r; /* Classic forgets it after two seconds */ if (!this.on || this.dead || this.queued) return; this.queued = true; setTimeout(() => { this.queued = false; this.look(); }, 30); }
   /** Something else (Home, a sheet, a review) lies over the board. */
