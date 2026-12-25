@@ -40,7 +40,7 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
   const run = async (name, opt, board, bots, f) => {
     const t0 = Date.now(), T = () => ((Date.now() - t0) / 1000).toFixed(0) + " s", p = await open(opt); const up = await game(p, board, bots); console.log(name, "up", up, T());
     const a = await measure(p); console.log(name, "before", JSON.stringify(a), T());
-    await cloudNow(p, f); await sleep(300); const z = await frozen(p); console.log(name, "frozen", JSON.stringify(z), T());
+    await p.G(() => { window.__colonistFireworksHold = 0.3; }); await cloudNow(p, f); await sleep(600); const z = await frozen(p); // (held at one age: on this slow machine a burst may be nearly over before the paint) console.log(name, "frozen", JSON.stringify(z), T());
     // with a cloud there as well (2.2.7): each of the two at most one draw call more, at one frozen moment
     await p.G(() => { window.__colonistFireworksHold = 0.3; window.__colonistCloud = { at: 0.45, d: 1.15 }; }); await cloudNow(p, f); await sleep(600);
     const two = await p.G(() => { const v = window.__colonistGame._b3d, F = v.board._.fw.mesh, C = v.board._.cloud.mesh, n = () => window.__dcN(), paint = () => { const a = n(); v.canvas.paintNow(); return n() - a; }, wf = F.visible, wc = C.visible, r = {};
