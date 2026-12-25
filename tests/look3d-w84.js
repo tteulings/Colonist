@@ -30,7 +30,7 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
   const play = async (p) => {
     await p.G(() => { const g = window.__colonistGame; g.startNewGame({ ...g.settings, mode: "classic", board: "island", players: 4, numBots: 3 }); if (g._b3d) g._b3d.told = true; setTimeout(() => g.startAutoplay(), 200); });
     // the bots play the person's turns as well until turn 2; from a bot's turn on, the person's own turn waits by itself
-    ok(await p.wait(() => { const g = window.__colonistGame; if (g.setupPhase || (g.turn | 0) < 2) return false; const h = g.players[g.currentPlayer?.id ?? g.currentPlayerIndex]; if (!h?.isHuman) { if (!window.__own) { window.__own = 1; g.stopAutoplay(); } return false; } return !!window.__own && !g.hasRolled; }, null, 150000), "a game to the person's own turn");
+    ok(await p.wait(() => { const g = window.__colonistGame; if (g.setupPhase || (g.turn | 0) < 2) return false; const h = g.players[g.currentPlayer?.id ?? g.currentPlayerIndex]; if (!h?.isHuman) { if (!window.__own) { window.__own = Date.now(); g.stopAutoplay(); g.scheduleAiTurnsUntilHuman(); } else if (Date.now() - window.__own > 15000) { window.__own = 0; g.startAutoplay(); } /* a 7 or an offer waits for the person: let the bots play on and try again */ return false; } return !!window.__own && !g.hasRolled; }, null, 150000), "a game to the person's own turn");
     await sleep(700); await p.G(() => { const g = window.__colonistGame, h = g.players.find((q) => q.isHuman); if (g._b3d) g._b3d.told = true; Object.assign(h.resources, { wood: 2, brick: 1, sheep: 1, wheat: 3, ore: 3 }); h.devCards.knight = 1; g.render(); }); await sleep(500);
   };
   try {
