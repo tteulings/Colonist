@@ -63,13 +63,21 @@ export function makeTerrain(B, home, world = null) {
     b.add(g, M(X0, TOP + H / 2 - 0.03, Z0, i * 1.1 + id), (X, Y, Z) => { const t = Y / H + 0.5; return dim(t > snow + 0.09 * Math.sin(Math.atan2(Z, X) * 3 + i) ? "#F7FAFC" : ["#76869A", "#8A9AAD", "#7D8DA0", "#98A7B8", "#8595A8", "#A8B5C4", "#93A2B4", "#B0BCC9", "#A3B1C0"][Math.min(8, Math.floor(t * 9))]); });
   }
 
+  // w99 a map without a desert (living island): the tree stands on the beach of an outer tile, away from the jetties, the corners and the towns
+  const COAST_TREE = (() => { if (!SEASON?.tree || world || HEX.some((h) => h.resource === "desert")) return null; const land = HEX.filter((h) => h.resource !== "sea" && h.resource !== "fog" && !h.lake), far = Math.max(...land.map((h) => Math.hypot(h.x, h.z)), 0);
+    const jetty = (B.ports || []).flatMap((p) => (EDGE[p.edgeId]?.nodes || []).map((i) => NODE[i])).filter(Boolean);
+    for (const h of land.filter((q) => Math.hypot(q.x, q.z) > far * 0.8).sort((a, b) => (a.x * hs + a.z * hc) - (b.x * hs + b.z * hc))) { const L = Math.hypot(h.x, h.z) || 1, x = (h.x / L) * 0.6, z = (h.z / L) * 0.6, X = h.x + x, Z = h.z + z;
+      if (NODE.every((n) => Math.hypot(n.x - X, n.z - Z) > 0.3) && jetty.every((n) => Math.hypot(n.x - X, n.z - Z) > 0.7) && placesOn(h).every((n) => Math.hypot(n.x - X, n.z - Z) > 0.7)) return { id: h.id, x, z }; }
+    return null; })();
   // w99 the realistic world in the season: a few decorated firs, on each desert (away from the robber's spot) and on the two forests nearest
   // the middle, clear of the towns; part of the tile's own decor (no draw call of their own; the lights glow at night)
   const FIR_WOODS = new Set(HEX.filter((h) => h.resource === "wood" && !h.lake).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 2).map((h) => h.id));
   function worldFir(h, kind, decor) {
     if (!SEASON?.tree || !(kind === "desert" || (kind === "wood" && FIR_WOODS.has(h.id)))) return;
-    const towns = placesOn(h), desert = kind === "desert", spot = [[-0.4, 0.14], [-0.3, -0.36], [0.02, 0.46], [-0.06, -0.48], [0.4, 0.26], [-0.46, -0.1]].find(([x, z]) => towns.every((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z) > (desert ? 0.55 : 0.5)) && Math.hypot(x, z) > 0.36 /* off the number */ && (!desert || Math.hypot(x - ROB.x, z - ROB.z) > 0.55) /* and off the robber's place */);
-    if (spot) decoratedFir(decor, h.x + spot[0], ground(h, spot[0], spot[1]) - 0.01, h.z + spot[1], desert ? 1.7 : 0.8); // the desert's one is the big one: lights and a star
+    const towns = placesOn(h), desert = kind === "desert", back = (x, z) => x * hs + z * hc /* smaller: farther from the camera */, C = [[-0.4, 0.14], [-0.3, -0.36], [0.02, 0.46], [-0.06, -0.48], [0.4, 0.26], [-0.46, -0.1], [0.36, -0.36], [0.46, 0.02], [0.22, 0.44], [-0.22, -0.46]];
+    const fits = (k) => ([x, z]) => towns.every((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z) > (desert ? 0.6 : 0.5) * k) && Math.hypot(x, z) > (desert ? 0.44 : 0.36) * Math.min(1, k + 0.1) /* off the number */ && (!desert || Math.hypot(x - ROB.x, z - ROB.z) > 0.6 * k) /* off the robber's place */;
+    const spot = (desert ? [1, 0.85, 0.7].map((k) => C.filter(fits(k)).sort((a, b) => back(a[0], a[1]) - back(b[0], b[1]))[0]).find(Boolean) /* behind the number as you look, if it can */ : C.find(fits(1)));
+    if (spot) decoratedFir(decor, h.x + spot[0], ground(h, spot[0], spot[1]) - 0.01, h.z + spot[1], desert ? 2.6 : 0.8); // the desert's one is the big one: lights and a star
   }
   function buildTile(h) {
     const land = new Batch(), decor = new Batch(), out = { pines: [], trees: [], grain: [], sheep: [], sails: [], wheels: [], houses: [] }, dark = robbed(h), dim = (c) => (dark ? mixc(c, CLIFF, 0.42) : col(c)), shade = dark ? 0.62 : 1, kind = h.lake ? "lake" : h.resource;
@@ -140,10 +148,11 @@ export function makeTerrain(B, home, world = null) {
       for (let i = 0; i < 45; i += 1) { const [x, z] = any(), r = 0.01 + R2() * 0.012, t = R2() * 6; if (free(x, z)) decor.add(cone(r, r * 1.6, 3), M(...flat(x, z, 0.006), t), dim(i % 3 ? "#8493A6" : "#B9C3CE")); }
       scatter(6, 0.06, 9, { used: cand.map(([x, z, r]) => ({ x, z, r: r * 0.8 })), side: 0.09 }).forEach((p) => decor.add(ico(0.045 + p.k * 0.035), M(...on(p, 0.01), p.a, [1.2, 0.8, 1]), dim(p.k > 0.5 ? "#A9B5C2" : "#7C8B9C")));
     }
+    if (COAST_TREE?.id === h.id) decoratedFir(decor, h.x + COAST_TREE.x, ground(h, COAST_TREE.x, COAST_TREE.z) - 0.01, h.z + COAST_TREE.z, 2.1);
     if (kind === "desert" && SEASON?.tree) { // w92 the decorated fir, on the side away from the robber's spot (ROB), clear of the towns
-      const spot = [[-0.4, 0.16], [-0.32, -0.36], [0.04, 0.46], [-0.05, -0.48]].find(([x, z]) => clear(x, z, 0.18, { town: 0.62 }) && Math.hypot(x, z) > 0.36 && Math.hypot(x - ROB.x, z - ROB.z) > 0.5);
-      if (spot) { const [x, z] = spot, y = ground(h, x, z), X = h.x + x, Z = h.z + z; used.push({ x, z, r: 0.26 });
-        decoratedFir(decor, X, y, Z, 1.45); // w99 larger: it is the tree of the board
+      const back = (x, z) => x * hs + z * hc, spot = [[-0.4, 0.16], [-0.32, -0.36], [0.04, 0.46], [-0.05, -0.48], [0.38, -0.34], [0.44, 0.1]].filter(([x, z]) => clear(x, z, 0.22, { town: 0.66 }) && Math.hypot(x, z) > 0.42 && Math.hypot(x - ROB.x, z - ROB.z) > 0.55 && back(x, z) < -0.1).sort((a, b) => back(a[0], a[1]) - back(b[0], b[1]))[0];
+      if (spot) { const [x, z] = spot, y = ground(h, x, z), X = h.x + x, Z = h.z + z; used.push({ x, z, r: 0.32 });
+        decoratedFir(decor, X, y, Z, 2.3); // w99 the tree of the board: large, behind the number as you look
       }
     }
     if (kind === "desert") {

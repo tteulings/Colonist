@@ -23,17 +23,18 @@ export function groundSnow(kind, x, z, id, c) {
 }
 
 export function decoratedFir(b, X, y, Z, s = 1) {
+  // w99 a real Christmas tree: four pointed tiers with snow on their tops, a bright star, coloured balls that read by day, warm lights (lamps:
+  // bright beads by day, glowing at night)
   b.add(cyl(0.018 * s, 0.022 * s, 0.06 * s, 6), M(X, y + 0.03 * s, Z), "#6B4A2E");
-  [[0.13, 0.17, 0.13], [0.1, 0.15, 0.22], [0.066, 0.13, 0.31]].forEach(([r, hh, yy], i) => b.add(cone(r * s, hh * s, 8), M(X, y + yy * s, Z, i * 0.4), (cx, cy) => (cy > hh * s * 0.18 ? SNOW3 : ["#2E7A44", "#33844A", "#3C9052"][i])));
-  b.add(new OctahedronGeometry(0.032 * s), M(X, y + 0.40 * s, Z, 0.4, [1, 1.25, 1]), "#FFD23A", LAMP); // w99 a bigger star
-  // w99 coloured balls that read by day too (red, gold, blue), and the small warm lights between them (lamps: they glow at night)
-  for (let k = 0; k < 12; k += 1) { const a = k * 2.4 + 0.6, t = (k % 6) / 6, rr = (0.118 - t * 0.075) * s, yy = (0.085 + t * 0.23) * s; b.add(ico(0.0135 * s), M(X + Math.cos(a) * rr, y + yy, Z + Math.sin(a) * rr), ["#D2302A", "#F2B82E", "#2F6FD0"][k % 3]); }
-  for (let k = 0; k < 14; k += 1) { const a = k * 2.4, t = (k % 7) / 7, rr = (0.11 - t * 0.075) * s, yy = (0.09 + t * 0.24 + (k > 6 ? 0.012 : 0)) * s; b.add(ico(0.0085 * s), M(X + Math.cos(a) * rr, y + yy, Z + Math.sin(a) * rr), ["#FFD86E", "#C8402E", "#FFF0B5", "#E0B43A", "#FF9F5A"][k % 5], LAMP); }
+  [[0.135, 0.16, 0.12], [0.11, 0.15, 0.2], [0.085, 0.14, 0.28], [0.058, 0.14, 0.355]].forEach(([r, hh, yy], i) => b.add(cone(r * s, hh * s, 9), M(X, y + yy * s, Z, i * 0.4), (cx, cy) => (cy > hh * s * 0.22 ? SNOW3 : ["#25693A", "#2E7A44", "#33844A", "#3C9052"][i])));
+  b.add(new OctahedronGeometry(0.034 * s), M(X, y + 0.45 * s, Z, 0.4, [1, 1.3, 1]), "#FFD23A", LAMP);
+  for (let k = 0; k < 12; k += 1) { const a = k * 2.4 + 0.6, t = (k % 6) / 6, rr = (0.122 - t * 0.08) * s, yy = (0.08 + t * 0.26) * s; b.add(ico(0.0135 * s), M(X + Math.cos(a) * rr, y + yy, Z + Math.sin(a) * rr), ["#D2302A", "#F2B82E", "#2F6FD0"][k % 3]); }
+  for (let k = 0; k < 18; k += 1) { const a = k * 2.4, t = (k % 9) / 9, rr = (0.118 - t * 0.08) * s, yy = (0.09 + t * 0.27 + (k > 8 ? 0.012 : 0)) * s; b.add(ico(0.0105 * s), M(X + Math.cos(a) * rr, y + yy, Z + Math.sin(a) * rr), ["#FFE6A0", "#FFD86E", "#FFF0C8"][k % 3], LAMP); }
 }
 
 export function roofSnow(b, o) {
-  if (o.gable) { const rise = o.R - o.H; b.add(gable(o.W * 0.52 + 0.006, 0.003, rise * 0.5 + 0.006, o.D), M(0, o.H - 0.004 + 0.005 + rise * 0.48, o.z0 || 0), SNOW3); return; }
-  const x = o.W / 2 + 0.009, z = o.f + 0.009, r = 0.028, y0 = o.H + (o.R - o.H) * 0.55, s = 0.45, w = x * s + r * (1 - s);
+  if (o.gable) { const rise = o.R - o.H, f = 0.22; b.add(gable(o.W * f + 0.006, 0.003, rise * f + 0.006, o.D), M(0, o.R - rise * (f + 0.02) + 0.001, o.z0 || 0), SNOW3); return; } // w99 a narrow edge on the ridge: the roof keeps its colour
+  const x = o.W / 2 + 0.009, z = o.f + 0.009, r = 0.028, y0 = o.H + (o.R - o.H) * 0.8, s = 0.2, w = x * s + r * (1 - s);
   b.quad([-w, y0, z * s], [w, y0, z * s], [r, o.R + 0.003, 0], [-r, o.R + 0.003, 0], col(SNOW3)); b.quad([w, y0, -z * s], [-w, y0, -z * s], [-r, o.R + 0.003, 0], [r, o.R + 0.003, 0], col(SNOW3));
 }
 
@@ -43,13 +44,16 @@ export function gableLights(b, W, H, R, z) {
 
 // ── w99 the realistic world (./world.js): the snow goes into its shaders when they are made, so it costs no draw call and no texture ──
 // The ground painter (baked once into the ground texture): the snow line on the mountains lower down, and soft white bands where the eye
-// expects snow: a broken band on the lines between fields and pastures (the hedges), the grass rim outside the coast (never on a track a road
-// can be laid on);
+// expects snow at one glance: the whole grass rim round the island white up to the beach, a soft uneven edge inside each tile (off the
+// road lines, with gaps), the green colder and paler;
 // the middle of every tile keeps its colour. Trees and hedges (the leafy material) get white tops.
 // Roofs: ridgeSnow() below. Roads, walls, numbers, signs, building spots and the pieces' rings stay as they are.
 const P_ORE = "sn = smoothstep(.30, .44, h +", P_END = "    return c; }\n  void main(){";
-const P_LAYER = "    { float lay = smoothstep(.125, .15, y) * (1. - smoothstep(.5, .9, sl)), band = 0.; if (!out_ && (abs(t.r - 2.) < .5 || abs(t.r - 3.) < .5)) band = (1. - smoothstep(.006, .022, parcel(t.g, l).x)) * smoothstep(.42, .6, vn(p * 13. + 5.)) * .8; if (out_) band = max(band, smoothstep(.02, .22, coast) * (1. - smoothstep(.45, .8, coast))); c.rgb = mix(c.rgb, vec3(.84, .88, .93), band * lay * .55); c.w *= 1. - band * lay * .5; }\n";
-const R_AT2 = "N = normalize(N + (vec3(t.r, t.g, t.b) - .5) * 1.2 + (t3.rgb - .5) * 1.3 * near);", R_SNOW = " alb = mix(alb, mix(vec3(.86, .90, .95), vec3(.30, .35, .46), uNight), smoothstep(.72, .93, N.y) * .7); /* w99 snow on the tops of the trees */";
+const P_LAYER = "    { vec3 SN = vec3(.86, .89, .93); float lay = smoothstep(.125, .15, y);"
+  + " if (!out_) { float gr = smoothstep(.0, .06, c.g - max(c.r, c.b)), lu = dot(c.rgb, vec3(.3, .59, .11)); c.rgb = mix(c.rgb, mix(vec3(lu), c.rgb, .72) * vec3(.97, 1., 1.05) * 1.06, gr * .8);" // the green colder and paler
+  + " float edge = smoothstep(.035, .06, e) * (1. - smoothstep(.07, .15 + (vn(p * 3.1 + 11.) - .5) * .07, e)) * smoothstep(.36, .56, vn(p * 1.7 + 3.)); c.rgb = mix(c.rgb, SN, edge * lay * .85); c.w *= 1. - edge * lay * .5; }" // a soft uneven snow edge inside each tile, off the road lines, with gaps
+  + " else { float rim = (1. - coast) * lay * (.86 + .12 * smoothstep(.2, .0, off)); c.rgb = mix(c.rgb, SN, rim); c.w *= 1. - rim * .8; } }\n";
+const R_AT2 = "N = normalize(N + (vec3(t.r, t.g, t.b) - .5) * 1.2 + (t3.rgb - .5) * 1.3 * near);", R_SNOW = " alb = mix(alb, mix(vec3(.86, .90, .95), vec3(.30, .35, .46), uNight), smoothstep(.72, .93, N.y) * .7 * smoothstep(.19, .24, vP.y)); /* w99 snow on the tops of the trees */";
 // at night snow is blue-grey and darker than the roads and houses: only the windows and the tree glow
 const N_LAND = "/* pasture by moonlight */", N_LAND2 = " alb = mix(alb, alb * vec3(.40, .46, .60), uNight * smoothstep(.28, .5, min(alb.r, min(alb.g, alb.b)))); /* w99 snow by night */";
 const N_PIECE = "        ao = clamp(.55 + (vP.y - .15) * 5., .62, 1.);", N_PIECE2 = "        alb = mix(alb, alb * vec3(.40, .46, .60), uNight * smoothstep(.5, .72, min(alb.r, min(alb.g, alb.b))) * (1. - vSeat) * (1. - vGlow)); /* w99 snow by night */\n";
@@ -57,7 +61,7 @@ const N_PIECE = "        ao = clamp(.55 + (vP.y - .15) * 5., .62, 1.);", N_PIECE
 export function seasonWorld(m) {
   if (!m?.isShaderMaterial || !look()?.snow) return m;
   const f = m.fragmentShader || "";
-  if (f.includes(P_ORE) && f.includes(P_END)) m.fragmentShader = f.replace(P_ORE, "sn = smoothstep(.10, .24, h +").replace(P_END, P_LAYER + P_END);
+  if (f.includes(P_ORE) && f.includes(P_END)) m.fragmentShader = f.replace(P_ORE, "sn = smoothstep(.05, .15, h +").replace(P_END, P_LAYER + P_END);
   else if (f.includes(N_LAND)) m.fragmentShader = f.replace(N_LAND, N_LAND + N_LAND2);
   else if (f.includes(N_PIECE)) m.fragmentShader = f.replace(N_PIECE, N_PIECE2 + N_PIECE).replace(R_AT2, R_AT2 + R_SNOW);
   return m;
