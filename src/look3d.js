@@ -17,6 +17,7 @@ const CARDS = { wood: ["#D5E6BF"], brick: ["#F6D2BA"], sheep: ["#E0EFBC"], wheat
   roadBuilding: ["#E9DEC6", ["road", 163, 116, 138], ["road", 87, 160, 138]], yearOfPlenty: ["#DDEBC8", ["wheat", 86, 122, 138], ["ore", 162, 162, 122]], monopoly: ["#E6DBF0", ["crown", 125, 142, 176]], victoryPoint: ["#FBE9B8", ["trophy", 125, 142, 180]] };
 const night = () => effectivePalette() === "night" && ["A", "paper"].includes(document.documentElement.dataset.board || "A"), color = () => SEATS[charOf(0)] || "red";
 const face = (i, n) => `b-${SEAT_PERSONAS[i]}${n ? "-night" : ""}`, name = (k) => (PIECES.includes(k) ? `${k}-${color()}` : k);
+const DARK = new Set([1, 3]); // Blaauw and Groen: dark hair or a dark cap, so a lighter ground behind the face in the evening
 const have = new Map(), busy = new Map(); // picture -> data URL; picture -> its running fetch
 const wanted = () => [...SEAT_PERSONAS.map((_, i) => face(i, night())), ...PIECES.map(name), ...RES, ...THINGS];
 
@@ -46,10 +47,10 @@ function paint() {
   const sprite = document.getElementById("themeSprite"); if (!sprite) return false;
   const n = night(), F = SEAT_PERSONAS.map((_, i) => have.get(face(i, n)) || have.get(face(i, !n))); if (F.some((u) => !u)) return false;
   let defs = sprite.querySelector(".l3-av"); if (!defs) { defs = document.createElementNS(NS, "defs"); defs.setAttribute("class", "l3-av"); sprite.append(defs); }
-  const art = F.map((u, i) => `<circle r="50" style="fill:color-mix(in srgb, ${i === 4 ? "#B8A57E" : `var(--c${i})`} ${n ? 34 : 26}%, ${n ? "#22323B" : "#FFF8EC"})"/><image href="${u}" ${BOX}/><g style="--pc:var(--c${i})">${brooch(SEAT_PERSONAS[i], "#000", true)}</g>`);
+  const art = F.map((u, i) => `<circle r="50" style="fill:color-mix(in srgb, ${i === 4 ? "#B8A57E" : `var(--c${i})`} ${n ? 34 : 26}%, ${n ? (DARK.has(i) ? "#8FA3AC" : "#22323B") : "#FFF8EC"})"/><image href="${u}" ${BOX}/><g style="--pc:var(--c${i})">${brooch(SEAT_PERSONAS[i], "#000", true)}</g>`);
   defs.innerHTML = art.map((a, i) => `<symbol id="av3-${i}" viewBox="-50 -50 100 100">${a}</symbol>`).join("");
   art.forEach((_, i) => put(`av-${i}`, `<use href="#av3-${i}" ${BOX}/>`));
-  for (const [k, p] of Object.entries(ICONS)) { const u = have.get(name(p)); if (u) put(`ic-${k}`, `<image href="${u}" x="-54" y="-54" width="108" height="108"/>`); else drawn(`ic-${k}`); }
+  for (const [k, p] of Object.entries(ICONS)) { const u = have.get(name(p)); if (u) put(`ic-${k}`, `<image href="${u}" x="-54" y="-54" width="108" height="108" style="transform:var(--l3s,none)"/>`); else drawn(`ic-${k}`); }
   const H = document.documentElement.dataset.board === "C" ? 236 : 256; // the picture part of a card: Silhouette has its name higher up
   for (const [k, [bg, ...pics]] of Object.entries(CARDS)) {
     const list = pics.length ? pics : [[k, 125, 142, 196]], im = list.map(([p, x, y, w]) => [have.get(name(p)), x, y, w]); if (im.some(([u]) => !u)) continue;

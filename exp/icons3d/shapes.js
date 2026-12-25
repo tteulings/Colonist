@@ -32,11 +32,8 @@ export const SHAPES = {
     rock(-0.3, 0.34, 0, 0.4, [0.3, 0.4, 0.1], "#73839B"); rock(0.36, 0.27, 0.08, 0.32, [0.1, 1.2, 0.4], "#66768F"); rock(0.05, 0.68, -0.08, 0.36, [0.5, 0.2, 0.6], "#8494AC");
     [[0.02, 0.24, 0.42, 0.15, 0], [-0.42, 0.62, 0.25, 0.1, 0.3], [0.3, 0.72, 0.2, 0.11, -0.4]].forEach(([x, y, z, s, a]) => b.add(new OctahedronGeometry(s), M(x, y, z, [0.2, 0.4, a], [0.9, 1.5, 0.9]), "#7FE0F0"));
   },
-  road(b) {
-    // w84 a winding road with kerbs in the player's colour and a dashed line, tipped towards the viewer (a straight slab read as a plank with holes)
-    const n = 28, at = (t) => [0.4 * Math.sin((t - 0.5) * 5), (0.5 - t) * 1.75], m = M(0, 0.6, 0, [0.62 - PI / 2, 0, 0.42]);
-    const band = (w, d, z, c, k = 0, t0 = 0, t1 = 1) => { const L = [], R = []; for (let i = 0; i <= n; i += 1) { const t = t0 + (t1 - t0) * i / n, [x, y] = at(t), [x1, y1] = at(t + 0.001), l = Math.hypot(x1 - x, y1 - y), nx = -(y1 - y) / l * w / 2, ny = (x1 - x) / l * w / 2; L.push([x + nx, y + ny]); R.unshift([x - nx, y - ny]); } b.add(slab(poly([...L, ...R]), d), m.clone().multiply(M(0, 0, z)), c, k); };
-    band(0.8, 0.16, 0, W, SEAT); band(0.52, 0.05, 0.1, "#6B5E52"); [0.1, 0.42, 0.74].forEach((t) => band(0.1, 0.03, 0.14, "#FFF3D2", 0, t, t + 0.17));
+  road(b) { // a straight bar in the player's colour, as it lies on the board, tipped towards the viewer; a lighter ridge along it, no holes
+    const m = M(0, 0.6, 0, [0.62 - PI / 2, 0, -0.72]); b.add(slab(round(0.56, 2, 0.12), 0.3), m, W, SEAT); b.add(slab(round(0.3, 1.74, 0.1), 0.08), m.clone().multiply(M(0, 0, 0.18)), 1.25, SEAT);
   },
   settlement(b) { b.add(box(0.17, 0.46, 0.17), M(0.24, 0.98, -0.16), "#A0543C"); wing(b, 0.92, 0.5, 1, 0.92, 0, 0); b.add(box(0.24, 0.36, 0.04), M(0, 0.18, 0.47), "#5B3B28"); b.add(box(0.05, 0.19, 0.2), M(0.47, 0.28, 0.02), "#5B4A3A"); },
   city(b) {

@@ -88,12 +88,13 @@ html[data-avanim="off"] .av-live.av-win::before { content: none !important; }
    as a whole; icons only where they are large. The log, the bank line, the chips and the bottom tabs keep the drawn signs. */
 .av3, .l3x.ic { display: none; }
 html[data-look3d] .l3x.ic { display: inline-block; --i2: none; --i3: inline; width: 22px; height: 22px; transform: scale(1.2); } html[data-look3d] .bc-top > .ci { display: none; } /* the build cards: a sign or a piece */
-html[data-look3d] :is(.avatar, .card, .fx-card, .dev-item) { --i2: none; --i3: inline; }
+html[data-look3d] :is(.avatar, .card, .fx-card, .dev-item, .hi-card) { --i2: none; --i3: inline; }
 html[data-look3d] :is(.av-live, .gs-por) .av3 { display: inline; } /* the end screen's small portraits too */
 html[data-look3d] .av-live > svg > :not(.av3, .av-ov, .gs-head), html[data-look3d] .gs-por .gs-head > :not(.av3, .av-ov) { display: none; }
 html[data-look3d] :is(.bbtn, .mbtn, .trade-btn, .play-btn, .mainbtn, .st-newgame, .sheet-head h3, h3, .steal-h, .tinfo, .tbtn, .hb-total, .waiting, .wl-hero, .wl-cost, .cp-ic, .cost) > svg.ic { --i2: none; --i3: inline; }
 /* your hand: the count and the name cover the card from 51% down, so the whole picture sits above them */
 html[data-look3d][data-hand-counts="stack"] .app .hand .card { --l3c: translate(22.5px, -21px) scale(.82); }
+html[data-look3d] .hand .card.slot { --l3s: translate(0px, 10px) scale(.64); } /* none of a kind: the picture as large as on a card you hold, and as high */
 /* and the "+1 pt" and "next turn" tags sit on the top edge of the card, off the picture's middle and off the count (a phone on its side too) */
 html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag:is(.dt-vp, .dt-nx) { top: -9px; bottom: auto; } html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag.dt-nx { top: -16px; width: min-content; white-space: normal; font-size: 8.5px; line-height: 1; padding: 2px 3px; }
 /* a phone on its side: the hand has two rows (three with 11 cards), and room under the second. The tags hang below the card there, like the bank's counts;
