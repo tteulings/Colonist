@@ -63,10 +63,10 @@ function layCards(B, land, wide) {
 /** The number discs and the harbour cards. */
 function printCanvas() {
   const W = 2048, H = 1280, [c, x] = canvas(W, H), pos = {}; x.textAlign = "center";
-  // a number lies with its grey back up while the robber stands on the tile
+  // while the robber stands on the tile its number lies on grey paper, a little aside: just as easy to read
   [2, 3, 4, 5, 6, 8, 9, 10, 11, 12].flatMap((n) => [[n, false], [n, true]]).forEach(([n, gone], i) => {
-    const px = (i % 8) * 256, py = Math.floor(i / 8) * 256, hot = n === 6 || n === 8, ink = gone ? "#3E4240" : hot ? "#B5301C" : "#26302F"; pos[gone ? `x${n}` : n] = [px / W, py / H, 256 / W, 256 / H]; x.fillStyle = gone ? "#A7A294" : "#FBF6E8"; x.fillRect(px, py, 256, 256); x.save(); x.translate(px + 128, py + 128);
-    x.beginPath(); x.arc(0, 0, 113, 0, TAU); x.lineWidth = 5; x.strokeStyle = gone ? "#7E7A6E" : hot ? "#D08A6C" : "#C7B188"; x.stroke(); x.fillStyle = ink; x.font = "700 162px Outfit, system-ui, sans-serif"; x.textBaseline = "alphabetic"; x.save(); x.scale(1, 1.06); /* tall figures: they lie down, you look at them aslant */ x.fillText(n, 0, 40); x.restore(); const k = 6 - Math.abs(7 - n); for (let j = 0; j < k; j += 1) { x.beginPath(); x.arc((j - (k - 1) / 2) * 25, 78, 9.5, 0, TAU); x.fill(); } x.restore();
+    const px = (i % 8) * 256, py = Math.floor(i / 8) * 256, hot = n === 6 || n === 8, ink = hot ? (gone ? "#9C2413" : "#B5301C") : gone ? "#1B2322" : "#26302F"; pos[gone ? `x${n}` : n] = [px / W, py / H, 256 / W, 256 / H]; x.fillStyle = gone ? "#D5CFBF" : "#FBF6E8"; x.fillRect(px, py, 256, 256); x.save(); x.translate(px + 128, py + 128);
+    x.beginPath(); x.arc(0, 0, 113, 0, TAU); x.lineWidth = 5; x.strokeStyle = gone ? "#8B8576" : hot ? "#D08A6C" : "#C7B188"; x.stroke(); x.fillStyle = ink; x.font = "700 162px Outfit, system-ui, sans-serif"; x.textBaseline = "alphabetic"; x.save(); x.scale(1, 1.06); /* tall figures: they lie down, you look at them aslant */ x.fillText(n, 0, 40); x.restore(); const k = 6 - Math.abs(7 - n); for (let j = 0; j < k; j += 1) { x.beginPath(); x.arc((j - (k - 1) / 2) * 25, 78, 9.5, 0, TAU); x.fill(); } x.restore();
   });
   const RIM = { wood: "#4F8A46", brick: "#C0623F", sheep: "#7D9F45", wheat: "#C9952F", ore: "#6C7D94", any: "#8A6A44" };
   ["any", "wood", "brick", "sheep", "wheat", "ore"].forEach((k, i) => {
@@ -130,7 +130,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
     B.hexes.filter((h) => h.resource !== "sea").forEach((h) => {
       const r = rng(h.id * 31 + 5), gone = h.id === rob, i = Math.max(0, KINDS.indexOf(h.resource)), flip = h.id % 2 ? -1 : 1, m = M(h.x + (r() - 0.5) * 0.012, DESK + 0.012, h.z + (r() - 0.5) * 0.012, (r() - 0.5) * 0.02);
       top.add(g, m, "#FFFFFF", (v) => [(i % 4 + 0.5 + v.x * flip * 0.5 * 0.99) / 4, 1 - (Math.floor(i / 4) + 0.5 + v.z * 0.5 * 0.99) / 2], 0); side.add(g, m, edge(THICK), null, 1);
-      if (!h.number) return; const d = M(h.x + (r() - 0.5) * 0.02, TOP + 0.025, h.z + 0.03 + (r() - 0.5) * 0.02, (r() - 0.5) * 0.1); face.add(disc, d, (v, n) => (n.y > 0.9 ? (gone ? "#FFFFFF" : BRIGHT) : gone ? "#A49C8A" : "#D9CBA9"), (v) => (Math.abs(v.y - 0.025) < 1e-4 ? at(gone ? `x${h.number}` : h.number, DISC, DISC)(v) : [print.pos[2][0] + 0.002, 1 - print.pos[2][1] - 0.002]));
+      if (!h.number) return; const d = M(h.x + (r() - 0.5) * 0.02 - (gone ? 0.2 : 0), TOP + 0.025, h.z + 0.03 + (r() - 0.5) * 0.02 + (gone ? 0.12 : 0), (r() - 0.5) * 0.1); face.add(disc, d, (v, n) => (n.y > 0.9 ? (gone ? "#FFFFFF" : BRIGHT) : gone ? "#B8AE98" : "#D9CBA9"), (v) => (Math.abs(v.y - 0.025) < 1e-4 ? at(gone ? `x${h.number}` : h.number, DISC, DISC)(v) : [print.pos[2][0] + 0.002, 1 - print.pos[2][1] - 0.002]));
     });
     ports.forEach((p, i) => { const m = M(p.x, TOP - 0.012, p.z, (rng(i * 7 + 3)() - 0.5) * 0.08); face.add(plate, m, "#FFFFFF", at(p.type, HW, HH), 0); side.add(plate, m, "#D8C59C", null, 1); });
     put("tiles", top, tileMat); put("tileEdge", side, cardMat); put("prints", face, printMat);
@@ -151,7 +151,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
       const own_ = base(n.owner), dim = Math.max(0, 1 - (own_.r * 0.2126 + own_.g * 0.7152 + own_.b * 0.0722) / 0.16), c = n.structure === "city" ? own_.clone().multiplyScalar(1 + 0.7 * dim).lerp(col("#FFF3DC"), 0.03 * dim) : own_ /* a city shows more of its sides than of its top: dark colours get lighter paint, so that it reads as the colour of its roads */, r = (rng(n.id * 3 + 1)() - 0.5), city = n.structure === "city", at0 = M(n.x, TOP, n.z, yaw + (city ? -0.36 + r * 0.16 : 0.42 + r * 0.3)), seed = s.seed;
       if (city) CITY.forEach(([g, x, y, z, w = 0, roof]) => s.add(g, at0.clone().multiply(M(x, y, z, w)), roof ? c.clone().lerp(col("#FFF3DC"), 0.12) : c)); else { s.add(house, at0, c); s.add(stack, at0.clone().multiply(M(0.09, 0.2, -0.09)), c); }
     });
-    rob = chosen ?? B.robber; const h = B.hexes[rob]; if (h && isLand(h)) s.add(robber, M(h.x + 0.42, TOP, h.z - 0.5, 0, [1.3, 0.95, 1.3]), (v) => (v.y > 0.585 && v.y < 0.64 || v.y > 0.05 && v.y < 0.09 ? "#D8B27A" : "#241B18")); /* dark, with two bands of bare wood; behind the number, never on it */
+    rob = chosen ?? B.robber; const h = B.hexes[rob]; if (h && isLand(h)) s.add(robber, M(h.x + 0.42, TOP, h.z - 0.36, 0, [1.15, 0.92, 1.15]), (v) => (v.y > 0.585 && v.y < 0.64 || v.y > 0.05 && v.y < 0.09 ? "#D8B27A" : "#241B18")); /* dark, with two bands of bare wood; behind the number, never on it */
     put("wood", s, paintMat); photo.bake();
   }
   // ── the dice ──
@@ -168,7 +168,8 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   return {
     inWay, floor: DESK, rest: (seed, room) => atRest({ seed, room, floor: DESK }), roll, rolling, reach, dice, clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); photo.bake(); }, get busy() { return !!act; }, seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); } /* a chosen moment of the throw (tests, pictures) */,
     get ports() { return ports; }, set(B, yaw, reshaped, chosen) { if (reshaped) { laid = ""; sea(B); } rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
-    pieces, get signs() { return ports.map((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p.x + a * HW, TOP + 0.05, p.z + b * HH])); }, get outline() { return outline.map(([x, z]) => [x, TOP - 0.02, z]).concat(ports.flatMap((p) => [[p.x - 0.44, TOP, p.z], [p.x + 0.44, TOP, p.z]])); },
+    /** Only the pieces; with a tile chosen for the robber its number moves aside too. */
+    pieces(B, yaw, chosen) { rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); }, get signs() { return ports.map((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p.x + a * HW, TOP + 0.05, p.z + b * HH])); }, get outline() { return outline.map(([x, z]) => [x, TOP - 0.02, z]).concat(ports.flatMap((p) => [[p.x - 0.44, TOP, p.z], [p.x + 0.44, TOP, p.z]])); },
     photo, light(night) { photo.light(night); },
     free() { Object.values(meshes).forEach((m) => m.geometry.dispose()); photo.free(); },
   };
