@@ -113,11 +113,12 @@ export class LifeSim {
     return { pts, edges, cum, L: cum[cum.length - 1], d: 0, ...o };
   }
 
-  /** w94 the train (trainLen long, set by the living board) must be seen whole and solid for at least half of its way, else it does not
-   *  set off: at a town end it is behind the house for about 0.3 hex from the corner, at an open end it fades in a very short way. */
+  /** w94 the train (trainLen long, set by the living board) must be seen (the locomotive and three quarters of its car) solid at some
+   *  moment, else it does not set off: at a town end it is behind the house for about 0.2 hex from the corner (the path starts 0.05 hex
+   *  from it), at an open end it fades in a very short way. */
   tooShort(p, townA, townB) {
-    const T = this.trainLen; if (!T) return false; const hs = this.hs, inA = townA ? hs * 0.25 : 0, inB = townB ? hs * 0.25 : 0;
-    return p.L - inA - inB - T < (p.L + (townB ? this.trainTail || 0 : 0)) / 2;
+    const T = this.trainLen; if (!T) return false; const hs = this.hs, inA = townA ? hs * 0.15 : hs * 0.08, inB = townB ? hs * 0.15 : hs * 0.08;
+    return p.L - inA - inB - T < -hs * 0.005;
   }
 
   seg(p, d = p.d) { let i = 0; while (i < p.cum.length - 2 && p.cum[i + 1] < d) i += 1; return i; }
@@ -197,7 +198,7 @@ export class LifeSim {
     let off = null;
     if (kind === "ship") { const side = this.R() < 0.5 ? 1 : -1; off = (n) => { const v = M.nodeN.get(n); return v ? { x: v.x * hs * 0.3 * side, y: v.y * hs * 0.3 * side } : null; }; }
     const TR = kind === "road" ? 0.05 : 0.32; // w94 the train comes out of the house itself (it is drawn behind it there)
-    const pts = this.trimmed(w.nodes, G.nodes[s].structure ? hs * TR : hs * 0.42, endB ? hs * TR : hs * 0.45, off); // an open road end: the wagon has faded before it (it is ~0.3 hex long)
+    const pts = this.trimmed(w.nodes, G.nodes[s].structure ? hs * TR : hs * (kind === "road" ? 0.12 : 0.42), endB ? hs * TR : hs * (kind === "road" ? 0.12 : 0.45), off); // an open road end: the wagon has faded before it (it is ~0.3 hex long)
     const p = this.path(pts, w.edges, { kind, seat, nodes: w.nodes, v: hs * (kind === "ship" ? 0.24 : 0.3 + this.R() * 0.06), phase: this.R() * TAU });
     if (p.L < hs * 0.35) return null;
     if (kind === "road") { if (this.tooShort(p, !!G.nodes[s].structure, endB)) return null; p.tail = endB ? this.trainTail || 0 : 0; }
@@ -376,7 +377,7 @@ export class LifeSim {
           // w82: within the wagon limit and on its own moment only (a road is not a big event)
           if (route && this.wagons.filter((w) => w.kind !== "ship" && !w.gone).length < this.wagonCap && this.calm(now) && !this.busyOn(route.edges)) {
             const endB = !!G.nodes[route.nodes[route.nodes.length - 1]].structure;
-            const fw = this.path(this.trimmed(route.nodes, hs * 0.05, endB ? hs * 0.05 : hs * 0.45), route.edges, { kind: "road", seat: e.seat, nodes: route.nodes, tail: endB ? this.trainTail || 0 : 0, v: hs * 0.36, fresh: true, phase: 0 });
+            const fw = this.path(this.trimmed(route.nodes, hs * 0.05, endB ? hs * 0.05 : hs * 0.12), route.edges, { kind: "road", seat: e.seat, nodes: route.nodes, tail: endB ? this.trainTail || 0 : 0, v: hs * 0.36, fresh: true, phase: 0 });
             if (!this.tooShort(fw, !!G.nodes[route.nodes[0]]?.structure, endB)) { this.wagons.push(fw); this.started(now); count("road"); }
           }
         } else if (e.piece === "settlement" || e.piece === "city") {
