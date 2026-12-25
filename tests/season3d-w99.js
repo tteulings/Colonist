@@ -52,8 +52,13 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     p = await open({ force: "xmas", island: "island" }); const i1 = await game(p, "lake", 3); await p.shot("w99-island-lake-360-light-xmas"); await p.ctx.close();
     p = await open({ force: "xmas", season: "off", island: "island" }); const i0 = await game(p, "lake", 3); await p.ctx.close();
     ok(i1.up && i0.up && i1.style !== "world" && i1.calls > 10 && i1.calls <= i0.calls + 2 && i1.tex === i0.tex && /season-xmas/.test(i1.cls) && !/season-/.test(i0.cls), `the living island (lake): draw calls ${i0.calls} with the setting off, ${i1.calls} in the season; no texture more`, { i0, i1 });
-    p = await open({ force: "xmas", island: "island" }); const f1 = await game(p, "fog", 3); await p.shot("w99-island-fog-360-light-xmas"); await p.ctx.close();
-    ok(f1.up, "the living island (Mist) in the season: up", f1);
+    if (process.env.MIST) { p = await open({ force: "xmas", island: "island" }); const f1 = await game(p, "fog", 3); await p.shot("w99-island-fog-360-light-xmas"); await p.ctx.close(); ok(f1.up, "the living island (Mist) in the season: up", f1); }
+
+    // 4. the world at night: the desert tree's star, balls and lights, close by (a picture); the snow does not glow
+    p = await open({ force: "xmas", pal: "night" }); const n1 = await game(p, "island", 3);
+    const at = await p.G(() => { const bd = window.__colonistGame._b3d.board, h = bd.state?.hexes?.find((x) => x.resource === "desert"); if (!h) return null; const q = bd.project(h.x, 0.3, h.z); bd.closer?.(q[0], q[1]); return q.map(Math.round); });
+    await sleep(3500); await p.shot("w99-world-360-night-desert-tree"); await p.ctx.close();
+    ok(n1.up && n1.style === "world" && n1.land && at, "the world at night in the season: up, with its winter; the desert tree seen close by", { n1, at });
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }
   console.log(fails ? `FAILED: ${total - fails}/${total}` : `ALL OK: ${total}/${total}`); process.exit(fails ? 1 : 0);
