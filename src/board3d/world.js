@@ -4,7 +4,7 @@
 import { ShaderMaterial, WebGLRenderTarget, OrthographicCamera, PlaneGeometry, BufferGeometry, Float32BufferAttribute, Mesh, Scene, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Color, Vector2, Vector3, Matrix4 } from "../vendor/three-board3d.js";
 import { rng } from "./geo.js";
 import { landJob, kindOf, isLand } from "./world-land.js";
-import { makeMist, around } from "./world-mist.js";
+import { makeMist, around, RISE } from "./world-mist.js";
 import { clamp } from "./terrain.js";
 import { seasonWorld } from "./season3d.js"; // w99 the winter look, in the season
 
@@ -96,7 +96,7 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
 
 export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   const own = (x) => own0(seasonWorld(x)), L = LEVELS[level] || LEVELS.full, u = (v) => ({ value: v }), grain = own(grainTexture()), waves = own(waveTexture()), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
-  const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uCloud: u(new Vector2(0.4, 0.55)) };
+  const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uUp: { value: new Array(12).fill(0) } /* see world-mist.js */, uCloud: u(new Vector2(0.4, 0.55)) };
   const tiles = new Uint8Array(64 * 64 * 4), tileT = own(new DataTexture(tiles, 64, 64, RGBA)); tileT.minFilter = tileT.magFilter = NEAREST;
   const target = (aniso, N = L.bake) => { const t = own(new WebGLRenderTarget(N, N, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }; let skin = target(L.lean ? 1 : 3), form = target(1);
   const paintU = { uH: u(null), uTiles: u(tileT), uGrain: u(grain), uR: u(6), uO: { value: [0, 0, 0, 0] }, uOut: u(0), uBake: u(L.bake), uPit: { value: [] } }, painter = own(new ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT, uniforms: paintU, depthTest: false, depthWrite: false }));
@@ -104,7 +104,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
 
   // ── materials ──
   const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6) };
-  const mine = (m) => { mats.push(m); return own(m); }, landMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: landU, vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }", fragmentShader: `${LIGHT}
+  const mine = (m) => { mats.push(m); return own(m); }, landMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: landU, vertexShader: `${RISE} varying vec3 vP; void main(){ vP = position; vP.y += rise(vP.xz); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`, fragmentShader: `${LIGHT}
     varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR;
     void main(){ vec2 q = vP.xz / (2. * uR) + .5; vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); alb *= 1. + uNight * .55 * smoothstep(.02, .10, alb.g - max(alb.r, alb.b) * .9); /* pasture by moonlight */ vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
       float px = length(fwidth(vP.xz)), near = 1. - smoothstep(.004, .012, px); 
@@ -119,7 +119,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
       gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   /** The material of everything that stands on the land. extra: moves the points; leafy: light shines a little through it, and its colour is broken up. */
   function piece(uFar, uNight, extra = "", { leafy = false, paved = false, cold = false, rocky = false, whole = false, gold = false } = {}) {
-    return mine(new ShaderMaterial({ defines: { ...defines, ...(leafy ? { LEAFY: 1 } : {}), ...(paved ? { PAVED: 1 } : {}), ...(cold ? { COLD: 1 } : {}), ...(rocky ? { ROCKY: 1 } : {}), ...(gold ? { GOLD: 1 } : {}), ...(whole ? { WHOLE: 1 } : {}) }, uniforms: { ...U, uFar, uNight }, vertexColors: true, vertexShader: `attribute float mk; uniform float uFar, uNight, uT; varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
+    return mine(new ShaderMaterial({ defines: { ...defines, ...(leafy ? { LEAFY: 1 } : {}), ...(paved ? { PAVED: 1 } : {}), ...(cold ? { COLD: 1 } : {}), ...(rocky ? { ROCKY: 1 } : {}), ...(gold ? { GOLD: 1 } : {}), ...(whole ? { WHOLE: 1 } : {}) }, uniforms: { ...U, uFar, uNight }, vertexColors: true, vertexShader: `${RISE} attribute float mk; uniform float uFar, uNight, uT; varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
       void main(){ vR = vec2(0.); vec3 transformed = position, tn = vec3(1.); vec4 w = vec4(position, 1.); mat3 r = mat3(1.);
       #ifdef USE_INSTANCING_COLOR
         tn = instanceColor.rgb;
@@ -131,9 +131,9 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
       #endif
       ${extra}
       #ifdef USE_INSTANCING
-        r = mat3(instanceMatrix); w = instanceMatrix * vec4(transformed, 1.); vR = vec2(position.x * length(r[0]), position.z); vec3 s2 = vec3(dot(r[0], r[0]), dot(r[1], r[1]), dot(r[2], r[2])); vN = r * (normal / max(s2, vec3(1e-9)));
+        r = mat3(instanceMatrix); w = instanceMatrix * vec4(transformed, 1.); w.y += rise(instanceMatrix[3].xz); vR = vec2(position.x * length(r[0]), position.z); vec3 s2 = vec3(dot(r[0], r[0]), dot(r[1], r[1]), dot(r[2], r[2])); vN = r * (normal / max(s2, vec3(1e-9)));
       #else
-        w = vec4(transformed, 1.); vN = normal;
+        w = vec4(transformed, 1.); w.y += rise(w.xz); vN = normal;
       #endif
       vL = position + w.xyz * .2; vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: `${LIGHT}
       varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
