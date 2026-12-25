@@ -4,7 +4,7 @@
 import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
 import { effectivePalette } from "./themes/manager.js";
 import * as B3D from "./board3d-view.js"; // (a namespace: a stale cached older file must not stop the app during an update)
-const { board3dOn, worldShown } = B3D, table = () => !!B3D.board3dTable?.() && seats <= 4; // w90 the table is there for the Island with up to 4 players
+const { board3dOn, worldShown } = B3D, table = () => !!B3D.board3dTable?.(); // w90 the table is there for the Island only
 const WORLD = ["island", "seafarers", "randsea"]; // the maps with a picture of the realistic world (assets/start3d/<id>-world.webp)
 const dark = () => effectivePalette() === "night", src = (id) => `./assets/${id === "island" && table() ? "table3d/card" : `start3d/${WORLD.includes(id) && worldShown(seats, id) ? `${id}-world` : id}`}${dark() ? "-night" : ""}.webp`;
 let seats = 4;
