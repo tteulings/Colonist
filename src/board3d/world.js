@@ -123,6 +123,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
         tn = instanceColor.rgb;
       #endif
       vC = color; vGlow = 0.; vSeat = mk > .5 && mk < 1.5 ? 1. : 0.; if (mk > 3.5 && mk < 4.5) vGlow = 1.; else if (mk > 1.5 && mk < 2.5) vGlow = .92; else if (vSeat > .5) { vC = color * tn; vC = max(vec3(0.), mix(vec3(dot(vC, vec3(.2126, .7152, .0722))), vC, 1.12)); }
+      if (mk < .5 && abs(tn.r - .9375) + abs(tn.g - .9375) + abs(tn.b - .9375) < .003) vC = color * vec3(.36, .33, .31); /* the white player: dark walls and dark paving, so that the white roofs and kerbs stand out from paths, sand and boardwalks */
       #ifdef LEAFY
         vC = color * tn;
       #endif
@@ -168,7 +169,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
         c = mix(c, vec3(4.2, 2.1, .62), vGlow * uNight);
         gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   }
-  let haloK = 0.6; const haloU = { uC: u(new Color()), uA: u(0.6) }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); float k = 1. - smoothstep(.80, 1., w); gl_FragColor = min(vS.r, min(vS.g, vS.b)) > .97 ? vec4(.96, .91, .78, .5 * k) /* the robber */ : vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * k); }" }));
+  let haloK = 0.6; const haloU = { uC: u(new Color()), uA: u(0.6) }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); float k = 1. - smoothstep(.80, 1., w); gl_FragColor = min(vS.r, min(vS.g, vS.b)) > .97 ? vec4(.96, .91, .78, .5 * k) /* the robber */ : abs(vS.r - .9375) + abs(vS.b - .9375) < .003 ? vec4(.07, .065, .06, uA * .75 * k) /* round the white player it is dark */ : vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * k); }" }));
   // ── the water: how deep it is comes from the height map, so the foam follows every rock ──
   const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uGlit: u(1), uDeep: u(new Color("#0d4a72")), uMid: u(new Color("#1a7f93")), uShal: u(new Color("#5cbcab")) };
   const seaMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: seaU, vertexShader: "varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `${LIGHT}
