@@ -4,9 +4,10 @@
 import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
 import { effectivePalette } from "./themes/manager.js";
 import { board3dOn, worldShown } from "./board3d-view.js";
-const dark = () => effectivePalette() === "night", src = (id) => `./assets/start3d/${id === "island" && worldShown(seats) ? "island-world" : id}${dark() ? "-night" : ""}.webp`;
+const WORLD = ["island", "seafarers", "randsea"]; // the maps with a picture of the realistic world (assets/start3d/<id>-world.webp)
+const dark = () => effectivePalette() === "night", src = (id) => `./assets/start3d/${WORLD.includes(id) && worldShown(seats, id) ? `${id}-world` : id}${dark() ? "-night" : ""}.webp`;
 let seats = 4;
-/** How many players are chosen: the Island card shows the island that opens with that many (worldShown in src/board3d-view.js). */
+/** How many players are chosen: a card shows the look that opens with that many (worldShown in src/board3d-view.js). */
 export const mapSeats = (n) => { seats = n; };
 const loaded = new Set(); // pictures this page has shown: a card written again shows them straight away
 const key = () => (board3dOn() ? `3d:${dark() ? 1 : 0}${worldShown(seats) ? "w" : ""}:` : "") + thumbKey();

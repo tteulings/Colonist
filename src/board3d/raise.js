@@ -5,7 +5,7 @@ import { Batch, M, box, SEAT, WINDOW } from "./geo.js";
 
 const clamp = (v) => Math.max(0, Math.min(1, v)), part = (u, a, b) => clamp((u - a) / (b - a)), out3 = (k) => 1 - (1 - k) ** 3, ease = (k) => k * k * (3 - 2 * k);
 /** Seconds a piece of your own takes; opt.tempo makes it shorter for the others and for a fast game. */
-export const TAKES = { settlement: 1.15, city: 1.2, road: 0.95, robber: 0.9 }, FADE = 0.35;
+export const TAKES = { settlement: 1.15, city: 1.2, road: 0.95, ship: 0.95, robber: 0.9 }, FADE = 0.35;
 
 function pick(g, want, look = (k) => k) { // some triangles of a finished shape, as a shape of their own
   const A = g.attributes, L = {}, names = Object.keys(A); names.forEach((n) => { L[n] = []; });
@@ -42,3 +42,5 @@ export const flagUp = (u) => out3(part(u, 0.9, 1));
 export function stretches(u, n) { let done = 0; const air = []; for (let i = 0; i < n; i += 1) { const k = part(u, i / n * 0.84, i / n * 0.84 + 0.16); if (k >= 1 && !air.length) done += 1; else if (k > 0 || i === 0) air.push([i, 0.11 * (1 - k * k)]); } return { done, air }; }
 /** The robber: down, a small dip as it lands, and the dark on its tile that comes with it. */
 export function lands(u) { const f = part(u, 0, 0.52), q = part(u, 0.52, 0.9); return { up: 0.95 * (1 - f * f), squash: f < 1 ? 1.06 : 1 - 0.2 * Math.sin(q * Math.PI) * (1 - q * 0.5), shade: 0.80 - 0.62 * f, rim: out3(part(u, 0.46, 0.86)) }; }
+/** A ship sails in: how far it still is, along its own line, how large, and how much of the sail has rolled down. */
+export function sailsIn(u) { return { far: 0.34 * (1 - part(u, 0, 0.8)) ** 2, size: 0.4 + 0.6 * out3(part(u, 0, 0.4)), sail: 0.12 + 0.88 * ease(part(u, 0.3, 0.92)) }; }
