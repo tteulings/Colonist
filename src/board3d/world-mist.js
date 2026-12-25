@@ -1,7 +1,7 @@
 // w103 3D board, the WORLD look: the mist of the Mist map, one bank over every tile nobody has found. It is made from what everybody sees: which tiles are
 // still covered, and nothing else is known here (src/board3d/adapter.js; test: tests/board3d-mist-w103.mjs). In the middle it lets nothing through at all;
 // towards the tiles in sight it gets lower and thinner, and beyond the edge of the map it lies out over the sea.
-import { BufferGeometry, Float32BufferAttribute } from "../vendor/three-board3d.js";
+import { BufferGeometry, Float32BufferAttribute, DataTexture, LinearFilter } from "../vendor/three-board3d.js";
 import { inHexN, S3 } from "./terrain.js";
 
 /** Distance to a tile of size 1 (0 inside). */
@@ -14,34 +14,46 @@ export function around(hexes) { const key = (x, z) => `${Math.round(x * 4)},${Ma
 export const RISE = "uniform vec4 uUp[3]; float rise(vec2 p){ float y = 0.; for (int i = 0; i < 3; i++) { vec2 l = abs(p - uUp[i].xy); float d = max(l.x, l.x * .5 + l.y * .8660254) / .8660254; y += uUp[i].z * smoothstep(.98, .74, d); } return y; }";
 const LOW = 0.5, HIGH = 1.1;
 /** How deep in the mist a point is: 0 at its edge, more further in. */
-export const depthIn = (fog, clear, x, z) => { const o = nearest(fog, x, z, 1); return o >= 0.95 ? -0.1 : Math.min(nearest(clear, x, z, HIGH), o > 0 ? 0.62 - o * 0.95 : HIGH); };
+export const depthIn = (fog, clear, x, z) => {
+  if (nearest(fog, x, z, 0.01) <= 0) return nearest(clear, x, z, HIGH); let e = 0; for (const h of fog) { const d = Math.hypot(x - h.x, z - h.z); if (d < 4) e += Math.exp(-3 * d); } // beyond the map: a round, soft edge, not the outline of the tiles
+  const o = e ? -Math.log(e) / 3 - 0.45 + 0.17 * Math.sin(x * 1.9 + z * 0.8 + 1.1) + 0.13 * Math.sin(z * 2.7 - x * 1.3) + 0.09 * Math.sin(x * 4.3 + z * 3.1) : 9; /* ragged by where it lies, nothing else */ return o >= 1.5 ? -0.1 : Math.min(nearest(clear, x, z, HIGH), 0.8 - Math.max(0, o) * 0.6);
+};
 
 export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
-  const mat = mine(new ShaderMaterial({ transparent: true, depthWrite: false, defines: { ...defines }, uniforms: { ...U, uLift: { value: 1 } }, vertexShader: `
+  const mat = mine(new ShaderMaterial({ transparent: true, depthWrite: false, defines: { ...defines }, uniforms: { ...U }, vertexShader: `
     attribute vec2 deep; varying vec3 vP; varying float vD; uniform float uT, uLift; uniform sampler2D uGrain;
-    void main(){ float d = mix(deep.y, deep.x, uLift); vec3 p = position; vec4 a = texture2D(uGrain, p.xz * .085 + uT * vec2(.0016, .0008)), b = texture2D(uGrain, p.xz * .031 - uT * vec2(.0007, .0011)); float n = a.b * .6 + b.g * .4;
+    void main(){ float d = mix(deep.y, deep.x, uLift); vec3 p = position; vec4 a = texture2D(uGrain, p.xz * .062 + uT * vec2(.0016, .0004)), b = texture2D(uGrain, p.xz * .024 - uT * vec2(.0009, .0006)); float n = a.b * .6 + b.g * .4;
       p.y = .13 + smoothstep(.06, .75, d) * (.15 + .34 * n); vP = p; vD = d; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`, fragmentShader: `${LIGHT}
     varying vec3 vP; varying float vD;
-    float puff(vec2 p){ vec4 a = texture2D(uGrain, p * .085 + uT * vec2(.0016, .0008)), b = texture2D(uGrain, p * .031 - uT * vec2(.0007, .0011)), c = texture2D(uGrain, p * .21 + uT * vec2(-.0021, .0016)); return a.b * .5 + b.g * .32 + c.g * .30; }
-    void main(){ vec2 p = vP.xz; float n = puff(p), k = .05, nx = puff(p + vec2(k, 0.)), nz = puff(p + vec2(0., k)), f = texture2D(uGrain, p * .33 + uT * .003).g;
-      float a = smoothstep(.02, .34, vD + (n - .55) * .34 + (f - .5) * .10 * (1. - smoothstep(.3, .6, vD))); if (vD > .62) a = 1.; if (vD <= 0.) a = 0.; a *= smoothstep(0., .07, vD); if (a < .004) discard;
-      vec3 N = normalize(vec3((n - nx) / k * .34, 1., (n - nz) / k * .34)); float nl = clamp(dot(N, uSunDir) * .72 + .28, 0., 1.), sh = cloud(p);
-      vec3 alb = mix(vec3(.50, .56, .61), vec3(.80, .83, .85), smoothstep(.36, .76, n)); vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .92) * mix(.9, 1., smoothstep(.0, .5, vD)); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
-  let was = null, geo = null, go = false; const lift = mat.uniforms.uLift, up = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], ease = (k) => k * k * (3 - 2 * k), move = () => { const k = Math.max(0, Math.min(1, (lift.value - 0.12) / 0.8)); up.forEach((q) => { q[2] = q[3] ? -LOW * (1 - ease(k)) : 0; }); }, flat = () => { U.uUp.value = up.flat(); };
+    vec2 wind(vec2 p){ return vec2(p.x * .8 + p.y * .6, (p.y * .8 - p.x * .6) * 2.1); }
+    float low(vec2 p){ vec2 q = wind(p); return texture2D(uGrain, q * .05 + uT * vec2(.0010, .0003)).b * .6 + texture2D(uGrain, q * .021 - uT * vec2(.0006, .0004)).g * .4; }
+    float high(vec2 p){ vec2 q = wind(p); return texture2D(uGrain, q * .036 + uT * vec2(.0030, .0006) + .37).b * .7 + texture2D(uGrain, q * .11 + uT * vec2(.0036, .0010)).b * .3; }
+    // two layers: a quiet grey-blue one below, that lets nothing through, and drawn-out wisps over it that go faster and lie higher
+    void main(){ vec2 p = vP.xz; vec3 to = normalize(cameraPosition - vP); float n = low(p), k = .14; vec2 up = p - to.xz / max(.3, to.y) * .16; float w = smoothstep(.46, .74, high(up)), ws = smoothstep(.46, .74, high(up + uSunDir.xz * .22));
+      float e = 1. - smoothstep(.4, .7, vD), a = smoothstep(.02, .46, vD + ((n - .5) * .7 + (w - .4) * .22) * e); a = mix(1., a, e) * smoothstep(0., .14, vD); if (a < .004) discard;
+      vec3 N = normalize(vec3((n - low(p + vec2(k, 0.))) / k * .55, 1., (n - low(p + vec2(0., k))) / k * .55)); float nl = clamp(dot(N, uSunDir) * .75 + .25, 0., 1.), sh = clouds(p);
+      vec3 base = mix(vec3(.24, .32, .40), vec3(.42, .51, .59), smoothstep(.34, .68, n)) * (1. - .24 * ws * (1. - w)), alb = mix(base, vec3(.60, .68, .74), w * .72);
+      vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .88) * mix(1., .50, uNight); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
+  let was = null, geo = null, go = false, time = 1, shade = null; // time: 0..1 of a tile being found
+  const lift = U.uLift, up = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], ease = (k) => k * k * (3 - 2 * k), move = () => { const c = (q) => Math.max(0, Math.min(1, q)), k = c((time - 0.42) / 0.58); lift.value = ease(c(time / 0.6)); /* first the mist goes, then the land comes up */ up.forEach((q) => { q[2] = q[3] ? -LOW * (1 - ease(k)) : 0; }); }, flat = () => { U.uUp.value = up.flat(); };
   let news = new Set(); const M = {
     /** Its number waits until the mist is half gone. */
-    get hidden() { return lift.value < 0.5 && news.size > 0; }, waits: (id) => lift.value < 0.5 && news.has(id),
-    mat, get geo() { return geo; }, get lifting() { return go && lift.value < 1; },
+    get hidden() { return time < 0.6 && news.size > 0; }, waits: (id) => time < 0.6 && news.has(id),
+    mat, get geo() { return geo; }, get lifting() { return go && time < 1; },
     /** The ground of what was found is painted: now the mist goes up from it. */
-    open(calm) { if (lift.value < 1) { go = true; if (calm) lift.value = 1; move(); flat(); } }, pass(dt) { if (go) lift.value = Math.min(1, lift.value + dt / 1.1); move(); flat(); },
+    open(calm) { if (time < 1) { go = true; if (calm) time = 1; move(); flat(); } }, pass(dt) { if (go) time = Math.min(1, time + dt / 1.05); move(); flat(); },
     /** The tiles that are covered now. */
     set(B, R) {
-      const fog = B.hexes.filter((h) => h.resource === "fog"), k = fog.map((h) => h.id).join(); if (was?.k === k && was.key === B.key) return; const old = was?.key === B.key ? was : null; go = false; lift.value = old ? 0 : 1; const found = old ? B.hexes.filter((h) => h.resource !== "fog" && old.ids.has(h.id)) : [], rises = found.filter((h) => h.resource !== "sea" && !h.lake); news = new Set(found.map((h) => h.id)); up.forEach((q, i) => { const h = rises.length <= 3 && rises[i]; q[0] = h ? h.x : 0; q[1] = h ? h.z : 0; q[3] = h ? 1 : 0; }); move(); flat();
+      const fog = B.hexes.filter((h) => h.resource === "fog"), k = fog.map((h) => h.id).join(); if (was?.k === k && was.key === B.key) return; const old = was?.key === B.key ? was : null; go = false; time = old ? 0 : 1; const found = old ? B.hexes.filter((h) => h.resource !== "fog" && old.ids.has(h.id)) : [], rises = found.filter((h) => h.resource !== "sea" && !h.lake); news = new Set(found.map((h) => h.id)); up.forEach((q, i) => { const h = rises.length <= 3 && rises[i]; q[0] = h ? h.x : 0; q[1] = h ? h.z : 0; q[3] = h ? 1 : 0; }); move(); flat();
       const clear = B.hexes.filter((h) => h.resource !== "fog"), n = Math.ceil(2 * R / step), s = 2 * R / n, m = n + 1, D = new Float32Array(m * m), P = [], A = [], ix = [], id = new Int32Array(m * m).fill(-1), v = (q) => { if (id[q] < 0) { id[q] = P.length / 3; const i = q % m, j = (q - i) / m; P.push(i * s - R, 0, j * s - R); A.push(D[q], old?.m === m ? old.D[q] : D[q]); } return id[q]; };
       for (let j = 0; j < m; j += 1) for (let i = 0; i < m; i += 1) D[j * m + i] = depthIn(fog, clear, i * s - R, j * s - R);
       for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) { const q = j * m + i, c = [q, q + 1, q + m, q + m + 1]; if (Math.max(...c.map((o) => Math.max(D[o], old?.m === m ? old.D[o] : -1))) <= 0) continue; if ((i + j) % 2) ix.push(v(c[0]), v(c[2]), v(c[3]), v(c[0]), v(c[3]), v(c[1])); else ix.push(v(c[0]), v(c[2]), v(c[1]), v(c[1]), v(c[2]), v(c[3])); }
-      const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(P, 3)); g.setAttribute("deep", new Float32BufferAttribute(A, 2)); g.setIndex(ix); geo = g; was = { k, key: B.key, m, D, ids: new Set(fog.map((h) => h.id)) };
+      const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(P, 3)); g.setAttribute("deep", new Float32BufferAttribute(A, 2)); g.setIndex(ix); geo = g;
+      const T = new Uint8Array(m * m * 2); for (let q = 0; q < m * m; q += 1) { T[q * 2] = 255 * Math.max(0, Math.min(1, D[q])); T[q * 2 + 1] = old?.m === m ? 255 * Math.max(0, Math.min(1, old.D[q])) : T[q * 2]; } shade?.dispose(); shade = new DataTexture(T, m, m, 1030 /* two channels: now, before */); shade.minFilter = shade.magFilter = LinearFilter; shade.needsUpdate = true; U.uMist.value = shade; U.uMistAt.value = [1 / (s * m), (R / s + 0.5) / m]; // for the soft shadow on the land and the sea beside it
+      was = { k, key: B.key, m, D, ids: new Set(fog.map((h) => h.id)) };
     },
-    };
+    off() { U.uMistAt.value = [0, 0]; },
+    dispose() { shade?.dispose(); shade = null; },
+  };
   return M;
 }

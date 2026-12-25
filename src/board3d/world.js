@@ -26,7 +26,7 @@ function waveTexture() {
 
 /** Light, shared by land, pieces and water. */
 const LIGHT = `
-  uniform vec3 uSunDir, uSun, uSkyTop, uSkyLow, uGround, uHaze; uniform vec4 uFog; uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; uniform float uT, uNight, uExp; uniform sampler2D uGrain; uniform vec2 uCloud;
+  uniform vec3 uSunDir, uSun, uSkyTop, uSkyLow, uGround, uHaze; uniform vec4 uFog; uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; uniform float uT, uNight, uExp; uniform sampler2D uGrain, uMist; uniform vec2 uCloud, uMistAt; uniform float uLift;
   float sunAt(vec3 p){ vec4 q = uShadowM * vec4(p, 1.); vec3 c = q.xyz / q.w; if (c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1. || c.z > 1.) return 1.; c.z -= .0012;
     #if TAPS > 1
     const float r = 2.1 / 2048.; float s = texture(uShadow, c + vec3(r, .4 * r, 0.)) + texture(uShadow, c + vec3(-r, -.4 * r, 0.)) + texture(uShadow, c + vec3(-.4 * r, r, 0.)) + texture(uShadow, c + vec3(.4 * r, -r, 0.)); return smoothstep(0., 1., s * .25);
@@ -34,7 +34,8 @@ const LIGHT = `
     return texture(uShadow, c);
     #endif
   }
-  float cloud(vec2 p){ vec2 q = p * .021 + vec2(uT * .0011, uT * .0005); float n = texture2D(uGrain, q).b; return 1. - uCloud.x * smoothstep(uCloud.y, uCloud.y + .13, n); }
+  float clouds(vec2 p){ vec2 q = p * .021 + vec2(uT * .0011, uT * .0005); float n = texture2D(uGrain, q).b; return 1. - uCloud.x * smoothstep(uCloud.y, uCloud.y + .13, n); }
+  float cloud(vec2 p){ float c = clouds(p); if (uMistAt.x > 0.) { vec2 q = texture2D(uMist, (p + uSunDir.xz / max(.35, uSunDir.y) * .32) * uMistAt.x + uMistAt.y).rg; c *= 1. - .5 * smoothstep(.03, .5, mix(q.g, q.r, uLift)); } return c; } // the shadow of the mist (world-mist.js)
   vec3 sky(vec3 n){ return mix(uGround, mix(uSkyLow, uSkyTop, clamp(n.y, 0., 1.)), smoothstep(-.6, .35, n.y)); }
   vec3 air(vec3 c, vec3 p){ float d = distance(p, cameraPosition), f = (1. - exp(-max(0., d - uFog.x) * uFog.y)) * uFog.z * exp(-max(0., p.y) * uFog.w); return mix(c, uHaze, f); }
   vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
@@ -96,7 +97,7 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
 
 export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   const own = (x) => own0(seasonWorld(x)), L = LEVELS[level] || LEVELS.full, u = (v) => ({ value: v }), grain = own(grainTexture()), waves = own(waveTexture()), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
-  const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uUp: { value: new Array(12).fill(0) } /* see world-mist.js */, uCloud: u(new Vector2(0.4, 0.55)) };
+  const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uUp: { value: new Array(12).fill(0) } /* see world-mist.js */, uCloud: u(new Vector2(0.4, 0.55)), uLift: u(1), uMist: u(grain), uMistAt: { value: [0, 0] } };
   const tiles = new Uint8Array(64 * 64 * 4), tileT = own(new DataTexture(tiles, 64, 64, RGBA)); tileT.minFilter = tileT.magFilter = NEAREST;
   const target = (aniso, N = L.bake) => { const t = own(new WebGLRenderTarget(N, N, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }; let skin = target(L.lean ? 1 : 3), form = target(1);
   const paintU = { uH: u(null), uTiles: u(tileT), uGrain: u(grain), uR: u(6), uO: { value: [0, 0, 0, 0] }, uOut: u(0), uBake: u(L.bake), uPit: { value: [] } }, painter = own(new ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT, uniforms: paintU, depthTest: false, depthWrite: false }));
@@ -228,7 +229,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
     if (all) { steps = []; began = performance.now(); }
     const now = kinds(B), R = extent + 1.7, next = yield* landJob(B, home, R, L.map, all ? null : land, near); next.key = B.key; next.kinds = now; land = next; yield;
     const half = new Uint16Array(land.H.length * 2); land.H.forEach((v, i) => { half[i * 2] = DataUtils.toHalfFloat(v); half[i * 2 + 1] = DataUtils.toHalfFloat(land.D[i]); }); field?.dispose(); field = new DataTexture(half, L.map, L.map, 1030 /* two channels: height, distance to the tiles */, HalfFloatType); field.minFilter = field.magFilter = LinearFilter; field.needsUpdate = true; paintU.uH.value = seaU.uH.value = field; paintU.uR.value = landU.uR.value = seaU.uR.value = R; yield;
-    mesh(); if (B.mist) mist.set(B, R); yield; paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
+    mesh(); if (B.mist) mist.set(B, R); else mist.off(); yield; paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
 mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compile() : null; yield () => !brush || brush.done; mark("painter");
     chart(wanted); const grid = (n) => Array.from({ length: n * n }, (_, i) => [(i % n) / n, Math.floor(i / n) / n, (i % n + 1) / n, (Math.floor(i / n) + 1) / n]);
     if (!all || quick) { if (all) { paintU.uBake.value = L.bake; [skin, form].forEach((t) => t.setSize(L.bake, L.bake)); } const boxes = all ? grid(4) : near.map(boxOf); for (const i of [0, 1]) for (let k = 0; k < boxes.length; k += 1) { dab(i, boxes[k], k === boxes.length - 1); yield "gpu"; } if (all) { on.compile(); on.warm(); } ready = true; return; }
@@ -278,7 +279,7 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
   function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
   function drawn() { if (gate || lite || fine) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, mist, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
+    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, mist, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); mist.dispose(); } },
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
     frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; haloU.uA.value = haloK * clamp((d - 3) / 11 + 0.35, 0.35, 1); U.uSunDir.value.copy(sun.position).normalize(); },
   };
