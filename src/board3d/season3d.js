@@ -25,7 +25,7 @@ export function groundSnow(kind, x, z, id, c) {
 /** A flat five-pointed star, its face turned to the camera (yaw: where the camera looks from; tilted back to meet its look from above). */
 function star(r, yaw) {
   const sh = new Shape(); for (let i = 0; i < 10; i += 1) { const a = Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.44 : r; if (i) sh.lineTo(Math.cos(a) * q, Math.sin(a) * q); else sh.moveTo(Math.cos(a) * q, Math.sin(a) * q); }
-  const g = new ExtrudeGeometry(sh, { depth: r * 0.22, bevelEnabled: false }); g.translate(0, 0, -r * 0.11); g.rotateX(-0.45); g.rotateY(yaw); return g;
+  const g = new ExtrudeGeometry(sh, { depth: r * 0.22, bevelEnabled: false }); g.clearGroups(); /* one draw with the rest of its batch, not one per face group (and again in the shadow) */ g.translate(0, 0, -r * 0.11); g.rotateX(-0.45); g.rotateY(yaw); return g;
 }
 export function decoratedFir(b, X, y, Z, s = 1, yaw = 0) {
   // w99 a real Christmas tree: four pointed tiers with snow on their tops, a bright star, coloured balls that read by day, warm lights (lamps:
