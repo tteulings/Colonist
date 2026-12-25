@@ -55,10 +55,10 @@ function* candle(s, r, night) {
   if (night) s.add(G([[0.001, 0], [0.04, 0.03], [0.052, 0.075], [0.038, 0.15], [0.015, 0.215], [0.001, 0.25]], 12), M(0, 0.485, 0), (v) => col(v.y < 0.05 ? "#FFB347" : "#FFE2A0").multiplyScalar(v.y < 0.05 ? 7 : 12));
 }
 
-/** A curled paper streamer that rolled out over the wood: loops lying on their side, looser and looser. */
+/** A curled paper streamer that rolled out over the wood: a corkscrew lying on its side, looser and looser, so that you see its bands from above. */
 function streamer(s, x, z, a, len, color, r) {
-  const c = Math.cos(a), n = Math.sin(a), N = 150, w = 0.075, turns = 6.5, P = [], Q = [], hue = col(color), back = hue.clone().lerp(col("#FFFFFF"), 0.35), at = (t) => { const R = 0.075 + 0.04 * t, f = t * turns * TAU, u = t * len + Math.sin(f) * R * 0.55, v = Math.sin(t * 3 + a) * 0.07; return [u, R + Math.cos(f + Math.PI) * R + 0.004, v]; };
-  const put = (list, i, j) => { const [u, y, v] = at(i / N), v1 = v + j * w + (i / N) * turns * 0.012; list.push(x + c * u - n * v1, y, z + n * u + c * v1); };
+  const c = Math.cos(a), n = Math.sin(a), N = 132, w = 0.088, turns = 5.5, P = [], Q = [], hue = col(color), back = hue.clone().lerp(col("#FFFFFF"), 0.45), sway = (r() - 0.5) * 0.5, at = (t) => { const R = 0.082 + 0.045 * t, f = t * turns * TAU + a; return [len * (t * 0.8 + t * t * 0.2), 0.004 + R * 0.8 * (1 + Math.sin(f)), Math.cos(f) * R + sway * t * t]; };
+  const put = (list, i, j) => { const [u0, y, v] = at(i / N), u = u0 + (j - 0.5) * w; list.push(x + c * u - n * v, y, z + n * u + c * v); };
   for (let i = 0; i < N; i += 1) { const quad = [[i, 0], [i, 1], [i + 1, 1], [i, 0], [i + 1, 1], [i + 1, 0]]; quad.forEach(([p, q]) => put(P, p, q)); [...quad].reverse().forEach(([p, q]) => put(Q, p, q)); }
   [[P, hue], [Q, back]].forEach(([l, k]) => { const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(l, 3)); g.computeVertexNormals(); s.add(g, null, k); });
 }
@@ -74,7 +74,7 @@ function* plate(s, r) {
 
 /** Three streamers that rolled away from each other, and a little confetti. */
 function* streamers(s, r) {
-  for (const [x, z, a, l, c] of [[-0.72, 0.12, -0.5, 0.95, "#D9483B"], [-0.45, 0.42, 0.02, 1.05, "#F0B02E"], [0.02, -0.38, 0.55, 0.72, "#2F9AA0"]]) { yield; streamer(s, x, z, a, l, c, r); }
+  for (const [x, z, a, l, c] of [[-0.66, -0.12, -0.42, 1.0, "#D9483B"], [-0.6, 0.3, 0.12, 1.15, "#F0B02E"], [0.2, -0.36, 0.75, 0.6, "#2F9AA0"]]) { yield; streamer(s, x, z, a, l, c, r); }
   yield; for (let i = 0; i < 26; i += 1) { const a = r() * TAU, q = 0.15 + Math.sqrt(r()) * 0.65; s.add(DOT, M(Math.cos(a) * q, 0.006, Math.sin(a) * q), ["#D9483B", "#F0B02E", "#2F9AA0", "#F4EFE4"][i % 4]); }
 }
 
