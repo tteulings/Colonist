@@ -64,8 +64,8 @@ function hidden(B, nodes) {
 }
 /** Where the harbour cards lie: near their own side of the island, on the screen in the starting view (which is as wide as the land), off the land, off each
  *  other and clear of every corner where a village or city may come, now or later; no road, village or city ever hides the print. The printed jetties lead to the two corners. */
-function layCards(B, land, wide) {
-  const nodes = B.nodes.filter((n) => n.adjacentHexes.some((i) => isLand(B.hexes[i]))), list = B.ports.map((p) => { const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z); return { type: p.type, A, C, mx, mz, nx: (mx - h.x) / L, nz: (mz - h.z) / L }; });
+function layCards(B, land, wide, which = B.ports, fixed = []) {
+  const nodes = B.nodes.filter((n) => n.adjacentHexes.some((i) => isLand(B.hexes[i]))), list = which.map((p) => { const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z); return { type: p.type, A, C, mx, mz, nx: (mx - h.x) / L, nz: (mz - h.z) / L }; });
   const hid = hidden(B, nodes);
   const best = (p, rest) => {
     let low = 1e9, at = null, sure = false; const lost = (c) => (sure ? c >= low : c > low) /* of equals the first in the full round */, by = land.filter((h) => Math.hypot(h.x - p.mx, h.z - p.mz) < 3.4), corners = nodes.filter((n) => Math.hypot(n.x - p.mx, n.z - p.mz) < 2.9); // the others are too far away to count
@@ -83,7 +83,7 @@ function layCards(B, land, wide) {
     }
     return Object.assign(p, at);
   };
-  list.sort((a, b) => Math.abs(b.mx) - Math.abs(a.mx)).forEach((p, i) => best(p, list.slice(0, i))); for (let k = 0; k < 2; k += 1) list.forEach((p) => best(p, list.filter((o) => o !== p))); return list;
+  list.sort((a, b) => Math.abs(b.mx) - Math.abs(a.mx)).forEach((p, i) => best(p, list.slice(0, i).concat(fixed))); for (let k = 0; k < 2; k += 1) list.forEach((p) => best(p, list.filter((o) => o !== p).concat(fixed))); return list;
 }
 
 // ── prints ──
@@ -132,11 +132,12 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
 
   // ── the ring of sea ──
   let outline = [], ports = [], R0 = 6;
-  let rob = null, wet = false, seaOf = null; // wet: water and fog are tiles here
-  /** Harbour cards on a map with water tiles: on the water beside their own coast, two on one tile above each other; at the rim of the board beside the coast. */
-  function wetPorts(B) {
-    const on = {}, list = B.ports.map((p) => { const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], w = B.hexes[e.hexIds.find((i) => i !== h.id)], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z), nx = (mx - h.x) / L, nz = (mz - h.z) / L, q = { type: p.type, A, C, mx, mz, nx, nz, x: w ? w.x : mx + nx * 0.5, z: w ? w.z : mz + nz * 0.42 }; if (w) (on[w.id] ||= []).push(q); return q; });
-    Object.values(on).filter((l) => l.length > 1).forEach((l) => l.sort((a, b) => a.mz - b.mz).forEach((q, i) => { q.z += (i - (l.length - 1) / 2) * (HH * 2 + 0.03); })); return list;
+  let rob = null, wet = false, seaOf = null, broad = 0; // wet: water and fog are tiles here
+  /** Harbour cards on a map with water tiles: in the middle of the water tile beside their coast; two that share one, and those at the rim of the board, get a place of their own (layCards). */
+  function wetPorts(B, wide) {
+    const water = (p) => B.edges[p.edgeId].hexIds.find((i) => B.hexes[i].resource === "sea"), n = {}; B.ports.forEach((p) => { const w = water(p); if (w != null) n[w] = (n[w] || 0) + 1; }); const alone = (p) => n[water(p)] === 1;
+    const mid = B.ports.filter(alone).map((p) => { const [A, C] = B.edges[p.edgeId].nodes.map((i) => B.nodes[i]), w = B.hexes[water(p)], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(w.x - mx, w.z - mz); return { type: p.type, A, C, mx, mz, nx: (w.x - mx) / L, nz: (w.z - mz) / L, x: w.x, z: w.z }; });
+    const rim = layCards(B, B.hexes, wide, B.ports.filter((p) => water(p) == null), mid); return mid.concat(rim, layCards(B, B.hexes.filter((h) => h.resource !== "sea"), wide, B.ports.filter((p) => n[water(p)] > 1), mid.concat(rim)));
   }
   function sea(B) {
     const solid = wet ? B.hexes : B.hexes.filter((h) => !h.lake), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, wide = Math.max(Math.max(...solid.map((h) => Math.abs(h.x))) + S3 / 2, (Math.max(...solid.map((h) => Math.abs(h.z))) + 1) * 0.66 /* a long map stands smaller on the screen: more room beside it */), far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
@@ -147,7 +148,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
     // w110 a bay, a lake or a narrow neck: water that a ring round the land would leave open. Then the sea is one sheet that runs on under the tiles
     let open = false; for (let i = 0; i < N && !open; i += 9) { const a = i / N * TAU; for (let t = 0; t < inner[i] - 0.1 && !open; t += 0.15) open = dist(Math.cos(a) * t, Math.sin(a) * t) > 0.06; }
     // harbour cards lie on the ring, straight for the reader
-    ports = wet ? wetPorts(B) : layCards(B, solid, wide);
+    ports = wet ? wetPorts(B, broad = wide) : layCards(B, solid, wide);
     const P = ports.map((p) => Math.atan2(p.z, p.x)), gap = (a, b) => Math.abs(((a - b) % TAU + TAU * 1.5) % TAU - Math.PI), cuts = Array.from({ length: 6 }, (_, i) => { let best = 0, m = -1; for (let k = -20; k <= 20; k += 1) { const a = (i + 0.5) / 6 * TAU + k * 0.0145, q = Math.min(...P.map((b) => gap(a, b)), 0.3) - Math.abs(k) * 0.002; if (q > m) { m = q; best = a; } } return best; });
     // print: shallow water along the coast, deeper outwards, small waves, a jetty from each harbour card to its two corners
     const S = 2048, x = seaC[1], k = S / 2 / R0; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#2E95A2"; x.fillRect(0, 0, S, S); x.setTransform(k, 0, 0, k, S / 2, S / 2); x.lineJoin = x.lineCap = "round";
@@ -233,7 +234,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
     *adorn(V, no) { if (!season) return; const signs = ports.map((p) => { const l = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => V.project([p.x + a * HW, TOP + 0.05, p.z + b * HH])), X = l.map((q) => q[0]), Y = l.map((q) => q[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }); decor = yield* findPlaces(season, V, [...no, ...signs], reach, DESK); decor.forEach((d) => photo.grow(Math.max(photo.R, Math.hypot(d.x, d.z) + d.r + 0.1))); yield* dress(); },
     keep: (V) => decor.map((d) => span(V, d)), get decor() { return decor; },
     inWay, floor: DESK, rest: (seed, room) => atRest({ seed, room, floor: DESK }), roll, rolling, reach, dice, clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); photo.bake(); }, get busy() { return !!act; }, seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); } /* a chosen moment of the throw (tests, pictures) */,
-    get ports() { return ports; }, set(B, yaw, reshaped, chosen) { if (reshaped) { laid = ""; if (wet && seaOf === B.key) ports = wetPorts(B); /* a tile was turned: the sea round the board stays */ else { wet = B.hexes.some((h) => h.resource === "sea" || h.resource === "fog"); if (wet) more(); sea(B); seaOf = B.key; } } rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
+    get ports() { return ports; }, set(B, yaw, reshaped, chosen) { if (reshaped) { laid = ""; if (wet && seaOf === B.key) ports = wetPorts(B, broad); /* a tile was turned: the sea round the board stays */ else { wet = B.hexes.some((h) => h.resource === "sea" || h.resource === "fog"); if (wet) more(); sea(B); seaOf = B.key; } } rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
     /** Only the pieces; with a tile chosen for the robber its number moves aside too. */
     pieces(B, yaw, chosen) { rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); }, get signs() { return ports.map((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p.x + a * HW, TOP + 0.05, p.z + b * HH])); }, get outline() { return outline.map(([x, z]) => [x, TOP - 0.02, z]).concat(ports.flatMap((p) => [[p.x - 0.44, TOP, p.z], [p.x + 0.44, TOP, p.z]])); },
     photo, light(on) { const turned_ = night !== !!on; night = !!on; photo.light(night); if (turned_ && last) pieces(...last); if (turned_ && decor.length) for (const _ of dress()); },
