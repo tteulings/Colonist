@@ -108,7 +108,7 @@ export function createBoard3D(canvas, opt = {}) {
       S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); herd.set(S.sheep); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
       S.huts = gather("houses");
     }
-    if (before) grown(before); ports(); pieces();
+    if (before) grown(before); if (world && !jobOf("robber")) world.recolour(B); ports(); pieces();
     birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber), S.places); live(); if (!fresh && robberWas !== B.robber) soon(() => robberCame(robberWas), delay); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
     if (fresh) { tween = null; fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
   }
