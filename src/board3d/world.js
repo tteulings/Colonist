@@ -123,7 +123,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
         tn = instanceColor.rgb;
       #endif
       vC = color; vGlow = 0.; vSeat = mk > .5 && mk < 1.5 ? 1. : 0.; if (mk > 3.5 && mk < 4.5) vGlow = 1.; else if (mk > 1.5 && mk < 2.5) vGlow = .92; else if (vSeat > .5) { vC = color * tn; vC = max(vec3(0.), mix(vec3(dot(vC, vec3(.2126, .7152, .0722))), vC, 1.12)); }
-      if (mk < .5 && abs(tn.r - .9375) + abs(tn.g - .9375) + abs(tn.b - .9375) < .003) vC = color * vec3(.36, .33, .31); /* the white player: dark walls and dark paving, so that the white roofs and kerbs stand out from paths, sand and boardwalks */
+      if (mk < .5 && abs(tn.r - .9375) + abs(tn.g - .9375) + abs(tn.b - .9375) < .003) vC = color * vec3(.24, .22, .21); /* the white player: dark walls and dark paving, so that the white roofs and kerbs stand out from paths, sand and boardwalks */
       #ifdef LEAFY
         vC = color * tn;
       #endif
