@@ -94,7 +94,7 @@ export function scare(w) { if (!w.on) return; const on = w.d < w.lo - 1e-6 || w.
 export function carry(o, w) {
   Object.assign(w, { on: false, d: END, dir: 1, roll: o?.roll || 0, last: o?.last ?? -1 }); if (!o?.on) return w; const point = (q, d) => { let i = 0; while (i < q.cum.length - 2 && q.cum[i + 1] < d) i += 1; const t = (d - q.cum[i]) / (q.cum[i + 1] - q.cum[i]), A = q.pts[i], C = q.pts[i + 1]; return [A[0] + (C[0] - A[0]) * t, A[1] + (C[1] - A[1]) * t]; };
   const p = point(o, o.d), n = point(o, Math.min(o.L, o.d + 0.05)); let best = 0.03, at = null; for (let d = 0; d <= w.L; d += 0.02) { const q = point(w, d), l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < best) { best = l; at = d; } } if (at == null) return w;
-  if (o.L === w.L && best < 0.011) at = Math.abs(at - o.d) < 0.03 ? o.d : at; const m = point(w, Math.min(w.L, at + 0.05)), q = point(w, at), same = (n[0] - p[0]) * (m[0] - q[0]) + (n[1] - p[1]) * (m[1] - q[1]) >= 0; return Object.assign(w, { on: true, d: at, dir: same ? o.dir : -o.dir, face: o.face == null ? undefined : same ? o.face : -o.face, _trip: o._trip, _load: o._load /* w94 the train keeps looking the same way */, jolt: o.jolt, turn: o.turn, rush: o.rush, flip: o.flip });
+  if (o.L === w.L && best < 0.011) at = Math.abs(at - o.d) < 0.03 ? o.d : at; const m = point(w, Math.min(w.L, at + 0.05)), q = point(w, at), same = (n[0] - p[0]) * (m[0] - q[0]) + (n[1] - p[1]) * (m[1] - q[1]) >= 0; return Object.assign(w, { on: true, d: at, dir: same ? o.dir : -o.dir, jolt: o.jolt, turn: o.turn, rush: o.rush, flip: o.flip });
 }
 /** Who drives when, as on the flat board: one wagon on the whole board (cap 2 on a big one), from town to town, then some quiet seconds and the next player's. */
 export function makeTrips() {
