@@ -67,7 +67,7 @@ export function makeFireworks(scene, { own, order = 8 }) {
       if (o.busy) { queue = []; list.forEach((b) => { b.t = Math.max(b.t, LIFE - 0.5); }); } // while you choose a spot: what is there fades at once, nothing new
       else if (queue.length) { queue = queue.map((s) => s - dt); while (queue.length && queue[0] <= 0) { queue.shift(); launch(o); } }
       else if (!o.quiet && (wait -= dt) <= 0) { wait = rand(20, 38); queue = Math.random() < 0.4 ? [0, rand(1.2, 1.9)] : [0]; } // one or two, then 20 s or more
-      list.forEach((b) => { b.t += dt; }); list = list.filter((b) => b.t < LIFE);
+      if (o.hold != null) list.forEach((b) => { b.t = o.hold * LIFE; }); else list.forEach((b) => { b.t += dt; }); // (hold: tests and pictures keep one moment) list = list.filter((b) => b.t < LIFE);
       if (!list.length) { mesh.visible = false; return; }
       let i = 0; list.forEach((b) => { if (i > MAX - 3) return; const age = b.t / LIFE, tag = b.id + b.seed;
         const foot = o.sea + 0.02, top_ = b.y - b.r * 0.15; m.makeScale(b.r * 0.16, top_ - foot, 1).setPosition(b.x, (top_ + foot) / 2, b.z); mesh.setMatrixAt(i, m); k.setXYZ(i, 2, age, tag); i += 1; // the smoke trail first, under the burst
