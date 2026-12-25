@@ -45,6 +45,7 @@ const read = (t, roll) => { const last = t.frames.at(-1), p = t.pips(roll), l = 
 { // two functions of one name in the same scope: the last one wins without a word (after a merge the table never got its full picture)
   const { readFileSync, readdirSync } = await import("node:fs"), dir = new URL("../src/", import.meta.url), files = [...readdirSync(new URL("board3d/", dir)).filter((f) => f.endsWith(".js")).map((f) => `board3d/${f}`), "board3d-view.js", "look3d.js", "map-pics.js"], twice = []; let seen = 0;
   for (const f of files) { const s = readFileSync(new URL(f, dir), "utf8").split("\n"); for (const re of [/^(?:export )?(?:async )?function (\w+)/, /^  (?:async )?function (\w+)/, /^  (?:static )?(?:async )?((?:get |set )?\w+)\([^)]*\) \{/]) { let had = new Set(); s.forEach((l) => { if (re.source.startsWith("^  ") && /^\S/.test(l)) had = new Set(); /* another scope */ const m = l.match(re)?.[1]; if (!m || /^(if|for|while|switch|catch)$/.test(m)) return; seen += 1; if (had.has(m)) twice.push(`${f}: ${m}`); had.add(m); }); } }
+  ok(/new ResizeObserver\(\(\) => \{ if \(!this\.leaving\) this\.spread\(\); this\.board\?\.resize\(\)/.test(readFileSync(new URL("board3d-view.js", dir), "utf8")), "a turned phone: the picture takes the new size before it is drawn");
   ok(seen > 100 && !twice.length, "no module of the 3D board has two functions of one name", twice);
 }
 console.log(fails ? `${fails} of ${n} FAILED` : `table-w90 ok (${n} checks)`); process.exit(fails ? 1 : 0);

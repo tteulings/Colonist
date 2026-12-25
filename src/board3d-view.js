@@ -322,7 +322,7 @@ class View {
     // the board picks as the finger lifts; the click the browser makes of that same touch afterwards would press whatever the pick just opened there (a player in "Steal from"). As on the flat board: a touch on the board never becomes a click
     c.addEventListener("touchend", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     if (this.table) { const e = (this.say = document.createElement("span")); e.id = "b3dSay"; e.className = "sr-only"; e.setAttribute("role", "status"); e.setAttribute("data-i18n-skip", ""); c.after(e); } // the roll for who cannot see the dice (lieDice)
-    this.ro = new ResizeObserver(() => this.board?.resize()); this.ro.observe(document.getElementById("boardWrap"));
+    this.ro = new ResizeObserver(() => { if (!this.leaving) this.spread(); this.board?.resize(); }); /* w90 the table's picture first takes the new size (it covers the whole screen), then it is drawn */ this.ro.observe(document.getElementById("boardWrap"));
   }
   /** The game's own short notice, with a close button, where it covers nothing you need: never your hand, the bar with Build and End turn, or a spot. */
   async note(text, { kind = "", ms = 7000, action = null } = {}) {
