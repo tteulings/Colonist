@@ -47,7 +47,7 @@ export function townGeos() {
 }
 const face = (a) => Math.PI / 2 - a, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** One place: { g, m, s, t } like layoutPlace(). A village follows its three lanes; a city fills its wall, higher and closer toward the castle. */
-export function layoutTown(n, dirs, view, y) {
+export function layoutTown(n, dirs, view, y, big = 1) { // big: a village that much larger about its corner
   const out = [], R = rng(n.id * 131 + (n.structure === "city" ? 7 : 1)), turn = dirs[n.id % 3], city = n.structure === "city", put = (g, x, z, look, s, o = {}) => out.push({ g, m: M(n.x + x, y + (o.y || 0), n.z + z, face(look), s), s: o.shade ?? (R() - 0.5) * 0.36, t: o.t ?? R() * 0.5 }), got = [];
   const free = (x, z, r) => got.every(([a, b, q]) => Math.hypot(a - x, b - z) > r + q), lane = (x, z) => Math.min(...dirs.map((d) => { const u = Math.cos(d), v = Math.sin(d), t = x * u + z * v; return t > 0 ? Math.abs(-x * v + z * u) : 9; }));
   if (!city) {
@@ -55,6 +55,7 @@ export function layoutTown(n, dirs, view, y) {
     // six or seven good houses, one on each side of each lane, gable or eaves to it: a street, not a heap
     dirs.forEach((d, q) => [-1, 1].forEach((s) => { const r = 0.160 + R() * 0.02, off = 0.100 + R() * 0.008, x = Math.cos(d) * r - Math.sin(d) * off * s, z = Math.sin(d) * r + Math.cos(d) * off * s; got.push([x, z, 0.05]); put("h" + ((q * 2 + (s > 0 ? 1 : 0) + n.id) % 3), x, z, d + ((q + n.id) % 2 ? Math.PI / 2 : 0) + (R() - 0.5) * 0.16, [1.76 + R() * 0.12, 1.66 + R() * 0.2, 1.56 + R() * 0.12], { shade: (R() - 0.5) * 0.2 }); }));
     { const d = dirs[(n.id + 1) % 3], s = n.id % 2 ? 1 : -1, r = 0.292, x = Math.cos(d) * r - Math.sin(d) * 0.098 * s, z = Math.sin(d) * r + Math.cos(d) * 0.098 * s; put("h1", x, z, d + (R() - 0.5) * 0.2, [1.5, 1.5, 1.36], { shade: -0.08 }); }
+    if (big !== 1) out.forEach(({ m: { elements: e } }) => { for (let i = 0; i < 11; i += 1) e[i] *= big; e[12] = n.x + (e[12] - n.x) * big; e[13] = y + (e[13] - y) * big; e[14] = n.z + (e[14] - n.z) * big; });
     return out;
   }
   put("city", 0, 0, 0, 1, { shade: 0, t: 0 }); put("wall", 0, 0, 0, 1, { shade: 0, t: 0.15 }); out.forEach((o) => { o.m = M(n.x, y, n.z, -turn); });
