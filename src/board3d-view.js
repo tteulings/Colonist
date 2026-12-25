@@ -100,7 +100,7 @@ class View {
   /** The canvas goes into the box, at its size. */
   lentPut() {
     const L = this.lent, v = this.board, c = this.canvas; if (!L) return; const note = L.box.querySelector(".b3d-lw");
-    if (!v || !c || (this.style != null && this.style !== styleOf(this.g))) { if (!note) { const n = document.createElement("div"); n.className = "b3d-lw"; n.setAttribute("role", "status"); n.setAttribute("data-i18n-skip", ""); n.textContent = tt("Loading the 3D board\u2026"); L.box.querySelector("canvas").after(n); } return; }
+    if (!v || !c || (this.style != null && this.style !== styleOf(this.g)) || v.ready === false) { if (!note) { const n = document.createElement("div"); n.className = "b3d-lw"; n.setAttribute("role", "status"); n.setAttribute("data-i18n-skip", ""); n.textContent = tt("Loading the 3D board\u2026"); L.box.querySelector("canvas:not(#board3d)").after(n); } if (!v || !c) return; }
     if (c.parentElement !== L.box) { this.grown = null; c.removeAttribute("style"); L.box.querySelector("canvas").after(c); this.room(); L.sig = ""; }
   }
   /** Shows the position the review stands on, as soon as the board has its land. */
@@ -111,7 +111,7 @@ class View {
     this.lentPut(); const v = this.board, r = L.box.getBoundingClientRect(), size = `${Math.round(r.width)}x${Math.round(r.height)}`;
     try {
       const sig = this.mod.boardSig(g), first = L.sig === "", moved = sig !== L.sig || size !== L.size; if (moved) { L.sig = sig; this.sig = sig; this.markKey = null; v.steep?.(false); v.spots?.(null); v.light?.([]); v.toss?.clear?.(); v.set(this.mod.position(g), 0); v.finish?.(); if (size !== L.size || first) { L.size = size; v.resize(); L.box.querySelector(".rs-marks, .gs-rp-glow")?.setAttribute("viewBox", `0 0 ${Math.round(r.width)} ${Math.round(r.height)}`); } v.home(true); }
-      if (v.ready === false) return; L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g._rpMarks?.(); }
+      if (v.ready === false) { if (L.up) L.since = performance.now(); L.up = false; this.canvas.style.visibility = "hidden"; this.lentPut(); if (!v.running) v.start(); return; } L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g._rpMarks?.(); }
     } catch (e) { console.warn("[3D board]", e); this.lentBack(); }
   }
   /** 3D is not to be had here: the drawn board, for as long as this review or replay is open. */
@@ -129,7 +129,7 @@ class View {
   lentAt(p) { const L = this.lent; if (!L?.up || !this.board) return null; const [a, b] = this.mod.toBoard(this.g, p.x, p.y); return this.board.project(a, this.board._.TOP, b); }
   get lentScale() { return this.lent?.up && this.board ? this.board.ppu / this.g.geometry.hexSize : null; }
   /** What the 3D board keeps free in the box: the row with the chances and Play above, the switch A / B below. The same for every step, so the island stands still. */
-  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"); return { x: 6, top: rs ? 46 : 10, bottom: rs ? 70 : 10, keep: [], under: [], moonAt: null }; }
+  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), r = L.box.getBoundingClientRect(), w = r.width, h = r.height; return { x: 6, top: rs ? 52 : 10, bottom: rs ? 66 : 10, keep: [], under: rs ? [[0, 0, w * 0.64, 53], [w - 94, 0, w, 50], [w / 2 - 78, h - 60, w / 2 + 78, h]] : [], moonAt: null }; }
   choice(on) {
     if (this.lent) this.lentBack(true);
     if (this.dead) setTimeout(() => document.dispatchEvent(new CustomEvent("colonist:board3d")), 0);
