@@ -88,46 +88,48 @@ class View {
   // ── w111 the review and the replay in the chosen style: they borrow this same 3D board (its island is there already, so a step is only other pieces on it) ──
   /** The review's box (.rs-board) or the replay's (.gs-rp-board) wants a board. True: 3D comes there, and the drawn picture under it stays out of sight. False: draw it, as always.
    *  Until the box is closed there is one style in it: where 3D is not there in time or stops, the drawn board comes and stays for that visit. */
-  lend(cv, w, h) {
+  lend(cv, w, h, of = null) { // of: { g, up() } a board of its own (a puzzle) instead of the game you play
     const box = cv?.parentElement; if (box?.matches(".gs-intro") && this.on && !this.dead && !this.gaveUp && !this.bare) { box.classList.add("b3d-in"); if (!this.board || this.board.ready === false || this.style !== styleOf(this.g)) return false; } /* the fast-forward behind "wins": 3D when it is there, else the sea, never the drawn board */
-    if (!this.on || this.dead || this.gaveUp || this.bare || this.lentFlat || !box?.isConnected || !box.matches(".rs-board, .gs-rp-board, .gs-intro")) { if (this.lent && box !== this.lent.box) this.unlend(true); if (this.on && !this.lentFlat && box?.isConnected) { this.lentFlat = true; this.lentSay(); } return false; }
+    if (!this.on || this.dead || this.gaveUp || this.bare || this.lentFlat || !box?.isConnected || !box.matches(".rs-board, .gs-rp-board, .gs-intro, .pz-board")) { if (this.lent && box !== this.lent.box) this.unlend(true); if (this.on && !this.lentFlat && box?.isConnected) { this.lentFlat = true; this.lentSay(); } return false; }
     clearTimeout(this.lentT); this.lentT = 0; const L = this.lent; this.css(); box.classList.add("b3d-in");
     if (!L) { this.leaving?.(); const v = this.board; this.board?.finish?.(); this.lent = { since: performance.now(), was: this.shown, view: this.shown && v ? { ...v.view } : null, up: false }; this.lent.wait = setInterval(() => this.lentLook(), 120); }
-    Object.assign(this.lent, { box, w, h, sig: "" }); this.lentPut(); return true;
+    if ((this.lent.of?.g || null) !== (of?.g || null)) this.lent.up = false; Object.assign(this.lent, { box, w, h, of, sig: "" }); this.lentPut(); return true;
   }
   /** Before the box is measured: with 3D it gets the size it has there. */
   room4(box) { box.classList.toggle("b3d-in", !!(this.on && !this.dead && !this.gaveUp && !this.bare && !this.lentFlat)); }
   /** The canvas goes into the box, at its size. */
   lentPut() {
     const L = this.lent, v = this.board, c = this.canvas; if (!L) return; const note = L.box.querySelector(".b3d-lw");
-    if (!v || !c || (this.style != null && this.style !== styleOf(this.g)) || v.ready === false) { if (!note) { const n = document.createElement("div"); n.className = "b3d-lw"; n.setAttribute("role", "status"); n.setAttribute("data-i18n-skip", ""); n.textContent = tt("Loading the 3D board\u2026"); L.box.querySelector("canvas:not(#board3d)").after(n); } if (!v || !c) return; }
+    if (!v || !c || (this.style != null && this.style !== styleOf(L.of?.g || this.g)) || v.ready === false) { if (!note) { const n = document.createElement("div"); n.className = "b3d-lw"; n.setAttribute("role", "status"); n.setAttribute("data-i18n-skip", ""); n.textContent = tt("Loading the 3D board\u2026"); L.box.querySelector("canvas:not(#board3d)").after(n); } if (!v || !c) return; }
     if (c.parentElement !== L.box) { this.grown = null; c.removeAttribute("style"); L.box.querySelector("canvas").after(c); this.room(); L.sig = ""; }
   }
   /** Shows the position the review stands on, as soon as the board has its land. */
   lentLook() {
-    const L = this.lent, g = this.g; if (!L) return; if (!L.box.isConnected) { this.unlend(); return; } if (document.hidden) { L.since = performance.now(); return; }
+    const L = this.lent, g = L?.of?.g || this.g; if (!L) return; if (!L.box.isConnected) { this.unlend(); return; } if (document.hidden) { L.since = performance.now(); return; }
     if (!L.up && performance.now() - L.since > (this.always || window.__hold ? 2e5 : LENT_MS)) { this.lentBack(); return; }
     if (this.loading) return; if (this.board && this.style !== styleOf(g)) { this.drop(); } if (!this.board) { this.load().then(() => { if (this.lent) this.lentLook(); }); return; }
     this.lentPut(); const v = this.board, r = L.box.getBoundingClientRect(), size = `${Math.round(r.width)}x${Math.round(r.height)}|${this.lentOverlay().map((q) => q.map((n) => Math.round(n / 6))).join(";")}`;
     try {
       const N = L.box.closest(".rv-show") ? g._rvNear : null, near = N ? `${N.x}|${N.y}|${N.px}` : "", sig = this.mod.boardSig(g), first = L.sig === "", moved = sig !== L.sig || size !== L.size || near !== L.near; if (moved) { L.sig = sig; this.sig = sig; this.markKey = null; v.steep?.(false); v.spots?.(null); v.light?.([]); v.toss?.clear?.(); v.set(this.mod.position(g), 0); v.finish?.(); if (size !== L.size || first) { L.size = size; v.resize(); L.box.querySelector(".rs-marks, .gs-rp-glow")?.setAttribute("viewBox", `0 0 ${Math.round(r.width)} ${Math.round(r.height)}`); } v.home(true); L.near = near; if (N && v.ppu < N.px) { const [x, z] = this.mod.toBoard(g, N.x, N.y); Object.assign(v.view, { d: v.view.d * v.ppu / N.px, x, z }); v.zoomed(); } /* Show: close to the marks, tilted as ever */ }
-      if (v.ready === false) { if (L.up) L.since = performance.now(); L.up = false; this.canvas.style.visibility = "hidden"; this.lentPut(); if (v.running) v.stop(); /* nothing to draw before there is land; ready starts it */ return; } L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g._rpMarks?.(); }
+      if (v.ready === false) { if (L.up) L.since = performance.now(); L.up = false; this.canvas.style.visibility = "hidden"; this.lentPut(); if (v.running) v.stop(); /* nothing to draw before there is land; ready starts it */ return; } L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); if (L.of) L.of.up?.(); else g._rpMarks?.(); }
     } catch (e) { console.warn("[3D board]", e); this.lentBack(); }
   }
   /** 3D is not to be had here: the drawn board, for as long as this review or replay is open. */
-  lentBack(quiet) { this.lentFlat = true; const g = this.g; this.unlend(true); if (!quiet) this.lentSay(); g.boardRenderer?.resync?.(); g.boardRenderer?.invalidateStatic?.(); g.boardRenderer?.requestDraw?.(); g._rpMarks?.(); if (g._rvBoardKey) g._rvReboard?.(); }
+  lentBack(quiet) { this.lentFlat = true; const g = this.g, of = this.lent?.of; this.unlend(true); of?.up?.(); if (!quiet) this.lentSay(); g.boardRenderer?.resync?.(); g.boardRenderer?.invalidateStatic?.(); g.boardRenderer?.requestDraw?.(); g._rpMarks?.(); if (g._rvBoardKey) g._rvReboard?.(); }
   /** Never a silent change of style: one short line. */
   lentSay() { if (!document.getElementById("b3dNote")) this.note(tt("3D did not work here, so this board is drawn.")); }
   /** The step is over. The next one comes in the same breath: only when none does the board go home. */
   lentOver() { if (!this.lent && !this.lentFlat) return; clearTimeout(this.lentT); this.lentT = setTimeout(() => { if (this.g._replay) return; this.unlend(); this.lentFlat = false; }, 0); }
   unlend() {
-    const L = this.lent, g = this.g, v = this.board, c = this.canvas; if (!L) return; clearInterval(L.wait); this.lent = null; if (!L.box.matches(".gs-intro")) L.box.classList.remove("b3d-in"); /* "wins" fades away: not with the drawn board in it at the last moment */ L.box.querySelector(".b3d-lw")?.remove(); if (!v || !c) return;
+    const L = this.lent, g = this.g, v = this.board, c = this.canvas; if (!L) return; clearInterval(L.wait); this.lent = null; if (!L.box.matches(".gs-intro")) L.box.classList.remove("b3d-in"); /* "wins" fades away: not with the drawn board in it at the last moment */ L.box.querySelector(".b3d-lw")?.remove(); if (L.of) { this.drop(); if (!this.shown) this.seen = false; this.since = null; this.look(); return; } /* that was another island: the one of the game you play is made again when you are back there */ if (!v || !c) return;
     v.stop(); g.canvas.after(c); c.removeAttribute("style"); if (!this.shown) { c.classList.remove("on"); c.style.visibility = "hidden"; } this.spread(); if (g._replay) { this.sig = ""; return; }
     try { this.sig = this.mod.boardSig(g); v.set(this.mod.position(g), 0); v.finish?.(); v.resize(); v.home(true); if (L.view && this.shown) { Object.assign(v.view, L.view); v.zoomed(); } if (this.shown) this.canvas.paintNow?.(); } catch (e) { this.sig = ""; } this.room(); this.look();
   }
   /** World units of the game to px in the box, and how large a tile (its side) is there. Null: the drawn board is up, with the game's own view. */
-  lentAt(p) { const L = this.lent; if (!L?.up || !this.board) return null; const [a, b] = this.mod.toBoard(this.g, p.x, p.y); return this.board.project(a, this.board._.TOP, b); }
-  get lentScale() { return this.lent?.up && this.board ? this.board.ppu / this.g.geometry.hexSize : null; }
+  lentAt(p) { const L = this.lent; if (!L?.up || !this.board) return null; const [a, b] = this.mod.toBoard(L.of?.g || this.g, p.x, p.y); return this.board.project(a, this.board._.TOP, b); }
+  /** The other way round: a point of the page to world units. */
+  lentFrom(X, Y) { const L = this.lent; if (!L?.up || !this.board) return null; const r = this.canvas.getBoundingClientRect(), q = this.board.ground(X - r.left, Y - r.top); return q && this.mod.fromBoard(L.of?.g || this.g, ...q); }
+  get lentScale() { return this.lent?.up && this.board ? this.board.ppu / (this.lent.of?.g || this.g).geometry.hexSize : null; }
   /** What the 3D board keeps free in the box: the row with the chances and Play above, the switch A / B below. The same for every step, so the island stands still. */
   lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), out = this.style === "table"; /* its harbour signs stand out beside the land, on every side */ return { x: out ? 20 : 6, top: rs ? (out ? 74 : 52) : out ? 26 : 10, bottom: rs ? (out ? 92 : 66) : out ? 26 : 10, keep: [], whole: true /* no sign off the screen */, under: this.lentOverlay(), moonAt: null }; }
   /** What lies over the box: the chances, Play and the switch, in px of the box. The harbour signs keep off them. */
@@ -155,7 +157,7 @@ class View {
     if (this.on) this.waiting(); this.veil(); if (!this.shown) this.words();
     if (!this.on || this.dead || !g.geometry || !g.players?.length) return;
     const n7 = g.rollHistory?.[7] || 0, seven = this.n7?.gen === g.gameGen && n7 > this.n7.n; this.n7 = { gen: g.gameGen, n: n7 }; if (seven) this.due7 = { turn: `${g.gameGen}:${g.turnSerial}`, at: Date.now() }; // kept until 3D is in sight: your own 7 first brings the flat board
-    if (this.covered()) { this.leaving?.(); this.seenAt = Date.now(); this.board?.stop(); this.prepare(); return; }
+    if (this.covered()) { this.leaving?.(); this.seenAt = Date.now(); this.board?.stop(); this.prepare(); return; } this.lentFlat = false; /* back at the game: the next review or puzzle tries 3D again */
     const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && (this.hold.turn ? this.hold.turn !== turn : this.hold.gen !== g.gameGen)) this.hold = null; if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
     if (must || this.hold) { this.flatAt = now; if (this.shown) { this.flat(AUTO_MS); if (must && !get(NOTE)) this.pickNote = true; } this.words(); return; }
     if (!this.shown && this.flatAt && now - this.flatAt < BACK_MS) return; // let the piece land first
@@ -235,7 +237,7 @@ class View {
   async load(early) {
     this.loading = true; let loaded = false; const gen = (this.gen = (this.gen || 0) + 1);
     try {
-      const [mod] = await Promise.all([import("./board3d/adapter.js"), Promise.race([document.fonts?.load("700 100px Outfit", "0123456789:"), new Promise((r) => setTimeout(r, 1200))]).catch(() => 0)]), style = styleOf(this.g), kit = style === "table" ? await this.kit() : null; if (gen !== this.gen || !this.on) return;
+      const [mod] = await Promise.all([import("./board3d/adapter.js"), Promise.race([document.fonts?.load("700 100px Outfit", "0123456789:"), new Promise((r) => setTimeout(r, 1200))]).catch(() => 0)]), style = styleOf(this.lent?.of?.g || this.g), kit = style === "table" ? await this.kit() : null; if (gen !== this.gen || !this.on) return;
       this.mod = mod; loaded = true; this.bare = false; this.style = style; this.dom(); this.canvas.style.visibility = "hidden";
       const g = this.g; this.board = mod.createBoard3D(this.canvas, { calm: motionReduced, pad: () => this.pads(), diceAvoid: () => this.avoid(), avoid: () => document.querySelectorAll("#boardWrap .board-tools .btn"), openTop: () => document.getElementById("boardWrap").getBoundingClientRect().top, tempo: (who) => this.tempo(who), style, level: levelNow(), onLight: () => put(LEVEL, String(Math.floor(Date.now() / 864e5))), ...(kit ? { kit: kit.mod, tiles: kit.tiles, level: tableLevel(), avoid: () => this.avoid(), onLight: () => put(TABLE_LEVEL, `light:${Math.floor(Date.now() / 864e5)}`) } : {}), onReady: () => { if (this.style === "world" && this.madeAt && !this.wasAway) put(WORLD_TOOK, `${Math.round(performance.now() - this.madeAt)} ${levelNow()}`); this.madeAt = this.waited = 0; this.sync(); }, onTap: (p) => this.tap(p), swing: this.always ? "always" : "", onSlow: () => { if (get(ISLAND) === "world" || !this.plainer(14)) this.slow(); }, onLost: () => this.fail(tt("The 3D board stopped. The drawn board is back."), true) }); this.night(); this.sig = ""; this.madeAt = this.lastWait = performance.now(); this.waited = 0; this.wasAway = false;
     } catch (e) { console.warn("[3D board]", e); if (early && this.covered()) { this.bare = !loaded; /* the files are not to be had: no sea to wait behind */ if (gen === this.gen) this.drop(); this.veil(); return; } this.fail(navigator.onLine === false ? tt("The 3D board is not on this phone yet. It needs the internet once.") : tt("The 3D board could not start. The board stays flat."), !loaded, !loaded); } finally { if (gen === this.gen) this.loading = false; }

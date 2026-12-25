@@ -28,12 +28,14 @@ function boxOf(g, r) {
   return { minX: Math.min(...xs) - m, maxX: Math.max(...xs) + m, minY: Math.min(...ys) - m, maxY: Math.max(...ys) + m };
 }
 
+const wrap3 = (b) => !!b.wrap?.classList.contains("b3d-in"); // the drawn board lies hidden under the 3D one: no pictures of it
+
 export class PuzzleBoard {
   constructor(game, bank, p) {
     this.game = game;
     this.g = puzzleGame(bank, p);
     const T = game.theme?.canvasArt ? game.theme : THEMES.A; // (Classic draws with the legacy game canvas code: the puzzle uses the Sunny art then)
-    this.r = new SvgBoardRenderer(this.g, T);
+    this.r = new SvgBoardRenderer(this.g, T); this.g.theme ||= T;
     this.raf = 0; this.wrap = null; this.ro = null;
   }
   /** draw into a fresh .pz-board element (a canvas + the marker layer), sized to its width; keeps drawing until the element leaves the page */
@@ -51,6 +53,7 @@ export class PuzzleBoard {
     g._fitScale = g.view.scale;
     wrap.querySelectorAll("svg.pz-mk, svg.pz-gl").forEach((svg) => svg.setAttribute("viewBox", `0 0 ${w} ${h}`));
     this.w = w; this.h = h;
+    this.game._b3d?.lend?.(cv, w, h, { g, up: () => this.onResize?.() }); // w111 in the chosen 3D style: the 3D board comes into this box
     this.r.requestDraw();
     this.loop();
     if (!this.ro && typeof ResizeObserver === "function") {
@@ -64,7 +67,7 @@ export class PuzzleBoard {
     const step = (now) => {
       this.raf = 0;
       if (!this.wrap?.isConnected) { this.ro?.disconnect(); return; }
-      try { this.r.frame(now); } catch (e) { console.warn("puzzle board", e); }
+      if (!wrap3(this)) try { this.r.frame(now); } catch (e) { console.warn("puzzle board", e); }
       if (this.r.layer && this.wrap.dataset.baked !== "1") this.wrap.dataset.baked = "1";
       this.raf = requestAnimationFrame(step);
     };
@@ -72,8 +75,12 @@ export class PuzzleBoard {
   }
   stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; this.ro?.disconnect(); this.wrap = null; }
 
+  /** w111 the 3D board, while it shows this puzzle */
+  get v3() { const v = this.game._b3d; return v?.lent?.up && v.lent.of?.g === this.g ? v : null; }
+  /** css px per world unit, on the board that is up */
+  get S() { return this.v3?.lentScale ?? this.g.view.scale; }
   /** world -> css px inside the board */
-  xy(p) { const V = this.g.view; return [p.x * V.scale + V.offsetX, p.y * V.scale + V.offsetY]; }
+  xy(p) { const q = this.v3?.lentAt(p); if (q) return q; const V = this.g.view; return [p.x * V.scale + V.offsetX, p.y * V.scale + V.offsetY]; }
   /** where an option's marker sits: { x, y, kind: node | edge | hex, a, b (edge ends) } (a road toward a spot: its road) */
   screenOf(f) {
     if (!f) return null;
@@ -84,14 +91,14 @@ export class PuzzleBoard {
     }
     const nid = f.city ?? f.node;
     if (nid != null && G.nodes[nid]) { const [x, y] = this.xy(G.nodes[nid]); return { x, y, kind: "node", city: f.city != null }; }
-    if (f.hex != null && G.hexes[f.hex]) { const [x, y] = this.xy(G.hexes[f.hex].center); return { x, y, kind: "hex", r: G.hexSize * this.g.view.scale }; }
+    if (f.hex != null && G.hexes[f.hex]) { const [x, y] = this.xy(G.hexes[f.hex].center); return { x, y, kind: "hex", r: G.hexSize * this.S }; }
     return null;
   }
   /** the option under a tap (the game's own picking and reach), among the shown options cis (with their focus) */
   optionAt(clientX, clientY, opts) {
     const cv = this.wrap?.querySelector("canvas"); if (!cv) return null;
     const rc = cv.getBoundingClientRect(), V = this.g.view;
-    const x = ((clientX - rc.left) / rc.width * this.w - V.offsetX) / V.scale, y = ((clientY - rc.top) / rc.height * this.h - V.offsetY) / V.scale;
+    let x = ((clientX - rc.left) / rc.width * this.w - V.offsetX) / V.scale, y = ((clientY - rc.top) / rc.height * this.h - V.offsetY) / V.scale, q3 = this.v3?.lentFrom(clientX, clientY); if (q3) ({ x, y } = q3);
     const at = opts.map(({ ci, f }) => ({ ci, s: this.screenOf(f), f })).filter((o) => o.s);
     const G = this.game, g = this.g;
     const byNode = new Map(at.filter((o) => o.s.kind === "node").map((o) => [o.f.city ?? o.f.node, o.ci]));
@@ -105,17 +112,17 @@ export class PuzzleBoard {
 
   /** w53 the number tokens on screen: [{ x, y, r }] (css px inside the board), for keeping letters and pills off them */
   tokens() {
-    const R = this.r, T = R.theme || {}, s = T.tokenStyle || { r: 15 }, G = this.g.geometry, u = G.hexSize / 100, V = this.g.view;
+    const R = this.r, T = R.theme || {}, s = T.tokenStyle || { r: 15 }, G = this.g.geometry, u = G.hexSize / 100;
     let ts = 1.38; try { ts = R.tokenScale; } catch (_) { /* default */ }
-    const out = G.hexes.filter((h) => h.number && h.resource !== "sea").map((h) => { const [x, y] = this.xy({ x: h.center.x, y: h.center.y + (T.tokenDy || 0) * u }); return { x, y, r: s.r * ts * u * V.scale }; });
+    const out = G.hexes.filter((h) => h.number && h.resource !== "sea").map((h) => { const [x, y] = this.xy({ x: h.center.x, y: h.center.y + (T.tokenDy || 0) * u }); return { x, y, r: s.r * ts * u * this.S }; });
     const rb = this.g.robberHexId != null ? G.hexes[this.g.robberHexId] : null; // w53 the robber is kept free of letters and pills like a token
-    if (rb) { const ex = (ts - 1) * s.r, [x, y] = this.xy({ x: rb.center.x + ((T.robberDx ?? 46) + ex) * u, y: rb.center.y + ((T.robberDy ?? -12) - 6) * u }); out.push({ x, y, r: 24 * u * V.scale, rob: true }); }
+    if (rb) { const ex = (ts - 1) * s.r, [x, y] = this.xy({ x: rb.center.x + ((T.robberDx ?? 46) + ex) * u, y: rb.center.y + ((T.robberDy ?? -12) - 6) * u }); out.push({ x, y, r: 24 * u * this.S, rob: true }); }
     return out;
   }
   /** w53 the players' pieces on screen as circles (css px): settlements and cities, and three points along each road; the option spots themselves are left out
    *  (skip: their focuses), so a letter can still sit on its own spot */
   pieces(skip = []) {
-    const G = this.g.geometry, H = G.hexSize * this.g.view.scale, out = [];
+    const G = this.g.geometry, H = G.hexSize * this.S, out = [];
     const sn = new Set(skip.map((f) => f?.node ?? f?.city).filter((x) => x != null)), se = new Set(skip.map((f) => f?.edge).filter((x) => x != null));
     G.nodes.forEach((n, id) => { if (!n.structure || sn.has(id)) return; const [x, y] = this.xy({ x: n.x, y: n.y }); out.push({ x, y: y - 0.08 * H, r: (n.structure === "city" ? 0.32 : 0.26) * H, pc: 1 }); });
     G.edges.forEach((e, id) => { if (e.owner == null || se.has(id)) return; const a = G.nodes[e.nodes[0]], b = G.nodes[e.nodes[1]]; if (!a || !b) return;
@@ -240,7 +247,7 @@ export class PuzzleBoard {
   /** the marker layer: [{ key, role: cand | best | you, f, n, label, aria }], live = tappable. w53 the letters never sit on a number token or on each other (spread()),
    *  the You pill goes to the free side toward the sea (placePill()); the Best pill is gone (the gold ring, the strip and the row say it). */
   marks(markers, { live = true, you = "var(--p0, #c0392b)" } = {}) {
-    const toks = this.tokens(), R0 = this.g.geometry.hexSize * this.g.view.scale < 27 ? 9.5 : 11; // (a small board, a wide map: a smaller letter, so it still fits between the tokens)
+    const toks = this.tokens(), R0 = this.g.geometry.hexSize * this.S < 27 ? 9.5 : 11; // (a small board, a wide map: a smaller letter, so it still fits between the tokens)
     const list = [], order = { cand: 0, best: 1, you: 2 };
     [...markers].sort((a, b) => order[a.role] - order[b.role]).forEach((m) => {
       const s = this.screenOf(m.f); if (!s) return;
