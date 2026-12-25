@@ -63,7 +63,7 @@ const FRAG = `${COMMON}
       #endif
     #elif KIND == 1
       alb = texture2D(map, vUv).rgb; if (vC.r < 0.) { /* w107 a tile the robber blocks: its own colour, faded, under slanting pale bands. Not plain grey: that is what a mountain looks like */
-        float b = (vW.x + vW.z) * 2.6, w = max(fwidth(b), .02), f = fract(b), k = smoothstep(0., w, f) * (1. - smoothstep(.40, .40 + w, f)); alb = mix(vec3(dot(alb, vec3(.2126, .7152, .0722))), alb, .55); alb = mix(alb * .62, alb * .42 + vec3(.235, .222, .198), k); } alb *= abs(vC); rough = .68; coat = .6;
+        float b = (vW.x + vW.z) * 2.6, w = max(fwidth(b), .02), f = fract(b), k = smoothstep(0., w, f) * (1. - smoothstep(.40, .40 + w, f)); alb = mix(vec3(dot(alb, vec3(.2126, .7152, .0722))), alb, .85); alb = mix(alb * .60, alb * .40 + vec3(.25, .236, .21), k); } alb *= abs(vC); rough = .68; coat = .6;
       #ifndef QUICK
       vec2 q = vW.xz * 1.55; float px = length(fwidth(q)) * 128.; float k = uLinen * (1. - smoothstep(.5, 1.6, px)); vec2 e = vec2(1. / 256., 0.); float a0 = texture2D(uGrain, q).a, ax = texture2D(uGrain, q + e).a - a0, az = texture2D(uGrain, q + e.yx).a - a0; if (Ng.y > .5) N = normalize(Ng - vec3(ax, 0., az) * .55 * k);
       alb *= 1. - .05 * k * (1. - a0); alb *= .97 + .06 * texture2D(uGrain, vW.xz * .9 + vS).b; rough = .60 + .16 * texture2D(uGrain, vW.xz * .37).b;
@@ -188,5 +188,5 @@ export function makePhoto(renderer, { night = false, level = "full", onCost = ()
   function depthOnly(cam) { const c = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.clearDepth(); scene.overrideMaterial = blind; renderer.render(scene, cam); scene.overrideMaterial = null; renderer.autoClear = c; }
   /** What is there so far, on the screen. */
   function show() { if (!n) return; showMat.uniforms.t.value = sumT.texture; showMat.uniforms.k.value = 1 / n; showMat.uniforms.uRaw.value = lean ? 1 : 0; pass(showMat, null); }
-  return { candle(p) { if (p) U.uCandle.value.set(p[0], p[1], p[2], 0.5); else U.uCandle.value.set(0, 0, 0, 0); n = 0; }, scene, material, deskMat, light, bake, quick, expose, ready, cost, show, grow(r) { if (Math.abs(r - R) > 1e-3) { R = r; U.uSpan.value = 0.5 / R; bake(); } }, focus(r) { U.uBlur.value.z = r; }, restart() { n = 0; }, get n() { return n; }, get N() { return N; }, get lean() { return lean; }, lighter, depthOnly, get R() { return R; }, free() { trash.forEach((o) => o.dispose()); sumT?.dispose(); oneT?.dispose(); } };
+  return { candle(p) { if (p) U.uCandle.value.set(p[0], p[1], p[2], 1.15); else U.uCandle.value.set(0, 0, 0, 0); n = 0; }, scene, material, deskMat, light, bake, quick, expose, ready, cost, show, grow(r) { if (Math.abs(r - R) > 1e-3) { R = r; U.uSpan.value = 0.5 / R; bake(); } }, focus(r) { U.uBlur.value.z = r; }, restart() { n = 0; }, get n() { return n; }, get N() { return N; }, get lean() { return lean; }, lighter, depthOnly, get R() { return R; }, free() { trash.forEach((o) => o.dispose()); sumT?.dispose(); oneT?.dispose(); } };
 }
