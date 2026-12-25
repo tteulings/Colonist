@@ -4,9 +4,9 @@
 import { mapThumbSrc, mapThumbReady, thumbKey, styleThumbSrc } from "./map-thumbs.js";
 import { effectivePalette, THEMES, THEME_ORDER } from "./themes/manager.js";
 import * as B3D from "./board3d-view.js"; // (a namespace: a stale cached older file must not stop the app during an update)
-const { board3dOn, worldShown } = B3D, table = () => !!B3D.board3dTable?.(); // w90 the table is there for the Island only
+const { board3dOn, worldShown } = B3D, table = () => !!B3D.board3dTable?.(); // w90 the game table; the maps it has: TABLE_MAPS
 const WORLD = ["island", "seafarers", "randsea", "fog", "double", "lake", "isthmus", "shape"]; // the maps with a picture of the realistic world (assets/start3d/<id>-world.webp)
-const dark = () => effectivePalette() === "night", src = (id) => `./assets/${id === "island" && table() ? "table3d/card" : `start3d/${WORLD.includes(id) && worldShown(seats, id) ? `${id}-world` : id}`}${dark() ? "-night" : ""}.webp`;
+const dark = () => effectivePalette() === "night", src = (id) => `./assets/${table() && (B3D.TABLE_MAPS || ["island"]).includes(id) ? `table3d/${id === "island" ? "card" : id}` : `start3d/${WORLD.includes(id) && worldShown(seats, id) ? `${id}-world` : id}`}${dark() ? "-night" : ""}.webp`;
 let seats = 4;
 /** How many players are chosen: a card shows the look that opens with that many (worldShown in src/board3d-view.js). */
 export const mapSeats = (n) => { seats = n; };
@@ -30,7 +30,7 @@ export function repaintMapPics() { const k = key(); document.querySelectorAll(".
 if (typeof document !== "undefined" && typeof MutationObserver === "function") {
   const pic = (e) => e.target?.classList?.contains("hm-map-3d");
   document.addEventListener("load", (e) => { if (pic(e)) { loaded.add(e.target.getAttribute("src")); e.target.classList.add("in"); } }, true); // (load and error do not bubble)
-  document.addEventListener("error", (e) => { if (pic(e)) { e.target.closest(".hm-map-pic").dataset.key = ""; e.target.remove(); } }, true);
+  document.addEventListener("error", (e) => { if (e.target?.classList?.contains("st-lk-3d")) e.target.remove(); /* the style cards, here and in Settings: the drawing under it stays */ if (pic(e)) { e.target.closest(".hm-map-pic").dataset.key = ""; e.target.remove(); } }, true);
   window.addEventListener("online", repaintMapPics); // the ones that failed try again
   new MutationObserver(repaintMapPics).observe(document.documentElement, { attributes: true, attributeFilter: ["data-board", "data-theme", "data-palette"] }); // runs after the whole switch, so the style has its new colours
   for (const ev of ["colonist:board3d", "colonist:board3d-pick"]) document.addEventListener(ev, repaintMapPics); // 3D stopped or came back; Flat / 3D picked here or in Settings
