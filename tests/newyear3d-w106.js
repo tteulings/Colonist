@@ -41,6 +41,12 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     const t0 = Date.now(), T = () => ((Date.now() - t0) / 1000).toFixed(0) + " s", p = await open(opt); const up = await game(p, board, bots); console.log(name, "up", up, T());
     const a = await measure(p); console.log(name, "before", JSON.stringify(a), T());
     await cloudNow(p, f); await sleep(300); const z = await frozen(p); console.log(name, "frozen", JSON.stringify(z), T());
+    // with a cloud there as well (2.2.7): each of the two at most one draw call more, at one frozen moment
+    await p.G(() => { window.__colonistFireworksHold = 0.3; window.__colonistCloud = { at: 0.45, d: 1.15 }; }); await cloudNow(p, f); await sleep(600);
+    const two = await p.G(() => { const v = window.__colonistGame._b3d, F = v.board._.fw.mesh, C = v.board._.cloud.mesh, n = () => window.__dcN(), paint = () => { const a = n(); v.canvas.paintNow(); return n() - a; }, wf = F.visible, wc = C.visible, r = {};
+      paint(); for (const [k, f_, c_] of [["none", 0, 0], ["fw", 1, 0], ["cloud", 0, 1], ["both", 1, 1]]) { F.visible = !!f_ && F.count > 0; C.visible = !!c_ && C.count > 0; r[k] = paint(); } F.visible = wf; C.visible = wc; r.fwN = F.count; r.cloudN = C.count; return r; });
+    console.log(name, "with a cloud too", JSON.stringify(two));
+    ok(two.fwN > 0 && two.cloudN > 0 && two.fw <= two.none + 1 && two.cloud <= two.none + 1 && two.both <= two.none + 2, `${name}: bursts and a cloud at one frozen moment: ${two.none} draw calls, ${two.fw} with the bursts, ${two.cloud} with the cloud, ${two.both} with both (each at most 1 more)`, two);
     await p.G(() => { window.__colonistFireworksHold = 0.3; }); await cloudNow(p, f); await sleep(600); const held = await p.G(() => { const c = window.__colonistGame._b3d.board._.fw.mesh; return c.visible ? c.count : 0; }); await p.shot(name); await p.G(() => { window.__colonistFireworksHold = null; }); console.log(name, "picture", held, T());
     const per = []; for (let i = 0; i < 6; i += 1) per.push(await p.G(() => new Promise((r) => { let k = 0; const t0 = performance.now(), f = () => { k += 1; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(k); }; requestAnimationFrame(f); }))); console.log(name, "frames per second after the picture", JSON.stringify(per), T());
     const b = await measure(p); console.log(name, "after", JSON.stringify(b), T());
