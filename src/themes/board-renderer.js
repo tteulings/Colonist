@@ -10,7 +10,7 @@
 //  * The sea is a CSS layer behind the (transparent) canvas, so idle water costs no canvas work.
 import { hexPath, pipCount, f, harbourBadges, harbourScale, pierDot, drawPierDot } from "./art-util.js";
 import { motionReduced } from "./manager.js";
-import { look as seasonLook, seasonId, drawLights, drawTree, LIGHTS } from "./season.js"; // w92 the seasonal look
+import { look as seasonLook, seasonId, drawLights, drawTree, drawFirework, LIGHTS } from "./season.js"; // w92 the seasonal look
 import { lakeTile, fogTile, fogSeaTile } from "../maps-art.js"; // v1.99.3 the Lake map's water tile; w81 the fog's tile
 // ⚓ Seafarers drawing (only used while game.sea is set)
 import { seaArt, portLandHex, bakeSeaMarks, bakeSeaGrid, drawShips, drawPirateAndChips, drawShipSpots, ghostShip, ghostPirate, drawSeaPreview } from "../seafarers/render.js";
@@ -548,6 +548,7 @@ export class SvgBoardRenderer {
     // 3a. w92 the seasonal look: the decorated tree on the desert (under the robber and the pieces)
     this._season = seasonLook();
     this.drawSeasonTree(ctx);
+    this.drawSeasonFireworks(ctx);
 
     // 3b. w80 Living board: the worked patches beside the towns (static; under the placement dim, the robber targets, roads and pieces)
     g.boardLife?.drawPatchesArt(ctx, this);
@@ -909,6 +910,19 @@ export class SvgBoardRenderer {
       const c = this.hexArt(h);
       drawTree(ctx, c.x + side * 42, c.y + 40, 82, this.night);
     });
+  }
+
+  /** w98 New Year's Eve: three still bursts of fireworks over the sea round the island, where they keep off the tiles, the harbour labels
+   *  and each other (the same places for the same board). */
+  drawSeasonFireworks(ctx) {
+    if (!this._season?.fireworks) return;
+    const g = this.game, land = g.geometry.hexes.filter((h) => h.resource !== "sea").map((h) => this.hexArt(h)); if (!land.length) return;
+    const far = Math.max(...land.map((c) => Math.hypot(c.x, c.y))), labels = [];
+    try { if (g.ports?.length) harbourBadges(g, harbourScale(g)).forEach((q) => { labels.push(q); if (q.ship) labels.push(q.ship); }); } catch (_) { /* none */ }
+    const gap = (x, y) => Math.min(...land.map((c) => Math.hypot(c.x - x, c.y - y) - 100), ...labels.map((q) => Math.hypot(Math.max(Math.abs(q.x - x) - q.w / 2, 0), Math.max(Math.abs(q.y - y) - q.h / 2, 0))));
+    const spots = []; for (let i = 0; i < 36; i += 1) { const a = (i / 36) * Math.PI * 2, R = far + 150, x = Math.cos(a) * R, y = Math.sin(a) * R * 0.92; spots.push({ x, y, s: Math.min(gap(x, y), 90) - y * 0.05 }); }
+    const pick = []; spots.sort((p, q) => q.s - p.s).forEach((p) => { if (pick.length < 3 && p.s > 40 && pick.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 260)) pick.push(p); });
+    pick.forEach((p, i) => drawFirework(ctx, p.x, p.y, Math.min(62, Math.max(34, gap(p.x, p.y) * 0.8)), this.night, i));
   }
 
   get night() { return this.theme.paletteId === "night" || this.theme.paletteId === "dusk"; } // v1.04 proposal: dusk = lights on

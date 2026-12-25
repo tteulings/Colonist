@@ -46,7 +46,7 @@ async function seasonManifest(response) {
     if (!response || response.status !== 200) return response;
     const hit = await (await caches.open(SEASON_CACHE)).match(SEASON_ENTRY); if (!hit) return response;
     const s = await hit.json(); if (!s || typeof s !== "object" || s.on !== true || s.force === "none") return response;
-    if (!(s.force === "xmas" || (!s.force && !s.wd && xmasDay(new Date())))) return response;
+    if (!(s.force === "xmas" || s.force === "newyear" || (!s.force && !s.wd && xmasDay(new Date())))) return response;
     const m = await response.clone().json(); if (!Array.isArray(m.icons) || !m.icons.every((i) => XMAS_ICONS[i.src])) return response;
     m.icons = m.icons.map((i) => ({ ...i, src: XMAS_ICONS[i.src] }));
     return new Response(JSON.stringify(m, null, 2), { status: 200, headers: { "content-type": "application/manifest+json" } });

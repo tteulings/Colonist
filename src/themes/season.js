@@ -8,6 +8,10 @@
 // without it a test-driven browser (navigator.webdriver) and node show none.
 
 const SEASONS = [
+  // w98 New Year's Eve and New Year's Day (inside Christmas: the shorter one wins, so it comes first). Christmas stays (snow, lights, the
+  // tree, its logo and icons: base "xmas"); the board adds a few still fireworks over the sea, the start screen a bowl of oliebollen and
+  // still bursts instead of the flakes.
+  { id: "newyear", base: "xmas", from: [12, 31], to: [1, 1], snow: true, lights: true, tree: true, fireworks: true },
   // Christmas: 1 December to 6 January (inclusive)
   { id: "xmas", from: [12, 1], to: [1, 6], snow: true, lights: true, tree: true, flakes: true },
 ];
@@ -40,6 +44,21 @@ export function look(date) {
   return seasonFor(date || new Date());
 }
 export const seasonId = () => look()?.id || "";
+/** The season whose logo, icons and style a look borrows (New Year's Eve: Christmas). */
+export const seasonBase = (s = look()) => s?.base || s?.id || "";
+
+/* ------------------------------------------------------------------ New Year's Eve art */
+// a burst of fireworks, still: thin rays with a bead at each end and a ring of small sparks, in two or three soft colours (no flash)
+const BURST = [["#FFD86E", "#FFF0B5"], ["#F49AB0", "#FFE3EA"], ["#9FD8F0", "#E6F7FF"]];
+export function drawFirework(ctx, x, y, r, night, kind = 0) {
+  const [c1, c2] = BURST[kind % BURST.length], n = 14 - (kind % 2) * 2, a0 = kind * 0.37;
+  ctx.save(); ctx.translate(x, y); ctx.lineCap = "round"; ctx.globalAlpha = night ? 0.9 : 0.75;
+  ctx.strokeStyle = c1; ctx.lineWidth = r * 0.045;
+  ctx.beginPath(); for (let i = 0; i < n; i += 1) { const a = a0 + (i / n) * TAU, q = 0.3 + (i % 2) * 0.12; ctx.moveTo(Math.cos(a) * r * q, Math.sin(a) * r * q); ctx.lineTo(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86); } ctx.stroke();
+  ctx.fillStyle = c2; for (let i = 0; i < n; i += 1) { const a = a0 + (i / n) * TAU; ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, r * 0.065, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = c1; for (let i = 0; i < n; i += 1) { const a = a0 + ((i + 0.5) / n) * TAU; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, r * 0.035, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
 
 /* ------------------------------------------------------------------ Christmas art (canvas, art units: hex radius 100) */
 const TAU = Math.PI * 2;
@@ -147,6 +166,10 @@ const svgUri = (s) => `url("data:image/svg+xml,${encodeURIComponent(s)}")`;
 const SNOW_EDGE = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="1600" viewBox="0 0 96 1600"><path d="M0,0 H96 V4.6 Q90,8.4 84,5.2 Q79,9.6 72,5.6 Q66,7.4 60,4.8 Q54,10 47,5.4 Q40,7.8 34,5 Q28,9 21,5.2 Q14,8 8,4.8 Q4,7 0,4.6Z" fill="#FFFFFF" fill-opacity=".92"/><path d="M0,4.6 Q4,7 8,4.8 Q14,8 21,5.2 Q28,9 34,5 Q40,7.8 47,5.4 Q54,10 60,4.8 Q66,7.4 72,5.6 Q79,9.6 84,5.2 Q90,8.4 96,4.6" fill="none" stroke="#B9CCDA" stroke-opacity=".7" stroke-width=".8"/></svg>`);
 // a few still flakes for the start screen's background (faint, in the theme's own colours underneath)
 const FLAKES = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="220" viewBox="0 0 180 220" fill="#FFFFFF">${[[18, 30, 1.6, 0.5], [92, 14, 1.1, 0.4], [150, 52, 1.9, 0.45], [60, 88, 1.3, 0.35], [128, 120, 1.0, 0.4], [30, 150, 1.8, 0.4], [104, 182, 1.4, 0.45], [168, 196, 1.1, 0.35], [76, 210, 0.9, 0.3]].map(([x, y, r, o]) => `<circle cx="${x}" cy="${y}" r="${r}" fill-opacity="${o}"/>`).join("")}</svg>`);
+// New Year's Eve: still bursts and a few bits of confetti for the start screen's background (instead of the flakes)
+const BURSTS = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 200 240" stroke-linecap="round">${[[40, 46, 20, "#FFD86E"], [150, 120, 15, "#F49AB0"], [70, 190, 12, "#9FD8F0"]].map(([x, y, r, c]) => `<g transform="translate(${x} ${y})" stroke="${c}" stroke-width="1.4" opacity=".55">${Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2, q = i % 2 ? 0.42 : 0.3; return `<path d="M${(Math.cos(a) * r * q).toFixed(1)} ${(Math.sin(a) * r * q).toFixed(1)}L${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}"/>`; }).join("")}</g>`).join("")}${[[110, 30, "#FFD86E", 20], [20, 120, "#F49AB0", -30], [180, 210, "#FFF0B5", 50], [120, 200, "#9FD8F0", 10]].map(([x, y, c, a]) => `<rect x="${x}" y="${y}" width="5" height="2.4" rx="1" fill="${c}" opacity=".6" transform="rotate(${a} ${x} ${y})"/>`).join("")}</svg>`);
+// a bowl of oliebollen (dusted with sugar) for the start screen's header and the menu, in place of the tree
+const OLIEBOL = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="34" viewBox="-22 -24 44 34"><ellipse cx="0" cy="8" rx="17" ry="2.6" fill="#061A26" fill-opacity=".25"/>${[[-8, -6], [8, -6], [0, -13], [0, -3]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7.2" fill="#B9773A" stroke="#6E4220" stroke-width="1.2"/><path d="M${x - 4} ${y - 3}q2-2.6 5-2.4m-1 4.4q2 .4 3.6-1" stroke="#FFF6E6" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="${x - 1.5}" cy="${y + 1.8}" r=".9" fill="#5A3418"/>`).join("")}<path d="M-18 -1h36l-4 9h-28z" fill="#3E7CB1" stroke="#24507A" stroke-width="1.2"/><path d="M-15 3h30" stroke="#FFFFFF" stroke-width="1.2" stroke-dasharray="2 2.4"/></svg>`);
 // the logo's cap of snow (over the logo's top, 40 x 12 at the logo's size)
 // the decorated fir of the board, as a picture for the start screen's header and the menu (still)
 const TREE = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="60" viewBox="-22 -62 44 64"><ellipse cx="3" cy="0" rx="17" ry="3" fill="#061A26" fill-opacity=".3"/><rect x="-3" y="-8" width="6" height="9" fill="#6B4A2E"/>${[[-6, 21, -26], [-22, 16, -40], [-36, 11, -54]].map(([b, h, t]) => { const sy = t + (b - t) * 0.36, sx = h * 0.36; return `<path d="M${-h},${b} L0,${t} L${h},${b} Q0,${b + 4} ${-h},${b}Z" fill="#2E7A44" stroke="#1C5530" stroke-width="1.4" stroke-linejoin="round"/><path d="M0,${t} L${h},${b} Q${h * 0.5},${b + 2.4} 0,${b + 3}Z" fill="#103C20" fill-opacity=".3"/><path d="M0,${t - 0.6} L${sx + 1},${sy} Q${sx * 0.5},${sy + 2.6} 0,${sy + 0.6} Q${-sx * 0.5},${sy + 2.8} ${-sx - 1},${sy}Z" fill="#FBFDFF" stroke="#D2DEE8" stroke-width=".7"/>`; }).join("")}${[[-14, -12], [-8, -9.6], [-2, -8.6], [4, -9], [10, -10.6], [15, -12.6], [-11, -29], [-5, -27.4], [1, -27], [7, -28], [11, -29.6]].map(([x, y], i) => `<circle cx="${x}" cy="${y + 0.6}" r="1.7" fill="${BULBS[i % 4]}" stroke="#3C240C" stroke-opacity=".55" stroke-width=".5"/>`).join("")}${[[-6, -18, "#C8402E"], [7, -20, "#E0B43A"], [-2, -34, "#E0B43A"], [5, -43, "#C8402E"]].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${c}"/>`).join("")}<path d="${Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 2.6 : 6; return `${i ? "L" : "M"}${(Math.cos(a) * r).toFixed(2)},${(-56 + Math.sin(a) * r).toFixed(2)}`; }).join(" ")}Z" fill="#FFD45A" stroke="#A8761E" stroke-width=".9"/></svg>`);
@@ -171,6 +194,12 @@ html.season-${id} .home.sh-home::before { content: ""; position: fixed; inset: 0
 /* the map cards: a thin snow edge on the picture (the board stays clear) */
 html.season-${id} .hm-map::after { background: var(--season-snow) left top / 64px auto repeat-x; }
 `;
+// w98 New Year's Eve over Christmas: still bursts instead of the flakes, a bowl of oliebollen instead of the tree
+const CSS_NEWYEAR = `
+html.season-newyear .home.sh-home::before { background: ${BURSTS} 0 0 / 200px 240px repeat; }
+html.season-newyear .home.sh-home .hm-brand.sh-brand::before { width: 34px; height: 27px; bottom: 9px; background-image: ${OLIEBOL}; }
+html.season-newyear .menu-sheet .sh-sheet-head { background-image: ${OLIEBOL}; background-size: auto 24px; }
+`;
 
 /** The installed app's icon: the manifest keeps one address (manifest.webmanifest); sw.js answers it with the Christmas icons in the
  *  season when the setting is on. A worker cannot read localStorage, so the page leaves the setting in a small cache entry of its own
@@ -188,17 +217,17 @@ function tellWorker() {
 /** Puts the season's class and style on the page (or takes them off); call again when the setting changes. */
 export function applySeasonUi() {
   if (typeof document === "undefined") return;
-  const id = seasonId(), H = document.documentElement;
+  const L = look(), id = L?.id || "", base = seasonBase(L), H = document.documentElement;
   [...H.classList].filter((c) => c.startsWith("season-")).forEach((c) => H.classList.remove(c));
   let st = document.getElementById("season-style");
-  const icon = document.querySelector('link[rel="icon"]'), want = `./assets/favicon${id === "xmas" ? "-xmas" : ""}.svg`; // the tab icon follows (the home-screen icon stays: phones keep it)
+  const icon = document.querySelector('link[rel="icon"]'), want = `./assets/favicon${base === "xmas" ? "-xmas" : ""}.svg`; // the tab icon follows (the home-screen icon stays: phones keep it)
   if (icon && icon.getAttribute("href") !== want) icon.setAttribute("href", want);
-  const touch = document.querySelector('link[rel="apple-touch-icon"]'), th = `./assets/pwa/apple-touch-icon${id === "xmas" ? "-xmas" : ""}.png`;
+  const touch = document.querySelector('link[rel="apple-touch-icon"]'), th = `./assets/pwa/apple-touch-icon${base === "xmas" ? "-xmas" : ""}.png`;
   if (touch && touch.getAttribute("href") !== th) touch.setAttribute("href", th);
   tellWorker();
   if (!id) { st?.remove(); return; }
   if (!st) { st = document.createElement("style"); st.id = "season-style"; document.head.appendChild(st); }
-  st.textContent = CSS(id);
-  H.classList.add(`season-${id}`);
+  st.textContent = CSS(base) + (id !== base ? CSS_NEWYEAR : "");
+  H.classList.add(`season-${base}`); if (id !== base) H.classList.add(`season-${id}`);
 }
 if (typeof document !== "undefined") { applySeasonUi(); try { window.addEventListener("colonist-season", applySeasonUi); } catch (_) { /* */ } }
