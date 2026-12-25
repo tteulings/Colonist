@@ -77,7 +77,7 @@ function layCards(B, land, wide) {
       if (lost(c)) continue; for (const u of [-1, -0.5, 0, 0.5, 1]) if (!lost(c)) for (const w of [-1, 0, 1]) for (const h of by) { const q = -off(h, x + u * HW, z + w * HH) - 0.03; if (q > 0) c += q * 8 + (q > 0.12 ? 60 : 0) /* a corner of the card may lie over the edge of a tile, never more: there the numbers are */; }
       for (const n of [p.A, p.C]) c += Math.max(0, 0.2 - Math.hypot(Math.max(0, Math.abs(n.x - x) - HW), Math.max(0, Math.abs(n.z - z) - HH))) * 40; /* both piers in sight */
       if (lost(c)) continue; c += Math.max(0, Math.min(...by.map((h) => off(h, x, z))) - 0.44) * 7; /* on the ring, not on the table */
-      for (const o of rest) if (Math.abs(o.x - x) < HW * 2 + 0.03 && Math.abs(o.z - z) < HH * 2 + 0.03) c += 50;
+      for (const o of rest) if (Math.abs(o.x - x) < HW * 2 + 0.03 && Math.abs(o.z - z) < HH * 2 + 0.03) c += 120;
       for (const n of corners) { const a = Math.min(x + HW, n.x + 0.3) - Math.max(x - HW, n.x - 0.3), b = Math.min(z + HH, n.z + 0.14) - Math.max(z - HH, n.z - 0.5); if (a > 0 && b > 0) c += a * b * 30; }
       if (!lost(c)) { low = c; at = { x, z }; sure = step === 1; }
     }
