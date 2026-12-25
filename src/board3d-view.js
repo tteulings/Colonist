@@ -133,7 +133,7 @@ class View {
   lentAt(p) { const L = this.lent; if (!L?.up || !this.board) return null; const [a, b] = this.mod.toBoard(this.g, p.x, p.y); return this.board.project(a, this.board._.TOP, b); }
   get lentScale() { return this.lent?.up && this.board ? this.board.ppu / this.g.geometry.hexSize : null; }
   /** What the 3D board keeps free in the box: the row with the chances and Play above, the switch A / B below. The same for every step, so the island stands still. */
-  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), r = L.box.getBoundingClientRect(), w = r.width, h = r.height; return { x: 6, top: rs ? 52 : 10, bottom: rs ? 66 : 10, keep: [], under: rs ? [[0, 0, w * 0.64, 53], [w - 94, 0, w, 50], [w / 2 - 78, h - 60, w / 2 + 78, h]] : [], moonAt: null }; }
+  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), r = L.box.getBoundingClientRect(), w = r.width, h = r.height; const out = this.style === "table"; /* its harbour signs stand out beside the land, on every side */ return { x: out ? 20 : 6, top: rs ? (out ? 74 : 52) : out ? 26 : 10, bottom: rs ? (out ? 92 : 66) : out ? 26 : 10, keep: [], under: rs ? [[0, 0, w * 0.64, 53], [w - 94, 0, w, 50], [w / 2 - 78, h - 60, w / 2 + 78, h]] : [], moonAt: null }; }
   choice(on) {
     if (this.lent) this.lentBack(true);
     if (this.dead) setTimeout(() => document.dispatchEvent(new CustomEvent("colonist:board3d")), 0);

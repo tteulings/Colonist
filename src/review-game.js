@@ -69,7 +69,7 @@ export const rvPos = (g, f) => {
 const DISC = 10; // px, a number with its rim
 export const slim = (game, f) => {
   const g = game.geometry, hs = g.hexSize * game._rpU(); if (!game._b3d?.lent?.up || !f || f.hex != null) return null;
-  const q = rvPos(g, f), [x, y] = game._rpXY(q), room = Math.min(hs * (q.edge ? 0.866 : 1), ...g.hexes.filter((h) => h.number).map((h) => { const c = game._rpXY(h.center); return Math.hypot(c[0] - x, c[1] - y); })) - DISC;
+  const q = rvPos(g, f), [x, y] = game._rpXY(q), room = Math.min(hs * (q.edge ? 0.866 : 1), ...g.hexes.filter((h) => h.number).map((h) => { const c = game._rpXY(h.center); return Math.hypot(c[0] - x, c[1] - y); })) - (game._b3d.style === "table" ? Math.max(DISC, hs * 0.45) /* larger numbers there */ : DISC);
   if (hs >= 24) return { r: Math.max(8, Math.min(q.edge ? 15 : 17, room - 3.5)) };
   if (f.edge == null) return { r: Math.max(4, room - 2.4), sw: [4.6, 2.4] };
   const [a, b] = g.edges[f.edge].nodes.map((i) => game._rpXY(g.nodes[i])); return { r: hs / 2, sw: [4.6, 2.4], cap: [hs * 0.96, Math.max(3, room - 2.4), (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI] };
