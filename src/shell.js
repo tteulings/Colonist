@@ -396,7 +396,10 @@ export class Home {
   /** w51 r5 the map row fades at an edge where more cards wait (the cue that it scrolls); the listener is set once per rendered row. */
   mapFade(row) {
     const wrap = row?.parentElement; if (!wrap) return;
-    const set = () => { const max = row.scrollWidth - row.clientWidth; wrap.toggleAttribute("data-more-r", row.scrollLeft < max - 4); wrap.toggleAttribute("data-more-l", row.scrollLeft > 4); };
+    const set = () => {
+      const max = row.scrollWidth - row.clientWidth, c = row.querySelector(".hm-map.on"), l = c ? c.offsetLeft - row.offsetLeft - row.scrollLeft : -99, end = row.clientWidth - l - (c?.offsetWidth || 0), whole = l > -4 && end > -4; // the ring of the chosen card, whole in view, never fades
+      wrap.toggleAttribute("data-more-r", row.scrollLeft < max - 4 && !(whole && end < 26)); wrap.toggleAttribute("data-more-l", row.scrollLeft > 4 && !(whole && l < 26));
+    };
     if (!row.__fade) { row.__fade = true; row.addEventListener("scroll", set, { passive: true }); }
     set();
   }

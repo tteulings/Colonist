@@ -12,11 +12,12 @@ window.draw = (id, seat, grow = 0.052) => {
   for (let pass = 0; pass < 4; pass += 1) { let l = 9, R = -9, b = 9, t = -9; for (let i = 0; i < a.count; i += 1) { v.fromBufferAttribute(a, i).project(cam); l = Math.min(l, v.x); R = Math.max(R, v.x); b = Math.min(b, v.y); t = Math.max(t, v.y); }
     const half = D * Math.tan(8 * Math.PI / 180), s = 1.86 * (1 - grow / half) / Math.max(R - l, t - b), m = new Matrix4().makeTranslation(...right.clone().multiplyScalar(-(l + R) / 2 * half).add(up.clone().multiplyScalar(-(b + t) / 2 * half)).multiplyScalar(s).toArray()).multiply(new Matrix4().makeScale(s, s, s));
     for (let i = 0; i < a.count; i += 1) { v.fromBufferAttribute(a, i).applyMatrix4(m); a.setXYZ(i, v.x, v.y, v.z); } }
+  line.color.set(["robber", "pirate"].includes(id) ? "#D9CFBC" : "#2C221B"); /* w84 the dark robber gets a light rim, so it stands out on a dark screen */
   u.uGrow.value = grow; const mesh = new InstancedMesh(g, mat, 1), rim = new Mesh(outlineGeo(g), line); mesh.setMatrixAt(0, new Matrix4()); mesh.setColorAt(0, new Color(seat ? C[seat].base : "#fff")); mesh.frustumCulled = rim.frustumCulled = false; scene.add(rim, mesh); r.render(scene, cam); scene.remove(rim, mesh); return cv.toDataURL("image/png");
 };
 // a bust: the same frame for everyone, so that all heads are the same size
 window.face = (id, style, night, grow = 0.038) => {
-  const pc = (night ? NIGHT : DAY)[SEAT_OF[id]].base, { g, edge } = person(id, style, pc), s = style === "b" ? 1.22 : 1.27, m = new Matrix4().makeScale(s, s, s).multiply(new Matrix4().makeTranslation(0, style === "b" ? -1.0 : -0.98, 0)); g.applyMatrix4(m); edge.applyMatrix4(m);
+  line.color.set("#2C221B"); const pc = (night ? NIGHT : DAY)[SEAT_OF[id]].base, { g, edge } = person(id, style, pc), s = style === "b" ? 1.22 : 1.27, m = new Matrix4().makeScale(s, s, s).multiply(new Matrix4().makeTranslation(0, style === "b" ? -1.0 : -0.98, 0)); g.applyMatrix4(m); edge.applyMatrix4(m);
   u.uGrow.value = grow; const mesh = new InstancedMesh(g, mat, 1), rim = new Mesh(outlineGeo(edge), line); mesh.setMatrixAt(0, new Matrix4()); mesh.setColorAt(0, new Color("#fff")); mesh.frustumCulled = rim.frustumCulled = false; scene.add(rim, mesh); r.render(scene, cam); scene.remove(rim, mesh); return cv.toDataURL("image/png");
 };
 window.PEOPLE = PEOPLE; window.ready = 1;

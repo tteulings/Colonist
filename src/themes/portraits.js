@@ -49,7 +49,7 @@ const EMBLEM = {
 };
 
 /** Brooch: a disc on the clothes at the lower left with the emblem in the seat colour (ivory: inverted). */
-function brooch(k, ink, detail = false) {
+export function brooch(k, ink, detail = false) {
   const P = PERSONAS[k];
   const disc = P.dark ? "#4A4234" : "#FFFDF8";
   const col = P.dark ? "#F3E9D2" : `var(--pc,${P.seat})`;
