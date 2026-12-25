@@ -65,36 +65,61 @@ export const rvPos = (g, f) => {
   const [a, b] = g.edges[f.edge].nodes.map((i) => g.nodes[i]);
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, edge: true };
 };
+/** w111 A corner or road marked on the 3D board: the ring keeps off the numbers round it. On small tiles (Seafarers) a slim one, on a road along the road. Null: not in 3D, or a tile. */
+const DISC = 10; // px, a number with its rim
+export const slim = (game, f) => {
+  const g = game.geometry, hs = g.hexSize * game._rpU(); if (!game._b3d?.lent?.up || !f || f.hex != null) return null;
+  const q = rvPos(g, f), [x, y] = game._rpXY(q), room = Math.min(hs * (q.edge ? 0.866 : 1), ...g.hexes.filter((h) => h.number).map((h) => { const c = game._rpXY(h.center); return Math.hypot(c[0] - x, c[1] - y); })) - (game._b3d.style === "table" ? Math.max(DISC, hs * 0.45) /* larger numbers there */ : DISC);
+  if (hs >= 24) return { r: Math.max(8, Math.min(q.edge ? 15 : 17, room - 3.5)) };
+  if (!q.edge) return { r: Math.max(4, room - 2.4), sw: [4.6, 2.4] };
+  const [a, b] = g.edges[f.edge].nodes.map((i) => game._rpXY(g.nodes[i])); return { r: hs / 2, sw: [4.6, 2.4], cap: [hs * 0.96, Math.max(3, room - 2.4), (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI] };
+};
+/** One line of such a mark (m: c, r, and cap for a road). */
+export const outline = (m, attrs) => { const [x, y] = m.c; if (!m.cap) return `<circle cx="${x}" cy="${y}" r="${m.r}" fill="none" ${attrs}/>`; const [w, h, deg] = m.cap; return `<rect x="${x - w / 2}" y="${y - h}" width="${w}" height="${h * 2}" rx="${h}" transform="rotate(${deg.toFixed(1)} ${x} ${y})" fill="none" ${attrs}/>`; };
+/** The strip shows its chosen turn; sideways only, or the page would scroll the board out of sight. */
+const stripTo = (el) => { const b = el.querySelector(".rs-strip .on"), s = b?.closest(".rs-strip"); if (s) s.scrollLeft += b.getBoundingClientRect().left + b.offsetWidth / 2 - s.getBoundingClientRect().left - s.clientWidth / 2; };
 /** A (better: accent ring, letter) and B (what was done: white dashed ring + class badge) on the zoomed board, with an arrow B to A. */
 export function rvMarks(game, d, Af, Bf, opt = {}) {
-  const g = game.geometry, V = game.view, xy = (p) => [p.x * V.scale + V.offsetX, p.y * V.scale + V.offsetY];
-  const at = (f) => { if (!f) return null; const p = rvPos(g, f); const hs = g.hexSize * V.scale; return { c: xy(p), r: p.hex ? hs * 0.6 : opt.tight ? Math.max(8, Math.min(p.edge ? 11 : 13, hs * 0.34)) : p.edge ? 15 : 17, hex: !!p.hex, p }; };
+  const g = game.geometry, xy = (p) => game._rpXY(p), in3d = !opt.tight && !!game._b3d?.lent?.up;
+  const at = (f) => { if (!f) return null; const p = rvPos(g, f); const hs = g.hexSize * game._rpU(); return { c: xy(p), r: p.hex ? hs * (in3d ? 0.84 : 0.6) /* w111 on the 3D board round the number, not over it */ : opt.tight ? Math.max(8, Math.min(p.edge ? 11 : 13, hs * 0.34)) : p.edge ? 15 : 17, sw: [7, 3.6], hex: !!p.hex, p, ...(opt.tight ? null : slim(game, f)) }; };
   const A = at(Af), B = at(Bf);
+  const small = in3d && g.hexSize * game._rpU() < 24, bR = small ? 8 : 11; // the size of a letter
   // tight (the AI tab): the badge sits in the direction with no number token of a neighbouring hex, so the ring and its label never cover a token
   const free = (m, avoid = []) => {
-    const rr = m.r + 11, toks = g.hexes.filter((h) => Math.hypot(h.center.x - m.p.x, h.center.y - m.p.y) < g.hexSize * 1.6).map((h) => xy(h.center)); let best = [m.c[0], m.c[1] - rr], bd = -1;
+    if (small) { // the nearest place clear of every number, the other marks, the row above and the switch below; its thin line to the mark crosses no number either
+      const box = game._b3d.lent.box.getBoundingClientRect(), toks = g.hexes.filter((h) => h.number).map((h) => xy(h.center)); let best = null, bd = -1e9;
+      for (let rr = m.r + bR + 1; rr < m.r + 110; rr += 3) for (let a = 0; a < 36; a++) {
+        const ux = Math.cos((a * Math.PI) / 18), uy = Math.sin((a * Math.PI) / 18), P = [m.c[0] + ux * rr, m.c[1] + uy * rr], far = rr > m.r + bR + 6;
+        const room = Math.min(...toks.map(([x, y]) => { const t = Math.max(far ? 0 : rr, Math.min(rr, (x - m.c[0]) * ux + (y - m.c[1]) * uy)); return Math.min(Math.hypot(x - P[0], y - P[1]) - DISC - bR, Math.hypot(x - m.c[0] - ux * t, y - m.c[1] - uy * t) - DISC); }), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) - bR * 2 - 1), P[0] - bR - 2, P[1] - bR - 48, box.width - bR - 2 - P[0], box.height - bR - 62 - P[1]), sc = Math.min(0, room) * 20 - rr;
+        if (sc > bd) { bd = sc; best = P; }
+      }
+      return best;
+    }
+    const rr = m.r + bR, toks = g.hexes.filter((h) => Math.hypot(h.center.x - m.p.x, h.center.y - m.p.y) < g.hexSize * (in3d && m.hex ? 2.3 : 1.6)).map((h) => xy(h.center)); let best = [m.c[0], m.c[1] - rr], bd = -1;
     for (let a = 0; a < 24; a++) { const ang = (a * Math.PI) / 12, P = [m.c[0] + Math.cos(ang) * rr, m.c[1] + Math.sin(ang) * rr], dm = Math.min(99, ...toks.map((t) => Math.hypot(t[0] - P[0], t[1] - P[1])), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) * 1.4)); if (dm > bd) { bd = dm; best = P; } }
     return best;
   };
-  const bpB = opt.tight && B ? free(B, A ? [A.c] : []) : null, bpA = opt.tight && A ? free(A, [...(B ? [B.c, bpB] : [])]) : null;
+  const away = opt.tight || in3d, bpB = away && B ? free(B, A ? [A.c] : []) : null, bpA = away && A ? free(A, [...(B ? [B.c, bpB] : [])]) : null;
+  /** The thin line from a mark to its letter, when that had to go further off. */
+  const lead = (m, P) => { if (!small || !P) return ""; const dx = P[0] - m.c[0], dy = P[1] - m.c[1], L = Math.hypot(dx, dy), t = m.cap ? 4 : m.r + 2; if (L <= m.r + bR + 6) return ""; const l = `x1="${(m.c[0] + (dx * t) / L).toFixed(1)}" y1="${(m.c[1] + (dy * t) / L).toFixed(1)}" x2="${P[0].toFixed(1)}" y2="${P[1].toFixed(1)}" stroke-linecap="round"`; return `<line ${l} stroke="rgba(8,24,32,.62)" stroke-width="3.6"/><line ${l} stroke="#fff" stroke-width="1.8"/>`; };
   const ring = (m, alt) => {
     if (!m) return "";
-    const [x, y] = m.c, r = m.r, [bx, by] = opt.tight ? (alt ? bpB : bpA) : [x + r * 0.78, y - r * 0.78], fill = m.hex ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${alt ? "#fff" : "var(--primary)"}" opacity=".22"/>` : "";
-    const o = alt ? `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="3.5" stroke-dasharray="6 4"/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="7"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="var(--primary)" stroke-width="3.6"/>`;
-    return `${fill}${o}<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})"><circle r="${opt.tight ? 8 : 11}" fill="${alt ? "#fff" : "var(--primary)"}" stroke="${alt ? "var(--primary)" : "#fff"}" stroke-width="2"/><text y="4.6" text-anchor="middle" font-size="13" font-weight="800" fill="${alt ? "var(--primary)" : "#fff"}">${alt ? "B" : "A"}</text></g>`;
+    const [x, y] = m.c, r = m.r, [bx, by] = away ? (alt ? bpB : bpA) : [x + r * 0.78, y - r * 0.78], fill = m.hex && !in3d ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${alt ? "#fff" : "var(--primary)"}" opacity=".22"/>` : "";
+    const o = alt ? `${in3d ? outline(m, `stroke="rgba(8,24,32,.62)" stroke-width="${m.sw[0]}"`) : ""}${outline(m, `stroke="#fff" stroke-width="${small && !m.hex ? 2.6 : 3.5}" stroke-dasharray="${small && !m.hex ? "4 3" : "6 4"}"`)}` : `${outline(m, `stroke="#fff" stroke-width="${m.sw[0]}"`)}${outline(m, `stroke="var(--primary)" stroke-width="${m.sw[1]}"`)}`;
+    return `${fill}${o}${lead(m, [bx, by])}<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})"><circle r="${opt.tight ? 8 : bR}" fill="${alt ? "#fff" : "var(--primary)"}" stroke="${alt ? "var(--primary)" : "#fff"}" stroke-width="2"/><text y="${small ? 3.9 : 4.6}" text-anchor="middle" font-size="${small ? 11 : 13}" font-weight="800" fill="${alt ? "var(--primary)" : "#fff"}">${alt ? "B" : "A"}</text></g>`;
   };
   let arrow = "";
   if (A && B && !A.hex && !opt.tight) {
     const [x1, y1] = B.c, [x2, y2] = A.c, L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L, e1 = [x1 + ux * (B.r + 4), y1 + uy * (B.r + 4)], e2 = [x2 - ux * (A.r + 6), y2 - uy * (A.r + 6)];
     if (L > A.r + B.r + 14) arrow = `<g class="mk-arrow"><line x1="${e1[0]}" y1="${e1[1]}" x2="${e2[0]}" y2="${e2[1]}" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".9"/><line x1="${e1[0]}" y1="${e1[1]}" x2="${e2[0]}" y2="${e2[1]}" stroke="var(--primary)" stroke-width="3" stroke-dasharray="1 7" stroke-linecap="round"/><path d="M${e2[0]},${e2[1]} l${-ux * 11 - uy * 7},${-uy * 11 + ux * 7} M${e2[0]},${e2[1]} l${-ux * 11 + uy * 7},${-uy * 11 - ux * 7}" stroke="var(--primary)" stroke-width="3.4" stroke-linecap="round" fill="none"/></g>`;
   }
-  const cls = B && !opt.tight ? `<g transform="translate(${(B.c[0] - B.r * 0.78).toFixed(1)} ${(B.c[1] - B.r * 0.78).toFixed(1)})"><circle r="10" class="rs-cb c-${d.cls}"/><text y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${CLS[d.cls][1]}</text></g>` : "";
+  const cp = !B || opt.tight || !d.cls ? null : in3d ? free(B, [bpB, ...(A ? [A.c, bpA] : [])]) : [B.c[0] - B.r * 0.78, B.c[1] - B.r * 0.78], cls = cp ? `${lead(B, cp)}<g transform="translate(${cp[0].toFixed(1)} ${cp[1].toFixed(1)})"><circle r="${bR - 1}" class="rs-cb c-${d.cls}"/><text y="${small ? 3.8 : 4.5}" text-anchor="middle" font-size="${small ? 10.5 : 12}" font-weight="800" fill="#fff">${CLS[d.cls][1]}</text></g>` : "";
   // v1.11 the plan behind A: the road route to the target, and the rival spots it takes away
   const W = d.x.why?.mark, wp = (f) => { const p = rvPos(g, f); return xy(p); };
   let why = "";
   if (W && !d.same) {
     (W.edges || []).forEach((e) => { const [a, b] = g.edges[e].nodes.map((n) => xy(g.nodes[n])); why += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".85"/><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--primary)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${e === W.edges[0] ? "0" : "1 9"}"/>`; });
-    (W.rivals || []).forEach((n) => { const [x, y] = wp({ node: n }); why += `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="#fff" stroke-width="5"/><circle cx="${x}" cy="${y}" r="11" fill="none" stroke="#D9714E" stroke-width="2.6" stroke-dasharray="3 3"/><path d="M${x - 4},${y - 4} l8,8 M${x + 4},${y - 4} l-8,8" stroke="#D9714E" stroke-width="2.6" stroke-linecap="round"/>`; });
+    (W.rivals || []).forEach((n) => { const [x, y] = wp({ node: n }); const q = small ? slim(game, { node: n }).r : 11; why += `<circle cx="${x}" cy="${y}" r="${q}" fill="none" stroke="#fff" stroke-width="5"/><circle cx="${x}" cy="${y}" r="${q}" fill="none" stroke="#D9714E" stroke-width="2.6" stroke-dasharray="3 3"/><path d="M${x - 4},${y - 4} l8,8 M${x + 4},${y - 4} l-8,8" stroke="#D9714E" stroke-width="2.6" stroke-linecap="round"/>`; });
   }
   return `<g class="mk-b">${ring(B, true)}${cls}</g>${arrow}<g class="mk-why">${why}</g><g class="mk-a">${ring(A, false)}</g>`;
 }
@@ -1555,7 +1580,7 @@ export const ReviewGameMixin = {
       el.querySelector(".rs-card").innerHTML = cardHtml; el.querySelector(".rs-eval").innerHTML = evalHtml; const wcEl = el.querySelector(".rs-wc"); if (wcEl) wcEl.innerHTML = wcHtml;
       const pr = el.querySelector(".rv-prog"), nh = this._rvProgHtml(this._rvPid);
       if (pr || nh) { const tmp = document.createElement("div"); tmp.innerHTML = nh; if (pr && tmp.firstElementChild) pr.replaceWith(tmp.firstElementChild); else if (pr) pr.remove(); else if (tmp.firstElementChild) el.querySelector(".rs-stage").before(tmp.firstElementChild); this._rvBindProg(el); }
-      bindCard(el.querySelector(".rs-card")); el.querySelector(".rs-strip .on")?.scrollIntoView?.({ inline: "center", block: "nearest" });
+      bindCard(el.querySelector(".rs-card")); stripTo(el);
       return;
     }
     // v1.29 whose moves: everyone at the table with recorded choices (you, the bots, each person in pass & play)
@@ -1620,7 +1645,7 @@ export const ReviewGameMixin = {
     const beats = [], nm = (q) => this._rvPName(q);
     // v1.31 the luck of each roll / steal / card draw for this seat (src/review-luck.js), when computed
     const LKm = new Map(); try { if (!this._lkNa()) this._lkList(me).filter((x) => x.own).forEach((x) => LKm.set(x.ev.kind === "dice" ? `d${x.ev.s}` : `e${x.ev.e}`, x.w)); } catch (_) { /* no luck numbers */ }
-    const lkTxt = (w) => (w == null ? "" : ` · luck ${this._rvIsYou(me) ? "you" : esc(this.players[me]?.name || "")} ${Math.abs(w) < 0.01 ? wpText(w, 1) : wpText(w)}`);
+    const lkTxt = (w, first) => { if (w == null) return ""; const nl = isNL(), you = this._rvIsYou(me), who = esc(this.players[me]?.name || ""), t = you ? (nl ? "jouw geluk" : "your luck") : nl ? `geluk van ${who}` : `luck of ${who}`; return `<span data-i18n-skip>${first ? t[0].toUpperCase() + t.slice(1) : ` · ${t}`} ${Math.abs(w) < 0.01 ? wpText(w, 1) : wpText(w)}</span>`; };
     const roll = (s, cursor) => {
       const step = st.steps[s - 1]; if (!step) return;
       const got = new Map();
@@ -1645,7 +1670,7 @@ export const ReviewGameMixin = {
       else if (c === "x") beats.push({ ...obj, chip: "trade", head: `${nmA} traded with ${nm(b)}`, sub: `${x} for ${y} card${y === 1 ? "" : "s"}.` });
       else if (c === "k") beats.push({ ...obj, chip: "bank", head: `${nmA} traded with the bank`, sub: `Gave ${x} ${RN[b]} for 1 ${RN[y]}.` });
       else if (c === "d") beats.push({ ...obj, chip: "7", head: `${nmA} handed back ${b} cards` });
-      else if (c === "v") beats.push({ ...obj, chip: "card", head: `${nmA} bought a development card`, ...(LKm.has(`e${g}`) ? { sub: lkTxt(LKm.get(`e${g}`)).replace(/^ · l/, "L") } : {}) });
+      else if (c === "v") beats.push({ ...obj, chip: "card", head: `${nmA} bought a development card`, ...(LKm.has(`e${g}`) ? { sub: lkTxt(LKm.get(`e${g}`), true) } : {}) });
       else if (c === "y") beats.push({ ...obj, chip: "card", head: `${nmA} played a development card` });
     }
     while (last < d.x.s && last < st.N) { last += 1; roll(last, to); }
@@ -1676,7 +1701,7 @@ export const ReviewGameMixin = {
     card.querySelectorAll("[data-rvbeat]").forEach((x) => x.addEventListener("click", () => this._rvPbpGo(d, ds, +x.dataset.rvbeat)));
     card.querySelectorAll("[data-rvbeatnav]").forEach((x) => x.addEventListener("click", () => this._rvPbpGo(d, ds, j + +x.dataset.rvbeatnav)));
     card.querySelector("[data-rvpbpx]").addEventListener("click", () => { this._rvPbp = null; this._rvDrawReview(); });
-    card.querySelector(".rs-strip .on")?.scrollIntoView?.({ inline: "center", block: "nearest" });
+    stripTo(card);
     el.classList.add("pbp");
     // the board at the moment after this move; a ring on what was just built or moved
     this._rpSeek(b.s, b.upto);
@@ -1695,10 +1720,10 @@ export const ReviewGameMixin = {
     if (svg && box) {
       const w = Math.round(box.getBoundingClientRect().width), h = Math.round(box.getBoundingClientRect().height);
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-      const g = this.geometry, V = this.view;
-      let ring = "";
-      if (b.focus) { const p = rvPos(g, b.focus), x = p.x * V.scale + V.offsetX, y = p.y * V.scale + V.offsetY, r = p.hex ? g.hexSize * V.scale * 0.6 : p.edge ? 15 : 18; ring = `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="7"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="var(--accent, #F0B45C)" stroke-width="3.6"/>`; }
-      svg.innerHTML = ring;
+      const g = this.geometry;
+      (this._rpMarks = () => { let ring = "";
+      if (b.focus) { const p = rvPos(g, b.focus), [x, y] = this._rpXY(p), r = p.hex ? g.hexSize * this._rpU() * (this._b3d?.lent?.up ? 0.84 : 0.6) : p.edge ? 15 : 18; const m = { c: [x, y], r, sw: [7, 3.6], ...slim(this, b.focus) }; ring = outline(m, `stroke="#fff" stroke-width="${m.sw[0]}"`) + outline(m, `stroke="var(--accent, #F0B45C)" stroke-width="${m.sw[1]}"`); }
+      svg.innerHTML = ring; })();
     }
     el.querySelector(".rs-tog")?.setAttribute("hidden", "");
   },
@@ -1711,6 +1736,7 @@ export const ReviewGameMixin = {
   _rvBoard(d, show) {
     const el = this._rvEl, box = el.querySelector(".rs-board"), cv = box?.querySelector("canvas");
     if (!cv || !this._st) return;
+    this._b3d?.room4?.(box); this._rvReboard = () => { if (this._rvEl?.contains(box)) this._rvBoard(d, show); };
     const br = box.getBoundingClientRect(), w = Math.round(br.width), h = Math.round(br.height);
     if (w < 20 || h < 20) return;
     const st = this._st, rec = this._rv.recs[d.i];
@@ -1729,7 +1755,7 @@ export const ReviewGameMixin = {
     this.boardRenderer?.resync?.(); this.boardRenderer?.invalidateStatic?.(); this.boardRenderer?.requestDraw?.();
     const svg = box.querySelector(".rs-marks");
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-    svg.innerHTML = rvMarks(this, d, A, B);
+    (this._rpMarks = () => { svg.innerHTML = rvMarks(this, d, A, B); })();
     this._rvBoardKey = `${d.i}|${show}`;
   },
 };
