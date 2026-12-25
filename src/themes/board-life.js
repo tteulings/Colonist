@@ -665,13 +665,18 @@ export class BoardLife {
    *  land costs nothing per redraw. null: draw the bare layer (no land, a patch growing in, or the land failed). */
   landLayer(R) {
     const L = R.layer;
+    if (this.unseen()) return null;
     if (!L || !boardLifePref() || this._landBroken) { this._land = null; return null; }
     if (this.growing()) return null;
     try { return this.landCache(L, R); } catch (e) { this._landBroken = true; this._land = null; console.warn("living board: land off", e); return null; }
   }
 
+  /** w103 The 3D board lies over this one and nobody sees the land here (it has its own fields); when the flat board comes back it is drawn again. */
+  unseen() { const g = this.g; return !!g._b3d?.shown && g.canvas?.style.visibility === "hidden"; }
+
   /** Step 3b of the board draw: the land as vectors, only while a patch grows in (or before the first layer); otherwise it is in landLayer. */
   drawPatchesArt(ctx, R) {
+    if (this.unseen()) return;
     const G = this.g.geometry; if (!G || !boardLifePref() || this._landBroken) return;
     if (R.layer && !this.growing()) return;
     try { this.landLive(ctx, R); } catch (e) { this._landBroken = true; console.warn("living board: land off", e); } // never break the main board
@@ -715,7 +720,7 @@ export class BoardLife {
 
   /** The Classic style's canvas draws the land here (world units), guarded: a failure turns the land off, never the board. */
   drawPatchesWorld(ctx) {
-    if (this._landBroken) return;
+    if (this._landBroken || this.unseen()) return;
     try { this.patchesWorld(ctx); } catch (e) { this._landBroken = true; console.warn("living board: land off", e); }
   }
 
@@ -737,23 +742,22 @@ export class BoardLife {
     });
   }
 
-  /** The tile's own colour near the patch, read once from the baked board layer (so it follows every theme and palette); a preset without one. */
+  /** The tile's own colour, read from the baked board layer (so it follows every theme and palette); a preset without one. Read once per look and
+   *  kind of tile (the layer stamps one picture on every tile of a kind): reading a canvas back waits for all the drawing that is still under way. */
   tileColour(p) {
-    const R = this.g.boardRenderer, L = R?.layer, key = `${L ? L.key : "x"}|${p.hex}|${p.node}`;
-    this._tc = this._tc || new Map();
+    const R = this.g.boardRenderer, L = R?.layer, T = this.g.theme, preset = PRESET[p.res] || [180, 170, 120]; if (!L?.canvas) return preset;
+    const key = `${T?.id}|${T?.paletteId || ""}|${this.night() ? 1 : 0}|${p.res}`; this._tc = this._tc || new Map();
     if (this._tc.has(key)) return this._tc.get(key);
-    let c = PRESET[p.res] || [180, 170, 120];
-    if (L && L.canvas) {
-      try {
-        const G = this.g.geometry, u = G.hexSize / 100, q = { x: p.C.x + (p.D.x - p.C.x) * 1.0, y: p.C.y + (p.D.y - p.C.y) * 1.0 };
-        const sx = Math.round(((q.x - G.centerX) / u - L.minX) * L.k), sy = Math.round(((q.y - G.centerY) / u - L.minY) * L.k), w = Math.max(4, Math.round(10 * L.k));
-        const cx = L.canvas.getContext("2d"), d = cx.getImageData(Math.max(0, sx - w), Math.max(0, sy - w), 2 * w, 2 * w).data;
-        let r = 0, gg = 0, b = 0, n = 0;
-        for (let i = 0; i < d.length; i += 16) { if (d[i + 3] < 200) continue; r += d[i]; gg += d[i + 1]; b += d[i + 2]; n += 1; }
-        if (n > 4) c = [r / n, gg / n, b / n];
-      } catch (_) { /* tainted or missing: the preset */ }
-    }
-    if (this._tc.size > 400) this._tc.clear();
+    let c = preset;
+    try {
+      const G = this.g.geometry, u = G.hexSize / 100, sx = Math.round(((p.D.x - G.centerX) / u - L.minX) * L.k), sy = Math.round(((p.D.y - G.centerY) / u - L.minY) * L.k), w = Math.max(4, Math.round(10 * L.k)), N = 16;
+      const t = this._probe || (this._probe = document.createElement("canvas")); if (t.width !== N) t.width = t.height = N; const cx = t.getContext("2d", { willReadFrequently: true });
+      cx.clearRect(0, 0, N, N); cx.drawImage(L.canvas, sx - w, sy - w, 2 * w, 2 * w, 0, 0, N, N); const d = cx.getImageData(0, 0, N, N).data; this.stats.reads = (this.stats.reads || 0) + 1;
+      let r = 0, gg = 0, b = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; r += d[i]; gg += d[i + 1]; b += d[i + 2]; n += 1; }
+      if (n > 4) c = [r / n, gg / n, b / n];
+    } catch (_) { /* tainted or missing: the preset */ }
+    if (this._tc.size > 60) this._tc.clear();
     this._tc.set(key, c);
     return c;
   }
