@@ -1,6 +1,6 @@
 // w84 the look follows the board (src/look3d.js): Board = Flat: every avatar and icon drawn, in every style, and nothing fetched; Board = 3D: pictures of 3D
 // models for the avatars, the hand cards and the large icons; the log, the bank line, the chips and the bottom tabs keep the drawn signs.
-//   node tests/look3d-w84.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs . PORT)   ONLY=rule|shots|offline   PART=3d-360|flat-360|3d-412|flat-412 (one of the pictures)
+//   node tests/look3d-w84.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs . PORT)   ONLY=rule|back|shots|offline   PART=3d-360|flat-360|3d-412|flat-412 (one of the pictures)
 const { chromium } = require("playwright"); const path = require("path"), fs = require("fs");
 const port = +process.argv[2] || 9614, OUT = process.argv[3] || "", ONLY = process.env.ONLY || "", sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, total = 0; const ok = (c, m, x = "") => { total++; if (!c) fails++; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" && !c ? "  " + JSON.stringify(x).slice(0, 500) : ""}`); };
@@ -16,7 +16,7 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
   const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }), errors = [];
   const open = async ({ w = 360, h = 780, lang = "nl", pal = "light", board = "flat", theme = "A", block = false } = {}) => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
-    await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); }, { colonist_sound: "off", colonist_lang: lang, "colonist.palette": pal, "colonist.paletteAuto": "off", "colonist.theme": theme, "colonist.autoDarkToast": "1", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.explain": "off", colonist_review_auto: "off", colonist_board3d_note: "1", colonist_board3d: board === "3d" ? "3d" : "flat" });
+    await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); }, { colonist_sound: "off", colonist_lang: lang, "colonist.palette": pal, "colonist.paletteAuto": "off", "colonist.theme": theme, "colonist.autoDarkToast": "1", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.explain": "off", colonist_review_auto: "off", colonist_board3d_note: "1", colonist_board3d_island: "", colonist_board3d: board === "3d" ? "3d" : "flat" });
     const page = await ctx.newPage(), got = [], p = { ctx, page, got, G: (f, a) => page.evaluate(f, a), wait: (f, a, ms = 30000) => page.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false), block };
     page.on("pageerror", (e) => errors.push(e.message + " " + String(e.stack).split("\n").slice(1, 5).map((l) => l.trim().replace(/http\S*?\/src\//, "")).join(" < "))); page.on("response", async (r) => { if (/look3d\/.*webp/.test(r.url())) got.push([r.url().split("/").pop(), (await r.body().catch(() => "")).length]); });
     await page.route(/assets\/look3d/, (r) => (p.block ? r.abort() : r.continue()));
@@ -29,11 +29,12 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
   /** A game of the bots to turn 5 and then the person's own turn, dice thrown, cards of every kind in hand. */
   const play = async (p) => {
     await p.G(() => { const g = window.__colonistGame; g.startNewGame({ ...g.settings, mode: "classic", board: "island", players: 4, numBots: 3 }); if (g._b3d) g._b3d.told = true; setTimeout(() => g.startAutoplay(), 200); });
-    ok(await p.wait(() => { const g = window.__colonistGame; if (g.setupPhase || (g.turn | 0) < 5) return false; const h = g.players[g.currentPlayer?.id ?? g.currentPlayerIndex]; if (h?.isHuman && !g.hasRolled) { g.stopAutoplay(); return true; } return false; }, null, 90000), "a game to turn 5");
+    // the bots play the person's turns as well until turn 2; from a bot's turn on, the person's own turn waits by itself
+    ok(await p.wait(() => { const g = window.__colonistGame; if (g.setupPhase || (g.turn | 0) < 2) return false; const h = g.players[g.currentPlayer?.id ?? g.currentPlayerIndex]; if (!h?.isHuman) { if (!window.__own) { window.__own = 1; g.stopAutoplay(); } return false; } return !!window.__own && !g.hasRolled; }, null, 150000), "a game to the person's own turn");
     await sleep(700); await p.G(() => { const g = window.__colonistGame, h = g.players.find((q) => q.isHuman); if (g._b3d) g._b3d.told = true; Object.assign(h.resources, { wood: 2, brick: 1, sheep: 1, wheat: 3, ore: 3 }); h.devCards.knight = 1; g.render(); }); await sleep(500);
   };
   try {
-    if (ONLY !== "shots" && ONLY !== "offline") {
+    if (!ONLY || ONLY === "rule") {
       const p = await open(); ok((await p.G(SHOWS)).html === "" && !p.got.length, "Flat, on Home: nothing fetched"); await play(p);
       let s = await p.G(SHOWS); ok(LARGE.every((k) => s[k] === "2d" || (k === "roll" && !s[k])), "Flat: all drawn", s); ok(!p.got.length, "Flat, in a game: nothing fetched", p.got);
       await p.G(() => { document.documentElement.dataset.motion = "reduced"; }); await sleep(300); const still = async () => { let a = "", n = 0; for (let i = 0; i < 40 && n < 4; i++) { const z = await p.G(BOXES); n = z === a ? n + 1 : 0; a = z; await sleep(150); } return a; }, b0 = await still(); /* measured when every small movement is over */
@@ -50,10 +51,13 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
       ok((await p.G(() => window.__flips.join())) === "on", "no flicker back and forth", await p.G(() => window.__flips));
       // styles and night
       for (const [t, pal] of [["B", "light"], ["C", "light"], ["classic", "light"], ["paper", "night"], ["A", "night"], ["A", "light"]]) { await p.G(async ([t, pal]) => { const g = window.__colonistGame, m = await import("./src/themes/manager.js"); m.setPalette(pal); await g.setTheme(t); }, [t, pal]); await sleep(900); s = await p.G(SHOWS); const th = await p.G(() => document.documentElement.dataset.board); ok(th === t && s.html === "on" && s.avatars === "3d" && s.cards === "3d" && s.build === "3d", `3D in style ${t} ${pal}`, [th, s]); }
+      ok(await p.G(() => { const d = document.createElement("div"); d.innerHTML = window.__colonistGame._stPortrait(1, "", 24); document.getElementById("app").append(d); const z = getComputedStyle(d.querySelector(".av3")).display; d.remove(); return z !== "none"; }), "the end screen's small portraits have a face");
       // 3D gave up on this device
       await p.G(() => { const v = window.__colonistGame._b3d; v.gaveUp = true; document.dispatchEvent(new CustomEvent("colonist:board3d")); }); s = await p.G(SHOWS); ok(s.html === "" && LARGE.every((k) => s[k] !== "3d"), "3D gave up: drawn", s); await p.G(() => { window.__colonistGame._b3d.gaveUp = false; document.dispatchEvent(new CustomEvent("colonist:board3d")); }); ok((await p.G(SHOWS)).avatars === "3d", "3D back: 3D again, at once");
       const n = p.got.length; await p.pick(false); s = await p.G(SHOWS); ok(s.html === "" && LARGE.every((k) => s[k] !== "3d"), "Flat again: drawn, at once", s); ok(p.got.length === n, "nothing fetched for it"); ok(await p.G(() => !document.querySelector(".av3") || getComputedStyle(document.querySelector(".av3")).display === "none"), "no picture left in an avatar");
       await p.ctx.close();
+    }
+    if (!ONLY || ONLY === "back") { let s;
       // without the pictures (offline): drawn, and they come with the network
       const q = await open({ board: "3d", block: true }); await sleep(600); s = await q.G(SHOWS); ok(s.html === "" && await q.G(() => !document.querySelector("#themeSprite .l3")), "3D without the pictures: drawn", s); q.block = false; await q.G(() => window.dispatchEvent(new Event("online"))); ok(await on(q), "they come with the network");
       { await q.ctx.close(); const z = await open(); await z.page.route(/look3d\/b-rosa/, (x) => x.abort()); await z.G(() => { const f = window.setTimeout; window.setTimeout = (g, ms, ...a) => f(g, ms === 15000 ? 2500 : ms, ...a); }); await z.pick(true); await sleep(1200); ok((await z.G(SHOWS)).html === "", "one avatar picture missing: drawn"); await z.page.unroute(/look3d\/b-rosa/); ok(await on(z), "and it asks again by itself, a while later"); await z.ctx.close(); }
@@ -69,7 +73,7 @@ const LARGE = ["avatars", "cards", "build", "buy", "trade", "roll"], SMALL = ["m
         await ctx.setOffline(true); await page.goto(url).catch(() => 0); ok(await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady && !document.getElementById("splash"), null, { timeout: 25000 }).then(() => true, () => false), `${tag}: the game starts`); await ctx.close();
       } srv.closeAllConnections?.(); srv.close();
     }
-    if (ONLY !== "rule" && ONLY !== "offline") for (const [w, h, lang, pal] of [[360, 780, "nl", "light"], [412, 923, "en", "night"]]) for (const board of ["3d", "flat"]) { if (process.env.PART && process.env.PART !== `${board}-${w}`) continue;
+    if (!ONLY || ONLY === "shots") for (const [w, h, lang, pal] of [[360, 780, "nl", "light"], [412, 923, "en", "night"]]) for (const board of ["3d", "flat"]) { if (process.env.PART && process.env.PART !== `${board}-${w}`) continue;
       const p = await open({ w, h, lang, pal, board }), tag = `${board}-${w}-${lang}`; if (board === "3d") ok(await on(p), `${tag}: the look is 3D from the start`);
       await play(p); if (board === "3d") ok(await p.wait(() => window.__colonistGame._b3d?.shown), `${tag}: the 3D board shows`); await sleep(1500); await p.shot(`ok-look-${tag}`);
       const rep = await p.G(async () => { // what the picture for a report is made of: each large icon in it brings its 3D picture (3D) or none (Flat)
