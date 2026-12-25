@@ -87,16 +87,16 @@ export function createBoard3D(canvas, opt = {}) {
   function set(p, delay = 0) {
     const fresh = !B || B.key !== p.key; if (fresh) { herd.clear(); birds.clear(); trips.clear(); later = []; S.walks = []; jobs = []; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : { at: new Map(B.nodes.map((n) => [n.id, n.structure])), road: new Set(B.edges.filter((e) => e.owner != null && (world || !e.ship)).map((e) => e.id + (e.ship ? "s" : ""))), robber: B.robber };
     const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
-    B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
+    B = Object.assign(fresh ? {} : B, { key: p.key, mist: !!p.mist, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); B.big = world && B.hexes.filter(isLand).length > 19 ? 1.15 : 1; /* on the island for 5 and 6 players a village is a little larger */ T = makeTerrain(B, HOME, world && { get land() { return world.land; }, plant: (h, ok) => plant(world.land, h, ok, lean) }); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
-    if (reshaped) { tiles = new Map(); const L = B.hexes.filter((h) => h.resource !== "sea"), solid = B.hexes.filter((h) => isLand(h) || h.lake); extent = Math.max(3, ...L.map((h) => Math.hypot(h.x, h.z) + 1)); sea.set(solid, extent + 3.6); const e = extent + 1.1; aim(); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 22 * e / 6.4 }); sun.shadow.camera.updateProjectionMatrix(); }
+    if (reshaped) { tiles = new Map(); const L = B.hexes.filter((h) => h.resource !== "sea" || B.mist /* one frame all game */), solid = B.hexes.filter((h) => isLand(h) || h.lake); extent = Math.max(3, ...L.map((h) => Math.hypot(h.x, h.z) + 1)); sea.set(solid, extent + 3.6); const e = extent + 1.1; aim(); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 22 * e / 6.4 }); sun.shadow.camera.updateProjectionMatrix(); }
     if (!world) { build(fresh, before, robberWas, reshaped, delay); return; }
     if (fresh) owed = true; world.want(B, extent, ON, !!opt.manual, !fresh && !calm() && (robberWas !== B.robber || !!jobOf("robber")) /* the tile gets dark as the robber lands */); if (!owed && !(opt.manual && reshaped)) build(false, before, robberWas, reshaped, delay);
   }
   let owed = false; // the world look: this board has no land yet (the flat board shows until world.ready)
   const ON = {
-    land(all) { still("land", world.mesh, world.landMat); if (owed) { owed = false; build(true, null, null, true, 0); } else { tiles = new Map(); build(false, null, B.robber, true, 0); } },
-    compile: () => { if (opt.manual) return { done: true }; resize(); return world.settle(renderer.compileAsync(scene, cam)); }, warm() { if (!opt.manual) { resize(); life(clock, 0); draw(); } }, ready() { opt.onReady?.(); dirty = true; },
+    land(all) { still("land", world.mesh, world.landMat); if (B.mist && world.mist.geo !== fixed.mist?.geometry) still("mist", world.mist.geo, world.mist.mat, { flat: true, order: 0.8 }); if (fixed.mist && !B.mist) fixed.mist.visible = false; if (owed) { owed = false; build(true, null, null, true, 0); } else { tiles = new Map(); build(false, null, B.robber, true, 0); } },
+    compile: () => { if (opt.manual) return { done: true }; resize(); return world.settle(renderer.compileAsync(scene, cam)); }, warm() { if (!opt.manual) { resize(); life(clock, 0); draw(); } }, ready() { world.mist.open(calm()); opt.onReady?.(); dirty = true; },
   };
   /** Everything that stands on the island. */
   function build(fresh, before, robberWas, reshaped, delay) {
@@ -257,7 +257,7 @@ export function createBoard3D(canvas, opt = {}) {
   function openSea(x, z, p, boats) { const q = new Vector3(x, 0, z).project(cam), X = (q.x + 1) * W / 2, Y = (1 - q.y) * H / 2, far_ = (l, r) => l.every((o) => Math.hypot(o.x - x, o.z - z) > r); return X > 34 && X < W - 34 && Y > p.top + 6 && Y < H - p.bottom - 20 && far_(B.hexes.filter((h) => h.resource !== "sea"), 1.72) && far_(S.signs, 0.95) && far_(boats.map((s) => ({ x: s.m.elements[12], z: s.m.elements[14] })), 1.1); }
   function life(t, dt, real = dt) {
     if (!B) return; const close = lod.close; // people, hens and wheels are only worth their triangles close up
-    if (jobs.length) advance(real);
+    if (jobs.length) advance(real); if (world?.mist.lifting) { world.mist.pass(real); dirty = true; }
     if (later.length && dt > 0) { const l = later; later = []; l.forEach((q) => { if ((q.s -= dt) <= 0) q.f(); else later.push(q); }); } since += dt;
     const blob = [], shade = (x, y, z, r, s) => blob.push(M(x, y, z, r, [s, 1, s * 0.62])), down = jobOf("robber"); if (down) { const h = B.hexes[down.id], f = lands(down.t / down.T); if (f.up > 0) blob.push(M(h.x + T.ROB.x * (1.2 - f.shade), TOP + 0.045, h.z + T.ROB.z * (1.2 - f.shade), 0, f.shade)); }
     if (calm()) herd.still(); else herd.step(dt); herd.list.forEach((q, i) => { const y = T.ground(q.h, q.x, q.z), k = q.size * (world ? 0.38 + 0.26 * lod.far : 0.54 + 0.5 * lod.far), X = q.h.x + q.x, Z = q.h.z + q.z;

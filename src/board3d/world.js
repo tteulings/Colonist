@@ -4,6 +4,7 @@
 import { ShaderMaterial, WebGLRenderTarget, OrthographicCamera, PlaneGeometry, BufferGeometry, Float32BufferAttribute, Mesh, Scene, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Color, Vector2, Vector3, Matrix4 } from "../vendor/three-board3d.js";
 import { rng } from "./geo.js";
 import { landJob, kindOf, isLand } from "./world-land.js";
+import { makeMist, around } from "./world-mist.js";
 import { clamp } from "./terrain.js";
 import { seasonWorld } from "./season3d.js"; // w99 the winter look, in the season
 
@@ -74,7 +75,7 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
     else if (k == 6) { float q = sin((p.x * .9 + p.y * 1.9 + 1.1 * fb(p * 1.6)) * 58.); c = mix(C(224., 192., 132.), C(238., 214., 160.), n) * (.92 + .1 * f) * (.97 + .03 * q); c = mix(c, C(198., 158., 104.), smoothstep(.35, .9, sl) * .5); w = .0035 * q + g * .001; c = mix(grass, c, smoothstep(.02, .14, e + (n - .5) * .16)); }
     else if (k == 7) { vec3 rock = mix(C(74., 62., 58.), C(122., 104., 92.), f) * (.8 + .4 * n); float a = abs(fb(p * 2.1 + id * 3.7) - .5), a2 = abs(fb(p * 4.6 + id + 20.) - .5), seam = max(1. - smoothstep(.022, .046, a), .55 * (1. - smoothstep(.003, .012, a2))) * smoothstep(.05, .16, e); c = mix(grass * .8, rock, smoothstep(.02, .12, e + (n - .5) * .14)); c = mix(c, mix(C(188., 146., 34.), C(252., 222., 118.), smoothstep(.40, .62, g * .5 + f * .5)), seam); w = f * .016 + seam * .010; gl = mix(gl, .46, seam); } // dark rock with broad seams of gold
     else if (k == 8) { float wet = 1. - smoothstep(.098, .112, y); c = mix(grass, C(170., 156., 110.), 1. - smoothstep(.112, .135, y)); c = mix(c, mix(C(34., 92., 108.), C(78., 148., 140.), smoothstep(-.02, .1, y)), wet); gl = mix(gl, 1., wet); w *= 1. - wet; }
-    else if (k == 9) { c = mix(C(176., 188., 192.), C(214., 222., 224.), n); w = n * .02; }
+    else if (k == 9) { c = mix(grass, C(150., 160., 156.), .45); } // under the mist: the low ground beside it goes on, no more
     else c = grass;
     // steep banks show earth, whatever grows on top
     if (k != 5 && k != 4 && k != 6 && k != 7 && k != 9) c = mix(c, C(126., 106., 76.) * (.7 + .5 * f), smoothstep(.95, 1.7, sl) * .8);
@@ -84,7 +85,7 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
     // outside the tiles: grass above, then sand and rock, then the bottom of the sea. (One call: every other one makes the program that much longer to build.)
     bool wet = t.r < .5; c = kind(wet ? 0 : int(t.r + .5), wet ? 0. : t.g, p, l, y, sl, wet ? 1. : max(0., e), g0); gl = g0;
     float n = fb(p * 5.), f = fb(p * 21.), off = texture2D(uH, p / (2. * uR) + .5).g; bool out_ = t.r < .5; float coast = max(smoothstep(.135, .10, y + (n - .5) * .03), out_ ? smoothstep(0., .16, off + (n - .5) * .30 - mix(.12, .78, smoothstep(.30, .66, vn(p * .85 + 50.)))) : 0.); // a wide beach here, green down to the water there
-    if (out_ || y < .12 && t.r != 4. && t.r != 8.) { vec3 sand = mix(C(226., 206., 160.), C(202., 176., 126.), n) * (.93 + .12 * f), rock = mix(C(112., 106., 98.), C(164., 154., 138.), fb(vec2(p.x * 3. + p.y * 3., y * 40.))) * (.7 + .5 * f); float rk = smoothstep(.55, .95, sl + (n - .5) * .3); vec3 s = mix(sand, rock, rk); s = mix(s, s * vec3(.66, .63, .58), smoothstep(.035, .006, y)); c.rgb = mix(c.rgb, s, max(coast, out_ ? smoothstep(.6, 1., sl) : 0.)); c.w = mix(c.w, rk * f * .03 + (1. - rk) * f * .004, coast); gl = mix(gl, mix(.05, .4, smoothstep(.03, .0, y)), coast); }
+    if (out_ || y < .12 && t.r != 4. && t.r != 8. && t.r != 9.) { vec3 sand = mix(C(226., 206., 160.), C(202., 176., 126.), n) * (.93 + .12 * f), rock = mix(C(112., 106., 98.), C(164., 154., 138.), fb(vec2(p.x * 3. + p.y * 3., y * 40.))) * (.7 + .5 * f); float rk = smoothstep(.55, .95, sl + (n - .5) * .3); vec3 s = mix(sand, rock, rk); s = mix(s, s * vec3(.66, .63, .58), smoothstep(.035, .006, y)); c.rgb = mix(c.rgb, s, max(coast, out_ ? smoothstep(.6, 1., sl) : 0.)); c.w = mix(c.w, rk * f * .03 + (1. - rk) * f * .004, coast); gl = mix(gl, mix(.05, .4, smoothstep(.03, .0, y)), coast); }
     // the low ground between two tiles: an old track with verges, so that every tile can be told apart
     if (!out_) { vec2 pw = p + wb * .5 + (vec2(vn(p * 1.9 + 9.), vn(p * 1.9 + 77.)) - .5) * .045; float s = 1. - inhex(pw - mid(axial(pw))), wv = 0., tw = .010 + .009 * vn(p * 5. + 3.), tr = 1. - smoothstep(tw, tw + .017, s); tr *= .62 + .38 * smoothstep(.25, .5, f + n * .3); float rut = smoothstep(.004, .0, abs(s - tw * .55)); vec4 o = vec4(0.); c.rgb = mix(c.rgb, C(74., 86., 40.) * (.75 + .5 * f), (1. - smoothstep(.03, .085, s + wv)) * .55 * (1. - coast)); c.rgb = mix(c.rgb, mix(C(200., 176., 132.), C(158., 130., 92.), f) * (1. - .25 * rut), tr * .86 * (1. - coast)); c.w *= 1. - tr * .7;
       if (t.b > .5) { float in_ = smoothstep(.02, .08, s), lu = dot(c.rgb, vec3(.3, .6, .1)); c.rgb = mix(c.rgb, mix(vec3(lu), vec3(.09, .10, .115), .5) * .8, in_ * .62); } }
@@ -99,7 +100,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   const tiles = new Uint8Array(64 * 64 * 4), tileT = own(new DataTexture(tiles, 64, 64, RGBA)); tileT.minFilter = tileT.magFilter = NEAREST;
   const target = (aniso, N = L.bake) => { const t = own(new WebGLRenderTarget(N, N, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }; let skin = target(L.lean ? 1 : 3), form = target(1);
   const paintU = { uH: u(null), uTiles: u(tileT), uGrain: u(grain), uR: u(6), uO: { value: [0, 0, 0, 0] }, uOut: u(0), uBake: u(L.bake), uPit: { value: [] } }, painter = own(new ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT, uniforms: paintU, depthTest: false, depthWrite: false }));
-  let land = null, field = null, meshGeo = null, sig = "", shape = "";
+  let mist = null, land = null, field = null, meshGeo = null, sig = "", shape = "";
 
   // ── materials ──
   const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6) };
@@ -173,6 +174,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
         c = mix(c, vec3(4.2, 2.1, .62), vGlow * uNight);
         gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   }
+  mist = makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step: L.lean ? 0.2 : 0.14 });
   let haloK = 0.6; const haloU = { uC: u(new Color()), uA: u(0.6), uN: U.uNight }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA, uN; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); float k = 1. - smoothstep(.80, 1., w); gl_FragColor = min(vS.r, min(vS.g, vS.b)) > .97 ? vec4(.96, .91, .78, .5 * k) /* the robber */ : abs(vS.r - .9375) + abs(vS.b - .9375) < .003 || (uN < .5 && abs(vS.r - .95) + abs(vS.b - .95) < .003) /* his ships: by day only */ ? vec4(.07, .065, .06, uA * .75 * k) /* round the white player it is dark */ : vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * k); }" }));
   // ── the water: how deep it is comes from the height map, so the foam follows every rock ──
   const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uGlit: u(1), uDeep: u(new Color("#0d4a72")), uMid: u(new Color("#1a7f93")), uShal: u(new Color("#5cbcab")) };
@@ -226,7 +228,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
     if (all) { steps = []; began = performance.now(); }
     const now = kinds(B), R = extent + 1.7, next = yield* landJob(B, home, R, L.map, all ? null : land, near); next.key = B.key; next.kinds = now; land = next; yield;
     const half = new Uint16Array(land.H.length * 2); land.H.forEach((v, i) => { half[i * 2] = DataUtils.toHalfFloat(v); half[i * 2 + 1] = DataUtils.toHalfFloat(land.D[i]); }); field?.dispose(); field = new DataTexture(half, L.map, L.map, 1030 /* two channels: height, distance to the tiles */, HalfFloatType); field.minFilter = field.magFilter = LinearFilter; field.needsUpdate = true; paintU.uH.value = seaU.uH.value = field; paintU.uR.value = landU.uR.value = seaU.uR.value = R; yield;
-    mesh(); paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
+    mesh(); if (B.mist) mist.set(B, R); yield; paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
 mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compile() : null; yield () => !brush || brush.done; mark("painter");
     chart(wanted); const grid = (n) => Array.from({ length: n * n }, (_, i) => [(i % n) / n, Math.floor(i / n) / n, (i % n + 1) / n, (Math.floor(i / n) + 1) / n]);
     if (!all || quick) { if (all) { paintU.uBake.value = L.bake; [skin, form].forEach((t) => t.setSize(L.bake, L.bake)); } const boxes = all ? grid(4) : near.map(boxOf); for (const i of [0, 1]) for (let k = 0; k < boxes.length; k += 1) { dab(i, boxes[k], k === boxes.length - 1); yield "gpu"; } if (all) { on.compile(); on.warm(); } ready = true; return; }
@@ -254,7 +256,8 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
   const repaint = (B) => { if (!job || fine) recolour(B); };
   function want(B, extent, on, sync, later = false) {
     wanted = B; B.on = on; const k = `${B.key}|${kinds(B)}`; if (k === goal) { if (!later) repaint(B); return; } goal = k; fine = false; spare.forEach((t) => t.dispose()); spare = []; if (!brush && !sync) { quad.material = painter; renderer.setRenderTarget(skin); /* the program for painting into a texture is not the one for the screen */ brush = settle(renderer.compileAsync(flat, eye)); renderer.setRenderTarget(null); }
-    const all = !land || land.key !== B.key || land.R !== extent + 1.7, old = all ? null : land.kinds.split(","), near = all ? null : B.hexes.filter((h, i) => `${kindOf(h)}` !== old[i]), sea = near?.some((h) => kindOf(h) === 0 || old[B.hexes.indexOf(h)] === "0"); if (all) ready = false;
+    const all = !land || land.key !== B.key || land.R !== extent + 1.7, old = all ? null : land.kinds.split(","), near = all ? null : B.hexes.filter((h, i) => `${kindOf(h)}` !== old[i]), sea = !B.mist && near?.some((h) => kindOf(h) === 0 || old[B.hexes.indexOf(h)] === "0"); if (all) ready = false;
+    if (near && B.mist) { const l = [...near]; near.push(...[...B.hexes, ...around(B.hexes)].filter((h) => !l.includes(h) && (h.id == null || kindOf(h) === 0 || kindOf(h) === 9) && l.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 2.2))); } // the coast and the ground under the mist beside what was found
     job = work(B, extent, all || sea, all || sea ? null : near, on); if (sea && ready) { /* the coast itself changed: everything again, behind the old picture */ } pump(sync);
   }
   const settle = (p) => { const s = { done: false }; p.catch(() => 0).then(() => { s.done = true; }); return s; };
@@ -275,7 +278,7 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
   function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
   function drawn() { if (gate || lite || fine) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
+    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, mist, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
     frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; haloU.uA.value = haloK * clamp((d - 3) / 11 + 0.35, 0.35, 1); U.uSunDir.value.copy(sun.position).normalize(); },
   };
