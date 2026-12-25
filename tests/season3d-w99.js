@@ -13,6 +13,10 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
     await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); },
       { colonist_board3d: "3d", colonist_board3d_island: island, colonist_lang: "nl", "colonist.palette": pal, "colonist.paletteAuto": "off", "colonist.autoDarkToast": "1", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.botSpeed": "0", colonist_board3d_swing: "always", colonist_sound: "off", colonist_review_auto: "off", "colonist.seasonForce": force, "colonist.season": season });
+    // every draw call of the page, counted at the graphics context and summed per frame (three's own counter is reset by each render pass)
+    await ctx.addInitScript(() => { const P = window.WebGL2RenderingContext?.prototype; if (!P) return; let n = 0; window.__dc = { frames: [] };
+      for (const k of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]) { const f = P[k]; if (f) P[k] = function (...a) { n += 1; return f.apply(this, a); }; }
+      const tick = () => { if (n) { window.__dc.frames.push(n); if (window.__dc.frames.length > 400) window.__dc.frames.shift(); } n = 0; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`http://localhost:${port}/index.html?lbapi=http://localhost:1`);
     await page.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 60000 });
@@ -23,11 +27,12 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     await p.G((o) => { const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: o.board, numBots: o.bots, seed: 4242, botStyleMode: "all", allPreset: "intermediate" }); g.home?.hide?.(); g.resolveRobber = async () => {}; }, { board, bots });
     for (let i = 0; i < 300; i += 1) { if (await p.G(() => { const g = window.__colonistGame; if (!g.setupPhase) return true; const q = g.players[g.setupQueue[g.setupStep]]; if (q?.isHuman && g.setupAction) { const l = [...g.api.spots(q.id)[g.setupAction]]; if (l.length) g._applyPiece(q, { type: g.setupAction, id: l[l.length >> 1] }, true); } return false; })) break; await sleep(200); }
     const up = await p.page.waitForFunction(() => { const v = window.__colonistGame._b3d; return v.shown && v.board?.ready !== false && !v.board.swinging; }, null, { timeout: 120000 }).then(() => true, () => false); await sleep(2500);
-    return p.G(async (up) => { const g = window.__colonistGame, v = g._b3d, bd = v.board, w = bd?._?.world; let calls = 0, tex = 0; // (a frame can draw only part: the most calls over two seconds of whole redraws)
-      for (let k = 0; k < 60 && !(k >= 10 && calls > 1); k += 1) { bd?.touch?.(); await new Promise((r) => setTimeout(r, 250)); const i = bd?.info?.() || {}; calls = Math.max(calls, i.calls || 0); tex = Math.max(tex, i.tex || 0); }
-      return { up, style: v.style, calls, tex, players: g.players.length, land: !!w && /w99 snow by night/.test(w.landMat?.fragmentShader || ""), cls: document.documentElement.className }; }, up);
+    const m = await measure(p); await calm(p);
+    return p.G((o) => { const g = window.__colonistGame, v = g._b3d; return { ...o, style: v.style, players: g.players.length, cls: document.documentElement.className }; }, { up, ...m });
   };
-  const measure = (p) => p.G(async () => { const bd = window.__colonistGame._b3d.board; let calls = 0; for (let k = 0; k < 60 && !(k >= 10 && calls > 1); k += 1) { bd?.touch?.(); await new Promise((r) => setTimeout(r, 250)); calls = Math.max(calls, bd?.info?.()?.calls || 0); } return { calls, tex: bd?.info?.()?.tex, land: /w99 snow by night/.test(bd?._?.world?.landMat?.fragmentShader || "") }; });
+  const COUNT = `(async () => { const bd = window.__colonistGame._b3d.board; window.__dc.frames = []; for (let k = 0; k < 16; k += 1) { bd?.touch?.(); await new Promise((r) => setTimeout(r, 200)); } const f = [...window.__dc.frames].sort((a, b) => a - b); return { calls: f.length ? f[f.length >> 1] : 0, frames: f.length, low: f[0], high: f[f.length - 1], three: bd?.info?.()?.calls }; })()`;
+  const measure = (p) => p.G(async (C) => { const bd = window.__colonistGame._b3d.board, c = await (0, eval)(C); return { ...c, tex: bd?.info?.()?.tex, land: /w99 snow by night/.test(bd?._?.world?.landMat?.fragmentShader || "") }; }, COUNT);
+  const calm = async (p) => { await p.G(() => document.querySelectorAll("[data-decline]").forEach((b) => b.click())); await sleep(600); }; // no trade offer over the picture
   const seasonOff = async (p) => { await p.G(() => { localStorage.setItem("colonist.season", "off"); window.dispatchEvent(new Event("colonist-season")); window.__colonistGame._b3d.seasonChanged(); }); await sleep(1500);
     await p.page.waitForFunction(() => { const v = window.__colonistGame._b3d; return v.shown && v.board?.ready !== false && !v.board.swinging; }, null, { timeout: 120000 }).catch(() => {}); await sleep(2500); return measure(p); };
   try {
@@ -49,7 +54,7 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
       const mid = (i) => { const e = bd.state.edges[i], [a, c] = e.nodes.map((k) => bd.state.nodes[k]); return bd.project((a.x + c.x) / 2, 0.16, (a.z + c.z) / 2); };
       const c = G.edges.map((e, i) => ({ e, i })).filter(({ e, i }) => e.owner == null && !port.has(i) && (e.hexIds || []).filter(land).length === 1 && e.nodes.every((n) => !G.nodes[n].structure)).map((o) => ({ ...o, q: mid(o.i) })).filter((o) => o.q[1] > 300 && o.q[1] < 540).sort((a, b) => Math.abs(a.q[1] - 430) - Math.abs(b.q[1] - 430))[0];
       if (!c || white < 0) return null; c.e.owner = g.players[white].id ?? white; g._b3d.sync(); window.__road = c.i; return { edge: c.i, at: c.q.map(Math.round), white: g.players[white].name }; });
-    await sleep(3000); await p.G((q) => q && window.__colonistGame._b3d.board.closer?.(q[0], q[1]), rd?.at); await sleep(3500); await p.shot("w99-world6-360-light-xmas-whiteroad");
+    await sleep(3000); await p.G((q) => q && window.__colonistGame._b3d.board.closer?.(q[0], q[1]), rd?.at); await sleep(3500); await calm(p); await p.shot("w99-world6-360-light-xmas-whiteroad");
     ok(!!rd, "the world (6 players): a white player's road on the coast, close by (a picture)", rd);
     const w0 = await seasonOff(p); await p.ctx.close();
     ok(w1.up && w1.style === "world" && w1.land && w1.players === 6, "the world (6 players): in the season its ground and things have their winter", w1);
@@ -67,7 +72,7 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     // 4. the world at night: the desert tree's star, balls and lights, close by (a picture); the snow does not glow
     p = await open({ force: "xmas", pal: "night" }); const n1 = await game(p, "island", 3);
     const at = await p.G(() => { const bd = window.__colonistGame._b3d.board, h = bd.state?.hexes?.find((x) => x.resource === "desert"); if (!h) return null; const q = bd.project(h.x, 0.3, h.z); bd.closer?.(q[0], q[1]); return q.map(Math.round); });
-    await sleep(3500); await p.shot("w99-world-360-night-desert-tree"); await p.ctx.close();
+    await sleep(3500); await calm(p); await p.shot("w99-world-360-night-desert-tree"); await p.ctx.close();
     ok(n1.up && n1.style === "world" && n1.land && at, "the world at night in the season: up, with its winter; the desert tree seen close by", { n1, at });
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }
