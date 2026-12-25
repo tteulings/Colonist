@@ -19,9 +19,11 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     return { ctx, page, G: (f, a) => page.evaluate(f, a), shot: async (n) => { if (OUT) await page.screenshot({ path: path.join(OUT, n + ".png") }); } };
   };
   // a game on a map, set up at once, the 3D board up: what it draws
-  const game = async (p, board, bots) => {
+  const game = async (p, board, bots, { road = false } = {}) => {
     await p.G((o) => { const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: o.board, numBots: o.bots, seed: 4242, botStyleMode: "all", allPreset: "intermediate" }); g.home?.hide?.(); g.resolveRobber = async () => {}; }, { board, bots });
     for (let i = 0; i < 300; i += 1) { if (await p.G(() => { const g = window.__colonistGame; if (!g.setupPhase) return true; const q = g.players[g.setupQueue[g.setupStep]]; if (q?.isHuman && g.setupAction) { const l = [...g.api.spots(q.id)[g.setupAction]]; if (l.length) g._applyPiece(q, { type: g.setupAction, id: l[l.length >> 1] }, true); } return false; })) break; await sleep(200); }
+    if (road) await p.G(() => { const g = window.__colonistGame, G = g.geometry, land = (id) => G.hexes[id] && G.hexes[id].resource !== "sea", white = g.players.findIndex((q) => /wit|white/i.test(q.name) || /^#?f{3,6}$/i.test(String(q.color || "").replace("#", ""))), port = new Set((g.ports || []).map((q) => q.edgeId));
+      const e = G.edges.find((e, i) => e.owner == null && !port.has(i) && (e.hexIds || []).filter(land).length === 1 && e.nodes.every((n) => !G.nodes[n].structure)); if (e && white >= 0) { e.owner = g.players[white].id ?? white; window.__road = G.edges.indexOf(e); g._b3d?.sync?.(); } });
     const up = await p.page.waitForFunction(() => { const v = window.__colonistGame._b3d; return v.shown && v.board?.ready !== false && !v.board.swinging; }, null, { timeout: 120000 }).then(() => true, () => false); await sleep(2500);
     return p.G(async (up) => { const g = window.__colonistGame, v = g._b3d, bd = v.board, w = bd?._?.world; let calls = 0, tex = 0; // (a frame can draw only part: the most calls over two seconds of whole redraws)
       for (let k = 0; k < 10; k += 1) { bd?.touch?.(); await new Promise((r) => setTimeout(r, 200)); const i = bd?.info?.() || {}; calls = Math.max(calls, i.calls || 0); tex = Math.max(tex, i.tex || 0); }
@@ -41,19 +43,23 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     await p.ctx.close();
 
     // 2. the world with 6 players (the white player among them), in the season and without it: the same number of draw calls
-    p = await open({ force: "xmas" }); const w1 = await game(p, "island", 5); await p.shot("w99-world6-360-light-xmas");
-    await p.G(() => window.__colonistGame._b3d.board.closer?.(180, 430)); await sleep(3500); await p.shot("w99-world6-360-light-xmas-zoom"); await p.ctx.close();
+    p = await open({ force: "xmas" }); const w1 = await game(p, "island", 5, { road: true }); await p.shot("w99-world6-360-light-xmas");
+    const rd = await p.G(() => { const bd = window.__colonistGame._b3d.board, e = bd.state?.edges?.[window.__road]; if (!e) return null; const [a, c] = e.nodes.map((i) => bd.state.nodes[i]), q = bd.project((a.x + c.x) / 2, 0.16, (a.z + c.z) / 2); bd.closer?.(q[0], q[1]); return { edge: window.__road, at: q.map(Math.round) }; });
+    await sleep(3500); await p.shot("w99-world6-360-light-xmas-whiteroad"); await p.ctx.close();
+    ok(!!rd, "the world (6 players): a white player's road on the coast, close by (a picture)", rd);
     p = await open({ force: "none" }); const w0 = await game(p, "island", 5); await p.ctx.close();
     ok(w1.up && w1.style === "world" && w1.land && w1.players === 6, "the world (6 players): in the season its ground and things have their winter", w1);
     ok(w0.up && w0.style === "world" && !w0.land, "the world outside the season: nothing of it", w0);
     ok(w1.calls > 10 && w0.calls > 10 && w1.calls <= w0.calls + 2 && w1.tex === w0.tex, `the world: draw calls ${w0.calls} without, ${w1.calls} with (at most 2 more), no texture more (${w0.tex} / ${w1.tex})`, { w0, w1 });
 
     // 3. the living island (another map): the same, and the setting off gives the plain island
-    p = await open({ force: "xmas", island: "island" }); const i1 = await game(p, "lake", 3); await p.shot("w99-island-lake-360-light-xmas"); await p.ctx.close();
+    p = await open({ force: "xmas", island: "island" }); const i1 = await game(p, "lake", 3); await p.shot("w99-island-lake-360-light-xmas-coasttree"); await p.ctx.close();
     p = await open({ force: "xmas", season: "off", island: "island" }); const i0 = await game(p, "lake", 3); await p.ctx.close();
     ok(i1.up && i0.up && i1.style !== "world" && i1.calls > 10 && i1.calls <= i0.calls + 2 && i1.tex === i0.tex && /season-xmas/.test(i1.cls) && !/season-/.test(i0.cls), `the living island (lake): draw calls ${i0.calls} with the setting off, ${i1.calls} in the season; no texture more`, { i0, i1 });
     if (process.env.MIST) { p = await open({ force: "xmas", island: "island" }); const f1 = await game(p, "fog", 3); await p.shot("w99-island-fog-360-light-xmas"); await p.ctx.close(); ok(f1.up, "the living island (Mist) in the season: up", f1); }
 
+    p = await open({ force: "xmas" }); const d4 = await game(p, "island", 3); await p.shot("w99-world4-360-light-xmas"); await p.ctx.close();
+    ok(d4.up && d4.style === "world" && d4.land, "the world (4 players) by day in the season: up", d4);
     // 4. the world at night: the desert tree's star, balls and lights, close by (a picture); the snow does not glow
     p = await open({ force: "xmas", pal: "night" }); const n1 = await game(p, "island", 3);
     const at = await p.G(() => { const bd = window.__colonistGame._b3d.board, h = bd.state?.hexes?.find((x) => x.resource === "desert"); if (!h) return null; const q = bd.project(h.x, 0.3, h.z); bd.closer?.(q[0], q[1]); return q.map(Math.round); });
