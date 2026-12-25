@@ -141,7 +141,7 @@ export class BoardLife {
     const g = this.g;
     if (!g.geometry || !g.players?.length || !g.canvas) return "no game";
     if (g.viewMoving) return "view";
-    if (g._b3d?.shown) return "3d"; // w81 the 3D board covers this one and has its own life
+    if (g._b3d?.shown || g._b3d?.veiled) return "3d"; // w81 the 3D board covers this one and has its own life
     if (g._replay) return "replay"; // a replay redraws the board with its own state
     // you place a piece or move the robber: the legal spots / targets on the board win
     const me = g.currentPlayer?.isHuman && !g.winner;

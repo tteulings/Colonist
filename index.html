@@ -154,6 +154,14 @@
     <link rel="modulepreload" href="./src/master/leaf-gbm-model.js" />
     <link rel="modulepreload" href="./src/master/leaf-gbm-sea-model.js" />
     <link rel="modulepreload" href="./src/master/leaf-fit.js" />
+    <script>
+      // w93 Board = 3D: its files come in with the page (after everything the start screen needs), so that a game opens in 3D. Flat fetches none of them.
+      try {
+        if (localStorage.getItem("colonist_board3d") === "3d" && !document.documentElement.dataset.lab) ["vendor/three-board3d", "board3d/adapter", "board3d/scene", "board3d/geo", "board3d/herd", "board3d/labels", "board3d/material", "board3d/places", "board3d/sea", "board3d/terrain"].forEach(function (f) {
+          var l = document.createElement("link"); l.rel = "modulepreload"; l.setAttribute("fetchpriority", "low"); l.href = "./src/" + f + ".js"; document.head.appendChild(l);
+        });
+      } catch (e) { /* no storage: 3D is not chosen */ }
+    </script>
     <style id="splashCss">
       /* v1.27 launch splash: painted from the first frame, before any stylesheet or module (game.js removes it once Home or the resumed game is drawn) */
       @font-face { font-family: "Outfit"; src: url("./assets/fonts/Outfit.woff2") format("woff2"); font-weight: 500 800; font-display: swap; }
