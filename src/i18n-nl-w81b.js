@@ -1,6 +1,7 @@
 // w81 Dutch for the 3D board (src/board3d-view.js, Settings > Board, the start screen). [English, Dutch] pairs, loaded by i18n-nl.js.
 export const NL_W81B = [
   ["Seasonal look", "Seizoenssfeer"], ["Snow and warm lights from 1 December to 6 January.", "Sneeuw en warme lichtjes van 1 december tot 6 januari."], // w92
+  ["3D did not work here, so this board is drawn.", "3D lukte hier niet, dus dit bord is getekend."], // w111
   ["Loading the 3D board…", "3D-bord laden…"], // w93
   ["Flat", "Plat"], ["3D island", "3D-eiland"], ["Game table", "Speeltafel"], ["Island only", "Alleen Eiland"], ["Style", "Stijl"], ["3D world", "3D-wereld"], ["Here: 3D world", "Hier: 3D-wereld"], ["3D is off now", "3D is nu uit"], ["More colours", "Meer kleuren"],
   ["Turn and zoom the island.", "Draai en zoom het eiland."],
