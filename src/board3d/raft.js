@@ -19,20 +19,20 @@ void main(){
   gl_FragColor = vec4(c, uA);
 }`;
 
-/** S: the dice of the island are 1.5 times those of the table (the values must be read at 360). The throw is worked out at the table's size (./dice.js) and shown S times
- *  as large: toss.js sees everything here divided by S ("die units"), the scene gets it back multiplied. */
-export const S = 1.5;
+/** S: the dice of the island are shown S times the table's size, S chosen so that a die is about PX wide on the screen in the starting view (the values must be read at 360 on
+ *  every map). The throw is worked out at the table's size (./dice.js): toss.js sees everything here divided by S ("die units"), the scene gets it back multiplied. */
+let S = 1.5; const PX = 30; // w112 a die is about 30 px wide on the screen at the starting view, whatever the size of the map (at least 28 at 360): S follows from the view
 /** makeRaft(scene, { own, radius(): where the island ends for the dice, in world units, signs(): [[x, z]] harbour signs, boats(): [[x, z]], light(): { sun, night } })
  *  → the "table" makeToss needs (in die units): reach, floor, inWay, signs, fixed(V), rest, roll, rolling, clearDice, busy, dice; view(V): the starting view in die units. */
 export function makeRaft(scene, { own, radius, signs = () => [], boats = () => [], light }) {
   const dieGeo = own((() => { const g = new BoxGeometry(DIE, DIE, DIE, 10, 10, 10).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal, r = 0.075, q = new Vector3(), c = new Vector3(), k = HALF - r; for (let i = 0; i < p.count; i += 1) { q.fromBufferAttribute(p, i); c.set(...[q.x, q.y, q.z].map((v) => Math.min(k, Math.max(-k, v)))); q.sub(c).normalize(); n.setXYZ(i, q.x, q.y, q.z); q.multiplyScalar(r).add(c); p.setXYZ(i, q.x, q.y, q.z); } return g; })());
   const sunU = { uSun: { value: new Vector3(0, 1, 0) }, uSunC: { value: new Vector3(0.8, 0.78, 0.72) }, uSky: { value: new Vector3(0.42, 0.45, 0.5) } };
-  const dice = [0, 1].map((i) => { const u = { ...sunU, uHalf: { value: HALF }, uPips: { value: [1, 6, 2, 5, 3, 4] }, uA: { value: 1 } }, m = own(new ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS, transparent: true })), e = new Mesh(dieGeo, m); e.scale.setScalar(S); e.frustumCulled = false; e.visible = false; e.renderOrder = 11; e.name = `die${i}`; e.raycast = () => {}; scene.add(e); return { e, u }; });
+  const dice = [0, 1].map((i) => { const u = { ...sunU, uHalf: { value: HALF }, uPips: { value: [1, 6, 2, 5, 3, 4] }, uA: { value: 1 } }, m = own(new ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS, transparent: true })), e = new Mesh(dieGeo, m); e.frustumCulled = false; e.visible = false; e.renderOrder = 11; e.name = `die${i}`; e.raycast = () => {}; scene.add(e); return { e, u }; });
   // the raft: planks side by side on two cross beams; one mesh, one draw call
   const wood = own(new MeshLambertMaterial({ vertexColors: true, transparent: true })), raft = new Mesh(undefined, wood); raft.visible = false; raft.renderOrder = 2; raft.frustumCulled = false; raft.raycast = () => {}; scene.add(raft);
   let size = null; const build = (w, d) => { const b = new Batch(), n = Math.max(5, Math.round(w / 0.3)), pw = w / n; for (let i = 0; i < n; i += 1) b.add(new BoxGeometry(pw * 0.9, 0.06, d * (0.94 + 0.03 * ((i * 7) % 3))), M(-w / 2 + pw * (i + 0.5), DECK - 0.03, 0), ["#9A6B3F", "#8A5E36", "#A5764A"][i % 3]);
     [-1, 1].forEach((k) => b.add(new BoxGeometry(w * 1.05, 0.05, 0.12), M(0, DECK - 0.075, k * d * 0.3), "#5E3E24")); raft.geometry.dispose(); raft.geometry = b.build(); };
-  let act = null, room = null, restAt = 0, since = 0, toss = null; const DK = DECK / S;
+  let act = null, room = null, restAt = 0, since = 0, toss = null; const dk = () => DECK / S;
   const pose = (t) => { const F = act.t.frames, s = Math.min(F.length - 1, t * 120), i = Math.floor(s), f = s - i, A = F[i], B1 = F[Math.min(F.length - 1, i + 1)]; dice.forEach((d, k) => { const a = A[k], b = B1[k]; d.e.position.set((a[0] + (b[0] - a[0]) * f) * S, (a[1] + (b[1] - a[1]) * f) * S, (a[2] + (b[2] - a[2]) * f) * S); d.e.quaternion.set(a[3], a[4], a[5], a[6]).slerp(d.e.quaternion.clone().set(b[3], b[4], b[5], b[6]), f); }); };
   const lit = () => { const L = light(); sunU.uSun.value.copy(L.sun).normalize(); if (L.night) { sunU.uSunC.value.set(0.42, 0.46, 0.56); sunU.uSky.value.set(0.22, 0.25, 0.32); } else { sunU.uSunC.value.set(0.78, 0.74, 0.66); sunU.uSky.value.set(0.42, 0.45, 0.5); } };
   /** the raft under the room of the throws (the same place for every roll on this screen), y: how far it has come up (0..1) */
@@ -42,18 +42,18 @@ export function makeRaft(scene, { own, radius, signs = () => [], boats = () => [
   const inWay = (x, y, z) => Math.hypot(x, z) * S < radius() && y * S < TOP + 0.75;
   const quad = (x, z, a, b) => [[x - a, TOP + 0.05, z - b], [x + a, TOP + 0.05, z - b], [x + a, TOP + 0.05, z + b], [x - a, TOP + 0.05, z + b]];
   function roll(t, two, ms, { still = false, onLand } = {}) {
-    if (!t) return false; lit(); room = onWood(toss?.room || room, t.frames.at(-1)); act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; since = act.at; t.pips(two).forEach((p, i) => { dice[i].u.uPips.value = p; dice[i].u.uA.value = 1; dice[i].e.visible = true; });
+    if (!t) return false; lit(); room = onWood(toss?.room || room, t.frames.at(-1)); act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; since = act.at; t.pips(two).forEach((p, i) => { dice[i].e.scale.setScalar(S); dice[i].u.uPips.value = p; dice[i].u.uA.value = 1; dice[i].e.visible = true; });
     if (still) { pose(99); act = null; restAt = performance.now(); if (room) lay(room, 1); return true; } restAt = 0; pose(0); if (room) lay(room, 0); return true;
   }
   /** The next picture of the throw; false when the dice lie still. */
   function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (room) lay(room, Math.min(1, t / Math.max(0.12, act.t.first))); /* it comes up while the dice fly in, and is there as they land */ if (t >= act.t.end) { act = null; restAt = now; } return true; }
   return {
-    reach: () => (radius() + 0.45) / S, floor: DK, inWay, get signs() { return signs().map(([x, z]) => quad(x / S, z / S, 0.3 / S, 0.18 / S)); },
+    reach: () => (radius() + 0.45) / S, get floor() { return dk(); }, inWay, get signs() { return signs().map(([x, z]) => quad(x / S, z / S, 0.3 / S, 0.18 / S)); },
     /** where the raft may never lie, in px of the starting view: the harbour signs and the boats, with room to spare */
     fixed: (V) => [...signs().map(([x, z]) => quad(x, z, 0.45, 0.3)), ...boats().map(([x, z]) => quad(x, z, 0.55, 0.55))].map((l) => { const p = l.map((q) => V.project(q.map((v) => v / S))), X = p.map((q) => q[0]), Y = p.map((q) => q[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }),
-    view: (V) => V && { ...V, key: `${V.key}:raft`, edge: V.edge / S, project: (p) => V.project([p[0] * S, p[1] * S, p[2] * S]) },
+    view: (V) => { if (!V) return V; const a = V.project([0, TOP, 0]), b = V.project([1, TOP, 0]), u = Math.hypot(b[0] - a[0], b[1] - a[1]) || 30; S = Math.min(3.2, Math.max(1.2, PX / (DIE * u))); return { ...V, key: `${V.key}:raft${S.toFixed(2)}`, edge: V.edge / S, project: (p) => V.project([p[0] * S, p[1] * S, p[2] * S]) }; }, get S() { return S; },
     set toss(t) { toss = t; },
-    rest: (seed, r) => atRest({ seed, room: r, floor: DK }), roll, rolling, dice, raft, get busy() { return !!act; }, get shown() { return dice[0].e.visible; }, get restAt() { return restAt; }, set restAt(v) { restAt = v; }, get endT() { return act ? act.t.end : 0; },
+    rest: (seed, r) => atRest({ seed, room: r, floor: dk() }), roll, rolling, dice, raft, get busy() { return !!act; }, get shown() { return dice[0].e.visible; }, get restAt() { return restAt; }, set restAt(v) { restAt = v; }, get endT() { return act ? act.t.end : 0; },
     clearDice() { act = null; restAt = 0; dice.forEach((d) => { d.e.visible = false; }); raft.visible = false; },
     /** after the result: k from 1 (all there) to 0 (gone) */
     fade(k) { dice.forEach((d) => { d.u.uA.value = k; }); if (room) lay(room, 1, k); /* the raft and the dice fade together */ if (k <= 0) { dice.forEach((d) => { d.e.visible = false; }); raft.visible = false; } },
