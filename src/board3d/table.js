@@ -192,6 +192,10 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   const robber = turned([[0.001, 0], [0.2, 0], [0.21, 0.02], [0.21, 0.06], [0.19, 0.085], [0.165, 0.1], [0.135, 0.3], [0.1, 0.5], [0.085, 0.58], [0.135, 0.6], [0.14, 0.625], [0.09, 0.645], [0.125, 0.69], [0.142, 0.76], [0.13, 0.84], [0.085, 0.92], [0.035, 1], [0.001, 1.03]]);
   // a thin light edge on every piece, as where paint wears off, and a pale foot under it: it stands apart from forest and brick, also for who sees no difference between red and green
   const CREAM = col("#FFF6E2"), worn = (c, ax) => { const e = c.clone().lerp(CREAM, 0.72); return (v, n) => { const a = Math.abs(n[ax]); return a > 0.08 && a < 0.97 ? e : c; }; }, foot = (w, d) => cut(roundRect(w / 2 + 0.026, d / 2 + 0.026, 0.03, 3), 0.016, 0.004), houseFoot = foot(0.34, 0.38), barFoot = cut(roundRect(0.5, 0.101, 0.03, 3), 0.016, 0.004), ridge = cut(roundRect(0.013, 0.185, 0.008, 2), 0.014, 0.004), CITY_FOOT = [[foot(0.46, 0.2), 0.03, 0.02], [foot(0.23, 0.23), -0.25, 0], [foot(0.185, 0.185), 0.28, 0.02]];
+  // w113 a ship: a hull with a raised bow, a mast and one full sail. The pirate has the same one, larger and dark
+  const slab = (draw, d, b) => { const s = new Shape(); draw(s); const g = new ExtrudeGeometry(s, { depth: d - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelOffset: -b, bevelSegments: 2 }); g.translate(0, 0, -d / 2 + b); return g; };
+  const hull = slab((s) => { s.moveTo(-0.32, 0.15); s.quadraticCurveTo(-0.27, 0, -0.14, 0); s.lineTo(0.15, 0); s.quadraticCurveTo(0.31, 0.03, 0.37, 0.19); s.quadraticCurveTo(0.2, 0.12, 0, 0.12); s.quadraticCurveTo(-0.2, 0.12, -0.32, 0.15); s.closePath(); }, 0.15, 0.014), sail = slab((s) => { s.moveTo(-0.2, 0.2); s.lineTo(0.23, 0.2); s.quadraticCurveTo(0.25, 0.43, 0.03, 0.58); s.quadraticCurveTo(-0.01, 0.36, -0.2, 0.2); }, 0.05, 0.01), mast = cut(roundRect(0.02, 0.02, 0.006, 2), 0.5, 0.004), shipFoot = cut(roundRect(0.24, 0.1, 0.05, 3), 0.014, 0.004);
+  const ship = (s, m, c, wood, light) => { s.add(shipFoot, m, light); s.add(hull, m, worn(wood, "z")); s.add(mast, m.clone().multiply(M(-0.01, 0.1, 0)), light); s.add(sail, m, worn(c, "z")); };
   let night = false, last = null;
   // ── the season, beside the board ──
   const season = THINGS[look3d()?.id] || null; let decor = [];
@@ -201,7 +205,9 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   const paint = (hex) => { const c = col(hex), q = c.getHSL({}, SRGBColorSpace), blue = q.h > 0.53 && q.h < 0.7, green = q.h > 0.38 && q.h < 0.5; if (night && blue) c.setHSL(q.h + 0.012, Math.min(1, q.s * 1.15), q.l * 0.78, SRGBColorSpace); else if (!night && green) c.setHSL(q.h, q.s * 0.94, q.l + 0.075, SRGBColorSpace); return c; };
   function pieces(B, yaw, chosen) {
     last = [B, yaw, chosen]; const s = new Sheet(), base = (o) => paint(B.seats[o].base);
-    B.edges.filter((e) => e.owner != null).forEach((e) => {
+    B.edges.filter((e) => e.owner != null && e.ship).forEach((e) => { const [A, C] = e.nodes.map((i) => B.nodes[i]), a = -Math.atan2(C.z - A.z, C.x - A.x), c = base(e.owner); ship(s, M((A.x + C.x) / 2, TOP, (A.z + C.z) / 2, a > Math.PI / 2 ? a - Math.PI : a <= -Math.PI / 2 ? a + Math.PI : a /* the bow to the right */, 0.98), c, c, CREAM); });
+    { const q = B.pirate != null && B.hexes[B.pirate]; if (q) { const by = ports.filter((p) => Math.hypot(p.x - q.x, p.z - q.z) < 0.5).length; ship(s, M(q.x, TOP, q.z - (by ? 0.52 : 0), 0.22, by ? 1.15 : 1.6), col("#2A211D"), col("#2A211D"), col("#D8B27A")); } }
+    B.edges.filter((e) => e.owner != null && !e.ship).forEach((e) => {
       const [A, C] = e.nodes.map((i) => B.nodes[i]), dx = C.x - A.x, dz = C.z - A.z, len = Math.hypot(dx, dz), room = (n) => (n.structure === "city" ? 0.25 : n.structure ? 0.21 : 0.1), a = room(A), b = len - room(C), t = (a + b) / 2 / len, L = b - a; const at0 = M(A.x + dx * t, TOP, A.z + dz * t, -Math.atan2(dz, dx) + (rng(e.id + 9)() - 0.5) * 0.06, [L, 1, 1]); s.add(barFoot, at0.clone().multiply(M(0, 0, 0, 0, [1 + 0.05 / L, 1, 1])), CREAM); s.add(bar, at0, worn(base(e.owner), "y"));
     });
     B.nodes.filter((n) => n.structure).forEach((n) => {
