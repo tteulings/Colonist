@@ -25,7 +25,9 @@ export function groundSnow(kind, x, z, id, c) {
 export function decoratedFir(b, X, y, Z, s = 1) {
   b.add(cyl(0.018 * s, 0.022 * s, 0.06 * s, 6), M(X, y + 0.03 * s, Z), "#6B4A2E");
   [[0.13, 0.17, 0.13], [0.1, 0.15, 0.22], [0.066, 0.13, 0.31]].forEach(([r, hh, yy], i) => b.add(cone(r * s, hh * s, 8), M(X, y + yy * s, Z, i * 0.4), (cx, cy) => (cy > hh * s * 0.18 ? SNOW3 : ["#2E7A44", "#33844A", "#3C9052"][i])));
-  b.add(new OctahedronGeometry(0.022 * s), M(X, y + 0.395 * s, Z, 0.4), "#FFD45A", LAMP);
+  b.add(new OctahedronGeometry(0.032 * s), M(X, y + 0.40 * s, Z, 0.4, [1, 1.25, 1]), "#FFD23A", LAMP); // w99 a bigger star
+  // w99 coloured balls that read by day too (red, gold, blue), and the small warm lights between them (lamps: they glow at night)
+  for (let k = 0; k < 12; k += 1) { const a = k * 2.4 + 0.6, t = (k % 6) / 6, rr = (0.118 - t * 0.075) * s, yy = (0.085 + t * 0.23) * s; b.add(ico(0.0135 * s), M(X + Math.cos(a) * rr, y + yy, Z + Math.sin(a) * rr), ["#D2302A", "#F2B82E", "#2F6FD0"][k % 3]); }
   for (let k = 0; k < 14; k += 1) { const a = k * 2.4, t = (k % 7) / 7, rr = (0.11 - t * 0.075) * s, yy = (0.09 + t * 0.24 + (k > 6 ? 0.012 : 0)) * s; b.add(ico(0.0085 * s), M(X + Math.cos(a) * rr, y + yy, Z + Math.sin(a) * rr), ["#FFD86E", "#C8402E", "#FFF0B5", "#E0B43A", "#FF9F5A"][k % 5], LAMP); }
 }
 
@@ -55,7 +57,7 @@ const N_PIECE = "        ao = clamp(.55 + (vP.y - .15) * 5., .62, 1.);", N_PIECE
 export function seasonWorld(m) {
   if (!m?.isShaderMaterial || !look()?.snow) return m;
   const f = m.fragmentShader || "";
-  if (f.includes(P_ORE) && f.includes(P_END)) m.fragmentShader = f.replace(P_ORE, "sn = smoothstep(.15, .29, h +").replace(P_END, P_LAYER + P_END);
+  if (f.includes(P_ORE) && f.includes(P_END)) m.fragmentShader = f.replace(P_ORE, "sn = smoothstep(.10, .24, h +").replace(P_END, P_LAYER + P_END);
   else if (f.includes(N_LAND)) m.fragmentShader = f.replace(N_LAND, N_LAND + N_LAND2);
   else if (f.includes(N_PIECE)) m.fragmentShader = f.replace(N_PIECE, N_PIECE2 + N_PIECE).replace(R_AT2, R_AT2 + R_SNOW);
   return m;

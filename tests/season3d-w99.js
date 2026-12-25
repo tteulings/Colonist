@@ -1,0 +1,60 @@
+// w99 Christmas on the 3D boards (src/board3d/season3d.js): the realistic world and the living island get their winter in the season, with no
+// draw call more and no texture from outside; outside the season, or with the setting "Seasonal look" off, nothing of it; on 31 December and
+// 1 January (New Year's Eve over Christmas) the 3D board stays Christmas.
+//   node tests/season3d-w99.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs . PORT; draws in software, give it some minutes)
+const { chromium } = require("playwright"); const path = require("path");
+const port = +process.argv[2] || 9620, OUT = process.argv[3] || "";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0, total = 0;
+const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + JSON.stringify(x) : ""}`); };
+
+(async () => {
+  const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }); const errors = [];
+  const open = async ({ force = "xmas", season = "on", island = "world", pal = "light" } = {}) => {
+    const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+    await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); },
+      { colonist_board3d: "3d", colonist_board3d_island: island, colonist_lang: "nl", "colonist.palette": pal, "colonist.paletteAuto": "off", "colonist.autoDarkToast": "1", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.botSpeed": "0", colonist_board3d_swing: "always", colonist_sound: "off", colonist_review_auto: "off", "colonist.seasonForce": force, "colonist.season": season });
+    const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`http://localhost:${port}/index.html?lbapi=http://localhost:1`);
+    await page.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 60000 });
+    return { ctx, page, G: (f, a) => page.evaluate(f, a), shot: async (n) => { if (OUT) await page.screenshot({ path: path.join(OUT, n + ".png") }); } };
+  };
+  // a game on a map, set up at once, the 3D board up: what it draws
+  const game = async (p, board, bots) => {
+    await p.G((o) => { const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: o.board, numBots: o.bots, seed: 4242, botStyleMode: "all", allPreset: "intermediate" }); g.home?.hide?.(); g.resolveRobber = async () => {}; }, { board, bots });
+    for (let i = 0; i < 300; i += 1) { if (await p.G(() => { const g = window.__colonistGame; if (!g.setupPhase) return true; const q = g.players[g.setupQueue[g.setupStep]]; if (q?.isHuman && g.setupAction) { const l = [...g.api.spots(q.id)[g.setupAction]]; if (l.length) g._applyPiece(q, { type: g.setupAction, id: l[l.length >> 1] }, true); } return false; })) break; await sleep(200); }
+    const up = await p.page.waitForFunction(() => { const v = window.__colonistGame._b3d; return v.shown && v.board?.ready !== false && !v.board.swinging; }, null, { timeout: 120000 }).then(() => true, () => false); await sleep(2500);
+    return p.G(async (up) => { const g = window.__colonistGame, v = g._b3d, bd = v.board, w = bd?._?.world; let calls = 0, tex = 0; // (a frame can draw only part: the most calls over two seconds of whole redraws)
+      for (let k = 0; k < 10; k += 1) { bd?.touch?.(); await new Promise((r) => setTimeout(r, 200)); const i = bd?.info?.() || {}; calls = Math.max(calls, i.calls || 0); tex = Math.max(tex, i.tex || 0); }
+      return { up, style: v.style, calls, tex, players: g.players.length, land: !!w && /w99 snow by night/.test(w.landMat?.fragmentShader || ""), cls: document.documentElement.className }; }, up);
+  };
+  try {
+    // 1. the season's parts as such, without a board: what a material of the world gets in and out of the season
+    let p = await open({ force: "xmas" });
+    const unit = await p.G(async () => {
+      const S = await import("./src/board3d/season3d.js"), L = await import("./src/themes/season.js"), fake = () => ({ isShaderMaterial: true, fragmentShader: "x /* pasture by moonlight */ y" });
+      const at = (force, season = "on") => { localStorage.setItem("colonist.seasonForce", force); localStorage.setItem("colonist.season", season); const m = S.seasonWorld(fake()); return /w99 snow by night/.test(m.fragmentShader); };
+      const r = { xmas: at("xmas"), newyear: at("newyear"), none: at("none"), off: at("xmas", "off"), ny: ["2026-12-31", "2027-01-01"].map((d) => !!L.seasonFor(new Date(d + "T12:00"))?.snow) };
+      localStorage.setItem("colonist.seasonForce", "xmas"); localStorage.setItem("colonist.season", "on"); return r;
+    });
+    ok(unit.xmas && unit.newyear && !unit.none && !unit.off, "the world's materials: winter in the season (Christmas, and New Year's Eve), none outside it or with the setting off", unit);
+    ok(unit.ny.every(Boolean), "31 December and 1 January: the 3D board stays Christmas (New Year's Eve keeps the snow)", unit.ny);
+    await p.ctx.close();
+
+    // 2. the world with 6 players (the white player among them), in the season and without it: the same number of draw calls
+    p = await open({ force: "xmas" }); const w1 = await game(p, "island", 5); await p.shot("w99-world6-360-light-xmas");
+    await p.G(() => window.__colonistGame._b3d.board.closer?.(180, 430)); await sleep(3500); await p.shot("w99-world6-360-light-xmas-zoom"); await p.ctx.close();
+    p = await open({ force: "none" }); const w0 = await game(p, "island", 5); await p.ctx.close();
+    ok(w1.up && w1.style === "world" && w1.land && w1.players === 6, "the world (6 players): in the season its ground and things have their winter", w1);
+    ok(w0.up && w0.style === "world" && !w0.land, "the world outside the season: nothing of it", w0);
+    ok(w1.calls > 10 && w0.calls > 10 && w1.calls <= w0.calls + 2 && w1.tex === w0.tex, `the world: draw calls ${w0.calls} without, ${w1.calls} with (at most 2 more), no texture more (${w0.tex} / ${w1.tex})`, { w0, w1 });
+
+    // 3. the living island (another map): the same, and the setting off gives the plain island
+    p = await open({ force: "xmas", island: "island" }); const i1 = await game(p, "lake", 3); await p.shot("w99-island-lake-360-light-xmas"); await p.ctx.close();
+    p = await open({ force: "xmas", season: "off", island: "island" }); const i0 = await game(p, "lake", 3); await p.ctx.close();
+    ok(i1.up && i0.up && i1.style !== "world" && i1.calls > 10 && i1.calls <= i0.calls + 2 && i1.tex === i0.tex && /season-xmas/.test(i1.cls) && !/season-/.test(i0.cls), `the living island (lake): draw calls ${i0.calls} with the setting off, ${i1.calls} in the season; no texture more`, { i0, i1 });
+    p = await open({ force: "xmas", island: "island" }); const f1 = await game(p, "fog", 3); await p.shot("w99-island-fog-360-light-xmas"); await p.ctx.close();
+    ok(f1.up, "the living island (Mist) in the season: up", f1);
+    ok(!errors.length, "no page errors", errors.slice(0, 3));
+  } finally { await b.close(); }
+  console.log(fails ? `FAILED: ${total - fails}/${total}` : `ALL OK: ${total}/${total}`); process.exit(fails ? 1 : 0);
+})();
