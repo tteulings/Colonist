@@ -10,7 +10,7 @@ import { oicon } from "./ui-icons.js";
 import { toast } from "./toast.js";
 import { reviewAvailable } from "./master.js";
 import { isNL } from "./i18n.js";
-import { mapPicHtml } from "./map-pics.js"; // w83 the drawn map or, with Board on 3D, its 3D picture
+import { mapPicHtml, mapSeats, repaintMapPics } from "./map-pics.js"; // w83 the drawn map or, with Board on 3D, its 3D picture
 import { board3dOn, setBoard3d } from "./board3d-view.js"; // w83 the Board row
 import { isSeaBoard, VARIANTS } from "./sim/index.js";
 import { feedback, ICON_FLAG as FB_FLAG } from "./feedback.js"; // w70 Report a problem (off while src/leaderboard-config.js has no address)
@@ -204,6 +204,7 @@ const mapLine = (id, players, inFold = false) => seatsFit(id, players) || inFold
 const OK_HTML = () => `<span class="hm-map-ok" aria-hidden="true">${oicon("check")}</span>`;
 const NEW_HTML = '<i class="hm-map-new" data-nl="Nieuw">New</i>';
 export const mapCardsHtml = (board, players, attrs, group = false) => {
+  mapSeats(players);
   const card = ([id, name], inFold = false, wait = false) => { const on = board === id, off = !seatsFit(id, players);
     return `<button type="button" role="radio" class="hm-map hm-map-${id}${on ? " on" : ""}" ${attrs(id)} aria-checked="${on}"${off ? " disabled" : ""}>${mapPicHtml(id, `${on ? OK_HTML() : ""}${id === "double" || id === "fog" ? NEW_HTML : ""}`, wait && !on)}<span class="hm-map-n"><span class="hm-map-nm"><b>${name}</b></span><small class="hm-map-f${off && !inFold ? " why" : ""}">${mapLine(id, players, inFold)}</small></span></button>`; };
   if (!group) return `<div class="hm-maps" role="radiogroup" aria-label="Map">${MAPS.map((m, i) => card(m, false, i > 2)).join("")}</div>`;
@@ -216,7 +217,7 @@ export const mapCardsHtml = (board, players, attrs, group = false) => {
 };
 /** w81 Fog: the one line that says what the map is (Home under the map row, the New game sheet under the opponents). */
 const FOG_LINE = () => MAPS.find((m) => m[0] === "fog")[2] + ".";
-const midText = () => document.documentElement.dataset.textsize === "normal" && innerHeight <= 860 && innerWidth <= 700; // w83 text size Normal on a phone: Board beside Type there too, so Start stays in view
+const midText = () => { const t = document.documentElement.dataset.textsize; return innerWidth <= 700 && ((t === "normal" && innerHeight <= 860) || (t !== "large" && innerHeight <= 720 && innerWidth >= 350)); }; /* w97 and on a low phone (360 x 700) at every text size but Large */ // w83 text size Normal on a phone: Board beside Type there too, so Start stays in view
 const fogNoteHtml = (board) => `<p class="hm-qnote hm-fognote"${board === "fog" ? "" : " hidden"}>${FOG_LINE()}</p>`;
 /** w51 Home at 5-6 players: the maps that need 2-4 leave the row and one tile says so; a tap on it sets 4 players and brings them back. */
 const MAPS_FEW_N = () => MAPS.filter(([id]) => fewMap(id)).length;
@@ -484,6 +485,7 @@ export class Home {
     if (nt) { nt.hidden = !note; nt.textContent = note; }
     const fn = root.querySelector(".hm-fognote"); if (fn) fn.hidden = last.board !== "fog"; // w81 Fog: what the map is
     const rw = root.querySelector(".hm-rwhy"); if (rw) rw.hidden = !(co && !hot); // w51 Roar Special: "Classic only" inside the Rush button
+    mapSeats(last.numBots + 1); repaintMapPics(); // w97 with 5 or 6 players the Island is the living one
     this.revealMap();
     const sum = root.querySelector(".hm-sum");
     if (sum) sum.innerHTML = this.summaryParts(last).map((x) => `<span>${esc(x)}</span>`).join(" · ");
