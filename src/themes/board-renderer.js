@@ -923,12 +923,17 @@ export class SvgBoardRenderer {
     const spots = []; for (let i = 0; i < 36; i += 1) { const a = (i / 36) * Math.PI * 2, R = far + 150, x = Math.cos(a) * R, y = Math.sin(a) * R * 0.92; const gp = gap(x, y); spots.push({ x, y, gp, s: Math.min(gp, 90) - y * 0.05 }); }
     const box = this.fireworkBox(ctx), fits = (p, r) => !box || (p.x - r * 1.15 > box.x0 && p.x + r * 1.15 < box.x1 && p.y - r * 1.15 > box.y0 && p.y + r * 1.15 < box.y1);
     const room = spots.filter((p) => p.gp > 60 /* (room of its own; the slight wish for the top does not count here) */).sort((p, q) => q.s - p.s), pick = [];
-    room.forEach((p) => { const r = Math.min(62, Math.max(34, p.gp * 0.8)); if (pick.length < 3 && fits(p, r) /* w98 whole on the screen, not cut by its edge or under the zoom buttons */ && pick.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 260)) pick.push({ ...p, r }); });
+    // w98 the open sea under the island (above the hand cards): one bigger burst there, the largest that fits whole
+    if (box) { let big = null; for (const x of [0, -90, 90, -180, 180]) for (let y = far * 0.5; y < box.y1; y += 15) { const gp = gap(x, y); if (gp <= 60) continue;
+      const r = Math.min(95, gp * 0.8, (box.y1 - y) / 1.15, (y - box.y0) / 1.15, (x - box.x0) / 1.15, (box.x1 - x) / 1.15); if (r >= 50 && (!big || r > big.r + 2)) big = { x, y, gp, r }; }
+      if (big) pick.push(big); }
+    room.forEach((p) => { const r = Math.min(62, Math.max(34, p.gp * 0.8)); if (pick.length < 3 && fits(p, r) /* w98 whole on the screen, not cut by its edge or under the zoom buttons */ && pick.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > Math.max(260, q.r + r + 90))) pick.push({ ...p, r }); });
     if (!pick.length) { const p = room.find((q) => fits(q, 28)); if (p) pick.push({ ...p, r: 28 }); } // w98 no New Year without one burst: a smaller one, never nearer the labels
+    this._fwPicks = pick.map(({ x, y, r }) => ({ x, y, r })); // (for the tests)
     pick.forEach((p, i) => drawFirework(ctx, p.x, p.y, p.r, this.night, i));
   }
 
-  /** w98 The part of the board you see at Fit, in art units: the canvas without the zoom buttons on top. Taken while the view is at Fit
+  /** w98 The part of the board you see at Fit, in art units: the canvas without the zoom buttons on top and the hand cards over its bottom. Taken while the view is at Fit
    *  and kept while you zoom or pan, so the bursts do not hop about under your finger. */
   fireworkBox(ctx) {
     const g = this.game;
@@ -936,11 +941,17 @@ export class SvgBoardRenderer {
     if (g._userZoomed && this._fwBox?.sig === sig) return this._fwBox; // (a new window size or a turned phone refits, and the area is worked out again)
     try {
       if (!W || !H) return this._fwBox || null;
-      if (this._fwTopSig !== sig) { // (the buttons' place is read once per canvas size, not each frame)
+      const now = performance.now(); if (this._fwTopSig !== sig) this._fwAt = now;
+      if (this._fwTopSig !== sig || (now - this._fwAt < 4000 && now - (this._fwLast || 0) > 500)) { // (read in the first seconds at a canvas size, while the hand settles; not each frame)
+        this._fwLast = now;
         const cr = ctx.canvas.getBoundingClientRect(), t = document.querySelector(".board-tools")?.getBoundingClientRect();
         this._fwTop = t && t.height && t.bottom > cr.top && t.top < cr.top + cr.height / 3 ? t.bottom - cr.top + 4 : 0; this._fwTopSig = sig;
+        // and what lies over its bottom (the hand cards, the bar): from the bottom up, the first row where the board itself is on top
+        let y = Math.min(cr.bottom, window.innerHeight) - 2; const xs = [0.2, 0.5, 0.8].map((f) => cr.left + cr.width * f), mine = (e) => e === ctx.canvas || ctx.canvas.contains(e);
+        while (y > cr.top + cr.height / 2 && !xs.every((x) => { const e = document.elementFromPoint(x, y); return !!e && (mine(e) || (e.tagName === "CANVAS" && e.parentElement === ctx.canvas.parentElement)); })) y -= 6;
+        this._fwBot = Math.max(0, cr.bottom - y);
       }
-      const m = ctx.getTransform().inverse(), a = m.transformPoint(new DOMPoint(0, this._fwTop * pr)), b = m.transformPoint(new DOMPoint(W * pr, H * pr));
+      const m = ctx.getTransform().inverse(), a = m.transformPoint(new DOMPoint(0, this._fwTop * pr)), b = m.transformPoint(new DOMPoint(W * pr, (H - (this._fwBot || 0)) * pr));
       const box = { sig, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
       if (!g._userZoomed) this._fwBox = box; return box;
     } catch (_) { return this._fwBox || null; }

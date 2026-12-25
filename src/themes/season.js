@@ -49,14 +49,18 @@ export const seasonBase = (s = look()) => s?.base || s?.id || "";
 
 /* ------------------------------------------------------------------ New Year's Eve art */
 // a burst of fireworks, still: thin rays with a bead at each end and a ring of small sparks, in two or three soft colours (no flash)
-const BURST = [["#FFD86E", "#FFF0B5"], ["#F49AB0", "#FFE3EA"], ["#9FD8F0", "#E6F7FF"]], BURST_DAY = [["#E39A1E", "#F7C24A"], ["#D9467A", "#F08AAE"], ["#2F86C8", "#6FB6E6"]]; // (by day deeper tones: they must read on the light sea)
+const BURST = [["#FFD86E", "#FFF0B5"], ["#F49AB0", "#FFE3EA"], ["#9FD8F0", "#E6F7FF"]], BURST_DAY = [["#D98A0B", "#F2B630"], ["#D9467A", "#F08AAE"], ["#2F86C8", "#6FB6E6"]]; // (by day deeper tones: they must read on the light sea)
 export function drawFirework(ctx, x, y, r, night, kind = 0) {
-  const [c1, c2] = (night ? BURST : BURST_DAY)[kind % BURST.length], n = 14 - (kind % 2) * 2, a0 = kind * 0.37;
-  ctx.save(); ctx.translate(x, y); ctx.lineCap = "round"; ctx.globalAlpha = night ? 0.9 : 0.85;
-  ctx.strokeStyle = c1; ctx.lineWidth = r * 0.045;
-  ctx.beginPath(); for (let i = 0; i < n; i += 1) { const a = a0 + (i / n) * TAU, q = 0.3 + (i % 2) * 0.12; ctx.moveTo(Math.cos(a) * r * q, Math.sin(a) * r * q); ctx.lineTo(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86); } ctx.stroke();
-  ctx.fillStyle = c2; for (let i = 0; i < n; i += 1) { const a = a0 + (i / n) * TAU; ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, r * 0.065, 0, TAU); ctx.fill(); }
-  ctx.fillStyle = c1; for (let i = 0; i < n; i += 1) { const a = a0 + ((i + 0.5) / n) * TAU; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, r * 0.035, 0, TAU); ctx.fill(); }
+  const [c1, c2] = (night ? BURST : BURST_DAY)[kind % BURST.length], n = 14 - (kind % 2) * 2, a0 = kind * 0.37, lw = r * (night ? 0.045 : 0.06);
+  const rays = () => { ctx.beginPath(); for (let i = 0; i < n; i += 1) { const a = a0 + (i / n) * TAU, q = 0.3 + (i % 2) * 0.12; ctx.moveTo(Math.cos(a) * r * q, Math.sin(a) * r * q); ctx.lineTo(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86); } ctx.stroke(); };
+  const beads = (k, q, rr, off) => { for (let i = 0; i < n; i += 1) { const a = a0 + ((i + off) / n) * TAU; ctx.beginPath(); ctx.arc(Math.cos(a) * r * q, Math.sin(a) * r * q, rr * k, 0, TAU); ctx.fill(); } };
+  ctx.save(); ctx.translate(x, y); ctx.lineCap = "round";
+  if (!night) { // w98 by day a light edge under every ray and bead, and a pale heart: the burst reads on the light sea (the gold one too)
+    ctx.globalAlpha = 0.8; ctx.strokeStyle = ctx.fillStyle = "#FFFDF4"; ctx.lineWidth = lw * 2.3; rays(); beads(1.45, 1, r * 0.065, 0); beads(1.6, 0.62, r * 0.035, 0.5);
+    ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.arc(0, 0, r * 0.2, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = night ? 0.9 : 1; ctx.strokeStyle = c1; ctx.lineWidth = lw; rays();
+  ctx.fillStyle = c2; beads(1, 1, r * 0.065, 0); ctx.fillStyle = c1; beads(1, 0.62, r * 0.035, 0.5);
   ctx.restore();
 }
 
@@ -167,7 +171,7 @@ const SNOW_EDGE = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="96" hei
 // a few still flakes for the start screen's background (faint, in the theme's own colours underneath)
 const FLAKES = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="220" viewBox="0 0 180 220" fill="#FFFFFF">${[[18, 30, 1.6, 0.5], [92, 14, 1.1, 0.4], [150, 52, 1.9, 0.45], [60, 88, 1.3, 0.35], [128, 120, 1.0, 0.4], [30, 150, 1.8, 0.4], [104, 182, 1.4, 0.45], [168, 196, 1.1, 0.35], [76, 210, 0.9, 0.3]].map(([x, y, r, o]) => `<circle cx="${x}" cy="${y}" r="${r}" fill-opacity="${o}"/>`).join("")}</svg>`);
 // New Year's Eve: still bursts and a few bits of confetti for the start screen's background (instead of the flakes)
-const BURSTS = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 200 240" stroke-linecap="round">${[[40, 46, 20, "#FFD86E"], [150, 120, 15, "#F49AB0"], [70, 190, 12, "#9FD8F0"]].map(([x, y, r, c]) => `<g transform="translate(${x} ${y})" stroke="${c}" stroke-width="1.4" opacity=".55">${Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2, q = i % 2 ? 0.42 : 0.3; return `<path d="M${(Math.cos(a) * r * q).toFixed(1)} ${(Math.sin(a) * r * q).toFixed(1)}L${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}"/>`; }).join("")}</g>`).join("")}${[[110, 30, "#FFD86E", 20], [20, 120, "#F49AB0", -30], [180, 210, "#FFF0B5", 50], [120, 200, "#9FD8F0", 10]].map(([x, y, c, a]) => `<rect x="${x}" y="${y}" width="5" height="2.4" rx="1" fill="${c}" opacity=".6" transform="rotate(${a} ${x} ${y})"/>`).join("")}</svg>`);
+const BURSTS = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="38" viewBox="0 0 72 38" stroke-linecap="round">${[[19, 20, 15, "#FFD86E", "#FFF0B5", 14, 0], [55, 15, 11, "#F49AB0", "#FFE3EA", 12, 0.4]].map(([x, y, r, c, c2, n, a0]) => `<g transform="translate(${x} ${y})"><g stroke="${c}" stroke-width="1.5">${Array.from({ length: n }, (_, i) => { const a = a0 + (i / n) * Math.PI * 2, q = i % 2 ? 0.42 : 0.3; return `<path d="M${(Math.cos(a) * r * q).toFixed(1)} ${(Math.sin(a) * r * q).toFixed(1)}L${(Math.cos(a) * r * 0.86).toFixed(1)} ${(Math.sin(a) * r * 0.86).toFixed(1)}"/>`; }).join("")}</g>${Array.from({ length: n }, (_, i) => { const a = a0 + (i / n) * Math.PI * 2; return `<circle cx="${(Math.cos(a) * r).toFixed(1)}" cy="${(Math.sin(a) * r).toFixed(1)}" r="1.2" fill="${c2}"/>`; }).join("")}</g>`).join("")}</svg>`); // w98 two whole bursts for the header band (still)
 // a bowl of oliebollen (dusted with sugar) for the start screen's header and the menu, in place of the tree
 const OLIEBOL = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="34" viewBox="-22 -24 44 34"><ellipse cx="0" cy="8" rx="17" ry="2.6" fill="#061A26" fill-opacity=".25"/>${[[-8, -6, 0], [8, -6, 1], [0, -13, 2], [0, -3, 3]].map(([x, y, k]) => `<path d="M${x - 7} ${y}c-.4-4 2.6-7.4 6.4-7.4c1.6-.8 3.6-.2 4.6 1.2c2.2 1.4 3.2 4 2.4 6.6c.4 3.6-2.8 6.6-6.6 6.4c-1.6.8-3.8.4-5-1c-1.6-1.4-2.2-3.4-1.8-5.8z" fill="#B06E30" stroke="#6E4220" stroke-width="1.1"/><path d="M${x - 5.6} ${y - 1.4}c.6-3.6 3.6-5.4 6.4-4.8c2.4-.4 4.6 1.4 4.8 3.8c-1.2.8-2.4.4-3.4 1.2c-1.4-.8-2.6.2-4 .2c-1.2-.6-2.4.2-3.8-.4z" fill="#FFFDF6" fill-opacity=".92"/><circle cx="${x - 2 + (k % 2) * 3}" cy="${y + 2.2}" r="1" fill="#4A2A12"/><circle cx="${x + 2.6 - (k % 2) * 4}" cy="${y + 3.6}" r=".8" fill="#4A2A12"/>`).join("")}<path d="M-18 -1h36l-4 9h-28z" fill="#3E7CB1" stroke="#24507A" stroke-width="1.2"/><path d="M-15 3h30" stroke="#FFFFFF" stroke-width="1.2" stroke-dasharray="2 2.4"/></svg>`);
 // the logo's cap of snow (over the logo's top, 40 x 12 at the logo's size)
@@ -196,8 +200,11 @@ html.season-${id} .hm-map::after { background: var(--season-snow) left top / 64p
 `;
 // w98 New Year's Eve over Christmas: still bursts instead of the flakes, a bowl of oliebollen instead of the tree
 const CSS_NEWYEAR = `
-html.season-newyear .home.sh-home::before { background: ${BURSTS} 0 0 / 200px 240px repeat; }
+html.season-newyear .home.sh-home::before { background: none; }
 html.season-newyear .home.sh-home .hm-brand.sh-brand::before { width: 34px; height: 27px; bottom: 9px; background-image: ${OLIEBOL}; }
+html.season-newyear .home.sh-home .hm-brand.sh-brand::after { content: ""; position: absolute; right: 88px; top: 4px; width: 72px; height: 38px; pointer-events: none; background: ${BURSTS} center / contain no-repeat; }
+@media (max-width: 349px) { html.season-newyear .home.sh-home .hm-brand.sh-brand::after { display: none; } }
+html.season-newyear[data-textsize="large"] .home.sh-home .hm-brand.sh-brand::after { display: none; }
 html.season-newyear .menu-sheet .sh-sheet-head { background-image: ${OLIEBOL}; background-size: auto 24px; }
 `;
 
