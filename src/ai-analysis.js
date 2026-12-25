@@ -67,6 +67,7 @@ const AnalysisMixinUi = {
   /** v0.87 Step through (in game): move the board so what the step marks sits in the visible part above the
    *  step card (zooming in a little if needed); Close puts the view back. */
   _aiStepFrame() {
+    if (this._b3d?.shown) { this._b3d.ana(); return; } // w111 the 3D board makes its own room above the card
     const a = this.analysis, sv = a?.stepView;
     const panel = document.getElementById("aiPanel");
     if (!sv || !this.geometry || !panel || !this.canvas) return;

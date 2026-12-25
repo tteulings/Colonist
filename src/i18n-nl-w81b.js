@@ -6,7 +6,6 @@ export const NL_W81B = [
   ["Flat", "Plat"], ["3D island", "3D-eiland"], ["Game table", "Speeltafel"], ["Island only", "Alleen Eiland"], ["Style", "Stijl"], ["3D world", "3D-wereld"], ["Here: 3D world", "Hier: 3D-wereld"], ["3D is off now", "3D is nu uit"], ["More colours", "Meer kleuren"],
   ["Turn and zoom the island.", "Draai en zoom het eiland."],
   ["Only on the Island map for now. Other maps show the 3D world.", "Voorlopig alleen op de kaart Eiland. Andere kaarten tonen de 3D-wereld."],
-  ["The marks of Analysis are on the drawn board.", "De tekens van Analyse staan op het getekende bord."],
   ["Pick on the drawn board. 3D comes back by itself.", "Kies op het getekende bord. 3D komt vanzelf terug."],
   ["3D did not work here, so the board is drawn. Tap the style to try again.", "3D werkte hier niet, dus het bord is getekend. Tik op de stijl om het opnieuw te proberen."],
   ["3D did not work here, so the board is flat. Tap 3D in Settings to try again.", "3D werkte hier niet, dus het bord is plat. Tik op 3D bij Instellingen om het opnieuw te proberen."],

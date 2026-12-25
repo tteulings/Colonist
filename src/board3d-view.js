@@ -61,7 +61,7 @@ export function forced(g) {
 /** True while the player has to (or chose to) use the flat board. */
 export function needsFlat(g) {
   const me = (p) => !!p && p.isHuman && !g.autoplayInterval;
-  if (g._replay || g._rvEl || g._rvStep != null || (g.analysis?.on && g.analysis.stepView)) return true;
+  if (g._replay || g._rvEl || g._rvStep != null) return true;
   if (!g.sea) return false; // you pick in 3D; not yet in Seafarers (a road or a ship on one edge, the pirate):
   if (g.setupPhase) return g.players.some(me); // there the whole set-up is flat, or the boards would swap at every pick
   if (g.confirmBuild || g.robberVictimOptions?.length > 0) return true;
@@ -160,13 +160,32 @@ class View {
     if (!this.on || this.dead || !g.geometry || !g.players?.length) return;
     const n7 = g.rollHistory?.[7] || 0, seven = this.n7?.gen === g.gameGen && n7 > this.n7.n; this.n7 = { gen: g.gameGen, n: n7 }; if (seven) this.due7 = { turn: `${g.gameGen}:${g.turnSerial}`, at: Date.now() }; // kept until 3D is in sight: your own 7 first brings the flat board
     if (this.covered()) { this.leaving?.(); this.seenAt = Date.now(); this.board?.stop(); this.prepare(); return; }
-    const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && (this.hold.ana ? !g.analysis?.on : this.hold.turn ? this.hold.turn !== turn : this.hold.gen !== g.gameGen)) this.hold = null; /* the flat board for Analysis stays until you go back or switch Analysis off */ if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
+    const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && (this.hold.turn ? this.hold.turn !== turn : this.hold.gen !== g.gameGen)) this.hold = null; if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
     if (must || this.hold) { this.flatAt = now; if (this.shown) { this.flat(AUTO_MS); if (must && !get(NOTE)) this.pickNote = true; } this.words(); return; }
     if (!this.shown && this.flatAt && now - this.flatAt < BACK_MS) return; // let the piece land first
     if (!this.shown && this.press && (this.press.on || now - this.press.at < 400)) return; // never swap the boards under a finger
-    const back = !this.shown; this.show(); this.marks(); this.glow(); this.lieDice(); if (this.due7 && this.shown) { const q = this.due7; this.due7 = null; if (q.turn === turn || (q.turn.startsWith(`${g.gameGen}:`) && Date.now() - q.at < 15000)) this.board.seven(back ? LOOK_S : 0); } if (g.winner && this.won !== g.gameGen && this.shown) { this.won = g.gameGen; this.board.salvo?.(); } // w106 on New Year's Eve a salvo when someone wins
+    const back = !this.shown; this.show(); this.marks(); this.ana(); this.glow(); this.lieDice(); if (this.due7 && this.shown) { const q = this.due7; this.due7 = null; if (q.turn === turn || (q.turn.startsWith(`${g.gameGen}:`) && Date.now() - q.at < 15000)) this.board.seven(back ? LOOK_S : 0); } if (g.winner && this.won !== g.gameGen && this.shown) { this.won = g.gameGen; this.board.salvo?.(); } // w106 on New Year's Eve a salvo when someone wins
   }
   /** The legal spots, and the one that waits for Place. */
+  // ── w111 Analysis on the 3D board: the page's own marks (candidates, scores, routes, letters) are drawn on a clear sheet right over it, at the places where the 3D board has them ──
+  /** While there is something to show: looks at every picture whether the board turned or the step changed. */
+  ana() {
+    if (this.anaRaf || !this.shown || !this.g._analysisShown?.()) return;
+    const go = () => { this.anaRaf = 0; const d = this.shown && this.board?.ready !== false && !this.lent ? this.g._analysisShown?.() : null; if (!d) { this.sheet?.remove(); this.sheet = this.anaKey = null; this.anaRoom(); return; } this.anaRoom(); this.anaDraw(d); this.anaRaf = requestAnimationFrame(go); }; go();
+  }
+  anaDraw(d) {
+    const g = this.g, v = this.board, c = this.canvas, sv = g.analysis?.stepView, w = c.offsetWidth, h = c.offsetHeight, V = v.view, now = performance.now(), cam = `${V.yaw.toFixed(4)},${V.el.toFixed(4)},${V.d.toFixed(3)},${V.x.toFixed(3)},${V.z.toFixed(3)},${w}x${h},${this.sig}`, what = sv ? `${sv.cur}|${sv.sel}` : g.analysis?.last;
+    if (this.anaKey && this.anaKey[0] === cam && this.anaKey[1] === what && this.anaKey[2] === sv && now - this.anaKey[3] < 400) return; this.anaKey = [cam, what, sv, now];
+    let s = this.sheet; if (!s || s.previousElementSibling !== c) { s?.remove(); s = this.sheet = document.createElement("canvas"); s.id = "b3dAna"; s.setAttribute("aria-hidden", "true"); c.after(s); }
+    const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(w * dpr), H = Math.round(h * dpr); if (s.width !== W || s.height !== H) { s.width = W; s.height = H; } s.style.cssText = `left:${c.offsetLeft}px;top:${c.offsetTop}px;width:${w}px;height:${h}px`;
+    const G = g.geometry, at = (p) => { const [a, b] = this.mod.toBoard(g, p.x, p.y), q = v.project(a, v._.TOP, b); return { x: q[0], y: q[1] }; }, flat = { hexSize: v.ppu, edges: G.edges, nodes: G.nodes.map((n) => ({ ...n, ...at(n) })), hexes: G.hexes.map((q) => ({ ...q, center: at(q.center), corners: (q.corners || []).map(at) })) };
+    const x = s.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h); Object.create(g, { geometry: { value: flat }, view: { value: { scale: 1 } } }).drawAnalysisOverlay(x, d);
+  }
+  /** Step through: the whole island stands above the card with the step, for every step at the same place (the highest card counts). */
+  anaRoom() {
+    const g = this.g, on = !!(this.shown && g.analysis?.on && g.analysis.stepView), r = on ? document.getElementById("aiPanel")?.getBoundingClientRect() : null, w = r ? document.getElementById("boardWrap").getBoundingClientRect() : null, was = this.anaLow ?? null;
+    const low = !on ? null : r?.height && w.height ? Math.min(was ?? 1e9, Math.max(w.top + w.height * 0.42, r.top) - 8) : was; if (low === was) return; this.anaLow = low; if (this.board && this.shown) { this.board.resize(); this.board.home(); }
+  }
   marks() {
     if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, rob = g._stealSpots?.() || null, up = rob ? rob.spots.filter((q) => q.node != null && (rob.sel == null || rob.sel === q.owner)).map((q) => q.node) : s?.cities || [], key = s || rob ? `${this.sig.length}|${g.currentPlayer.id}|${s?.nodes}|${up}|${s?.edges}|${s?.hexes}|${rob ? "rob" + rob.hexId : c ? c.type + c.id : ""}` : ""; /* the robber: the tile, and rings round whom you can rob there */ if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.((s || rob) && { nodes: s?.nodes || [], cities: up, tints: rob ? Object.fromEntries(rob.spots.filter((q) => q.node != null).map((q) => [q.node, this.mod.seatColor(g, g.players[q.owner])])) : null, edges: s?.edges || [], hexes: s?.hexes || null, color: rob ? "#E0A100" : this.mod.seatColor(g, g.currentPlayer), chosen: rob ? { hex: true, id: rob.hexId } : c ? { edge: c.type === "road", hex: false, id: c.id } : null }); }
     this.above(c); this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
@@ -299,7 +318,7 @@ class View {
     if (phone && !wide) L.top = Math.max(L.top, tools && tools.top < innerHeight * 0.4 ? tools.bottom + 6 : w.top + 24); else L.top = Math.max(L.top, tick && tick.bottom < innerHeight * 0.4 ? tick.bottom + 8 : w.top + 12);
     if (strip && !g.trayMode && !g.pendingDiscard && strip.top > innerHeight * 0.4) L.low = Math.min(L.low, strip.top - 24);
     if (!phone || wide) L.low = Math.min(L.low, w.bottom - 16); // the lowest the free part ever got
-    const top = Math.max(12, L.top - w.top), bottom = Math.max(phone && !wide ? 24 : 16, w.bottom - L.low), keep = [];
+    const top = Math.max(12, L.top - w.top), bottom = Math.max(phone && !wide ? 24 : 16, w.bottom - Math.min(L.low, this.anaLow ?? 1e9)), keep = [];
     if (wide) { const put = (r, m = 6) => r && keep.push([r.left - w.left - m, r.top - w.top - m, r.right - w.left + m, r.bottom - w.top + m]); document.querySelectorAll("#boardWrap .board-tools .btn").forEach((b) => put(box(b))); if (phone) keep.push([w.width - 160, top - 6, w.width, top + 50]); /* the dice */ else keep.push([0, 0, 250, 104]); /* whose turn */ }
     const zoom = phone && !wide && tools && this.night_ ? box("#boardWrap .board-tools .btn") : null; /* the moon hangs at the height of the zoom buttons, as on the flat board: there the sea may not fade away */
     el.style.setProperty("--b3dt", zoom ? "12px" : phone ? `${Math.min(this.style === "world" && !this.night_ ? 130 : 72, Math.round(wide ? Math.max(0, top - 12) : top))}px` : "0px"); el.style.setProperty("--b3db", !phone ? "0px" : wide ? "10px" : this.style === "world" && !this.night_ ? "125px" : "40px"); // where the 3D sea fades into the page's
@@ -357,7 +376,7 @@ class View {
     this.hush();
     if (this.up?.kind === "pick" && this.shown) { this.up.t.close(); this.up = null; }
     if (this.noting || document.querySelector(".sh-toast:not(.out):not(#b3dNote)") || this.covered()) return;
-    if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the drawn board. 3D comes back by itself."), { kind: "pick" }); } else if (this.shown && !this.anaNote && this.g._analysisShown?.() && !forced(this.g)) { this.anaNote = true; this.note(tt("The marks of Analysis are on the drawn board."), { kind: "ana", action: { label: tt("Use the drawn board"), onClick: () => { this.hold = { ana: true }; this.look(); } } }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the drawn board"), onClick: () => setBoard3d(false) } }); }
+    if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the drawn board. 3D comes back by itself."), { kind: "pick" }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the drawn board"), onClick: () => setBoard3d(false) } }); }
   }
   words() {
     if (this.waitT) this.waitT.textContent = tt("Loading the 3D board\u2026"); const g = this.g, soon = this.on && !this.dead && !this.gaveUp && !this.shown && !this.veiled && !this.hold && !needsFlat(g) && (!this.board || this.board.ready === false), failed = get(KEY) === "3d" && (this.gaveUp || !!this.dead), back = (failed || (this.on && !this.shown && !!this.hold)) && !needsFlat(g); // w110 no button while the board looks as you chose: another style is in the menu
@@ -445,5 +464,6 @@ html[data-table3d="night"] :is(body,.app,#boardWrap){background:#20140B}
 .b3d-in:has(>.b3d-lw)>svg{visibility:hidden}
 .b3d-in>#board3d{-webkit-mask-image:none;mask-image:none;pointer-events:none;transition:none}
 .b3d-lw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:9px 16px;border-radius:999px;background:rgba(8,38,48,.62);color:#fff;font:650 15px/1.3 var(--font-body,system-ui,sans-serif);white-space:nowrap;animation:b3dSay .25s ease .35s backwards}
+#b3dAna{position:absolute;pointer-events:none}
 html[data-motion="reduced"] #board3d{transition:none}
 html[data-motion="reduced"] #b3dWait span{animation:none}`;
