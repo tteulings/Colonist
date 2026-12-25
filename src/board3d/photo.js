@@ -117,6 +117,22 @@ const FRAG = `${COMMON}
 const FILM = `vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
   vec3 film(vec3 c, vec2 p){ vec2 q = p - .5; c *= 1. - VIG * smoothstep(.1, .62, dot(q, q) * 1.35); c *= .66; float l = dot(c, vec3(.2126, .7152, .0722)); vec3 a = crv(c), b = c * (crv(vec3(l)).x / max(l, 1e-4)); c = mix(a, min(b, vec3(1.)), .45); return pow(c, vec3(1. / 2.2)); }`;
 
+/** w109 The graphics chip works behind our back. A new picture starts only when the one before it is really finished, however long that takes: otherwise a slow phone gets a queue that it works through for
+ *  a minute. close(kind): this picture was handed over; ready(): may the next one start? Where nothing else on the page moves, a browser may tell very late that a picture is done. So after three times what one
+ *  usually takes we ask for a pixel (sure): that answer comes at once if it is done, and otherwise waits for it. The first of its kind also makes the programs: that one gets 5 s. */
+export function oneAtATime(gl, sure, onDone, clock = () => performance.now()) {
+  let wait = null; const usual = {}; // per kind: how long to wait before asking
+  const done = (ms) => { const { k } = wait; usual[k] = Math.max(60, ms * 3); wait = null; onDone(k, ms); };
+  return {
+    close(k) { if (wait) gl.deleteSync(wait.g); /* drawn without asking: the newest one counts, it is done last */ wait = { g: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), k, t: clock() }; gl.flush(); },
+    ready() {
+      if (!wait) return true; const now = clock();
+      if (gl.clientWaitSync(wait.g, 0, 0) !== gl.TIMEOUT_EXPIRED) { gl.deleteSync(wait.g); done(now - wait.t); return true; }
+      if (now - wait.t <= (usual[wait.k] ?? 5000)) return false;
+      gl.deleteSync(wait.g); sure(); const end = clock(); if (end - now > 4) done(end - wait.t); /* it was still at work */ else { usual[wait.k] ??= 250; wait = null; } /* only the message was late: that says nothing about the phone */ return true;
+    },
+  };
+}
 export function makePhoto(renderer, { night = false, level = "full", onCost = () => {} } = {}) {
   const gl = renderer.getContext(), deep = !!gl.getExtension("EXT_color_buffer_float") || !!gl.getExtension("EXT_color_buffer_half_float"); gl.getExtension("OES_texture_float_linear");
   const scene = new Scene(), trash = [], own = (o) => { trash.push(o); return o; }, u = (v) => ({ value: v }), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
@@ -162,13 +178,7 @@ export function makePhoto(renderer, { night = false, level = "full", onCost = ()
   const clear = new Color("#000");
   /** One quick picture, straight to the screen. */
   function quick(cam) { size(); baked(); n = 0; const p = new Vector3(...look.at); U.uKeyAt.value.copy(p); U.uKeyM.value.copy(keyM0); U.uKeyD.value = keyT.depthTexture; U.uBlur.value.x = U.uBlur.value.y = U.uSpin.value = 0; wear("quick"); renderer.setRenderTarget(null); renderer.setClearColor(clear, 1); renderer.clear(); renderer.render(scene, cam); close("quick"); }
-  /** The graphics chip works behind our back: never let more than two pictures wait there. */
-  const gates = [], cost = { quick: 0, step: 0 }; let usual = 250; const close = (k) => { const g = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); gates.push({ g, k, t: performance.now() }); };
-  /** May the next picture be drawn? On a page where nothing else moves a browser may report very late that one is done: then the clock decides, at three times what it usually takes. hurry: you touched something, that waits less. */
-  function ready(hurry) {
-    const now = performance.now(); for (let i = gates.length - 1; i >= 0; i -= 1) { const { g, k, t } = gates[i], done = gl.clientWaitSync(g, 0, 0) !== gl.TIMEOUT_EXPIRED; if (!done && now - t < 1000) continue; gl.deleteSync(g); gates.splice(i, 1); if (done) { cost[k] = now - t; usual = Math.min(1000, Math.max(60, (now - t) * 3)); if (k === "quick") onCost(now - t); } }
-    return !gates.length || (gates.length < 2 && now - gates[0].t > (hurry ? Math.min(120, usual) : usual));
-  }
+  const cost = { quick: 0, step: 0 }, { close, ready } = oneAtATime(gl, () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }, (k, ms) => { cost[k] = ms; if (k === "quick") onCost(ms); });
   /** One more exposure of the same view; true while more are wanted. */
   function expose(cam) {
     if (!N || n >= N) return false; size(); if (lean) return add(cam); const i = n, f = (k, a) => (0.5 + (i + 1) * a) % 1 - 0.5; if (!i) { renderer.setRenderTarget(sumT); renderer.setClearColor(clear, 0); renderer.clear(); }
