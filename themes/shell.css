@@ -648,4 +648,5 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 .sh-flip-test { padding-top: 0; }
 @media (prefers-reduced-motion: reduce) { .sh-meter i { transition: none; } }
 .hm-quick .sh-seg:has([data-q^="b3d:"]) { grid-auto-columns: auto; } .hm-quick .sh-seg button[data-q^="b3d:"] { min-width: 44px; padding: 0 3px; white-space: nowrap; } /* w90 every button as wide as its word */
+@media (max-height: 800px) and (max-width: 700px) { .sh-home.mid-text.has-save .hm-fognote { display: none; } } /* w90 a game to resume at text size Normal: Start is worth more than the line about Fog, which "Adjust" shows too */
 .hm-fognote { text-wrap: balance; } /* w81 r2 Fog: the line under the players breaks evenly (no lone word on the second line) */
