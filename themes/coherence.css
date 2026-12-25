@@ -159,7 +159,6 @@
 .hs-bots { flex-wrap: wrap; overflow: visible; white-space: normal; }
 
 /* v1.87 board tools on a phone: Fit stays top left; the zoom + / - buttons are placed by game.js _placeZoomButtons (first slot with no harbour under it) */
-}
 
 /* v1.87 Win chance chart (review tab): the reviewed player's line is the chart (thick, full strength), the others are faint context
    (about 35 %), the axis names its unit (0% 50% 100%), the cursor markers are nudged apart (src/review-game.js _rvPtYs). Same line weights as the AI page chart. */

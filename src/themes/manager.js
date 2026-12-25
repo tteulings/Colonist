@@ -198,7 +198,7 @@ export function setLook(v) {
   setSeatLook(next);
   Object.values(THEMES).forEach((T) => permuteSeats(T, next));
   if (LIVE_T) applySeatTokens(LIVE_T);
-  if (typeof document !== "undefined") { const iv = next.indexOf(4); if (iv === 4) delete document.documentElement.dataset.ivory; else document.documentElement.dataset.ivory = String(iv); }
+  if (typeof document !== "undefined") { const iv = next.indexOf(4); if (iv === 4) delete document.documentElement.dataset.ivory; else document.documentElement.dataset.ivory = String(iv); document.dispatchEvent(new CustomEvent("colonist:look")); }
   return true;
 }
 /** The rigged portrait of a character for the current theme (cached), for the inline (animated) avatars. */
@@ -224,6 +224,7 @@ export function installSprite(T) {
   applySeatTokens(T); // v0.78: UI seat colours = this theme's pieces (also re-run on a palette change)
   document.getElementById("themeSprite")?.remove();
   document.body.insertAdjacentHTML("afterbegin", buildSprite(T));
+  document.dispatchEvent(new CustomEvent("colonist:sprite")); // w84 src/look3d.js puts the 3D pictures in again (Board on 3D)
 }
 
 // ── tiny markup helpers shared by the DOM UI ─────────────────────────────
@@ -238,15 +239,17 @@ export function awardStat(stat, n, held, title, ic, mk = icon) {
 export const avatarSvg = (seat, cls = "") => `<span class="avatar pc-${seat} ${cls}" data-ch="${charOf(seat)}"><svg viewBox="-50 -50 100 100" aria-hidden="true"><use href="#av-${charOf(seat)}" x="-50" y="-50" width="100" height="100"/></svg></span>`;
 /** A portrait of a CHARACTER in its own colour, whatever seat (or none) it sits in: the character sheet, the picker, past games saved with another look. */
 export const chStyle = (c) => `--pc:var(--c${c});--pc-text:var(--c${c}-text);--pc-ink:var(--c${c}-ink);--pc-light:var(--c${c}-light);--pc-dark:var(--c${c}-dark);--pc-line:var(--c${c}-line)`;
+/** w84 the 3D portrait in an animated (inline) avatar: an empty reference until src/look3d.js has the pictures; themes/avatar.css shows one or the other. */
+export const av3 = (c) => `<use class="av3" href="#av3-${c}" x="-50" y="-50" width="100" height="100"/>`;
 export const avatarChar = (c, cls = "", live = false) => {
   const art = live && avatarAnimOn() ? liveArt(c) : "";
-  return `<span class="avatar ch-${c}${art ? " av-live" : ""} ${cls}" data-ch="${c}" style="${chStyle(c)}"><svg viewBox="-50 -50 100 100" aria-hidden="true">${art || `<use href="#av-${c}" x="-50" y="-50" width="100" height="100"/>`}</svg></span>`;
+  return `<span class="avatar ch-${c}${art ? " av-live" : ""} ${cls}" data-ch="${c}" style="${chStyle(c)}"><svg viewBox="-50 -50 100 100" aria-hidden="true">${art ? av3(c) + art : `<use href="#av-${c}" x="-50" y="-50" width="100" height="100"/>`}</svg></span>`;
 };
 /** An avatar that can animate: the portrait drawn inline with its rig groups (themes without a rig, or Settings off: the plain sprite avatar). */
 export function avatarLive(seat, cls = "") {
   const art = avatarAnimOn() ? liveArt(charOf(seat)) : "";
   if (!art) return avatarSvg(seat, cls);
-  return `<span class="avatar pc-${seat} av-live ${cls}" data-ch="${charOf(seat)}"><svg viewBox="-50 -50 100 100" aria-hidden="true">${art}</svg></span>`;
+  return `<span class="avatar pc-${seat} av-live ${cls}" data-ch="${charOf(seat)}"><svg viewBox="-50 -50 100 100" aria-hidden="true">${av3(charOf(seat))}${art}</svg></span>`;
 }
 export const dieSvg = (n, cls = "") => `<svg class="die ${cls}" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#die-${n}" x="-50" y="-50" width="100" height="100"/></svg>`;
 export const cardSvg = (k, big = false) => `<svg viewBox="0 0 250 350" aria-hidden="true"><use href="#${big ? "card" : "cardm"}-${k}"/></svg>`;

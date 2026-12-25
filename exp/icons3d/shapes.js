@@ -32,9 +32,8 @@ export const SHAPES = {
     rock(-0.3, 0.34, 0, 0.4, [0.3, 0.4, 0.1], "#73839B"); rock(0.36, 0.27, 0.08, 0.32, [0.1, 1.2, 0.4], "#66768F"); rock(0.05, 0.68, -0.08, 0.36, [0.5, 0.2, 0.6], "#8494AC");
     [[0.02, 0.24, 0.42, 0.15, 0], [-0.42, 0.62, 0.25, 0.1, 0.3], [0.3, 0.72, 0.2, 0.11, -0.4]].forEach(([x, y, z, s, a]) => b.add(new OctahedronGeometry(s), M(x, y, z, [0.2, 0.4, a], [0.9, 1.5, 0.9]), "#7FE0F0"));
   },
-  road(b) {
-    const m = M(0, 0, 0, -0.62), at = (...a) => m.clone().multiply(M(...a)); b.add(box(1.7, 0.1, 0.62), at(0, 0.05, 0), "#E2CB97"); b.add(box(1.62, 0.18, 0.4), at(0, 0.17, 0), W, SEAT);
-    [-0.52, 0, 0.52].forEach((x) => b.add(box(0.26, 0.03, 0.09), at(x, 0.27, 0), "#FFF8E6"));
+  road(b) { // a straight bar in the player's colour, as it lies on the board, tipped towards the viewer; a lighter ridge along it, no holes
+    const m = M(0, 0.6, 0, [0.62 - PI / 2, 0, -0.72]); b.add(slab(round(0.56, 2, 0.12), 0.3), m, W, SEAT); b.add(slab(round(0.3, 1.74, 0.1), 0.08), m.clone().multiply(M(0, 0, 0.18)), 1.25, SEAT);
   },
   settlement(b) { b.add(box(0.17, 0.46, 0.17), M(0.24, 0.98, -0.16), "#A0543C"); wing(b, 0.92, 0.5, 1, 0.92, 0, 0); b.add(box(0.24, 0.36, 0.04), M(0, 0.18, 0.47), "#5B3B28"); b.add(box(0.05, 0.19, 0.2), M(0.47, 0.28, 0.02), "#5B4A3A"); },
   city(b) {
@@ -46,6 +45,17 @@ export const SHAPES = {
     hull(0.1, 0.84, 0.2, "#7A4F30"); hull(0.26, 1, 0.16, W, SEAT); hull(0.35, 0.94, 0.03, "#D8AE78"); b.add(cyl(0.035, 0.045, 1.25, 6), M(0.02, 0.92, 0), "#5E3F28");
     b.add(slab((s) => { s.moveTo(0, 0); s.quadraticCurveTo(-0.62, 0.12, -0.72, 0.05); s.quadraticCurveTo(-0.5, 0.75, 0, 1.02); s.closePath(); }, 0.07), M(-0.04, 0.5, 0), "#FFFAEC");
     b.add(slab((s) => { s.moveTo(0, 0); s.lineTo(0.6, 0.02); s.quadraticCurveTo(0.32, 0.5, 0, 0.86); s.closePath(); }, 0.07), M(0.1, 0.5, 0), W, SEAT);
+  },
+  pirate(b) {
+    const hull = (y, k, h, c, mk = 0) => { const g = slab((s) => { s.moveTo(-0.66 * k, 0.2 * k); s.lineTo(-0.66 * k, -0.2 * k); s.quadraticCurveTo(0.1, -0.34 * k, 0.8 * k, 0); s.quadraticCurveTo(0.1, 0.34 * k, -0.66 * k, 0.2 * k); }, h, 5); g.rotateX(-PI / 2); b.add(g, M(0, y, 0), c, mk); };
+    hull(0.1, 0.84, 0.2, "#7A4F30"); hull(0.26, 1, 0.16, "#4A5560"); hull(0.35, 0.94, 0.03, "#8A6A48"); b.add(cyl(0.035, 0.045, 1.25, 6), M(0.02, 0.92, 0), "#5E3F28");
+    b.add(slab((s) => { s.moveTo(0, 0); s.quadraticCurveTo(-0.62, 0.12, -0.72, 0.05); s.quadraticCurveTo(-0.5, 0.75, 0, 1.02); s.closePath(); }, 0.07), M(-0.04, 0.5, 0), "#39424C");
+    b.add(slab((s) => { s.moveTo(0, 0); s.lineTo(0.6, 0.02); s.quadraticCurveTo(0.32, 0.5, 0, 0.86); s.closePath(); }, 0.07), M(0.1, 0.5, 0), "#4A5560");
+    b.add(ico(0.13, 1), M(-0.24, 0.95, 0.07, 0, [1, 1, 0.5]), "#FFF4DA"); b.add(box(0.13, 0.09, 0.08), M(-0.24, 0.83, 0.07), "#FFF4DA"); [-0.05, 0.05].forEach((x) => b.add(ico(0.035, 0), M(-0.24 + x, 0.95, 0.135), "#20262C"));
+  },
+  crown(b) {
+    b.add(cyl(0.6, 0.55, 0.26, 20), M(0, 0.13, 0), "#D99E2A"); b.add(cyl(0.5, 0.5, 0.02, 20), M(0, 0.265, 0), "#8A3A56");
+    for (let i = 0; i < 6; i += 1) { const a = i / 6 * PI * 2 + 0.5, at = M(Math.sin(a) * 0.52, 0.24, Math.cos(a) * 0.52, [0, a, 0]); b.add(slab(poly([[-0.31, 0], [0.31, 0], [0, 0.62]]), 0.1), at, "#F2C243"); b.add(ico(0.1, 1), at.clone().multiply(M(0, 0.64, 0)), "#FFE9A8"); b.add(ico(0.075, 1), at.clone().multiply(M(0, 0.2, 0.05, 0, [1, 1, 0.6])), i % 2 ? "#3FA7B0" : "#C2303A"); }
   },
   devcard(b) {
     const card = (x, z, a, c, rim) => { const m = M(x, 0.62, z, [0, 0, a]), at = (...q) => m.clone().multiply(M(...q)); b.add(slab(round(0.86, 1.2, 0.12), 0.07), m, rim); b.add(slab(round(0.7, 1.04, 0.08), 0.03), at(0, 0, 0.045), c); return at; };
