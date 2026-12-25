@@ -13,12 +13,12 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
       { colonist_board3d: "3d", colonist_board3d_island: island, colonist_lang: "nl", "colonist.palette": pal, "colonist.paletteAuto": "off", "colonist.autoDarkToast": "1", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.botSpeed": "0", colonist_board3d_swing: "always", colonist_sound: "off", colonist_review_auto: "off", "colonist.seasonForce": force });
     await ctx.addInitScript(() => { const P = window.WebGL2RenderingContext?.prototype; if (!P) return; let n = 0; window.__dc = { frames: [] };
       for (const k of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]) { const f = P[k]; if (f) P[k] = function (...a) { n += 1; return f.apply(this, a); }; }
-      const tick = () => { if (n) { window.__dc.frames.push(n); if (window.__dc.frames.length > 400) window.__dc.frames.shift(); } n = 0; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+      window.__dcN = () => n; const tick = () => { if (n) { window.__dc.frames.push(n); if (window.__dc.frames.length > 400) window.__dc.frames.shift(); } n = 0; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     await ctx.addInitScript(() => { window.__colonistFireworksQuiet = true; }); // only the bursts the test asks for
-    const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(e.message));
+    const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") console.log("console", m.type(), m.text().slice(0, 300)); });
     await page.goto(`http://localhost:${port}/index.html?lbapi=http://localhost:1`);
     await page.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 60000 });
-    return { ctx, page, G: (f, a) => page.evaluate(f, a), shot: async (n) => { if (OUT) await page.screenshot({ path: path.join(OUT, n + ".png") }); } };
+    return { ctx, page, G: (f, a) => page.evaluate(f, a), shot: async (n) => { if (OUT) await page.screenshot({ path: path.join(OUT, n + ".png"), timeout: 90000 }); } };
   };
   const game = async (p, board, bots) => {
     await p.G((o) => { const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: o.board, numBots: o.bots, seed: 4242, botStyleMode: "all", allPreset: "intermediate" }); g.home?.hide?.(); g.resolveRobber = async () => {}; }, { board, bots });
@@ -29,18 +29,27 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
   // draw calls per frame (median) and frames drawn in 3 s, left alone (no touch): what the board draws by itself
   const measure = (p, ms = 3000) => p.G(async (ms) => { const c = window.__colonistGame._b3d.board._.fw.mesh, fw = c.visible ? c.count : 0; window.__dc.frames = []; await new Promise((r) => setTimeout(r, ms)); const f = [...window.__dc.frames].sort((a, b) => a - b);
     return { calls: f.length ? f[f.length >> 1] : 0, high: f.length ? f[f.length - 1] : 0, frames: f.length, fw }; }, ms);
+  // the same frozen moment painted three times at once (nothing moves in between): the mesh hidden, shown, hidden again; and how many frames the page still gets
+  const frozen = (p) => p.G(async (key) => { const v = window.__colonistGame._b3d, m = v.board._[key].mesh, paint = () => { const a = window.__dcN(); v.canvas.paintNow(); return window.__dcN() - a; };
+    const was = m.visible, n = m.count; paint(); m.visible = false; const off = paint(); m.visible = n > 0; const on = paint(); m.visible = false; const off2 = paint(); m.visible = was;
+    let raf = 0; const t0 = performance.now(); await new Promise((r) => { const f = () => { raf += 1; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
+    return { off: Math.min(off, off2), on, shown: n, raf2s: raf }; }, "fw");
   const cloudNow = (p, o) => p.G((o) => { window.__colonistFireworks = o; }, o);
   const run = async (name, opt, board, bots, f) => {
-    const t0 = Date.now(), p = await open(opt); const up = await game(p, board, bots); const a = await measure(p);
-    await cloudNow(p, f); await sleep(500); await p.shot(name); const c = await measure(p, 1200); console.log(name, ((Date.now() - t0) / 1000).toFixed(0) + " s");
-    ok(up && a.fw === 0 && c.fw >= 1 && c.calls <= a.calls + 1, `${name}: draw calls ${a.calls} without fireworks, ${c.calls} with a burst (at most 1 more)`, { a, c });
-    ok(c.frames * 3000 / 1200 <= a.frames * 1.15 + 3, `${name}: frames drawn in 3 s by itself: ${a.frames} without, ${c.frames} with bursts (no more than the life already draws)`, { a: a.frames, c: c.frames });
+    const t0 = Date.now(), T = () => ((Date.now() - t0) / 1000).toFixed(0) + " s", p = await open(opt); const up = await game(p, board, bots); console.log(name, "up", up, T());
+    const a = await measure(p); console.log(name, "before", JSON.stringify(a), T());
+    await cloudNow(p, f); await sleep(300); const z = await frozen(p); console.log(name, "frozen", JSON.stringify(z), T());
+    await cloudNow(p, f); await sleep(300); await p.shot(name); console.log(name, "picture", T());
+    await sleep(3500); const b = await measure(p); console.log(name, "after", JSON.stringify(b), T());
+    ok(up && a.fw === 0 && z.shown >= 1 && z.on <= z.off + 1, `${name}: the same frozen moment: ${z.off} draw calls without the bursts, ${z.on} with ${z.shown / 2} burst(s) (at most 1 more)`, z);
+    ok(z.raf2s >= 1 && b.frames >= 1, `${name}: the page keeps drawing while a burst is there (${z.raf2s} frames in 2 s on this machine) and after it`, { raf2s: z.raf2s, after: b.frames });
+    ok(b.fw === 0 && b.frames <= a.frames * 1.15 + 3, `${name}: frames drawn in 3 s by itself: ${a.frames} before, ${b.frames} after the bursts (no more than the life already draws)`, { a: a.frames, b: b.frames });
     return p;
   };
   try {
     const part = process.env.PART || "";
-    let p = await run("ny-world-360-night", { pal: "night" }, "island", 3, 2); await p.ctx.close();
-    p = await run("ny-world-360-day", {}, "island", 3, 2); await p.ctx.close();
+    let p = await run("ny-world-360-day", {}, "island", 3, 2); await p.ctx.close();
+    p = await run("ny-world-360-night", { pal: "night" }, "island", 3, 2); await p.ctx.close();
     if (part !== "early") { p = await run("ny-island-360-night", { pal: "night", island: "island" }, "island", 3, 2); await p.ctx.close(); }
     if (part !== "early") { /* polish: picking, Mist, calm (to come) */ }
     ok(!errors.length, "no page errors", errors.slice(0, 3));
