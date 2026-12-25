@@ -246,8 +246,9 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
   /** The robber moved: only the tiles it left and came to are painted again. */
   function recolour(B) { const was = painted, k = `${B.robber}`; if (k === was || !land) return; const l = [was, k].map((i) => B.hexes[i]).filter((h) => h && isLand(h)); chart(B); [0, 1].forEach((i) => l.forEach((h, j) => dab(i, boxOf(h), j === l.length - 1))); }
   /** Makes the land for this position. on: { land(all), compile(), warm(), ready() }. sync: all of it now (pictures and tests). */
-  function want(B, extent, on, sync) {
-    wanted = B; B.on = on; const k = `${B.key}|${kinds(B)}`; if (k === goal) { if (!job || fine) recolour(B); return; } goal = k; fine = false; spare.forEach((t) => t.dispose()); spare = []; if (!brush && !sync) { quad.material = painter; renderer.setRenderTarget(skin); /* the program for painting into a texture is not the one for the screen */ brush = settle(renderer.compileAsync(flat, eye)); renderer.setRenderTarget(null); }
+  const repaint = (B) => { if (!job || fine) recolour(B); };
+  function want(B, extent, on, sync, later = false) {
+    wanted = B; B.on = on; const k = `${B.key}|${kinds(B)}`; if (k === goal) { if (!later) repaint(B); return; } goal = k; fine = false; spare.forEach((t) => t.dispose()); spare = []; if (!brush && !sync) { quad.material = painter; renderer.setRenderTarget(skin); /* the program for painting into a texture is not the one for the screen */ brush = settle(renderer.compileAsync(flat, eye)); renderer.setRenderTarget(null); }
     const all = !land || land.key !== B.key || land.R !== extent + 1.7, old = all ? null : land.kinds.split(","), near = all ? null : B.hexes.filter((h, i) => `${kindOf(h)}` !== old[i]), sea = near?.some((h) => kindOf(h) === 0 || old[B.hexes.indexOf(h)] === "0"); if (all) ready = false;
     job = work(B, extent, all || sea, all || sea ? null : near, on); if (sea && ready) { /* the coast itself changed: everything again, behind the old picture */ } pump(sync);
   }
@@ -269,7 +270,7 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
   function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
   function drawn() { if (gate || lite || fine) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, haloMat, want, settle, stop, get ready() { return ready; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
+    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
     frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; haloU.uA.value = haloK * clamp((d - 3) / 11 + 0.35, 0.35, 1); U.uSunDir.value.copy(sun.position).normalize(); },
   };

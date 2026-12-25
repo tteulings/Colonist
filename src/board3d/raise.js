@@ -30,8 +30,8 @@ export function slot(o, i, n, city) {
   const a = (city ? 0.14 : 0.03) + (city ? 0.34 : 0.53) * (n > 1 ? i / (n - 1) : 0); return [a, a + (city ? 0.34 : 0.42)];
 }
 /** One house while it is built: how high the wood, the walls and the roof are, and how far the roof still has to come down. */
-export function house(u, [a, b]) {
-  const p = part(u, a, b); return { p, wood: p > 0 && p < 1 ? out3(part(p, 0, 0.22)) * (1 - ease(part(p, 0.86, 1))) : 0, walls: ease(part(p, 0.16, 0.62)), roof: part(p, 0.56, 0.66), drop: 0.055 * (1 - ease(part(p, 0.58, 0.9))) };
+export function house(u, [a, b], late) { // the wood stands round every house at once, only that of the castle and the church comes later
+  const p = part(u, a, b); return { p, wood: (late ? out3(part(p, 0, 0.22)) : out3(part(u, -0.03, 0.12))) * (1 - ease(part(p, 0.86, 1))), walls: ease(part(p, 0.16, 0.62)), roof: part(p, 0.56, 0.66), drop: 0.055 * (1 - ease(part(p, 0.58, 0.9))) };
 }
 /** A shape that simply rises, a touch too far and back. */
 export function rises(u, [a, b]) { const s = 1 - part(u, a, b); return Math.max(0.001, 1 + 1.4 * -(s ** 3) + 0.4 * s * s); }
@@ -39,15 +39,15 @@ export function rises(u, [a, b]) { const s = 1 - part(u, a, b); return Math.max(
 export const leaves = (u) => 1 - ease(part(u, 0.08, 0.34));
 export const flagUp = (u) => out3(part(u, 0.9, 1));
 /** A road of n stretches: how many lie, and how high above its place each of the others is (null: not in sight yet). */
-export function stretches(u, n) { let done = 0; const air = []; for (let i = 0; i < n; i += 1) { const k = part(u, i / n * 0.84, i / n * 0.84 + 0.16); if (k >= 1 && !air.length) done += 1; else if (k > 0 || i === 0) air.push([i, 0.2 * (1 - k * k)]); } return { done, air }; }
+export function stretches(u, n) { let done = 0; const air = []; for (let i = 0; i < n; i += 1) { const k = part(u, i / n * 0.84, i / n * 0.84 + 0.16); if (k >= 1 && !air.length) done += 1; else if (k > 0 || i === 0) air.push([i, 0.11 * (1 - k * k)]); } return { done, air }; }
 /** The robber: down, a small dip as it lands, and the dark on its tile that comes with it. */
 export function lands(u) { const f = part(u, 0, 0.52), q = part(u, 0.52, 0.9); return { up: 0.95 * (1 - f * f), squash: f < 1 ? 1.06 : 1 - 0.2 * Math.sin(q * Math.PI) * (1 - q * 0.5), shade: 0.80 - 0.62 * f, rim: out3(part(u, 0.46, 0.86)) }; }
 
 /** Little clouds of dust: [when (0..1), x, y, z, size], the same ones every time. */
 export function dustFor(kind, o, lean) {
   const l = [], every = lean ? 2 : 1;
-  if (kind === "road") for (let i = 0; i < o.n; i += every) { const t = (i + 0.5) / o.n; l.push([i / o.n * 0.84 + 0.15, o.x0 + (o.x1 - o.x0) * t, 0.02, o.z0 + (o.z1 - o.z0) * t, 0.12]); }
+  if (kind === "road") for (let i = 0; i < o.n; i += every) { const t = (i + 0.5) / o.n; const dx = o.x1 - o.x0, dz = o.z1 - o.z0, L = Math.hypot(dx, dz) || 1; [1, -1].forEach((s) => l.push([i / o.n * 0.84 + 0.15, o.x0 + dx * t - dz / L * s * 0.07, 0.03, o.z0 + dz * t + dx / L * s * 0.07, 0.15, -dz / L * s * 0.07, dx / L * s * 0.07])); }
   else if (kind === "robber") for (let i = 0; i < 8; i += every) { const a = i / 8 * Math.PI * 2; l.push([0.52, o.x + Math.cos(a) * 0.10, 0.03, o.z + Math.sin(a) * 0.10, 0.15, Math.cos(a) * 0.14, Math.sin(a) * 0.14]); }
-  else { o.houses.forEach(([x, z, s], i) => { if (i % (o.city ? 3 : every) === 0) l.push([s[0] + (s[1] - s[0]) * 0.88, x, 0.03, z, 0.17]); }); if (o.city) for (let i = 0; i < 10; i += every) { const a = -Math.PI + (i + 0.5) / 10 * Math.PI * 2 - o.turn; l.push([0.28 + 0.46 * (i + 0.5) / 10, o.x + Math.cos(a) * 0.34, 0.03, o.z + Math.sin(a) * 0.34, 0.15]); } }
+  else { o.houses.forEach(([x, z, s], i) => { if (i % (o.city ? 3 : every) === 0) l.push([s[0] + (s[1] - s[0]) * 0.80, x + (x - o.x) * 0.42, 0.04, z + (z - o.z) * 0.42, 0.21, (x - o.x) * 0.35, (z - o.z) * 0.35]); }); if (o.city) for (let i = 0; i < 10; i += every) { const a = -Math.PI + (i + 0.5) / 10 * Math.PI * 2 - o.turn; l.push([0.28 + 0.46 * (i + 0.5) / 10, o.x + Math.cos(a) * 0.34, 0.03, o.z + Math.sin(a) * 0.34, 0.19, Math.cos(a) * 0.08, Math.sin(a) * 0.08]); } }
   return l;
 }
