@@ -16,7 +16,7 @@ const NAMES = /\b(Katan|Blaauw|Geelen|Groen|Roodhart|Rosa|Van Geelen|Groenewoud|
 // the AI tab brings its own Dutch/English (src/review/ai-lang.js): its texts are not part of this check
 // v1.88 forbidden variants (one term per concept, see src/i18n-glossary.md). TERMS: checked in the Dutch tables, the AI tab and the screens; SCREEN: only on the walked screens
 const TERMS = [[/Struikrover/i, "Struikrover (use Rover)"], [/Langste weg\b/, "Langste weg (use Langste handelsroute)"], [/Grootste leger/, "Grootste leger (use Grootste riddermacht)"], [/\b[Oo]pzet/, "Opzet (use Beginopstelling)"], [/\bZeevaart\b/, "Zeevaart (use Zeevaarders)"], [/\bAnnuleer\b/, "Annuleer (use Annuleren)"],
-  [/ontw\.\s?kaart/i, "ontw.kaarten"], [/Overwinningspunt/i, "Overwinningspunt (use Puntenkaart)"], [/Jaar van overvloed/, "Jaar van overvloed (use Uitvinding)"], [/\bHoud\b/, "Houd (use Bewaar)"], [/\bsteals?\b(?!\s*:)/i, "steal (English)"], [/\bgaven jij\b/, "gaven jij (use jou)"],
+  [/ontw\.\s?kaart/i, "ontw.kaarten"], [/Overwinningspunt/i, "Overwinningspunt (use Puntenkaart)"], [/Jaar van overvloed/, "Jaar van overvloed (use Uitvinding)"], [/\bHoud\b(?! [^.]* ingedrukt)/, "Houd (use Bewaar)"] /* "Houd het veld ingedrukt" (press and hold) is another word */, [/\bsteals?\b(?!\s*:)/i, "steal (English)"], [/\bgaven jij\b/, "gaven jij (use jou)"],
   [/\b[Aa]fgooi|\bgooit [^.]{0,40} af\b/, "afgooien (use afleggen)"], [/Upgrade naar/, "Upgrade naar (use Maak er een stad van)"], [/Train dit/, "Train dit (use Oefen dit)"], [/nederzetting/i, "nederzetting (use dorp)"]]; // v1.90: "dorp" is the app's word for a settlement
 const SCREEN = [[/(^|[^\w])T\d+\b/, "T14 (use B14)"], [/\bv\d+,\d+/, "decimal comma in a version"], [/(^|[^\d.,\w])1 (kaarten|beurten|worpen|zetten|spellen|bots|punten|dorpen|steden|wegen|ridders|schepen|tegels|grondstofkaarten|ontwikkelingskaarten|spelers)\b/, "1 + plural noun"],
   [/(^|[^\d.,\w])([2-9]|\d\d+) (kaart|beurt|worp|zet|spel|punt|dorp|stad|weg|ridder|schip|tegel|grondstofkaart|ontwikkelingskaart|speler)(?![\wé])/, "n + singular noun"]];
@@ -25,6 +25,8 @@ const AI_SKIP = /^(Samenvatting uit de cijfers|Voor dit spel samengesteld|Vraag 
   const { looksEnglish } = await import(pathToFileURL(path.join(__dirname, "i18n-words.mjs")).href);
   const i18n = await import(pathToFileURL(path.join(__dirname, "..", "src", "i18n.js")).href).catch(() => null); // node: no DOM, only the pure parts
 
+  const want = (k) => !process.env.PART || process.env.PART.split(",").includes(k); // PART=rules,screens,game: a part of the work (rules: sections 1 to 5)
+  if (want("rules")) {
   // ── 1 default language ──
   for (const [locale, saved, want] of [["en-US", null, "en"], ["nl-NL", null, "en"], ["nl-BE", null, "en"], ["de-DE", null, "en"], ["nl-NL", "en", "en"], ["en-US", "nl", "nl"]]) {
     const { b, page } = await open(port, saved, { locale });
@@ -115,12 +117,13 @@ const AI_SKIP = /^(Samenvatting uit de cijfers|Voor dit spel samengesteld|Vraag 
     await b.close();
   }
 
-  // ── 3 the screens in Dutch ──
-  {
+  }
+  // ── 3 the screens in Dutch (Home to Bots, then a game and the other modes: each a page of its own) ──
+  for (const half of ["screens", "game"].filter(want)) {
     const { b, page, errors } = await open(port, "nl", { locale: "en-US" });
     const seen = new Set(); let screens = 0;
     const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${SH}/nl-${name}.png` }); };
-    const res = await walk(page, { shot, log: () => {} });
+    const res = await walk(page, { shot, log: () => {}, half });
     if (process.env.LEFT) require("fs").writeFileSync(process.env.LEFT, JSON.stringify(res.out.map((s) => ({ n: s.name, e: s.texts.map((t) => [t, looksEnglish(t.replace(NAMES, " "))]).filter(([, w]) => w.length).map(([t]) => t), i: s.issues })), null, 1));
     for (const s of res.out) {
       screens++;
