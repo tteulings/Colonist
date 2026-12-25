@@ -1,5 +1,5 @@
 // w80 Living board ("Levend bord"): the cosmetic board life (src/themes/board-life-sim.js + board-life.js), in the browser.
-//   node tests/boardlife-w80.js PORT [SHOTS=dir]       (server: node tests/serve.mjs . PORT)        PERF=1 also measures CPU (4x throttle) and memory (2 min)
+//   node tests/boardlife-w80.js PORT [SHOTS=dir]   PART=main (360 + 412 checks) or PART=boards (the other boards and styles): in two halves       (server: node tests/serve.mjs . PORT)        PERF=1 also measures CPU (4x throttle) and memory (2 min)
 // 360x780 nl light (Sunny Island) and 412x923 en dark, a mid-game board (bots play, then the game is frozen):
 //  * the overlay canvas sits right above #board, takes no pointer events, its loop runs (<= 30 fps) and a frame stays cheap
 //  * wagons only on their own player's roads (ships: ship routes; a trade wagon: the two traders' roads), boats only on the sea ring
@@ -129,7 +129,7 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
 (async () => {
   const b = await chromium.launch();
   try {
-    for (const [vw, vh, lang, scheme] of process.env.ONLY ? [] : [[360, 780, "nl", "light"], [412, 923, "en", "dark"]]) {
+    for (const [vw, vh, lang, scheme] of process.env.ONLY || process.env.PART === "boards" ? [] : [[360, 780, "nl", "light"], [412, 923, "en", "dark"]]) {
       const tag = `${vw} ${lang} ${scheme}`;
       const ctx = await b.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: scheme, serviceWorkers: "block", locale: lang === "nl" ? "nl-NL" : "en-US" });
       await ctx.addInitScript(([l, p]) => { try { if (!sessionStorage.__t) { sessionStorage.__t = 1; localStorage.setItem("colonist_lang", l); localStorage.setItem("colonist.palette", p); localStorage.setItem("colonist.autoDarkToast", "1"); localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist.intro", "done"); localStorage.setItem("colonist.welcomed", "1"); } } catch (e) {} }, [lang, scheme === "dark" ? "night" : "light"]);
@@ -315,7 +315,7 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
       ["six players", "A", { mode: "classic", numBots: 5 }, "light"],
       ["Rush", "A", { mode: "rush", board: "classic", numBots: 3, rushInterval: 15 }, "light"],
     ]) {
-      if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;
+      if (process.env.ONLY && !name.includes(process.env.ONLY) || process.env.PART === "main") continue;
       const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: scheme, serviceWorkers: "block", locale: "nl-NL" });
       await ctx.addInitScript(([t, p]) => { try { if (!sessionStorage.__t) { sessionStorage.__t = 1; localStorage.setItem("colonist_lang", "nl"); localStorage.setItem("colonist.theme", t); localStorage.setItem("colonist.palette", p); localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist_review_auto", "off"); localStorage.setItem("colonist.intro", "done"); localStorage.setItem("colonist.welcomed", "1"); localStorage.setItem("colonist.autoDarkToast", "1"); } } catch (e) {} }, [theme, scheme === "dark" ? "night" : "light"]);
       const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
