@@ -16,8 +16,9 @@ import { townGeos, layoutTown, flagTop, roadGeos, pine, leaf, bush, rock, bale }
 import { makeSea, openBand } from "./sea.js";
 import { makeHerd, makeBirds, makeTrips, openPart, scare, carry, smoking } from "./herd.js";
 import { cardMaterial, cardGeo, makeAtlas, glowTexture } from "./labels.js";
+import { TAKES, FADE, SETTLE, wallsOf, roofOf, roundOf, scaffold, slot, house as built, rises, leaves, flagUp, stretches, lands, dustFor } from "./raise.js";
 
-const TAU = Math.PI * 2, PUFF = 6, ROAD = 0.07, RISE = 1.3;
+const TAU = Math.PI * 2, PUFF = 6, ROAD = 0.07;
 export function createBoard3D(canvas, opt = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); // throws when there is no WebGL
   let dpr = Math.min(devicePixelRatio || 1, 2), W = 1, H = 1, night = false, dirty = true, clock = 3, dead = false;
@@ -48,6 +49,8 @@ export function createBoard3D(canvas, opt = {}) {
   Object.entries(G.near).forEach(([k, g]) => { near[k] = pool(g, mat, OVER); far[k] = pool(G.far[k], mat, OVER); rims[k] = pool(outlineGeo(G.far[k]), line, LINE); });
   Object.entries(G.both).forEach(([k, g]) => { both[k] = pool(g, mat, OVER); rims[k] = pool(outlineGeo(g), line, LINE); });
   Object.entries(G.detail).forEach(([k, g]) => { detail[k] = pool(g, mat, { order: 2 }); });
+  // while something is built (./raise.js): the walls, roofs and wood of its houses, and the city wall as it closes; empty, so free of cost, the rest of the time
+  const site = world && !world.L.lean ? (() => { const o = { order: 2 }, W = {}, R = {}, order = roundOf(G.far.wall); ["h0", "h1", "h2", "tower", "hall"].forEach((k) => { W[k] = pool(wallsOf(G.far[k]), mat, o); R[k] = pool(roofOf(G.far[k]), mat, o); }); W.wall = pool(order, mat, o); return { walls: W, roof: R, order, wood: pool(scaffold(), mat, o) }; })() : null;
   const cottages = [pool(G.near.h1.clone(), mat, { cast: true }), pool(G.far.h1.clone(), mat, { cast: true })];
   const paved = world && roadGeos(), DECK = world ? 0.014 : 0.062, roadGeo = paved ? paved[0] : (() => { const b = new Batch(), w = ROAD, t = 0.062, q = 0.05, f = (a, c, d, e, s) => b.quad(a, c, d, e, col("#fff").clone().multiplyScalar(s), SEAT); f([-0.5, t, q], [0.5, t, q], [0.5, t, -q], [-0.5, t, -q], 1); [1, -1].forEach((s) => { const A = [-0.5 * s, 0, s * w], B = [0.5 * s, 0, s * w], C = [0.5 * s, t, s * q], D = [-0.5 * s, t, s * q]; f(A, B, C, D, 0.72); const E = [-0.5 * s, -0.09, s * w], F = [0.5 * s, -0.09, s * w]; f(E, F, B, A, 0.6); }); return b.build(); })();
   const jointGeo = paved ? paved[1] : (() => { const b = new Batch(); b.add(cyl(0.05, ROAD, 0.062, 12), M(0, 0.031, 0), (x, y) => (y > 0.03 ? 1 : 0.72), SEAT); b.add(cyl(ROAD, ROAD, 0.09, 12), M(0, -0.045, 0), 0.6, SEAT); return b.build(); })();
@@ -71,17 +74,17 @@ export function createBoard3D(canvas, opt = {}) {
       gl_FragColor = vec4(vec3(.93, .99, .97) * mix(.55, 1., uDark), clamp(line * .85 + cross_ * .5 + churn * .8, 0., 1.) * pow(1. - u, 1.1) * smoothstep(0., .04, u)); }` })), wakes = pool(wakeGeo(), wakeMat, { order: 1, shadow: false });
   const ringMat = own(new MeshBasicMaterial({ color: "#F2FCF8", transparent: true, opacity: 0, depthWrite: false })), rings = pool(splashGeo(), ringMat, { order: 1, shadow: false }), dolphins = pool(dolphinGeo());
   const puffTex = own(glowTexture([[0, "rgba(255,255,255,.75)"], [0.5, "rgba(255,255,255,.34)"], [1, "rgba(255,255,255,0)"]])), smokeU = { map: { value: puffTex }, uC: { value: new Color("#fff") }, uA: { value: 0.7 } };
-  const smoke = pool(new PlaneGeometry(1, 1), own(new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: smokeU, vertexShader: "varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = instanceMatrix[0][1]; vec4 p = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); p.xy += position.xy * instanceMatrix[0][0]; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main(){ float a = texture2D(map, vUv).a * vA * uA; gl_FragColor = vec4(uC, a);\n#include <colorspace_fragment>\n}" })), { order: 6, shadow: false });
+  const smoke = pool(new PlaneGeometry(1, 1), own(new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: smokeU, vertexShader: "varying vec2 vUv; varying float vA, vD; void main(){ vUv = uv; vA = instanceMatrix[0][1]; vD = instanceMatrix[0][2]; vec4 p = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); p.xy += position.xy * instanceMatrix[0][0]; gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 vUv; varying float vA, vD; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main(){ float a = texture2D(map, vUv).a * vA * uA; gl_FragColor = vec4(uC * mix(vec3(1.), vec3(.78, .62, .42), vD), a);\n#include <colorspace_fragment>\n}" })), { order: 6, shadow: false });
   const fixed = {}, still = (name, geo, m, o = {}) => { let e = fixed[name]; if (!e) { e = fixed[name] = new Mesh(geo, m); e.castShadow = e.receiveShadow = !o.flat; e.renderOrder = o.order || 0; e.frustumCulled = false; scene.add(e); } else { e.geometry.dispose(); e.geometry = geo; } e.visible = !!geo.attributes.position && geo.attributes.position.count > 0; return e; };
   const cards = { lift: { value: 0.3 }, scr: { value: new Vector2(1, 1) }, dim: { value: 1 } }, atlas = makeAtlas(!!world); own(atlas.tex);
   const labelMat = own(cardMaterial(atlas.tex, cards)), glowTex = own(glowTexture([[0, "rgba(255,196,110,.85)"], [0.35, "rgba(255,170,80,.32)"], [1, "rgba(255,150,60,0)"]])), glowDim = { value: 0.5 }, glowMat = own(cardMaterial(glowTex, { lift: { value: 0 }, scr: cards.scr, dim: glowDim }, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 } }));
 
   // ── the position ──
-  let B = null, T = null, tiles = new Map(), S = { sheep: [], chimneys: [], people: [], hens: [], walks: [], signs: [], sails: [], wheels: [], places: [] }, extent = 5.2, rise = null;
+  let B = null, T = null, tiles = new Map(), S = { sheep: [], chimneys: [], people: [], hens: [], walks: [], signs: [], sails: [], wheels: [], places: [], roads: [] }, extent = 5.2, jobs = [], pawnOn = null; // jobs: what is being built right now
   const seatCol = (o) => (B.tint[o] || (B.tint[o] = col(B.seats[o].base))), roadPts = [];
   /** Shows a position; what changed since the last one is worked out here. */
   function set(p, delay = 0) {
-    const fresh = !B || B.key !== p.key; if (fresh) { herd.clear(); birds.clear(); trips.clear(); later = []; S.walks = []; rise = null; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : new Map(B.nodes.map((n) => [n.id, n.structure]));
+    const fresh = !B || B.key !== p.key; if (fresh) { herd.clear(); birds.clear(); trips.clear(); later = []; S.walks = []; jobs = []; born.value.z = 0; if (B) light([]); } const robberWas = fresh ? null : B.robber, before = fresh ? null : { at: new Map(B.nodes.map((n) => [n.id, n.structure])), road: new Set(B.edges.filter((e) => e.owner != null && !e.ship).map((e) => e.id)), robber: B.robber };
     const shape = p.hexes.map((h) => (h.resource === "sea" ? 0 : h.resource === "fog" ? 2 : 1)).join(""), reshaped = fresh || shape !== B.shape;
     B = Object.assign(fresh ? {} : B, { key: p.key, robber: p.robber, pirate: p.pirate, bonus: p.bonus || [], seats: p.seats, ports: p.ports, tint: [], shape, seat: (o) => B.seats[o] });
     if (fresh) { B.hexes = p.hexes.map((h) => ({ ...h })); B.nodes = p.nodes.map((n) => ({ ...n })); B.edges = p.edges.map((e) => ({ ...e })); T = makeTerrain(B, HOME, world && { get land() { return world.land; }, plant: (h, ok) => plant(world.land, h, ok, lean) }); } else { p.hexes.forEach((h, i) => Object.assign(B.hexes[i], { resource: h.resource, number: h.number, lake: h.lake })); p.nodes.forEach((n, i) => Object.assign(B.nodes[i], { owner: n.owner, structure: n.structure })); p.edges.forEach((e, i) => Object.assign(B.edges[i], { owner: e.owner, ship: e.ship })); }
@@ -105,7 +108,7 @@ export function createBoard3D(canvas, opt = {}) {
       S.sheep = gather("sheep"); S.sails = gather("sails"); S.wheels = gather("wheels"); P.sheep.fill(S.sheep.map(() => ({ m: hidden }))); herd.set(S.sheep); P.sails.fill(S.sails.map((m) => ({ m }))); P.wheels.fill(S.wheels.map((m) => ({ m })));
       S.huts = gather("houses");
     }
-    ports(); pieces(); if (before) grown(before); // (new pieces rise)
+    if (before) grown(before); ports(); pieces();
     birds.set(B.hexes.filter((h) => h.resource === "wood" && h.id !== B.robber), S.places); live(); if (!fresh && robberWas !== B.robber) soon(() => robberCame(robberWas), delay); labels(); lod.near = null; renderer.shadowMap.needsUpdate = true; dirty = true;
     if (fresh) { tween = null; fit(); Object.assign(v, HOME, { d: fitD, ...mid0 }); }
   }
@@ -117,8 +120,23 @@ export function createBoard3D(canvas, opt = {}) {
   }
   /** A 7: the sheep run this way and that, the birds go up. */
   function seven(delay = 0) { if (!B || calm()) return; soon(() => { herd.scatter(); birds.startle(back()); since = -3; dirty = true; }, delay); }
-  /** A place that was just built or became a city goes up in a second or so. */
-  function grown(before) { const n = B.nodes.find((q) => q.structure && before.get(q.id) !== q.structure); if (!n || calm()) return; rise = { n, t: 0, big: !!before.get(n.id) }; }
+  /** What is new since the last position gets built before your eyes (./raise.js): at most a few at once, a board that changed more than that is simply there. */
+  function grown(before) {
+    const quiet = calm(), add = (kind, id, who, o) => { const T = quiet ? FADE : TAKES[kind] * (opt.tempo?.(who ?? null) ?? 1); jobs = jobs.filter((j) => j.key !== o.key); jobs.push({ kind, id, t: 0, T, quiet, over: false, dust: [], ...o }); }, nodes = B.nodes.filter((q) => q.structure && before.at.get(q.id) !== q.structure), edges = B.edges.filter((e) => e.owner != null && !e.ship && !before.road.has(e.id));
+    jobs = jobs.filter((j) => (j.kind === "road" ? B.edges[j.id].owner != null : j.kind === "robber" ? j.id === B.robber : B.nodes[j.id].structure === j.kind)); if (nodes.length + edges.length > 6) return;
+    nodes.forEach((n) => add(n.structure, n.id, n.owner, { key: `n${n.id}`, was: before.at.get(n.id) }));
+    edges.forEach((e) => { const mine = (i) => (B.nodes[i].structure && B.nodes[i].owner === e.owner) || B.edges.some((q) => q !== e && q.owner === e.owner && !q.ship && q.nodes.includes(i) && !edges.includes(q)); add("road", e.id, e.owner, { key: `e${e.id}`, from: !mine(e.nodes[0]) && mine(e.nodes[1]) ? 1 : 0 }); });
+    const h = B.hexes[B.robber]; if (before.robber !== B.robber && h && isLand(h) && !quiet) { add("robber", h.id, null, { key: "robber" }); const j = jobs.at(-1); if (pawnOn === h.id) j.t = j.T * 0.52; /* you already saw it there while you chose */ j.dust = dustFor("robber", { x: h.x + T.ROB.x, z: h.z + T.ROB.z }, slim()); }
+  }
+  const slim = () => !site || world.lite, jobOf = (key) => jobs.find((j) => j.key === key && !j.over);
+  /** A step of the building; when a piece is done its real shape takes over and the shadows are drawn once more. */
+  function advance(dt) {
+    let done = false, places = false, streets = false, thiefs = false; jobs.forEach((j) => { if (j.over) { j.t += dt; return; } j.t += dt; if (j.kind === "road") streets = true; else if (j.kind === "robber") thiefs = true; else places = true; if (j.t >= j.T) { j.over = done = true; } });
+    const n = jobs.findLast((j) => !j.over && !j.quiet && (j.kind === "settlement" || j.kind === "city")), q = n && B.nodes[n.id]; if (q) born.value.set(q.x, q.z, 0.72, smooth(0.15, 1, n.t / n.T)); else born.value.z = 0;
+    jobs = jobs.filter((j) => !j.over || (!j.quiet && j.t < j.T + SETTLE)); if (done) renderer.shadowMap.needsUpdate = true; if (places) refill(); if (streets) lay(); if (thiefs) pawn(); dirty = true;
+  }
+  /** Everything stands, now: the turn went on. */
+  function finish() { if (!jobs.length || !B) return; jobs = []; born.value.z = 0; refill(); lay(); pawn(); renderer.shadowMap.needsUpdate = true; dirty = true; }
 
   function pieces() {
     const L = Object.fromEntries(Object.keys(rims).map((k) => [k, []])), D = { yard: [], market: [] }, view = Math.PI / 2 - HOME.yaw; S.places = B.nodes.filter((n) => n.structure); S.chimneys = []; const flags = [];
@@ -128,30 +146,53 @@ export function createBoard3D(canvas, opt = {}) {
       roof.filter((_, i) => i % 3 === n.id % 3).slice(0, n.structure === "city" ? 3 : 1).forEach((m) => { const e = m.elements; S.chimneys.push({ p: S.places.indexOf(n), x: e[12], y: e[13] + 0.18 * e[5], z: e[14] }); });
       if (n.structure === "city") { const f = (world ? flagTop : flagAt)(n, n.dirs, view, TOP); flags.push({ m: M(f[0], f[1], f[2], HOME.yaw + 0.25, 0.9), c: base, n: n.id }); }
     });
-    S.parts = { ...L, ...D }; S.now = {}; S.flags = flags; S.halo = S.places.map((n) => { const k = n.structure === "city" ? 0.47 : 0.38; return { m: M(n.x, TOP + 0.004, n.z, n.id, [k, 1, k]), c: seatCol(n.owner) }; }); refill(); smoke.size(S.chimneys.length * PUFF);
+    S.parts = { ...L, ...D }; S.now = {}; S.flags = flags; jobs.forEach((j) => (j.kind === "road" || j.kind === "robber" ? 0 : plans(j))); S.halo = S.places.map((n) => { const k = n.structure === "city" ? 0.47 : 0.38; return { m: M(n.x, TOP + 0.004, n.z, n.id, [k, 1, k]), c: seatCol(n.owner) }; }); refill(); smoke.size(S.chimneys.length * PUFF);
     // roads: up to the yard at a place, on to each other at a corner; where two players meet the one who passes through keeps the corner
     const R = [], J = [], E = [], own = B.edges.filter((e) => e.owner != null && !e.ship), at = new Map(); own.forEach((e) => e.nodes.forEach((i) => at.set(i, [...(at.get(i) || []), e.owner]))); roadPts.length = 0;
     const thru = (i, o) => { const l = at.get(i), mine = l.filter((k) => k === o).length; return l.length === mine || mine > 1; };
     own.forEach((e) => {
       const [A, C] = e.nodes.map((i) => B.nodes[i]), dx = C.x - A.x, dz = C.z - A.z, len = Math.hypot(dx, dz), c = seatCol(e.owner), end = (n) => (n.structure ? RADIUS[n.structure] - (n.owner === e.owner ? 0.015 : -0.02) : thru(n.id, e.owner) ? 0 : 0.14), a = end(A), b = len - end(C), pt = (d) => [A.x + dx * d / len, A.z + dz * d / len], [mx, mz] = pt((a + b) / 2);
-      R.push({ m: M(mx, TOP, mz, -Math.atan2(dz, dx), [b - a, 1, 1]), c }); [[A, a], [C, b]].forEach(([n, d]) => { if (!n.structure) { const [x, z] = pt(d); if (tips && !thru(n.id, e.owner)) E.push({ m: M(x, TOP, z, -Math.atan2(n.z - z, n.x - x)), c }); else J.push({ m: M(x, TOP - 0.0005, z), c }); } }); [0.1, 0.3, 0.5, 0.7, 0.9].forEach((t) => roadPts.push(pt(t * len)));
+      R.push({ m: M(mx, TOP, mz, -Math.atan2(dz, dx), [b - a, 1, 1]), c, e: e.id, p0: pt(a), p1: pt(b), yaw: -Math.atan2(dz, dx), L: b - a }); [[A, a], [C, b]].forEach(([n, d]) => { if (!n.structure) { const [x, z] = pt(d); if (tips && !thru(n.id, e.owner)) E.push({ m: M(x, TOP, z, -Math.atan2(n.z - z, n.x - x)), c, e: e.id, n: n.id }); else J.push({ m: M(x, TOP - 0.0005, z), c, e: e.id, n: n.id }); } }); [0.1, 0.3, 0.5, 0.7, 0.9].forEach((t) => roadPts.push(pt(t * len)));
     });
-    roads.fill(R); roadRim.fill(R); joints.fill(J); jointRim.fill(J); tips?.fill(E);
+    S.roads = R; S.joints = J; S.tips = E; jobs.forEach((j) => { const r = j.kind === "road" && R.find((o) => o.e === j.id); if (r) { j.n = Math.max(3, Math.round(r.L / 0.15)); const [p, q] = j.from ? [r.p1, r.p0] : [r.p0, r.p1]; if (!j.quiet) j.dust = dustFor("road", { n: j.n, x0: p[0], z0: p[1], x1: q[0], z1: q[1] }, slim()); } }); lay();
     const ships = B.edges.filter((e) => e.owner != null && e.ship).map((e) => { const [A, C] = e.nodes.map((i) => B.nodes[i]); let x = (A.x + C.x) / 2, z = (A.z + C.z) / 2; const l = e.hexIds.map((i) => B.hexes[i]).filter((h) => h.resource !== "sea"); if (l.length === 1) { const d = Math.hypot(x - l[0].x, z - l[0].z); x += (x - l[0].x) / d * 0.36; z += (z - l[0].z) / d * 0.36; } return { m: M(x, -0.005, z, -Math.atan2(C.z - A.z, C.x - A.x) + (A.x > C.x ? Math.PI : 0), 1.25), c: seatCol(e.owner) }; });
     if (B.pirate != null) { const h = B.hexes[B.pirate]; ships.push({ m: M(h.x, -0.005, h.z, 0.4, 1.9), c: col("#2A2530") }); } S.ships = ships;
     pawn();
   }
   /** The robber: on its tile, or, while the game still asks you to go on, on the tile you chose (there in front of the trees and mountains, which make room for it once it is really there). */
   function pawn() {
-    const to = marks?.chosen?.hex ? marks.chosen.id : null, h = B.hexes[to ?? B.robber], at = h && isLand(h) ? [{ m: M(h.x + T.ROB.x, T.ground(h, T.ROB.x, T.ROB.z) - 0.01, h.z + T.ROB.z, 0.15, world ? 0.88 : 0.6) }] : [], ahead = to != null && to !== B.robber, gl = renderer.getContext();
-    if (world) { const l = ahead || !at.length ? [] : [{ m: M(h.x, TOP + 0.05, h.z) }]; banEdge.fill(l); banRim.fill(l); halos.fill([...(S.halo || []), ...at.map((o) => ({ m: M(o.m.elements[12], o.m.elements[13] + 0.022, o.m.elements[14], 0, [0.2, 1, 0.2]), c: white }))]); }
+    const to = marks?.chosen?.hex ? marks.chosen.id : null, h = B.hexes[to ?? B.robber], at = h && isLand(h) ? [{ m: M(h.x + T.ROB.x, T.ground(h, T.ROB.x, T.ROB.z) - 0.01, h.z + T.ROB.z, 0.15, world ? 0.88 : 0.6) }] : [], ahead = to != null && to !== B.robber, gl = renderer.getContext(), job = !ahead && at.length && jobOf("robber"), f = job && lands(job.t / job.T), foot = at.map((o) => o.m.clone()); pawnOn = at.length ? h.id : null;
+    if (f) { at[0].m.multiply(lifted.makeScale(1, f.squash, 1)); at[0].m.elements[13] += f.up; }
+    if (world) { const l = ahead || !at.length || f?.rim === 0 ? [] : [{ m: M(h.x, TOP + 0.05, h.z, 0, f ? [f.rim, 1, f.rim] : 1) }]; banEdge.fill(l); banRim.fill(l); halos.fill([...(S.halo || []), ...foot.map((o) => ({ m: M(o.elements[12], o.elements[13] + 0.022, o.elements[14], 0, [0.2, 1, 0.2]), c: white }))]); }
     [thief, thiefRim].forEach((p) => { p.fill(at); if (p.mesh) { p.mesh.onBeforeRender = ahead ? () => gl.depthRange(0, 0.5) : () => {}; p.mesh.onAfterRender = ahead ? () => gl.depthRange(0, 1) : () => {}; } });
   }
-  /** The houses of all places, the one that goes up at its own height. */
-  const lifted = new Matrix4(), grownBy = (t) => { const k = clamp((rise.t / RISE - t * 0.6) / 0.4, 0, 1), s = 1 - k; return Math.max(0.001, 1 + 1.4 * -(s ** 3) + 0.4 * s * s); };
+  /** The order in which one place goes up, and the houses that make way for a city. */
+  function plans(j) {
+    const n = B.nodes[j.id], city = n.structure === "city", own = Object.entries(S.parts).flatMap(([g, l]) => l.filter((o) => o.n === n.id).map((o) => { o.g = g; return o; })), homes = own.filter((o) => /^h\d$/.test(o.g)); if (city) homes.sort((a, b) => Math.hypot(a.m.elements[12] - n.x, a.m.elements[14] - n.z) - Math.hypot(b.m.elements[12] - n.x, b.m.elements[14] - n.z)); else homes.sort((a, b) => Math.atan2(a.m.elements[14] - n.z, a.m.elements[12] - n.x) - Math.atan2(b.m.elements[14] - n.z, b.m.elements[12] - n.x));
+    own.forEach((o) => { o.slot = slot(o, homes.indexOf(o), homes.length, city); }); if (j.quiet) return; j.dust = dustFor("place", { x: n.x, z: n.z, city, turn: n.dirs[n.id % 3] * -1, houses: homes.map((o) => [o.m.elements[12], o.m.elements[14], o.slot]) }, slim());
+    j.old = city && j.was ? (world ? layoutTown : layoutPlace)({ ...n, structure: "settlement" }, n.dirs, Math.PI / 2 - HOME.yaw, TOP).filter((o) => /^h\d$/.test(o.g)).map((o) => ({ g: o.g, m: o.m, n: n.id, c: seatCol(n.owner).clone().multiplyScalar(o.s > 0 ? 1 : 1 + o.s) })) : [];
+  }
+  /** The houses of all places; the ones being built come up piece by piece, or, on a light board, simply rise. */
+  const lifted = new Matrix4(), high = (m, y, up = 0) => { const r = m.clone(); if (up) r.multiply(lifted.makeTranslation(0, up, 0)); return r.multiply(lifted.makeScale(1, Math.max(0.001, y), 1)); };
   function refill() {
-    const list = (l) => (rise ? l.map((o) => (o.n === rise.n.id && o.t > 0 ? { m: o.m.clone().multiply(lifted.makeScale(1, grownBy(o.t), 1)), c: o.c } : o)) : l);
-    Object.entries(S.parts).forEach(([k, l]) => { const a = list(l); if (rims[k]) rims[k].fill(a); if (both[k]) both[k].fill(a); else S.now[k] = a; }); P.flags.fill(rise ? S.flags.filter((f) => f.n !== rise.n.id) : S.flags); lod.near = null;
+    const busy = new Map(jobs.filter((j) => !j.over && j.kind !== "road" && j.kind !== "robber").map((j) => [j.id, j])), rich = site && !world.lite, W = {}, wood = [], turning = [...busy.values()].findLast((j) => j.kind === "city" && !j.quiet); let round = 1;
+    const put = (g, kind, o) => { ((W[g] ||= { walls: [], roof: [] })[kind]).push(o); };
+    const list = (k, l) => (busy.size ? l.flatMap((o) => {
+      const j = busy.get(o.n), u = j && j.t / j.T; if (!j) return [o]; if (j.quiet) return [{ ...o, c: white.clone().lerp(o.c, u) }]; if (u >= o.slot[1]) return [o];
+      if (k === "wall" && rich && j === turning) { round = clamp((u - o.slot[0]) / (o.slot[1] - o.slot[0]), 0, 1); put(k, "walls", o); return []; }
+      if (!rich || !site.walls[k]) return u <= o.slot[0] && o.slot[0] > 0 ? [] : [{ ...o, m: high(o.m, k === "village" || k === "city" ? 0.35 + 0.65 * rises(u, o.slot) : rises(u, o.slot)) }];
+      const b = built(u, o.slot); if (b.p <= 0) return []; if (b.wood > 0) wood.push({ m: (k === "tower" || k === "hall" ? o.m.clone().multiply(lifted.makeScale(1.55, 2.1 * b.wood, 1.2)) : high(o.m, b.wood)), c: white }); if (b.walls > 0) put(k, "walls", { ...o, m: high(o.m, b.walls) }); if (b.roof > 0) put(k, "roof", { ...o, m: high(o.m, b.roof, b.drop) }); return [];
+    }) : l);
+    const old = [...busy.values()].flatMap((j) => { const y = j.old?.length ? leaves(j.t / j.T) : 0; return y > 0 ? j.old.map((o) => ({ ...o, m: high(o.m, y) })) : []; });
+    Object.entries(S.parts).forEach(([k, l]) => { const a = list(k, l); if (old.length) old.forEach((o) => { if (o.g === k) a.push(o); }); if (rims[k]) rims[k].fill(a); if (both[k]) both[k].fill(a); else S.now[k] = a; });
+    P.flags.fill(busy.size ? S.flags.flatMap((f) => { const j = busy.get(f.n), k = j && !j.quiet ? flagUp(j.t / j.T) : 1; return k <= 0 ? [] : [k < 1 ? { ...f, m: f.m.clone().multiply(lifted.makeScale(k, k, k)) } : f]; }) : S.flags); lod.near = null;
+    if (site) { site.wood.fill(wood); Object.keys(site.walls).forEach((k) => { site.walls[k].fill(W[k]?.walls || []); site.roof[k]?.fill(W[k]?.roof || []); }); site.order.setDrawRange(0, Math.floor(site.order.attributes.position.count / 3 * round) * 3); }
+  }
+  /** The roads; a new one is laid stretch by stretch from the end that was already yours. */
+  function lay() {
+    const at = new Map(jobs.filter((j) => j.kind === "road" && !j.over).map((j) => [j.id, j])), tint = (o) => { const j = at.get(o.e); return j?.quiet ? [{ ...o, c: white.clone().lerp(o.c, j.t / j.T) }] : null; }, ends = (l) => (at.size ? l.flatMap((o) => { const j = at.get(o.e); return tint(o) || (j && B.edges[o.e].nodes[j.from] !== o.n ? [] : [o]); }) : l);
+    const R = at.size ? S.roads.flatMap((r) => { const j = at.get(r.e); if (!j) return [r]; if (j.quiet) return tint(r); const [p, q] = j.from ? [r.p1, r.p0] : [r.p0, r.p1], k = stretches(j.t / j.T, j.n), bit = (a, b, y) => { const t = (a + b) / 2 / j.n; return { m: M(p[0] + (q[0] - p[0]) * t, TOP + y, p[1] + (q[1] - p[1]) * t, r.yaw, [r.L * (b - a) / j.n, 1, 1]), c: r.c }; }; return [...(k.done ? [bit(0, k.done, 0)] : []), ...k.air.map(([i, y]) => bit(i, i + 1, y))]; }) : S.roads, J = ends(S.joints);
+    roads.fill(R); roadRim.fill(R); joints.fill(J); jointRim.fill(J); tips?.fill(ends(S.tips));
   }
 
   // ── harbours: two jetties to a landing; a place on the harbour adds warehouses on the quay ──
@@ -212,11 +253,11 @@ export function createBoard3D(canvas, opt = {}) {
     dolphins.fill(D); rings.fill(R); ringMat.opacity = 0.85 * o * (night ? 0.5 : 1);
   }
   function openSea(x, z, p, boats) { const q = new Vector3(x, 0, z).project(cam), X = (q.x + 1) * W / 2, Y = (1 - q.y) * H / 2, far_ = (l, r) => l.every((o) => Math.hypot(o.x - x, o.z - z) > r); return X > 34 && X < W - 34 && Y > p.top + 6 && Y < H - p.bottom - 20 && far_(B.hexes.filter((h) => h.resource !== "sea"), 1.72) && far_(S.signs, 0.95) && far_(boats.map((s) => ({ x: s.m.elements[12], z: s.m.elements[14] })), 1.1); }
-  function life(t, dt) {
+  function life(t, dt, real = dt) {
     if (!B) return; const close = lod.close; // people, hens and wheels are only worth their triangles close up
-    if (rise) { rise.t += dt; const over = rise.t >= RISE; born.value.set(rise.n.x, rise.n.z, over ? 0 : 0.72, over ? 1 : smooth(0.15, 1, rise.t / RISE)); if (over) { rise = null; renderer.shadowMap.needsUpdate = true; } refill(); }
+    if (jobs.length) advance(real);
     if (later.length && dt > 0) { const l = later; later = []; l.forEach((q) => { if ((q.s -= dt) <= 0) q.f(); else later.push(q); }); } since += dt;
-    const blob = [], shade = (x, y, z, r, s) => blob.push(M(x, y, z, r, [s, 1, s * 0.62]));
+    const blob = [], shade = (x, y, z, r, s) => blob.push(M(x, y, z, r, [s, 1, s * 0.62])), down = jobOf("robber"); if (down) { const h = B.hexes[down.id], f = lands(down.t / down.T); if (f.up > 0) blob.push(M(h.x + T.ROB.x * (1.2 - f.shade), TOP + 0.045, h.z + T.ROB.z * (1.2 - f.shade), 0, f.shade)); }
     if (calm()) herd.still(); else herd.step(dt); herd.list.forEach((q, i) => { const y = T.ground(q.h, q.x, q.z), k = q.size * (world ? 0.38 + 0.26 * lod.far : 0.54 + 0.5 * lod.far), X = q.h.x + q.x, Z = q.h.z + q.z;
       P.sheep.at(i, M(X, y + herd.up(q), Z, q.yaw, k)); shade(X + 0.02, y + 0.02, Z, q.yaw, 0.09 * k);
     }); if (S.sheep.length) P.sheep.done();
@@ -235,7 +276,8 @@ export function createBoard3D(canvas, opt = {}) {
     wakes.fill(boats.map((b) => { const e = b.m.elements; return { m: M(e[12], 0.002, e[14], Math.atan2(-e[2], e[0])) }; })); boats.push(...S.ships.map((s, i) => ({ m: afloat(s.m, t, i + 9, 0.55), c: s.c }))); P.boats.fill(boats); surprise(t, boats); boats.forEach((o) => shade(o.m.elements[12] + 0.04, 0.012, o.m.elements[14], Math.atan2(-o.m.elements[2], o.m.elements[0]), 0.26)); P.wagons.fill(carts.map((c) => { shade(c.x, TOP + DECK + 0.002, c.z, c.yaw, 0.12 * c.s); return { m: M(c.x, TOP + DECK + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)), c: seatCol(c.seat) }; })); P.wagonWheels.size(carts.length * 4); P.legs.size(carts.length * 4);
     carts.forEach((c, i) => { const base = M(c.x, TOP + DECK + (c.up || 0), c.z, c.yaw, Math.max(0.01, c.s)); WHEELS.forEach(([x, y, z], k) => P.wagonWheels.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, -c.roll / WHEEL_R / c.s || 0])))); LEGS.forEach(([x, y, z, ph], k) => P.legs.at(i * 4 + k, mm.copy(base).multiply(M(x, y, z, [0, 0, Math.sin(c.roll * 60 + ph) * 0.42])))); }); if (carts.length) { P.wagonWheels.done(); P.legs.done(); } S.carts = carts;
     blobs.size(blob.length); blob.forEach((m, i) => blobs.at(i, m)); if (blob.length) blobs.done();
-    S.chimneys.forEach((c, i) => { const thick = smoking(t, c.p, S.places.length); for (let k = 0; k < PUFF; k += 1) { const q = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.03 + q * 0.13; E[1] = smooth(0, 0.1, q) * (1 - smooth(0.35, 1, q)) * 0.55 * thick; E[12] = c.x + q * q * 0.22 + Math.sin(q * 5 + i) * 0.015; E[13] = c.y + q * 0.4; E[14] = c.z - q * q * 0.06; smoke.at(i * PUFF + k, mm); } }); if (S.chimneys.length) smoke.done();
+    const dust = []; jobs.forEach((j) => j.dust.forEach(([w, x, y, z, s, vx = 0, vz = 0]) => { const q = (j.t - w * j.T) / SETTLE; if (q > 0 && q < 1) dust.push([x, y, z, s, q, vx, vz]); })); smoke.size(S.chimneys.length * PUFF + dust.length); dust.forEach(([x, y, z, s, q, vx, vz], i) => { const o = 1 - (1 - q) ** 2, E = mm.identity().elements; E[0] = s * (0.45 + o); E[1] = 0.8 * (1 - q) * smooth(0, 0.12, q); E[2] = 1; E[12] = x + vx * o; E[13] = TOP + y + 0.05 * o; E[14] = z + vz * o; smoke.at(S.chimneys.length * PUFF + i, mm); });
+    S.chimneys.forEach((c, i) => { const thick = jobOf(`n${S.places[c.p]?.id}`) ? 0 : smoking(t, c.p, S.places.length); for (let k = 0; k < PUFF; k += 1) { const q = (t * 0.17 + k / PUFF + i * 0.37) % 1, E = mm.identity().elements; E[0] = 0.03 + q * 0.13; E[1] = smooth(0, 0.1, q) * (1 - smooth(0.35, 1, q)) * 0.55 * thick; E[12] = c.x + q * q * 0.22 + Math.sin(q * 5 + i) * 0.015; E[13] = c.y + q * 0.4; E[14] = c.z - q * q * 0.06; smoke.at(i * PUFF + k, mm); } }); if (S.chimneys.length || dust.length) smoke.done();
   }
 
   // ── camera: a turntable round a point on the board ──
@@ -389,9 +431,9 @@ export function createBoard3D(canvas, opt = {}) {
   function sharp(d) { dpr = d; renderer.setPixelRatio(d); dirty = true; }
   function lighter() { world.lighter(); foliage(null); renderer.shadowMap.needsUpdate = true; if (dpr > 1.5) sharp(1.5); opt.onLight?.(); }
   function tick(ts) {
-    raf = requestAnimationFrame(tick); if (world?.poll()) lighter(); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || rise || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
+    raf = requestAnimationFrame(tick); if (world?.poll()) lighter(); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || jobs.length || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
     if (tween) { tween.t = Math.min(1, tween.t + Math.min(gap, 300) / 600); /* by the clock: on a slow phone it is over just as soon */ const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-Math.min(gap, 300) * 0.005); vel.yaw *= f; vel.el *= f; keep(); }
-    if (still0) { if (rise) { rise = null; born.value.z = 0; refill(); } } else clock += dt; life(clock, still0 ? 0 : dt);
+    if (!still0) clock += dt; life(clock, still0 ? 0 : dt, dt);
     if (!still0) pace(gap, active || !!lit);
     draw(); keepTrail();
   }
@@ -401,5 +443,5 @@ export function createBoard3D(canvas, opt = {}) {
   function dispose() { if (dead) return; dead = true; stop(); world?.stop(); off.abort(); pools.forEach((p) => p.free()); Object.values(fixed).forEach((m) => m.geometry.dispose()); trash.forEach((o) => o.dispose()); sun.shadow.map?.dispose(); sun.dispose(); scene.clear(); renderer.renderLists.dispose(); renderer.dispose(); renderer.forceContextLoss(); }
   canvas.paintNow = () => { if (!dead && B) draw(); }; // a picture of the page (Report a problem) needs a frame drawn at that very moment
   setNight(false); resize();
-  return { get moving() { return !!tween || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.004 || !!asSeen(performance.now()) || (!!raf && first == null); /* or it moved and that is not drawn yet */ }, get since() { return first; } /* when its first picture since start() was drawn */, get ppu() { return ppu(); }, get lifted() { return !!slid; }, steep, spots, nearest, onPlace, lift, lower, closer, away, ground: (x, y) => { const g = onGround(x, y); return g && [g.x, g.z]; }, get marks() { return marks; }, get moon() { return moon && { ...moon }; }, set, get ready() { return !world || world.ready; }, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, trips, pace, get waiting() { return later.length; }, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return !!rise; }, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ shadows: baked /* this frame also drew the shadows again, as after every change of the board: some 20 calls more, once */, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP, world } };
+  return { get moving() { return !!tween || Math.abs(vel.yaw) + Math.abs(vel.el) > 0.004 || !!asSeen(performance.now()) || (!!raf && first == null); /* or it moved and that is not drawn yet */ }, get since() { return first; } /* when its first picture since start() was drawn */, get ppu() { return ppu(); }, get lifted() { return !!slid; }, steep, spots, nearest, onPlace, lift, lower, closer, away, ground: (x, y) => { const g = onGround(x, y); return g && [g.x, g.z]; }, get marks() { return marks; }, get moon() { return moon && { ...moon }; }, set, get ready() { return !world || world.ready; }, setNight, resize, start, stop, home, dispose, view: v, get running() { return !!raf; }, get boats() { return P.boats.mesh?.count ?? P.boats.n; }, light, seven, herd, birds, trips, pace, get waiting() { return later.length; }, get jump() { return jump?.at ? { ...jump.at } : null; }, get wakes() { return wakes.n; }, get lit() { return lit?.ids || []; }, get dpr() { return dpr; }, get rising() { return jobs.some((j) => !j.over); }, get jobs() { return jobs.map(({ kind, id, t, T, over, from }) => ({ kind, id, t, T, over, from })); }, finish, get fit() { return fitD; }, get draws() { return draws; }, get state() { return B; }, life: S, frame(t, dt = 0) { clock = t; level(); life(t, dt); draw(); return this.info(); }, pass(t, dt) { clock = t; life(t, dt); } /* a step of life without a picture (tests) */, touch() { dirty = true; }, zoomed() { tween = null; keep(); dirty = true; }, info: () => ({ shadows: baked /* this frame also drew the shadows again, as after every change of the board: some 20 calls more, once */, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr, ppu: Math.round(ppu()) }), project(x, y, z) { place(); const q = new Vector3(x, y, z).project(cam); return [(q.x + 1) * W / 2, (1 - q.y) * H / 2]; }, _: { scene, cam, TOP, world } };
 }
