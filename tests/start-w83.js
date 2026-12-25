@@ -4,7 +4,7 @@ const { chromium } = require("playwright"); const path = require("path"), fs = r
 const port = +process.argv[2] || 9610, OUT = process.argv[3] || "", ROOT = path.join(__dirname, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0, total = 0; const want = (n) => !process.env.PART || process.env.PART.split(",").includes(n);
 const ok = (c, m, x = "") => { total++; if (!c) fails++; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" && !c ? "  " + JSON.stringify(x) : ""}`); };
-const PICS = ["island-world", "seafarers-world", "randsea-world", "fog-world"], IDS = ["island", "fog", "double", "seafarers", "lake", "isthmus", "shape", "randsea"];
+const PICS = ["island-world", "seafarers-world", "randsea-world", "fog-world", "double-world", "lake-world", "isthmus-world", "shape-world"], IDS = ["island", "fog", "double", "seafarers", "lake", "isthmus", "shape", "randsea"];
 const LOOK = () => {
   const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const home = document.querySelector(".sh-home"), cards = [...home.querySelectorAll(".hm-map")].filter(vis), on = home.querySelector(".hm-map.on"), row = home.querySelector(".hm-maps");
