@@ -17,10 +17,10 @@ const all = (A) => Array.from({ length: A.position.count / 3 }, (_, i) => i * 3)
 export const wallsOf = (g) => pick(g, (A) => all(A).filter((i) => A.mk.array[i] !== SEAT), (k) => (k === WINDOW ? 0 : k)), roofOf = (g) => pick(g, (A) => all(A).filter((i) => A.mk.array[i] === SEAT));
 /** The city wall with its stones in order round the town, so that a part of the list is a part of the wall. */
 export const roundOf = (g) => pick(g, (A) => { const p = A.position.array, a = (i) => Math.atan2(p[i * 3 + 2] + p[i * 3 + 5] + p[i * 3 + 8], p[i * 3] + p[i * 3 + 3] + p[i * 3 + 6]); return all(A).sort((i, j) => a(i) - a(j)); });
-/** Scaffolding round one house: posts, two rails and a brace, in fresh wood. */
+/** Scaffolding round one house: posts, two rails and a brace, in fresh wood; you see from the first moment whose it is. */
 export function scaffold() {
   const b = new Batch(), X = 0.035, Z = 0.045, H = 0.082, w = 0.0045, wood = "#D9B273", dark = "#A97F48";
-  [[-X, -Z], [X, -Z], [X, Z], [-X, Z]].forEach(([x, z]) => b.add(box(w, H, w), M(x, H / 2, z), wood)); [0.042, H].forEach((y) => { [-Z, Z].forEach((z) => b.add(box(X * 2 + 0.012, w, w), M(0, y, z), y < 0.05 ? dark : wood)); [-X, X].forEach((x) => b.add(box(w, w, Z * 2 + 0.012), M(x, y, 0), y < 0.05 ? dark : wood)); });
+  [[-X, -Z], [X, -Z], [X, Z], [-X, Z]].forEach(([x, z]) => b.add(box(w, H, w), M(x, H / 2, z), wood)); [0.042, H].forEach((y) => { [-Z, Z].forEach((z) => { if (y < 0.05) b.add(box(X * 2 + 0.012, w, w), M(0, y, z), dark); else b.add(box(X * 2 + 0.016, 0.009, 0.012), M(0, y, z), 1, SEAT); }); [-X, X].forEach((x) => { if (y < 0.05) b.add(box(w, w, Z * 2 + 0.012), M(x, y, 0), dark); else b.add(box(0.012, 0.009, Z * 2 + 0.016), M(x, y, 0), 1, SEAT); }); }); // the top rail in the colour of the player
   b.add(box(w * 0.8, Math.hypot(X * 2, 0.04), w * 0.8), M(0, 0.062, Z, [0, 0, -Math.atan2(X * 2, 0.04)]), dark); return b.build();
 }
 

@@ -157,7 +157,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
         { float n = texture2D(uGrain, vP.xz * .8).g, st = fract(vP.y * 24. + n * 3. + (vP.x + vP.z) * 1.3), lg = smoothstep(0., .2, st) * smoothstep(1., .5, st); vec4 q = texture2D(uGrain, vec2(vP.x + vP.z * .6, vP.y * 1.6) * 3.1); alb *= (.62 + .62 * q.g) * (.80 + .26 * lg) * (1. - .5 * near * smoothstep(.80, .95, t.a)); N = normalize(N + (q.rgb - .5) * vec3(1.3, .8, 1.3)); }
       #endif
         ao = clamp(.55 + (vP.y - .15) * 5., .62, 1.); if (vP.y < .1) ao = 1.;
-        float nd = dot(N, uSunDir), nl = max(0., nd), sh = sunAt(vP + normalize(vN) * .012) * cloud(vP.xz);
+        float nd = dot(N, uSunDir), nl = max(0., nd), sh = sunAt(vP + normalize(vN) * .012) * cloud(vP.xz); if (vSeat > .5) sh = .6 + .4 * sh; /* a road or roof in the shadow of a castle is still its player's */
       #ifdef LEAFY
         nl = max(0., nd * .78 + .22);
       #endif
