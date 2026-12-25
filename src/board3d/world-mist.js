@@ -36,7 +36,7 @@ export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
       float e = 1. - smoothstep(.4, .7, vD), a = smoothstep(.02, .46, vD + ((n - .5) * .7 + (w - .4) * .22) * e); a = mix(1., a, e) * smoothstep(0., .14, vD); if (a < .004) discard;
       vec3 N = normalize(vec3((n - low(p + vec2(k, 0.))) / k * .55, 1., (n - low(p + vec2(0., k))) / k * .55)); float nl = clamp(dot(N, uSunDir) * .75 + .25, 0., 1.), sh = clouds(p);
       vec3 base = mix(vec3(.24, .32, .40), vec3(.42, .51, .59), smoothstep(.34, .68, n)) * (1. - .24 * ws * (1. - w)), alb = mix(base, vec3(.60, .68, .74), w * .72); alb = mix(alb, vec3(.46, .54, .60), .5 * uNight) * (1. - .30 * ring(p - to.xz / max(.3, to.y) * (vP.y - .15)));
-      vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .88) * mix(vec3(1.), vec3(2.1, 2.3, 2.45), uNight); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
+      vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .88) * mix(vec3(1.), vec3(1.38, 1.02, .75), uNight); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
   let was = null, geo = null, go = false, time = 1, shade = null; // time: 0..1 of a tile being found
   const lift = U.uLift, up = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], ease = (k) => k * k * (3 - 2 * k), move = () => { const c = (q) => Math.max(0, Math.min(1, q)), k = c((time - 0.42) / 0.58); lift.value = ease(c(time / 0.6)); /* first the mist goes, then the land comes up */ up.forEach((q) => { q[2] = q[3] ? -LOW * (1 - ease(k)) : 0; }); }, flat = () => { U.uUp.value = up.flat(); };
   let news = new Set(); const M = {
