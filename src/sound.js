@@ -211,9 +211,9 @@ const PENTA = [165, 196, 220, 262, 294, 330];
 
 // ── The sounds. Each: (synth, startTime, arg) → duration in seconds ────
 export const SOUNDS = {
-  diceRoll(s, t) {
+  diceRoll(s, t, left = 1) { // left: how much of its time is left (w90 dice that are really thrown clack from their first landing on, and are quiet when the game goes on)
     // two wooden dice tumbling on a board: irregular clacks that slow and soften
-    const hits = [0, 0.055, 0.12, 0.165, 0.245, 0.3, 0.39, 0.47, 0.585];
+    const q = Math.min(1, Math.max(0.3, left || 1)), hits = [0, 0.055, 0.12, 0.165, 0.245, 0.3, 0.39, 0.47, 0.585].map((h) => h * q);
     hits.forEach((dt, i) => {
       const k = 1 - i / hits.length;
       s.knock(t + dt + Math.random() * 0.012, {
@@ -222,8 +222,8 @@ export const SOUNDS = {
       });
     });
     s.thud(t, { f: 150, decay: 0.09, g: 0.16, felt: 0.15 }); // board answers the first drop
-    s.swish(t + 0.03, { dur: 0.55, f0: 900, f1: 500, q: 0.8, g: 0.025, rise: 0.2 }); // rolling bed
-    return 0.8;
+    s.swish(t + 0.03, { dur: 0.55 * q, f0: 900, f1: 500, q: 0.8, g: 0.025, rise: 0.2 }); // rolling bed
+    return 0.8 * q;
   },
   diceResult(s, t) {
     // dice come to rest: two quiet low clacks

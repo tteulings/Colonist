@@ -5,7 +5,7 @@
 import { OctahedronGeometry } from "../vendor/three-board3d.js";
 import { Batch, M, rng, col, mixc, box, cone, cyl, ico, gable, lathe, WINDOW, LAMP } from "./geo.js";
 import { RADIUS } from "./places.js";
-import { look3d, snowLine, groundSnow, decoratedFir } from "./season3d.js"; // w92 the seasonal look
+import { look3d, snowLine, groundSnow, decoratedFir, beachSnow, BEACH_SNOW } from "./season3d.js"; // w92 the seasonal look
 import { treeSpot, placed } from "./tree-spot.js"; // w99 the tree stays inside its tile, as seen
 
 export const TOP = 0.15, S3 = Math.sqrt(3), TAU = Math.PI * 2;
@@ -91,8 +91,8 @@ export function makeTerrain(B, home, world = null) {
     // the beach under every tile, sloping into the water; left out under the middle (a pit is dug deeper than the beach)
     if (kind !== "fog") {
       const ring = (r, y, jag) => { const o = [], rnd = rng(h.id * 31 + Math.round(r * 100)); for (let i = 0; i < 18; i += 1) { const a = (i / 18) * TAU - Math.PI / 6, rr = r * (i % 3 ? 0.94 : 1) * (1 + (rnd() - 0.5) * jag); o.push([h.x + Math.cos(a) * rr, y, h.z + Math.sin(a) * rr]); } return o; };
-      const a = ring(1.19, 0.105, 0.03), b = ring(1.3, 0.05, 0.05), c = ring(1.42, -0.06, 0.04), under = (x, z) => HEX.some((o) => o.resource !== "sea" && inHexN(x - o.x, z - o.z) < 0.87), sand = col(P.sand), skirt = (p, q, cc) => p.forEach((A, i) => { const j = (i + 1) % p.length; land.quad(A, p[j], q[j], q[i], cc); });
-      a.forEach((p, i) => { const n = a[(i + 1) % a.length], at = (e, r) => [h.x + (e[0] - h.x) * r, 0.105, h.z + (e[2] - h.z) * r]; for (let k = 0; k < 6; k += 1) { const r0 = 0.68 + k * 0.32 / 6, r1 = r0 + 0.32 / 6, A = at(p, r0), Q = at(n, r0), C = at(n, r1), D = at(p, r1); if (!under((A[0] + C[0]) / 2, (A[2] + C[2]) / 2)) land.quad(A, Q, C, D, sand); } }); skirt(a, b, mixc(P.sand, P.sand2, 0.35)); skirt(b, c, col(P.sand2));
+      const a = ring(1.19, 0.105, 0.03), b = ring(1.3, 0.05, 0.05), c = ring(1.42, -0.06, 0.04), under = (x, z) => HEX.some((o) => o.resource !== "sea" && inHexN(x - o.x, z - o.z) < 0.87), sand = col(P.sand), snowC = col(BEACH_SNOW), segD = (x, z, e) => { const [U, V] = EDGE[e].nodes.map((i) => NODE[i]), dx = V.x - U.x, dz = V.z - U.z, t = clamp(((x - U.x) * dx + (z - U.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - U.x - dx * t, z - U.z - dz * t); }, pier = new Set((B.ports || []).map((q) => q.edgeId)), clearBeach = (x, z) => h.edges.every((e) => !(EDGE[e].owner != null && !EDGE[e].ship && segD(x, z, e) < 0.13) && !(pier.has(e) && segD(x, z, e) < 0.3)) /* w104 the snow keeps off the roads and the jetties */, skirt = (p, q, cc) => p.forEach((A, i) => { const j = (i + 1) % p.length; land.quad(A, p[j], q[j], q[i], cc); });
+      a.forEach((p, i) => { const n = a[(i + 1) % a.length], at = (e, r) => [h.x + (e[0] - h.x) * r, 0.105, h.z + (e[2] - h.z) * r]; for (let k = 0; k < 6; k += 1) { const r0 = 0.68 + k * 0.32 / 6, r1 = r0 + 0.32 / 6, A = at(p, r0), Q = at(n, r0), C = at(n, r1), D = at(p, r1); const mx = (A[0] + C[0]) / 2, mz = (A[2] + C[2]) / 2; if (!under(mx, mz)) land.quad(A, Q, C, D, beachSnow(k, mx, mz, h.id) && clearBeach(mx, mz) ? snowC : sand); } }); skirt(a, b, mixc(P.sand, P.sand2, 0.35)); skirt(b, c, col(P.sand2));
     }
     const colorAt = (x, z, y) => {
       const n = Math.sin(x * 17.3 + z * 9.1 + h.id) * 0.5 + Math.sin(z * 23.7 - x * 5.3) * 0.5; let c = mixc(T[0], n > 0 ? T[2] : T[1], Math.abs(n) * 0.13 + clamp((y - 0.07) * 1.6, 0, 0.3) * (n > 0 ? 1 : 0.4));
