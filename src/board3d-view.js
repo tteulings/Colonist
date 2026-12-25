@@ -178,7 +178,7 @@ class View {
     const from = this.pose(); if (from) { this.fresh = false; v.swing({ from }); } let n = 0;
     const drawn = () => {
       if (!mine()) return; if ((v.since == null || (from && v.held && v.held < 4)) && (n += 1) < 900) { requestAnimationFrame(drawn); return; }
-      const slow = v.lag > 50 && !this.always; if (from && slow) { v.release(0); this.fresh = !this.wait?.isConnected; } c.classList.add("on"); setTimeout(() => { if (!mine()) return; over(); if (from && !slow) v.release(ms); }, FADE_MS);
+      const slow = v.lag > 50 && !this.always; if (from && slow) { v.release(0); this.fresh = !this.wait?.isConnected; } c.classList.add("on"); if (from && !slow) setTimeout(() => { if (mine()) v.release(ms); }, FADE_MS / 3); /* it starts to move while the two pictures still blend */ setTimeout(() => { if (mine()) over(); }, FADE_MS);
     }; requestAnimationFrame(drawn);
   }
   /** The free part of the board, in px from its edges. The lines above and below it are kept for the whole game: a bar that comes, goes or grows never moves the island. */
