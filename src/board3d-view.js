@@ -161,7 +161,9 @@ class View {
     if (!this.shown) {
       this.shown = true; this.fresh = !this.veiled; /* nothing to tap was in sight behind the sea */ this.upAt = now; this.seenAt = Date.now(); this.words(); const v = this.board, V = (x, y) => { const [a, b] = this.mod.toBoard(g, x, y), p = v.project(a, v._.TOP, b); return { x: p[0], y: p[1] }; };
       g.worldToScreen = V; g.screenToWorld = (x, y) => { const p = v.ground(x, y) || [0, 0]; return this.mod.fromBoard(g, ...p); }; g.resetViewTransform = () => v.home(); g.zoomBy = (k) => { v.view.d /= k; v.zoomed(); }; // while 3D shows, the page's own effects and buttons use this view
-      v.resize(); this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g.canvas.style.visibility = "hidden"; g.boardLife?.clear(); this.words(); this.veil();
+      v.resize(); this.canvas.style.visibility = ""; this.canvas.classList.add("on"); if (this.veiled) g.canvas.style.visibility = "hidden"; else { // the flat board was in sight: it stays under the 3D one until that has its first picture and has faded in, never bare sea in between
+        const gone = () => { if (this.board !== v || !this.shown || g.canvas.style.visibility === "hidden") return; if (v.since == null) requestAnimationFrame(gone); else setTimeout(() => { if (this.board === v && this.shown) g.canvas.style.visibility = "hidden"; }, 240); }; requestAnimationFrame(gone);
+      } g.boardLife?.clear(); this.words(); this.veil();
     }
     if (!this.board.running) this.board.start(); if (this.fails && now - this.upAt > 20000) this.fails = 0;
   }
