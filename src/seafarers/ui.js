@@ -85,8 +85,8 @@ const SeaGameUi = {
    */
   _seaOpenChooser(x, y, aria, opts) {
     this._seaCloseChooser();
-    const cr = this.canvas.getBoundingClientRect(), v = this.view;
-    const sx = cr.left + v.offsetX + v.scale * x, sy = cr.top + v.offsetY + v.scale * y;
+    const cr = this.canvas.getBoundingClientRect(), at = this.worldToScreen(x, y); // (on the board that is up: drawn or 3D)
+    const sx = cr.left + at.x, sy = cr.top + at.y;
     const numbered = (this._seaChooserStyle || "numbered") === "numbered" && opts.length > 1;
     const R = this.boardRenderer, pl = this.currentPlayer, c = R && pl ? R.pc(pl) : null;
     const el = document.createElement("div");

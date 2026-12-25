@@ -54,25 +54,22 @@ export function webglOk() { try { const c = document.createElement("canvas"), gl
 
 /** A choice that will not wait lies open: cards to hand back, the robber, a trade offer, a pick. */
 export function forced(g) {
-  const h = g.players?.find((p) => p.isHuman); const idle = g._isAutoGlow?.() && g.trayMode !== "build" && !g.confirmBuild; /* spots that light up by themselves because you can pay for them can wait */ return !!(needsFlat(g) || (!idle && picking(g)) || g.pendingDiscard || g.devPick || g.pendingIncomingTrade || g._robberInProgress?.() || g._seaHumanBlocked?.() || (g.rush?.seven && h) || (g.tradeModal && g.tradeModal.style.display !== "none" && g.tradeModal.offsetParent));
+  const h = g.players?.find((p) => p.isHuman); const idle = g._isAutoGlow?.() && g.trayMode !== "build" && !g.confirmBuild; /* spots that light up by themselves because you can pay for them can wait */ return !!(needsFlat(g) || (!idle && choosing(g)) || g.pendingDiscard || g.devPick || g.pendingIncomingTrade || g._robberInProgress?.() || g._seaHumanBlocked?.() || (g.rush?.seven && h) || (g.tradeModal && g.tradeModal.style.display !== "none" && g.tradeModal.offsetParent));
 }
 
-/** True while the player has to (or chose to) use the flat board. */
+/** True while the page draws its own board (the review and the replay borrow the 3D one: see lend). */
 export function needsFlat(g) {
-  const me = (p) => !!p && p.isHuman && !g.autoplayInterval;
-  if (g._replay || g._rvEl || g._rvStep != null) return true;
-  if (!g.sea) return false; // you pick in 3D; not yet in Seafarers (a road or a ship on one edge, the pirate):
-  if (g.setupPhase) return g.players.some(me); // there the whole set-up is flat, or the boards would swap at every pick
-  if (g.confirmBuild || g.robberVictimOptions?.length > 0) return true;
-  if (g.pendingAction && !(g._isAutoGlow() && g.trayMode !== "build")) return true;
-  return g.trayMode === "build" || (g.freeRoadsRemaining > 0 && me(g.players[g.currentPlayer?.id]));
+  return !!(g._replay || g._rvEl || g._rvStep != null); // every pick is made in 3D, since w111 in Seafarers too
 }
 
-/** The spots you may choose on the 3D board now, or null: { nodes, cities, edges } or, for the robber, { hexes }. */
+/** picking(), but not when there is only a ship you might move: that can wait. */
+const choosing = (g) => { const s = picking(g); return s && (s.hexes || s.nodes.length + (s.cities || []).length + s.edges.length) ? s : null; };
+/** The spots you may choose on the 3D board now, or null: { nodes, cities, edges (Seafarers: with those for a ship) } or, for the robber and the pirate, { hexes }; lift: your ships that may sail on. */
 export function picking(g) {
-  if (g.sea || g.autoplayInterval || g.pendingDiscard || g.robberVictimOptions?.length > 0 || (g.hotseat && (g.hsCoverOn != null || g._hsAway?.()))) return null;
-  if (g.pendingAction === "robber" && !g.setupPhase) return g.currentPlayer?.isHuman && !g.winner ? { nodes: [], cities: [], edges: [], hexes: [...g.api.robberHexes(g.currentPlayer.id)] } : null;
-  const s = g._legalPlacementSpots?.(); return s && s.nodes.length + (s.cities || []).length + s.edges.length ? s : null;
+  if (g.autoplayInterval || (g.sea && !g.setupPhase && g._seaHumanBlocked?.()) || g.pendingDiscard || g.robberVictimOptions?.length > 0 || (g.hotseat && (g.hsCoverOn != null || g._hsAway?.()))) return null;
+  if (g.pendingAction === "robber" && !g.setupPhase) return g.currentPlayer?.isHuman && !g.winner ? { nodes: [], cities: [], edges: [], hexes: [...g.api.robberHexes(g.currentPlayer.id)].filter((id) => !g.sea?.thief || g._seaHexKind(id) === g.sea.thief) } : null;
+  const s0 = g._legalPlacementSpots?.(), s = s0 && s0.ships?.length ? { ...s0, edges: [...new Set([...s0.edges, ...s0.ships])] } : s0, who = g.sea && !g.setupPhase && (!g.pendingAction || g.pendingAction === "build") && !g.winner ? g._seaMover?.() : null, lift = who ? g._seaMovable(who) : g.pendingAction === "moveShip" && g.sea?.moveSel ? [g.sea.moveSel.from] : [];
+  return s && s.nodes.length + (s.cities || []).length + s.edges.length ? (lift.length ? { ...s, lift } : s) : lift.length ? { nodes: [], cities: [], edges: [], lift } : null;
 }
 
 let view = null;
@@ -188,7 +185,7 @@ class View {
     const low = !on ? null : r?.height && w.height ? Math.min(was ?? 1e9, Math.max(w.top + 170, top) - 8) : was; if (low === was) return; this.anaLow = low; if (this.board && this.shown) { this.board.resize(); this.board.home(); }
   }
   marks() {
-    if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, rob = g._stealSpots?.() || null, up = rob ? rob.spots.filter((q) => q.node != null && (rob.sel == null || rob.sel === q.owner)).map((q) => q.node) : s?.cities || [], key = s || rob ? `${this.sig.length}|${g.currentPlayer.id}|${s?.nodes}|${up}|${s?.edges}|${s?.hexes}|${rob ? "rob" + rob.hexId : c ? c.type + c.id : ""}` : ""; /* the robber: the tile, and rings round whom you can rob there */ if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.((s || rob) && { nodes: s?.nodes || [], cities: up, tints: rob ? Object.fromEntries(rob.spots.filter((q) => q.node != null).map((q) => [q.node, this.mod.seatColor(g, g.players[q.owner])])) : null, edges: s?.edges || [], hexes: s?.hexes || null, color: rob ? "#E0A100" : this.mod.seatColor(g, g.currentPlayer), chosen: rob ? { hex: true, id: rob.hexId } : c ? { edge: c.type === "road", hex: false, id: c.id } : null }); }
+    if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, rob = g._stealSpots?.() || null, up = rob ? rob.spots.filter((q) => q.node != null && (rob.sel == null || rob.sel === q.owner)).map((q) => q.node) : s?.cities || [], key = s || rob ? `${this.sig.length}|${g.currentPlayer.id}|${s?.nodes}|${up}|${s?.edges}|${s?.hexes}|${s?.lift}|${rob ? "rob" + rob.hexId : c ? c.type + c.id : ""}` : ""; /* the robber: the tile, and rings round whom you can rob there */ if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.((s || rob) && { nodes: s?.nodes || [], cities: up, tints: rob ? Object.fromEntries(rob.spots.filter((q) => q.node != null).map((q) => [q.node, this.mod.seatColor(g, g.players[q.owner])])) : null, at: rob ? rob.spots.filter((q) => q.node == null && (rob.sel == null || rob.sel === q.owner)).map((q) => ({ x: q.x, y: q.y, tint: this.mod.seatColor(g, g.players[q.owner]) })).map((q) => { const [x, z] = this.mod.toBoard(g, q.x, q.y); return { x, z, tint: q.tint }; }) : (s?.lift || []).map((id) => { const [a, b] = g.geometry.edges[id].nodes.map((i) => g.geometry.nodes[i]), [x, z] = this.mod.toBoard(g, (a.x + b.x) / 2, (a.y + b.y) / 2); return { x, z }; }), edges: s?.edges || [], hexes: s?.hexes || null, color: rob ? "#E0A100" : this.mod.seatColor(g, g.currentPlayer), chosen: rob ? { hex: true, id: rob.hexId } : c ? { edge: c.type === "road" || c.type === "ship", hex: false, id: c.id } : null }); }
     this.above(c); this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
   }
   /** On a phone the sheet "Steal from" may lie over the tile you chose: the island slides up. */
@@ -359,12 +356,12 @@ class View {
   /** A tap on the 3D board while you can build: the flat board comes up for the rest of this turn (or until you have built). */
   tap(p) {
     const g = this.g; if (this.leaving) { if (p.x == null) return; const w = this.mod.fromBoard(g, p.x, p.z), q = g.worldToScreen(w.x, w.y), R = g.canvas.getBoundingClientRect(); g.handleBoardClick({ clientX: R.left + q.x * R.width / g.boardWidth, clientY: R.top + q.y * R.height / g.boardHeight, t: p.at }); g.renderStatusAndControls(); return; } // still lying down: the flat board gets the spot you saw under your finger
-    if (g.sea) { if (g.pendingAction === "build" && g._isAutoGlow()) this.toFlat(true); return; } if (p.x == null) return; if (this.built && performance.now() - this.built.t < 350 && Math.hypot(p.px - this.built.x, p.py - this.built.y) < 24) return; // the second half of a double tap is not the next pick
+    if (p.x == null) return; if (this.built && performance.now() - this.built.t < 350 && Math.hypot(p.px - this.built.x, p.py - this.built.y) < 24) return; // the second half of a double tap is not the next pick
     if (this.fresh) { const t = this.board.since; if (t == null || (p.at ?? performance.now()) < t + 350) return; this.fresh = false; } // just swapped: that finger was on its way to the flat picture
     const had = this.pieces();
     const s = picking(g), at = this.mod.fromBoard(g, p.x, p.z), G = g.geometry, R = g.canvas.getBoundingClientRect(); let { x, y } = at; this.marks(); g._tapScale = this.board.ppu / G.hexSize; const rob = g._stealSpots?.(), own = (s && !s.hexes) || rob ? this.board.onPlace(p.px, p.py) : null;
     if (own != null && (!rob || rob.many) && (!rob || rob.spots.some((q) => q.node === own))) ({ x, y } = G.nodes[own]); // on a village or city itself: a city there, or nothing; never a road beside it
-    else if (s && !s.hexes && (g.setupPhase || !this.meant(x, y))) { // set-up: always the nearest spot; later the game's own rule (corner or road, "when unsure") goes first, and the nearest spot in sight only helps where it finds nothing
+    else if (s && !s.hexes && (g.setupPhase || (!(g.sea && g._seaShipAt(g.currentPlayer, x, y) != null) /* one of your ships that may sail on */ && !this.meant(x, y)))) { // set-up: always the nearest spot; later the game's own rule (corner or road, "when unsure") goes first, and the nearest spot in sight only helps where it finds nothing
       const n = this.board.nearest(p.px, p.py); if (n?.unclear) { g._tapScale = 0; this.board.closer(p.px, p.py); return; }
       if (n?.edge) { const [a, b] = G.edges[n.id].nodes.map((i) => G.nodes[i]); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; } else if (n) ({ x, y } = G.nodes[n.id]);
     }
