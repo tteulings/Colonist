@@ -1,18 +1,18 @@
-// w94 The train on the roads (instead of the covered wagon): a small, friendly steam locomotive with two short cars, in the player's
+// w94 The train on the roads (instead of the covered wagon): a small, friendly steam locomotive with one short car, in the player's
 // colour, the cars loaded with what the land at its start gives. Upright side views like the houses and boats. Each piece stands at its
 // own place along the road, so the cars follow the locomotive round a corner; turning back, the train reverses (the locomotive keeps
-// facing the way it came and pushes). Drawn in canvas units of b (1.25 x the wagon's b; about 3.3 b long, 1.1 b high).
+// facing the way it came and pushes). Drawn in canvas units of b (1.08 x the wagon's b; about 2.35 b long, 1.1 b high: some 20 css px at phone size).
 // Small parts, also for other boards: trainPieces(at, w, b) (where each piece stands), drawLoco / drawCar (one piece, at 0,0 on the rail).
 
 const TAU = Math.PI * 2, IRON = "#3A3A44", WOODC = "#EBD7AE";
 /** Centre distances along the road: locomotive to the first car, car to car (b units). */
-export const GAP = [1.16, 0.98];
+export const GAP = [1.12];
 
 /** Where the pieces stand: [{ x, y, ang, kind: "loco" | "car", i }]. at(d) gives { x, y, ang } at distance d along the path (and is
  *  extended past the ends along the first / last stretch). w.back: the train reverses, the cars go first. */
 export function trainPieces(at, w, b) {
-  const s = w.back ? 1 : -1, d1 = w.d + s * GAP[0] * b, d2 = d1 + s * GAP[1] * b;
-  return [{ ...at(w.d), kind: "loco", i: 0 }, { ...at(d1), kind: "car", i: 1 }, { ...at(d2), kind: "car", i: 2 }];
+  const s = w.back ? 1 : -1, d1 = w.d + s * GAP[0] * b;
+  return [{ ...at(w.d), d: w.d, kind: "loco", i: 0 }, { ...at(d1), d: d1, kind: "car", i: 1 }];
 }
 
 // Each piece is a few flat shapes, drawn as the houses and roads are: a thin crisp light edge outside, one crisp dark outline, no glow.
@@ -37,7 +37,7 @@ export function drawLoco(ctx, b, c, night, lw, ink) {
 /** A short car (the same both ways): a low box of light wood with its load on top, two wheels. cargo: wood | brick | sheep | wheat | ore | "". */
 export function drawCar(ctx, b, c, cargo, night, lw, ink) {
   const L = CARGO[cargo]?.(b, night);
-  flat(ctx, [[wheelsP(b, [-0.25, 0.25], 0.17), WHEEL(night)], ...(L ? [L] : []), [R(b, -0.44, -0.5, 0.44, -0.1), WOOD(night)], [R(b, -0.44, -0.24, 0.44, -0.14), c.base]], lw, ink, night);
+  flat(ctx, [[wheelsP(b, [-0.25, 0.25], 0.17), WHEEL(night)], ...(L ? [L] : []), [R(b, -0.44, -0.5, 0.44, -0.1), WOOD(night)], [R(b, -0.44, -0.235, 0.44, -0.1), c.base]], lw, ink, night);
 }
 
 // what the cars carry: one shape on top of the box (y < -0.5 b), in the colour of its land

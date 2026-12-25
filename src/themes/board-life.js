@@ -500,12 +500,14 @@ export class BoardLife {
   wagonSprite(w, now, px, night) {
     // w94 a small steam train (src/themes/train.js): the locomotive and two cars, each at its own place along the road (they follow
     // each other round a corner); turning back it reverses (the locomotive keeps facing the way it came). As long as the wagon was, a bit longer.
-    const S = this.sim, b = Math.max(this.hs * 0.18, 7.7 * px) * 1.25; // (1.25 x the wagon's b: the train is lower and slimmer)
+    const S = this.sim, b = Math.max(this.hs * 0.18, 7.7 * px) * 1.08; // (the locomotive and its car together about 20 css px at phone size, shorter than the wagon was)
     const at = (d) => { if (d >= 0 && d <= w.L) return S.at(w, d); const e = S.at(w, d < 0 ? 0 : w.L), dd = d < 0 ? d : d - w.L; return { x: e.x + Math.cos(e.ang) * dd, y: e.y + Math.sin(e.ang) * dd, ang: e.ang }; };
     const P = trainPieces(at, w, b);
     // solid along the road: it fades only at its route's ends and, whole, near the pirate or into the fog (behind the robber it is clipped)
-    const cx = (P[0].x + P[2].x) / 2, cy = (P[0].y + P[2].y) / 2 - 0.35 * b, rr = Math.hypot(P[0].x - P[2].x, P[0].y - P[2].y) / 2 + 0.9 * b;
-    const a = S.fade(w) * clamp01((this.gapTo(cx, cy, false, ["pir", "fog"]) - rr) / (rr * 0.3));
+    const Z = P[P.length - 1], cx = (P[0].x + Z.x) / 2, cy = (P[0].y + Z.y) / 2 - 0.35 * b, rr = Math.hypot(P[0].x - Z.x, P[0].y - Z.y) / 2 + 0.9 * b;
+    // nothing solid over the house: each piece comes out only once it is past the town at the start, and goes in the same way at the end
+    const home = this.hs * 0.26, ramp = 0.5 * b; P.forEach((q) => { q.a = Math.round(clamp01((q.d - home) / ramp) * clamp01((w.L - q.d - home) / ramp) * 4) / 4; });
+    const a = (w.gone ? clamp01(1 - (now - w.gone) / 400) : 1) * (P.some((q) => q.a > 0) ? 1 : 0) * clamp01((this.gapTo(cx, cy, false, ["pir", "fog"]) - rr) / (rr * 0.3));
     w._a = a;
     const under = new Set(); if (a > 0.01) this.touching(cx, cy, rr, under);
     const st = w.startle ? clamp01((now - w.startle) / 450) : 1;
@@ -521,7 +523,7 @@ export class BoardLife {
     const rails = trainRails();
     if (!w._cargo) w._cargo = this.cargoFor(P[0]);
     const ax = P[0].x, ay = P[0].y, r0 = (v) => Math.round(v * 4) / 4;
-    const sig = `${P.map((q) => `${r0(q.x - ax)},${r0(q.y - ay)},${q.end ? (q.front ? "F" : "B") : q.flip},${q.tilt}`).join(";")}|${pt}|${b.toFixed(3)}|${w.seat}|${night}|${rails}`;
+    const sig = `${P.map((q) => `${r0(q.x - ax)},${r0(q.y - ay)},${q.end ? (q.front ? "F" : "B") : q.flip},${q.tilt},${q.a}`).join(";")}|${pt}|${b.toFixed(3)}|${w.seat}|${night}|${rails}`;
     const xs = P.map((q) => q.x), ys = P.map((q) => q.y);
     this.sprite(w, { ax, ay, box: [Math.min(...xs) - 1.1 * b, Math.min(...ys) - 1.7 * b, Math.max(...xs) + 1.1 * b, Math.max(...ys) + 0.95 * b], z: 5, a, sig, live: under.size > 0, paint: (ctx) => this.drawTrain(ctx, { P, b, under, cx, cy, rr, seat: w.seat, pt, rails, cargo: w._cargo, at, w }, px, night) });
   }
@@ -546,12 +548,12 @@ export class BoardLife {
     // back to front on the screen: the lower piece last; flat crisp shapes (train.js), no filter
     const order = [...P].sort((x, y) => x.y - y.y), place = (c2, p) => { c2.translate(p.x, p.y); c2.scale(p.flip, 1); if (!p.end) c2.rotate(p.tilt); };
     order.forEach((p) => {
-      ctx.save(); place(ctx, p);
+      if (p.a <= 0) return; ctx.save(); ctx.globalAlpha = p.a; place(ctx, p);
       if (p.end) { if (p.kind === "loco") drawLocoEnd(ctx, b, c, night, lw, ink, p.front); else drawCarEnd(ctx, b, c, q.cargo[p.i - 1], night, lw, ink); }
       else if (p.kind === "loco") drawLoco(ctx, b, c, night, lw, ink); else drawCar(ctx, b, c, q.cargo[p.i - 1], night, lw, ink);
       ctx.restore();
     });
-    const lp = order.find((p) => p.kind === "loco"); if (lp && q.pt >= 0) { ctx.save(); place(ctx, lp); if (lp.end) ctx.translate(-0.42 * b, 0); drawPuff(ctx, b, q.pt, night); ctx.restore(); }
+    const lp = order.find((p) => p.kind === "loco"); if (lp && lp.a > 0 && q.pt >= 0) { ctx.save(); place(ctx, lp); if (lp.end) ctx.translate(-0.42 * b, 0); drawPuff(ctx, b, q.pt, night); ctx.restore(); }
     ctx.restore();
   }
 

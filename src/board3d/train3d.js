@@ -1,11 +1,11 @@
-// w94 the train on the 3D boards (instead of the covered wagon): a small steam locomotive and two short cars, each its own instanced
+// w94 the train on the 3D boards (instead of the covered wagon): a small steam locomotive and one short car, each its own instanced
 // geometry (the player's colour comes in as the instance tint, kind SEAT), wheels built in. Small parts for any 3D board:
 //   trainGeos()                       { loco, car: { wood, brick, sheep, wheat, ore, "" } }  (front at +x, wheels on y = 0)
 //   trainPlaces(along, d, face, L, k) where the three pieces stand: [{ x, z, yaw, kind }]; along(d) -> [x, z] on the way, face: +1 or -1
 //                                     (the way the locomotive looks; the cars are behind it, also when the train reverses)
 import { Batch, M, col, box, cyl, ico, SEAT, LAMP } from "./geo.js";
 
-export const TRAIN_GAP = [0.15, 0.128]; // centre distances: locomotive to the first car, car to car
+export const TRAIN_GAP = [0.15]; // centre distances: locomotive to the first car, car to car
 const IRON = "#3A3A44", FRAME = "#2E241C", WHEEL = "#34343C";
 
 function wheels(b, xs, r) { xs.forEach((x) => [-1, 1].forEach((s) => { b.add(cyl(r, r, 0.008, 10), M(x, r, s * 0.036, [Math.PI / 2, 0, 0]), WHEEL); b.add(cyl(r * 0.4, r * 0.4, 0.009, 8), M(x, r, s * 0.037, [Math.PI / 2, 0, 0]), "#B8B0A0"); })); }
@@ -38,7 +38,7 @@ function carGeo(load) {
   const b = new Batch();
   b.add(box(0.11, 0.012, 0.064), M(0, 0.032, 0), FRAME);
   // a low open box in light wood with a band in the player's colour, light top edge
-  b.add(box(0.104, 0.03, 0.06), M(0, 0.053, 0), "#EBD7AE"); b.add(box(0.106, 0.009, 0.062), M(0, 0.047, 0), "#FFFFFF", SEAT); b.add(box(0.108, 0.004, 0.064), M(0, 0.069, 0), "#F2EAD6"); // light wood, a band in the player's colour
+  b.add(box(0.104, 0.03, 0.06), M(0, 0.053, 0), "#EBD7AE"); b.add(box(0.106, 0.012, 0.062), M(0, 0.045, 0), "#FFFFFF", SEAT); b.add(box(0.108, 0.004, 0.064), M(0, 0.069, 0), "#F2EAD6"); // light wood, a band in the player's colour
   LOAD[load]?.(b);
   wheels(b, [-0.032, 0.032], 0.018);
   return b.build();
@@ -49,6 +49,6 @@ export function trainGeos() { const car = { "": carGeo("") }; Object.keys(LOAD).
 export function trainPlaces(along, d, face, L, k = 1) {
   const dir = (q) => { const a = along(Math.max(0, Math.min(L, q - 0.03))), c = along(Math.max(0, Math.min(L, q + 0.03))); return Math.atan2((c[1] - a[1]) * face, (c[0] - a[0]) * face); };
   const ext = (q) => { if (q >= 0 && q <= L) return along(q); const e = q < 0 ? 0 : L, p = along(e), n = along(q < 0 ? Math.min(L, 0.03) : Math.max(0, L - 0.03)), l = Math.hypot(p[0] - n[0], p[1] - n[1]) || 1, k = Math.abs(q - e) / l; return [p[0] + (p[0] - n[0]) * k, p[1] + (p[1] - n[1]) * k]; };
-  const d1 = d - face * TRAIN_GAP[0] * k, d2 = d1 - face * TRAIN_GAP[1] * k;
-  return [[d, "loco"], [d1, "car"], [d2, "car"]].map(([q, kind]) => { const p = ext(q); return { x: p[0], z: p[1], yaw: -dir(Math.max(0, Math.min(L, q))), kind }; });
+  const d1 = d - face * TRAIN_GAP[0] * k;
+  return [[d, "loco"], [d1, "car"]].map(([q, kind]) => { const p = ext(q); return { x: p[0], z: p[1], yaw: -dir(Math.max(0, Math.min(L, q))), kind, d: q }; });
 }
