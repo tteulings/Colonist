@@ -89,13 +89,22 @@ html[data-avanim="off"] .av-live.av-win::before { content: none !important; }
 .av3, .l3x.ic { display: none; }
 html[data-look3d] .l3x.ic { display: inline-block; --i2: none; --i3: inline; width: 22px; height: 22px; transform: scale(1.2); } html[data-look3d] .bc-top > .ci { display: none; } /* the build cards: a sign or a piece */
 html[data-look3d] :is(.avatar, .card, .fx-card, .dev-item) { --i2: none; --i3: inline; }
-html[data-look3d] .av-live .av3 { display: inline; }
+html[data-look3d] :is(.av-live, .gs-por) .av3 { display: inline; } /* the end screen's small portraits too */
 html[data-look3d] .av-live > svg > :not(.av3, .av-ov, .gs-head), html[data-look3d] .gs-por .gs-head > :not(.av3, .av-ov) { display: none; }
 html[data-look3d] :is(.bbtn, .mbtn, .trade-btn, .play-btn, .mainbtn, .st-newgame, .sheet-head h3, h3, .steal-h, .tinfo, .tbtn, .hb-total, .waiting, .wl-hero, .wl-cost, .cp-ic, .cost) > svg.ic { --i2: none; --i3: inline; }
 /* your hand: the count and the name cover the card from 51% down, so the whole picture sits above them */
 html[data-look3d][data-hand-counts="stack"] .app .hand .card { --l3c: translate(22.5px, -21px) scale(.82); }
 /* and the "+1 pt" and "next turn" tags sit on the top edge of the card, off the picture's middle and off the count (a phone on its side too) */
 html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag:is(.dt-vp, .dt-nx) { top: -9px; bottom: auto; } html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag.dt-nx { top: -16px; width: min-content; white-space: normal; font-size: 8.5px; line-height: 1; padding: 2px 3px; }
+/* a phone on its side: the hand has two rows (three with 11 cards), and room under the second. The tags hang below the card there, like the bank's counts;
+   the dev cards show their count as the resource cards do, without a name (cut off at 30 px) */
+@media (max-height: 500px) and (orientation: landscape) {
+  html[data-look3d][data-hand-counts="stack"] .app .dock .hand .cards:has(.dtag) { row-gap: 24px; } html[data-look3d][data-hand-counts="stack"] .app .dock .hand .cards:has(.dtag) > .card { --cw: min(37px, calc((100cqh - 90px) / 2.8)); margin-right: 0; }
+  html[data-look3d][data-hand-counts="stack"] .app .dock .hand .cards:has(.dtag):has(> .card:nth-child(9)) > .card { --cw: min(30px, calc((100cqh - 90px) / 2.8)); } html[data-look3d][data-hand-counts="stack"] .app .dock .hand .cards:has(.dtag):has(> .card:nth-child(12)) > .card { --cw: min(30px, calc((100cqh - 114px) / 4.2)); }
+  html[data-look3d][data-hand-counts="stack"] .app .hand .card.dev .rib { height: 48%; } html[data-look3d][data-hand-counts="stack"] .app .hand .card.dev .rib span { display: none; }
+  html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag:is(.dt-vp, .dt-nx) { top: calc(100% + 4px); padding: 2px; } html[data-look3d][data-hand-counts="stack"] .app .hand .card .dtag.dt-vp { margin-left: 3px; }
+  html[data-look3d][data-hand-counts="stack"] .app .hand .card:has(.dt-nx) + .card .dtag.dt-nx { top: calc(100% + 12px); }
+}
 /* the evening: a darker panel behind the picture, and not the brightening that the drawn wood and wool need */
 html[data-look3d][data-palette="night"] .card { --l3n: .34; } html[data-look3d][data-palette="dusk"] .card { --l3n: .2; }
 html[data-look3d][data-palette] .card[data-card] > svg { filter: none; }
