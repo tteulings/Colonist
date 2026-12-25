@@ -14,10 +14,21 @@ const SEASONS = [
   { id: "newyear", base: "xmas", from: [12, 31], to: [1, 1], snow: true, lights: true, tree: true, fireworks: true },
   // Christmas: 1 December to 6 January (inclusive)
   { id: "xmas", from: [12, 1], to: [1, 6], snow: true, lights: true, tree: true, flakes: true },
+  // w104 Carnival: from the Friday to the Tuesday before Ash Wednesday (Easter - 51 .. Easter - 47 days; 5 to 9 February 2027). Outside the
+  // board only for now (start screen, logo, menu): bunting, still confetti and streamers, a colourful cap. Nothing on the board moves.
+  { id: "carnival", easter: [-51, -47], bunting: true },
 ];
+
+/** Easter Sunday of a year (Gregorian, the anonymous algorithm), as a local Date. */
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da);
+}
 
 const md = (d) => (d.getMonth() + 1) * 100 + d.getDate();
 const inRange = (d, s) => {
+  if (s.easter) { const e = easter(d.getFullYear()), day = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - e) / 864e5); return day >= s.easter[0] && day <= s.easter[1]; }
   const v = md(d), a = s.from[0] * 100 + s.from[1], b = s.to[0] * 100 + s.to[1];
   return a <= b ? v >= a && v <= b : v >= a || v <= b; // (a range over the new year)
 };
@@ -208,6 +219,26 @@ html.season-newyear[data-textsize="large"] .home.sh-home .hm-brand.sh-brand::aft
 html.season-newyear .menu-sheet .sh-sheet-head { background-image: ${OLIEBOL}; background-size: auto 24px; }
 `;
 
+/* ------------------------------------------------------------------ Carnival art (outside the board; own drawings, still)
+   Red, yellow and green as accents only (the start screen and menu, never on the board, so no player colour is near them); soft
+   tones with a dark edge so they read on the light and on the dark sea. */
+const CV = { r: "#D9483B", y: "#F2C230", g: "#3E9B57", ink: "#5A3A1E" };
+// a string of bunting, 120 px wide, repeating sideways: a sagging cord with little flags in turn red, yellow, green
+const BUNTING = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="20" viewBox="0 0 120 20"><path d="M0,2 Q30,7 60,2 Q90,7 120,2" fill="none" stroke="${CV.ink}" stroke-opacity=".7" stroke-width="1"/>${[[6, CV.r], [21, CV.y], [36, CV.g], [51, CV.r], [66, CV.y], [81, CV.g], [96, CV.r], [111, CV.y]].map(([x, c]) => { const y = 2 + 5 * Math.sin((x % 60) / 60 * Math.PI) * 0.9; return `<path d="M${x - 5},${y.toFixed(1)} L${x + 5},${y.toFixed(1)} L${x},${(y + 11).toFixed(1)}Z" fill="${c}" stroke="${CV.ink}" stroke-opacity=".55" stroke-width=".7" stroke-linejoin="round"/>`; }).join("")}</svg>`);
+// still confetti and a few curled streamers for the start screen's background (faint)
+const CONFETTI = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 200 240">${[[20, 30, 0.6, "r"], [96, 16, -0.8, "y"], [160, 56, 0.3, "g"], [58, 96, 1.2, "y"], [134, 128, -0.4, "r"], [28, 160, 0.9, "g"], [110, 190, -1.1, "r"], [176, 206, 0.5, "y"], [74, 226, -0.2, "g"]].map(([x, y, a, k]) => `<rect x="${x - 3.5}" y="${y - 2}" width="7" height="4" rx="1" fill="${CV[k]}" fill-opacity=".55" transform="rotate(${(a * 57).toFixed(0)} ${x} ${y})"/>`).join("")}${[[46, 52, "g"], [140, 90, "y"], [86, 150, "r"], [188, 160, "g"], [12, 214, "y"]].map(([x, y, k]) => `<circle cx="${x}" cy="${y}" r="2" fill="${CV[k]}" fill-opacity=".5"/>`).join("")}<path d="M150,10 q8,6 2,12 q-6,6 2,12 q8,6 2,12" fill="none" stroke="${CV.r}" stroke-opacity=".45" stroke-width="1.6" stroke-linecap="round"/><path d="M40,110 q-8,5 -2,11 q6,6 -2,11 q-8,5 -2,11" fill="none" stroke="${CV.g}" stroke-opacity=".45" stroke-width="1.6" stroke-linecap="round"/></svg>`);
+// a colourful fool's cap with three points and little bells, set on the logo (40 x 30 at the logo's size)
+const CAP = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"><g stroke="${CV.ink}" stroke-width="1" stroke-linejoin="round"><path d="M6,26 Q4,14 1,7 Q9,10 13,19Z" fill="${CV.r}"/><path d="M13,24 Q16,10 20,2 Q24,10 27,24Z" fill="${CV.y}"/><path d="M34,26 Q36,14 39,7 Q31,10 27,19Z" fill="${CV.g}"/><path d="M5,27 Q20,20 35,27 L35,29.5 Q20,23 5,29.5Z" fill="#FFFFFF"/></g><g fill="${CV.y}" stroke="${CV.ink}" stroke-width=".8"><circle cx="1.8" cy="6.6" r="2"/><circle cx="20" cy="2.2" r="2"/><circle cx="38.2" cy="6.6" r="2"/></g></svg>`);
+const CSS_CARNIVAL = `
+html.season-carnival .home.sh-home .hm-brand.sh-brand { position: sticky; }
+html.season-carnival .home.sh-home .hm-brand.sh-brand::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 20px; pointer-events: none; background: ${BUNTING} left top / 120px 20px repeat-x; z-index: 1; }
+html.season-carnival .home.sh-home .sh-brand .hm-logo { overflow: visible; }
+html.season-carnival .home.sh-home .hm-brand.sh-brand::before { content: ""; position: absolute; left: 0; width: 40px; height: 30px; top: calc(env(safe-area-inset-top) + 2px); pointer-events: none; background: ${CAP} center / contain no-repeat; z-index: 2; }
+html.season-carnival .home.sh-home::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${CONFETTI} 0 0 / 200px 240px repeat; }
+html.season-carnival .menu-sheet .sh-sheet-head { background: ${CAP} right 56px center / auto 24px no-repeat; }
+html.season-carnival .menu-sheet .sh-sheet-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -8px; height: 14px; pointer-events: none; background: ${BUNTING} left top / 84px 14px repeat-x; }
+`;
+
 /** The installed app's icon: the manifest keeps one address (manifest.webmanifest); sw.js answers it with the Christmas icons in the
  *  season when the setting is on. A worker cannot read localStorage, so the page leaves the setting in a small cache entry of its own
  *  (SEASON_CACHE in sw.js, kept when old caches are cleaned up), at start and on every change. */
@@ -234,7 +265,7 @@ export function applySeasonUi() {
   tellWorker();
   if (!id) { st?.remove(); return; }
   if (!st) { st = document.createElement("style"); st.id = "season-style"; document.head.appendChild(st); }
-  st.textContent = CSS(base) + (id !== base ? CSS_NEWYEAR : "");
+  st.textContent = base === "carnival" ? CSS_CARNIVAL : CSS(base) + (id !== base ? CSS_NEWYEAR : "");
   H.classList.add(`season-${base}`); if (id !== base) H.classList.add(`season-${id}`);
 }
 if (typeof document !== "undefined") { applySeasonUi(); try { window.addEventListener("colonist-season", applySeasonUi); } catch (_) { /* */ } }
