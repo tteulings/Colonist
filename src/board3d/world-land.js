@@ -33,7 +33,7 @@ export function lanes(B) {
   }); return out;
 }
 /** How far from its side of a coast tile a ship lies: near enough to see which side it is; closer still between the two jetties of a harbour. */
-export const berth = (harbour) => (harbour ? 0.32 : 0.38);
+export const berth = (harbour) => (harbour ? 0.27 : 0.38);
 
 /** The land in one go. */
 export function makeLand(...a) { const j = landJob(...a); let r = j.next(); while (!r.done) r = j.next(); return r.value; }
@@ -110,7 +110,7 @@ export function plant(land, h, ok, lean) {
   if (kind === 2 || kind === 3) { spread(0.052 * q, (x, z, e, k) => { const p = parcel(h, x, z); if (e < 0.12 || p.d > 0.02 || p.d < -1 || !ok(x, z, 0.02) || noise((h.x + x) * 5, (h.z + z) * 5) > 0.72) return; put(k > (kind === 2 ? 0.86 : 0.95) ? "leaf" : "bush", x, z, k > 0.86 ? 0.62 + k * 0.3 : 0.8 + k * 0.5); }); spread(0.19, (x, z, e, k) => { if (e < 0.13 || !ok(x, z, 0.05)) return; const p = parcel(h, x, z); if (kind === 3 ? p.c === 1 && k < 0.8 : false) put("bale", x, z, 0.9); else if (kind === 2 && k > 0.88) put("leaf", x, z, 0.85 + rnd() * 0.4); }); }
   if (kind === 4) spread(0.13 * q, (x, z, e, k) => { const [px, pz] = land.pitOf(h); if (e < 0.13 || Math.hypot(x - px, z - pz) < 0.56 || k > 0.5 || !ok(x, z, 0.03)) return; put(k > 0.4 ? "rock" : k > 0.2 ? "bush" : "pine", x, z, 0.8 + k * 0.6); });
   if (kind === 6) spread(0.21, (x, z, e, k) => { if (e < 0.12 || k > 0.42 || !ok(x, z, 0.05)) return; put(k > 0.18 ? "rock" : "bush", x, z, 0.7 + k, 1.1); });
-  if (kind === 7) { spread(0.21, (x, z, e, k) => { if (e < 0.17 || Math.hypot(x, z) < 0.34 || k > 0.62 || !ok(x, z, 0.06)) return; put("gold", x, z, 0.85 + k * 1.1, 1.1); }); spread(0.15 * q, (x, z, e, k) => { if (e < 0.12 || k > 0.3 || !ok(x, z, 0.03)) return; put(k > 0.07 ? "rock" : "bush", x, z, 0.75 + k * 2); }); }
+  if (kind === 7) { spread(0.33, (x, z, e, k) => { if (e < 0.2 || Math.hypot(x, z) < 0.38 || k > 0.8 || !ok(x, z, 0.09)) return; put("gold", x, z, 1.9 + k * 1.1, 1.1); }); spread(0.17 * q, (x, z, e, k) => { if (e < 0.12 || k > 0.24 || !ok(x, z, 0.03)) return; put("rock", x, z, 0.8 + k * 2); }); } // a few big lumps between the rocks, and nothing that grows
   if (kind === 8) spread(0.1 * q, (x, z, e, k) => { if (e < 0.09 || e > 0.22 || k > 0.5 || !ok(x, z, 0.03)) return; put(k > 0.3 ? "leaf" : "bush", x, z, 0.75 + k * 0.5); });
   return out;
 }
