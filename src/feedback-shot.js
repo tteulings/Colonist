@@ -152,9 +152,9 @@ async function fontCss() {
 const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.decoding = "sync"; i.onload = () => res(i); i.onerror = () => rej(new Error("svg image")); i.src = src; });
 const blobOf = (c, type, q) => new Promise((res) => { try { c.toBlob((b) => res(b), type, q); } catch (_) { res(null); } });
 
-/** The screen now as a compressed picture: { url, w, h, bytes } or null. The DOM is read at once (synchronously, before this returns), so a
+/** The screen now as a compressed picture: { url, w, h, bytes } or null (also after 20 s: the first picture took 7 to 10 s on a slow computer, on Flat and in 3D). The DOM is read at once (synchronously, before this returns), so a
  *  sheet opened right after the call is not in the picture; the drawing finishes later. */
-export function captureScreen({ skip = "", maxH = 1080, maxBytes = 300 * 1024, timeout = 8000 } = {}) {
+export function captureScreen({ skip = "", maxH = 1080, maxBytes = 300 * 1024, timeout = 20000 } = {}) {
   let timer = 0, snap = null;
   const W = innerWidth, H = innerHeight, t0 = performance.now();
   try { snap = cloneTree(document.body, skip || null); } catch (_) { snap = null; }
