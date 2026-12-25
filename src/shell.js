@@ -401,7 +401,7 @@ export class Home {
   /** w110 The Style row: the chosen style is always whole in view. */
   revealStyle() {
     const row = this.el?.querySelector(".hm-sys"), c = row?.querySelector(".hm-sy.on"); if (!row) return;
-    if (c) { // as many whole cards as possible, the chosen one among them, clear of the fade at the edges where there is room
+    if (c && [...row.children].includes(c)) { // as many whole cards as possible, the chosen one among them, clear of the fade at the edges where there is room
       const W = row.clientWidth, max = Math.max(0, row.scrollWidth - W), at = [...row.children].map((e) => [e.offsetLeft - row.offsetLeft, e.offsetLeft - row.offsetLeft + e.offsetWidth]), k = [...row.children].indexOf(c), F = 14, fit = (x) => Math.min(max, Math.max(0, x)), whole = (x) => at.filter(([l, r]) => l >= x && r <= x + W).length, clear = (x) => at[k][0] - x >= (x > 0 ? F : 0) && at[k][1] - x <= W - (x < max ? F : 0), now = row.scrollLeft;
       const spots = [now, fit(at[k][0] - F - 2), ...(k ? [fit(at[k - 1][0] - F - 2)] : []), ...(at[k + 1] ? [fit(at[k + 1][1] - W)] : [])].filter((x) => at[k][0] >= x && at[k][1] <= x + W), good = (x) => (whole(x) > 1 ? 2 : 0) + (clear(x) ? 1 : 0);
       const best = spots.reduce((a, x) => (a == null || good(x) > good(a) ? x : a), null) ?? fit(at[k][0] - F - 2); if (best !== now) row.scrollLeft = best;
