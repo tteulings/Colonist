@@ -433,7 +433,7 @@ export function createBoard3D(canvas, opt = {}) {
   function tick(ts) {
     raf = requestAnimationFrame(tick); if (world?.poll()) lighter(); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || jobs.length || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
     if (tween) { tween.t = Math.min(1, tween.t + Math.min(gap, 300) / 600); /* by the clock: on a slow phone it is over just as soon */ const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-Math.min(gap, 300) * 0.005); vel.yaw *= f; vel.el *= f; keep(); }
-    if (!still0) clock += dt; life(clock, still0 ? 0 : dt, dt);
+    if (!still0) clock += dt; life(clock, still0 ? 0 : dt, Math.min(gap || 0, 400) / 1000 /* building goes by the clock: on a slow phone it is over just as soon */);
     if (!still0) pace(gap, active || !!lit);
     draw(); keepTrail();
   }
