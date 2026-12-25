@@ -42,4 +42,8 @@ const read = (t, roll) => { const last = t.frames.at(-1), p = t.pips(roll), l = 
   roll(616); pass(250); ok(heard[0][1] < 0.62 && heard[0][1] > 0.6, "Fast: the clacks end before the game goes on", heard); roll(880); g.gameGen = 2; pass(1000); ok(!heard.length, "another game in between: no sound"); roll(880); g.winner = {}; pass(1000); ok(!heard.length, "or a win"); g.winner = null; roll(300); pass(1000); ok(!heard.length, "or when the game has gone on by then");
   land = 0; roll(380, true); ok(heard.length === 1 && heard[0][0] === 0, "laid down: at once"); land = null; ok(!roll(880) && heard.length === 1, "no room for them: the dice of the page, and the sound at once"); heard.length = 0; v.holdSound(() => heard.push(1)); pass(5); ok(heard.length === 1, "a roll without dice still sounds");
 }
+{ // two functions of one name in the same scope: the last one wins without a word (after a merge the table never got its full picture)
+  const { readFileSync } = await import("node:fs"), names = [...readFileSync(new URL("../src/board3d/scene.js", import.meta.url), "utf8").matchAll(/^  (?:async )?function (\w+)/gm)].map((m) => m[1]), twice = names.filter((s, i) => names.indexOf(s) !== i);
+  ok(names.length > 30 && !twice.length, "no two functions of the scene share a name", twice);
+}
 console.log(fails ? `${fails} of ${n} FAILED` : `table-w90 ok (${n} checks)`); process.exit(fails ? 1 : 0);
