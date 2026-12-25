@@ -17,7 +17,7 @@
       // w92 the seasonal look before first paint, so the splash logo and the tab icon never change under your eyes (src/themes/season.js look() has the same rule)
       (function () {
         try { var ls = localStorage, f = window.__colonistSeasonForce || ls.getItem("colonist.seasonForce"), d = new Date(), m = d.getMonth() + 1, x;
-          if (f === "none" || ls.getItem("colonist.season") === "off") x = false; else if (f) x = f === "xmas"; else x = !navigator.webdriver && (m === 12 || (m === 1 && d.getDate() <= 6));
+          if (f === "none" || ls.getItem("colonist.season") === "off") x = false; else if (f) x = f === "xmas" || f === "newyear"; else x = !navigator.webdriver && (m === 12 || (m === 1 && d.getDate() <= 6));
           if (x) { document.documentElement.classList.add("season-xmas"); var l = document.querySelector('link[rel="icon"]'); if (l) l.href = "./assets/favicon-xmas.svg";
             var at = document.querySelector('link[rel="apple-touch-icon"]'); if (at) at.href = "./assets/pwa/apple-touch-icon-xmas.png"; } } catch (e) {} // (the manifest keeps its one address: sw.js gives it the Christmas icons)
       })();
@@ -94,7 +94,7 @@
     </script>
     <!-- v1.27: fetch the start-up modules in parallel (without these the browser only finds each import after parsing its parent: one round trip per level).
          Same URLs as the imports (game.js keeps its ?v=); a stale entry costs one extra fetch, a missing one only its head start. -->
-    <link rel="modulepreload" href="./src/game.js?v=2108" />
+    <link rel="modulepreload" href="./src/game.js?v=2109" />
     <link rel="modulepreload" href="./src/i18n.js" />
     <link rel="modulepreload" href="./src/i18n-nl.js" />
     <link rel="modulepreload" href="./src/themes/manager.js" />
@@ -300,33 +300,33 @@
     </script>
     <!-- v1.27: the stylesheets follow the splash, so the splash paints while they load (the app below still waits for them).
          Legacy styles sit in a low-priority cascade layer: the themed CSS below always wins -->
-    <style>@import url("./styles.css?v=2108") layer(legacy);</style>
-    <link rel="stylesheet" href="./themes/base.css?v=2108" />
-    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2108" />
-    <link rel="stylesheet" href="./themes/theme-wood.css?v=2108" />
-    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2108" />
-    <link rel="stylesheet" href="./themes/theme-classic.css?v=2108" />
-    <link rel="stylesheet" href="./themes/six.css?v=2108" />
-    <link rel="stylesheet" href="./themes/seafarers.css?v=2108" />
-    <link rel="stylesheet" href="./themes/hotseat.css?v=2108" />
-    <link rel="stylesheet" href="./themes/stats.css?v=2108" />
-    <link rel="stylesheet" href="./themes/avatar.css?v=2108" />
-    <link rel="stylesheet" href="./themes/avatar-detail.css?v=2108" />
-    <link rel="stylesheet" href="./themes/review.css?v=2108" />
-    <link rel="stylesheet" href="./themes/review-ai.css?v=2108" />
-    <link rel="stylesheet" href="./themes/sunny-night.css?v=2108" />
-    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2108" />
-    <link rel="stylesheet" href="./themes/theme-paper.css?v=2108" />
-    <link rel="stylesheet" href="./themes/profiles.css?v=2108" />
-    <link rel="stylesheet" href="./themes/history.css?v=2108" />
-    <link rel="stylesheet" href="./themes/lessons.css?v=2108" />
-    <link rel="stylesheet" href="./themes/bots.css?v=2108" />
-    <link rel="stylesheet" href="./themes/coherence.css?v=2108" />
-    <link rel="stylesheet" href="./themes/i18n.css?v=2108" />
-    <link rel="stylesheet" href="./themes/shell.css?v=2108" />
-    <link rel="stylesheet" href="./themes/daily.css?v=2108" />
-    <link rel="stylesheet" href="./themes/post.css?v=2108" />
-    <link rel="stylesheet" href="./themes/feedback.css?v=2108" />
+    <style>@import url("./styles.css?v=2109") layer(legacy);</style>
+    <link rel="stylesheet" href="./themes/base.css?v=2109" />
+    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2109" />
+    <link rel="stylesheet" href="./themes/theme-wood.css?v=2109" />
+    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2109" />
+    <link rel="stylesheet" href="./themes/theme-classic.css?v=2109" />
+    <link rel="stylesheet" href="./themes/six.css?v=2109" />
+    <link rel="stylesheet" href="./themes/seafarers.css?v=2109" />
+    <link rel="stylesheet" href="./themes/hotseat.css?v=2109" />
+    <link rel="stylesheet" href="./themes/stats.css?v=2109" />
+    <link rel="stylesheet" href="./themes/avatar.css?v=2109" />
+    <link rel="stylesheet" href="./themes/avatar-detail.css?v=2109" />
+    <link rel="stylesheet" href="./themes/review.css?v=2109" />
+    <link rel="stylesheet" href="./themes/review-ai.css?v=2109" />
+    <link rel="stylesheet" href="./themes/sunny-night.css?v=2109" />
+    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2109" />
+    <link rel="stylesheet" href="./themes/theme-paper.css?v=2109" />
+    <link rel="stylesheet" href="./themes/profiles.css?v=2109" />
+    <link rel="stylesheet" href="./themes/history.css?v=2109" />
+    <link rel="stylesheet" href="./themes/lessons.css?v=2109" />
+    <link rel="stylesheet" href="./themes/bots.css?v=2109" />
+    <link rel="stylesheet" href="./themes/coherence.css?v=2109" />
+    <link rel="stylesheet" href="./themes/i18n.css?v=2109" />
+    <link rel="stylesheet" href="./themes/shell.css?v=2109" />
+    <link rel="stylesheet" href="./themes/daily.css?v=2109" />
+    <link rel="stylesheet" href="./themes/post.css?v=2109" />
+    <link rel="stylesheet" href="./themes/feedback.css?v=2109" />
     <div class="app" id="app">
       <header class="topbar" id="topbar">
         <div class="brand">
@@ -560,7 +560,7 @@
     </div>
     <div id="fxLayer" aria-hidden="true"></div>
 
-    <script type="module" src="./src/game.js?v=2108"></script>
+    <script type="module" src="./src/game.js?v=2109"></script>
     <script>
       // Updates: sw.js and its imports are never taken from the HTTP cache (updateViaCache), the
       // registration is re-checked whenever the app comes back to the foreground, and a new
