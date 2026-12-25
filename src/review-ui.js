@@ -6,6 +6,7 @@
 //     replay's control panel: the hand, "Better: A · You did: B", one line of why, and the A/B score split in
 //     the AI Lab's own table (same terms, colours and letters as its Choice step).
 // Pass & play: each person gets their own lines under their name. Styles: themes/review.css.
+import { rvMarks } from "./review-game.js";
 import { summarize, decide, totals } from "./sim/index.js";
 import { tileOf } from "./sim/index.js";
 const R5 = [["wood", "Lumber"], ["brick", "Brick"], ["sheep", "Wool"], ["wheat", "Grain"], ["ore", "Ore"]];
@@ -206,11 +207,12 @@ export const ReviewUiMixin = {
   /** A (better: teal ring + letter) and B (what was done: white dashed ring) on the board. */
   _rvMarks(focus) {
     if (!focus) return "";
+    if (this._b3d?.lent?.up) return `<g class="rv-marks">${rvMarks(this, { same: true, x: {} }, focus.a, focus.b)}</g>`; // w111 the same marks as on a step
     const g = this.geometry;
     const xy = (p) => this._rpXY(p);
     const at = (f) => {
       if (!f) return null;
-      if (f.hex != null) { const h = g.hexes[f.hex]; return { c: xy(h.center), r: g.hexSize * this._rpU() * (this._b3d?.lent?.up ? 0.84 : 0.62) }; }
+      if (f.hex != null) { const h = g.hexes[f.hex]; return { c: xy(h.center), r: g.hexSize * this._rpU() * 0.62 }; }
       if (f.city != null || f.node != null) return { c: xy(g.nodes[f.city ?? f.node]), r: 16 };
       if (f.edge != null) { const [a, b] = g.edges[f.edge].nodes.map((n) => xy(g.nodes[n])); return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], r: 13 }; }
       return null;
@@ -219,7 +221,7 @@ export const ReviewUiMixin = {
       const m = at(f);
       if (!m) return "";
       const [x, y] = m.c, r = m.r;
-      const ring = alt ? `${this._b3d?.lent?.up ? `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="rgba(8,24,32,.62)" stroke-width="7"/>` : ""}<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="3.5" stroke-dasharray="5 4"/>`
+      const ring = alt ? `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="3.5" stroke-dasharray="5 4"/>`
         : `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="6"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="var(--primary)" stroke-width="3.2"/>`;
       const bx = x - r * 0.75 - 4, by = y - r * 0.75 - 6;
       return `${ring}<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})"><circle r="11" fill="${alt ? "#fff" : "var(--primary)"}" stroke="${alt ? "var(--primary)" : "#fff"}" stroke-width="2"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="800" fill="${alt ? "#22302F" : "#fff"}">${letter}</text></g>`;
