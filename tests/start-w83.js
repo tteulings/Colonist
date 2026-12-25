@@ -4,7 +4,7 @@ const { chromium } = require("playwright"); const path = require("path"), fs = r
 const port = +process.argv[2] || 9610, OUT = process.argv[3] || "", ROOT = path.join(__dirname, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0, total = 0;
 const ok = (c, m, x = "") => { total++; if (!c) fails++; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" && !c ? "  " + JSON.stringify(x) : ""}`); };
-const IDS = ["island", "fog", "double", "seafarers", "lake", "isthmus", "shape", "randsea"];
+const PICS = ["island-world"], IDS = ["island", "fog", "double", "seafarers", "lake", "isthmus", "shape", "randsea"];
 const LOOK = () => {
   const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const home = document.querySelector(".sh-home"), cards = [...home.querySelectorAll(".hm-map")].filter(vis), on = home.querySelector(".hm-map.on"), row = home.querySelector(".hm-maps");
@@ -34,7 +34,7 @@ const LOOK = () => {
 
   // 0. the data: the drawing never builds a board, and the file is what the game's own boards give
   ok(!/sim\/index|makeBoard/.test(fs.readFileSync(path.join(ROOT, "src/map-thumbs.js"), "utf8")), "the drawing imports no board maker");
-  for (const id of IDS) for (const n of ["", "-night"]) ok(fs.existsSync(path.join(ROOT, `assets/start3d/${id}${n}.webp`)), `the 3D picture ${id}${n} is there`);
+  for (const id of [...IDS, ...PICS]) for (const n of ["", "-night"]) ok(fs.existsSync(path.join(ROOT, `assets/start3d/${id}${n}.webp`)), `the 3D picture ${id}${n} is there`);
 
   // 1. 360x780 Dutch: cards, ring, Board row, 3D and back, Settings in step
   let p = await open(); let r = await p.look();
