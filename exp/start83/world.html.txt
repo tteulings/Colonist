@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0}canvas{width:396px;height:276px;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// w97 the still of the realistic world on the Island card. Copy to world-pic.html in the root of the tree, open it with ?night=1 for the dark one, take canvas #c at scale 2.
+import { createBoard3D } from "./src/board3d/scene.js"; import { position } from "./exp/start83/positions.js"; import { SEAT_COLORS_3D as C } from "./exp/board3d/palette.js";
+window.pic = (night, yaw = 0.42, zoom = 0.9, el = 0.8) => {
+  const old = document.getElementById("c"), cv = old.cloneNode(); old.replaceWith(cv); const b = createBoard3D(cv, { yaw, style: "world", level: "full", calm: () => true, manual: true, pad: { x: 0, top: 0, bottom: 0 } }), p = position("island");
+  b.setNight(night); b.set({ key: "island", hexes: p.hexes.map((h) => ({ ...h, z: h.y, number: null })), nodes: p.nodes.map((n) => ({ ...n, z: n.y })), edges: p.edges, ports: [], robber: null, pirate: null, seats: [C.red, C.blue, C.orange], bonus: [] });
+  b.resize(); b.view.d *= zoom; b.view.el = el; b.frame(3); cv.paintNow(); window.last = b; return b.ready;
+};
+window.ready = 1;
+</script>
