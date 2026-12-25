@@ -56,7 +56,7 @@ export function makeCloud(scene, { own, top, order = 9 }) {
       if (o.cam) { cx = o.cam.x; cz = o.cam.z; }
       if (forced) { begin(forced); forced = null; }
       if (!list.length) { mesh.visible = false; if (o.busy || o.quiet) return; if ((wait -= dt) > 0) return; wait = rand(65, 120); begin(); }
-      if (o.busy) fade = Math.max(0, fade - dt / 1.2); // while you choose a spot it fades away
+      if (o.busy) fade = Math.max(0, fade - (o.real ?? dt) / 1.2); // (by the clock: on a slow phone too it is gone in a second) // while you choose a spot it fades away
       list.forEach((c) => { c.s += dt * SPEED; }); list = fade > 0 ? list.filter((c) => c.s < 2 * c.L + 1) : [];
       if (!list.length) { mesh.visible = false; return; }
       u.uNight.value = o.night ? 1 : 0; u.uT.value = o.t || 0; u.uSnow.value = o.snow ? 1 : 0; off.copy(o.sun).multiplyScalar(-UP / Math.max(0.3, o.sun.y)); off.y = 0;

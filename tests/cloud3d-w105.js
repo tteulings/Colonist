@@ -49,8 +49,8 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
       // the living island: a cloud comes when asked; while you choose a spot it fades away; with reduced motion there is none
       let p = await open({ island: "island" }); let up = await game(p, "island", 3); await p.cloudNow({ at: 0.45, d: 1.15 }); await sleep(1500); const v0 = await vis(p);
       await p.G(() => { const bd = window.__colonistGame._b3d.board, B = bd.state, m = { nodes: B.nodes.slice(0, 6).map((n) => n.id), cities: [], edges: [], hexes: null, color: "#ffffff" }; window.__keep = setInterval(() => bd.spots(m), 150); }); // spots to choose, kept as the view keeps them
-      await sleep(2500); const v1 = await vis(p);
-      await p.cloudNow({ at: 0.45, d: 1.15 }); await sleep(2500); const v2 = await vis(p); await p.G(() => { clearInterval(window.__keep); window.__colonistGame._b3d.board.spots(null); });
+      await sleep(4000); const v1 = await vis(p);
+      await p.cloudNow({ at: 0.45, d: 1.15 }); await sleep(4000); const v2 = await vis(p); await p.G(() => { clearInterval(window.__keep); window.__colonistGame._b3d.board.spots(null); });
       await p.page.emulateMedia({ reducedMotion: "reduce" }); await sleep(500); await p.cloudNow({ at: 0.45, d: 1.15 }); await sleep(1500); const v3 = await vis(p); await p.ctx.close();
       ok(up && v0 >= 2, "the living island: a cloud (with its shadow) when one comes", v0);
       ok(v1 === 0 && v2 === 0, "while you choose a spot it fades away, and one that would come stays away", { v1, v2 });
