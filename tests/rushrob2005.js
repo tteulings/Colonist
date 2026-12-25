@@ -170,10 +170,12 @@ async function suite(browser, six, confirm) {
     const st2 = await G(STAGE, { k: 3, skip }); await sleep(400);
     const p2 = await G(TILEXY, st2.hexId); await tapAt(page, p2.x, p2.y); await sleep(600);
     const pre = (await G(SNAP)).hand;
-    await G(() => { window.__colonistGame.rush.seven.leftMs = 700; });
-    const ended = await waitEnd(page, 3500); const z = await G(SNAP);
+    // the bots play on in the same moment: the table is held as soon as the 7 is over, or a bot's new road counts as cards lost to the robber
+    await G(() => { const g = window.__colonistGame, t = setInterval(() => { if (!g.rush?.seven) { g.uiPaused = true; clearInterval(t); } }, 4); window.__steals = []; g.rush.seven.leftMs = 700; });
+    const ended = await waitEnd(page, 3500); const z = await G(SNAP); await G(() => { window.__colonistGame.uiPaused = false; });
     const lost = st2.victims.reduce((n, v) => n + (pre[v] - z.hand[v]), 0);
-    ok(ended && z.robber === st2.hexId && lost === 1, `${tag}: when the clock really runs out the chosen tile gets the robber and one victim is robbed`, `ended ${ended}, robber ${z.robber}/${st2.hexId}, cards lost ${lost}`);
+    const steals = await G(() => window.__steals.length);
+    ok(ended && z.robber === st2.hexId && lost === 1 && steals === 1, `${tag}: when the clock really runs out the chosen tile gets the robber and one victim is robbed`, `ended ${ended}, robber ${z.robber}/${st2.hexId}, cards lost ${lost}, steals ${steals}`);
     // a seven with no tile chosen at all: time up places it for the player
     const st3 = await G(STAGE, { k: 2, skip }); await G(() => { window.__colonistGame.rush.seven.leftMs = 600; });
     const e3 = await waitEnd(page, 3500); const z3 = await G(SNAP);

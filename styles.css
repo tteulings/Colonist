@@ -2336,7 +2336,7 @@ label { font-size: 0.72rem; color: #2a4c70; font-weight: 600; }
     overflow: hidden;
   }
   .player-vp {
-    color: #fff !important;
+    color: #fff;
     font-size: 0.9rem;
     font-weight: 900;
     text-shadow: 0 1px 2px rgba(0,0,0,0.3);
