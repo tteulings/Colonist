@@ -10,6 +10,7 @@
 //  * The sea is a CSS layer behind the (transparent) canvas, so idle water costs no canvas work.
 import { hexPath, pipCount, f, harbourBadges, harbourScale, pierDot, drawPierDot } from "./art-util.js";
 import { motionReduced } from "./manager.js";
+import { look as seasonLook, seasonId, drawLights, drawTree, LIGHTS } from "./season.js"; // w92 the seasonal look
 import { lakeTile, fogTile, fogSeaTile } from "../maps-art.js"; // v1.99.3 the Lake map's water tile; w81 the fog's tile
 // ⚓ Seafarers drawing (only used while game.sea is set)
 import { seaArt, portLandHex, bakeSeaMarks, bakeSeaGrid, drawShips, drawPirateAndChips, drawShipSpots, ghostShip, ghostPirate, drawSeaPreview } from "../seafarers/render.js";
@@ -269,7 +270,7 @@ export class SvgBoardRenderer {
 
   boardKey(k) {
     const g = this.game.geometry;
-    return [this.theme.id, this.theme.paletteId || "", k.toFixed(3), this.tokenScale, harbourScale(this.game), this.game._hClear || 30, (this.game._hMinFontArt || 0).toFixed(2), !!this.game.sea, g.hexSize.toFixed(2), g.hexes.map((h) => h.resource + h.number).join("") + (this.game.mapShape || this.game.settings?.board === "lake" ? "|" + g.hexes.map((h) => (h.lake ? "L" : "") + Math.round(h.center.x) + "," + Math.round(h.center.y)).join(";") : ""), (this.game.ports || []).map((p) => p.edgeId + p.type).join(",")].join("|");
+    return [this.theme.id, this.theme.paletteId || "", seasonId(), k.toFixed(3), this.tokenScale, harbourScale(this.game), this.game._hClear || 30, (this.game._hMinFontArt || 0).toFixed(2), !!this.game.sea, g.hexSize.toFixed(2), g.hexes.map((h) => h.resource + h.number).join("") + (this.game.mapShape || this.game.settings?.board === "lake" ? "|" + g.hexes.map((h) => (h.lake ? "L" : "") + Math.round(h.center.x) + "," + Math.round(h.center.y)).join(";") : ""), (this.game.ports || []).map((p) => p.edgeId + p.type).join(",")].join("|");
   }
 
   /**
@@ -543,6 +544,10 @@ export class SvgBoardRenderer {
       this.dimHex(rob.from, 1 - clamp01((robT * 1400 - 200) / 500));
       this.dimHex(rob.to, clamp01((robT * 1400 - 900) / 500));
     } else this.dimHex(g.robberHexId, 1);
+
+    // 3a. w92 the seasonal look: the decorated tree on the desert (under the robber and the pieces)
+    this._season = seasonLook();
+    this.drawSeasonTree(ctx);
 
     // 3b. w80 Living board: the worked patches beside the towns (static; under the placement dim, the robber targets, roads and pieces)
     g.boardLife?.drawPatchesArt(ctx, this);
@@ -885,6 +890,25 @@ export class SvgBoardRenderer {
     }
     const fade = (drop || city) && reduced ? clamp01((now - (drop || city).start) / 220) : 1;
     this.stamp(ctx, spec, p.x, p.y + dy, { sx: 1, sy: 1, y: 0, a: fade }, devK);
+    // w92 the seasonal look: a string of tiny warm lights on the town (still; at night they glow softly)
+    if (fade >= 1 && this._season?.lights) {
+      const k = this.pieceScale * PIECE_GROW;
+      ctx.save(); ctx.translate(p.x, p.y + dy); ctx.scale(k, k);
+      drawLights(ctx, LIGHTS[isCity ? "city" : "settlement"], this.night);
+      ctx.restore();
+    }
+  }
+
+  /** w92 the seasonal look: one decorated tree on each desert, on the side away from the robber's spot (still). */
+  drawSeasonTree(ctx) {
+    if (!this._season?.tree) return;
+    const g = this.game, side = (this.theme.robberDx || 46) >= 0 ? -1 : 1;
+    g.geometry.hexes.forEach((h) => {
+      if (h.resource !== "desert" || h.lake) return;
+      if (g.fog && !(g.fog.found?.[h.id] >= 0)) return; // (Fog: nothing of a tile still under the fog)
+      const c = this.hexArt(h);
+      drawTree(ctx, c.x + side * 42, c.y + 40, 82, this.night);
+    });
   }
 
   get night() { return this.theme.paletteId === "night" || this.theme.paletteId === "dusk"; } // v1.04 proposal: dusk = lights on
