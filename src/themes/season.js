@@ -234,8 +234,8 @@ const CAP = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="3
 const CSS_CARNIVAL = `
 /* bunting over the gap between the start screen's header and its first card: it takes no height. It hangs from the header's empty bottom edge over
    the gap onto the card's top edge, never over text; the band stays as it was (its colour goes up and sideways only, so the strip below shows the flags alone) */
-html.season-carnival .home.sh-home .hm-brand.sh-brand { box-shadow: 0 -100vmax 0 100vmax var(--sh-band); clip-path: inset(0 -100vmax -14px); }
-html.season-carnival .home.sh-home .hm-brand.sh-brand::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 24px; pointer-events: none; background: ${BUNTING} left top / 132px 24px repeat-x; }
+html.season-carnival .home.sh-home .hm-brand.sh-brand { box-shadow: 0 -100vmax 0 100vmax var(--sh-band); clip-path: inset(0 -100vmax -12px); }
+html.season-carnival .home.sh-home .hm-brand.sh-brand::after { content: ""; position: absolute; left: 0; right: 0; bottom: -11px; height: 20px; pointer-events: none; background: ${BUNTING} left top / 110px 20px repeat-x; } /* measured at 360: under the subtitle 8 px, the gap 8 px, the card's text 7–16 px lower */
 /* the start screen: still confetti over its own background, under its cards (it shows only beside and between them) */
 html.season-carnival .home.sh-home::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${CONFETTI} 0 0 / 120px 132px repeat; }
 /* the menu: the cap at the end of its header line and a short string of bunting along its bottom */
