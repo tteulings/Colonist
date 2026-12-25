@@ -232,9 +232,10 @@ const CONFETTI = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="120" hei
 // a colourful fool's cap with three points and little bells, set on the logo (40 x 30 at the logo's size)
 const CAP = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"><g stroke="${CV.ink}" stroke-width="1" stroke-linejoin="round"><path d="M6,26 Q4,14 1,7 Q9,10 13,19Z" fill="${CV.r}"/><path d="M13,24 Q16,10 20,2 Q24,10 27,24Z" fill="${CV.y}"/><path d="M34,26 Q36,14 39,7 Q31,10 27,19Z" fill="${CV.g}"/><path d="M5,27 Q20,20 35,27 L35,29.5 Q20,23 5,29.5Z" fill="#FFFFFF"/></g><g fill="${CV.y}" stroke="${CV.ink}" stroke-width=".8"><circle cx="1.8" cy="6.6" r="2"/><circle cx="20" cy="2.2" r="2"/><circle cx="38.2" cy="6.6" r="2"/></g></svg>`);
 const CSS_CARNIVAL = `
-/* bunting under the start screen's header: the header gets the room for it (its band clips what hangs below it) */
-html.season-carnival .home.sh-home .hm-brand.sh-brand { padding-bottom: 30px; }
-html.season-carnival .home.sh-home .hm-brand.sh-brand::after { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 24px; pointer-events: none; background: ${BUNTING} left top / 132px 24px repeat-x; }
+/* bunting over the gap between the start screen's header and its first card: it takes no height. It hangs from the header's empty bottom edge over
+   the gap onto the card's top edge, never over text; the band stays as it was (its colour goes up and sideways only, so the strip below shows the flags alone) */
+html.season-carnival .home.sh-home .hm-brand.sh-brand { box-shadow: 0 -100vmax 0 100vmax var(--sh-band); clip-path: inset(0 -100vmax -14px); }
+html.season-carnival .home.sh-home .hm-brand.sh-brand::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 24px; pointer-events: none; background: ${BUNTING} left top / 132px 24px repeat-x; }
 /* the start screen: still confetti over its own background, under its cards (it shows only beside and between them) */
 html.season-carnival .home.sh-home::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${CONFETTI} 0 0 / 120px 132px repeat; }
 /* the menu: the cap at the end of its header line and a short string of bunting along its bottom */
