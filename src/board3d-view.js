@@ -18,8 +18,8 @@ const WORLD_OFF = "colonist_world_off" /* until which day */, WORLD_WAIT = 20000
 export const worldTook = () => get(WORLD_TOOK) || "";
 /** This phone needed the lighter level (measured, see world.js poll). After two weeks it may show again what it can do. */
 const LEVEL = "colonist_world_level", levelNow = () => (Date.now() / 864e5 - (get(LEVEL) || 0) < 14 ? "light" : "full");
-/** w97 The Island card shows the realistic world only when that is what opens: not with 5 or 6 players, not on a phone where it was too much. */
-export const worldShown = (players = 4) => islandStyle({ settings: { board: "island" }, players: { length: players } }) === "world";
+/** w97 A map card shows the realistic world only when that is what opens: not on a map that keeps its own look, not on a phone where it was too much. */
+export const worldShown = (players = 4, board = "island") => islandStyle({ settings: { board }, players: { length: players } }) === "world";
 export const board3dOn = () => get(KEY) === "3d" && !view?.gaveUp;
 /** The line under the themes in Settings while 3D is the pick: what the board really does now ("" for a flat theme). */
 export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? `<span>Turn and zoom the island.</span>` : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
