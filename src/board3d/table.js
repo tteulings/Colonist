@@ -72,7 +72,7 @@ function layCards(B, land, wide) {
     // every spot is looked at, but a poor one no further than it takes to know that: first a coarse round for something good to beat (4 times as quick for the same answer)
     for (const step of [4, 1]) for (let i = 0; i <= 25; i += step) for (let j = 0; j <= 32; j += step) {
       const d = -0.72 + i * 0.06 /* below 0.3: beside the widest row, in the bend above or under it */, s = -1.6 + j * 0.1;
-      const x = p.mx + p.nx * d - p.nz * s, z = p.mz + p.nz * d + p.nx * s, lim = wide + 0.37 - z * 0.08 /* a narrow phone shows a little less of the near side */; let c = Math.abs(s) * 0.7 + Math.abs(d - 0.42) * 1.2 + (Math.abs(x) + HW > lim ? 200 : 0) + Math.max(0, Math.abs(x) + HW - wide - 0.2) * 6;
+      const x = p.mx + p.nx * d - p.nz * s, z = p.mz + p.nz * d + p.nx * s, lim = wide + 0.37 - z * 0.08 /* a narrow phone shows a little less of the near side */; let c = Math.abs(s) * 0.7 + Math.abs(d - 0.42) * 1.2 + (Math.abs(x) + HW > lim ? 58 /* then the starting view stands a little further away (fit in ./scene.js): better than a hidden sign */ : 0) + Math.max(0, Math.abs(x) + HW - wide - 0.2) * 6;
       if (lost(c)) continue; /* quick to look up, so first */ const [l, m] = p.type === "any" ? [0.27, 0.27] : [0.43, 0.41], under = hid(x - l, z - 0.2, x + m, z + 0.21); if (under) c += 60 + under * 400; c += hid(x - HW, z - HH, x + HW, z + HH) * 6;
       if (lost(c)) continue; for (const u of [-1, -0.5, 0, 0.5, 1]) if (!lost(c)) for (const w of [-1, 0, 1]) for (const h of by) { const q = -off(h, x + u * HW, z + w * HH) - 0.03; if (q > 0) c += q * 8 + (q > 0.12 ? 60 : 0) /* a corner of the card may lie over the edge of a tile, never more: there the numbers are */; }
       for (const n of [p.A, p.C]) c += Math.max(0, 0.2 - Math.hypot(Math.max(0, Math.abs(n.x - x) - HW), Math.max(0, Math.abs(n.z - z) - HH))) * 40; /* both piers in sight */
@@ -122,11 +122,13 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   let outline = [], ports = [], R0 = 6;
   let rob = null;
   function sea(B) {
-    const solid = B.hexes.filter((h) => h.resource !== "sea"), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, wide = Math.max(...solid.map((h) => Math.abs(h.x))) + S3 / 2, far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
+    const solid = B.hexes.filter((h) => h.resource !== "sea" && !h.lake), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, wide = Math.max(Math.max(...solid.map((h) => Math.abs(h.x))) + S3 / 2, (Math.max(...solid.map((h) => Math.abs(h.z))) + 1) * 0.66 /* a long map stands smaller on the screen: more room beside it */), far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
     const ray = (a, w) => { const c = Math.cos(a), s = Math.sin(a); let t = far; while (t > 0 && dist(c * t, s * t) > w) t -= 0.05; for (let q = 0.05, i = 0; i < 6; i += 1) { q /= 2; t += dist(c * t, s * t) > w ? -q : q; } return t; };
     const inner = [], raw = [], outer = []; for (let i = 0; i < N; i += 1) { const a = i / N * TAU; inner.push(ray(a, 0.018)); raw.push(Math.min(ray(a, SEA), (wide + SIDE) / Math.max(1e-3, Math.abs(Math.cos(a))))); } for (let i = 0; i < N; i += 1) { let s = 0; for (let k = -14; k <= 14; k += 1) s += raw[(i + k + N) % N]; outer.push(s / 29); }
     const get = (l, a) => { const q = ((a / TAU) % 1 + 1) % 1 * N, i = Math.floor(q), f = q - i; return l[i % N] * (1 - f) + l[(i + 1) % N] * f; };
     outline = outer.filter((_, i) => i % 12 === 0).map((r, i) => { const a = i * 12 / N * TAU; return [Math.cos(a) * r, Math.sin(a) * r]; }); R0 = Math.max(...outer) + 0.1;
+    // w110 a bay, a lake or a narrow neck: water that a ring round the land would leave open. Then the sea is one sheet that runs on under the tiles
+    let open = false; for (let i = 0; i < N && !open; i += 9) { const a = i / N * TAU; for (let t = 0; t < inner[i] - 0.1 && !open; t += 0.15) open = dist(Math.cos(a) * t, Math.sin(a) * t) > 0.06; }
     // harbour cards lie on the ring, straight for the reader
     ports = layCards(B, solid, wide);
     const P = ports.map((p) => Math.atan2(p.z, p.x)), gap = (a, b) => Math.abs(((a - b) % TAU + TAU * 1.5) % TAU - Math.PI), cuts = Array.from({ length: 6 }, (_, i) => { let best = 0, m = -1; for (let k = -20; k <= 20; k += 1) { const a = (i + 0.5) / 6 * TAU + k * 0.0145, q = Math.min(...P.map((b) => gap(a, b)), 0.3) - Math.abs(k) * 0.002; if (q > m) { m = q; best = a; } } return best; });
@@ -141,7 +143,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
     x.beginPath(); for (let i = 0; i < N; i += 1) { const a = i / N * TAU, q = outer[i] - 0.055; if (i) x.lineTo(Math.cos(a) * q, Math.sin(a) * q); else x.moveTo(q, 0); } x.closePath(); x.lineWidth = 0.03; x.strokeStyle = "#F1E6CC"; x.stroke(); seaT.needsUpdate = true;
     // six pieces with a curved cut between them
     const top = new Sheet(), side = new Sheet(), h = THICK - 0.012, uv = (v) => [0.5 + v.x / R0 / 2, 0.5 - v.z / R0 / 2];
-    cuts.forEach((c0, i) => {
+    if (open) { const g = cut(outer.map((q, i) => [Math.cos(i / N * TAU) * q, Math.sin(i / N * TAU) * q]), h, 0.008), m = M(0, DESK + 0.002, 0); top.add(g, m, "#FFFFFF", uv, 0); side.add(g, m, edge(h), null, 1); } else cuts.forEach((c0, i) => {
       const c1 = cuts[(i + 1) % 6] + (i === 5 ? TAU : 0), sway = (c, t, s) => { const lo = get(inner, c), hi = get(outer, c); return [c + (Math.sin(t * TAU) * 0.075 + s * 0.012) / (lo + (hi - lo) * t), t]; }, pt = (a, q) => [Math.cos(a) * q, Math.sin(a) * q], line = [];
       const n = Math.round((c1 - c0) / TAU * N); for (let j = 1; j < n; j += 1) { const a = c0 + (c1 - c0) * j / n; line.push(pt(a, get(outer, a))); } for (let j = 10; j >= 0; j -= 1) { const [a, t] = sway(c1, j / 10, -1); line.push(pt(a, get(inner, a) * (1 - t) + get(outer, a) * t)); } for (let j = n - 1; j > 0; j -= 1) { const a = c0 + (c1 - c0) * j / n; line.push(pt(a, get(inner, a))); } for (let j = 0; j <= 10; j += 1) { const [a, t] = sway(c0, j / 10, 1); line.push(pt(a, get(inner, a) * (1 - t) + get(outer, a) * t)); }
       const g = cut(line, h, 0.008), m = M(0, DESK + 0.002, 0); top.add(g, m, "#FFFFFF", uv, 0); side.add(g, m, edge(h), null, 1);
@@ -154,7 +156,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   function boards(B) {
     const now = B.key + rob + B.hexes.map((h) => h.resource + h.number).join(); if (now === laid) return; laid = now; // a road or a village changes nothing here
     const top = new Sheet(), side = new Sheet(), face = new Sheet(), g = cut(hexPts(0.989), THICK, 0.006), disc = new CylinderGeometry(DISC, DISC, 0.05, 56), plate = cut(roundRect(HW, HH, 0.09), 0.055, 0.008);
-    B.hexes.filter((h) => h.resource !== "sea").forEach((h) => {
+    B.hexes.filter((h) => h.resource !== "sea" && !h.lake /* there the water of the sheet under it shows */).forEach((h) => {
       const r = rng(h.id * 31 + 5), gone = h.id === rob, i = Math.max(0, KINDS.indexOf(h.resource)), flip = h.id % 2 ? -1 : 1, m = M(h.x + (r() - 0.5) * 0.012, DESK + 0.012, h.z + (r() - 0.5) * 0.012, (r() - 0.5) * 0.02);
       top.add(g, m, gone && h.number ? BLOCKED : "#FFFFFF", (v) => [(i % 4 + 0.5 + v.x * flip * 0.5 * 0.99) / 4, 1 - (Math.floor(i / 4) + 0.5 + v.z * 0.5 * 0.99) / 2], 0); side.add(g, m, edge(THICK), null, 1);
       if (!h.number) return; const d = M(h.x + (r() - 0.5) * 0.02 - (gone ? 0.2 : 0), TOP + 0.025, h.z + 0.03 + (r() - 0.5) * 0.02 + (gone ? 0.12 : 0), (r() - 0.5) * 0.1); face.add(disc, d, (v, n) => (n.y > 0.9 ? (gone ? "#FFFFFF" : BRIGHT) : gone ? "#B8AE98" : "#D9CBA9"), (v) => (Math.abs(v.y - 0.025) < 1e-4 ? at(gone ? `x${h.number}` : h.number, DISC, DISC)(v) : [print.pos[2][0] + 0.002, 1 - print.pos[2][1] - 0.002]));
