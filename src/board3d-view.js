@@ -112,7 +112,7 @@ class View {
     const L = this.lent, g = this.g; if (!L) return; if (!L.box.isConnected) { this.unlend(); return; } if (document.hidden) { L.since = performance.now(); return; }
     if (!L.up && performance.now() - L.since > (this.always || window.__hold ? 2e5 : LENT_MS)) { this.lentBack(); return; }
     if (this.loading) return; if (this.board && this.style !== styleOf(g)) { this.drop(); } if (!this.board) { this.load().then(() => { if (this.lent) this.lentLook(); }); return; }
-    this.lentPut(); const v = this.board, r = L.box.getBoundingClientRect(), size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+    this.lentPut(); const v = this.board, r = L.box.getBoundingClientRect(), size = `${Math.round(r.width)}x${Math.round(r.height)}|${this.lentOverlay().map((q) => q.map((n) => Math.round(n / 6))).join(";")}`;
     try {
       const sig = this.mod.boardSig(g), first = L.sig === "", moved = sig !== L.sig || size !== L.size; if (moved) { L.sig = sig; this.sig = sig; this.markKey = null; v.steep?.(false); v.spots?.(null); v.light?.([]); v.toss?.clear?.(); v.set(this.mod.position(g), 0); v.finish?.(); if (size !== L.size || first) { L.size = size; v.resize(); L.box.querySelector(".rs-marks, .gs-rp-glow")?.setAttribute("viewBox", `0 0 ${Math.round(r.width)} ${Math.round(r.height)}`); } v.home(true); }
       if (v.ready === false) { if (L.up) L.since = performance.now(); L.up = false; this.canvas.style.visibility = "hidden"; this.lentPut(); if (v.running) v.stop(); /* nothing to draw before there is land; ready starts it */ return; } L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g._rpMarks?.(); }
@@ -133,7 +133,9 @@ class View {
   lentAt(p) { const L = this.lent; if (!L?.up || !this.board) return null; const [a, b] = this.mod.toBoard(this.g, p.x, p.y); return this.board.project(a, this.board._.TOP, b); }
   get lentScale() { return this.lent?.up && this.board ? this.board.ppu / this.g.geometry.hexSize : null; }
   /** What the 3D board keeps free in the box: the row with the chances and Play above, the switch A / B below. The same for every step, so the island stands still. */
-  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), r = L.box.getBoundingClientRect(), w = r.width, h = r.height; const out = this.style === "table"; /* its harbour signs stand out beside the land, on every side */ return { x: out ? 20 : 6, top: rs ? (out ? 74 : 52) : out ? 26 : 10, bottom: rs ? (out ? 92 : 66) : out ? 26 : 10, keep: [], under: rs ? [[0, 0, w * 0.64, 53], [w - 94, 0, w, 50], [w / 2 - 78, h - 60, w / 2 + 78, h]] : [], moonAt: null }; }
+  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), out = this.style === "table"; /* its harbour signs stand out beside the land, on every side */ return { x: out ? 20 : 6, top: rs ? (out ? 74 : 52) : out ? 26 : 10, bottom: rs ? (out ? 92 : 66) : out ? 26 : 10, keep: [], whole: true /* no sign off the screen */, under: this.lentOverlay(), moonAt: null }; }
+  /** What lies over the box: the chances, Play and the switch, in px of the box. The harbour signs keep off them. */
+  lentOverlay() { const b = this.lent.box, R = b.getBoundingClientRect(); return [...b.querySelectorAll(".rs-wc > *, .rs-pbp, .rs-tog")].map((e) => e.getBoundingClientRect()).filter((q) => q.width && q.height).map((q) => [q.left - R.left - 4, q.top - R.top - 3, q.right - R.left + 4, q.bottom - R.top + 3]); }
   choice(on) {
     if (this.lent) this.lentBack(true);
     if (this.dead) setTimeout(() => document.dispatchEvent(new CustomEvent("colonist:board3d")), 0);
