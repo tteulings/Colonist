@@ -63,13 +63,21 @@ export function makeTerrain(B, home, world = null) {
     b.add(g, M(X0, TOP + H / 2 - 0.03, Z0, i * 1.1 + id), (X, Y, Z) => { const t = Y / H + 0.5; return dim(t > snow + 0.09 * Math.sin(Math.atan2(Z, X) * 3 + i) ? "#F7FAFC" : ["#76869A", "#8A9AAD", "#7D8DA0", "#98A7B8", "#8595A8", "#A8B5C4", "#93A2B4", "#B0BCC9", "#A3B1C0"][Math.min(8, Math.floor(t * 9))]); });
   }
 
+  // w99 the realistic world in the season: a few decorated firs, on each desert (away from the robber's spot) and on the two forests nearest
+  // the middle, clear of the towns; part of the tile's own decor (no draw call of their own; the lights glow at night)
+  const FIR_WOODS = new Set(HEX.filter((h) => h.resource === "wood" && !h.lake).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 2).map((h) => h.id));
+  function worldFir(h, kind, decor) {
+    if (!SEASON?.tree || !(kind === "desert" || (kind === "wood" && FIR_WOODS.has(h.id)))) return;
+    const towns = placesOn(h), desert = kind === "desert", spot = [[-0.4, 0.14], [-0.3, -0.36], [0.02, 0.46], [-0.06, -0.48], [0.4, 0.26], [-0.46, -0.1]].find(([x, z]) => towns.every((n) => Math.hypot(h.x + x - n.x, h.z + z - n.z) > (desert ? 0.55 : 0.5)) && Math.hypot(x, z) > 0.36 /* off the number */ && (!desert || Math.hypot(x - ROB.x, z - ROB.z) > 0.55) /* and off the robber's place */);
+    if (spot) decoratedFir(decor, h.x + spot[0], ground(h, spot[0], spot[1]) - 0.01, h.z + spot[1], desert ? 1.7 : 0.8); // the desert's one is the big one: lights and a star
+  }
   function buildTile(h) {
     const land = new Batch(), decor = new Batch(), out = { pines: [], trees: [], grain: [], sheep: [], sails: [], wheels: [], houses: [] }, dark = robbed(h), dim = (c) => (dark ? mixc(c, CLIFF, 0.42) : col(c)), shade = dark ? 0.62 : 1, kind = h.lake ? "lake" : h.resource;
     if (kind === "sea") return { frozen: null, ...out };
     if (world) { const towns = placesOn(h), none = { quad() {}, tri() {} }; Object.assign(out, world.plant(h, (x, z, r) => !towns.some((n) => { const dx = h.x + x - n.x, dz = h.z + z - n.z, d = Math.hypot(dx, dz), c = n.structure === "city", off = Math.abs(Math.atan2(dx * (h.z - n.z) - dz * (h.x - n.x), dx * (h.x - n.x) + dz * (h.z - n.z))); return d < (c ? 0.44 : 0.32 * B.big) + r || (d < (c ? 0.76 : 0.64) && off < 0.62); }) && !(dark && Math.hypot(x - ROB.x, z - ROB.z) < 0.17 + r)));
       if (kind === "sheep") { const R0 = rng(h.id * 977 + 4); for (let i = 0; i < 60 && out.sheep.length < 14; i += 1) { const x = (R0() * 2 - 1) * 0.7, z = (R0() * 2 - 1) * 0.75; if (roam(h, x, z)) out.sheep.push({ h, x, z, k: R0(), a: R0() * 6, s: 0.7 }); } }
       if (kind === "fog") { const r0 = rng(h.id * 977 + 77); for (let i = 0; i < 17; i += 1) { const a = i * 2.4, r = 0.1 + 0.62 * Math.sqrt(i / 17), s = 0.13 + r0() * 0.12; decor.add(ico(s, 1), M(h.x + Math.cos(a) * r, TOP + 0.05 + r0() * 0.05, h.z + Math.sin(a) * r, r0() * 6, [1.5, 0.45, 1.2]), "#DCE6EA"); } }
-      if (isLand(h)) { const big = bigOn(h); towns.forEach((n) => works(h, n, big.has(n.id), none, decor, out, dim, shade)); out.grain = []; } return { frozen: [none, decor.freeze()], ...out }; }
+      if (isLand(h)) { const big = bigOn(h); towns.forEach((n) => works(h, n, big.has(n.id), none, decor, out, dim, shade)); out.grain = []; } worldFir(h, kind, decor); return { frozen: [none, decor.freeze()], ...out }; }
     const T = P[kind], pits = pitsOf(h);
     // the beach under every tile, sloping into the water; left out under the middle (a pit is dug deeper than the beach)
     if (kind !== "fog") {
@@ -133,9 +141,9 @@ export function makeTerrain(B, home, world = null) {
       scatter(6, 0.06, 9, { used: cand.map(([x, z, r]) => ({ x, z, r: r * 0.8 })), side: 0.09 }).forEach((p) => decor.add(ico(0.045 + p.k * 0.035), M(...on(p, 0.01), p.a, [1.2, 0.8, 1]), dim(p.k > 0.5 ? "#A9B5C2" : "#7C8B9C")));
     }
     if (kind === "desert" && SEASON?.tree) { // w92 the decorated fir, on the side away from the robber's spot (ROB), clear of the towns
-      const spot = [[-0.36, 0.16], [-0.3, -0.34], [0.05, 0.42], [-0.05, -0.45]].find(([x, z]) => clear(x, z, 0.14, { town: 0.62 }) && Math.hypot(x - ROB.x, z - ROB.z) > 0.42);
-      if (spot) { const [x, z] = spot, y = ground(h, x, z), X = h.x + x, Z = h.z + z; used.push({ x, z, r: 0.2 });
-        decoratedFir(decor, X, y, Z);
+      const spot = [[-0.4, 0.16], [-0.32, -0.36], [0.04, 0.46], [-0.05, -0.48]].find(([x, z]) => clear(x, z, 0.18, { town: 0.62 }) && Math.hypot(x, z) > 0.36 && Math.hypot(x - ROB.x, z - ROB.z) > 0.5);
+      if (spot) { const [x, z] = spot, y = ground(h, x, z), X = h.x + x, Z = h.z + z; used.push({ x, z, r: 0.26 });
+        decoratedFir(decor, X, y, Z, 1.45); // w99 larger: it is the tree of the board
       }
     }
     if (kind === "desert") {

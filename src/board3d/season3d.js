@@ -38,3 +38,29 @@ export function roofSnow(b, o) {
 export function gableLights(b, W, H, R, z) {
   [0.12, 0.34, 0.56, 0.78].forEach((t, i) => [-1, 1].forEach((sd) => b.add(ico(0.0042), M(sd * (W / 2) * (1 - t), H + (R - H) * t - 0.004, z), BULBS[(i + (sd > 0 ? 2 : 0)) % 4], LAMP)));
 }
+
+// ── w99 the realistic world (./world.js): the snow goes into its shaders when they are made, so it costs no draw call and no texture ──
+// The ground painter (baked once into the ground texture): the snow line on the mountains lower down, and soft white bands where the eye
+// expects snow: the verges of the tracks between the tiles, the lines between fields and pastures (the hedges), the grass rim along the coast;
+// the middle of every tile keeps its colour. Trees and hedges (the leafy material) get white tops.
+// Roofs: ridgeSnow() below. Roads, walls, numbers, signs, building spots and the pieces' rings stay as they are.
+const P_ORE = "sn = smoothstep(.30, .44, h +", P_END = "    return c; }\n  void main(){";
+const P_LAYER = "    { float lay = smoothstep(.125, .15, y) * (1. - smoothstep(.5, .9, sl)); vec2 pw2 = p + wb * .5 + (vec2(vn(p * 1.9 + 9.), vn(p * 1.9 + 77.)) - .5) * .045; float s2 = 1. - inhex(pw2 - mid(axial(pw2))), band = out_ ? 0. : 1. - smoothstep(.022, .075, s2); if (!out_ && (abs(t.r - 2.) < .5 || abs(t.r - 3.) < .5)) band = max(band, 1. - smoothstep(.007, .03, parcel(t.g, l).x)); band = max(band, smoothstep(.02, .22, coast) * (1. - smoothstep(.45, .8, coast))); c.rgb = mix(c.rgb, vec3(.84, .88, .93), band * lay * .82); c.w *= 1. - band * lay * .5; }\n";
+const R_AT2 = "N = normalize(N + (vec3(t.r, t.g, t.b) - .5) * 1.2 + (t3.rgb - .5) * 1.3 * near);", R_SNOW = " alb = mix(alb, vec3(.86, .90, .95), smoothstep(.5, .78, N.y) * .9); /* w99 snow on the tops of the trees */";
+/** Gives a material of the world its winter, in the season with the setting on (anything else passes unchanged). */
+export function seasonWorld(m) {
+  if (!m?.isShaderMaterial || !look()?.snow) return m;
+  const f = m.fragmentShader || "";
+  if (f.includes(P_ORE) && f.includes(P_END)) m.fragmentShader = f.replace(P_ORE, "sn = smoothstep(.15, .29, h +").replace(P_END, P_LAYER + P_END);
+  else if (f.includes(R_AT2)) m.fragmentShader = f.replace(R_AT2, R_AT2 + R_SNOW);
+  return m;
+}
+
+/** w99 The realistic world's houses (./world-town.js): a cap of snow along the ridge only, so the seat's colour stays on most of the roof.
+ *  gable: the two slopes from (±X, y0) up to the ridge (0, R) over z = -Z..Z; hip: the long slopes A-C-Q-P and F-G-P-Q. */
+export function ridgeSnow(b, o) {
+  if (!look()?.snow) return;
+  const t = 0.72, up = 0.0014, S = col(SNOW3), L = (a, c) => a.map((v, i) => v + (c[i] - v) * t);
+  if (o.gable) { const { X, Z, y0, R } = o, x = X * (1 - t), y = y0 + (R - y0) * t + up; b.quad([x, y, Z], [x, y, -Z], [0, R + up, -Z], [0, R + up, Z], S); b.quad([-x, y, -Z], [-x, y, Z], [0, R + up, Z], [0, R + up, -Z], S); return; }
+  const { A, C, F, G, P, Q } = o, lift = (v) => [v[0], v[1] + up, v[2]]; b.quad(lift(L(A, P)), lift(L(C, Q)), lift(Q), lift(P), S); b.quad(lift(L(F, Q)), lift(L(G, P)), lift(P), lift(Q), S);
+}
