@@ -199,7 +199,9 @@ class View {
     if (wide) { const put = (r, m = 6) => r && keep.push([r.left - w.left - m, r.top - w.top - m, r.right - w.left + m, r.bottom - w.top + m]); document.querySelectorAll("#boardWrap .board-tools .btn").forEach((b) => put(box(b))); if (phone) keep.push([w.width - 160, top - 6, w.width, top + 50]); /* the dice */ else keep.push([0, 0, 250, 104]); /* whose turn */ }
     const zoom = phone && !wide && tools && this.night_ ? box("#boardWrap .board-tools .btn") : null; /* the moon hangs at the height of the zoom buttons, as on the flat board: there the sea may not fade away */
     el.style.setProperty("--b3dt", zoom ? "12px" : phone ? `${Math.min(this.style === "world" && !this.night_ ? 130 : 72, Math.round(wide ? Math.max(0, top - 12) : top))}px` : "0px"); el.style.setProperty("--b3db", !phone ? "0px" : wide ? "10px" : this.style === "world" && !this.night_ ? "125px" : "40px"); // where the 3D sea fades into the page's
-    return { x: phone && !wide ? 16 : 12 /* the outermost city stays whole */, top, bottom, keep, moonAt: zoom ? [Math.round(w.width * 0.8), Math.round(zoom.top + zoom.height / 2 - w.top)] : null };
+    const under = [...document.querySelectorAll("#boardWrap .board-tools .btn")].map(box).filter(Boolean), sw = box("#b3dBtn"), d = this.dice(); if (sw) under.push({ left: sw.left, top: sw.top, right: Math.max(sw.right, sw.left + 64) /* "3D" becomes a longer word */, bottom: sw.bottom }); under.push({ left: d[0], top: d[1], right: d[2], bottom: d[3] }); /* also while there are no dice: the signs stay where they are */
+    under.forEach((r, i) => { under[i] = [r.left - w.left - 3, r.top - w.top - 3, r.right - w.left + 3, r.bottom - w.top + 3]; }); // no harbour sign under a button
+    return { x: phone && !wide ? 16 : 12 /* the outermost city stays whole */, top, bottom, keep, under, moonAt: zoom ? [Math.round(w.width * 0.8), Math.round(zoom.top + zoom.height / 2 - w.top)] : null };
   }
   /** The flat board takes over. ms: the island first lies down until it covers the flat board; the game itself is on the flat board from the first moment (a tap counts there, see tap()). */
   flat(ms = 0, then = null) {
