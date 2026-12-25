@@ -250,7 +250,6 @@ export class SettingsUI {
         link("about", "About Katan", val(esc(`${newer ? tt("Version {x} is ready", { x: upd.version }) : tt("Version {x}", { x: APP_VERSION })} · ${tt("save your data")}`))))}
       ${feedback().settingsHtml(link("intro", esc(tt("How does Katan work?")), esc(tt("Cards, robber, winning"))))}`;
     this.mount("sound", this.soundPane);
-    body.querySelectorAll(".st-lk-3d").forEach((i) => i.addEventListener("error", (e) => e.target.remove()));
   }
 
   /** Layer: placing, undo, the bots' thoughts, the explained set-up */

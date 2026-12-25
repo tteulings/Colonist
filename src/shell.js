@@ -401,15 +401,19 @@ export class Home {
   /** w110 The Style row: the chosen style is always whole in view. */
   revealStyle() {
     const row = this.el?.querySelector(".hm-sys"), c = row?.querySelector(".hm-sy.on"); if (!row) return;
-    if (c) { const l = c.offsetLeft - row.offsetLeft, max = row.scrollWidth - row.clientWidth, room = 26; if (l < row.scrollLeft + (l > 0 ? room : 0) || l + c.offsetWidth > row.scrollLeft + row.clientWidth - room) row.scrollLeft = Math.min(max, Math.max(0, l - room)); } // (the next one shows whole too)
+    if (c && [...row.children].includes(c)) { // as many whole cards as possible, the chosen one among them, clear of the fade at the edges where there is room
+      const W = row.clientWidth, max = Math.max(0, row.scrollWidth - W), at = [...row.children].map((e) => [e.offsetLeft - row.offsetLeft, e.offsetLeft - row.offsetLeft + e.offsetWidth]), k = [...row.children].indexOf(c), F = 14, fit = (x) => Math.min(max, Math.max(0, x)), whole = (x) => at.filter(([l, r]) => l >= x && r <= x + W).length, clear = (x) => at[k][0] - x >= (x > 0 ? F : 0) && at[k][1] - x <= W - (x < max ? F : 0), now = row.scrollLeft;
+      const spots = [now, fit(at[k][0] - F - 2), ...(k ? [fit(at[k - 1][0] - F - 2)] : []), ...(at[k + 1] ? [fit(at[k + 1][1] - W)] : [])].filter((x) => at[k][0] >= x && at[k][1] <= x + W), good = (x) => (whole(x) > 1 ? 2 : 0) + (clear(x) ? 1 : 0);
+      const best = spots.reduce((a, x) => (a == null || good(x) > good(a) ? x : a), null) ?? fit(at[k][0] - F - 2); if (best !== now) row.scrollLeft = best;
+    }
     this.mapFade(row);
   }
   /** w51 r5 the map row fades at an edge where more cards wait (the cue that it scrolls); the listener is set once per rendered row. */
   mapFade(row) {
-    const wrap = row?.parentElement; if (!wrap) return;
+    const wrap = row?.parentElement, F = row?.classList.contains("hm-sys") ? 14 : 26 /* how wide the fade is (themes/shell.css) */; if (!wrap) return;
     const set = () => {
       const max = row.scrollWidth - row.clientWidth, c = row.querySelector(".on"), l = c ? c.offsetLeft - row.offsetLeft - row.scrollLeft : -99, end = row.clientWidth - l - (c?.offsetWidth || 0), whole = l > -4 && end > -4; // the ring of the chosen card, whole in view, never fades
-      wrap.toggleAttribute("data-more-r", row.scrollLeft < max - 4 && !(whole && end < 26)); wrap.toggleAttribute("data-more-l", row.scrollLeft > 4 && !(whole && l < 26));
+      wrap.toggleAttribute("data-more-r", row.scrollLeft < max - 4 && !(whole && end < F)); wrap.toggleAttribute("data-more-l", row.scrollLeft > 4 && !(whole && l < F));
     };
     if (!row.__fade) { row.__fade = true; row.addEventListener("scroll", set, { passive: true }); }
     set();
