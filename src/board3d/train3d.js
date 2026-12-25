@@ -37,8 +37,8 @@ const LOAD = {
 function carGeo(load) {
   const b = new Batch();
   b.add(box(0.11, 0.012, 0.064), M(0, 0.032, 0), FRAME);
-  // a low open box in the player's colour, light top edge
-  b.add(box(0.104, 0.03, 0.06), M(0, 0.053, 0), "#FFFFFF", SEAT); b.add(box(0.108, 0.004, 0.064), M(0, 0.069, 0), "#F2EAD6");
+  // a low open box in light wood with a band in the player's colour, light top edge
+  b.add(box(0.104, 0.03, 0.06), M(0, 0.053, 0), "#EBD7AE"); b.add(box(0.106, 0.009, 0.062), M(0, 0.047, 0), "#FFFFFF", SEAT); b.add(box(0.108, 0.004, 0.064), M(0, 0.069, 0), "#F2EAD6"); // light wood, a band in the player's colour
   LOAD[load]?.(b);
   wheels(b, [-0.032, 0.032], 0.018);
   return b.build();

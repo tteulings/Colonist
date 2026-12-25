@@ -19,7 +19,7 @@
 //    and scale (drawPatchesArt / landCache), rebuilt only when the towns, robber, fog, palette or the layer (theme, style, zoom level) change, and
 //    drawn as vectors only while a patch grows in; a pinch scales the bitmap. The Classic style's canvas draws them as vectors with the board
 //    (drawPatchesWorld). A drawing failure turns the land off, never the board. They show while the setting is on (also with reduced motion).
-import { trainPieces, drawLoco, drawCar, drawPuff, drawRails } from "./train.js"; // w94 the train instead of the covered wagon
+import { trainPieces, drawLoco, drawCar, drawLocoEnd, drawCarEnd, drawPuff, drawRails } from "./train.js"; // w94 the train instead of the covered wagon
 const trainRails = () => { try { return localStorage.getItem("colonist.trainRails") === "on"; } catch (_) { return false; } }; // (rails under the train: to compare, off by default)
 import { motionReduced } from "./manager.js";
 import { harbourBadges, harbourScale } from "./art-util.js";
@@ -500,7 +500,7 @@ export class BoardLife {
   wagonSprite(w, now, px, night) {
     // w94 a small steam train (src/themes/train.js): the locomotive and two cars, each at its own place along the road (they follow
     // each other round a corner); turning back it reverses (the locomotive keeps facing the way it came). As long as the wagon was, a bit longer.
-    const S = this.sim, b = Math.max(this.hs * 0.18, 7.7 * px);
+    const S = this.sim, b = Math.max(this.hs * 0.18, 7.7 * px) * 1.25; // (1.25 x the wagon's b: the train is lower and slimmer)
     const at = (d) => { if (d >= 0 && d <= w.L) return S.at(w, d); const e = S.at(w, d < 0 ? 0 : w.L), dd = d < 0 ? d : d - w.L; return { x: e.x + Math.cos(e.ang) * dd, y: e.y + Math.sin(e.ang) * dd, ang: e.ang }; };
     const P = trainPieces(at, w, b);
     // solid along the road: it fades only at its route's ends and, whole, near the pirate or into the fog (behind the robber it is clipped)
@@ -512,7 +512,8 @@ export class BoardLife {
     const jolt = st < 1 ? Math.sin(st * Math.PI) * b * 0.3 : 0; // a small startled jump when it has to turn back
     P.forEach((q) => {
       const flip = (Math.cos(q.ang) < 0 ? -1 : 1) * (w.back ? -1 : 1); let rel = flip * (w.back ? -1 : 1) > 0 ? q.ang : Math.PI - q.ang; while (rel > Math.PI) rel -= TAU; while (rel < -Math.PI) rel += TAU;
-      q.flip = flip; q.tilt = Math.round((Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0) * 100) / 100; q.y += b * 0.25 - jolt;
+      q.end = Math.abs(Math.cos(q.ang)) < 0.42; q.front = Math.sin(q.ang) * (w.back ? -1 : 1) > 0; // a road up or down the screen: seen end-on (the front when it comes down)
+      q.flip = flip; q.tilt = q.end ? 0 : Math.round((Math.abs(rel) < 0.9 ? Math.max(-0.22, Math.min(0.22, rel * 0.4)) : 0) * 100) / 100; q.y += b * 0.25 - jolt;
     });
     // now and then a small puff of steam (about every 6 to 9 s, 1.4 s long); none while it stands startled
     if (!w._puff || now > w._puff + 1400) w._puff = (w._puff ? w._puff : now - 2000 * ((w.phase || 0) % 1)) + 6000 + ((Math.sin((w.phase || 1) * 97 + (w._puff || 0)) + 1) * 1500);
@@ -520,7 +521,7 @@ export class BoardLife {
     const rails = trainRails();
     if (!w._cargo) w._cargo = this.cargoFor(P[0]);
     const ax = P[0].x, ay = P[0].y, r0 = (v) => Math.round(v * 4) / 4;
-    const sig = `${P.map((q) => `${r0(q.x - ax)},${r0(q.y - ay)},${q.flip},${q.tilt}`).join(";")}|${pt}|${b.toFixed(3)}|${w.seat}|${night}|${rails}`;
+    const sig = `${P.map((q) => `${r0(q.x - ax)},${r0(q.y - ay)},${q.end ? (q.front ? "F" : "B") : q.flip},${q.tilt}`).join(";")}|${pt}|${b.toFixed(3)}|${w.seat}|${night}|${rails}`;
     const xs = P.map((q) => q.x), ys = P.map((q) => q.y);
     this.sprite(w, { ax, ay, box: [Math.min(...xs) - 1.1 * b, Math.min(...ys) - 1.7 * b, Math.max(...xs) + 1.1 * b, Math.max(...ys) + 0.95 * b], z: 5, a, sig, live: under.size > 0, paint: (ctx) => this.drawTrain(ctx, { P, b, under, cx, cy, rr, seat: w.seat, pt, rails, cargo: w._cargo, at, w }, px, night) });
   }
@@ -542,15 +543,15 @@ export class BoardLife {
       ctx.clip(clip, "evenodd");
     });
     if (q.rails) { const d0 = Math.min(q.w.d, q.w.d + (q.w.back ? 1 : -1) * 2.6 * b) - 0.6 * b, d1 = Math.max(q.w.d, q.w.d + (q.w.back ? 1 : -1) * 2.6 * b) + 0.6 * b, pts = []; for (let d = d0; d <= d1 + 1e-6; d += b * 0.22) { const p = q.at(d); pts.push({ x: p.x, y: p.y + b * 0.06, ang: p.ang }); } drawRails(ctx, pts, b * 0.2, night); }
-    // back to front on the screen: the lower piece last
-    [...P].sort((x, y) => x.y - y.y).forEach((p) => {
-      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.flip, 1); ctx.rotate(p.tilt);
-      // a light halo round each piece (as the pieces on the board have), so it reads on a road of the same colour
-      if ("filter" in ctx) { const h = Math.max(1, 1.4 * px); ctx.filter = `drop-shadow(0 0 ${h}px ${night ? "rgba(240,232,214,.9)" : "#FFFBF0"}) drop-shadow(0 0 ${h * 0.6}px ${night ? "rgba(240,232,214,.9)" : "#FFFBF0"})`; }
-      if (p.kind === "loco") drawLoco(ctx, b, c, night, lw, ink); else drawCar(ctx, b, c, q.cargo[p.i - 1], night, lw, ink);
-      ctx.filter = "none"; if (p.kind === "loco" && q.pt >= 0) drawPuff(ctx, b, q.pt, night);
+    // back to front on the screen: the lower piece last; flat crisp shapes (train.js), no filter
+    const order = [...P].sort((x, y) => x.y - y.y), place = (c2, p) => { c2.translate(p.x, p.y); c2.scale(p.flip, 1); if (!p.end) c2.rotate(p.tilt); };
+    order.forEach((p) => {
+      ctx.save(); place(ctx, p);
+      if (p.end) { if (p.kind === "loco") drawLocoEnd(ctx, b, c, night, lw, ink, p.front); else drawCarEnd(ctx, b, c, q.cargo[p.i - 1], night, lw, ink); }
+      else if (p.kind === "loco") drawLoco(ctx, b, c, night, lw, ink); else drawCar(ctx, b, c, q.cargo[p.i - 1], night, lw, ink);
       ctx.restore();
     });
+    const lp = order.find((p) => p.kind === "loco"); if (lp && q.pt >= 0) { ctx.save(); place(ctx, lp); if (lp.end) ctx.translate(-0.42 * b, 0); drawPuff(ctx, b, q.pt, night); ctx.restore(); }
     ctx.restore();
   }
 
