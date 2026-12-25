@@ -19,34 +19,42 @@ void main(){
   gl_FragColor = vec4(c, uA);
 }`;
 
-/** makeRaft(scene, { own, radius(): where the island ends (as far as the dice are concerned), signs(): [[x, z]] harbour signs, light(): { sun: Vector3 towards it, night } })
- *  → the "table" makeToss needs: reach, floor, inWay, signs, rest, roll, rolling, clearDice, busy, dice; and away(): the dice and the raft are gone (a moment after the result). */
-export function makeRaft(scene, { own, radius, signs = () => [], light }) {
+/** S: the dice of the island are 1.5 times those of the table (the values must be read at 360). The throw is worked out at the table's size (./dice.js) and shown S times
+ *  as large: toss.js sees everything here divided by S ("die units"), the scene gets it back multiplied. */
+export const S = 1.5;
+/** makeRaft(scene, { own, radius(): where the island ends for the dice, in world units, signs(): [[x, z]] harbour signs, boats(): [[x, z]], light(): { sun, night } })
+ *  → the "table" makeToss needs (in die units): reach, floor, inWay, signs, fixed(V), rest, roll, rolling, clearDice, busy, dice; view(V): the starting view in die units. */
+export function makeRaft(scene, { own, radius, signs = () => [], boats = () => [], light }) {
   const dieGeo = own((() => { const g = new BoxGeometry(DIE, DIE, DIE, 10, 10, 10).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal, r = 0.075, q = new Vector3(), c = new Vector3(), k = HALF - r; for (let i = 0; i < p.count; i += 1) { q.fromBufferAttribute(p, i); c.set(...[q.x, q.y, q.z].map((v) => Math.min(k, Math.max(-k, v)))); q.sub(c).normalize(); n.setXYZ(i, q.x, q.y, q.z); q.multiplyScalar(r).add(c); p.setXYZ(i, q.x, q.y, q.z); } return g; })());
   const sunU = { uSun: { value: new Vector3(0, 1, 0) }, uSunC: { value: new Vector3(0.8, 0.78, 0.72) }, uSky: { value: new Vector3(0.42, 0.45, 0.5) } };
-  const dice = [0, 1].map((i) => { const u = { ...sunU, uHalf: { value: HALF }, uPips: { value: [1, 6, 2, 5, 3, 4] }, uA: { value: 1 } }, m = own(new ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS, transparent: true })), e = new Mesh(dieGeo, m); e.frustumCulled = false; e.visible = false; e.renderOrder = 11; e.name = `die${i}`; e.raycast = () => {}; scene.add(e); return { e, u }; });
-  // the raft: a few planks side by side on two cross beams, a little lower at the rim than the deck
-  const raft = new Mesh(undefined, own(new MeshLambertMaterial({ vertexColors: true }))); raft.visible = false; raft.renderOrder = 2; raft.frustumCulled = false; raft.raycast = () => {}; scene.add(raft);
-  let size = null; const build = (w, d) => { const b = new Batch(), n = Math.max(4, Math.round(w / 0.32)), pw = w / n; for (let i = 0; i < n; i += 1) b.add(new BoxGeometry(pw * 0.92, 0.05, d * (0.96 + 0.02 * ((i * 7) % 3))), M(-w / 2 + pw * (i + 0.5), DECK - 0.025, 0), i % 2 ? "#7E5733" : "#9A6B3F");
-    [-1, 1].forEach((k) => b.add(new BoxGeometry(w * 1.04, 0.04, 0.09), M(0, DECK - 0.065, k * d * 0.32), "#5E3E24")); raft.geometry.dispose(); raft.geometry = b.build(); };
-  let act = null, room = null, gone = 0, restAt = 0;
-  const pose = (t) => { const F = act.t.frames, s = Math.min(F.length - 1, t * 120), i = Math.floor(s), f = s - i, A = F[i], B1 = F[Math.min(F.length - 1, i + 1)]; dice.forEach((d, k) => { const a = A[k], b = B1[k]; d.e.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); d.e.quaternion.set(a[3], a[4], a[5], a[6]).slerp(d.e.quaternion.clone().set(b[3], b[4], b[5], b[6]), f); }); };
+  const dice = [0, 1].map((i) => { const u = { ...sunU, uHalf: { value: HALF }, uPips: { value: [1, 6, 2, 5, 3, 4] }, uA: { value: 1 } }, m = own(new ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS, transparent: true })), e = new Mesh(dieGeo, m); e.scale.setScalar(S); e.frustumCulled = false; e.visible = false; e.renderOrder = 11; e.name = `die${i}`; e.raycast = () => {}; scene.add(e); return { e, u }; });
+  // the raft: planks side by side on two cross beams; one mesh, one draw call
+  const wood = own(new MeshLambertMaterial({ vertexColors: true, transparent: true })), raft = new Mesh(undefined, wood); raft.visible = false; raft.renderOrder = 2; raft.frustumCulled = false; raft.raycast = () => {}; scene.add(raft);
+  let size = null; const build = (w, d) => { const b = new Batch(), n = Math.max(5, Math.round(w / 0.3)), pw = w / n; for (let i = 0; i < n; i += 1) b.add(new BoxGeometry(pw * 0.9, 0.06, d * (0.94 + 0.03 * ((i * 7) % 3))), M(-w / 2 + pw * (i + 0.5), DECK - 0.03, 0), ["#9A6B3F", "#8A5E36", "#A5764A"][i % 3]);
+    [-1, 1].forEach((k) => b.add(new BoxGeometry(w * 1.05, 0.05, 0.12), M(0, DECK - 0.075, k * d * 0.3), "#5E3E24")); raft.geometry.dispose(); raft.geometry = b.build(); };
+  let act = null, room = null, restAt = 0, since = 0, toss = null; const DK = DECK / S;
+  const pose = (t) => { const F = act.t.frames, s = Math.min(F.length - 1, t * 120), i = Math.floor(s), f = s - i, A = F[i], B1 = F[Math.min(F.length - 1, i + 1)]; dice.forEach((d, k) => { const a = A[k], b = B1[k]; d.e.position.set((a[0] + (b[0] - a[0]) * f) * S, (a[1] + (b[1] - a[1]) * f) * S, (a[2] + (b[2] - a[2]) * f) * S); d.e.quaternion.set(a[3], a[4], a[5], a[6]).slerp(d.e.quaternion.clone().set(b[3], b[4], b[5], b[6]), f); }); };
   const lit = () => { const L = light(); sunU.uSun.value.copy(L.sun).normalize(); if (L.night) { sunU.uSunC.value.set(0.42, 0.46, 0.56); sunU.uSky.value.set(0.22, 0.25, 0.32); } else { sunU.uSunC.value.set(0.78, 0.74, 0.66); sunU.uSky.value.set(0.42, 0.45, 0.5); } };
-  const show = (r) => { room = r; const w = r.x1 - r.x0 + 0.3, d = r.z1 - r.z0 + 0.25; if (!size || size[0] !== w || size[1] !== d) { size = [w, d]; build(w, d); } raft.position.set((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2); raft.visible = true; dice.forEach((x) => { x.u.uA.value = 1; }); };
-  const reach = () => radius();
-  const inWay = (x, y, z) => Math.hypot(x, z) < radius() && y < TOP + 0.75;
+  /** the raft under the room of the throws (the same place for every roll on this screen), y: how far it has come up (0..1) */
+  const lay = (r, up, a = 1) => { wood.opacity = a; wood.depthWrite = a > 0.99; const w = (r.x1 - r.x0) * S + 0.35, d = (r.z1 - r.z0) * S + 0.3; if (!size || size[0] !== w || size[1] !== d) { size = [w, d]; build(w, d); } raft.position.set((r.x0 + r.x1) / 2 * S, -0.16 * (1 - up), (r.z0 + r.z1) / 2 * S); raft.visible = up > 0; };
+  const inWay = (x, y, z) => Math.hypot(x, z) * S < radius() && y * S < TOP + 0.75;
+  const quad = (x, z, a, b) => [[x - a, TOP + 0.05, z - b], [x + a, TOP + 0.05, z - b], [x + a, TOP + 0.05, z + b], [x - a, TOP + 0.05, z + b]];
   function roll(t, two, ms, { still = false, onLand } = {}) {
-    if (!t) return false; gone = 0; lit(); const r = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }; t.frames.at(-1).forEach((d) => { r.x0 = Math.min(r.x0, d[0] - HALF); r.x1 = Math.max(r.x1, d[0] + HALF); r.z0 = Math.min(r.z0, d[2] - HALF); r.z1 = Math.max(r.z1, d[2] + HALF); });
-    show(r); act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; t.pips(two).forEach((p, i) => { dice[i].u.uPips.value = p; dice[i].e.visible = true; }); if (still) { pose(99); act = null; restAt = performance.now(); return true; } restAt = 0; pose(0); return true;
+    if (!t) return false; lit(); room = toss?.room || room; act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; since = act.at; t.pips(two).forEach((p, i) => { dice[i].u.uPips.value = p; dice[i].u.uA.value = 1; dice[i].e.visible = true; });
+    if (still) { pose(99); act = null; restAt = performance.now(); if (room) lay(room, 1); return true; } restAt = 0; pose(0); if (room) lay(room, 0); return true;
   }
   /** The next picture of the throw; false when the dice lie still. */
-  function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (t >= act.t.end) { act = null; restAt = now; } return true; }
+  function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (room) lay(room, Math.min(1, t / Math.max(0.12, act.t.first))); /* it comes up while the dice fly in, and is there as they land */ if (t >= act.t.end) { act = null; restAt = now; } return true; }
   return {
-    reach, floor: DECK, inWay, get signs() { return signs().map(([x, z]) => [[x - 0.3, TOP + 0.05, z - 0.18], [x + 0.3, TOP + 0.05, z - 0.18], [x + 0.3, TOP + 0.05, z + 0.18], [x - 0.3, TOP + 0.05, z + 0.18]]); },
-    rest: (seed, r) => atRest({ seed, room: r, floor: DECK }), roll, rolling, dice, raft, get busy() { return !!act; }, get room() { return room; }, get restAt() { return restAt; }, get endT() { return act ? act.t.end : 0; }, set restAt(v) { restAt = v; },
-    clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); raft.visible = false; gone = 0; },
-    /** a moment after the result the dice and the raft fade out (s: seconds since they came to rest; calm: at once) */
-    fade(k) { dice.forEach((d) => { d.u.uA.value = k; }); raft.visible = k > 0.35; if (k <= 0) { dice.forEach((d) => { d.e.visible = false; }); raft.visible = false; } },
-    seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); }, light: lit,
+    reach: () => (radius() + 0.45) / S, floor: DK, inWay, get signs() { return signs().map(([x, z]) => quad(x / S, z / S, 0.3 / S, 0.18 / S)); },
+    /** where the raft may never lie, in px of the starting view: the harbour signs and the boats, with room to spare */
+    fixed: (V) => [...signs().map(([x, z]) => quad(x, z, 0.45, 0.3)), ...boats().map(([x, z]) => quad(x, z, 0.55, 0.55))].map((l) => { const p = l.map((q) => V.project(q.map((v) => v / S))), X = p.map((q) => q[0]), Y = p.map((q) => q[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }),
+    view: (V) => V && { ...V, key: `${V.key}:raft`, edge: V.edge / S, project: (p) => V.project([p[0] * S, p[1] * S, p[2] * S]) },
+    set toss(t) { toss = t; },
+    rest: (seed, r) => atRest({ seed, room: r, floor: DK }), roll, rolling, dice, raft, get busy() { return !!act; }, get shown() { return dice[0].e.visible; }, get restAt() { return restAt; }, set restAt(v) { restAt = v; }, get endT() { return act ? act.t.end : 0; },
+    clearDice() { act = null; restAt = 0; dice.forEach((d) => { d.e.visible = false; }); raft.visible = false; },
+    /** after the result: k from 1 (all there) to 0 (gone) */
+    fade(k) { dice.forEach((d) => { d.u.uA.value = k; }); if (room) lay(room, 1, k); /* the raft and the dice fade together */ if (k <= 0) { dice.forEach((d) => { d.e.visible = false; }); raft.visible = false; } },
+    seek(t) { act.at = performance.now() - t * 1000 / act.k; since = act.at; pose(t); if (room) lay(room, Math.min(1, t / Math.max(0.12, act.t.first))); }, light: lit,
   };
 }

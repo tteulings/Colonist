@@ -206,11 +206,14 @@ class View {
   /** The game rolled d1 and d2 and goes on in ms: two real dice show it, if the table is in sight and has room for them. True: then no other dice are needed. Never the other way round: nothing here decides or delays a thing. */
   throwDice(d1, d2, ms, still) {
     const snd = this.snd, toss = this.board?.toss, g = this.g; this.snd = null; clearTimeout(snd?.timer); let r = null; if (window.__colonistFlatDice && this.style !== "table") { snd?.play(); return false; } // (tests: the dice as they were before w112)
-    try { if (this.shown && toss && !this.covered()) r = toss.roll([d1, d2], g.rush ? null : this.throwSide(g.currentPlayer), ms, still); } catch (e) { console.warn("[3D board]", e); }
+    try { if (this.shown && toss && !this.covered() && this.raftGame(toss)) r = toss.roll([d1, d2], g.rush ? null : this.throwSide(g.currentPlayer), ms, still); } catch (e) { console.warn("[3D board]", e); }
     if (r) this.rolledTill = performance.now() + ms + 600; if (!snd) return !!r;
     if (!r?.land) snd.play(); else { const t0 = performance.now(), gen = g.gameGen; setTimeout(() => { const left = ms - (performance.now() - t0); if (left > 60 && g.gameGen === gen && !g.winner) snd.play(left / 600); }, r.land); } // the clacks begin as the first die lands, and never once the game has gone on
     return !!r;
   }
+  /** w112 On the island and the world: does this game throw its dice onto the raft? Decided once, at the first roll, and kept for the whole game: a map with no room for
+   *  the raft at this size (Double, New Shores, Mist at 360) has the drawn dice landing in the chip on every roll, never the one now and the other then. The table: always. */
+  raftGame(toss) { const g = this.g; if (this.style === "table") return true; if (this.raftFor?.gen !== g.gameGen) { try { toss.finish(0); } catch (_) { /* no throw: no raft */ } this.raftFor = { gen: g.gameGen, ok: !!toss.room }; } return this.raftFor.ok; }
   /** The sound of the roll waits for the dice (throwDice comes in the same breath); if none come it plays at once. */
   holdSound(play) { if (!this.shown || !this.board?.toss) return false; this.snd = { play, timer: setTimeout(() => { this.snd = null; play(); }, 0) }; return true; }
   /** Between two rolls: the last roll lies on the table (also in a game you open again), and the next throw is prepared in idle moments. */
