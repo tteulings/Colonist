@@ -12,7 +12,7 @@ import { look3d } from "./season3d.js";
 import { THINGS, findPlaces, lay } from "./table-season.js"; // w107 the season beside the board
 
 const THICK = 0.075, DESK = TOP - THICK - 0.012, SEA = 0.64, SIDE = 0.3 /* the sea left and right of the widest row: narrower, so that its edge stays on the screen while the tiles are as large as the screen allows */, HW = 0.47, HH = 0.3 /* half a harbour card */, DISC = 0.44, TAU = Math.PI * 2, S3 = Math.sqrt(3), KINDS = ["wood", "sheep", "wheat", "brick", "ore", "desert", "gold"];
-const BRIGHT = col("#FFFFFF").multiplyScalar(1.22) /* coated paper: the numbers stand out */, BLOCKED = new Color(-0.92, -0.93, -0.98) /* below zero: in grey, see ./photo.js */, CARD_EDGE = "#CDBE9F", CARD_CORE = "#9C8A6C";
+const BRIGHT = col("#FFFFFF").multiplyScalar(1.22) /* coated paper: the numbers stand out */, BLOCKED = new Color(-1, -1, -1) /* below zero: struck through, see ./photo.js */, CARD_EDGE = "#CDBE9F", CARD_CORE = "#9C8A6C";
 /** Triangles with a normal, a colour and a place in one texture. */
 class Sheet {
   constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.l = []; this.k = []; }
