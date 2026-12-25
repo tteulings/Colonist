@@ -502,14 +502,18 @@ export class BoardLife {
     // each other round a corner); turning back it reverses (the locomotive keeps facing the way it came). As long as the wagon was, a bit longer.
     const S = this.sim, b = Math.max(this.hs * 0.18, 7.7 * px) * 1.08; // (the locomotive and its car together about 20 css px at phone size, shorter than the wagon was)
     const at = (d) => { if (d >= 0 && d <= w.L) return S.at(w, d); const e = S.at(w, d < 0 ? 0 : w.L), dd = d < 0 ? d : d - w.L; return { x: e.x + Math.cos(e.ang) * dd, y: e.y + Math.sin(e.ang) * dd, ang: e.ang }; };
+    S.trainLen = 2.34 * b; S.trainTail = 1.7 * b; // (for the simulation: how long the train is, and how far it drives on into the house at the end)
     const P = trainPieces(at, w, b);
     // solid along the road: it fades only at its route's ends and, whole, near the pirate or into the fog (behind the robber it is clipped)
     const Z = P[P.length - 1], cx = (P[0].x + Z.x) / 2, cy = (P[0].y + Z.y) / 2 - 0.35 * b, rr = Math.hypot(P[0].x - Z.x, P[0].y - Z.y) / 2 + 0.9 * b;
-    const a = S.fade(w) * clamp01((this.gapTo(cx, cy, false, ["pir", "fog"]) - rr) / (rr * 0.3));
+    // no fade at a town end (it comes out from behind the house, see the cut below); a very short one at an open road end
+    const GN = this.g.geometry.nodes, ends = w.ends || (w.nodes ? [w.nodes[0], w.nodes[w.nodes.length - 1]] : [null, null]), town = (n) => n != null && !!GN[n]?.structure, f = this.hs * 0.08;
+    const fade = w.kind !== "road" ? S.fade(w) : (w.back || town(ends[0]) ? 1 : clamp01(w.d / f)) * Math.max(town(ends[1]) ? 1 : clamp01((w.L - w.d) / f), w.holdUntil ? clamp01(1 - (now - w.holdUntil) / 350) : 0) * (w.gone ? clamp01(1 - (now - w.gone) / 400) : 1);
+    const a = fade * clamp01((this.gapTo(cx, cy, false, ["pir", "fog"]) - rr) / (rr * 0.3));
     w._a = a;
     const under = new Set(); if (a > 0.01) this.touching(cx, cy, rr, under);
     // nothing over the house: at the towns at either end of its way the train goes behind the house (cut away there), piece by piece
-    if (a > 0.01 && w.nodes) [w.nodes[0], w.nodes[w.nodes.length - 1]].map((n) => this.g.geometry.nodes[n]).filter((t) => t?.structure).forEach((t) => { const h = { x: t.x, y: t.y - this.hs * 0.1, r: this.hs * 0.27 }; if (Math.hypot(h.x - cx, h.y - cy) < h.r + rr) under.add(h); });
+    if (a > 0.01) ends.filter(town).map((n) => GN[n]).forEach((t) => { const h = { x: t.x, y: t.y - this.hs * 0.1, r: this.hs * 0.27 }; if (Math.hypot(h.x - cx, h.y - cy) < h.r + rr) under.add(h); });
     const st = w.startle ? clamp01((now - w.startle) / 450) : 1;
     const jolt = st < 1 ? Math.sin(st * Math.PI) * b * 0.3 : 0; // a small startled jump when it has to turn back
     P.forEach((q) => {

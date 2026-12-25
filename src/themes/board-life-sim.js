@@ -113,6 +113,13 @@ export class LifeSim {
     return { pts, edges, cum, L: cum[cum.length - 1], d: 0, ...o };
   }
 
+  /** w94 the train (trainLen long, set by the living board) must be seen whole and solid for at least half of its way, else it does not
+   *  set off: at a town end it is behind the house for about 0.3 hex from the corner, at an open end it fades in a very short way. */
+  tooShort(p, townA, townB) {
+    const T = this.trainLen; if (!T) return false; const hs = this.hs, inA = townA ? hs * 0.25 : 0, inB = townB ? hs * 0.25 : 0;
+    return p.L - inA - inB - T < (p.L + (townB ? this.trainTail || 0 : 0)) / 2;
+  }
+
   seg(p, d = p.d) { let i = 0; while (i < p.cum.length - 2 && p.cum[i + 1] < d) i += 1; return i; }
 
   /** Position and heading at distance d (corners rounded over 0.1 hex). */
@@ -139,16 +146,17 @@ export class LifeSim {
     // a short way home: it drives on past its town, onto another of its own roads away from the robber, so the player sees it go
     const M = this.model, G = this.g.geometry, adj = p.kind === "road" ? M?.roadAdj.get(p.seat) : null;
     let len = 0; for (let k = 1; k < pts.length; k += 1) len += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+    let homeEnd = p.nodes ? p.nodes[0] : null;
     if (adj && p.nodes && len < this.hs * 0.9) {
       const avoid = new Set(M.blocked); avoid.add(p.edges[0]);
       const w = this.walk(adj, p.nodes[0], 2, () => false, avoid);
       if (w.edges.length) {
         const N = w.nodes.map((n) => ({ x: G.nodes[n].x, y: G.nodes[n].y })), Z = N[N.length - 1], Y = N[N.length - 2], dl = Math.hypot(Z.x - Y.x, Z.y - Y.y) || 1, cut = Math.min(this.hs * 0.45, dl * 0.6);
         N[N.length - 1] = { x: Z.x - ((Z.x - Y.x) / dl) * cut, y: Z.y - ((Z.y - Y.y) / dl) * cut };
-        pts.push(...N); edges.push(p.edges[0], ...w.edges);
+        pts.push(...N); edges.push(p.edges[0], ...w.edges); homeEnd = null;
       }
     }
-    Object.assign(p, this.path(pts, edges, { kind: p.kind, seat: p.seat, nodes: null, v: p.v * 1.3, back: true, phase: p.phase, startle: now, holdUntil: now + 750 }));
+    Object.assign(p, this.path(pts, edges, { kind: p.kind, seat: p.seat, nodes: null, ends: [null, homeEnd], tail: homeEnd != null ? this.trainTail || 0 : 0, v: p.v * 1.3, back: true, phase: p.phase, startle: now, holdUntil: now + 750 }));
   }
 
   walk(adj, start, maxE, stop, blocked, first = null) {
@@ -188,9 +196,11 @@ export class LifeSim {
     const endB = !!G.nodes[w.nodes[w.nodes.length - 1]].structure;
     let off = null;
     if (kind === "ship") { const side = this.R() < 0.5 ? 1 : -1; off = (n) => { const v = M.nodeN.get(n); return v ? { x: v.x * hs * 0.3 * side, y: v.y * hs * 0.3 * side } : null; }; }
-    const pts = this.trimmed(w.nodes, G.nodes[s].structure ? hs * 0.32 : hs * 0.42, endB ? hs * 0.32 : hs * 0.45, off); // an open road end: the wagon has faded before it (it is ~0.3 hex long)
+    const TR = kind === "road" ? 0.05 : 0.32; // w94 the train comes out of the house itself (it is drawn behind it there)
+    const pts = this.trimmed(w.nodes, G.nodes[s].structure ? hs * TR : hs * 0.42, endB ? hs * TR : hs * 0.45, off); // an open road end: the wagon has faded before it (it is ~0.3 hex long)
     const p = this.path(pts, w.edges, { kind, seat, nodes: w.nodes, v: hs * (kind === "ship" ? 0.24 : 0.3 + this.R() * 0.06), phase: this.R() * TAU });
     if (p.L < hs * 0.35) return null;
+    if (kind === "road") { if (this.tooShort(p, !!G.nodes[s].structure, endB)) return null; p.tail = endB ? this.trainTail || 0 : 0; }
     if (this.wagons.some((o) => { const q = this.at(o); return Math.hypot(q.x - pts[0].x, q.y - pts[0].y) < hs * 0.7; })) return null; // not on top of another
     this.wagons.push(p);
     return p;
@@ -262,7 +272,7 @@ export class LifeSim {
       w.d += w.v * dt * k;
     });
     this.boats.forEach((p) => { if (!(p.holdUntil && now < p.holdUntil)) p.d += p.v * dt * k; });
-    this.wagons = this.wagons.filter((p) => p.d < p.L && !(p.gone && now - p.gone > 450));
+    this.wagons = this.wagons.filter((p) => p.d < p.L + (p.tail || 0) && !(p.gone && now - p.gone > 450));
     this.boats = this.boats.filter((p) => p.d < p.L);
     // w82 calm: smoke from a few towns at a time (LIMITS.smokers, cities first), each for a while, then another; thin puffs some seconds apart,
     // at most one new puff in any 500 ms (after a pause the towns do not all puff at once)
@@ -366,8 +376,8 @@ export class LifeSim {
           // w82: within the wagon limit and on its own moment only (a road is not a big event)
           if (route && this.wagons.filter((w) => w.kind !== "ship" && !w.gone).length < this.wagonCap && this.calm(now) && !this.busyOn(route.edges)) {
             const endB = !!G.nodes[route.nodes[route.nodes.length - 1]].structure;
-            this.wagons.push(this.path(this.trimmed(route.nodes, hs * 0.32, endB ? hs * 0.32 : hs * 0.45), route.edges, { kind: "road", seat: e.seat, v: hs * 0.36, fresh: true, phase: 0 }));
-            this.started(now); count("road");
+            const fw = this.path(this.trimmed(route.nodes, hs * 0.05, endB ? hs * 0.05 : hs * 0.45), route.edges, { kind: "road", seat: e.seat, nodes: route.nodes, tail: endB ? this.trainTail || 0 : 0, v: hs * 0.36, fresh: true, phase: 0 });
+            if (!this.tooShort(fw, !!G.nodes[route.nodes[0]]?.structure, endB)) { this.wagons.push(fw); this.started(now); count("road"); }
           }
         } else if (e.piece === "settlement" || e.piece === "city") {
           const n = G.nodes[e.at]; if (!n) break;
