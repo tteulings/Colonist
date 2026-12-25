@@ -600,10 +600,8 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 .hm-map .hm-map-f, .hm-map .hm-map-f .fts { width: 100%; gap: 4px; justify-content: space-evenly; }
 :is(.hm-map-ok, .hm-map-new) { background: color-mix(in srgb, var(--accent) 76%, #000); } /* white on it reads at 5:1 or more in every style */
 [data-theme="A"]:is([data-palette="night"], [data-palette="dusk"]) :is(.hm-map-ok, .hm-map-new) { background: var(--accent); color: #14232B; } /* dark on the light amber accent */
-@media (max-height: 860px) and (min-width: 350px) and (max-width: 700px) { /* with a game to resume or at text size Normal: Type and Board side by side, so Start stays above the tab bar (not at Large: no room beside each other) */
+@media (max-height: 860px) and (min-width: 350px) and (max-width: 700px) { /* (w90 Type and Board each have a row: Flat, 3D and Game table do not fit beside Type) */
   .sh-home:is(.has-save, .mid-text) .hm-quick > * { grid-column: 1 / -1; } .hm-rwhy { white-space: nowrap; }
-  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .hm-quick { grid-template-columns: 1.35fr 1fr; column-gap: 10px; }
-  html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .hm-qrow:has([data-q^="mode:"], [data-q^="b3d:"]) { grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: var(--lab); }
   html:not([data-textsize="large"]) .sh-home:is(.has-save, .mid-text) .sh-seg:has(.hm-rwhy:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
   html[data-textsize="normal"] .sh-home .hm-quick:has(.hm-rwhy:not([hidden])) { grid-template-columns: 1.7fr 1fr; } /* "Classic only" takes its own width, the rest is air round "Classic" */
 }
@@ -616,7 +614,11 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
   .sh-home:is(.mid-text, .has-save:has(.hm-fognote:not([hidden])), :has([data-pz-card="done"]):not(.has-save, :has(.hm-fognote:not([hidden])))) .hm-qmap .hm-map { --pic: 66px; }
   /* text size Normal with Fog or a game to resume: the puzzle card is one row (name and button) */
   .sh-home.mid-text:is(.has-save, :has(.hm-fognote:not([hidden]))) .sh-dcard[data-pz-card] > .dl-top { display: none; }
-  .home.sh-home.mid-text.has-save .hm-col { gap: 8px; } .sh-home.mid-text.has-save { --row: 8px; --lab: 6px; } .sh-home.mid-text.has-save .hm-qmap .hm-map.hm-map { --pic: 56px; }
+  .home.sh-home.mid-text.has-save .hm-col { gap: 8px; } .sh-home.mid-text.has-save { --row: 8px; --lab: 6px; } .sh-home.mid-text.has-save .hm-qmap .hm-map.hm-map { --pic: 48px; }
+  /* w90 Board has a row of its own: with a game to resume the date above the daily puzzle goes, and at Normal everything stands a little closer */
+  html:not([data-textsize="large"]) .sh-home.has-save .sh-dcard[data-pz-card] > .dl-top { display: none; }
+  .home.sh-home.mid-text.has-save .hm-col { gap: 6px; } .sh-home.mid-text.has-save { --row: 7px; } .sh-home.mid-text.has-save .sh-continue { min-height: 52px; padding: 4px 12px; }
+  .sh-home.mid-text.has-save .sh-card.sh-dcard { padding: 8px var(--pad); } .sh-home.mid-text.has-save .sh-new { padding-top: 8px; }
 }
 @media (min-width: 350px) and (max-width: 400px) { .home.sh-home.mid-text .sh-brand h1 .hm-sub { white-space: nowrap; letter-spacing: .08em; } }
 @media (max-width: 400px) { /* larger text on a narrow phone: the six people of "6 players" fit their button; at Large a row's name stands above its buttons */
@@ -645,4 +647,5 @@ html:is([data-palette="night"], [data-palette="dusk"]) .hm-map-pic .mt-day { fil
 .sh-motion-test.hit .sh-mt-ic { display: inline-block; }
 .sh-flip-test { padding-top: 0; }
 @media (prefers-reduced-motion: reduce) { .sh-meter i { transition: none; } }
+.hm-quick .sh-seg:has([data-q^="b3d:"]) { grid-auto-columns: auto; } .hm-quick .sh-seg button[data-q^="b3d:"] { padding: 0 3px; white-space: nowrap; } .hm-tabnote { margin-top: calc(4px - var(--row)); } .hm-quick:has(.hm-tabnote:not([hidden])) .hm-fognote { display: none; } /* one line, not two */ /* w90 every button as wide as its word */
 .hm-fognote { text-wrap: balance; } /* w81 r2 Fog: the line under the players breaks evenly (no lone word on the second line) */

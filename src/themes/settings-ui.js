@@ -202,11 +202,11 @@ export class SettingsUI {
   }
   mount(k, el) { this.el.querySelector(`[data-mount="${k}"]`)?.replaceWith(el); }
 
-  /** The one theme picker: five flat themes, 3D island and Game table (a still of the 3D board over a drawing, which shows until the still is there, or without internet). */
+  /** The one theme picker: five flat themes, 3D and Game table (the words of the Board row on the start screen) (a still of the 3D board over a drawing, which shows until the still is there, or without internet). */
   boardHtml() {
     const look = lookId(), dark = effectivePalette() === "night"; // (by dusk the day picture, as on the start screen: src/map-pics.js)
     const card = (id, name, pic) => `<button type="button" class="st-lk${id === look ? " on" : ""}" role="radio" data-look="${id}" aria-checked="${id === look}"><span class="st-lk-pic" aria-hidden="true">${pic}<i></i></span><span class="st-lk-n">${name}</span></button>`;
-    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${THEME_ORDER.map((id) => card(id, esc(THEMES[id].name), stylePic(id))).join("")}${card("3d", "3D island", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/start3d/island${B3D.worldShown?.() ? "-world" : ""}${dark ? "-night" : ""}.webp">`)}${card("table", "Game table", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/table3d/card${dark ? "-night" : ""}.webp">`)}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
+    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${THEME_ORDER.map((id) => card(id, esc(THEMES[id].name), stylePic(id))).join("")}${card("3d", "<span data-i18n-skip>3D</span>", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/start3d/island${B3D.worldShown?.() ? "-world" : ""}${dark ? "-night" : ""}.webp">`)}${card("table", "Game table", `${stylePic("A")}<img class="st-lk-3d" alt="" draggable="false" src="./assets/table3d/card${dark ? "-night" : ""}.webp">`)}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
   }
   /** Another theme was picked, or 3D stopped or came back: the cards and the rows that depend on it follow; nothing else is drawn again. */
   syncBoard() {
@@ -375,7 +375,7 @@ const SWATCH_3D = `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="#
 const SWATCH_TABLE = `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="#7A4B27"/><path d="M0,11 H36 M0,25 H36" stroke="#5E381C" stroke-width="1.2"/><path d="M18,6 L28.4,12 V24 L18,30 L7.6,24 V12Z" fill="#C9A66E"/><path d="M18,5 L28.4,11 V23 L18,29 L7.6,23 V11Z" fill="#7FA24B"/><circle cx="18" cy="17" r="6" fill="#FBF6E8"/><circle cx="18" cy="17" r="2" fill="#B5301C"/></svg>`;
 /** Round theme swatches (top bar on desktop). */
 export function renderQuickToggle(container, game, after) {
-  if (!container) return; const look = lookId(), all = [...THEME_ORDER.map((id) => [id, THEMES[id].name, THEMES[id].swatch()]), ["3d", "3D island", SWATCH_3D], ["table", "Game table", SWATCH_TABLE]];
+  if (!container) return; const look = lookId(), all = [...THEME_ORDER.map((id) => [id, THEMES[id].name, THEMES[id].swatch()]), ["3d", "3D", SWATCH_3D], ["table", "Game table", SWATCH_TABLE]];
   container.innerHTML = all.map(([id, name, pic]) => `<button type="button" role="radio" data-q="${id}" aria-checked="${id === look}" class="${id === look ? "on" : ""}" title="${name}" aria-label="${name}">${pic}</button>`).join("");
   container.querySelectorAll("[data-q]").forEach((b) => {
     if (THEMES[b.dataset.q]) b.addEventListener("pointerenter", () => prefetchFonts(THEMES[b.dataset.q]));

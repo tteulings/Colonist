@@ -2,7 +2,7 @@
 export const NL_W81B = [
   ["Seasonal look", "Seizoenssfeer"], ["Snow and warm lights from 1 December to 6 January.", "Sneeuw en warme lichtjes van 1 december tot 6 januari."], // w92
   ["Loading the 3D board…", "3D-bord laden…"], // w93
-  ["Flat", "Plat"], ["3D island", "3D-eiland"], ["Game table", "Speeltafel"], ["More colours", "Meer kleuren"],
+  ["Flat", "Plat"], ["3D island", "3D-eiland"], ["Game table", "Speeltafel"], ["This map opens as the 3D island.", "Deze kaart opent als 3D-eiland."], ["More colours", "Meer kleuren"],
   ["Turn and zoom the island.", "Draai en zoom het eiland."],
   ["Only on the Island map with up to 4 players for now. Other maps show the 3D island.", "Voorlopig alleen op de kaart Eiland met hooguit 4 spelers. Andere kaarten tonen het 3D-eiland."],
   ["The marks of Analysis are on the flat board.", "De tekens van Analyse staan op het platte bord."],

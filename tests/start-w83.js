@@ -42,7 +42,7 @@ const LOOK = () => {
   let p, r;
   if (want("1")) {
   p = await open(); r = await p.look();
-  ok(r.n === 8, "eight map cards", r.n); fits(r, "360x780 nl light"); ok(r.board.join() === "b3d:flat radio true Plat,b3d:3d radio false 3D" && r.group === "Bord", "the row Bord: Plat | 3D", [r.board, r.group]); ok(p.got.length === 0, "no 3D picture is fetched while the board is flat", p.got); await p.shot("ok-start-flat-360-nl");
+  ok(r.n === 8, "eight map cards", r.n); fits(r, "360x780 nl light"); ok(r.board.join() === "b3d:flat radio true Plat,b3d:3d radio false 3D,b3d:table radio false Speeltafel" && r.group === "Bord", "the row Bord: Plat | 3D | Speeltafel", [r.board, r.group]); ok(p.got.length === 0, "no 3D picture is fetched while the board is flat", p.got); await p.shot("ok-start-flat-360-nl");
   ok(r.ok && r.op === "1" && /inset/.test(r.ring) && /3px/.test(r.ring), "the chosen card: a check on the picture and a ring of 3 px all round", r.ring);
   const flat0 = await p.G(() => document.querySelector(".hm-map-island .hm-map-pic").innerHTML);
   await p.G(() => { window.__card = document.querySelector(".hm-map-island"); }); await p.page.locator('[data-q="b3d:3d"]').tap(); await p.page.waitForFunction(() => document.querySelectorAll(".hm-map-3d.in").length >= 3, null, { timeout: 8000 }).catch(() => {}); await sleep(300); await p.page.waitForFunction(() => { const t = getComputedStyle(document.querySelector('[data-q="b3d:3d"]')).transform; return t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)"; }, null, { timeout: 2000 }).catch(() => {}); /* the press springs back within half a second; on a slow machine later */ r = await p.look();
