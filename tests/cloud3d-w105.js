@@ -55,8 +55,8 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
       ok(up && v0 >= 2, "the living island: a cloud (with its shadow) when one comes", v0);
       ok(v1 === 0 && v2 === 0, "while you choose a spot it fades away, and one that would come stays away", { v1, v2 });
       ok(v3 === 0, "reduced motion: no cloud", v3);
-      p = await open({ island: "island" }); up = await game(p, "fog", 3); await p.cloudNow({ at: 0.45, d: 1.15 }); await sleep(1500); const f = await vis(p); await p.ctx.close();
-      ok(up && f === 0, "the Mist map: no cloud", f);
+      p = await open(); up = await game(p, "fog", 3); const fs = await p.G(() => window.__colonistGame._b3d.style); await p.cloudNow({ at: 0.45, d: 1.15 }); await sleep(1500); const f = await vis(p); await p.ctx.close();
+      ok(up && fs === "world" && f === 0, "the Mist map in the realistic world (the live setting): no cloud", { fs, f });
       p = await open({ look: "table" }); up = await game(p, "island", 3); const st = await p.G(() => window.__colonistGame._b3d.style); await p.cloudNow({ at: 0.45, d: 1.15 }); await sleep(1500); const tb = await vis(p); await p.ctx.close();
       ok(up && st === "table" && tb === 0, "the table: no cloud", { st, tb });
     } else {
