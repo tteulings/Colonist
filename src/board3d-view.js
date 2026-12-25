@@ -151,7 +151,10 @@ class View {
   sync() { if (!this.on) this.words(); const r = this.g.highlightRoll; if (this.on && r) this.due = r; /* Classic forgets it after two seconds */ if (!this.on || this.dead || this.queued) return; this.queued = true; setTimeout(() => { this.queued = false; this.look(); }, 30); }
   /** Something else (Home, a sheet, a review) lies over the board. */
   covered() { const w = document.getElementById("boardWrap"); if (!w || document.hidden) return true; const r = w.getBoundingClientRect(); if (r.width < 40 || r.height < 40) return true; return ![[0.5, 0.35], [0.3, 0.55], [0.7, 0.55]].some(([a, b]) => { const e = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b); return e && w.contains(e); }); }
+  /** The small drawn maps (review, lessons, the daily card) take the colours of the board you chose: html[data-land], see post.css. */
+  land() { const d = document.documentElement.dataset, k = !this.on || this.dead || this.gaveUp ? "" : board3dTable() ? "table" : get(ISLAND) === "live" ? "" : "world"; if ((d.land || "") !== k) { if (k) d.land = k; else delete d.land; } }
   look() {
+    this.land();
     if (this.lent) { this.lentLook(); return; }
     const g = this.g; if (this.on && this.dead && g.gameGen !== this.gen0) { this.gen0 = g.gameGen; this.retry(); return; }
     if (this.on) this.waiting(); this.veil(); if (!this.shown) this.words();

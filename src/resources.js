@@ -13,5 +13,7 @@ const pick = (f) => Object.fromEntries(Object.entries(RESOURCES).map(([k, v]) =>
 export const RES_EN = pick("en");
 export const RES_NL = pick("nl");
 export const RES_COLOR = pick("color");
+/** w111 The colour of a tile on a small drawn map: that of the board you chose (themes/tokens in post.css, html[data-land]), else its own. */
+export const landFill = (res, own = RES_COLOR[res]) => (res && own ? `var(--land-${res}, ${own})` : own);
 export const RES_ICON_URL = pick("icon");
 export const resName = (k, lang = "en") => RESOURCES[k]?.[lang === "nl" ? "nl" : "en"] || k;
