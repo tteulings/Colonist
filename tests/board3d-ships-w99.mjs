@@ -1,0 +1,17 @@
+// w99 where the ships lie in the realistic world, without a browser: node tests/board3d-ships-w99.mjs   (COUNT=12 random maps)
+// A ship on every coast side of the map: none touches a jetty or its landing, none covers a corner where you may build, and the pirate keeps off the landing in his waters.
+import { readFileSync } from "node:fs";
+const src = readFileSync(new URL("./board3d-signs-w98.mjs", import.meta.url), "utf8"), head = src.slice(src.indexOf("const set ="), src.indexOf("const MAPS =")).replaceAll('import("../', `import("${new URL("..", import.meta.url).href}`).replace("seed: 11", "seed: globalThis.SEED");
+globalThis.SEED = 11; const { createBoard3D, makeBoard, canvas, mapPosition, SEATS, ok, end } = await (new (Object.getPrototypeOf(async () => {}).constructor)(`${head}; return { createBoard3D, makeBoard, canvas, mapPosition, SEATS, ok, end: (t) => { console.log(fails ? fails + " of " + n + " FAILED" : "board3d-ships-w99 ok (" + n + " checks" + t + ")"); process.exit(fails ? 1 : 0); } };`))();
+const HALF = [[-0.25, 0.072], [-0.17, 0.094], [-0.05, 0.106], [0.08, 0.095], [0.19, 0.054], [0.27, 0.004]]; /* the hull, seen from above */ let least = [9, 9, 9], all = 0;
+/** How far a point is from the hull of ship o. */
+const off = (o, x, z) => { const dx = x - o.x, dz = z - o.z, c = Math.cos(o.yaw), s = Math.sin(o.yaw), u = (dx * c - dz * s) / o.s, v = Math.abs(dx * s + dz * c) / o.s; let d = 9; for (let i = 0; i + 1 < HALF.length; i += 1) for (let t = 0; t <= 1; t += 0.25) { const a = HALF[i][0] + (HALF[i + 1][0] - HALF[i][0]) * t, w = HALF[i][1] + (HALF[i + 1][1] - HALF[i][1]) * t; d = Math.min(d, Math.hypot(u - a, Math.max(0, v - w))); } return d * o.s; };
+for (const [kind, seed] of [["sea:newShores", 11], ["sea:newShores", 12], ...Array.from({ length: +process.env.COUNT || 10 }, (_, i) => ["sea-random", 100 + i * 37])]) {
+  globalThis.SEED = seed; const P = mapPosition(makeBoard, kind, 4, SEATS), sea = (i) => P.hexes[i].resource === "sea", T = `${kind} ${seed}`; P.nodes.forEach((q) => { q.owner = null; q.structure = null; }); P.edges.forEach((e) => { const k = e.hexIds.filter(sea).length; e.ship = k > 0 && k < e.hexIds.length; e.owner = e.ship ? e.id % 4 : null; });
+  const port = P.ports.map((p) => P.edges[p.edgeId]).find((e) => e.hexIds.some(sea)); if (port) P.pirate = port.hexIds.find(sea);
+  const b = createBoard3D(canvas(360, 780), { style: "world", manual: true, calm: () => false, pad: () => ({ x: 16, top: 239, bottom: 220 }) }); b.set(P); b.frame(1, 0); const S = b.life, own = S.ships.filter((o) => !o.black), thief = S.ships.find((o) => o.black); all += own.length;
+  let jetty = 9, corner = 9; own.forEach((o) => { S.ways.forEach(([x, z]) => { jetty = Math.min(jetty, off(o, x, z)); }); S.signs.forEach((s) => { jetty = Math.min(jetty, off(o, ...s.pier) - 0.1); }); P.nodes.filter((q) => q.adjacentHexes.some((i) => !sea(i))).forEach((q) => { corner = Math.min(corner, off(o, q.x, q.z)); }); });
+  const pir = Math.min(9, ...S.signs.map((s) => off(thief, ...s.pier) - 0.1)); least = [Math.min(least[0], jetty), Math.min(least[1], corner), Math.min(least[2], pir)];
+  ok(jetty > 0.06, `${T}: every ship clear of the jetties (a jetty is 0.11 wide)`, +jetty.toFixed(3)); ok(corner > 0.2, `${T}: every corner of the land free`, +corner.toFixed(3)); ok(pir > 0.03, `${T}: the pirate clear of the landing in his waters`, +pir.toFixed(3)); b.dispose();
+}
+console.log("least room: jetty, corner, pirate", least.map((v) => v.toFixed(3)).join(" ")); end(`, ${all} ships`);

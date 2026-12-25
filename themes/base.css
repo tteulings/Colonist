@@ -1577,6 +1577,8 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 .app .hand.discarding, .app.board-zoomed .hand { background: linear-gradient(color-mix(in srgb, var(--fan-solid, #F7F2E8) 0%, transparent), color-mix(in srgb, var(--fan-solid, #F7F2E8) 94%, transparent) 30%); }
 /* v0.86: zoomed in, the backdrop under the cards is fully opaque (at 94% a harbour pill still showed through in Night) */
 .app.board-zoomed .hand { background: linear-gradient(color-mix(in srgb, var(--fan-solid, #F7F2E8) 0%, transparent), var(--fan-solid, #F7F2E8) 30%); }
+/* v2.2.2: not on the 3D board: it fades out behind the cards by itself, and a sea map counts as zoomed from the start */
+.app.board-zoomed:has(#board3d.on) .hand:not(.discarding) { background: none; }
 .app .hand.discarding .cards { padding-top: 22px; }
 .app .hand .card.dcard { opacity: 1; filter: var(--card-shadow); }
 .app .hand .card.dcard svg { opacity: 1; }
