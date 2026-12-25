@@ -43,9 +43,10 @@ export function stretches(u, n) { let done = 0; const air = []; for (let i = 0; 
 /** The robber: down, a small dip as it lands, and the dark on its tile that comes with it. */
 export function lands(u) { const f = part(u, 0, 0.52), q = part(u, 0.52, 0.9); return { up: 0.95 * (1 - f * f), squash: f < 1 ? 1.06 : 1 - 0.2 * Math.sin(q * Math.PI) * (1 - q * 0.5), shade: 0.80 - 0.62 * f, rim: out3(part(u, 0.46, 0.86)) }; }
 
+export const DUST = false; // not yet: it does not show in any picture, and until that is understood nothing is drawn for it
 /** Little clouds of dust: [when (0..1), x, y, z, size], the same ones every time. */
 export function dustFor(kind, o, lean) {
-  const l = [], every = lean ? 2 : 1;
+  const l = [], every = lean ? 2 : 1; if (!DUST) return l;
   if (kind === "road") for (let i = 0; i < o.n; i += every) { const t = (i + 0.5) / o.n; const dx = o.x1 - o.x0, dz = o.z1 - o.z0, L = Math.hypot(dx, dz) || 1; [1, -1].forEach((s) => l.push([i / o.n * 0.84 + 0.15, o.x0 + dx * t - dz / L * s * 0.07, 0.03, o.z0 + dz * t + dx / L * s * 0.07, 0.15, -dz / L * s * 0.07, dx / L * s * 0.07])); }
   else if (kind === "robber") for (let i = 0; i < 8; i += every) { const a = i / 8 * Math.PI * 2; l.push([0.52, o.x + Math.cos(a) * 0.10, 0.03, o.z + Math.sin(a) * 0.10, 0.15, Math.cos(a) * 0.14, Math.sin(a) * 0.14]); }
   else { o.houses.forEach(([x, z, s], i) => { if (i % (o.city ? 3 : every) === 0) l.push([s[0] + (s[1] - s[0]) * 0.80, x + (x - o.x) * 0.42, 0.04, z + (z - o.z) * 0.42, 0.21, (x - o.x) * 0.35, (z - o.z) * 0.35]); }); if (o.city) for (let i = 0; i < 10; i += every) { const a = -Math.PI + (i + 0.5) / 10 * Math.PI * 2 - o.turn; l.push([0.28 + 0.46 * (i + 0.5) / 10, o.x + Math.cos(a) * 0.34, 0.03, o.z + Math.sin(a) * 0.34, 0.19, Math.cos(a) * 0.08, Math.sin(a) * 0.08]); } }

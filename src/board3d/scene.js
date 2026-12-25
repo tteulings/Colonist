@@ -80,7 +80,7 @@ export function createBoard3D(canvas, opt = {}) {
   const labelMat = own(cardMaterial(atlas.tex, cards)), glowTex = own(glowTexture([[0, "rgba(255,196,110,.85)"], [0.35, "rgba(255,170,80,.32)"], [1, "rgba(255,150,60,0)"]])), glowDim = { value: 0.5 }, glowMat = own(cardMaterial(glowTex, { lift: { value: 0 }, scr: cards.scr, dim: glowDim }, { blending: AdditiveBlending, depthTest: true, defines: { PULL: 1 } }));
 
   // ── the position ──
-  let B = null, T = null, tiles = new Map(), S = { sheep: [], chimneys: [], people: [], hens: [], walks: [], signs: [], sails: [], wheels: [], places: [], roads: [] }, extent = 5.2, jobs = [], pawnOn = null; // jobs: what is being built right now
+  let B = null, T = null, tiles = new Map(), S = { sheep: [], chimneys: [], people: [], hens: [], walks: [], signs: [], sails: [], wheels: [], places: [], roads: [] }, extent = 5.2, jobs = [], pawnOn = null, pulse = 0; // pulse: how long the last pictures took (ms); jobs: what is being built right now
   const seatCol = (o) => (B.tint[o] || (B.tint[o] = col(B.seats[o].base))), roadPts = [];
   /** Shows a position; what changed since the last one is worked out here. */
   function set(p, delay = 0) {
@@ -131,7 +131,7 @@ export function createBoard3D(canvas, opt = {}) {
   const slim = () => !site || world.lite, jobOf = (key) => jobs.find((j) => j.key === key && !j.over);
   /** A step of the building; when a piece is done its real shape takes over and the shadows are drawn once more. */
   function advance(dt) {
-    let done = false, places = false, streets = false, thiefs = false; jobs.forEach((j) => { if (j.over) { j.t += dt; return; } const was = j.t / j.T, step = j.quiet || j.kind === "road" ? 0 : j.kind === "robber" ? 1 : slim() ? 2 : 5; j.t += dt; if (step && Math.floor(was * step + 0.48) !== Math.floor(j.t / j.T * step + 0.48)) done = true; /* the shadows grow along, in a few steps */ if (j.kind === "road") streets = true; else if (j.kind === "robber") thiefs = true; else places = true; if (j.t >= j.T) { j.over = done = true; } });
+    let done = false, places = false, streets = false, thiefs = false; jobs.forEach((j) => { if (j.over) { j.t += dt; return; } const was = j.t / j.T, step = j.quiet || j.kind === "road" ? 0 : j.kind === "robber" ? 1 : pulse > 40 ? 0 : slim() ? 1 : 2; j.t += dt; if (step && Math.floor(was * step + 0.48) !== Math.floor(j.t / j.T * step + 0.48)) done = true; /* the shadows grow along: three times in all, twice on a light board, only at the end when the pictures come slowly */ if (j.kind === "road") streets = true; else if (j.kind === "robber") thiefs = true; else places = true; if (j.t >= j.T) { j.over = done = true; } });
     const n = jobs.findLast((j) => !j.over && !j.quiet && (j.kind === "settlement" || j.kind === "city")), q = n && B.nodes[n.id]; if (q) born.value.set(q.x, q.z, 0.72, smooth(0.15, 1, n.t / n.T)); else born.value.z = 0;
     jobs = jobs.filter((j) => !j.over || (!j.quiet && j.t < j.T + SETTLE)); if (done) renderer.shadowMap.needsUpdate = true; if (places) refill(); if (streets) lay(); if (thiefs) pawn(); if (!(jobOf("robber")?.t < 0.5 * jobOf("robber")?.T)) world?.recolour(B); dirty = true;
   }
@@ -431,7 +431,7 @@ export function createBoard3D(canvas, opt = {}) {
   function sharp(d) { dpr = d; renderer.setPixelRatio(d); dirty = true; }
   function lighter() { world.lighter(); foliage(null); renderer.shadowMap.needsUpdate = true; if (dpr > 1.5) sharp(1.5); opt.onLight?.(); }
   function tick(ts) {
-    raf = requestAnimationFrame(tick); if (world?.poll()) lighter(); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || jobs.length || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts;
+    raf = requestAnimationFrame(tick); if (world?.poll()) lighter(); if (lit && lit.from != null && performance.now() - lit.from >= LIT) glowLit(); const active = fingers.size || tween || jobs.length || Math.abs(vel.yaw) + Math.abs(vel.el) > 2e-4, still0 = calm(), gap = ts - last; if (!dirty && !active && (still0 || gap < 31)) return; const dt = Math.min(0.1, gap / 1000 || 0); last = ts; pulse += (Math.min(gap || 0, 400) - pulse) * 0.3;
     if (tween) { tween.t = Math.min(1, tween.t + Math.min(gap, 300) / 600); /* by the clock: on a slow phone it is over just as soon */ const k = smooth(0, 1, tween.t); ["yaw", "el", "d", "x", "z"].forEach((n) => { v[n] = tween.from[n] + (tween.to[n] - tween.from[n]) * k; }); if (tween.t >= 1) tween = null; } else if (!fingers.size && !still0) { v.yaw += vel.yaw; v.el += vel.el; const f = Math.exp(-Math.min(gap, 300) * 0.005); vel.yaw *= f; vel.el *= f; keep(); }
     if (!still0) clock += dt; life(clock, still0 ? 0 : dt, Math.min(gap || 0, 400) / 1000 /* building goes by the clock: on a slow phone it is over just as soon */);
     if (!still0) pace(gap, active || !!lit);
