@@ -3,7 +3,7 @@
 // with the light seen from another point of the window and one other direction of the room, each with its own shadows, and adds it up. After N steps you have
 // true soft shadows, contact shadows, smooth edges and a table that goes slightly out of focus at its far ends; then nothing is drawn any more.
 // While something moves there is one quick picture a frame with the same light: a filtered shadow and the dents worked out from a height map.
-import { Scene, Mesh, ShaderMaterial, WebGLRenderTarget, DepthTexture, PerspectiveCamera, OrthographicCamera, PlaneGeometry, BufferGeometry, Float32BufferAttribute, Vector2, Vector3, Matrix4, Color, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial } from "../vendor/three-board3d.js";
+import { Scene, Mesh, ShaderMaterial, WebGLRenderTarget, DepthTexture, PerspectiveCamera, OrthographicCamera, PlaneGeometry, BufferGeometry, Float32BufferAttribute, Vector2, Vector3, Vector4, Matrix4, Color, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial } from "../vendor/three-board3d.js";
 import { rng } from "./geo.js";
 
 const FLOAT = 1015, REPEAT = 1000, MIRROR = 1002, NEAREST = 1003, RGBA = 1023, R2 = [0.7548776662466927, 0.5698402909980532], G = 0.6180339887498949;
@@ -34,7 +34,7 @@ const WOOD = `varying vec2 vUv;
     gl_FragColor = vec4(pow(c, vec3(1. / 2.2)), clamp(.40 + .10 * late + .25 * pore + .22 * (blot - .5) + .3 * seam, 0., 1.)); }`;
 
 const COMMON = `
-  uniform vec3 uKeyAt, uKey, uAxis, uSkyLo, uSkyHi, uSkyKey, uBounce, uDir, uIrr[4], uWinU, uWinV; uniform float uRef2, uSoft, uFill, uSpan; uniform mat4 uKeyM, uDirM, uTopM; uniform sampler2D uKeyD, uDirD, uTopD, uGrain; uniform vec2 uTopY;
+  uniform vec3 uKeyAt, uKey, uAxis, uSkyLo, uSkyHi, uSkyKey, uBounce, uDir, uIrr[4], uWinU, uWinV; uniform float uRef2, uSoft, uFill, uSpan; uniform mat4 uKeyM, uDirM, uTopM; uniform sampler2D uKeyD, uDirD, uTopD, uGrain; uniform vec2 uTopY; uniform vec4 uCandle;
   /** The room, by direction: a dim floor, a lighter ceiling, brighter on the side of the window. */
   vec3 room(vec3 d){ float k = max(0., dot(d, uAxis)); return mix(uSkyLo, uSkyHi, smoothstep(-.1, .9, d.y)) + uSkyKey * k * k + uSkyHi * max(0., d.z) * uFill; }
   float lit(sampler2D t, mat4 m, vec3 p){ vec4 q = m * vec4(p, 1.); vec3 c = q.xyz / q.w * .5 + .5; return c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1. || c.z > 1. ? 1. : step(c.z, texture2D(t, c.xy).r); }
@@ -62,7 +62,7 @@ const FRAG = `${COMMON}
       vec2 e = vec2(1. / 2048., 0.); N = normalize(Ng + vec3(texture2D(map, vUv + e.yx).a - t.a, 0., texture2D(map, vUv + e.xy).a - t.a) * .10);
       #endif
     #elif KIND == 1
-      alb = texture2D(map, vUv).rgb * vC; rough = .68; coat = .6;
+      alb = texture2D(map, vUv).rgb; if (vC.r < 0.) alb = mix(vec3(dot(alb, vec3(.2126, .7152, .0722))), alb, .16); /* w107 a tile the robber blocks: printed in grey */ alb *= abs(vC); rough = .68; coat = .6;
       #ifndef QUICK
       vec2 q = vW.xz * 1.55; float px = length(fwidth(q)) * 128.; float k = uLinen * (1. - smoothstep(.5, 1.6, px)); vec2 e = vec2(1. / 256., 0.); float a0 = texture2D(uGrain, q).a, ax = texture2D(uGrain, q + e).a - a0, az = texture2D(uGrain, q + e.yx).a - a0; if (Ng.y > .5) N = normalize(Ng - vec3(ax, 0., az) * .55 * k);
       alb *= 1. - .05 * k * (1. - a0); alb *= .97 + .06 * texture2D(uGrain, vW.xz * .9 + vS).b; rough = .60 + .16 * texture2D(uGrain, vW.xz * .37).b;
@@ -101,6 +101,7 @@ const FRAG = `${COMMON}
       s = lit(uKeyD, uKeyM, P); float v = dot(Ng, uDir) > 0. ? lit(uDirD, uDirM, vW + Ng * .010 + uDir * .012) : 0.; irr = room(uDir) * 2. * max(0., dot(N, uDir)) * v;
     #endif
     irr += uBounce * (.55 - .45 * Ng.y) ;
+    if (uCandle.w > 0.) { vec3 C = uCandle.xyz - vW; float d2 = dot(C, C); irr += vec3(1., .52, .19) * uCandle.w * (.25 + .75 * max(0., dot(N, C / sqrt(d2 + 1e-4)))) / (d2 + .3) * (1. - smoothstep(2.2, 3.4, sqrt(d2))); } // w107 a candle on the table, by night: a small warm pool
     dif = alb * (uKey * (nl * s * fall) + irr);
     float F0 = .04, fk = pow(1. - max(0., dot(H, V)), 5.), F = F0 + (1. - F0) * fk; vec3 spec = uKey * (3.14159 * min(6., D(max(0., dot(N, H)), max(a, .05)) * Vs(max(nl, .001), nv, a)) * F * nl * s * fall);
     vec3 R = reflect(-V, N); float Fv = F0 + (max(1. - rough, F0) - F0) * pow(1. - nv, 5.); spec += room(normalize(mix(R, N, a))) * Fv * ao;
@@ -118,7 +119,7 @@ const FILM = `vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43
 export function makePhoto(renderer, { night = false, level = "full", onCost = () => {} } = {}) {
   const gl = renderer.getContext(), deep = !!gl.getExtension("EXT_color_buffer_float") || !!gl.getExtension("EXT_color_buffer_half_float"); gl.getExtension("OES_texture_float_linear");
   const scene = new Scene(), trash = [], own = (o) => { trash.push(o); return o; }, u = (v) => ({ value: v }), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
-  const U = { uKeyAt: u(new Vector3(-10, 12, -7)), uKey: u(new Color()), uAxis: u(new Vector3()), uSkyLo: u(new Color()), uSkyHi: u(new Color()), uSkyKey: u(new Color()), uBounce: u(new Color()), uDir: u(new Vector3(0, 1, 0)), uIrr: u([0, 1, 2, 3].map(() => new Vector3())), uWinU: u(new Vector3()), uWinV: u(new Vector3()), uRef2: u(1), uSoft: u(0.04), uFill: u(1.25), uSpan: u(1 / 14), uKeyM: u(new Matrix4()), uDirM: u(new Matrix4()), uTopM: u(new Matrix4()), uKeyD: u(null), uDirD: u(null), uTopD: u(null), uTopY: u(new Vector2()), uGrain: u(own(grain())), uBlur: { value: { x: 0, y: 0, z: 6, w: 0 } }, uExp: u(1), uNight: u(0), uSpin: u(0), uRes: u(new Vector2(1, 1)) };
+  const U = { uKeyAt: u(new Vector3(-10, 12, -7)), uKey: u(new Color()), uAxis: u(new Vector3()), uSkyLo: u(new Color()), uSkyHi: u(new Color()), uSkyKey: u(new Color()), uBounce: u(new Color()), uDir: u(new Vector3(0, 1, 0)), uIrr: u([0, 1, 2, 3].map(() => new Vector3())), uWinU: u(new Vector3()), uWinV: u(new Vector3()), uRef2: u(1), uSoft: u(0.04), uFill: u(1.25), uSpan: u(1 / 14), uKeyM: u(new Matrix4()), uDirM: u(new Matrix4()), uTopM: u(new Matrix4()), uKeyD: u(null), uDirD: u(null), uTopD: u(null), uTopY: u(new Vector2()), uGrain: u(own(grain())), uBlur: { value: { x: 0, y: 0, z: 6, w: 0 } }, uExp: u(1), uNight: u(0), uSpin: u(0), uCandle: u(new Vector4()), uRes: u(new Vector2(1, 1)) };
   let lean = level === "light"; const SIZE = lean ? 1024 : 2048, many = () => (!deep ? 0 : lean ? 16 : level === "full" ? 64 : +level); let N = many(); const map = (n) => { const t = own(new WebGLRenderTarget(n, n, { minFilter: NEAREST, magFilter: NEAREST, generateMipmaps: false })); t.depthTexture = own(new DepthTexture(n, n, FLOAT)); t.depthTexture.minFilter = t.depthTexture.magFilter = NEAREST; return t; };
   const keyT = map(SIZE), topT = map(1024), stepT = N && !lean ? map(SIZE) : null, dirT = N && !lean ? map(1024) : null, keyCam = new PerspectiveCamera(40, 1, 1, 60), dirCam = new OrthographicCamera(-8, 8, 8, -8, 0.1, 40), topCam = new OrthographicCamera(-8, 8, 8, -8, 0, 4), blind = own(new MeshBasicMaterial({ side: 2 })); blind.colorWrite = false; topCam.up.set(0, 0, -1);
   const fill = (frag, uniforms, o = {}) => own(new ShaderMaterial({ vertexShader: FULL, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...o }));
@@ -186,5 +187,5 @@ export function makePhoto(renderer, { night = false, level = "full", onCost = ()
   function depthOnly(cam) { const c = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.clearDepth(); scene.overrideMaterial = blind; renderer.render(scene, cam); scene.overrideMaterial = null; renderer.autoClear = c; }
   /** What is there so far, on the screen. */
   function show() { if (!n) return; showMat.uniforms.t.value = sumT.texture; showMat.uniforms.k.value = 1 / n; showMat.uniforms.uRaw.value = lean ? 1 : 0; pass(showMat, null); }
-  return { scene, material, deskMat, light, bake, quick, expose, ready, cost, show, grow(r) { if (Math.abs(r - R) > 1e-3) { R = r; U.uSpan.value = 0.5 / R; bake(); } }, focus(r) { U.uBlur.value.z = r; }, restart() { n = 0; }, get n() { return n; }, get N() { return N; }, get lean() { return lean; }, lighter, depthOnly, get R() { return R; }, free() { trash.forEach((o) => o.dispose()); sumT?.dispose(); oneT?.dispose(); } };
+  return { candle(p) { if (p) U.uCandle.value.set(p[0], p[1], p[2], 0.5); else U.uCandle.value.set(0, 0, 0, 0); n = 0; }, scene, material, deskMat, light, bake, quick, expose, ready, cost, show, grow(r) { if (Math.abs(r - R) > 1e-3) { R = r; U.uSpan.value = 0.5 / R; bake(); } }, focus(r) { U.uBlur.value.z = r; }, restart() { n = 0; }, get n() { return n; }, get N() { return N; }, get lean() { return lean; }, lighter, depthOnly, get R() { return R; }, free() { trash.forEach((o) => o.dispose()); sumT?.dispose(); oneT?.dispose(); } };
 }

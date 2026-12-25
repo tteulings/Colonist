@@ -1,16 +1,18 @@
 // w90 3D board, the TABLE look: the same position as a board game made of cardboard and painted wood, lying on a table. Nothing moves here but the dice. The scene (./scene.js) keeps its camera, light, picking and marks; with options.style = "table" it asks this file for everything you see:
 // cardboard tiles printed with the app's own tile drawings, a ring of sea pieces cut to the shape of the island, number discs, harbour cards and wooden
 // pieces in the seat colours. All shapes and prints are made here. One mesh per texture: a handful of draw calls.
-import { Mesh, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, LinearMipmapLinearFilter, Shape, Vector2, Vector3, ExtrudeGeometry, BoxGeometry, Matrix3, Quaternion, CylinderGeometry, ConeGeometry, LatheGeometry, PlaneGeometry, Matrix4 } from "../vendor/three-board3d.js";
+import { Mesh, BufferGeometry, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, LinearMipmapLinearFilter, Shape, Vector2, Vector3, ExtrudeGeometry, BoxGeometry, Matrix3, Quaternion, Color, CylinderGeometry, ConeGeometry, LatheGeometry, PlaneGeometry, Matrix4 } from "../vendor/three-board3d.js";
 import { M, col, rng } from "./geo.js";
 import { makePhoto } from "./photo.js";
 import { icon } from "./labels.js";
 import { DIE, HALF, atRest } from "./dice.js";
 export { makeToss } from "./toss.js";
 import { TOP, isLand } from "./terrain.js";
+import { look3d } from "./season3d.js";
+import { THINGS, findPlaces, lay } from "./table-season.js"; // w107 the season beside the board
 
 const THICK = 0.075, DESK = TOP - THICK - 0.012, SEA = 0.64, SIDE = 0.3 /* the sea left and right of the widest row: narrower, so that its edge stays on the screen while the tiles are as large as the screen allows */, HW = 0.47, HH = 0.3 /* half a harbour card */, DISC = 0.44, TAU = Math.PI * 2, S3 = Math.sqrt(3), KINDS = ["wood", "sheep", "wheat", "brick", "ore", "desert", "gold"];
-const BRIGHT = col("#FFFFFF").multiplyScalar(1.22) /* coated paper: the numbers stand out */, CARD_EDGE = "#CDBE9F", CARD_CORE = "#9C8A6C";
+const BRIGHT = col("#FFFFFF").multiplyScalar(1.22) /* coated paper: the numbers stand out */, BLOCKED = new Color(-0.92, -0.93, -0.98) /* below zero: in grey, see ./photo.js */, CARD_EDGE = "#CDBE9F", CARD_CORE = "#9C8A6C";
 /** Triangles with a normal, a colour and a place in one texture. */
 class Sheet {
   constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.l = []; this.k = []; }
@@ -22,6 +24,8 @@ class Sheet {
     runs.forEach(({ start, count }) => { for (let i = start; i < start + count; i += 1) { v.fromBufferAttribute(a, i); w.fromBufferAttribute(b, i); const c = fn ? col(fn(v, w)) : k, q = uv ? uv(v) : [0, 0]; this.l.push(v.x, v.y, v.z, seed); this.k.push(w.x, w.y, w.z); v.applyMatrix4(t); w.transformDirection(t); this.p.push(v.x, v.y, v.z); this.n.push(w.x, w.y, w.z); this.c.push(c.r, c.g, c.b); this.u.push(q[0], q[1]); } });
     return this;
   }
+  /** Everything of another sheet, moved by m. */
+  join(o, m) { const v = new Vector3(); for (let i = 0; i < o.p.length; i += 3) { v.set(o.p[i], o.p[i + 1], o.p[i + 2]).applyMatrix4(m); this.p.push(v.x, v.y, v.z); v.set(o.n[i], o.n[i + 1], o.n[i + 2]).transformDirection(m); this.n.push(v.x, v.y, v.z); } for (const k of ["c", "u", "l", "k"]) for (const x of o[k]) this[k].push(x); return this; }
   build() { const g = new BufferGeometry(), at = (n, a, k) => g.setAttribute(n, new Float32BufferAttribute(a, k)); at("position", this.p, 3); at("normal", this.n, 3); at("color", this.c, 3); at("uv", this.u, 2); at("local", this.l, 4); at("localN", this.k, 3); return g; }
 }
 /** A flat piece cut from board: outline in (x, z), lying from y = 0 up to h, with a slightly rounded upper edge. */
@@ -130,7 +134,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
     const top = new Sheet(), side = new Sheet(), face = new Sheet(), g = cut(hexPts(0.989), THICK, 0.006), disc = new CylinderGeometry(DISC, DISC, 0.05, 56), plate = cut(roundRect(HW, HH, 0.09), 0.055, 0.008);
     B.hexes.filter((h) => h.resource !== "sea").forEach((h) => {
       const r = rng(h.id * 31 + 5), gone = h.id === rob, i = Math.max(0, KINDS.indexOf(h.resource)), flip = h.id % 2 ? -1 : 1, m = M(h.x + (r() - 0.5) * 0.012, DESK + 0.012, h.z + (r() - 0.5) * 0.012, (r() - 0.5) * 0.02);
-      top.add(g, m, "#FFFFFF", (v) => [(i % 4 + 0.5 + v.x * flip * 0.5 * 0.99) / 4, 1 - (Math.floor(i / 4) + 0.5 + v.z * 0.5 * 0.99) / 2], 0); side.add(g, m, edge(THICK), null, 1);
+      top.add(g, m, gone && h.number ? BLOCKED : "#FFFFFF", (v) => [(i % 4 + 0.5 + v.x * flip * 0.5 * 0.99) / 4, 1 - (Math.floor(i / 4) + 0.5 + v.z * 0.5 * 0.99) / 2], 0); side.add(g, m, edge(THICK), null, 1);
       if (!h.number) return; const d = M(h.x + (r() - 0.5) * 0.02 - (gone ? 0.2 : 0), TOP + 0.025, h.z + 0.03 + (r() - 0.5) * 0.02 + (gone ? 0.12 : 0), (r() - 0.5) * 0.1); face.add(disc, d, (v, n) => (n.y > 0.9 ? (gone ? "#FFFFFF" : BRIGHT) : gone ? "#B8AE98" : "#D9CBA9"), (v) => (Math.abs(v.y - 0.025) < 1e-4 ? at(gone ? `x${h.number}` : h.number, DISC, DISC)(v) : [print.pos[2][0] + 0.002, 1 - print.pos[2][1] - 0.002]));
     });
     ports.forEach((p, i) => { const m = M(p.x, TOP - 0.012, p.z, (rng(i * 7 + 3)() - 0.5) * 0.08); face.add(plate, m, "#FFFFFF", at(p.type, HW, HH), 0); side.add(plate, m, "#D8C59C", null, 1); });
@@ -146,6 +150,10 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   // a thin light edge on every piece, as where paint wears off, and a pale foot under it: it stands apart from forest and brick, also for who sees no difference between red and green
   const CREAM = col("#FFF6E2"), worn = (c, ax) => { const e = c.clone().lerp(CREAM, 0.72); return (v, n) => { const a = Math.abs(n[ax]); return a > 0.08 && a < 0.97 ? e : c; }; }, foot = (w, d) => cut(roundRect(w / 2 + 0.026, d / 2 + 0.026, 0.03, 3), 0.016, 0.004), houseFoot = foot(0.34, 0.38), barFoot = cut(roundRect(0.5, 0.101, 0.03, 3), 0.016, 0.004), ridge = cut(roundRect(0.013, 0.185, 0.008, 2), 0.014, 0.004), CITY_FOOT = [[foot(0.46, 0.2), 0.03, 0.02], [foot(0.23, 0.23), -0.25, 0], [foot(0.185, 0.185), 0.28, 0.02]];
   let night = false, last = null;
+  // ── the season, beside the board ──
+  const season = THINGS[look3d()?.id] || null; let decor = [];
+  function* dress() { if (!season) return; const s = new Sheet(), f = yield* lay(s, decor, night, DESK); photo.candle(f); put("season", s, cardMat); photo.bake(); }
+  const span = (V, d) => { const l = [[-1, 0], [1, 0], [0, 1], [0, -1]].map(([a, b]) => V.project([d.x + a * d.r, DESK, d.z + b * d.r])).concat([V.project([d.x, DESK + d.h, d.z])]), X = l.map((p) => p[0]), Y = l.map((p) => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; };
   /** The paint of a player: by day a lighter green, by lamplight a deeper blue than the page has. */
   const paint = (hex) => { const c = col(hex), q = c.getHSL({}, SRGBColorSpace), blue = q.h > 0.53 && q.h < 0.7, green = q.h > 0.38 && q.h < 0.5; if (night && blue) c.setHSL(q.h + 0.012, Math.min(1, q.s * 1.15), q.l * 0.78, SRGBColorSpace); else if (!night && green) c.setHSL(q.h, q.s * 0.94, q.l + 0.075, SRGBColorSpace); return c; };
   function pieces(B, yaw, chosen) {
@@ -166,17 +174,20 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   let act = null; const reach = (x, z) => { const a = ((Math.atan2(z, x) / TAU) % 1 + 1) % 1 * outline.length, p = outline[Math.floor(a) % outline.length]; return p ? Math.hypot(...p) : 0; }, qa = new Quaternion(), qb = new Quaternion();
   const pose = (t) => { const F = act.t.frames, s = Math.min(F.length - 1, t * 120), i = Math.floor(s), f = s - i, A = F[i], B1 = F[Math.min(F.length - 1, i + 1)]; dice.forEach((d, k) => { const a = A[k], b = B1[k]; d.e.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); qa.set(a[3], a[4], a[5], a[6]); qb.set(b[3], b[4], b[5], b[6]); d.e.quaternion.copy(qa.slerp(qb, f)); d.e.updateMatrixWorld(); d.u.uTurn.value.setFromMatrix4(d.e.matrixWorld); }); photo.bake(); };
   /** Is a die there in the way: over the board, or low over the sea at its rim? */
-  const inWay = (x, y, z) => { const r = reach(x, z) - Math.hypot(x, z); return r > 0 && y < TOP + 0.06 || r > SEA && y < TOP + 0.75; };
+  const inWay = (x, y, z) => { if (decor.some((d) => y < DESK + d.h && Math.hypot(x - d.x, z - d.z) < d.r + 0.1)) return true; const r = reach(x, z) - Math.hypot(x, z); return r > 0 && y < TOP + 0.06 || r > SEA && y < TOP + 0.75; };
   /** Throws the dice for [d1, d2] in at most ms; still: they lie there at once. onLand: the first one touches the table. False if there is no throw. */
   function roll(t, two, ms, { still = false, onLand } = {}) { if (!t) return false; act = { t, k: Math.max(1, t.end * 1000 / ms), at: performance.now(), onLand }; t.pips(two).forEach((p, i) => { dice[i].u.uPips.value = p; dice[i].e.visible = true; }); if (still) { pose(99); act = null; return true; } pose(0); return true; }
   /** The next picture of the throw; false when the dice lie still. */
   function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (t >= act.t.end) act = null; return true; }
   return {
+    /** The things of the season get their places: after the dice, clear of all in no (boxes in px). keep(V): the boxes they take. */
+    *adorn(V, no) { if (!season) return; const signs = ports.map((p) => { const l = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => V.project([p.x + a * HW, TOP + 0.05, p.z + b * HH])), X = l.map((q) => q[0]), Y = l.map((q) => q[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }); decor = yield* findPlaces(season, V, [...no, ...signs], reach, DESK); decor.forEach((d) => photo.grow(Math.max(photo.R, Math.hypot(d.x, d.z) + d.r + 0.1))); yield* dress(); },
+    keep: (V) => decor.map((d) => span(V, d)), get decor() { return decor; },
     inWay, floor: DESK, rest: (seed, room) => atRest({ seed, room, floor: DESK }), roll, rolling, reach, dice, clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); photo.bake(); }, get busy() { return !!act; }, seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); } /* a chosen moment of the throw (tests, pictures) */,
     get ports() { return ports; }, set(B, yaw, reshaped, chosen) { if (reshaped) { laid = ""; sea(B); } rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
     /** Only the pieces; with a tile chosen for the robber its number moves aside too. */
     pieces(B, yaw, chosen) { rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); }, get signs() { return ports.map((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p.x + a * HW, TOP + 0.05, p.z + b * HH])); }, get outline() { return outline.map(([x, z]) => [x, TOP - 0.02, z]).concat(ports.flatMap((p) => [[p.x - 0.44, TOP, p.z], [p.x + 0.44, TOP, p.z]])); },
-    photo, light(on) { const turned_ = night !== !!on; night = !!on; photo.light(night); if (turned_ && last) pieces(...last); },
+    photo, light(on) { const turned_ = night !== !!on; night = !!on; photo.light(night); if (turned_ && last) pieces(...last); if (turned_ && decor.length) for (const _ of dress()); },
     free() { Object.values(meshes).forEach((m) => m.geometry.dispose()); photo.free(); },
   };
 }
