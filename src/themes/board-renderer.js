@@ -919,7 +919,7 @@ export class SvgBoardRenderer {
     const g = this.game, land = g.geometry.hexes.filter((h) => h.resource !== "sea").map((h) => this.hexArt(h)); if (!land.length) return;
     const far = Math.max(...land.map((c) => Math.hypot(c.x, c.y))), labels = [];
     try { if (g.ports?.length) harbourBadges(g, harbourScale(g)).forEach((q) => { labels.push(q); if (q.ship) labels.push(q.ship); }); } catch (_) { /* none */ }
-    const gap = (x, y) => Math.min(...land.map((c) => Math.hypot(c.x - x, c.y - y) - 100), ...labels.map((q) => Math.hypot(Math.max(Math.abs(q.x - x) - q.w / 2, 0), Math.max(Math.abs(q.y - y) - q.h / 2, 0))));
+    const gap = (x, y) => Math.min(...land.map((c) => Math.hypot(c.x - x, c.y - y) - 125 /* (the beach too) */), ...labels.map((q) => Math.hypot(Math.max(Math.abs(q.x - x) - q.w / 2, 0), Math.max(Math.abs(q.y - y) - q.h / 2, 0))));
     const spots = []; for (let i = 0; i < 36; i += 1) { const a = (i / 36) * Math.PI * 2, R = far + 150, x = Math.cos(a) * R, y = Math.sin(a) * R * 0.92; spots.push({ x, y, s: Math.min(gap(x, y), 90) - y * 0.05 }); }
     const pick = []; spots.sort((p, q) => q.s - p.s).forEach((p) => { if (pick.length < 3 && p.s > 40 && pick.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 260)) pick.push(p); });
     pick.forEach((p, i) => drawFirework(ctx, p.x, p.y, Math.min(62, Math.max(34, gap(p.x, p.y) * 0.8)), this.night, i));

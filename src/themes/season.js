@@ -49,10 +49,10 @@ export const seasonBase = (s = look()) => s?.base || s?.id || "";
 
 /* ------------------------------------------------------------------ New Year's Eve art */
 // a burst of fireworks, still: thin rays with a bead at each end and a ring of small sparks, in two or three soft colours (no flash)
-const BURST = [["#FFD86E", "#FFF0B5"], ["#F49AB0", "#FFE3EA"], ["#9FD8F0", "#E6F7FF"]];
+const BURST = [["#FFD86E", "#FFF0B5"], ["#F49AB0", "#FFE3EA"], ["#9FD8F0", "#E6F7FF"]], BURST_DAY = [["#E39A1E", "#F7C24A"], ["#D9467A", "#F08AAE"], ["#2F86C8", "#6FB6E6"]]; // (by day deeper tones: they must read on the light sea)
 export function drawFirework(ctx, x, y, r, night, kind = 0) {
-  const [c1, c2] = BURST[kind % BURST.length], n = 14 - (kind % 2) * 2, a0 = kind * 0.37;
-  ctx.save(); ctx.translate(x, y); ctx.lineCap = "round"; ctx.globalAlpha = night ? 0.9 : 0.75;
+  const [c1, c2] = (night ? BURST : BURST_DAY)[kind % BURST.length], n = 14 - (kind % 2) * 2, a0 = kind * 0.37;
+  ctx.save(); ctx.translate(x, y); ctx.lineCap = "round"; ctx.globalAlpha = night ? 0.9 : 0.85;
   ctx.strokeStyle = c1; ctx.lineWidth = r * 0.045;
   ctx.beginPath(); for (let i = 0; i < n; i += 1) { const a = a0 + (i / n) * TAU, q = 0.3 + (i % 2) * 0.12; ctx.moveTo(Math.cos(a) * r * q, Math.sin(a) * r * q); ctx.lineTo(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86); } ctx.stroke();
   ctx.fillStyle = c2; for (let i = 0; i < n; i += 1) { const a = a0 + (i / n) * TAU; ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, r * 0.065, 0, TAU); ctx.fill(); }
