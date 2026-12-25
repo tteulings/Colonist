@@ -7,7 +7,7 @@ import { landJob, kindOf, isLand } from "./world-land.js";
 import { clamp } from "./terrain.js";
 
 const REPEAT = 1000, NEAREST = 1003, RGBA = 1023;
-export const LEVELS = { full: { bake: 2048, grid: 200, map: 400, taps: 4, lean: false }, light: { bake: 1024, grid: 130, map: 300, taps: 1, lean: true } };
+export const LEVELS = { full: { bake: 2048, grid: 200, map: 300, taps: 4, lean: false }, light: { bake: 1024, grid: 130, map: 300, taps: 1, lean: true } };
 
 /** Seamless grain: r fine, g middle, b broad, a crests. */
 function grainTexture() {
