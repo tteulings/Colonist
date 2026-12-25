@@ -5,7 +5,7 @@ import { Batch, M, box, SEAT, WINDOW } from "./geo.js";
 
 const clamp = (v) => Math.max(0, Math.min(1, v)), part = (u, a, b) => clamp((u - a) / (b - a)), out3 = (k) => 1 - (1 - k) ** 3, ease = (k) => k * k * (3 - 2 * k);
 /** Seconds a piece of your own takes; opt.tempo makes it shorter for the others and for a fast game. */
-export const TAKES = { settlement: 1.15, city: 1.2, road: 0.95, robber: 0.9 }, FADE = 0.35, SETTLE = 0.45;
+export const TAKES = { settlement: 1.15, city: 1.2, road: 0.95, robber: 0.9 }, FADE = 0.35;
 
 function pick(g, want, look = (k) => k) { // some triangles of a finished shape, as a shape of their own
   const A = g.attributes, L = {}, names = Object.keys(A); names.forEach((n) => { L[n] = []; });
@@ -42,13 +42,3 @@ export const flagUp = (u) => out3(part(u, 0.9, 1));
 export function stretches(u, n) { let done = 0; const air = []; for (let i = 0; i < n; i += 1) { const k = part(u, i / n * 0.84, i / n * 0.84 + 0.16); if (k >= 1 && !air.length) done += 1; else if (k > 0 || i === 0) air.push([i, 0.11 * (1 - k * k)]); } return { done, air }; }
 /** The robber: down, a small dip as it lands, and the dark on its tile that comes with it. */
 export function lands(u) { const f = part(u, 0, 0.52), q = part(u, 0.52, 0.9); return { up: 0.95 * (1 - f * f), squash: f < 1 ? 1.06 : 1 - 0.2 * Math.sin(q * Math.PI) * (1 - q * 0.5), shade: 0.80 - 0.62 * f, rim: out3(part(u, 0.46, 0.86)) }; }
-
-/** Dust: a few soft clouds beside the work, never in front of it: [when (0..1), x, y, z, size, drift x, drift z], the same ones every time. They share the draw call of the smoke. */
-export function dustFor(kind, o, lean) {
-  const l = [], out = (w, x, z, r, s, k) => { const dx = x - o.x, dz = z - o.z, L = Math.hypot(dx, dz) || 1; l.push([w, o.x + dx / L * r, 0.05, o.z + dz / L * r, s, dx / L * k, dz / L * k]); };
-  if (kind === "road") { const dx = o.x1 - o.x0, dz = o.z1 - o.z0, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < o.n; i += lean ? 2 : 1) { const t = (i + 0.5) / o.n, s = i % 2 ? 1 : -1; l.push([i / o.n * 0.84 + 0.15, o.x0 + dx * t - dz / L * s * 0.11, 0.04, o.z0 + dz * t + dx / L * s * 0.11, 0.17, -dz / L * s * 0.08, dx / L * s * 0.08]); } }
-  else if (kind === "robber") for (let i = 0; i < 5; i += 1) { const a = (i + 0.3) / 5 * Math.PI * 2; out(0.52, o.x + Math.cos(a), o.z + Math.sin(a), 0.17, 0.22, 0.16); }
-  else if (!o.city) o.houses.forEach(([x, z, s], i) => { if (i % 2 === 0) out(s[0] + (s[1] - s[0]) * 0.8, x, z, 0.33, 0.25, 0.09); });
-  else for (let i = 0; i < 7; i += 1) { const a = -Math.PI + (i + 0.5) / 7 * Math.PI * 2 - o.turn; out(0.26 + 0.46 * (i + 0.5) / 7, o.x + Math.cos(a), o.z + Math.sin(a), 0.44, 0.27, 0.09); }
-  return l;
-}
