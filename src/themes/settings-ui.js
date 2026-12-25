@@ -163,7 +163,8 @@ export class SettingsUI {
     const was = this.view, top = this.mainTop;
     this.view = "main"; this.renderBody();
     if (top != null) this.el.querySelector(".st-body").scrollTop = top;
-    this.el.querySelector(`[data-go="${was}"]`)?.focus({ preventScroll: top != null });
+    const row = this.el.querySelector(`[data-go="${was}"]`); row?.focus({ preventScroll: top != null });
+    if (row && top != null) { row.style.scrollMarginBlock = "8px"; row.scrollIntoView({ block: "nearest" }); } // w90 a row that was cut off by the edge of the screen when it was pressed is whole in view afterwards
   }
   back() {
     const from = this.from;

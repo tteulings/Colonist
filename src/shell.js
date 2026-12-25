@@ -221,7 +221,8 @@ export const mapCardsHtml = (board, players, attrs, group = false) => {
 /** w81 Fog: the one line that says what the map is (Home under the map row, the New game sheet under the opponents). */
 const FOG_LINE = () => MAPS.find((m) => m[0] === "fog")[2] + ".";
 const midText = () => { const t = document.documentElement.dataset.textsize; return innerWidth <= 700 && ((t === "normal" && innerHeight <= 860) || (t !== "large" && innerHeight <= 720 && innerWidth >= 350)); }; /* w97 and on a low phone (360 x 700) at every text size but Large */ // w83 text size Normal on a phone: Board beside Type there too, so Start stays in view
-const fogNoteHtml = (board) => `<p class="hm-qnote hm-fognote"${board === "fog" ? "" : " hidden"}>${FOG_LINE()}</p>`;
+const fogNote = (board, saved) => board === "fog" && !(saved && midText()); // w90 a game to resume at text size Normal: Start is worth more than the line about Fog, which "Adjust" shows too
+const fogNoteHtml = (board, saved) => `<p class="hm-qnote hm-fognote"${fogNote(board, saved) ? "" : " hidden"}>${FOG_LINE()}</p>`;
 /** w51 Home at 5-6 players: the maps that need 2-4 leave the row and one tile says so; a tap on it sets 4 players and brings them back. */
 const MAPS_FEW_N = () => MAPS.filter(([id]) => fewMap(id)).length;
 const mapMoreHtml = (players) => `<button type="button" class="hm-map-more" data-home="maps4"${MAPS.some(([id]) => !seatsFit(id, players)) ? "" : " hidden"} aria-label="More maps for up to ${SEA_MAX_BOTS + 1} players: play with ${SEA_MAX_BOTS + 1}"><b>+${MAPS_FEW_N()}</b><small>Up to ${SEA_MAX_BOTS + 1} players</small></button>`;
@@ -357,7 +358,7 @@ export class Home {
     return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}${saved ? board : ""}
       <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>${saved ? "" : board}
       ${seg("players", "Players", [3, 4, 5, 6].map((n) => [n, `<span class="hm-pp" aria-hidden="true">${PERSON_IC.repeat(n)}</span><b class="hm-pn" aria-hidden="true">${n}</b>`]), last.numBots + 1, sea ? [5, 6] : [], (v) => `${v} players`)}
-      <p class="hm-qnote"${note ? "" : " hidden"}>${note}</p>${fogNoteHtml(last.board)}</div>`;
+      <p class="hm-qnote"${note ? "" : " hidden"}>${note}</p>${fogNoteHtml(last.board, !!this.opts.saved())}</div>`;
   }
 
   render() {
@@ -486,7 +487,7 @@ export class Home {
     const mm = root.querySelector(".hm-map-more"); if (mm) mm.hidden = !MAPS.some(([id]) => !seatsFit(id, last.numBots + 1));
     const nt = root.querySelector(".hm-qnote:not(.hm-fognote)"), note = hot ? "Classic only with a friend" : ""; // w51 the note follows the picks too
     if (nt) { nt.hidden = !note; nt.textContent = note; }
-    const fn = root.querySelector(".hm-fognote"); if (fn) fn.hidden = last.board !== "fog"; // w81 Fog: what the map is
+    const fn = root.querySelector(".hm-fognote"); if (fn) fn.hidden = !fogNote(last.board, !!this.opts.saved()); // w81 Fog: what the map is
     const tn = root.querySelector(".hm-twhy"); if (tn) tn.hidden = hasTable(last);
     const rw = root.querySelector(".hm-rwhy:not(.hm-twhy)"); if (rw) rw.hidden = !(co && !hot); // w51 Roar Special: "Classic only" inside the Rush button
     mapSeats(last.numBots + 1); repaintMapPics(); // w97 with 5 or 6 players the Island is the living one
