@@ -35,7 +35,8 @@ const LIGHT = `
     #endif
   }
   float clouds(vec2 p){ vec2 q = p * .021 + vec2(uT * .0011, uT * .0005); float n = texture2D(uGrain, q).b; return 1. - uCloud.x * smoothstep(uCloud.y, uCloud.y + .13, n); }
-  float cloud(vec2 p){ float c = clouds(p); if (uMistAt.x > 0.) { vec2 q = texture2D(uMist, (p + uSunDir.xz / max(.35, uSunDir.y) * .32) * uMistAt.x + uMistAt.y).rg; c *= 1. - .5 * smoothstep(.03, .5, mix(q.g, q.r, uLift)); } return c; } // the shadow of the mist (world-mist.js)
+  float veil(vec2 p){ float c = 1.; if (uMistAt.x > 0.) { vec2 q = texture2D(uMist, (p + uSunDir.xz / max(.35, uSunDir.y) * .32) * uMistAt.x + uMistAt.y).rg; c *= 1. - .5 * smoothstep(.03, .5, mix(q.g, q.r, uLift)); } return c; } // the shadow of the mist (world-mist.js)
+  float cloud(vec2 p){ return clouds(p) * veil(p); }
   vec3 sky(vec3 n){ return mix(uGround, mix(uSkyLow, uSkyTop, clamp(n.y, 0., 1.)), smoothstep(-.6, .35, n.y)); }
   vec3 air(vec3 c, vec3 p){ float d = distance(p, cameraPosition), f = (1. - exp(-max(0., d - uFog.x) * uFog.y)) * uFog.z * exp(-max(0., p.y) * uFog.w); return mix(c, uHaze, f); }
   vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
@@ -180,8 +181,8 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   // ── the water: how deep it is comes from the height map, so the foam follows every rock ──
   const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uGlit: u(1), uDeep: u(new Color("#0d4a72")), uMid: u(new Color("#1a7f93")), uShal: u(new Color("#5cbcab")) };
   const seaMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: seaU, vertexShader: "varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `${LIGHT}
-    varying vec3 vP; uniform sampler2D uH, uW; uniform float uR; uniform vec3 uDeep, uMid, uShal; uniform float uGlit;
-    void main(){ vec2 p = vP.xz, q = p / (2. * uR) + .5; vec2 hh = texture2D(uH, q).rg; float in_ = q.x > .002 && q.y > .002 && q.x < .998 && q.y < .998 ? 1. : 0., off = in_ > .5 ? hh.g : 3., y = in_ > .5 ? hh.r : -.75; y = mix(y, -.75, smoothstep(.72, .98, length(q - .5) * 2.)); float D = max(0., -y);
+    varying vec3 vP; uniform sampler2D uH, uW; uniform float uR; uniform vec3 uDeep, uMid, uShal; uniform float uGlit; ${RISE}
+    void main(){ vec2 p = vP.xz, q = p / (2. * uR) + .5; vec2 hh = texture2D(uH, q).rg; float in_ = q.x > .002 && q.y > .002 && q.x < .998 && q.y < .998 ? 1. : 0., off = in_ > .5 ? hh.g : 3., y = in_ > .5 ? hh.r + rise(p) : -.75; y = mix(y, -.75, smoothstep(.72, .98, length(q - .5) * 2.)); float D = max(0., -y);
       vec2 w1 = p * .23 + uT * vec2(.011, .017), w2 = p * .61 - uT * vec2(.021, -.012), w3 = p * 1.7 + uT * vec2(-.03, .043); vec3 a = texture2D(uW, w1).rgb, b = texture2D(uW, w2).rgb;
 #ifdef LITE
       vec3 d = b, g = a;
@@ -195,7 +196,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
 #else
       if (off < .5)
 #endif
-      sh *= sunAt(vec3(p.x, .01, p.y));
+      sh *= sunAt(vec3(p.x, .01, p.y)); sh *= veil(p);
       vec3 c = mix(uShal, uMid, smoothstep(.0, .20, D)); c = mix(c, uDeep, smoothstep(.06, .74, D + (bl - .5) * .3)); c *= .86 + .42 * bl; vec3 bed = vec3(.60, .50, .32); c = mix(bed * .8, c, smoothstep(-.02, .085, D + (d.b - .5) * .02));
       float nl = max(0., dot(N, uSunDir)); c *= uSun * (.35 + .65 * nl) * sh * .55 + uSkyTop * 1.15; c += c * ((a.b - .42) * .8 + (g.b - .42) * .8) * calm_; // lit from within, lighter on the backs of the waves
       float fr = .02 + .98 * pow(1. - max(0., dot(N, V)), 5.); vec3 R = reflect(-V, N); c = mix(c, mix(uSkyLow, uSkyTop, clamp(R.y, 0., 1.)) * 1.05, fr);

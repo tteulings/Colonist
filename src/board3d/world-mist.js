@@ -16,14 +16,14 @@ const LOW = 0.5, HIGH = 1.1;
 /** How deep in the mist a point is: 0 at its edge, more further in. */
 export const depthIn = (fog, clear, x, z) => {
   const far = nearest(fog, x, z, 0.4) / 0.4; if (far <= 0) return nearest(clear, x, z, HIGH); let e = 0; for (const h of fog) { const d = Math.hypot(x - h.x, z - h.z); if (d < 4) e += Math.exp(-3 * d); } // beyond the map: a round, soft edge, not the outline of the tiles
-  const o = e ? -Math.log(e) / 3 - 0.45 + 0.17 * Math.sin(x * 1.9 + z * 0.8 + 1.1) + 0.13 * Math.sin(z * 2.7 - x * 1.3) + 0.09 * Math.sin(x * 4.3 + z * 3.1) : 9; /* ragged by where it lies, nothing else */ return o >= 1.8 ? -0.28 : Math.min(nearest(clear, x, z, HIGH), HIGH + (0.8 - Math.max(0, o) * 0.6 - HIGH) * far);
+  const o = e ? -Math.log(e) / 3 - 0.45 + 0.23 * Math.sin(x * 1.9 + z * 0.8 + 1.1) + 0.17 * Math.sin(z * 2.7 - x * 1.3) + 0.09 * Math.sin(x * 4.3 + z * 3.1) : 9; /* ragged by where it lies, nothing else */ return o >= 1.8 ? -0.28 : Math.min(nearest(clear, x, z, HIGH), HIGH + (0.8 - Math.max(0, o) * 0.6 - HIGH) * far);
 };
 
 export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
   const mat = mine(new ShaderMaterial({ transparent: true, depthWrite: false, defines: { ...defines }, uniforms: { ...U }, vertexShader: `
     attribute vec2 deep; varying vec3 vP; varying float vD; uniform float uT, uLift; uniform sampler2D uGrain;
     void main(){ float d = mix(deep.y, deep.x, uLift); vec3 p = position; vec4 a = texture2D(uGrain, p.xz * .062 + uT * vec2(.0016, .0004)), b = texture2D(uGrain, p.xz * .024 - uT * vec2(.0009, .0006)); float n = a.b * .6 + b.g * .4;
-      p.y = .13 + smoothstep(.06, .75, d) * (.15 + .34 * n); vP = p; vD = d; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`, fragmentShader: `${LIGHT}
+      p.y = .13 + smoothstep(.1, 1.05, d) * (.13 + .32 * n); vP = p; vD = d; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`, fragmentShader: `${LIGHT}
     varying vec3 vP; varying float vD;
     vec2 wind(vec2 p){ return vec2(p.x * .8 + p.y * .6, (p.y * .8 - p.x * .6) * 2.1); }
     float low(vec2 p){ vec2 q = wind(p); return texture2D(uGrain, q * .05 + uT * vec2(.0010, .0003)).b * .6 + texture2D(uGrain, q * .021 - uT * vec2(.0006, .0004)).g * .4; }
