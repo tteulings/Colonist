@@ -290,7 +290,7 @@ class View {
   /** The free part of the board, in px from its edges. The lines above and below it are kept for the whole game: a bar that comes, goes or grows never moves the island. */
   pads() {
     if (this.lent) return this.lentPads(); this.spread(); const [ox, oy, W, H] = this.origin, p = this.pads0(); if (!W) return p; const w = document.getElementById("boardWrap").getBoundingClientRect(), right = W - w.width - ox; // seen from the larger picture
-    return { ...p, top: p.top + oy, bottom: p.bottom + H - w.height - oy, left: ox, right, keep: p.keep.map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]), clear: p.under.slice(0, -1).map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]) /* the buttons and the pill, not the corner of the dice: the table's own dice lie where there is room */, moonAt: null };
+    return { ...p, top: p.top + oy, bottom: p.bottom + H - w.height - oy, left: ox, right, keep: p.keep.map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]), clear: p.under.slice(0, -1).map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]) /* the buttons and the pill, not the corner of the dice: the table's own dice lie where there is room */, roof: oy + 6 /* the bars above the board */, moonAt: null };
   }
   pads0() {
     const g = this.g, el = document.getElementById("boardWrap"), w = el.getBoundingClientRect(), box = (q) => { const e = typeof q === "string" ? document.querySelector(q) : q, r = e?.getBoundingClientRect(); return r?.height && r.width ? r : null; }, phone = !!g.isMobileLayout, wide = w.width > w.height;
