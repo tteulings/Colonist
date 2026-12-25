@@ -18,6 +18,8 @@ export function pine(lean) { // tiers of drooping boughs, dark inside and lighte
 export const leaf = (lean) => blobs(lean ? [[0, 0.072, 0, 0.052, 0.05, "#26381D", "#6C8240", 0], [0.026, 0.05, 0.016, 0.034, 0.032, "#26381D", "#5F7639", 0]] : [[0, 0.068, 0, 0.042, 0.040, "#1E2E18", "#5F7639"], [0.012, 0.106, 0.004, 0.022, 0.018, "#3E5429", "#7C914C", 0], [-0.020, 0.094, 0.018, 0.022, 0.018, "#3A5027", "#738A46", 0], [-0.016, 0.092, -0.024, 0.021, 0.018, "#3A5027", "#738A46", 0], [0.034, 0.080, -0.014, 0.021, 0.018, "#31461F", "#6C8240", 0], [0.024, 0.074, 0.032, 0.022, 0.018, "#31461F", "#6C8240", 0], [-0.042, 0.068, -0.002, 0.021, 0.019, "#2C401E", "#647B3B", 0]], lean);
 export const bush = () => blobs([[0, 0.014, 0, 0.027, 0.021, "#26381D", "#5E7539", 0]], true);
 export const rock = () => blobs([[0, 0.012, 0, 0.034, 0.026, "#6A635A", "#A39A8A", 1], [0.026, 0.006, 0.014, 0.018, 0.014, "#6A635A", "#9C9384", 0]], true);
+/** A few lumps of gold beside each other. */
+export const nugget = () => { const b = new Batch(), G = ["#FFD34A", "#F4A81C", "#FFE68C", "#D98A10"]; [[0, 0.022, 0, 0.044, 0], [0.050, 0.012, 0.020, 0.028, 1], [-0.036, 0.010, 0.034, 0.024, 2], [0.012, 0.010, -0.046, 0.022, 3]].forEach(([x, y, z, r, k]) => b.add(new IcosahedronGeometry(r, 0), M(x, y, z, [k, k * 2, 0.4], [1.15, 0.92, 1]), (a, c, d) => G[(Math.abs(Math.round((a * 7 + c * 13 + d * 5) * 90)) + k) % 4])); return b.build(); };
 export const bale = () => { const b = new Batch(); b.add(cyl(0.019, 0.019, 0.026, 8), M(0, 0.017, 0, [Math.PI / 2, 0, 0]), (x, y) => (Math.abs(y) > 0.012 ? "#C9A25A" : "#DDBB74")); return b.build(); };
 
 function house(kind, near) {
