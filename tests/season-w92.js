@@ -1,4 +1,4 @@
-// w92 the seasonal look (src/themes/season.js): Christmas from 1 December to 6 January by the phone's clock, the setting
+// w92 the seasonal look (src/themes/season.js): Christmas from 1 December to 6 January by the phone's clock (w98 New Year's Eve over it on 31 December and 1 January), the setting
 // "Seizoenssfeer" / "Seasonal look" switches it off at once; the land kinds stay apart; nothing moves in the layout.
 //   node tests/season-w92.js PORT [SHOTS_DIR]   (server: node tests/serve.mjs . PORT)
 const { chromium } = require("playwright"); const path = require("path");
@@ -45,8 +45,8 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     // 1. the dates (the phone's own clock): 1 December to 6 January, nothing else
     let p = await open();
     const dates = await p.G(async () => { const m = await import("./src/themes/season.js"); const f = (y, mo, d) => m.seasonFor(new Date(y, mo - 1, d))?.id || "";
-      return [f(2026, 11, 30), f(2026, 12, 1), f(2026, 12, 24), f(2026, 12, 31), f(2027, 1, 1), f(2027, 1, 6), f(2027, 1, 7), f(2027, 6, 21)]; });
-    ok(dates.join(",") === ",xmas,xmas,xmas,xmas,xmas,,", "Christmas from 1 December to 6 January, not on 30 November, 7 January or in June", dates);
+      return [f(2026, 11, 30), f(2026, 12, 1), f(2026, 12, 24), f(2026, 12, 31), f(2027, 1, 1), f(2027, 1, 2), f(2027, 1, 6), f(2027, 1, 7), f(2027, 6, 21)]; });
+    ok(dates.join(",") === ",xmas,xmas,newyear,newyear,xmas,xmas,,", "Christmas from 1 December to 6 January, New Year's Eve over it on 31 December and 1 January, Christmas again on 2 January; not on 30 November, 7 January or in June", dates);
     const stillDefault = await p.G(async () => { const m = await import("./src/themes/season.js"); localStorage.removeItem("colonist.seasonForce"); const a = m.look(); localStorage.setItem("colonist.seasonForce", "xmas"); return { driven: a, forced: m.look()?.id }; });
     ok(stillDefault.driven === null && stillDefault.forced === "xmas", "a test-driven browser shows no season unless the test fixes one (no test depends on the date)", stillDefault);
 
@@ -100,6 +100,40 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const ic = await p.G(() => ({ icon: document.querySelector('link[rel="icon"]')?.getAttribute("href"), hat: getComputedStyle(document.querySelector(".hm-logo") || document.body).getPropertyValue("--kt-xmas").trim(), atBody: window.__atBody }));
     ok(/\/favicon\.svg$/.test(ic.icon) && ic.hat === "" && ic.atBody === false, "outside the season: the normal logo and tab icon from the start", ic);
     await p.ctx.close();
+    // 5b. w98 New Year's Eve: on over Christmas; two whole bursts in the header band and no tiled specks; the setting off = nothing;
+    //     on the board the bursts stay whole on the screen and never over a number or a harbour sign, also with 6 players and a turned phone
+    p = await open({ force: "newyear" });
+    const ny = await p.G(() => { const H = document.documentElement, b = document.querySelector(".home .hm-brand"), br = b?.getBoundingClientRect(), a = b && getComputedStyle(b, "::after"), bg = getComputedStyle(document.querySelector(".home.sh-home"), "::before").backgroundImage;
+      const l = a ? parseFloat(a.left) : NaN, t = a ? parseFloat(a.top) : NaN, w = a ? parseFloat(a.width) : 0, h = a ? parseFloat(a.height) : 0, title = document.querySelector(".home .hm-brand h1")?.getBoundingClientRect();
+      const titleW = (() => { const r = document.createRange(), e = document.querySelector(".home .hm-brand h1"); if (!e) return null; r.selectNodeContents(e.firstChild || e); const q = r.getBoundingClientRect(); return [q.left, q.right]; })();
+      return { cls: H.className, img: a?.backgroundImage.slice(0, 30), box: br ? [Math.round(br.left + l), Math.round(br.top + t), Math.round(w), Math.round(h)] : null, vw: innerWidth, bg, brandH: br ? Math.round(br.height) : 0, titleW };
+    });
+    ok(/season-xmas/.test(ny.cls) && /season-newyear/.test(ny.cls), "New Year's Eve: on, over the Christmas look", ny.cls);
+    ok(ny.bg === "none", "New Year's Eve start screen: no tiled bursts or specks over the background", ny.bg);
+    ok(/^url\(/.test(ny.img || "") && ny.box && ny.box[0] >= 0 && ny.box[0] + ny.box[2] <= ny.vw && ny.box[1] >= 0 && ny.box[3] > 20, "New Year's Eve start screen: two whole bursts in the header band, inside the screen", ny);
+    ok(!ny.titleW || ny.box[0] >= ny.titleW[1] - 1, "New Year's Eve start screen: the bursts are clear of the title", ny);
+    await p.shot("ny-home-360-nl-light");
+    const CHECK = async (p) => p.G(async () => {
+      const g = window.__colonistGame, R = g.boardRenderer, A = await import("./src/themes/art-util.js"); R._fwPicks = null; g.requestBoardDraw?.();
+      await new Promise((r) => { const t0 = performance.now(); (function w() { if (R._fwPicks || performance.now() - t0 > 5000) r(); else requestAnimationFrame(w); })(); });
+      const picks = R._fwPicks || [], box = R._fwBox, nums = g.geometry.hexes.filter((h) => h.resource !== "sea" && h.number).map((h) => R.hexArt(h)), labels = []; try { A.harbourBadges(g, A.harbourScale(g)).forEach((q) => { labels.push(q); if (q.ship) labels.push(q.ship); }); } catch (_) { /* */ }
+      const bad = []; picks.forEach((p) => { const e = p.r * 1.1;
+        nums.forEach((c) => { if (Math.hypot(c.x - p.x, c.y - p.y) < e + 40) bad.push(["number", Math.round(c.x), Math.round(c.y)]); });
+        labels.forEach((q) => { if (Math.hypot(Math.max(Math.abs(q.x - p.x) - q.w / 2, 0), Math.max(Math.abs(q.y - p.y) - q.h / 2, 0)) < e) bad.push(["sign", Math.round(q.x), Math.round(q.y)]); });
+        if (box && (p.x - e < box.x0 || p.x + e > box.x1 || p.y - e < box.y0 || p.y + e > box.y1)) bad.push(["edge", Math.round(p.x), Math.round(p.y)]); });
+      return { n: picks.length, big: picks.some((p) => p.r >= 50 && p.y > 0), bad, picks: picks.map((p) => [p.x, p.y, p.r].map(Math.round)), sig: box?.sig };
+    });
+    await game(p); let fw = await CHECK(p);
+    ok(fw.n >= 1 && fw.big && !fw.bad.length, `New Year's Eve board (classic, 360): ${fw.n} bursts, one bigger one in the sea under the island; none over a number or a sign, none cut by the screen`, fw);
+    await p.shot("ny-board-360-nl-light");
+    await p.page.setViewportSize({ width: 780, height: 360 }); await sleep(1200); const fwT = await CHECK(p);
+    ok(fwT.sig !== fw.sig && !fwT.bad.length, `New Year's Eve board, phone turned: the area is worked out again (${fw.sig} → ${fwT.sig}), no burst over a number or a sign or cut off`, fwT);
+    await p.page.setViewportSize({ width: 360, height: 780 }); await sleep(1200);
+    await p.G(() => { const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: "classic", numBots: 5, seed: 99 }); }); await sleep(1500); const fw6 = await CHECK(p);
+    ok(fw6.n >= 1 && !fw6.bad.length, `New Year's Eve board, 6 players: ${fw6.n} bursts, none over a number or a sign, none cut off`, fw6);
+    const nyOff = await p.G(() => { localStorage.setItem("colonist.season", "off"); window.dispatchEvent(new Event("colonist-season")); return { cls: document.documentElement.className, style: !!document.getElementById("season-style") }; });
+    ok(!/season-/.test(nyOff.cls) && !nyOff.style, "New Year's Eve, setting off: nothing of it", nyOff);
+    await p.ctx.close();
     // 6. the app icon: one manifest address; through the worker it has the Christmas icons only in the season with the setting on
     // (the page leaves the setting in a small cache entry); the worker's dates equal season.js on every day; a broken entry gives
     // the normal manifest; it works offline; an update still cleans up old caches and keeps the entry
@@ -122,7 +156,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     await set("{not json"); ok(isPlain(await MF()), "app icon: a broken entry: the normal manifest");
     await set({ on: true, force: null, wd: false }); const today = await MF();
     const days = await p.G(async () => { const m = await import("./src/themes/season.js"), src = await (await fetch("./sw.js")).text(), f = new Function(`${src.match(/function xmasDay\(d\) \{[^\n]*\}/)[0]}; return xmasDay;`)(); const bad = [];
-      for (let t = new Date(2026, 0, 1); t < new Date(2028, 0, 1); t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) if (f(t) !== (m.seasonFor(t)?.id === "xmas")) bad.push(t.toDateString());
+      for (let t = new Date(2026, 0, 1); t < new Date(2028, 0, 1); t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) if (f(t) !== (m.seasonBase(m.seasonFor(t)) === "xmas")) bad.push(t.toDateString()); // (New Year's Eve has the Christmas icons)
       return { bad, jan7: f(new Date(2027, 0, 7)), jan6: f(new Date(2027, 0, 6)), now: f(new Date()) }; });
     ok(!days.bad.length && days.jan6 && !days.jan7, "app icon: the worker's dates equal season.js on every day of 2026 and 2027 (6 January yes, 7 January no)", days);
     ok(days.now ? !isPlain(today) : isPlain(today), "app icon: by today's date (no test switch) the worker follows the calendar", { now: days.now });
