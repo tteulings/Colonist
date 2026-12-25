@@ -200,11 +200,11 @@ class View {
     const o = this.canvas.getBoundingClientRect(), d = this.dice(); return [...document.querySelectorAll("#playerStrip, #turnBanner, .tkrow, .topbar, .rail, #rushHud, #boardWrap .board-tools .btn, #resourceCardStrip, #handTotal, #dock")].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]).concat([[d[0] - o.left, d[1] - o.top, d[2] - o.left, d[3] - o.top]]);
   }
   /** Whose hand throws: 0 yours (or who holds the phone), then round the table 1 left, 2 across, 3 right. */
-  hand(p) { const g = this.g, n = g.players.length, me = g._me?.()?.id ?? 0, k = p ? ((p.id - me) % n + n) % n : 0; return !p || p.isHuman || !k ? 0 : n === 2 ? 2 : k === 1 ? 1 : k === n - 1 ? 3 : 2; }
+  throwSide(p) { const g = this.g, n = g.players.length, me = g._me?.()?.id ?? 0, k = p ? ((p.id - me) % n + n) % n : 0; return !p || p.isHuman || !k ? 0 : n === 2 ? 2 : k === 1 ? 1 : k === n - 1 ? 3 : 2; }
   /** The game rolled d1 and d2 and goes on in ms: two real dice show it, if the table is in sight and has room for them. True: then no other dice are needed. Never the other way round: nothing here decides or delays a thing. */
   throwDice(d1, d2, ms, still) {
     const snd = this.snd, toss = this.board?.toss, g = this.g; this.snd = null; clearTimeout(snd?.timer); let r = null;
-    try { if (this.shown && toss && !this.covered()) r = toss.roll([d1, d2], g.rush ? null : this.hand(g.currentPlayer), ms, still); } catch (e) { console.warn("[3D board]", e); }
+    try { if (this.shown && toss && !this.covered()) r = toss.roll([d1, d2], g.rush ? null : this.throwSide(g.currentPlayer), ms, still); } catch (e) { console.warn("[3D board]", e); }
     if (r) this.rolledTill = performance.now() + ms + 600; if (!snd) return !!r;
     if (!r?.land) snd.play(); else { const t0 = performance.now(), gen = g.gameGen; setTimeout(() => { const left = ms - (performance.now() - t0); if (left > 60 && g.gameGen === gen && !g.winner) snd.play(left / 600); }, r.land); } // the clacks begin as the first die lands, and never once the game has gone on
     return !!r;
@@ -213,7 +213,7 @@ class View {
   holdSound(play) { if (!this.shown || !this.board?.toss) return false; this.snd = { play, timer: setTimeout(() => { this.snd = null; play(); }, 0) }; return true; }
   /** Between two rolls: the last roll lies on the table (also in a game you open again), and the next throw is prepared in idle moments. */
   lieDice() {
-    const t = this.shown && this.board?.toss, g = this.g; if (!t || t.busy) return; const d = g.lastDice, n = g.players.length; t.prepare(this.hand(g.phase === "pre_roll" ? g.currentPlayer : g.players[((g.currentPlayer?.id ?? 0) + 1) % n])); if (performance.now() < (this.rolledTill || 0)) return;
+    const t = this.shown && this.board?.toss, g = this.g; if (!t || t.busy) return; const d = g.lastDice, n = g.players.length; t.prepare(this.throwSide(g.phase === "pre_roll" ? g.currentPlayer : g.players[((g.currentPlayer?.id ?? 0) + 1) % n])); if (performance.now() < (this.rolledTill || 0)) return;
     { const k = d && !g.rush ? `${g.gameGen}:${g.turnSerial}:${d.d1}${d.d2}` : "", was = this.said3; this.said3 = k; if (this.say && k && was != null && was !== k) this.say.textContent = `${d.d1 + d.d2}: ${g.lastDiceDisplay?.querySelector(".dl")?.textContent || ""}`; } // the same words as on the chip with the total; not in Rush, where it never stops
     if (!d) { if (t.two) t.clear(); } else if (!t.two || t.two[0] !== d.d1 || t.two[1] !== d.d2) t.lay([d.d1, d.d2]);
   }
