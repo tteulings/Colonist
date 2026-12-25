@@ -22,6 +22,7 @@ const SHELL = [
   "./assets/avatars/avatar-human.svg", "./assets/avatars/avatar-pioneer.svg", "./assets/avatars/avatar-sage.svg",
   "./assets/avatars/avatar-vector.svg", "./assets/pwa/apple-touch-icon.png", "./assets/pwa/icon-192.png",
   "./assets/favicon-xmas.svg", "./assets/pwa/apple-touch-icon-xmas.png", "./assets/pwa/icon-192-xmas.png", // w92 the seasonal look
+  "./assets/favicon-carnival.svg", "./assets/pwa/apple-touch-icon-carnival.png", "./assets/pwa/icon-192-carnival.png", // w104 Carnival
   "./src/sim/review/grade.js",
   "./src/review/setup-spots.js", "./src/board-link.js", "./src/sim/bots/basis.js", "./src/sim/bots/search.js", "./src/sim/bots/parallel.js", "./src/sim/bots/aims.js",
 ];
@@ -41,14 +42,18 @@ self.addEventListener("message", (event) => {
 const SEASON_CACHE = "colonist-season", SEASON_ENTRY = "./__season.json";
 const XMAS_ICONS = { "assets/pwa/icon-192.png": "assets/pwa/icon-192-xmas.png", "assets/pwa/icon-512.png": "assets/pwa/icon-512-xmas.png", "assets/pwa/icon-maskable-512.png": "assets/pwa/icon-maskable-512-xmas.png" };
 function xmasDay(d) { const m = d.getMonth() + 1; return m === 12 || (m === 1 && d.getDate() <= 6); } // 1 December to 6 January
+// w104 Carnival: Friday to Tuesday before Ash Wednesday (Easter - 51 .. - 47 days; the same rule as src/themes/season.js)
+function carnivalDay(d) { const y = d.getFullYear(), a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), em = Math.floor((h + l - 7 * m + 114) / 31), ed = (h + l - 7 * m + 114) % 31 + 1, k = Math.round((new Date(y, d.getMonth(), d.getDate()) - new Date(y, em - 1, ed)) / 864e5); return k >= -51 && k <= -47; }
+const CARNIVAL_ICONS = Object.fromEntries(Object.keys(XMAS_ICONS).map((k) => [k, k.replace(".png", "-carnival.png")]));
 async function seasonManifest(response) {
   try {
     if (!response || response.status !== 200) return response;
     const hit = await (await caches.open(SEASON_CACHE)).match(SEASON_ENTRY); if (!hit) return response;
     const s = await hit.json(); if (!s || typeof s !== "object" || s.on !== true || s.force === "none") return response;
-    if (!(s.force === "xmas" || s.force === "newyear" || (!s.force && !s.wd && xmasDay(new Date())))) return response;
-    const m = await response.clone().json(); if (!Array.isArray(m.icons) || !m.icons.every((i) => XMAS_ICONS[i.src])) return response;
-    m.icons = m.icons.map((i) => ({ ...i, src: XMAS_ICONS[i.src] }));
+    const now = new Date(), xmas = s.force === "xmas" || s.force === "newyear" || (!s.force && !s.wd && xmasDay(now)), carnival = s.force === "carnival" || (!s.force && !s.wd && carnivalDay(now));
+    const ICONS = xmas ? XMAS_ICONS : carnival ? CARNIVAL_ICONS : null; if (!ICONS) return response;
+    const m = await response.clone().json(); if (!Array.isArray(m.icons) || !m.icons.every((i) => ICONS[i.src])) return response;
+    m.icons = m.icons.map((i) => ({ ...i, src: ICONS[i.src] }));
     return new Response(JSON.stringify(m, null, 2), { status: 200, headers: { "content-type": "application/manifest+json" } });
   } catch (e) { return response; }
 }
