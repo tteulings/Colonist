@@ -14,7 +14,7 @@ import { mapPicHtml, mapSeats, repaintMapPics } from "./map-pics.js"; // w83 the
 import * as B3D from "./board3d-view.js"; // w83 the Board row (a namespace: a stale cached older file must not stop the app during an update)
 const { board3dOn, setBoard3d } = B3D, boardPick = () => (!board3dOn() ? "flat" : B3D.board3dTable?.() ? "table" : "3d");
 /** w90 The table is there for the Island with up to 4 players. With another map its button says so, and the row shows what the game really opens in; your choice is kept. */
-const hasTable = (last) => last.board === "island" && last.numBots <= 3, boardShown = (last) => (boardPick() === "table" && !hasTable(last) ? "3d" : boardPick());
+const hasTable = (last) => last.board === "island", boardShown = (last) => (boardPick() === "table" && !hasTable(last) ? "3d" : boardPick());
 import { isSeaBoard, VARIANTS } from "./sim/index.js";
 import { feedback, ICON_FLAG as FB_FLAG } from "./feedback.js"; // w70 Report a problem (off while src/leaderboard-config.js has no address)
 import { gamesBoard } from "./games-board.js"; // w48 the games leaderboard (off while src/leaderboard-config.js has no address)
@@ -354,7 +354,7 @@ export class Home {
       `<button type="button" role="radio" data-q="${key}:${v}" data-k="${key}:${v}" aria-checked="${String(v) === String(value)}" class="${String(v) === String(value) ? "on" : ""}"${lab ? ` aria-label="${lab(v)}"` : ""}${off.includes(v) ? ' disabled' : ""}>${l}</button>`).join("")}</div></div>`;
     const note = hot ? "Classic only with a friend" : ""; // w51 Roar Special says it on the Rush button itself
     const rushL = `<span class="hm-rl">Rush</span><small class="hm-rwhy"${co && !hot ? "" : " hidden"}>Classic only</small>`;
-    const board = seg("b3d", "Board", [["flat", "Flat"], ["3d", "<span data-i18n-skip>3D</span>"], ["table", `<span class="hm-rl">Game table</span><small class="hm-rwhy hm-twhy"${hasTable(last) ? " hidden" : ""}>Island, max. 4</small>`]], boardShown(last), hasTable(last) ? [] : ["table"]), saved = !!this.opts.saved() || midText(); // with a game to resume or text size Normal, Board stands right under Type; Flat, 3D and Game table need a row of their own (w90)
+    const board = seg("b3d", "Board", [["flat", "Flat"], ["3d", "<span data-i18n-skip>3D</span>"], ["table", `<span class="hm-rl">Game table</span><small class="hm-rwhy hm-twhy"${hasTable(last) ? " hidden" : ""}>Island only</small>`]], boardShown(last), hasTable(last) ? [] : ["table"]), saved = !!this.opts.saved() || midText(); // with a game to resume or text size Normal, Board stands right under Type; Flat, 3D and Game table need a row of their own (w90)
     return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}${saved ? board : ""}
       <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>${saved ? "" : board}
       ${seg("players", "Players", [3, 4, 5, 6].map((n) => [n, `<span class="hm-pp" aria-hidden="true">${PERSON_IC.repeat(n)}</span><b class="hm-pn" aria-hidden="true">${n}</b>`]), last.numBots + 1, sea ? [5, 6] : [], (v) => `${v} players`)}

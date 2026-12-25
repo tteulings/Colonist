@@ -21,7 +21,7 @@ export function position(g) {
   const G = g.geometry, key = boardKey(g), s = G.hexSize; last = { key, gen: g.gameGen, G, face: face(g) }; if (frame?.key !== key) { const l = g.fog ? G.hexes : G.hexes.filter((h) => h.resource !== "sea"), xs = l.map((h) => h.center.x / s), ys = l.map((h) => h.center.y / s); frame = { key, x: (Math.min(...xs) + Math.max(...xs)) / 2 - G.hexes[0].center.x / s, y: (Math.min(...ys) + Math.max(...ys)) / 2 - G.hexes[0].center.y / s }; }
   const ox = G.hexes[0].center.x / s + frame.x, oy = G.hexes[0].center.y / s + frame.y, x = (p) => p.x / s - ox, z = (p) => p.y / s - oy, seats = []; g.players.forEach((p) => { const c = pcOf(g.theme, p); seats[p.id] = { base: c.base, dark: c.dark, light: c.light, line: c.line }; });
   return {
-    key, hexes: G.hexes.map((h) => ({ id: h.id, x: x(h.center), z: z(h.center), resource: h.resource, number: h.resource === "fog" ? null : h.number, lake: !!h.lake, nodes: h.nodes, edges: h.edges })),
+    key, mist: !!g.fog, hexes: G.hexes.map((h) => ({ id: h.id, x: x(h.center), z: z(h.center), resource: h.resource, number: h.resource === "fog" ? null : h.number, lake: !!h.lake, nodes: h.nodes, edges: h.edges })),
     nodes: G.nodes.map((n) => ({ id: n.id, x: x(n), z: z(n), owner: n.owner, structure: n.structure, neighbors: n.neighbors, adjacentHexes: n.adjacentHexes })), edges: G.edges.map((e) => ({ id: e.id, nodes: e.nodes, hexIds: e.hexIds, owner: e.owner, ship: !!e.ship })),
     ports: (g.ports || []).map((p) => ({ edgeId: p.edgeId, type: PORT[p.type] || "any" })), robber: g.robberHexId ?? null, pirate: g.sea?.pirateHexId ?? null, seats, bonus: bonus(g),
   };

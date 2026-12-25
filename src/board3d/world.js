@@ -4,6 +4,7 @@
 import { ShaderMaterial, WebGLRenderTarget, OrthographicCamera, PlaneGeometry, BufferGeometry, Float32BufferAttribute, Mesh, Scene, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Color, Vector2, Vector3, Matrix4 } from "../vendor/three-board3d.js";
 import { rng } from "./geo.js";
 import { landJob, kindOf, isLand } from "./world-land.js";
+import { makeMist, around, RISE } from "./world-mist.js";
 import { clamp } from "./terrain.js";
 import { seasonWorld } from "./season3d.js"; // w99 the winter look, in the season
 
@@ -25,7 +26,7 @@ function waveTexture() {
 
 /** Light, shared by land, pieces and water. */
 const LIGHT = `
-  uniform vec3 uSunDir, uSun, uSkyTop, uSkyLow, uGround, uHaze; uniform vec4 uFog; uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; uniform float uT, uNight, uExp; uniform sampler2D uGrain; uniform vec2 uCloud;
+  uniform vec3 uSunDir, uSun, uSkyTop, uSkyLow, uGround, uHaze; uniform vec4 uFog; uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; uniform float uT, uNight, uExp; uniform sampler2D uGrain, uMist; uniform vec2 uCloud, uMistAt; uniform float uLift;
   float sunAt(vec3 p){ vec4 q = uShadowM * vec4(p, 1.); vec3 c = q.xyz / q.w; if (c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1. || c.z > 1.) return 1.; c.z -= .0012;
     #if TAPS > 1
     const float r = 2.1 / 2048.; float s = texture(uShadow, c + vec3(r, .4 * r, 0.)) + texture(uShadow, c + vec3(-r, -.4 * r, 0.)) + texture(uShadow, c + vec3(-.4 * r, r, 0.)) + texture(uShadow, c + vec3(.4 * r, -r, 0.)); return smoothstep(0., 1., s * .25);
@@ -33,7 +34,9 @@ const LIGHT = `
     return texture(uShadow, c);
     #endif
   }
-  float cloud(vec2 p){ vec2 q = p * .021 + vec2(uT * .0011, uT * .0005); float n = texture2D(uGrain, q).b; return 1. - uCloud.x * smoothstep(uCloud.y, uCloud.y + .13, n); }
+  float clouds(vec2 p){ vec2 q = p * .021 + vec2(uT * .0011, uT * .0005); float n = texture2D(uGrain, q).b; return 1. - uCloud.x * smoothstep(uCloud.y, uCloud.y + .13, n); }
+  float veil(vec2 p){ float c = 1.; if (uMistAt.x > 0.) { vec2 q = texture2D(uMist, (p + uSunDir.xz / max(.35, uSunDir.y) * .32) * uMistAt.x + uMistAt.y).rg; c *= 1. - .5 * smoothstep(.03, .5, mix(q.g, q.r, uLift)); } return c; } // the shadow of the mist (world-mist.js)
+  float cloud(vec2 p){ return clouds(p) * veil(p); }
   vec3 sky(vec3 n){ return mix(uGround, mix(uSkyLow, uSkyTop, clamp(n.y, 0., 1.)), smoothstep(-.6, .35, n.y)); }
   vec3 air(vec3 c, vec3 p){ float d = distance(p, cameraPosition), f = (1. - exp(-max(0., d - uFog.x) * uFog.y)) * uFog.z * exp(-max(0., p.y) * uFog.w); return mix(c, uHaze, f); }
   vec3 crv(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
@@ -95,17 +98,18 @@ const PAINT = `precision highp int; varying vec2 vUv; uniform sampler2D uH, uTil
 
 export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   const own = (x) => own0(seasonWorld(x)), L = LEVELS[level] || LEVELS.full, u = (v) => ({ value: v }), grain = own(grainTexture()), waves = own(waveTexture()), quad = new Mesh(own(new PlaneGeometry(2, 2)), null), flat = new Scene(), eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; flat.add(quad);
-  const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uCloud: u(new Vector2(0.4, 0.55)) };
+  const U = { uSunDir: u(new Vector3(0, 1, 0)), uSun: u(new Color()), uSkyTop: u(new Color()), uSkyLow: u(new Color()), uGround: u(new Color()), uHaze: u(new Color()), uFog: { value: [14, 0.05, 0.5, 1.1] }, uShadow: { get value() { return sun.shadow.map?.depthTexture || null; }, set value(_) { /* the shadow map makes it */ } }, uShadowM: { get value() { return sun.shadow.matrix; }, set value(_) { /* same */ } }, uT: u(0), uNight: u(0), uExp: u(1), uGrain: u(grain), uUp: { value: new Array(24).fill(0) }, uPlain: { value: new Array(18).fill(0) } /* see world-mist.js */, uCloud: u(new Vector2(0.4, 0.55)), uLift: u(1), uMist: u(grain), uMistAt: { value: [0, 0] } };
   const tiles = new Uint8Array(64 * 64 * 4), tileT = own(new DataTexture(tiles, 64, 64, RGBA)); tileT.minFilter = tileT.magFilter = NEAREST;
   const target = (aniso, N = L.bake) => { const t = own(new WebGLRenderTarget(N, N, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false })); t.texture.anisotropy = Math.min(aniso, renderer.capabilities.getMaxAnisotropy()); return t; }; let skin = target(L.lean ? 1 : 3), form = target(1);
   const paintU = { uH: u(null), uTiles: u(tileT), uGrain: u(grain), uR: u(6), uO: { value: [0, 0, 0, 0] }, uOut: u(0), uBake: u(L.bake), uPit: { value: [] } }, painter = own(new ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT, uniforms: paintU, depthTest: false, depthWrite: false }));
-  let land = null, field = null, meshGeo = null, sig = "", shape = "";
+  let mist = null, land = null, field = null, meshGeo = null, sig = "", shape = "";
 
   // ── materials ──
   const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6) };
-  const mine = (m) => { mats.push(m); return own(m); }, landMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: landU, vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }", fragmentShader: `${LIGHT}
-    varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR;
+  const mine = (m) => { mats.push(m); return own(m); }, landMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: landU, vertexShader: `${RISE} varying vec3 vP; void main(){ vP = position; vP.y += rise(vP.xz); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`, fragmentShader: `${LIGHT}
+    varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR; uniform vec4 uUp[6]; uniform vec3 uPlain[6];
     void main(){ vec2 q = vP.xz / (2. * uR) + .5; vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); alb *= 1. + uNight * .55 * smoothstep(.02, .10, alb.g - max(alb.r, alb.b) * .9); /* pasture by moonlight */ vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
+      for (int i = 0; i < 6; i++) if (uUp[i].w > 0.) { vec2 l = abs(vP.xz - uUp[i].xy); float w = uUp[i].w * (1. - smoothstep(.95, 1., max(l.x, l.x * .5 + l.y * .8660254) / .8660254)); alb = mix(alb, uPlain[i], w); g *= 1. - w; s.b = mix(s.b, .06, w); } // just found, its ground still to be painted (world-mist.js)
       float px = length(fwidth(vP.xz)), near = 1. - smoothstep(.004, .012, px); 
 #ifdef LITE
       vec4 t = vec4(.5);
@@ -118,7 +122,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
       gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   /** The material of everything that stands on the land. extra: moves the points; leafy: light shines a little through it, and its colour is broken up. */
   function piece(uFar, uNight, extra = "", { leafy = false, paved = false, cold = false, rocky = false, whole = false, gold = false } = {}) {
-    return mine(new ShaderMaterial({ defines: { ...defines, ...(leafy ? { LEAFY: 1 } : {}), ...(paved ? { PAVED: 1 } : {}), ...(cold ? { COLD: 1 } : {}), ...(rocky ? { ROCKY: 1 } : {}), ...(gold ? { GOLD: 1 } : {}), ...(whole ? { WHOLE: 1 } : {}) }, uniforms: { ...U, uFar, uNight }, vertexColors: true, vertexShader: `attribute float mk; uniform float uFar, uNight, uT; varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
+    return mine(new ShaderMaterial({ defines: { ...defines, ...(leafy ? { LEAFY: 1 } : {}), ...(paved ? { PAVED: 1 } : {}), ...(cold ? { COLD: 1 } : {}), ...(rocky ? { ROCKY: 1 } : {}), ...(gold ? { GOLD: 1 } : {}), ...(whole ? { WHOLE: 1 } : {}) }, uniforms: { ...U, uFar, uNight }, vertexColors: true, vertexShader: `${RISE} attribute float mk; uniform float uFar, uNight, uT; varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
       void main(){ vR = vec2(0.); vec3 transformed = position, tn = vec3(1.); vec4 w = vec4(position, 1.); mat3 r = mat3(1.);
       #ifdef USE_INSTANCING_COLOR
         tn = instanceColor.rgb;
@@ -130,9 +134,9 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
       #endif
       ${extra}
       #ifdef USE_INSTANCING
-        r = mat3(instanceMatrix); w = instanceMatrix * vec4(transformed, 1.); vR = vec2(position.x * length(r[0]), position.z); vec3 s2 = vec3(dot(r[0], r[0]), dot(r[1], r[1]), dot(r[2], r[2])); vN = r * (normal / max(s2, vec3(1e-9)));
+        r = mat3(instanceMatrix); w = instanceMatrix * vec4(transformed, 1.); w.y += rise(instanceMatrix[3].xz); vR = vec2(position.x * length(r[0]), position.z); vec3 s2 = vec3(dot(r[0], r[0]), dot(r[1], r[1]), dot(r[2], r[2])); vN = r * (normal / max(s2, vec3(1e-9)));
       #else
-        w = vec4(transformed, 1.); vN = normal;
+        w = vec4(transformed, 1.); w.y += rise(w.xz); vN = normal;
       #endif
       vL = position + w.xyz * .2; vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: `${LIGHT}
       varying vec3 vP, vN, vC, vL; varying float vGlow, vSeat; varying vec2 vR;
@@ -173,12 +177,13 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
         c = mix(c, vec3(4.2, 2.1, .62), vGlow * uNight);
         gl_FragColor = vec4(film(air(c, vP)), 1.); }` }));
   }
+  mist = makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step: L.lean ? 0.2 : 0.14 });
   let haloK = 0.6; const haloU = { uC: u(new Color()), uA: u(0.6), uN: U.uNight }, haloMat = own(new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: haloU, vertexShader: "varying vec2 vQ; varying vec3 vS; void main(){ vQ = position.xz; vS = instanceColor.rgb; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 vQ; varying vec3 vS; uniform vec3 uC; uniform float uA, uN; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), w = r + .025 * sin(a * 5. + vS.r * 9.) + .018 * sin(a * 11.); float k = 1. - smoothstep(.80, 1., w); gl_FragColor = min(vS.r, min(vS.g, vS.b)) > .97 ? vec4(.96, .91, .78, .5 * k) /* the robber */ : abs(vS.r - .9375) + abs(vS.b - .9375) < .003 || (uN < .5 && abs(vS.r - .95) + abs(vS.b - .95) < .003) /* his ships: by day only */ ? vec4(.07, .065, .06, uA * .75 * k) /* round the white player it is dark */ : vec4(uC, uA * (smoothstep(.55, .80, w) * .45 + .55) * k); }" }));
   // ── the water: how deep it is comes from the height map, so the foam follows every rock ──
   const seaU = { ...U, uH: u(null), uW: u(waves), uR: u(6), uDark: u(1), uFree: { value: [-1e5, 1e5] }, uMoon: { value: [0, 0, 0] }, uGlit: u(1), uDeep: u(new Color("#0d4a72")), uMid: u(new Color("#1a7f93")), uShal: u(new Color("#5cbcab")) };
   const seaMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: seaU, vertexShader: "varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }", fragmentShader: `${LIGHT}
-    varying vec3 vP; uniform sampler2D uH, uW; uniform float uR; uniform vec3 uDeep, uMid, uShal; uniform float uGlit;
-    void main(){ vec2 p = vP.xz, q = p / (2. * uR) + .5; vec2 hh = texture2D(uH, q).rg; float in_ = q.x > .002 && q.y > .002 && q.x < .998 && q.y < .998 ? 1. : 0., off = in_ > .5 ? hh.g : 3., y = in_ > .5 ? hh.r : -.75; y = mix(y, -.75, smoothstep(.72, .98, length(q - .5) * 2.)); float D = max(0., -y);
+    varying vec3 vP; uniform sampler2D uH, uW; uniform float uR; uniform vec3 uDeep, uMid, uShal; uniform float uGlit; ${RISE}
+    void main(){ vec2 p = vP.xz, q = p / (2. * uR) + .5; vec2 hh = texture2D(uH, q).rg; float in_ = q.x > .002 && q.y > .002 && q.x < .998 && q.y < .998 ? 1. : 0., off = in_ > .5 ? hh.g : 3., y = in_ > .5 ? hh.r + rise(p) : -.75; y = mix(y, -.75, smoothstep(.72, .98, length(q - .5) * 2.)); float D = max(0., -y);
       vec2 w1 = p * .23 + uT * vec2(.011, .017), w2 = p * .61 - uT * vec2(.021, -.012), w3 = p * 1.7 + uT * vec2(-.03, .043); vec3 a = texture2D(uW, w1).rgb, b = texture2D(uW, w2).rgb;
 #ifdef LITE
       vec3 d = b, g = a;
@@ -192,7 +197,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
 #else
       if (off < .5)
 #endif
-      sh *= sunAt(vec3(p.x, .01, p.y));
+      sh *= sunAt(vec3(p.x, .01, p.y)); sh *= veil(p);
       vec3 c = mix(uShal, uMid, smoothstep(.0, .20, D)); c = mix(c, uDeep, smoothstep(.06, .74, D + (bl - .5) * .3)); c *= .86 + .42 * bl; vec3 bed = vec3(.60, .50, .32); c = mix(bed * .8, c, smoothstep(-.02, .085, D + (d.b - .5) * .02));
       float nl = max(0., dot(N, uSunDir)); c *= uSun * (.35 + .65 * nl) * sh * .55 + uSkyTop * 1.15; c += c * ((a.b - .42) * .8 + (g.b - .42) * .8) * calm_; // lit from within, lighter on the backs of the waves
       float fr = .02 + .98 * pow(1. - max(0., dot(N, V)), 5.); vec3 R = reflect(-V, N); c = mix(c, mix(uSkyLow, uSkyTop, clamp(R.y, 0., 1.)) * 1.05, fr);
@@ -205,16 +210,18 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   const seaGeo = own(new PlaneGeometry(160, 160)); seaGeo.rotateX(-Math.PI / 2); const seaMesh = new Mesh(seaGeo, seaMat); seaMesh.frustumCulled = false; seaMesh.renderOrder = 0.5;
 
   // ── the position: the shape of the land once a game (and again where fog lifts), the ground painted from it. All in small pieces: the game goes on meanwhile ──
-  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; let fine = false, spare = [], steps = [], began = 0; const mark = (n) => steps.push([n, Math.round(performance.now() - began)]); const SLOW = 120 /* ms for a sixteenth of the ground (512 x 512) */, FIRST = 256;
+  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; let laid = "" /* the game whose ground has been painted as a whole, coarse at least */, sharp = false /* and fine too */, coarse = 0 /* ms the coarse one took */, owing = [] /* places whose new ground is not painted yet: a next change may come first */; let fine = false, spare = [], steps = [], began = 0; const mark = (n) => steps.push([n, Math.round(performance.now() - began)]); const SLOW = 120 /* ms for a sixteenth of the ground (512 x 512) */, FIRST = 256;
   const kinds = (B) => B.hexes.map((h) => kindOf(h)).join();
   /** Which tile is what, for the painter. */
-  function chart(B) { tiles.fill(0); B.hexes.forEach((h) => { if (h.q_ == null) return; const i = ((h.r_ + 32) * 64 + h.q_ + 32) * 4; tiles[i] = kindOf(h); tiles[i + 1] = h.id; tiles[i + 2] = h.id === B.robber && isLand(h) ? 1 : 0; tiles[i + 3] = 255; }); tileT.needsUpdate = true; painted = `${B.robber}`; }
+  function chart(B) { tiles.fill(0); B.hexes.forEach((h) => { if (h.q_ == null) return; const i = ((h.r_ + 32) * 64 + h.q_ + 32) * 4; tiles[i] = kindOf(h) % 9 /* under the mist (9) it is painted as open sea (0) */; tiles[i + 1] = h.id; tiles[i + 2] = h.id === B.robber && isLand(h) ? 1 : 0; tiles[i + 3] = 255; }); tileT.needsUpdate = true; painted = `${B.robber}`; }
   /** Paints one box (0..1) of one of the two textures. last: also make its smaller sizes, which costs as much as the whole texture. */
   function dab(i, [x0, y0, x1, y1], last) {
     const t = i ? form : skin, N = paintU.uBake.value, was = renderer.shadowMap.needsUpdate, q = (v, f) => clamp(Math[f](v * N), 0, N); renderer.shadowMap.needsUpdate = false; quad.material = painter; paintU.uOut.value = i; painter.uniformsNeedUpdate = true;
     t.scissorTest = true; t.scissor.set(q(x0, "floor"), q(y0, "floor"), q(x1, "ceil") - q(x0, "floor"), q(y1, "ceil") - q(y0, "floor")); if (t.set_) t.texture.generateMipmaps = last; t.set_ = true; renderer.setRenderTarget(t); renderer.render(flat, eye); t.texture.generateMipmaps = true; renderer.setRenderTarget(null); renderer.shadowMap.needsUpdate = was;
   }
   const boxOf = (h) => { const R = land.R, f = (v) => v / (2 * R) + 0.5; return [f(h.x - 1.02), f(h.z - 1.12), f(h.x + 1.02), f(h.z + 1.12)]; };
+  /** Many small boxes close together (a tile found in the mist and all that lies round it): the one box round them, in a few pieces, so that it is done in as few pictures. */
+  const around1 = (l) => { const [x0, y0] = [0, 1].map((k) => Math.min(...l.map((q) => q[k]))), [x1, y1] = [2, 3].map((k) => Math.max(...l.map((q) => q[k]))), n = Math.max(1, Math.ceil(Math.max(x1 - x0, y1 - y0) * 4)), w = (x1 - x0) / n, h = (y1 - y0) / n; return Array.from({ length: n * n }, (_, i) => { const x = x0 + (i % n) * w, y = y0 + Math.floor(i / n) * h; return [x, y, x + w, y + h]; }); };
   function mesh() {
     const R = land.R, n = Math.round(L.grid * (land.sea ? clamp(R / 6.1, 1, 1.4) : 1)) /* islands in a sea: about as fine a coast as on the Island */, st = 2 * R / n, id = new Int32Array((n + 1) * (n + 1)).fill(-1), Y = new Float32Array((n + 1) * (n + 1)), P = [], ix = [], v = (i, j) => { const q = j * (n + 1) + i; if (id[q] < 0) { id[q] = P.length / 3; P.push(i * st - R, Y[q], j * st - R); } return id[q]; };
     for (let j = 0; j <= n; j += 1) for (let i = 0; i <= n; i += 1) Y[j * (n + 1) + i] = land.at(i * st - R, j * st - R);
@@ -223,19 +230,20 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   }
   /** yield: a good moment to stop; yield "gpu": until the graphics chip is done; yield f: until f() is true. */
   function* work(B, extent, all, near, on) {
-    if (all) { steps = []; began = performance.now(); }
+    if (all) { steps = []; began = performance.now(); sharp = false; laid = ""; }
     const now = kinds(B), R = extent + 1.7, next = yield* landJob(B, home, R, L.map, all ? null : land, near); next.key = B.key; next.kinds = now; land = next; yield;
     const half = new Uint16Array(land.H.length * 2); land.H.forEach((v, i) => { half[i * 2] = DataUtils.toHalfFloat(v); half[i * 2 + 1] = DataUtils.toHalfFloat(land.D[i]); }); field?.dispose(); field = new DataTexture(half, L.map, L.map, 1030 /* two channels: height, distance to the tiles */, HalfFloatType); field.minFilter = field.magFilter = LinearFilter; field.needsUpdate = true; paintU.uH.value = seaU.uH.value = field; paintU.uR.value = landU.uR.value = seaU.uR.value = R; yield;
-    mesh(); paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
-mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compile() : null; yield () => !brush || brush.done; mark("painter");
+    mesh(); if (B.mist) yield* mist.set(B, R); else mist.off(); yield; paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
+mark("land"); on.land(all); if (near && !all && !quick) on.ready?.(); /* the mist goes now, the painter comes after */ mark("build"); const made = all && !quick ? on.compile() : null; yield () => !brush || brush.done; mark("painter");
     chart(wanted); const grid = (n) => Array.from({ length: n * n }, (_, i) => [(i % n) / n, Math.floor(i / n) / n, (i % n + 1) / n, (Math.floor(i / n) + 1) / n]);
-    if (!all || quick) { if (all) { paintU.uBake.value = L.bake; [skin, form].forEach((t) => t.setSize(L.bake, L.bake)); } const boxes = all ? grid(4) : near.map(boxOf); for (const i of [0, 1]) for (let k = 0; k < boxes.length; k += 1) { dab(i, boxes[k], k === boxes.length - 1); yield "gpu"; } if (all) { on.compile(); on.warm(); } ready = true; return; }
+    if (!all || quick) { if (all) { paintU.uBake.value = L.bake; [skin, form].forEach((t) => t.setSize(L.bake, L.bake)); } const boxes = all ? grid(4) : near.length > 4 ? around1(near.map(boxOf)) : near.map(boxOf); for (const i of [0, 1]) for (let k = 0; k < boxes.length; k += 1) { dab(i, boxes[k], k === boxes.length - 1); yield "gpu"; } owing = []; laid = B.key; mist.painted(); mark("painted " + boxes.length); if (all) { on.compile(); on.warm(); sharp = true; } ready = true; if (sharp || quick) return; on.ready?.(); /* the fine ground was still to come */ }
+    else {
     // first a coarse ground, so that you soon look at the world; the time it takes (a sixty-fourth of the fine one) tells what this graphics chip can do
-    paintU.uBake.value = FIRST; [skin, form].forEach((t) => { t.setSize(FIRST, FIRST); t.set_ = false; }); dab(0, [0, 0, 1, 1], true); yield "gpu"; const t = performance.now(); dab(1, [0, 0, 1, 1], true); yield "gpu"; const ms = performance.now() - t, to = ms * 4 > SLOW * 4 ? 512 : ms * 4 > SLOW ? Math.min(1024, L.bake) : L.bake; mark("ground " + Math.round(ms)); yield () => made.done; mark("programs"); on.warm(); yield "gpu"; ready = true; mark("ready"); on.ready?.();
+    paintU.uBake.value = FIRST; [skin, form].forEach((t) => { t.setSize(FIRST, FIRST); t.set_ = false; }); dab(0, [0, 0, 1, 1], true); yield "gpu"; const t = performance.now(); dab(1, [0, 0, 1, 1], true); yield "gpu"; const ms = performance.now() - t; coarse = ms; mark("ground " + Math.round(ms)); yield () => made.done; mark("programs"); on.warm(); yield "gpu"; ready = true; owing = []; laid = B.key; mark("ready"); on.ready?.(); }
     // then the fine one beside it, in pieces of some 10 ms between the pictures, and a change of robber meanwhile is painted afterwards
-    fine = true; const n = clamp(Math.ceil(Math.sqrt(ms * (to / FIRST) ** 2 / 10)), 4, 24), was = painted, old = [skin, form], neat = spare = [target(L.lean ? 1 : 3, to), target(1, to)];
+    const ms = coarse, to = ms * 4 > SLOW * 4 ? 512 : ms * 4 > SLOW ? Math.min(1024, L.bake) : L.bake; fine = true; const n = clamp(Math.ceil(Math.sqrt(ms * (to / FIRST) ** 2 / 10)), 4, 24), was = painted, old = [skin, form], neat = spare = [target(L.lean ? 1 : 3, to), target(1, to)];
     for (const i of [0, 1]) { const l = grid(n); for (let k = 0; k < l.length; k += 1) { yield 24; const now_ = [skin, form]; [skin, form] = neat; paintU.uBake.value = to; dab(i, l[k], k === l.length - 1); [skin, form] = now_; paintU.uBake.value = FIRST; yield "gpu"; } }
-    [skin, form] = neat; paintU.uBake.value = to; landU.uSkin.value = skin.texture; landU.uForm.value = form.texture; old.forEach((x) => x.dispose()); painted = was; fine = false; spare = []; mark("fine " + to + " in " + n * n); took.length = seen = 0;
+    [skin, form] = neat; paintU.uBake.value = to; landU.uSkin.value = skin.texture; landU.uForm.value = form.texture; old.forEach((x) => x.dispose()); painted = was; fine = false; spare = []; sharp = true; mark("fine " + to + " in " + n * n); took.length = seen = 0;
   }
   /** Goes on with the work for some 7 ms, then lets the page breathe. */
   function pump(sync) {
@@ -254,7 +262,9 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
   const repaint = (B) => { if (!job || fine) recolour(B); };
   function want(B, extent, on, sync, later = false) {
     wanted = B; B.on = on; const k = `${B.key}|${kinds(B)}`; if (k === goal) { if (!later) repaint(B); return; } goal = k; fine = false; spare.forEach((t) => t.dispose()); spare = []; if (!brush && !sync) { quad.material = painter; renderer.setRenderTarget(skin); /* the program for painting into a texture is not the one for the screen */ brush = settle(renderer.compileAsync(flat, eye)); renderer.setRenderTarget(null); }
-    const all = !land || land.key !== B.key || land.R !== extent + 1.7, old = all ? null : land.kinds.split(","), near = all ? null : B.hexes.filter((h, i) => `${kindOf(h)}` !== old[i]), sea = near?.some((h) => kindOf(h) === 0 || old[B.hexes.indexOf(h)] === "0"); if (all) ready = false;
+    const all = !land || laid !== B.key || land.key !== B.key || land.R !== extent + 1.7, old = all ? null : land.kinds.split(","), near = all ? null : B.hexes.filter((h, i) => `${kindOf(h)}` !== old[i]), sea = !B.mist && near?.some((h) => kindOf(h) === 0 || old[B.hexes.indexOf(h)] === "0"); if (all) ready = false;
+    if (near && B.mist) { const l = [...near]; near.push(...[...B.hexes, ...around(B.hexes)].filter((h) => !l.includes(h) && (h.id == null || kindOf(h) === 0 || kindOf(h) === 9) && l.some((q) => Math.hypot(q.x - h.x, q.z - h.z) < 2.2))); } // the coast and the ground under the mist beside what was found
+    if (near) { near.push(...owing.map((o) => (o.id == null ? o : B.hexes[o.id])).filter((o) => !near.some((h) => h === o || (h.x === o.x && h.z === o.z)))); owing = near; }
     job = work(B, extent, all || sea, all || sea ? null : near, on); if (sea && ready) { /* the coast itself changed: everything again, behind the old picture */ } pump(sync);
   }
   const settle = (p) => { const s = { done: false }; p.catch(() => 0).then(() => { s.done = true; }); return s; };
@@ -275,7 +285,7 @@ mark("land"); on.land(all); mark("build"); const made = all && !quick ? on.compi
   function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
   function drawn() { if (gate || lite || fine) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); } },
+    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get sharp() { return sharp; }, get laid() { return laid !== "" && laid === wanted?.key && !owing.length; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, mist, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); mist.dispose(); } },
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
     frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; haloU.uA.value = haloK * clamp((d - 3) / 11 + 0.35, 0.35, 1); U.uSunDir.value.copy(sun.position).normalize(); },
   };

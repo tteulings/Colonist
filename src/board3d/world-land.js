@@ -39,7 +39,7 @@ export const berth = (harbour) => (harbour ? 0.27 : 0.38);
 export function makeLand(...a) { const j = landJob(...a); let r = j.next(); while (!r.done) r = j.next(); return r.value; }
 /** The same in small pieces (a generator that stops after every row), so that the game goes on meanwhile. was, near: an earlier land of this board, of which only the tiles in `near` changed. */
 export function* landJob(B, home, R, N, was = null, near = null) {
-  const hs = Math.sin(home.yaw), hc = Math.cos(home.yaw), L = lattice(B.hexes), dry = B.hexes.filter((h) => h.resource !== "sea"), pitOf = (h) => { const a = [235, 180, 120, 60, 345, 290][h.id % 6] * Math.PI / 180; return [Math.cos(a) * 0.3, Math.sin(a) * 0.3]; };
+  const hs = Math.sin(home.yaw), hc = Math.cos(home.yaw), L = lattice(B.hexes), covered = (h) => h.resource === "fog" /* what lies there nobody knows */, dry = B.hexes.filter((h) => h.resource !== "sea" && !covered(h)), pitOf = (h) => { const a = [235, 180, 120, 60, 345, 290][h.id % 6] * Math.PI / 180; return [Math.cos(a) * 0.3, Math.sin(a) * 0.3]; };
   const corner = (x, z) => { let d = 9; for (let i = 0; i < 6; i += 1) { const a = (60 * i - 30) * Math.PI / 180; d = Math.min(d, Math.hypot(x - Math.cos(a), z - Math.sin(a))); } return d; };
   /** The land inside a tile (local x, z), above the low ground. */
   function relief(h, x, z) {
@@ -63,8 +63,8 @@ export function* landJob(B, home, R, N, was = null, near = null) {
   /** Distance to a tile of size 1 (0 inside). */
   const outside = (x, z) => { let d = 9; if (inHexN(x, z) <= 1) return 0; for (let i = 0; i < 6; i += 1) { const a = (60 * i - 30) * Math.PI / 180, ax = Math.cos(a), az = Math.sin(a), bx = Math.cos(a + Math.PI / 3), bz = Math.sin(a + Math.PI / 3), t = clamp((x - ax) * (bx - ax) + (z - az) * (bz - az), 0, 1); d = Math.min(d, Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t)); } return d; };
   // The coast forgets the hexes: how much land lies round a point (a soft mask of the tiles) decides where the shore runs, with a small bay at every harbour.
-  const SIG = 0.8, C = 130, CS = 2 * R / (C - 1), soft = was ? was.soft : (() => {
-    let a = new Float32Array(C * C); for (let j = 0; j < C; j += 1) for (let i = 0; i < C; i += 1) { const h = L.at(i * CS - R, j * CS - R); a[j * C + i] = h && h.resource !== "sea" ? 1 : 0; }
+  const SIG = 0.8, C = 130, CS = 2 * R / (C - 1), soft = was && !B.mist ? was.soft : (() => {
+    let a = new Float32Array(C * C); for (let j = 0; j < C; j += 1) for (let i = 0; i < C; i += 1) { const h = L.at(i * CS - R, j * CS - R); a[j * C + i] = h && h.resource !== "sea" && !covered(h) ? 1 : 0; }
     const r = Math.ceil(2.6 * SIG / CS), w = Array.from({ length: 2 * r + 1 }, (_, k) => Math.exp(-(((k - r) * CS) ** 2) / (2 * SIG * SIG))), t = w.reduce((p, q) => p + q);
     [1, C].forEach((st) => { const o = new Float32Array(C * C); for (let j = 0; j < C; j += 1) for (let i = 0; i < C; i += 1) { let v = 0; const at_ = st === 1 ? i : j; for (let k = -r; k <= r; k += 1) if (at_ + k >= 0 && at_ + k < C) v += w[k + r] * a[j * C + i + k * st]; o[j * C + i] = v / t; } a = o; }); return a; })();
   const shape = (x, z) => { const u = clamp((x + R) / CS, 0, C - 1.001), v = clamp((z + R) / CS, 0, C - 1.001), i = Math.floor(u), j = Math.floor(v), p = u - i, q = v - j, k = j * C + i; return (soft[k] * (1 - p) + soft[k + 1] * p) * (1 - q) + (soft[k + C] * (1 - p) + soft[k + C + 1] * p) * q; };
@@ -73,7 +73,7 @@ export function* landJob(B, home, R, N, was = null, near = null) {
   function shore(x, z) {
     let d = 9, near = null; for (const h of dry) { const q = Math.hypot(x - h.x, z - h.z) - 0.93; if (q < d) d = q; } if (d > 1.8) return [d, null]; /* open sea: near enough */ d = 9; for (const h of dry) { const dx = x - h.x, dz = z - h.z; if (Math.hypot(dx, dz) - 1 >= d + 0.9) continue; const e = outside(dx, dz); if (e < d) { d = e; near = h; } } if (d <= 0) return [d, near]; const g = shape(x, z), e = g > 0.004 ? SIG * 0.6 * Math.log((1 - g) / g) : 9; let c = Math.max(d - 0.75, Math.min(d + 0.02 + 0.5 * smooth(0.30, 0.52, d) /* firm ground under a town on the coast, beyond it the soft line */, e)); for (const p of heads) { const q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < 0.9) c += 0.62 * Math.exp(-q / 0.16); } return [Math.max(0.001, c), near, d];
   }
-  const ways = lanes(B), KEEP = 0.55, row = new Map(); ways.forEach((s) => { for (let j = Math.floor(Math.min(s[1], s[3]) - KEEP); j <= Math.max(s[1], s[3]) + KEEP; j += 1) for (let i = Math.floor(Math.min(s[0], s[2]) - KEEP); i <= Math.max(s[0], s[2]) + KEEP; i += 1) { const k = i * 1000 + j; if (!row.has(k)) row.set(k, []); row.get(k).push(s); } });
+  const ways = lanes(B), narrow = ways.length > 0 || !!B.mist /* the whole game the same coast */, KEEP = 0.55, row = new Map(); ways.forEach((s) => { for (let j = Math.floor(Math.min(s[1], s[3]) - KEEP); j <= Math.max(s[1], s[3]) + KEEP; j += 1) for (let i = Math.floor(Math.min(s[0], s[2]) - KEEP); i <= Math.max(s[0], s[2]) + KEEP; i += 1) { const k = i * 1000 + j; if (!row.has(k)) row.set(k, []); row.get(k).push(s); } });
   /** Distance to the nearest way of a ship; 9: far. */
   const lane = (x, z) => { let d = 9; for (const [a, b, c, e, w = 1] of row.get(Math.floor(x) * 1000 + Math.floor(z)) || []) { const u = c - a, v = e - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v || 1), 0, 1); d = Math.min(d, Math.hypot(x - a - u * t, z - b - v * t) / w); } return d; };
   const isle = new Map(); if (ways.length) dry.forEach((h, k) => { if (isle.has(h)) return; const todo = [h]; isle.set(h, k); while (todo.length) { const p = todo.pop(); dry.forEach((q) => { if (!isle.has(q) && Math.hypot(p.x - q.x, p.z - q.z) < 1.9) { isle.set(q, k); todo.push(q); } }); } });
@@ -83,21 +83,21 @@ export function* landJob(B, home, R, N, was = null, near = null) {
   let off = 0; // of the last point outside: how far out it was
   function height(x, z) {
     off = 0;
-    const h = L.at(x, z); if (h && h.resource !== "sea") return TOP + relief(h, x - h.x, z - h.z);
+    const h = L.at(x, z); /* under the mist: the coast of the land in sight, as if there were open sea on every side */ if (h && h.resource !== "sea" && !covered(h)) return TOP + relief(h, x - h.x, z - h.z);
     const [d, near, true_ = 9] = shore(x, z); off = d; if (d > 3) return -0.75; const k = near ? kindOf(near) : 0, n = fbm(x * 1.1 + 60, z * 1.1, 4) - 0.5, rock = smooth(0.44, 0.6, noise(x * 0.62 + 7, z * 0.62 + 20) + (k === 5 ? 0.2 : k === 4 ? 0.08 : k === 1 ? 0.05 : -0.08)), end = Math.max(0.56, 0.70 + 0.8 * n + 0.8 * (noise(x * 0.62 + 90, z * 0.62) - 0.5) + 0.16 * (noise(x * 3.1, z * 3.1 + 50) - 0.5) - 0.05 * rock), t0 = Math.max(0.40, rock * (end - 0.10), end - 0.24), y = (TOP + 0.075 * rock * smooth(0.36, 0.5, d)) * (1 - smooth(t0, Math.max(end + 0.03, t0 + 0.1), d)), low = d - end;
-    let bed = 9; if (ways.length) { // a sea map: a narrow coast that cuts the corners, a slope of sand or a rocky edge, and under every ship deep water. Where no ship can come it is as free as on the Island
+    let bed = 9; if (narrow) { // a sea map: a narrow coast that cuts the corners, a slope of sand or a rocky edge, and under every ship deep water. Where no ship can come it is as free as on the Island
       const g = clamp(shape(x, z), 0.001, 0.999), c = Math.max(true_ - 0.24, Math.min(true_ + 0.04, SIG * 0.6 * Math.log((1 - g) / g) + 0.05)) + 0.16 * n + 0.09 * (noise(x * 2.3 + 9, z * 2.3 + 70) - 0.5), free = lane(x, z), wild = smooth(1.0, 1.7, openSea(x, z)); bed = TOP - (0.95 + 1.9 * rock) * Math.max(0, c - 0.13 - 0.10 * rock) + 1.4 * wild; if (free < 0.36) bed = Math.min(bed, -0.40 + 0.62 * smooth(0.07, 0.35, free + 0.05 * n)); const gap = near ? beyond(x, z, near) - true_ : 9; if (gap < 0.5) bed = Math.min(bed, -0.40 + 0.62 * smooth(0.06, 0.48, gap)); /* halfway to another island it is deep, on the map and beyond it */ bed = Math.max(-0.75, bed); }
     return Math.min(bed, y + (d > 0.3 ? 0.05 * rock * (noise(x * 13, z * 13) - 0.45) * smooth(0.4, 0.5, d) * smooth(0.95, 0.7, d) : 0) - (low > 0 ? 0.035 * smooth(0, 0.12, low) + 0.09 * smooth(0.05, 0.6, low) + 0.62 * smooth(0.12, 1.1, low) : 0));
   }
   const H = new Float32Array(N * N), D = new Float32Array(N * N), S = 2 * R / (N - 1); if (was) { H.set(was.H); D.set(was.D); }
-  for (let j = 0; j < N; j += 1) { const z = j * S - R, row = was && near.filter((h) => Math.abs(h.z - z) < 1.05); if (row && !row.length) continue; for (let i = 0; i < N; i += 1) { const x = i * S - R; if (row && !row.some((h) => Math.abs(h.x - x) < 0.95)) continue; H[j * N + i] = height(x, z); D[j * N + i] = ways.length ? off * 1.7 : off; /* a narrow coast has its beach sooner */ } yield; }
-  if (ways.length && !was) { // what does not hang on to a tile is no island: down with it
+  for (let j = 0; j < N; j += 1) { const z = j * S - R, row = was && near.filter((h) => Math.abs(h.z - z) < 1.05); if (row && !row.length) continue; for (let i = 0; i < N; i += 1) { const x = i * S - R; if (row && !row.some((h) => Math.abs(h.x - x) < 0.95)) continue; H[j * N + i] = height(x, z); D[j * N + i] = narrow ? off * 1.7 : off; /* a narrow coast has its beach sooner */ } yield; }
+  if (narrow && (!was || B.mist)) { // what does not hang on to a tile is no island: down with it
     const held = new Uint8Array(N * N), todo = []; dry.forEach((h) => { const k = Math.round((h.z + R) / S) * N + Math.round((h.x + R) / S); held[k] = 1; todo.push(k); });
     while (todo.length) { const k = todo.pop(), i = k % N; for (const q of [i ? k - 1 : -1, i < N - 1 ? k + 1 : -1, k - N, k + N]) if (q >= 0 && q < N * N && !held[q] && (H[q] > -0.13 || D[q] === 0)) { held[q] = 1; todo.push(q); } }
     yield; for (let k = 0; k < N * N; k += 1) if (!held[k] && H[k] > -0.24) H[k] = -0.24;
   }
   const at = (x, z) => { const u = clamp((x + R) / S, 0, N - 1.001), v = clamp((z + R) / S, 0, N - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * N + i; return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + N] * (1 - a) + H[k + N + 1] * a) * b; };
-  return { sea: ways.length > 0, H, D, N, R, S, soft, at, lattice: L, pitOf, corner, slope: (x, z) => Math.hypot(at(x + 0.03, z) - at(x - 0.03, z), at(x, z + 0.03) - at(x, z - 0.03)) / 0.06 };
+  return { sea: narrow, H, D, N, R, S, soft, at, lattice: L, pitOf, corner, slope: (x, z) => Math.hypot(at(x + 0.03, z) - at(x - 0.03, z), at(x, z + 0.03) - at(x, z - 0.03)) / 0.06 };
 }
 
 /** What stands on a tile: trees, hedges, bales and boulders, each { x, z (on the board), a, s, k (0..1), t (shade) }. ok(x, z, r): is there room? */
