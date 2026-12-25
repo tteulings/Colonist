@@ -225,8 +225,8 @@ const fogNoteHtml = (board, saved) => `<p class="hm-qnote hm-fognote"${fogNote(b
 const MAPS_FEW_N = () => MAPS.filter(([id]) => fewMap(id)).length;
 const mapMoreHtml = (players) => `<button type="button" class="hm-map-more" data-home="maps4"${MAPS.some(([id]) => !seatsFit(id, players)) ? "" : " hidden"} aria-label="More maps for up to ${SEA_MAX_BOTS + 1} players: play with ${SEA_MAX_BOTS + 1}"><b>+${MAPS_FEW_N()}</b><small>Up to ${SEA_MAX_BOTS + 1} players</small></button>`;
 /** w110 The Style row: every style of the app with its picture and name, in the order of Settings > Style. A style that cannot show the chosen map yet says so in a few words. */
-const styleCardsHtml = (board) => `<div class="hm-sts" role="radiogroup" aria-label="Style">${(PICS.styles?.() || []).map(([id, name, pic]) => { const on = id === styleNow(), note = styleNote(id, board);
-  return `<button type="button" role="radio" class="hm-st${on ? " on" : ""}" data-q="style:${id}" data-k="style:${id}" aria-checked="${on}"><span class="hm-st-pic" aria-hidden="true">${pic}</span><b>${esc(name)}</b><small data-n="${note}"${note ? "" : " hidden"}>${note}</small></button>`; }).join("")}</div>`;
+const styleCardsHtml = (board) => `<div class="hm-sys" role="radiogroup" aria-label="Style">${(PICS.styles?.() || []).map(([id, name, pic]) => { const on = id === styleNow(), note = styleNote(id, board);
+  return `<button type="button" role="radio" class="hm-sy${on ? " on" : ""}" data-q="style:${id}" data-k="style:${id}" aria-checked="${on}"><span class="hm-sy-pic" aria-hidden="true">${pic}</span><b>${esc(name)}</b><small data-n="${note}"${note ? "" : " hidden"}>${note}</small></button>`; }).join("")}</div>`;
 /** A 2-4 player map (Seafarers, Lake, Isthmus, Random shape); the Island and the Big board seat up to 6. */
 const fewMap = (board) => (VARIANTS[board]?.players?.[1] ?? 6) <= SEA_MAX_BOTS + 1;
 /** w51 the fewest bots a map is played with (the Big board: 3 players, so 2 bots). */
@@ -400,8 +400,8 @@ export class Home {
   }
   /** w110 The Style row: the chosen style is always whole in view. */
   revealStyle() {
-    const row = this.el?.querySelector(".hm-sts"), c = row?.querySelector(".hm-st.on"); if (!row) return;
-    if (c) { const l = c.offsetLeft - row.offsetLeft, max = row.scrollWidth - row.clientWidth, room = 26; if (l < row.scrollLeft + (l > 0 ? room : 0) || l + c.offsetWidth > row.scrollLeft + row.clientWidth - room) row.scrollLeft = Math.min(max, Math.max(0, l - (row.clientWidth - c.offsetWidth) / 2)); }
+    const row = this.el?.querySelector(".hm-sys"), c = row?.querySelector(".hm-sy.on"); if (!row) return;
+    if (c) { const l = c.offsetLeft - row.offsetLeft, max = row.scrollWidth - row.clientWidth, room = 26; if (l < row.scrollLeft + (l > 0 ? room : 0) || l + c.offsetWidth > row.scrollLeft + row.clientWidth - room) row.scrollLeft = Math.min(max, Math.max(0, l - room)); } // (the next one shows whole too)
     this.mapFade(row);
   }
   /** w51 r5 the map row fades at an edge where more cards wait (the cue that it scrolls); the listener is set once per rendered row. */
