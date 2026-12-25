@@ -12,8 +12,9 @@ export function boardMaterial(u, extra = "") {
       #ifdef USE_INSTANCING_COLOR
         tn = mix(instanceColor.rgb, sqrt(instanceColor.rgb), uFar * mix(.34, .42, uNight)); // sunlit from afar: dark seat colours stay colours
       #endif
-      vec3 cc = color; vGlow = 0.; vSeat = mk > .5 && mk < 1.5 ? 1. : 0.;
-      if (mk > 4.5) cc = mix(color, tn * .62, uFar * .45);
+      vec3 cc = color; vGlow = 0.; vSeat = (mk > .5 && mk < 1.5) || mk > 5.5 ? 1. : 0.;
+      if (mk > 5.5) cc = min(tn.r, min(tn.g, tn.b)) > .97 ? vec3(.2, .18, .15) : color * tn; // w104 an edge in the seat colour, dark for the white player
+      else if (mk > 4.5) cc = mix(color, tn * .62, uFar * .45);
       else if (mk > 3.5) vGlow = 1.;
       else if (mk > 2.5) cc = mix(color, tn * .95, uFar);
       else if (mk > 1.5) { cc = mix(color, tn * .5, uFar * (1. - uNight)); vGlow = .92; }

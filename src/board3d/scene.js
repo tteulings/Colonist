@@ -38,13 +38,13 @@ export function createBoard3D(canvas, opt = {}) {
   const landMat = own(boardMaterial(u)); { const f = landMat.onBeforeCompile; landMat.onBeforeCompile = (s) => { f(s); sea.onSand(s); }; landMat.customProgramCacheKey = () => "b3d-land"; }
 
   // ── pools: one shape, any number of instances ──
-  const white = new Color(1, 1, 1), hidden = new Matrix4().makeScale(0, 0, 0);
+  const white = new Color(1, 1, 1), hidden = new Matrix4().makeScale(0, 0, 0), INK = new Color("#4A4234"), rimOf = (c) => (c && c.r > 0.99 && c.g > 0.99 && c.b > 0.99 ? INK : white); // w104 living island: the light line round the pieces is dark round the white player's
   function pool(geo, m = mat, { cast = false, order = 0, shadow = true } = {}) {
     own(geo); let mesh = null, cap = 0; const P = {
       get mesh() { return mesh; }, on: true, n: 0,
-      size(n) { if (n > cap || !mesh) { if (mesh) { scene.remove(mesh); mesh.dispose(); } cap = Math.max(4, Math.ceil(n * 1.4)); mesh = new InstancedMesh(geo, m, cap); mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = shadow; mesh.renderOrder = order; if (m !== line) mesh.setColorAt(0, white); scene.add(mesh); } P.n = mesh.count = n; P.show(); },
+      size(n) { if (n > cap || !mesh) { if (mesh) { scene.remove(mesh); mesh.dispose(); } cap = Math.max(4, Math.ceil(n * 1.4)); mesh = new InstancedMesh(geo, m, cap); mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = shadow; mesh.renderOrder = order; if (m !== line || !world) mesh.setColorAt(0, white); scene.add(mesh); } P.n = mesh.count = n; P.show(); },
       show() { if (mesh) mesh.visible = P.on && P.n > 0; }, at(i, mm, c) { mesh.setMatrixAt(i, mm); if (c && mesh.instanceColor) mesh.setColorAt(i, c); }, done(c) { mesh.instanceMatrix.needsUpdate = true; if (c && mesh.instanceColor) mesh.instanceColor.needsUpdate = true; },
-      fill(list) { P.size(list.length); list.forEach((o, i) => P.at(i, o.m, o.c || white)); P.done(true); }, free() { if (mesh) mesh.dispose(); },
+      fill(list) { P.size(list.length); list.forEach((o, i) => P.at(i, o.m, m === line && !world ? rimOf(o.c) : o.c || white)); P.done(true); }, free() { if (mesh) mesh.dispose(); },
     }; pools.push(P); return P;
   }
   const pools = [], G = world ? townGeos() : placeGeos(), near = {}, far = {}, both = {}, rims = {}, detail = {};
@@ -238,7 +238,7 @@ export function createBoard3D(canvas, opt = {}) {
     S.people = S.places.flatMap((n) => Array.from({ length: n.structure === "city" ? 6 : 3 }, (_, i) => ({ n, i, k: i * 0.37 + rng(n.id * 9)() }))); S.hens = S.places.filter((n) => n.structure !== "city").flatMap((n) => [0, 1].map((i) => ({ n, i, k: rng(n.id * 5 + i)() })));
     P.folk.fill(S.people.map((o) => ({ m: hidden, c: col(["#FFD9A0", "#BFE3F2", "#F6B8B0", "#D9F0B4", "#E3CCF5"][o.i % 5]) }))); P.hens.fill(S.hens.map((o) => ({ m: hidden, c: col(o.k > 0.5 ? "#FFFFFF" : "#D99A5E") })));
     const old = new Map((S.walks || []).map((w) => [w.seat, w])); S.walks = opt.traffic ? [] : walks().map((w) => carry(old.get(w.seat), w)); S.big = B.seats.length > 4 || B.hexes.filter((h) => h.resource !== "sea").length > 27 /* five or six players, or a big board */; S.walks.forEach((w) => { [w.lo, w.hi] = openPart(w); });
-    S.sails0 = opt.traffic ? [] : /* two boats, half a circle apart, the same way round at the same speed: they never meet */ [[null, 0.68, 0.5, 0.045], [0, 0.68, 0.5 + Math.PI, 0.045]].map(([o, r, a, k]) => ({ r: extent + r, a, v: k * 5.2 / extent, c: o == null || !B.seats[o] ? col("#FCF8EE") : seatCol(o) }));
+    S.sails0 = opt.traffic ? [] : /* two boats, half a circle apart, the same way round at the same speed: they never meet */ [[null, 0.68, 0.5, 0.045], [0, 0.68, 0.5 + Math.PI, 0.045]].map(([o, r, a, k]) => ({ r: extent + r, a, v: k * 5.2 / extent, c: o == null || !B.seats[o] ? col("#F6F1E4") : seatCol(o) })); /* (the boat of nobody: not quite white, so its sail has no dark edge) */
   }
   function walks() { // town to town over one player's roads, the longest such way (own passes: it ends at the first own place)
     const out = []; B.seats.forEach((_, seat) => {

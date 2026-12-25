@@ -1,6 +1,6 @@
 // w81 3D board: low-poly building blocks. A triangle batch with one colour and one "kind" per triangle, and the pieces made of it. No models are
 // loaded, everything is made here. The kind (attribute mk) tells the shared material (./material.js) what a triangle is:
-export const PLAIN = 0, SEAT = 1, WINDOW = 2, TRIM = 3, LAMP = 4, YARD = 5;
+export const PLAIN = 0, SEAT = 1, WINDOW = 2, TRIM = 3, LAMP = 4, YARD = 5, EDGE_INK = 6; // EDGE_INK: the seat colour, dark for the white player (w104)
 import { BufferGeometry, Float32BufferAttribute, Color, Matrix4, Vector3, BoxGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, LatheGeometry, Vector2, ExtrudeGeometry, Shape, Euler, Quaternion, TorusGeometry, PlaneGeometry } from "../vendor/three-board3d.js";
 
 import { look as seasonLook } from "../themes/season.js"; // w92 the seasonal look (read when a geometry is built)
@@ -134,6 +134,10 @@ export function boatGeo() {
   // the main sail in four cloths with a slight belly, a jib in front
   const top = [0.02, 0.54, 0], tack = [0.02, 0.135, 0], clew = [-0.21, 0.135, 0.03];
   for (let i = 0; i < 4; i += 1) { const a = i / 4, c = (i + 1) / 4, p = lerp(tack, top, a), q = lerp(tack, top, c), r = lerp(clew, top, a), s = lerp(clew, top, c), k = col(i % 2 ? "#F1F1F1" : "#FFFFFF"); r[2] += Math.sin(a * 3) * 0.02; s[2] += Math.sin(c * 3) * 0.02; d2([p, q, r], k); if (i < 3) d2([q, s, r], k); }
+  // w104 a thin edge round the main sail: its own seat colour, so only the white player's sail gets a dark line (EDGE_INK)
+  const leech = [0, 1, 2, 3, 4].map((i) => { const q = lerp(clew, top, i / 4); q[2] += Math.sin((i / 4) * 3) * 0.02; return q; }), ring = [tack, top, leech[3], leech[2], leech[1], clew], cx = (tack[0] + top[0] + clew[0]) / 3, cy = (tack[1] + top[1] + clew[1]) / 3;
+  ring.forEach((A, i) => { const B2 = ring[(i + 1) % ring.length], w = 0.015, d = [B2[0] - A[0], B2[1] - A[1]], L = Math.hypot(d[0], d[1]) || 1, nx = -d[1] / L * w, ny = d[0] / L * w, s0 = ((A[0] + B2[0]) / 2 - cx) * nx + ((A[1] + B2[1]) / 2 - cy) * ny > 0 ? 1 : -1;
+    [-1, 1].forEach((zs) => { const P0 = [A[0], A[1], A[2] + zs * 0.0035], P1 = [B2[0], B2[1], B2[2] + zs * 0.0035], P2 = [B2[0] - s0 * nx, B2[1] - s0 * ny, B2[2] + zs * 0.0035], P3 = [A[0] - s0 * nx, A[1] - s0 * ny, A[2] + zs * 0.0035]; d2([P0, P1, P2], "#FFFFFF", EDGE_INK); d2([P0, P2, P3], "#FFFFFF", EDGE_INK); }); });
   d2([[0.05, 0.5, 0], [0.06, 0.125, 0.012], [0.265, 0.11, 0]], "#E4E4E4");
   const rope = (A, B) => { const u = new Vector3(...A), v = new Vector3(...B), g = new CylinderGeometry(0.0025, 0.0025, u.distanceTo(v), 3); b.add(g, new Matrix4().compose(u.clone().add(v).multiplyScalar(0.5), new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), v.clone().sub(u).normalize()), new Vector3(1, 1, 1)), "#4A3A2C"); };
   rope([0.03, 0.56, 0], [0.31, 0.11, 0]); rope([0.03, 0.56, 0], [-0.2, 0.085, 0]); [-1, 1].forEach((s) => { rope([0.03, 0.46, 0], [0.06, 0.08, s * 0.072]); rope([0.03, 0.46, 0], [-0.02, 0.08, s * 0.074]); });
