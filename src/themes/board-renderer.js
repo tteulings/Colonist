@@ -921,8 +921,29 @@ export class SvgBoardRenderer {
     try { if (g.ports?.length) harbourBadges(g, harbourScale(g)).forEach((q) => { labels.push(q); if (q.ship) labels.push(q.ship); }); } catch (_) { /* none */ }
     const gap = (x, y) => Math.min(...land.map((c) => Math.hypot(c.x - x, c.y - y) - 125 /* (the beach too) */), ...labels.map((q) => Math.hypot(Math.max(Math.abs(q.x - x) - q.w / 2, 0), Math.max(Math.abs(q.y - y) - q.h / 2, 0))));
     const spots = []; for (let i = 0; i < 36; i += 1) { const a = (i / 36) * Math.PI * 2, R = far + 150, x = Math.cos(a) * R, y = Math.sin(a) * R * 0.92; const gp = gap(x, y); spots.push({ x, y, gp, s: Math.min(gp, 90) - y * 0.05 }); }
-    const pick = []; spots.sort((p, q) => q.s - p.s).forEach((p) => { if (pick.length < 3 && p.gp > 60 /* (room of its own; the slight wish for the top does not count here) */ && pick.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 260)) pick.push(p); });
-    pick.forEach((p, i) => drawFirework(ctx, p.x, p.y, Math.min(62, Math.max(34, gap(p.x, p.y) * 0.8)), this.night, i));
+    const box = this.fireworkBox(ctx), fits = (p, r) => !box || (p.x - r * 1.15 > box.x0 && p.x + r * 1.15 < box.x1 && p.y - r * 1.15 > box.y0 && p.y + r * 1.15 < box.y1);
+    const room = spots.filter((p) => p.gp > 60 /* (room of its own; the slight wish for the top does not count here) */).sort((p, q) => q.s - p.s), pick = [];
+    room.forEach((p) => { const r = Math.min(62, Math.max(34, p.gp * 0.8)); if (pick.length < 3 && fits(p, r) /* w98 whole on the screen, not cut by its edge or under the zoom buttons */ && pick.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 260)) pick.push({ ...p, r }); });
+    if (!pick.length) { const p = room.find((q) => fits(q, 28)); if (p) pick.push({ ...p, r: 28 }); } // w98 no New Year without one burst: a smaller one, never nearer the labels
+    pick.forEach((p, i) => drawFirework(ctx, p.x, p.y, p.r, this.night, i));
+  }
+
+  /** w98 The part of the board you see at Fit, in art units: the canvas without the zoom buttons on top. Taken while the view is at Fit
+   *  and kept while you zoom or pan, so the bursts do not hop about under your finger. */
+  fireworkBox(ctx) {
+    const g = this.game;
+    const W = g.boardWidth, H = g.boardHeight, pr = g.pixelRatio || 1, sig = `${W}x${H}`;
+    if (g._userZoomed && this._fwBox?.sig === sig) return this._fwBox; // (a new window size or a turned phone refits, and the area is worked out again)
+    try {
+      if (!W || !H) return this._fwBox || null;
+      if (this._fwTopSig !== sig) { // (the buttons' place is read once per canvas size, not each frame)
+        const cr = ctx.canvas.getBoundingClientRect(), t = document.querySelector(".board-tools")?.getBoundingClientRect();
+        this._fwTop = t && t.height && t.bottom > cr.top && t.top < cr.top + cr.height / 3 ? t.bottom - cr.top + 4 : 0; this._fwTopSig = sig;
+      }
+      const m = ctx.getTransform().inverse(), a = m.transformPoint(new DOMPoint(0, this._fwTop * pr)), b = m.transformPoint(new DOMPoint(W * pr, H * pr));
+      const box = { sig, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
+      if (!g._userZoomed) this._fwBox = box; return box;
+    } catch (_) { return this._fwBox || null; }
   }
 
   get night() { return this.theme.paletteId === "night" || this.theme.paletteId === "dusk"; } // v1.04 proposal: dusk = lights on
