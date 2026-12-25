@@ -10,7 +10,7 @@
 //  * The sea is a CSS layer behind the (transparent) canvas, so idle water costs no canvas work.
 import { hexPath, pipCount, f, harbourBadges, harbourScale, pierDot, drawPierDot } from "./art-util.js";
 import { motionReduced } from "./manager.js";
-import { look as seasonLook, seasonId, drawLights, drawTree, LIGHTS } from "./season.js"; // w92 the seasonal look
+import { look as seasonLook, seasonId, drawLights, drawTree, drawFirework, LIGHTS } from "./season.js"; // w92 the seasonal look
 import { lakeTile, fogTile, fogSeaTile } from "../maps-art.js"; // v1.99.3 the Lake map's water tile; w81 the fog's tile
 // ⚓ Seafarers drawing (only used while game.sea is set)
 import { seaArt, portLandHex, bakeSeaMarks, bakeSeaGrid, drawShips, drawPirateAndChips, drawShipSpots, ghostShip, ghostPirate, drawSeaPreview } from "../seafarers/render.js";
@@ -548,6 +548,7 @@ export class SvgBoardRenderer {
     // 3a. w92 the seasonal look: the decorated tree on the desert (under the robber and the pieces)
     this._season = seasonLook();
     this.drawSeasonTree(ctx);
+    this.drawSeasonFireworks(ctx);
 
     // 3b. w80 Living board: the worked patches beside the towns (static; under the placement dim, the robber targets, roads and pieces)
     g.boardLife?.drawPatchesArt(ctx, this);
@@ -909,6 +910,51 @@ export class SvgBoardRenderer {
       const c = this.hexArt(h);
       drawTree(ctx, c.x + side * 42, c.y + 40, 82, this.night);
     });
+  }
+
+  /** w98 New Year's Eve: three still bursts of fireworks over the sea round the island, where they keep off the tiles, the harbour labels
+   *  and each other (the same places for the same board). */
+  drawSeasonFireworks(ctx) {
+    if (!this._season?.fireworks) return;
+    const g = this.game, land = g.geometry.hexes.filter((h) => h.resource !== "sea").map((h) => this.hexArt(h)); if (!land.length) return;
+    const far = Math.max(...land.map((c) => Math.hypot(c.x, c.y))), labels = [];
+    try { if (g.ports?.length) harbourBadges(g, harbourScale(g)).forEach((q) => { labels.push(q); if (q.ship) labels.push(q.ship); }); } catch (_) { /* none */ }
+    const gap = (x, y) => Math.min(...land.map((c) => Math.hypot(c.x - x, c.y - y) - 125 /* (the beach too) */), ...labels.map((q) => Math.hypot(Math.max(Math.abs(q.x - x) - q.w / 2, 0), Math.max(Math.abs(q.y - y) - q.h / 2, 0))));
+    const spots = []; for (let i = 0; i < 36; i += 1) { const a = (i / 36) * Math.PI * 2, R = far + 150, x = Math.cos(a) * R, y = Math.sin(a) * R * 0.92; const gp = gap(x, y); spots.push({ x, y, gp, s: Math.min(gp, 90) - y * 0.05 }); }
+    const box = this.fireworkBox(ctx), fits = (p, r) => !box || (p.x - r * 1.15 > box.x0 && p.x + r * 1.15 < box.x1 && p.y - r * 1.15 > box.y0 && p.y + r * 1.15 < box.y1);
+    const room = spots.filter((p) => p.gp > 60 /* (room of its own; the slight wish for the top does not count here) */).sort((p, q) => q.s - p.s), pick = [];
+    // w98 the open sea under the island (above the hand cards): one bigger burst there, the largest that fits whole
+    if (box) { let big = null; for (const x of [0, -90, 90, -180, 180]) for (let y = far * 0.5; y < box.y1; y += 15) { const gp = gap(x, y); if (gp <= 60) continue;
+      const r = Math.min(95, gp * 0.8, (box.y1 - y) / 1.15, (y - box.y0) / 1.15, (x - box.x0) / 1.15, (box.x1 - x) / 1.15); if (r >= 50 && (!big || r > big.r + 2)) big = { x, y, gp, r }; }
+      if (big) pick.push(big); }
+    room.forEach((p) => { const r = Math.min(62, Math.max(34, p.gp * 0.8)); if (pick.length < 3 && fits(p, r) /* w98 whole on the screen, not cut by its edge or under the zoom buttons */ && pick.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > Math.max(260, q.r + r + 90))) pick.push({ ...p, r }); });
+    if (!pick.length) { const p = room.find((q) => fits(q, 28)); if (p) pick.push({ ...p, r: 28 }); } // w98 no New Year without one burst: a smaller one, never nearer the labels
+    this._fwPicks = pick.map(({ x, y, r }) => ({ x, y, r })); // (for the tests)
+    pick.forEach((p, i) => drawFirework(ctx, p.x, p.y, p.r, this.night, i));
+  }
+
+  /** w98 The part of the board you see at Fit, in art units: the canvas without the zoom buttons on top and the hand cards over its bottom. Taken while the view is at Fit
+   *  and kept while you zoom or pan, so the bursts do not hop about under your finger. */
+  fireworkBox(ctx) {
+    const g = this.game;
+    const W = g.boardWidth, H = g.boardHeight, pr = g.pixelRatio || 1, sig = `${W}x${H}`;
+    if (g._userZoomed && this._fwBox?.sig === sig) return this._fwBox; // (a new window size or a turned phone refits, and the area is worked out again)
+    try {
+      if (!W || !H) return this._fwBox || null;
+      const now = performance.now(); if (this._fwTopSig !== sig) this._fwAt = now;
+      if (this._fwTopSig !== sig || (now - this._fwAt < 4000 && now - (this._fwLast || 0) > 500)) { // (read in the first seconds at a canvas size, while the hand settles; not each frame)
+        this._fwLast = now;
+        const cr = ctx.canvas.getBoundingClientRect(), t = document.querySelector(".board-tools")?.getBoundingClientRect();
+        this._fwTop = t && t.height && t.bottom > cr.top && t.top < cr.top + cr.height / 3 ? t.bottom - cr.top + 4 : 0; this._fwTopSig = sig;
+        // and what lies over its bottom (the hand cards, the bar): from the bottom up, the first row where the board itself is on top
+        let y = Math.min(cr.bottom, window.innerHeight) - 2; const xs = [0.2, 0.5, 0.8].map((f) => cr.left + cr.width * f), mine = (e) => e === ctx.canvas || ctx.canvas.contains(e);
+        while (y > cr.top + cr.height / 2 && !xs.every((x) => { const e = document.elementFromPoint(x, y); return !!e && (mine(e) || (e.tagName === "CANVAS" && e.parentElement === ctx.canvas.parentElement)); })) y -= 6;
+        this._fwBot = Math.max(0, cr.bottom - y);
+      }
+      const m = ctx.getTransform().inverse(), a = m.transformPoint(new DOMPoint(0, this._fwTop * pr)), b = m.transformPoint(new DOMPoint(W * pr, (H - (this._fwBot || 0)) * pr));
+      const box = { sig, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
+      if (!g._userZoomed) this._fwBox = box; return box;
+    } catch (_) { return this._fwBox || null; }
   }
 
   get night() { return this.theme.paletteId === "night" || this.theme.paletteId === "dusk"; } // v1.04 proposal: dusk = lights on

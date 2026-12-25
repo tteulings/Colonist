@@ -2163,7 +2163,6 @@ html[data-lab] .table .board-wrap { position: absolute !important; inset: 0 !imp
   [data-hand-counts="stack"] .app .hand .cards { padding-top: 13px; }
   [data-hand-counts="stack"] .app .hand.discarding .cards { padding-top: 16px; } /* a lifted card keeps its v1.00 headroom */
 }
-}
 /* bank + totals popover */
 .hand-info { position: fixed; z-index: 60; left: 8px; right: 8px; max-width: 360px; background: var(--sheet, #FFFDF6); color: var(--ink, #1F3440);
   border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.3); padding: 9px 12px 10px; font: 650 12px/1.25 var(--font-body); }
