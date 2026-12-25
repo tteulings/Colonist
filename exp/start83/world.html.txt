@@ -10,7 +10,7 @@ window.pic = (night, yaw = 0.42, zoom = 0.9, el = 0.8, id = "island") => {
     b.view.d *= 0.8; const land = p.hexes.filter((h) => h.resource !== "sea"), box = () => { const l = land.flatMap((h) => [0, 1, 2, 3, 4, 5].map((k) => b.project(h.x + 1.2 * Math.sin(k * Math.PI / 3), 0.15, h.y + 1.2 * Math.cos(k * Math.PI / 3)))), X = l.map((q) => q[0]), Y = l.map((q) => q[1]); return [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)]; };
     for (let i = 0; i < 60; i += 1) { const [l, r, t, u] = box(), a = b.ground((l + r) / 2, (t + u) / 2), m = b.ground(198, 138); if (a && m) { b.view.x += a[0] - m[0]; b.view.z += a[1] - m[1]; } const q = box(); if (q[0] > 20 && q[1] < 376 && q[2] > 42 && q[3] < 232 /* a card shows 198 to 239 of the 276 */) break; b.view.d *= 1.03; } b.frame(3);
   }
-  window.land = p.hexes.filter((h) => h.resource !== "sea").map((h) => [0, 1, 2, 3, 4, 5].map((k) => b.project(h.x + 1.42 * Math.sin(k * Math.PI / 3), 0.05, h.y + 1.42 * Math.cos(k * Math.PI / 3)))); // for world-webp.py: where there is only sea
+  const rim = id === "fog" ? 2.3 : 1.42; window.land = p.hexes.filter((h) => h.resource !== "sea").map((h) => [0, 1, 2, 3, 4, 5].map((k) => b.project(h.x + rim * Math.sin(k * Math.PI / 3), 0.05, h.y + rim * Math.cos(k * Math.PI / 3)))); // for world-webp.py: where there is only sea
   cv.paintNow(); window.last = b; return b.ready;
 };
 window.ready = 1;
