@@ -46,7 +46,7 @@ export function makeToss({ table, view, avoid = () => [], idle = () => true, cha
     prepare, lay, clear, get two() { return two; }, get room() { return room; }, get ready() { return ready.map(Boolean); }, get given() { return [...given]; }, get working() { return !!job; }, get busy() { return table.busy; },
     /** The game rolled n = [d1, d2]. side: whose throw (null: any that is ready), ms: when the game goes on. { land } ms until the first die lands, 0 when they lie there at once; null: no room for them here. */
     roll(n, side, ms, still = false) {
-      if (!sound()) return null; const s = side ?? ready.findIndex(Boolean), t = still ? null : ready[s]; if (!t) return lay(n) ? { land: 0 } : null; ready[s] = null; two = [...n]; const k = Math.max(1, t.end * 1000 / (ms * 0.96)); table.roll(t, two, ms * 0.96); changed(); return { land: t.first * 1000 / k };
+      if (!sound()) return null; let s = side ?? ready.findIndex(Boolean); if (!ready[s] && table.fixed) s = ready.findIndex(Boolean); /* w112 the raft at sea: any throw that is ready, rather than none */ const t = still || s < 0 ? null : ready[s]; if (!t) return lay(n) ? { land: 0 } : null; ready[s] = null; two = [...n]; const k = Math.max(1, t.end * 1000 / (ms * 0.96)); table.roll(t, two, ms * 0.96); changed(); return { land: t.first * 1000 / k };
     },
     /** All the work at once (tests, pictures). */
     finish(first = 0) { prepare(first); while (job && !job.next().done); job = null; return ready.map(Boolean); }, free() { dead = true; job = null; clearTimeout(timer); },

@@ -98,15 +98,19 @@ function clockKit() {
         await ctx.close();
       }
     }
-    if (PART === "replay") { // the replay borrows the same 3D board: no raft and no thrown dice in it
+    if (PART === "replay") { // the replay borrows the same 3D board: no raft and no thrown dice in it (a stored game: tests/fixtures/post199/r1.json, as tests/review3d-w111.js)
+      const fs = require("fs"), { meta, format, v: _v, ...rec } = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "post199/r1.json"), "utf8"));
       const { page, G, up } = await open();
-      const r0 = await G(() => { const g = window.__colonistGame; g._b3d.board.toss.finish(0); document.querySelector("#rollDiceBtn").click(); return !!g._b3d.board._.raft.busy; }); await sleep(600);
-      const r = await G(async () => { const g = window.__colonistGame, v = g._b3d, raft = () => v.board?._?.raft, seen = []; const tw = setInterval(() => { const q = raft(); if (g._replay) seen.push(!!(q?.shown || q?.busy)); }, 100);
-        if (!g._rpStart) return { none: true }; g._rpStart("replay"); await new Promise((res) => setTimeout(res, 4000)); document.querySelector(".gs-rp-play:not(.paused)")?.click(); await new Promise((res) => setTimeout(res, 5000));
-        const inReplay = !!g._replay, lent = !!v.lent, shownNow = !!(raft()?.shown || raft()?.busy); g._rpExit?.(); clearInterval(tw); return { inReplay, lent, shownNow, polls: seen.length, withRaft: seen.filter(Boolean).length }; });
-      if (OUT) await page.screenshot({ path: path.join(OUT, "raw-replay-after.png"), timeout: 90000 });
-      console.log("replay", JSON.stringify({ up, r0, r }));
-      ok(up && r0 && r.inReplay && r.polls > 10 && r.withRaft === 0 && !r.shownNow, "replay: the borrowed 3D board shows no raft and no thrown dice", r);
+      await G(() => { window.__colonistGame._b3d.board.toss.finish(0); document.querySelector("#rollDiceBtn").click(); });
+      const r0 = await page.waitForFunction(() => { const q = window.__colonistGame._b3d.board?._?.raft; return !!(q?.shown || q?.busy); }, null, { timeout: 8000 }).then(() => true, () => false);
+      await G(() => { const g = window.__colonistGame, v = g._b3d; window.__seen = []; window.__tw = setInterval(() => { const q = v.board?._?.raft; if (g._replay || v.lent) window.__seen.push(!!(q?.shown || q?.busy)); }, 100); });
+      await G(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec }); await G((id) => window.__colonistGame.histView(id, "review"), meta.id);
+      const rv = await page.waitForSelector(".rv .rv-tabs", { timeout: 30000 }).then(() => true, () => false); await sleep(2500);
+      await G(() => { const g = window.__colonistGame; g._rvPbp = null; g._gmPlay("replay"); }); await sleep(5000); await G(() => document.querySelector(".gs-rp-play:not(.paused)")?.click()); await sleep(6000);
+      if (OUT) await page.screenshot({ path: path.join(OUT, "raw-replay.png"), timeout: 90000 });
+      const r = await G(() => { const g = window.__colonistGame, v = g._b3d, q = v.board?._?.raft; clearInterval(window.__tw); return { inReplay: !!g._replay, lent: !!v.lent, shownNow: !!(q?.shown || q?.busy), polls: window.__seen.length, withRaft: window.__seen.filter(Boolean).length }; });
+      console.log("replay", JSON.stringify({ up, r0, rv, r }));
+      ok(up && r0 && r.inReplay && r.polls > 10 && r.withRaft === 0 && !r.shownNow, "review and replay: the borrowed 3D board shows no raft and no thrown dice", { r0, rv, ...r });
     }
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }
