@@ -31,16 +31,18 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     return { calls: f.length ? f[f.length >> 1] : 0, high: f.length ? f[f.length - 1] : 0, frames: f.length, fw }; }, ms);
   // the same frozen moment painted three times at once (nothing moves in between): the mesh hidden, shown, hidden again; and how many frames the page still gets
   const frozen = (p) => p.G(async (key) => { const v = window.__colonistGame._b3d, m = v.board._[key].mesh, paint = () => { const a = window.__dcN(); v.canvas.paintNow(); return window.__dcN() - a; };
-    const was = m.visible, n = m.count; paint(); m.visible = false; const off = paint(); m.visible = n > 0; const on = paint(); m.visible = false; const off2 = paint(); m.visible = was;
+    const gl = v.canvas.getContext("webgl2"), cost = () => { const t = performance.now(); v.canvas.paintNow(); gl.finish(); return performance.now() - t; };
+    const was = m.visible, n = m.count; paint(); m.visible = false; const off = paint(); m.visible = n > 0; const on = paint(); m.visible = false; const off2 = paint(); m.visible = false; const msOff = cost(); m.visible = n > 0; const msOn = cost(); m.visible = was;
     let raf = 0; const t0 = performance.now(); await new Promise((r) => { const f = () => { raf += 1; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
-    return { off: Math.min(off, off2), on, shown: n, raf2s: raf }; }, "fw");
+    return { off: Math.min(off, off2), on, shown: n, raf2s: raf, msOff: Math.round(msOff), msOn: Math.round(msOn) }; }, "fw");
   const cloudNow = (p, o) => p.G((o) => { window.__colonistFireworks = o; }, o);
   const run = async (name, opt, board, bots, f) => {
     const t0 = Date.now(), T = () => ((Date.now() - t0) / 1000).toFixed(0) + " s", p = await open(opt); const up = await game(p, board, bots); console.log(name, "up", up, T());
     const a = await measure(p); console.log(name, "before", JSON.stringify(a), T());
     await cloudNow(p, f); await sleep(300); const z = await frozen(p); console.log(name, "frozen", JSON.stringify(z), T());
     await cloudNow(p, f); await sleep(300); await p.shot(name); console.log(name, "picture", T());
-    await sleep(3500); const b = await measure(p); console.log(name, "after", JSON.stringify(b), T());
+    const per = []; for (let i = 0; i < 6; i += 1) per.push(await p.G(() => new Promise((r) => { let k = 0; const t0 = performance.now(), f = () => { k += 1; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(k); }; requestAnimationFrame(f); }))); console.log(name, "frames per second after the picture", JSON.stringify(per), T());
+    const b = await measure(p); console.log(name, "after", JSON.stringify(b), T());
     ok(up && a.fw === 0 && z.shown >= 1 && z.on <= z.off + 1, `${name}: the same frozen moment: ${z.off} draw calls without the bursts, ${z.on} with ${z.shown / 2} burst(s) (at most 1 more)`, z);
     ok(z.raf2s >= 1 && b.frames >= 1, `${name}: the page keeps drawing while a burst is there (${z.raf2s} frames in 2 s on this machine) and after it`, { raf2s: z.raf2s, after: b.frames });
     ok(b.fw === 0 && b.frames <= a.frames * 1.15 + 3, `${name}: frames drawn in 3 s by itself: ${a.frames} before, ${b.frames} after the bursts (no more than the life already draws)`, { a: a.frames, b: b.frames });
@@ -48,8 +50,9 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
   };
   try {
     const part = process.env.PART || "";
-    let p = await run("ny-world-360-day", {}, "island", 3, 2); await p.ctx.close();
-    p = await run("ny-world-360-night", { pal: "night" }, "island", 3, 2); await p.ctx.close();
+    const only = process.env.ONLY || ""; let p;
+    if (only !== "night") { p = await run("ny-world-360-day", {}, "island", 3, 2); await p.ctx.close(); }
+    if (only !== "day") { p = await run("ny-world-360-night", { pal: "night" }, "island", 3, 2); await p.ctx.close(); }
     if (part !== "early") { p = await run("ny-island-360-night", { pal: "night", island: "island" }, "island", 3, 2); await p.ctx.close(); }
     if (part !== "early") { /* polish: picking, Mist, calm (to come) */ }
     ok(!errors.length, "no page errors", errors.slice(0, 3));

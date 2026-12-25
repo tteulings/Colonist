@@ -273,13 +273,13 @@ export function createBoard3D(canvas, opt = {}) {
     const was = others.map((b) => { const c = seen(b.x, b.y, b.z), t = seen(b.x, b.y + b.r, b.z); return [c[0], c[1], Math.hypot(t[0] - c[0], t[1] - c[1])]; });
     const toward = Math.atan2(-cam.position.z, -cam.position.x), out = [];
     for (const k of [1, 0.8]) { const r = (night ? 1 : 0.74) * k;
-      for (let i = -9; i <= 9; i += 1) for (let rr = R + 0.9; rr <= R + 3.6; rr += 0.45) {
+      for (let i = -9; i <= 9; i += 1) for (let rr = R + 0.9; rr <= R + 5; rr += 0.45) {
         const a = toward + i * 0.17, x = Math.cos(a) * rr, z = Math.sin(a) * rr, y = TOP + 0.35 + r;
         if (solid.some((h) => Math.hypot(h.x - x, h.z - z) < 0.9 + r * 0.6)) continue;
         const c = seen(x, y, z), t = seen(x, y + r, z), rp = Math.hypot(t[0] - c[0], t[1] - c[1]); if (!(rp > 8)) continue;
         if (c[0] < rp + 8 || c[0] > W - rp - 8 || c[1] < p.top + rp + 6 || c[1] > H - p.bottom - rp - 6) continue;
         if (avoid.some(([x0, y0, x1, y1]) => c[0] + rp > x0 && c[0] - rp < x1 && c[1] + rp > y0 && c[1] - rp < y1)) continue;
-        if (hexes.some(([X, Y, hr]) => Math.hypot(X - c[0], Y - c[1]) < rp * 0.85 + hr) || signs.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < rp + 30) || boats.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < rp + 30) || was.some(([X, Y, wr]) => Math.hypot(X - c[0], Y - c[1]) < rp + wr + 12)) continue;
+        if (hexes.some(([X, Y, hr]) => Math.hypot(X - c[0], Y - c[1]) < rp * 0.75 + hr * 0.85) || signs.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < rp + 30) || boats.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < rp + 30) || was.some(([X, Y, wr]) => Math.hypot(X - c[0], Y - c[1]) < rp + wr + 12)) continue;
         out.push({ x, y, z, r, py: c[1] + rr * 0.01 });
       }
       if (out.length) break;
