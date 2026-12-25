@@ -6,7 +6,7 @@ import { effectivePalette } from "./themes/manager.js";
 import { board3dOn, worldShown } from "./board3d-view.js";
 const dark = () => effectivePalette() === "night", src = (id) => `./assets/start3d/${id === "island" && worldShown(seats) ? "island-world" : id}${dark() ? "-night" : ""}.webp`;
 let seats = 4;
-/** How many players are chosen: with 5 or 6 the Island opens as the living island (src/board3d-view.js). */
+/** How many players are chosen: the Island card shows the island that opens with that many (worldShown in src/board3d-view.js). */
 export const mapSeats = (n) => { seats = n; };
 const loaded = new Set(); // pictures this page has shown: a card written again shows them straight away
 const key = () => (board3dOn() ? `3d:${dark() ? 1 : 0}${worldShown(seats) ? "w" : ""}:` : "") + thumbKey();
