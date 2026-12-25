@@ -4,7 +4,7 @@
 import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
 import { effectivePalette } from "./themes/manager.js";
 import { board3dOn, worldShown } from "./board3d-view.js";
-const WORLD = ["island", "seafarers", "randsea"]; // the maps with a picture of the realistic world (assets/start3d/<id>-world.webp)
+const WORLD = ["island", "seafarers", "randsea", "fog"]; // the maps with a picture of the realistic world (assets/start3d/<id>-world.webp)
 const dark = () => effectivePalette() === "night", src = (id) => `./assets/start3d/${WORLD.includes(id) && worldShown(seats, id) ? `${id}-world` : id}${dark() ? "-night" : ""}.webp`;
 let seats = 4;
 /** How many players are chosen: a card shows the look that opens with that many (worldShown in src/board3d-view.js). */

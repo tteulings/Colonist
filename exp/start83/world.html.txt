@@ -4,7 +4,7 @@
 import { createBoard3D } from "./src/board3d/scene.js"; import { position } from "./exp/start83/positions.js"; import { SEAT_COLORS_3D as C } from "./exp/board3d/palette.js";
 window.pic = (night, yaw = 0.42, zoom = 0.9, el = 0.8, id = "island") => {
   const old = document.getElementById("c"), cv = old.cloneNode(); old.replaceWith(cv); const b = createBoard3D(cv, { yaw, style: "world", level: "full", calm: () => true, manual: true, pad: { x: 0, top: 0, bottom: 0 } }), p = position(id);
-  b.setNight(night); b.set({ key: id, hexes: p.hexes.map((h) => ({ ...h, z: h.y, number: null })), nodes: p.nodes.map((n) => ({ ...n, z: n.y })), edges: p.edges, ports: [], robber: null, pirate: null, seats: [C.red, C.blue, C.orange], bonus: [] });
+  b.setNight(night); b.set({ key: id, hexes: p.hexes.map((h) => ({ ...h, z: h.y, number: null })), nodes: p.nodes.map((n) => ({ ...n, z: n.y })), edges: p.edges, ports: [], robber: null, pirate: null, mist: id === "fog", seats: [C.red, C.blue, C.orange], bonus: [] });
   b.resize(); b.view.d *= zoom || 1; b.view.el = el; b.frame(3);
   if (!zoom) { // the whole of every island in the picture, in the middle, with sea round it
     b.view.d *= 0.8; const land = p.hexes.filter((h) => h.resource !== "sea"), box = () => { const l = land.flatMap((h) => [0, 1, 2, 3, 4, 5].map((k) => b.project(h.x + 1.2 * Math.sin(k * Math.PI / 3), 0.15, h.y + 1.2 * Math.cos(k * Math.PI / 3)))), X = l.map((q) => q[0]), Y = l.map((q) => q[1]); return [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)]; };
