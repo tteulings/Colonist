@@ -22,4 +22,8 @@ export const NL_FIX = [
   // v2.0.32 the result card: a row opens that player's review
   ["Open your review, {n} points", "Open jouw review, {n} punten"], ["Open review for {x}, {n} points", "Open de review van {x}, {n} punten"], ["Open your review, {n} points · {y}", "Open jouw review, {n} punten · {y}"], ["Open review for {x}, {n} points · {y}", "Open de review van {x}, {n} punten · {y}"],
   ["Cities: {n}", "Steden: {n}"], ["Longest road: {n}", "Langste handelsroute: {n}"], ["Largest army: {n}", "Grootste riddermacht: {n}"], ["Point cards: {n}", "Puntenkaarten: {n}"], ["Islands: {n}", "Eilanden: {n}"],
+  // texts only some games reach (tests/nl198.js, i18n187.js)
+  ["Set-up: {x}", "Beginopstelling: {x}"], ["Accuracy –", "Precisie –"], ["rolled.", "gooide."],
+  ["New islands: {n} (+{n2} points)", "Nieuwe eilanden: {n} (+{n2} punten)"], ["Longest trade route (+2 points)", "Langste handelsroute (+2 punten)"],
+  ["West Isle", "Westeiland"], ["South Isle", "Zuideiland"], ["East Isle", "Oosteiland"], ["the main island", "het hoofdeiland"],
 ];

@@ -11,6 +11,7 @@
 //   - "My reports": GET /api/feedback/mine; each report with date, first line, status (New / Seen / Fixed / Won't fix), our answer and, apart and
 //     labelled, an AI suggestion. A new answer (or suggestion) puts a dot on the Settings gear and the "My reports" row until the list is opened.
 // The screens are data-i18n-skip and read their words from FB_TX ([en, nl]).
+import { worldTook } from "./board3d-view.js";
 import { lbApi } from "./leaderboard-config.js";
 import { lbDevice } from "./leaderboard.js";
 import { isNL, lang, tr } from "./i18n.js";
@@ -45,7 +46,7 @@ export const FB_TX = {
   toMove: ["{who} to move", "{who} aan zet"],
   shotSub: ["As the screen was when you opened this.", "Zoals het scherm was toen je dit opende."],
   stateBox: ["Send the game position along", "Stuur de stand van het potje mee"],
-  privacy: ["Sent: your text, the picture, the app version, screen size, theme and language{g}. No name, no e-mail.", "We sturen: je tekst, het plaatje, de appversie, schermmaat, thema en taal{g}. Geen naam, geen e-mail."],
+  privacy: ["Sent: your text, the picture, the app version, screen size, theme, language and how long the 3D board took to load{g}. No name, no e-mail.", "We sturen: je tekst, het plaatje, de appversie, schermmaat, thema, taal en hoe lang het 3D-bord laadde{g}. Geen naam, geen e-mail."],
   privacyG: [", and the game position with its last turns", ", en de stand van het potje met de laatste beurten"],
   consent: ["Your report, screenshot and game position are looked at to fix the problem, also with the help of AI.", "Je melding, screenshot en spelstand worden bekeken om het probleem op te lossen, ook met hulp van AI."],
   send: ["Send", "Versturen"], sending: ["Sending…", "Versturen…"],
@@ -140,6 +141,7 @@ export class Feedback {
     const tops = [...d.querySelectorAll(".tm-modal, .sh-sheet-wrap, .nm-sheet")].filter((e) => !e.classList.contains("fb-sheet")).map((e) => e.className.split(" ").slice(0, 3).join("."));
     const c = { v: APP_VERSION, route, over: tops.slice(0, 4), w: innerWidth, h: innerHeight, dpr: +(devicePixelRatio || 1).toFixed(2),
       standalone: matchMedia("(display-mode: standalone)").matches, theme: html.dataset.theme || "", palette: html.dataset.palette || "", textsize: html.dataset.textsize || "", lang: lang(), ua: navigator.userAgent.slice(0, 200) };
+    const w3 = worldTook(); if (w3) c.w3d = w3; // how long the 3D world took to appear here (ms) and its level
     if (gameOpen) Object.assign(c, { board: g.settings?.board || "", mode: g.settings?.mode || "", players: g.players?.length || 0, bots: g._botLevelLabel?.() || "", turn: g.turn | 0, phase: g.phase || "", gid: String(g.stats?.id ?? ""), moments: n, pick });
     return c;
   }

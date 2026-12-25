@@ -1118,8 +1118,14 @@ body.home-open > .update-chip:not(.in-row) { display: none; }
   .app .bbtn { width: 74px; }
   .app .side-actions .btn { width: 120px; }
   .primary-slot { width: 128px; }
+  #scoreboard { grid-template-columns: minmax(0, 1fr); } /* one row per player: the old two-column phone rule (styles.css, up to 1080 px) left each player 148 px, the points over the name */
   .prow { padding: 8px 10px; gap: 9px; }
   .prow .avatar { --av: 40px; }
+  .prow .vp { text-shadow: none; }
+  /* the numbers fit beside the points: tighter, onto a second line only when they must; the gold pill already says who holds an award */
+  .prow .stats { flex-wrap: wrap; gap: 1px 7px; font-size: 13px; }
+  .prow .stats .ic { font-size: 16px; }
+  .prow .stats .badges { display: none; }
 }
 @media (min-width: 901px) and (min-height: 501px) and (max-width: 1100px) {
   .costs { display: none; }
@@ -1426,7 +1432,43 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
 .app .tray .victim.sel { box-shadow: inset 0 0 0 2px var(--pc, var(--accent)); }
 /* w86 "Steal from…" on a phone: one low row at the very bottom, in the place of the action buttons (user: the board got very small and the screen full).
    The board keeps its size and place; the hand, not needed now, steps out of the way (.app.steal-pick), so a taller row (3+ players, large text) covers only that. */
-.steal-h { display: none; }
+.steal-h, .steal-h .steal-w { display: none; }
+/* on a computer: the same title and tile above the players, whose buttons are as wide as their words */
+@media (min-width: 901px) and (min-height: 501px) {
+  .app .tray:is([data-mode="robber"], [data-mode="victims"]):has(.steal-h) { flex-wrap: wrap; align-content: center; justify-content: flex-start; gap: 6px 8px; }
+  .app .tray .steal-h { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; min-height: 26px; padding: 0 2px; font-family: var(--font-display); font-weight: var(--display-weight, 800); font-size: 17px; line-height: 1.1; color: var(--heading); }
+  .app .tray .steal-h .ic { font-size: 22px; flex: none; }
+  .app .tray .steal-h > span { white-space: nowrap; flex: none; }
+  .app .tray .steal-h small { font-family: var(--font-body); font-size: 13.5px; font-weight: 650; color: var(--ink-soft); min-width: 0; }
+  .app .tray:has(.steal-h) > .victim { flex: 0 1 auto; min-width: 150px; height: 70px; gap: 10px; padding: 0 18px 0 10px; }
+  .app .tray:has(.steal-h) .victim .avatar { --av: 44px; }
+  .app .tray:has(.steal-h) .victim .vn b { font-size: 16px; }
+  .app .tray:has(.steal-h) .victim .vn small { font-size: 13px; }
+  .app .tray:has(.steal-h) > :is(.tclose, .primary) { height: 70px; flex: 0 0 56px; }
+  .app .tray:has(.steal-h) > .vgrid { flex: 1 1 0; max-width: max-content; grid-template-columns: repeat(var(--n, 3), minmax(0, auto)); }
+  .app .tray:has(.steal-h) > .vgrid[data-n="4"] { --n: 4; } .app .tray:has(.steal-h) > .vgrid[data-n="5"] { --n: 5; }
+  .app .tray:has(.steal-h) .vgrid > .victim { height: 70px; padding: 0 10px 0 7px; gap: 7px; }
+  .app .tray:has(.steal-h) .vgrid .victim .avatar { --av: 34px; }
+  .app .tray:has(.steal-h) .vgrid .victim .vn b { font-size: 14.5px; }
+  .app .tray:has(.steal-h) .vgrid .victim .vn small { font-size: 12px; white-space: normal; line-height: 1.15; }
+  .app .tray:has(.steal-h) > .vgrid[data-n="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .app .tray:has(.steal-h) .vgrid[data-n="5"] > .victim { flex-direction: column; justify-content: center; height: 78px; padding: 2px 3px; gap: 1px; text-align: center; }
+  .app .tray:has(.steal-h) .vgrid[data-n="5"] .victim .avatar { --av: 26px; }
+  .app .tray:has(.steal-h) .vgrid[data-n="5"] .victim .vn { align-items: center; }
+  .app .tray:has(.steal-h) .vgrid[data-n="5"] .victim .vn b { font-size: 13px; }
+  .app .tray:has(.steal-h) .vgrid[data-n="5"] .victim .vn small { font-size: 11px; line-height: 1.05; text-wrap: balance; }
+  .app .tray:has(.vgrid[data-n="5"]) > .tclose { height: 78px; }
+}
+@media (min-width: 901px) and (max-width: 1180px) and (min-height: 501px) {
+  .app .tray:has(.steal-h) .vgrid[data-n="4"] > .victim { flex-direction: column; justify-content: center; padding: 2px 3px; gap: 1px; text-align: center; }
+  .app .tray:has(.steal-h) .vgrid[data-n="4"] .victim .avatar { --av: 26px; }
+  .app .tray:has(.steal-h) .vgrid[data-n="4"] .victim .vn { align-items: center; }
+  .app .tray:has(.steal-h) .vgrid[data-n="4"] .victim .vn small { font-size: 11px; }
+}
+.app .tray .steal-h .steal-t { flex: none; font-family: var(--font-body); font-size: 12px; font-weight: 800; line-height: 1; padding: 3px 7px; border-radius: 999px; font-variant-numeric: tabular-nums;
+  color: var(--ink-soft); background: color-mix(in srgb, var(--ink, #222) 9%, transparent); }
+.app .tray .steal-h .steal-t[hidden] { display: none; }
+.app .tray .steal-h .steal-t.low { color: #fff; background: var(--danger, #c0392b); }
 @media (max-width: 900px) and (min-height: 501px) {
   .app .actions { position: relative; }
   .app .tray:is([data-mode="robber"], [data-mode="victims"]) {
@@ -1436,10 +1478,6 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
     font-family: var(--font-display); font-weight: var(--display-weight, 800); font-size: 14px; line-height: 1.1; color: var(--heading); }
   .app .tray .steal-h .ic { font-size: 17px; flex: none; }
   /* v2.00.6 Rush: the time left for the robber / steal choice, written in place by _updateTrayCountdown */
-  .app .tray .steal-h .steal-t { flex: none; font-family: var(--font-body); font-size: 12px; font-weight: 800; line-height: 1; padding: 3px 7px; border-radius: 999px; font-variant-numeric: tabular-nums;
-    color: var(--ink-soft); background: color-mix(in srgb, var(--ink, #222) 9%, transparent); }
-  .app .tray .steal-h .steal-t[hidden] { display: none; }
-  .app .tray .steal-h .steal-t.low { color: #fff; background: var(--danger, #c0392b); }
   .app .tray .steal-h > span { white-space: nowrap; flex: none; }
   .app .tray .steal-h small { font-family: var(--font-body); font-size: 11.5px; font-weight: 650; line-height: 1.15; color: var(--ink-soft); margin-left: auto; min-width: 0; text-align: right;
     overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
@@ -2125,7 +2163,6 @@ html[data-lab] .table .board-wrap { position: absolute !important; inset: 0 !imp
   [data-hand-counts="stack"] .app .hand .cards { padding-top: 13px; }
   [data-hand-counts="stack"] .app .hand.discarding .cards { padding-top: 16px; } /* a lifted card keeps its v1.00 headroom */
 }
-}
 /* bank + totals popover */
 .hand-info { position: fixed; z-index: 60; left: 8px; right: 8px; max-width: 360px; background: var(--sheet, #FFFDF6); color: var(--ink, #1F3440);
   border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.3); padding: 9px 12px 10px; font: 650 12px/1.25 var(--font-body); }
@@ -2276,12 +2313,27 @@ html[data-lab] .table .board-wrap { position: absolute !important; inset: 0 !imp
   .app.tray-open .dock .tray > [data-discard-ok] { grid-column: 1 / -1; }
   /* one button per row where the words need it ("Annuleren", "Bevestigen"); still lower than the dock it replaces */
   .app.tray-open .dock .tray > :is([data-place-cancel], [data-place]), .app.tray-open .dock .tray:not(:has(.victim)) > :is([data-rob-undo], [data-rob-now]) { grid-column: 1 / -1; }
-  /* steal: one target per row (name and cards readable); four or more share two columns */
-  /* (3+ victims come in a .vgrid: it spans the tray, one 40 px row each; four or more: two columns, short rows) */
+  /* the title and the tile of "Steal from…" with the cross beside them, in the row the cross had to itself */
+  .app.tray-open .dock .tray:has(.steal-h) { grid-template-columns: minmax(0, 1fr) 44px; }
+  .app.tray-open .dock .tray > .steal-h { display: grid; grid-column: 1; grid-row: 1; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; align-content: center; gap: 1px 5px; height: 40px; min-width: 0;
+    font-family: var(--font-display); font-weight: var(--display-weight, 800); font-size: 13px; line-height: 1.1; color: var(--heading); }
+  .app .dock .tray .steal-h .ic { font-size: 18px; grid-row: 1 / 3; }
+  .app .dock .tray .steal-h > span { grid-column: 2; grid-row: 1; white-space: nowrap; }
+  .app .dock .tray .steal-h .steal-w { display: block; grid-column: 2; grid-row: 2; font-family: var(--font-body); font-size: 11.5px; font-style: normal; font-weight: 650; color: var(--ink-soft); white-space: nowrap; }
+  .app .dock .tray .steal-h .steal-t { grid-column: 3; grid-row: 1 / 3; padding: 3px 4px; font-size: 11px; }
+  .app .dock .tray .steal-h:has(.steal-t:not([hidden])) { gap: 1px 3px; font-size: 12px; padding: 0; }
+  .app .dock .tray .steal-h:has(.steal-t:not([hidden])) .ic, .app .dock .tray .steal-h small { display: none; }
+  .app.tray-open .dock .tray:has(.steal-h) > .tclose { grid-column: 2; grid-row: 1; width: 44px; }
+  /* steal: one target per row (name and cards readable) */
+  /* (3+ victims come in a .vgrid: it spans the tray, one 40 px row each) */
   .app.tray-open .dock .tray > .victim { grid-column: 1 / -1; justify-content: flex-start; }
   .app.tray-open .dock .tray:has(> .victim:nth-of-type(4)) > .victim { grid-column: auto; }
   .app.tray-open .dock .tray > .vgrid { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 40px; gap: 6px; flex: none; }
-  .app.tray-open .dock .tray > .vgrid:has(> .victim:nth-child(4)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* four or five (5-6 players): still a row each, so that names and cards stay whole; the hand steps aside for them */
+  .app.steal-pick .dock:has(.vgrid > .victim:nth-child(4)) .hand { opacity: 0; pointer-events: none; }
+  html[data-textsize="large"] .app.steal-pick .dock:has(.vgrid > .victim:nth-child(3)) .hand { opacity: 0; pointer-events: none; } /* large text: three reach it too */
+  html[data-textsize="large"] .app.tray-open .dock .tray > .vgrid[data-n="5"] { grid-auto-rows: 35px; gap: 4px; }
+  html[data-textsize="large"] .app.tray-open .dock .tray > .vgrid[data-n="5"] > .victim { height: 35px; }
   .app.tray-open .dock .tray > .vgrid > .victim { grid-column: auto; height: 40px; min-height: 0; padding: 0 6px; gap: 6px; flex-direction: row; justify-content: flex-start; align-items: center; text-align: left; }
   .app.tray-open .dock .tray > .vgrid > .victim:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .app.tray-open .dock .tray > .vgrid > .victim .vn { align-items: flex-start; min-width: 0; line-height: 1.1; }
@@ -2519,7 +2571,7 @@ button.sx-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .app .rush-offer.rush .rush-offer-deal { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 0; font-size: 13px; line-height: 1.2; }
 .app .rush-offer.rush .rush-offer-deal .ol { display: inline-block; min-width: 30px; }
 .app .rush-offer.rush .owarn { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; }
-.app .rush-offer.rush .owarn em { font-style: normal; font-size: 11.5px; font-weight: 750; color: #8A5A00; }
+.app .rush-offer.rush .owarn em { font-style: normal; font-size: 11.5px; font-weight: 750; color: var(--warn-ink, #8A5A00); } /* light text on the dark card */
 /* the "+n more" count sits on the avatar inside the card (no chip over the card's edge) */
 .rush-offers .rush-offer.rush ~ .offer-more, .rush-offers:has(.rush-offer.rush) .offer-more { display: none; }
 .app .rush-offer-hide .om-n { position: absolute; left: -2px; top: -1px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--badge, #234); color: var(--badge-ink, #fff); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-sizing: border-box; }

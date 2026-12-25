@@ -324,11 +324,46 @@ export function drawShips(R, ctx, now, reduced) {
   R.shipStats = { ships: geo.hulls.length, hulls, sails, routes: geo.routes.length };
 }
 
+/** v1.87 the pirate never stands under a harbour pill: from y the nearest height where a ship at x, reaching `up` above y, `down` below it and `half` to each side, is clear of every pill ({ x, y, w, h }). */
+export function clearOfPills(pills, x, y, { up, down, half }) {
+  const near = pills.filter((q) => Math.abs(x - q.x) < q.w / 2 + half), free = (at) => near.every((q) => at - up >= q.y + q.h / 2 - 1e-6 || at + down <= q.y - q.h / 2 + 1e-6);
+  if (free(y)) return y;
+  return near.flatMap((q) => [q.y - q.h / 2 - down, q.y + q.h / 2 + up]).filter(free).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0] ?? y;
+}
+/** How far the drawn ship reaches (pirateSpec: from its flag to its shadow), with a little air. */
+export const pirateReach = (R) => { const k = R.pieceScale * 1.25; return { up: 43 * k, down: 20 * k, half: 27 * k }; };
+/** Where the pirate stands on the tile round c (radius 100): mid-tile when that is clear of the harbour pills; else the nearest place where the whole
+ *  ship is clear of them AND inside its own tile (so it hides no number of a neighbour and you see which tile it is on), drawn smaller only as far
+ *  as that needs. No such place: the old step up or down. { x, y, s } (s: the scale to draw it with). */
+export function pirateSpot(pills, c, reach, dy = 6) {
+  const { up, down, half } = reach, near = pills.filter((q) => Math.abs(q.x - c.x) < 100 + q.w / 2 && Math.abs(q.y - c.y) < 100 + q.h / 2);
+  const clear = (x, y, s) => near.every((q) => Math.abs(x - q.x) >= q.w / 2 + half * s || y - up * s >= q.y + q.h / 2 || y + down * s <= q.y - q.h / 2);
+  if (clear(c.x, c.y + dy, 1)) return { x: c.x, y: c.y + dy, s: 1 };
+  const inTile = (x, y) => Math.abs(x) <= 86.6 && Math.abs(y) + Math.abs(x) / 1.732 <= 100; // from the middle
+  // the outline of the ship: flag, the corners of the sail, the ends and the foot of the hull
+  const shape = [[0, -up], [0.7 * half, -0.74 * up], [half, 0], [0.5 * half, down]];
+  for (let s = 1; s > 0.49; s -= 0.05) {
+    let best = null, bd = Infinity;
+    for (let y = -80; y <= 80; y += 4) for (let x = -56; x <= 56; x += 4) {
+      const d = Math.hypot(x, y - dy);
+      if (d < bd && shape.every(([a, b]) => inTile(x + a * s, y + b * s) && inTile(x - a * s, y + b * s)) && clear(c.x + x, c.y + y, s)) { bd = d; best = { x: c.x + x, y: c.y + y, s }; }
+    }
+    if (best) return best;
+  }
+  return { x: c.x, y: clearOfPills(pills, c.x, c.y + dy, reach), s: 1 };
+}
+/** pirateSpot for a hex of this renderer, worked out once per tile and pill layout. */
+function pirateAt(R, hexId) {
+  const pills = R.layer?.pills || harbourBadges(R.game, harbourScale(R.game)), c = R.hexArt(R.game.geometry.hexes[hexId]), key = [hexId, c.x, c.y, R.pieceScale].join();
+  const m = R._pirateAt?.pills === pills ? R._pirateAt : (R._pirateAt = { pills }); // (a new layout is a new list)
+  return m[key] || (m[key] = pirateSpot(pills, c, pirateReach(R)));
+}
+
 /** The pirate mid-hex (glides when moved), plus +2 island chips and the brief new-island outline. */
 export function drawPirateAndChips(R, ctx, now, reduced, devK, drawSpec) {
   const g = R.game, sea = g.sea, S = seaArt(R.theme);
   if (sea.pirateHexId != null) {
-    const to = R.hexArt(g.geometry.hexes[sea.pirateHexId]);
+    const to = pirateAt(R, sea.pirateHexId);
     let pos = to;
     const an = R._pirate;
     const same = an && an.gen === g.gameGen; // v2.0.11 a NEW game starts the pirate where it stands (the old game's hex id may not even exist on the new board: the frame threw)
@@ -337,19 +372,15 @@ export function drawPirateAndChips(R, ctx, now, reduced, devK, drawSpec) {
     if (A.from !== A.to && !reduced && A.gen === g.gameGen && g.geometry.hexes[A.from]) {
       const t = clamp01((now - A.start) / 1100);
       if (t < 1) {
-        const fr = R.hexArt(g.geometry.hexes[A.from]);
+        const fr = pirateAt(R, A.from);
         const e = 1 - Math.pow(1 - t, 3);
-        pos = { x: fr.x + (to.x - fr.x) * e, y: fr.y + (to.y - fr.y) * e - Math.sin(t * Math.PI) * 18 };
+        pos = { x: fr.x + (to.x - fr.x) * e, y: fr.y + (to.y - fr.y) * e - Math.sin(t * Math.PI) * 18, s: fr.s + (to.s - fr.s) * e };
         R.requestDraw();
       }
     }
-    // v1.87: the pirate never sits on a harbour pill: where its hex holds one, it steps clear (up or down, away from the pill)
-    let py = pos.y + 6;
-    const pr = 30 * R.pieceScale * 1.25;
-    (R.layer?.pills || harbourBadges(R.game, harbourScale(R.game))).forEach((q) => {
-      if (Math.abs(pos.x - q.x) < q.w / 2 + pr * 0.7 && Math.abs(py - q.y) < q.h / 2 + pr * 0.95) py = q.y + (py < q.y ? -1 : 1) * (q.h / 2 + pr * 0.95);
-    });
-    ctx.save(); ctx.translate(pos.x, py); ctx.scale(R.pieceScale * 1.25, R.pieceScale * 1.25);
+    // v1.87: the pirate never sits on a harbour pill: where its hex holds one, it stands beside it, inside its own hex (pirateSpot)
+    const pk = R.pieceScale * 1.25 * pos.s;
+    ctx.save(); ctx.translate(pos.x, pos.y); ctx.scale(pk, pk);
     drawSpec(ctx, S.pirate, { k: devK, rim: R.theme.rim, rimW: R.theme.rimW ?? 5 });
     ctx.restore();
   }
@@ -439,8 +470,8 @@ function ghostDir(g, e, P) {
 }
 
 export function ghostPirate(R, ctx, hexId, alpha, drawSpec) {
-  const c = R.hexArt(R.game.geometry.hexes[hexId]);
-  ctx.save(); ctx.translate(c.x, c.y + 6); ctx.scale(R.pieceScale * 1.25, R.pieceScale * 1.25);
+  const at = pirateAt(R, hexId), pk = R.pieceScale * 1.25 * at.s;
+  ctx.save(); ctx.translate(at.x, at.y); ctx.scale(pk, pk); // clear of the harbour pill, just where it will stand
   drawSpec(ctx, seaArt(R.theme).pirate, { alpha });
   ctx.restore();
 }
@@ -463,8 +494,11 @@ export function drawClassicSea(g, ctx) {
   routes.hulls.slice().sort((a, b) => a.y - b.y).forEach((h) => drawHull(ctx, h, colOf(h.owner), env.dp, { sail: h.lead }));
   g._classicShipStats = { ships: routes.hulls.length, hulls: routes.hulls.length, sails: routes.hulls.filter((h) => h.lead).length };
   if (sea.pirateHexId != null) {
-    const h = g.geometry.hexes[sea.pirateHexId];
-    ctx.save(); ctx.translate(h.center.x, h.center.y); ctx.scale(s, s);
+    const h = g.geometry.hexes[sea.pirateHexId], u = geo.hexSize / 100; // the pills are laid out in units of a hundredth of a hex, from the middle of the board
+    // (these pills carry a dark border outside their own size, and are drawn over the ship)
+    const pills = harbourBadges(g, harbourScale(g)).map((q) => ({ x: q.x, y: q.y, w: q.w + 16, h: q.h + 16 }));
+    const at = pirateSpot(pills, { x: (h.center.x - geo.centerX) / u, y: (h.center.y - geo.centerY) / u }, { up: 34, down: 15, half: 25 }, 0);
+    ctx.save(); ctx.translate(at.x * u + geo.centerX, at.y * u + geo.centerY); ctx.scale(s * at.s, s * at.s);
     ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(18, 0); ctx.lineTo(12, 10); ctx.lineTo(-12, 10); ctx.closePath(); ctx.fillStyle = "#2a2f33"; ctx.fill();
     ctx.fillRect(-12, -24, 24, 20); ctx.fillStyle = "#f2e8d0"; ctx.beginPath(); ctx.arc(0, -15, 4, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
