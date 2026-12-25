@@ -23,8 +23,8 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     return { ctx, page, G: (f, a) => page.evaluate(f, a), shot: async (n) => { if (OUT) await page.screenshot({ path: path.join(OUT, n + ".png") }); } };
   };
   // a game on a map, set up at once, the 3D board up: what it draws
-  const game = async (p, board, bots, { road = false } = {}) => {
-    await p.G((o) => { const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: o.board, numBots: o.bots, seed: 4242, botStyleMode: "all", allPreset: "intermediate" }); g.home?.hide?.(); g.resolveRobber = async () => {}; }, { board, bots });
+  const game = async (p, board, bots, { road = false, look = null } = {}) => {
+    await p.G((o) => { const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: o.board, ...(o.board === "seafarers" ? { map: "beginner", winPoints: 14 } : {}), numBots: o.bots, ...(o.look ? { look: o.look } : {}), seed: 4242, botStyleMode: "all", allPreset: "intermediate" }); g.home?.hide?.(); g.resolveRobber = async () => {}; }, { board, bots, look });
     for (let i = 0; i < 300; i += 1) { if (await p.G(() => { const g = window.__colonistGame; if (!g.setupPhase) return true; const q = g.players[g.setupQueue[g.setupStep]]; if (q?.isHuman && g.setupAction) { const l = [...g.api.spots(q.id)[g.setupAction]]; if (l.length) g._applyPiece(q, { type: g.setupAction, id: l[l.length >> 1] }, true); } return false; })) break; await sleep(200); }
     const up = await p.page.waitForFunction(() => { const v = window.__colonistGame._b3d; return v.shown && v.board?.ready !== false && !v.board.swinging; }, null, { timeout: 120000 }).then(() => true, () => false); await sleep(2500);
     const m = await measure(p); await calm(p);
@@ -134,6 +134,22 @@ const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok 
     ok(n2.up && n2.land && nz, "the world at night, close by: up", { n2, nz, tz });
     p = await open({ force: "xmas", island: "island" }); const l6 = await game(p, "island", 5); await p.shot("final-island6-day"); await p.ctx.close();
     ok(l6.up && l6.style !== "world" && l6.players === 6, "the living island (6 players) by day in the season: up", l6);
+    }
+    if (part === "w104") { // w104 the living island: a dark line round the white player's pieces (all year); in the season a little snow on the inner beach
+    const zoomOn = async (p, at) => { await p.G((q) => { const bd = window.__colonistGame._b3d.board; const s = bd.project(q[0], 0.2, q[1]); bd.closer?.(s[0], s[1]); }, at); await sleep(3500); await p.G((q) => { const bd = window.__colonistGame._b3d.board; bd.view.x = q[0]; bd.view.z = q[1]; bd.touch?.(); }, at); await sleep(1500); await calm(p); };
+    const ivory = (p) => p.G(() => { const g = window.__colonistGame, th = g.theme, B = g._b3d.board.state, me = g.players.find((x) => th.seatKeys?.[x.id] === "ivory"); if (!me) return null; const n = B.nodes.find((q) => q.owner === me.id && q.structure); return n ? { who: me.name, at: [n.x, n.z] } : null; });
+    if (!process.env.SHIPS) {
+    p = await open({ force: "xmas", island: "island" }); const i6 = await game(p, "island", 5); await p.shot("w104-island6-xmas");
+    const iv = await ivory(p); if (iv) { await zoomOn(p, iv.at); await p.shot("w104-island6-xmas-white"); }
+    const off = await seasonOff(p); if (iv) { await zoomOn(p, iv.at); await p.shot("w104-island6-off-white"); } const on = await seasonOn(p); await p.ctx.close();
+    ok(i6.up && i6.style !== "world" && !!iv && on.calls <= off.calls + 2, `the living island (6): De Wit's town close by; draw calls ${off.calls} with the season off, ${on.calls} on`, { i6, iv, off, on });
+    }
+    p = await open({ force: "xmas", island: "island" }); const s4 = await game(p, "seafarers", 3, { look: [4, 1, 2, 3, 0, 5] });
+    const ws = await p.G(() => { const g = window.__colonistGame, G = g.geometry, me = g.players.find((x) => x.isHuman), sea = (id) => G.hexes[id] && G.hexes[id].resource === "sea", land = (id) => G.hexes[id] && G.hexes[id].resource !== "sea", at = new Set(G.nodes.filter((n) => n.owner === me.id).map((n) => n.id)); G.edges.filter((e) => e.owner === me.id).forEach((e) => e.nodes.forEach((n) => at.add(n)));
+      const put = []; for (let k = 0; k < 3; k += 1) { const e = G.edges.find((x) => x.owner == null && x.nodes.some((n) => at.has(n)) && (x.hexIds || []).some(sea) && (x.hexIds || []).some(land)); if (!e) break; e.owner = me.id; e.ship = true; (me.ships ||= new Set()).add(e.id); e.nodes.forEach((n) => at.add(n)); put.push(e.id); }
+      g.render?.(); g._b3d.sync(); const bd = g._b3d.board, e = put[put.length - 1]; if (e == null) return { put }; const [a, c] = bd.state.edges[e].nodes.map((k) => bd.state.nodes[k]); return { put, ivory: g.theme.seatKeys?.[me.id] === "ivory", at: [(a.x + c.x) / 2, (a.z + c.z) / 2] }; });
+    await sleep(3000); if (ws.at) { await zoomOn(p, ws.at); await p.shot("w104-sea4-island-white-ships"); } await p.ctx.close();
+    ok(s4.up && s4.style !== "world" && ws.ivory && ws.put?.length > 0, "Seafarers on the living island, you as De Wit: your ships close by", { s4, ws });
     }
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }

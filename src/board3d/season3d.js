@@ -4,6 +4,7 @@
 //   look3d()                          the season or null (season.js look())
 //   snowLine(base)                    the height (0..1 of a peak) above which a mountain is white
 //   groundSnow(kind, x, z, id, c)     a few still patches of snow on forest and mountain ground (c: the Color there; returns a Color)
+//   beachSnow(k, x, z, id)            w104 snow on the inner beach of the living island (k: the band, 0 next to the land)
 //   decoratedFir(b, X, y, Z, s = 1)   the decorated fir: three snowy tiers, baubles and lights (LAMP), a star; foot at (X, y, Z)
 //   roofSnow(b, o)                    snow on a house roof: o = { gable: true, W, H, R, D, z0 } or { hip: true, W, H, R, f }
 //   gableLights(b, W, H, R, z)        a string of tiny warm lights along a front gable (LAMP)
@@ -21,6 +22,13 @@ export function groundSnow(kind, x, z, id, c) {
   if (!look()?.snow || (kind !== "wood" && kind !== "ore")) return c;
   return Math.sin(x * 7.1 + id * 2.3) * Math.cos(z * 6.3 - id) > 0.62 - (kind === "ore" ? 0.12 : 0) ? c.clone().lerp(col("#F2F6F9"), 0.82) : c;
 }
+
+/** w104 a little snow on the inner beach of the living island (band 0 and 1 of six, from the land out): patches, not a ring. */
+export function beachSnow(k, x, z, id) {
+  if (!look()?.snow || k > 1) return false;
+  return Math.sin(x * 9.3 + id) * Math.cos(z * 8.1 - id * 1.7) > (k ? 0.25 : -0.3);
+}
+export const BEACH_SNOW = "#EDF2F6";
 
 /** A flat five-pointed star, its face turned to the camera (yaw: where the camera looks from; tilted back to meet its look from above). */
 function star(r, yaw) {
