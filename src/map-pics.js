@@ -5,9 +5,10 @@ import { mapThumbSrc, mapThumbReady, thumbKey } from "./map-thumbs.js";
 import { effectivePalette } from "./themes/manager.js";
 import * as B3D from "./board3d-view.js"; // (a namespace: a stale cached older file must not stop the app during an update)
 const { board3dOn, worldShown } = B3D, table = () => !!B3D.board3dTable?.() && seats <= 4; // w90 the table is there for the Island with up to 4 players
-const dark = () => effectivePalette() === "night", src = (id) => `./assets/${id === "island" && table() ? "table3d/card" : `start3d/${id === "island" && worldShown(seats) ? "island-world" : id}`}${dark() ? "-night" : ""}.webp`;
+const WORLD = ["island", "seafarers", "randsea"]; // the maps with a picture of the realistic world (assets/start3d/<id>-world.webp)
+const dark = () => effectivePalette() === "night", src = (id) => `./assets/${id === "island" && table() ? "table3d/card" : `start3d/${WORLD.includes(id) && worldShown(seats, id) ? `${id}-world` : id}`}${dark() ? "-night" : ""}.webp`;
 let seats = 4;
-/** How many players are chosen: the Island card shows the island that opens with that many (worldShown in src/board3d-view.js). */
+/** How many players are chosen: a card shows the look that opens with that many (worldShown in src/board3d-view.js). */
 export const mapSeats = (n) => { seats = n; };
 const loaded = new Set(); // pictures this page has shown: a card written again shows them straight away
 const key = () => (board3dOn() ? `${table() ? "table" : "3d"}:${dark() ? 1 : 0}${worldShown(seats) ? "w" : ""}:` : "") + thumbKey();
