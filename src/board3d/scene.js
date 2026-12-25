@@ -96,8 +96,10 @@ export function createBoard3D(canvas, opt = {}) {
   let owed = false; // the world look: this board has no land yet (the flat board shows until world.ready)
   const ON = {
     land(all) { still("land", world.mesh, world.landMat); if (B.mist && world.mist.geo !== fixed.mist?.geometry) still("mist", world.mist.geo, world.mist.mat, { flat: true, order: 0.8 }); if (fixed.mist && !B.mist) fixed.mist.visible = false; if (owed) { owed = false; build(true, null, null, true, 0); } else { tiles = new Map(); build(false, null, B.robber, true, 0); } },
-    compile: () => { if (opt.manual) return { done: true }; resize(); return world.settle(renderer.compileAsync(scene, cam)); }, warm() { if (!opt.manual) { resize(); life(clock, 0); draw(); } }, ready() { const hid = world.mist.hidden; world.mist.open(calm()); if (hid && !world.mist.hidden) labels(); opt.onReady?.(); dirty = true; },
+    compile: () => { if (opt.manual) return { done: true }; resize(); return world.settle(renderer.compileAsync(scene, cam)); }, warm() { if (!opt.manual) { resize(); life(clock, 0); draw(); } }, ready() { const hid = world.mist.hidden; world.mist.open(calm()); if (hid && !world.mist.hidden) labels(); opt.onReady?.(); dirty = true; ahead(); },
   };
+  /** Once, when the board has been up for a moment: the programs for what is not on the table yet (dust, a building site, a city) are made beside the game, so that the first road does not wait for them. */
+  let early = false; const ahead = () => { if (early || opt.manual) return; early = true; setTimeout(() => { if (dead) return; pools.forEach((q) => { if (!q.mesh) q.size(0); }); world.settle(renderer.compileAsync(scene, cam)); }, 1200); };
   /** Everything that stands on the island. */
   function build(fresh, before, robberWas, reshaped, delay) {
     // tiles

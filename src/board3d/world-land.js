@@ -83,7 +83,7 @@ export function* landJob(B, home, R, N, was = null, near = null) {
   const seas = ways.length ? B.hexes.filter((h) => h.resource === "sea") : [], openSea = (x, z) => { let d = 9; for (const h of seas) { const u = x - h.x, v = z - h.z, q = u * u + v * v; if (q < d) d = q; } return Math.sqrt(d); }; // how far from the nearest sea tile
   // Under the mist: beside land in sight the low ground goes on, beside water in sight the water does, and further in there is nothing but the bottom of the sea, under a mist that lets nothing through.
   const wet = B.mist ? [...B.hexes.filter((h) => h.resource === "sea"), ...around(B.hexes)] : [], dist = (l, x, z) => { let d = 9; for (const h of l) { const u = x - h.x, v = z - h.z; if (Math.hypot(u, v) - 1 < Math.min(d, 1.8)) d = Math.min(d, outside(u, v)); } return d; };
-  const under = (x, z) => { const a = Math.min(2, dist(dry, x, z)), b = Math.min(2, dist(wet, x, z)); off = a; const w = smooth(0, 1, 0.5 + (b - a) * 2.2); return -0.35 + (TOP + 0.35 - 0.5 * smooth(0.30, 0.95, a)) * w; };
+  const under = (x, z) => { const a = Math.min(2, dist(dry, x, z)), b = Math.min(2, dist(wet, x, z)); off = a; const w = smooth(0, 1, 0.5 + (b - a) * 2.2); return -0.6 + (TOP + 0.6 - 0.6 * smooth(0.30, 0.95, a)) * w; };
   let off = 0; // of the last point outside: how far out it was
   function height(x, z) {
     off = 0;

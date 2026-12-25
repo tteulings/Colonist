@@ -15,8 +15,8 @@ export const RISE = "uniform vec4 uUp[3]; float rise(vec2 p){ float y = 0.; for 
 const LOW = 0.5, HIGH = 1.1;
 /** How deep in the mist a point is: 0 at its edge, more further in. */
 export const depthIn = (fog, clear, x, z) => {
-  if (nearest(fog, x, z, 0.01) <= 0) return nearest(clear, x, z, HIGH); let e = 0; for (const h of fog) { const d = Math.hypot(x - h.x, z - h.z); if (d < 4) e += Math.exp(-3 * d); } // beyond the map: a round, soft edge, not the outline of the tiles
-  const o = e ? -Math.log(e) / 3 - 0.45 + 0.17 * Math.sin(x * 1.9 + z * 0.8 + 1.1) + 0.13 * Math.sin(z * 2.7 - x * 1.3) + 0.09 * Math.sin(x * 4.3 + z * 3.1) : 9; /* ragged by where it lies, nothing else */ return o >= 1.5 ? -0.1 : Math.min(nearest(clear, x, z, HIGH), 0.8 - Math.max(0, o) * 0.6);
+  const far = nearest(fog, x, z, 0.4) / 0.4; if (far <= 0) return nearest(clear, x, z, HIGH); let e = 0; for (const h of fog) { const d = Math.hypot(x - h.x, z - h.z); if (d < 4) e += Math.exp(-3 * d); } // beyond the map: a round, soft edge, not the outline of the tiles
+  const o = e ? -Math.log(e) / 3 - 0.45 + 0.17 * Math.sin(x * 1.9 + z * 0.8 + 1.1) + 0.13 * Math.sin(z * 2.7 - x * 1.3) + 0.09 * Math.sin(x * 4.3 + z * 3.1) : 9; /* ragged by where it lies, nothing else */ return o >= 1.8 ? -0.28 : Math.min(nearest(clear, x, z, HIGH), HIGH + (0.8 - Math.max(0, o) * 0.6 - HIGH) * far);
 };
 
 export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
@@ -33,7 +33,7 @@ export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
       float e = 1. - smoothstep(.4, .7, vD), a = smoothstep(.02, .46, vD + ((n - .5) * .7 + (w - .4) * .22) * e); a = mix(1., a, e) * smoothstep(0., .14, vD); if (a < .004) discard;
       vec3 N = normalize(vec3((n - low(p + vec2(k, 0.))) / k * .55, 1., (n - low(p + vec2(0., k))) / k * .55)); float nl = clamp(dot(N, uSunDir) * .75 + .25, 0., 1.), sh = clouds(p);
       vec3 base = mix(vec3(.24, .32, .40), vec3(.42, .51, .59), smoothstep(.34, .68, n)) * (1. - .24 * ws * (1. - w)), alb = mix(base, vec3(.60, .68, .74), w * .72);
-      vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .88) * mix(1., .50, uNight); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
+      vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .88) * mix(vec3(1.), vec3(.50, .60, .74), uNight); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
   let was = null, geo = null, go = false, time = 1, shade = null; // time: 0..1 of a tile being found
   const lift = U.uLift, up = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], ease = (k) => k * k * (3 - 2 * k), move = () => { const c = (q) => Math.max(0, Math.min(1, q)), k = c((time - 0.42) / 0.58); lift.value = ease(c(time / 0.6)); /* first the mist goes, then the land comes up */ up.forEach((q) => { q[2] = q[3] ? -LOW * (1 - ease(k)) : 0; }); }, flat = () => { U.uUp.value = up.flat(); };
   let news = new Set(); const M = {
