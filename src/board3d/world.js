@@ -212,7 +212,7 @@ export function makeWorld(renderer, { own, level = "full", home, sun }) {
   }
   const boxOf = (h) => { const R = land.R, f = (v) => v / (2 * R) + 0.5; return [f(h.x - 1.02), f(h.z - 1.12), f(h.x + 1.02), f(h.z + 1.12)]; };
   function mesh() {
-    const R = land.R, n = L.grid, st = 2 * R / n, id = new Int32Array((n + 1) * (n + 1)).fill(-1), Y = new Float32Array((n + 1) * (n + 1)), P = [], ix = [], v = (i, j) => { const q = j * (n + 1) + i; if (id[q] < 0) { id[q] = P.length / 3; P.push(i * st - R, Y[q], j * st - R); } return id[q]; };
+    const R = land.R, n = Math.round(L.grid * (land.sea ? clamp(R / 6.1, 1, 1.4) : 1)) /* islands in a sea: about as fine a coast as on the Island */, st = 2 * R / n, id = new Int32Array((n + 1) * (n + 1)).fill(-1), Y = new Float32Array((n + 1) * (n + 1)), P = [], ix = [], v = (i, j) => { const q = j * (n + 1) + i; if (id[q] < 0) { id[q] = P.length / 3; P.push(i * st - R, Y[q], j * st - R); } return id[q]; };
     for (let j = 0; j <= n; j += 1) for (let i = 0; i <= n; i += 1) Y[j * (n + 1) + i] = land.at(i * st - R, j * st - R);
     for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) { const q = j * (n + 1) + i, a = Y[q], b = Y[q + 1], c = Y[q + n + 1], d = Y[q + n + 2]; if (Math.max(a, b, c, d) < -0.05) continue; if (Math.abs(a - d) < Math.abs(b - c)) ix.push(v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i, j), v(i + 1, j + 1), v(i + 1, j)); else ix.push(v(i, j), v(i, j + 1), v(i + 1, j), v(i + 1, j), v(i, j + 1), v(i + 1, j + 1)); }
     meshGeo = new BufferGeometry(); meshGeo.setAttribute("position", new Float32BufferAttribute(P, 3)); meshGeo.setIndex(ix); meshGeo.computeVertexNormals();
