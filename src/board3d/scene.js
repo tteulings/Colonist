@@ -99,7 +99,7 @@ export function createBoard3D(canvas, opt = {}) {
     compile: () => { if (opt.manual) return { done: true }; resize(); return world.settle(renderer.compileAsync(scene, cam)); }, warm() { if (!opt.manual) { resize(); life(clock, 0); draw(); } }, ready() { const hid = world.mist.hidden; world.mist.open(calm()); if (hid && !world.mist.hidden) labels(); opt.onReady?.(); dirty = true; ahead(); },
   };
   /** Once, when the board has been up for a moment: the programs for what is not on the table yet (dust, a building site, a city) are made beside the game, so that the first road does not wait for them. */
-  let early = false; const ahead = () => { if (early || opt.manual) return; early = true; setTimeout(() => { if (dead) return; pools.forEach((q) => { if (!q.mesh) q.size(0); }); world.settle(renderer.compileAsync(scene, cam)); }, 1200); };
+  let early = false; const ahead = () => { if (early || opt.manual) return; early = true; setTimeout(() => { if (dead) return; pools.forEach((q) => { if (!q.mesh) q.size(0); }); renderer.compileAsync(scene, cam).then(() => { if (!dead) renderer.info.programs?.forEach((q) => q.getUniforms?.()); /* the first look at a program is a wait too */ }, () => 0); }, 1200); };
   /** Everything that stands on the island. */
   function build(fresh, before, robberWas, reshaped, delay) {
     // tiles
