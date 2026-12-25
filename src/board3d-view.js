@@ -200,12 +200,12 @@ class View {
   }
   /** The flat board takes over. ms: the island first lies down until it covers the flat board; the game itself is on the flat board from the first moment (a tap counts there, see tap()). */
   flat(ms = 0, then = null) {
-    const g = this.g, v = this.board, on = !!this.canvas?.classList.contains("on"); this.shown = false; this.seen = true; delete g.worldToScreen; delete g.screenToWorld; this.okay(null); delete g.resetViewTransform; delete g.zoomBy; if (g.canvas) g.canvas.style.visibility = "";
-    const end = () => { if (this.leaving !== end) return; this.leaving = null; this.canvas?.classList.remove("on"); v?.stop(); v?.settle?.(); then?.(); }; this.leaving = end;
+    const g = this.g, v = this.board, on = !!this.canvas?.classList.contains("on"); this.shown = false; this.seen = true; delete g.worldToScreen; delete g.screenToWorld; this.okay(null); delete g.resetViewTransform; delete g.zoomBy;
+    const end = () => { if (this.leaving !== end) return; this.leaving = null; if (g.canvas) g.canvas.style.visibility = ""; /* not before: it would shine through the edge of the 3D sea */ this.canvas?.classList.remove("on"); v?.stop(); v?.settle?.(); then?.(); }; this.leaving = end;
     const to = ms && on && v?.running && (v.lag <= 50 || this.always) ? this.pose() : null; if (to) v.swing({ to, ms, done: end }); else end();
     this.unveil(); g.requestBoardDraw?.(); this.words(); this.hush();
   }
-  drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.leaving = null; this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.canvas = null; this.sig = ""; this.words(); }
+  drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.leaving = null; if (this.g.canvas) this.g.canvas.style.visibility = ""; this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.canvas = null; this.sig = ""; this.words(); }
   /** Something broke: flat for now, with a line the first time. It tries again when you come back to the page, when the network is back and in a new game
    *  (after a lost picture or a failed download also by itself); after three failures in a row it stays flat and Settings says so. */
   /** The living island instead of the world look. False: that is what you already have. */
