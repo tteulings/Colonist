@@ -72,9 +72,9 @@ function layCards(B, land, wide) {
     // every spot is looked at, but a poor one no further than it takes to know that: first a coarse round for something good to beat (4 times as quick for the same answer)
     for (const step of [4, 1]) for (let i = 0; i <= 25; i += step) for (let j = 0; j <= 32; j += step) {
       const d = -0.72 + i * 0.06 /* below 0.3: beside the widest row, in the bend above or under it */, s = -1.6 + j * 0.1;
-      const x = p.mx + p.nx * d - p.nz * s, z = p.mz + p.nz * d + p.nx * s, lim = wide + 0.3 - Math.max(0, z) * 0.07; let c = Math.abs(s) * 0.7 + Math.abs(d - 0.42) * 1.2 + Math.max(0, Math.abs(x) + HW - lim) * 400;
+      const x = p.mx + p.nx * d - p.nz * s, z = p.mz + p.nz * d + p.nx * s, lim = wide + 0.37 - z * 0.08 /* a narrow phone shows a little less of the near side */; let c = Math.abs(s) * 0.7 + Math.abs(d - 0.42) * 1.2 + (Math.abs(x) + HW > lim ? 200 : 0) + Math.max(0, Math.abs(x) + HW - wide - 0.2) * 6;
       if (lost(c)) continue; /* quick to look up, so first */ const [l, m] = p.type === "any" ? [0.27, 0.27] : [0.43, 0.41], under = hid(x - l, z - 0.2, x + m, z + 0.21); if (under) c += 60 + under * 400; c += hid(x - HW, z - HH, x + HW, z + HH) * 6;
-      if (lost(c)) continue; for (const u of [-1, -0.5, 0, 0.5, 1]) if (!lost(c)) for (const w of [-1, 0, 1]) for (const h of by) c += Math.max(0, -off(h, x + u * HW, z + w * HH) - 0.03) * 8;
+      if (lost(c)) continue; for (const u of [-1, -0.5, 0, 0.5, 1]) if (!lost(c)) for (const w of [-1, 0, 1]) for (const h of by) { const q = -off(h, x + u * HW, z + w * HH) - 0.03; if (q > 0) c += q * 8 + (q > 0.12 ? 60 : 0) /* a corner of the card may lie over the edge of a tile, never more: there the numbers are */; }
       for (const n of [p.A, p.C]) c += Math.max(0, 0.2 - Math.hypot(Math.max(0, Math.abs(n.x - x) - HW), Math.max(0, Math.abs(n.z - z) - HH))) * 40; /* both piers in sight */
       if (lost(c)) continue; c += Math.max(0, Math.min(...by.map((h) => off(h, x, z))) - 0.44) * 7; /* on the ring, not on the table */
       for (const o of rest) if (Math.abs(o.x - x) < HW * 2 + 0.03 && Math.abs(o.z - z) < HH * 2 + 0.03) c += 50;
