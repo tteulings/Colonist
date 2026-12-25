@@ -66,6 +66,11 @@ const LOOK = () => {
     ok(a.keys === 1 && a.key.startsWith(st + ":") && !a.bad, `${st} ${pal}: every card is drawn again in one go`, a.key); const two = st === "A" || st === "paper"; ok(two || pal === "light" || (a.day && /brightness/.test(a.dim)), `${st} ${pal}: a daylight board is dimmed on a dark screen`, a.dim); if (two || pal === "light") { ok(!seen.has(a.one), `${st} ${pal}: a look of its own`); seen.add(a.one); }
     await sleep(500); await p.G(() => { document.querySelector(".sh-home").scrollTop = 0; }); if (OUT) await p.shot(`ok-start-style-${st}-${pal}-360-nl`);
   }
+  // the title on its band, in every style and light: the name and the line under it at least 4.5 to 1
+  const T = {}; for (const st of ["3d", "table", "A", "B", "C", "classic", "paper"]) for (const pal of ["light", "vivid", "dusk", "night"]) T[`${st} ${pal}`] = await p.G(async ([st, pal]) => { const M = await import("./src/themes/manager.js"), V = await import("./src/board3d-view.js"); V.pickLook(st); M.setPalette(pal); await new Promise((r) => setTimeout(r, 350));
+    const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), px = (l) => { c.globalAlpha = 1; for (const [v, a] of l) { c.globalAlpha = a; c.fillStyle = v; c.fillRect(0, 0, 1, 1); } const f = [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map((x) => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return f[0] * 0.2126 + f[1] * 0.7152 + f[2] * 0.0722; };
+    const band = getComputedStyle(document.querySelector(".sh-brand")).backgroundColor, h = document.querySelector(".sh-brand h1"); return Math.min(...[h, h.querySelector(".hm-sub")].map((e) => { const s = getComputedStyle(e), [a, b] = [px([[band, 1]]), px([[band, 1], [s.color, +s.opacity]])].sort((x, y) => y - x); return Math.round((a + 0.05) / (b + 0.05) * 10) / 10; })); }, [st, pal]);
+  console.log("     title contrast", JSON.stringify(T)); ok(Object.values(T).every((k) => k >= 4.5), "the title reads well on its band in every style, light and dark", T);
   await p.ctx.close();
   }
 
