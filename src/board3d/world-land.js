@@ -2,7 +2,6 @@
 // places and the spots you tap keep the height they always had, while the middle of a tile is a real mountain, wood, field or pit. Also where every tree stands.
 import { clamp, smooth, inHexN, S3, TOP, isLand } from "./terrain.js";
 import { rng, M } from "./geo.js";
-import { around } from "./world-mist.js";
 
 export const KINDS = { sea: 0, wood: 1, sheep: 2, wheat: 3, brick: 4, ore: 5, desert: 6, gold: 7, lake: 8, fog: 9 };
 export const kindOf = (h) => KINDS[h.lake ? "lake" : h.resource] ?? 6;
@@ -81,13 +80,10 @@ export function* landJob(B, home, R, N, was = null, near = null) {
   /** Distance to the nearest tile of another island than `near`. */
   const beyond = (x, z, near) => { let d = 9; for (const h of dry) { if (isle.get(h) === isle.get(near)) continue; const u = x - h.x, v = z - h.z; if (Math.hypot(u, v) - 1 < Math.min(d, 1.8)) d = Math.min(d, outside(u, v)); } return d; };
   const seas = ways.length ? B.hexes.filter((h) => h.resource === "sea") : [], openSea = (x, z) => { let d = 9; for (const h of seas) { const u = x - h.x, v = z - h.z, q = u * u + v * v; if (q < d) d = q; } return Math.sqrt(d); }; // how far from the nearest sea tile
-  // Under the mist: beside land in sight the low ground goes on, beside water in sight the water does, and further in there is nothing but the bottom of the sea, under a mist that lets nothing through.
-  const wet = B.mist ? [...B.hexes.filter((h) => h.resource === "sea"), ...around(B.hexes)] : [], dist = (l, x, z) => { let d = 9; for (const h of l) { const u = x - h.x, v = z - h.z; if (Math.hypot(u, v) - 1 < Math.min(d, 1.8)) d = Math.min(d, outside(u, v)); } return d; };
-  const under = (x, z) => { const a = Math.min(2, dist(dry, x, z)), b = Math.min(2, dist(wet, x, z)); off = a; const w = smooth(0, 1, 0.5 + (b - a) * 2.2); return -0.6 + (TOP + 0.6 - 0.6 * smooth(0.30, 0.95, a)) * w; };
   let off = 0; // of the last point outside: how far out it was
   function height(x, z) {
     off = 0;
-    const h = L.at(x, z); if (h && covered(h)) return under(x, z); if (h && h.resource !== "sea") return TOP + relief(h, x - h.x, z - h.z);
+    const h = L.at(x, z); /* under the mist: the coast of the land in sight, as if there were open sea on every side */ if (h && h.resource !== "sea" && !covered(h)) return TOP + relief(h, x - h.x, z - h.z);
     const [d, near, true_ = 9] = shore(x, z); off = d; if (d > 3) return -0.75; const k = near ? kindOf(near) : 0, n = fbm(x * 1.1 + 60, z * 1.1, 4) - 0.5, rock = smooth(0.44, 0.6, noise(x * 0.62 + 7, z * 0.62 + 20) + (k === 5 ? 0.2 : k === 4 ? 0.08 : k === 1 ? 0.05 : -0.08)), end = Math.max(0.56, 0.70 + 0.8 * n + 0.8 * (noise(x * 0.62 + 90, z * 0.62) - 0.5) + 0.16 * (noise(x * 3.1, z * 3.1 + 50) - 0.5) - 0.05 * rock), t0 = Math.max(0.40, rock * (end - 0.10), end - 0.24), y = (TOP + 0.075 * rock * smooth(0.36, 0.5, d)) * (1 - smooth(t0, Math.max(end + 0.03, t0 + 0.1), d)), low = d - end;
     let bed = 9; if (narrow) { // a sea map: a narrow coast that cuts the corners, a slope of sand or a rocky edge, and under every ship deep water. Where no ship can come it is as free as on the Island
       const g = clamp(shape(x, z), 0.001, 0.999), c = Math.max(true_ - 0.24, Math.min(true_ + 0.04, SIG * 0.6 * Math.log((1 - g) / g) + 0.05)) + 0.16 * n + 0.09 * (noise(x * 2.3 + 9, z * 2.3 + 70) - 0.5), free = lane(x, z), wild = smooth(1.0, 1.7, openSea(x, z)); bed = TOP - (0.95 + 1.9 * rock) * Math.max(0, c - 0.13 - 0.10 * rock) + 1.4 * wild; if (free < 0.36) bed = Math.min(bed, -0.40 + 0.62 * smooth(0.07, 0.35, free + 0.05 * n)); const gap = near ? beyond(x, z, near) - true_ : 9; if (gap < 0.5) bed = Math.min(bed, -0.40 + 0.62 * smooth(0.06, 0.48, gap)); /* halfway to another island it is deep, on the map and beyond it */ bed = Math.max(-0.75, bed); }

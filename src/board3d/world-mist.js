@@ -20,25 +20,28 @@ export const depthIn = (fog, clear, x, z) => {
 };
 
 export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
-  const mat = mine(new ShaderMaterial({ transparent: true, depthWrite: false, defines: { ...defines }, uniforms: { ...U }, vertexShader: `
+  const uHex = { value: [0, 0] }, mat = mine(new ShaderMaterial({ transparent: true, depthWrite: false, defines: { ...defines }, uniforms: { ...U, uHex }, vertexShader: `
     attribute vec2 deep; varying vec3 vP; varying float vD; uniform float uT, uLift; uniform sampler2D uGrain;
     void main(){ float d = mix(deep.y, deep.x, uLift); vec3 p = position; vec4 a = texture2D(uGrain, p.xz * .062 + uT * vec2(.0016, .0004)), b = texture2D(uGrain, p.xz * .024 - uT * vec2(.0009, .0006)); float n = a.b * .6 + b.g * .4;
-      p.y = .13 + smoothstep(.1, 1.05, d) * (.13 + .32 * n); vP = p; vD = d; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`, fragmentShader: `${LIGHT}
-    varying vec3 vP; varying float vD;
+      p.y = .13 + smoothstep(0., .3, d) * .07 + smoothstep(.1, 1.05, d) * (.10 + .30 * n); vP = p; vD = d; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`, fragmentShader: `${LIGHT}
+    varying vec3 vP; varying float vD; uniform vec2 uHex;
     vec2 wind(vec2 p){ return vec2(p.x * .8 + p.y * .6, (p.y * .8 - p.x * .6) * 2.1); }
     float low(vec2 p){ vec2 q = wind(p); return texture2D(uGrain, q * .05 + uT * vec2(.0010, .0003)).b * .6 + texture2D(uGrain, q * .021 - uT * vec2(.0006, .0004)).g * .4; }
     float high(vec2 p){ vec2 q = wind(p); return texture2D(uGrain, q * .036 + uT * vec2(.0030, .0006) + .37).b * .7 + texture2D(uGrain, q * .11 + uT * vec2(.0036, .0010)).b * .3; }
+    // the outline of every hidden place, all alike: whether a place is hidden is asked of the same picture that casts the shadow, in the middle of the place
+    float ring(vec2 g){ vec2 l = g - uHex; float r = l.y / 1.5, q = l.x / 1.7320508 - r * .5; vec3 c = vec3(q, r, -q - r), n = floor(c + .5), d = abs(n - c); if (d.x > d.y && d.x > d.z) n.x = -n.y - n.z; else if (d.y > d.z) n.y = -n.x - n.z; vec2 m = vec2(1.7320508 * (n.x + n.y * .5), 1.5 * n.y);
+      vec2 o = texture2D(uMist, (m + uHex) * uMistAt.x + uMistAt.y).rg; l = abs(l - m); return smoothstep(.055, .02, .8660254 - max(l.x, l.x * .5 + l.y * .8660254)) * smoothstep(.70, .76, mix(o.g, o.r, uLift)); }
     // two layers: a quiet grey-blue one below, that lets nothing through, and drawn-out wisps over it that go faster and lie higher
     void main(){ vec2 p = vP.xz; vec3 to = normalize(cameraPosition - vP); float n = low(p), k = .14; vec2 up = p - to.xz / max(.3, to.y) * .16; float w = smoothstep(.46, .74, high(up)), ws = smoothstep(.46, .74, high(up + uSunDir.xz * .22));
       float e = 1. - smoothstep(.4, .7, vD), a = smoothstep(.02, .46, vD + ((n - .5) * .7 + (w - .4) * .22) * e); a = mix(1., a, e) * smoothstep(0., .14, vD); if (a < .004) discard;
       vec3 N = normalize(vec3((n - low(p + vec2(k, 0.))) / k * .55, 1., (n - low(p + vec2(0., k))) / k * .55)); float nl = clamp(dot(N, uSunDir) * .75 + .25, 0., 1.), sh = clouds(p);
-      vec3 base = mix(vec3(.24, .32, .40), vec3(.42, .51, .59), smoothstep(.34, .68, n)) * (1. - .24 * ws * (1. - w)), alb = mix(base, vec3(.60, .68, .74), w * .72);
-      vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .88) * mix(vec3(1.), vec3(.50, .60, .74), uNight); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
+      vec3 base = mix(vec3(.24, .32, .40), vec3(.42, .51, .59), smoothstep(.34, .68, n)) * (1. - .24 * ws * (1. - w)), alb = mix(base, vec3(.60, .68, .74), w * .72); alb = mix(alb, vec3(.46, .54, .60), .5 * uNight) * (1. - .30 * ring(p - to.xz / max(.3, to.y) * (vP.y - .15)));
+      vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .88) * mix(vec3(1.), vec3(2.1, 2.3, 2.45), uNight); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
   let was = null, geo = null, go = false, time = 1, shade = null; // time: 0..1 of a tile being found
   const lift = U.uLift, up = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], ease = (k) => k * k * (3 - 2 * k), move = () => { const c = (q) => Math.max(0, Math.min(1, q)), k = c((time - 0.42) / 0.58); lift.value = ease(c(time / 0.6)); /* first the mist goes, then the land comes up */ up.forEach((q) => { q[2] = q[3] ? -LOW * (1 - ease(k)) : 0; }); }, flat = () => { U.uUp.value = up.flat(); };
   let news = new Set(); const M = {
-    /** Its number waits until the mist is half gone. */
-    get hidden() { return time < 0.6 && news.size > 0; }, waits: (id) => time < 0.6 && news.has(id),
+    /** Its number waits until the land is mostly up. */
+    get hidden() { return time < 0.84 && news.size > 0; }, waits: (id) => time < 0.84 && news.has(id),
     mat, get geo() { return geo; }, get lifting() { return go && time < 1; },
     /** The ground of what was found is painted: now the mist goes up from it. */
     open(calm) { if (time < 1) { go = true; if (calm) time = 1; move(); flat(); } }, pass(dt) { if (go) time = Math.min(1, time + dt / 1.05); move(); flat(); },
@@ -49,7 +52,7 @@ export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
       for (let j = 0; j < m; j += 1) for (let i = 0; i < m; i += 1) D[j * m + i] = depthIn(fog, clear, i * s - R, j * s - R);
       for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) { const q = j * m + i, c = [q, q + 1, q + m, q + m + 1]; if (Math.max(...c.map((o) => Math.max(D[o], old?.m === m ? old.D[o] : -1))) <= 0) continue; if ((i + j) % 2) ix.push(v(c[0]), v(c[2]), v(c[3]), v(c[0]), v(c[3]), v(c[1])); else ix.push(v(c[0]), v(c[2]), v(c[1]), v(c[1]), v(c[2]), v(c[3])); }
       const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(P, 3)); g.setAttribute("deep", new Float32BufferAttribute(A, 2)); g.setIndex(ix); geo = g;
-      const T = new Uint8Array(m * m * 2); for (let q = 0; q < m * m; q += 1) { T[q * 2] = 255 * Math.max(0, Math.min(1, D[q])); T[q * 2 + 1] = old?.m === m ? 255 * Math.max(0, Math.min(1, old.D[q])) : T[q * 2]; } shade?.dispose(); shade = new DataTexture(T, m, m, 1030 /* two channels: now, before */); shade.minFilter = shade.magFilter = LinearFilter; shade.needsUpdate = true; U.uMist.value = shade; U.uMistAt.value = [1 / (s * m), (R / s + 0.5) / m]; // for the soft shadow on the land and the sea beside it
+      const T = new Uint8Array(m * m * 2); for (let q = 0; q < m * m; q += 1) { T[q * 2] = 255 * Math.max(0, Math.min(1, D[q])); T[q * 2 + 1] = old?.m === m ? 255 * Math.max(0, Math.min(1, old.D[q])) : T[q * 2]; } shade?.dispose(); shade = new DataTexture(T, m, m, 1030 /* two channels: now, before */); shade.minFilter = shade.magFilter = LinearFilter; shade.needsUpdate = true; U.uMist.value = shade; uHex.value = [fog[0]?.x || 0, fog[0]?.z || 0]; U.uMistAt.value = [1 / (s * m), (R / s + 0.5) / m]; // for the soft shadow on the land and the sea beside it
       was = { k, key: B.key, m, D, ids: new Set(fog.map((h) => h.id)) };
     },
     off() { U.uMistAt.value = [0, 0]; },
