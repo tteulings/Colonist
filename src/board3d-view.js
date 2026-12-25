@@ -77,7 +77,7 @@ class View {
     if (!this.on || this.dead || !g.geometry || !g.players?.length) return;
     const n7 = g.rollHistory?.[7] || 0, seven = this.n7?.gen === g.gameGen && n7 > this.n7.n; this.n7 = { gen: g.gameGen, n: n7 }; if (seven) this.due7 = { turn: `${g.gameGen}:${g.turnSerial}`, at: Date.now() }; // kept until 3D is in sight: your own 7 first brings the flat board
     if (this.covered()) { this.leaving?.(); this.seenAt = Date.now(); this.board?.stop(); this.prepare(); return; }
-    const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && (this.hold.ana ? !g.analysis?.on : this.hold.turn !== turn)) this.hold = null; /* the flat board for Analysis stays until you go back or switch Analysis off */ if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
+    const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && (this.hold.ana ? !g.analysis?.on : this.hold.turn ? this.hold.turn !== turn : this.hold.gen !== g.gameGen)) this.hold = null; /* the flat board for Analysis stays until you go back or switch Analysis off */ if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
     if (must || this.hold) { this.flatAt = now; if (this.shown) { this.flat(this.hand ? DOWN_MS : AUTO_MS); this.hand = false; if (must && !get(NOTE)) this.pickNote = true; } this.words(); return; }
     if (!this.shown && this.flatAt && now - this.flatAt < BACK_MS) return; // let the piece land first
     if (!this.shown && this.press && (this.press.on || now - this.press.at < 400)) return; // never swap the boards under a finger
@@ -221,7 +221,7 @@ class View {
   }
   /** Would the game itself find a spot under this tap? */
   meant(x, y) { const g = this.g; try { return !!g._buildTargetAt(g.currentPlayer, x, y); } catch (_) { return false; } }
-  toFlat(once) { this.hold = { turn: `${this.g.gameGen}:${this.g.turnSerial}`, built: once ? this.pieces() : null }; this.look(); }
+  toFlat(once) { this.hold = { turn: once ? `${this.g.gameGen}:${this.g.turnSerial}` : "", gen: this.g.gameGen, built: once ? this.pieces() : null }; /* w95 your own tap on Flat stays until you tap 3D or a new game opens; for a short pick 3D comes back by itself */ this.look(); }
   slow() { if (this.told) return; this.told = this.slowNote = true; this.waiting(); }
   /** "Runs slowly" offers the flat board: gone as soon as that is up. It comes back later, unless you chose the flat board yourself. */
   hush() { if (this.up?.kind === "slow" && (forced(this.g) || !this.shown)) { this.up.t.close(); this.up = null; this.slowNote = this.on && !this.dead && !this.hold; } }
