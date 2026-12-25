@@ -29,11 +29,11 @@ export function person(id, style, seat) {
   const e = B ? 0.18 : 0.175, ez = B ? 0.43 : 0.405, er = B ? 0.09 : 0.08, ey = B ? -0.02 : 0.03;
   rim = false; [-1, 1].forEach((s) => { ball(s * e, ey, ez, er, INK, [0.85, 1.18, 0.6], 0, B ? 3 : 1); ball(s * e - 0.022, ey + 0.035, ez + er * 0.52, 0.028, "#FFFFFF", [1, 1, 0.6], 0, 1); if (id !== "blaauw" && id !== "rosa") { rim = true; ball(s * (B ? 0.49 : 0.45), -0.02, 0, 0.09, sk, [0.6, 1, 0.8]); rim = false; } });
   const brow = { rosa: "#7A2816", blaauw: "#1A1216", geelen: "#B9B2A6", groenewoud: "#1E1917", dewit: "#B0A896", pimpel: "#5E4A3A" }[id];
-  [-1, 1].forEach((s) => onHead(new BoxGeometry(0.15, 0.04, 0.05), M(s * (e + 0.01), ey + 0.155, ez + 0.015, [0, s * 0.35, -s * 0.17]), brow));
+  [-1, 1].forEach((s) => onHead(new TorusGeometry(0.105, 0.02, 6, 12, 1.7), M(s * (e + 0.015), ey + 0.085, ez + 0.005, [-0.18, s * 0.35, (Math.PI - 1.7) / 2 - s * 0.1]), brow)); // w84 raised, even arches: a friendly look
   ball(0, B ? -0.1 : -0.07, B ? 0.475 : 0.46, B ? 0.05 : 0.066, mix(sk, "#C0603A", 0.22), B ? [1, 0.9, 0.9] : [0.75, 1.15, 0.9]);
   if (B) [-1, 1].forEach((s) => ball(s * 0.27, -0.13, 0.375, 0.07, mix(sk, "#E8606A", 0.4), [1, 0.7, 0.35], [0, s * 0.6, 0]));
-  const smile = (col, w = 0.028, y = -0.15) => onHead(new TorusGeometry(0.115, w, B ? 8 : 5, B ? 16 : 6, 2), M(0, y, B ? 0.42 : 0.4, [0.25, 0, Math.PI + (Math.PI - 2) / 2]), col);
-  if (id !== "geelen") smile(id === "rosa" ? "#C2303A" : id === "blaauw" ? "#7E2636" : id === "groenewoud" ? "#5A2A20" : "#8A3A30", id === "rosa" || id === "blaauw" ? 0.036 : 0.026);
+  const smile = (col, w = 0.026, y = -0.125, z = 0.425, r = 0.15) => onHead(new TorusGeometry(r, w, B ? 8 : 5, B ? 18 : 6, 2.3), M(0, y, z, [0.25, 0, Math.PI + (Math.PI - 2.3) / 2]), col);
+  if (id !== "geelen" && id !== "groenewoud") smile(id === "rosa" ? "#C2303A" : id === "blaauw" ? "#7E2636" : id === "groenewoud" ? "#5A2A20" : "#8A3A30", id === "rosa" || id === "blaauw" ? 0.03 : 0.024);
   rim = true;
   // hair, hats and clothes per person: a cap of hair is a ball a little behind and above the head, so the face stays free
   const cap = (col, r = 0.535, y = 0.13, z = -0.12, s = [1, 1, 1]) => ball(0, y, z, r, col, s);
@@ -53,7 +53,7 @@ export function person(id, style, seat) {
     [0.33, 0.14].forEach((y, i) => { const z = i ? 0.51 : 0.45; onBody(new IcosahedronGeometry(0.05, B ? 3 : 1), M(0, y, z), "#F2C84C"); }); [-1, 1].forEach((s) => onBody(new BoxGeometry(0.3, 0.05, 0.3), M(s * 0.56, 0.44, 0, [0, 0, -s * 0.45]), "#F2C84C"));
   } else if (id === "groenewoud") {
     const h = "#2B2421", g = "#A39C93"; cap(h, 0.52, 0.12, -0.11, [0.99, 1, 1]); ball(0, 0.4, 0.2, 0.3, h, [1.25, 0.5, 0.8], [0.35, 0, 0]);
-    ball(0, -0.31, 0.19, 0.33, g, [1.16, 0.74, 0.92]); [-1, 1].forEach((s) => ball(s * 0.37, -0.17, 0.13, 0.17, g, [0.6, 1.35, 1], [0, 0, s * 0.2])); [-1, 1].forEach((s) => ball(s * 0.09, -0.15, 0.45, 0.08, g, [1.3, 0.55, 0.6], [0, 0, -s * 0.2])); fine(() => smile("#4A231B", 0.026, -0.14));
+    ball(0, -0.31, 0.19, 0.33, g, [1.16, 0.74, 0.92]); [-1, 1].forEach((s) => ball(s * 0.37, -0.17, 0.13, 0.17, g, [0.6, 1.35, 1], [0, 0, s * 0.2])); [-1, 1].forEach((s) => ball(s * 0.1, -0.165, 0.45, 0.07, g, [1.4, 0.42, 0.6], [0, 0, s * 0.12])); fine(() => { smile("#4A1F18", 0.034, -0.15, 0.5, 0.13); ball(0, -0.225, 0.515, 0.07, "#FFF8EC", [1.35, 0.42, 0.45]); });
     onBody(new CylinderGeometry(0.24, 0.3, 0.13, N), M(0, 0.53, 0.02), "#26302C"); onBody(new BoxGeometry(0.17, 0.14, 0.06), M(0, 0.52, 0.29, [-0.25, 0, 0]), "#FFFDF4"); [-1, 1].forEach((s) => onBody(new BoxGeometry(0.1, 0.42, 0.05), M(s * 0.17, 0.27, 0.455, [-0.35, 0, s * 0.3]), dark));
   } else if (id === "dewit") {
     const h = "#FBF8EF", h2 = "#E9E3D3"; cap(h, 0.53, 0.12, -0.13); [[-0.48, 0.02, 0.02], [-0.44, 0.27, 0.1], [-0.28, 0.42, 0.22], [-0.05, 0.47, 0.26], [0.2, 0.44, 0.24], [0.4, 0.3, 0.14], [0.49, 0.05, 0.02], [-0.44, -0.2, -0.05], [0.45, -0.18, -0.05]].forEach(([x, y, z], i) => ball(x, y, z, 0.17, i % 2 ? h2 : h));

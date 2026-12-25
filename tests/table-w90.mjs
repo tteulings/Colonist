@@ -43,7 +43,8 @@ const read = (t, roll) => { const last = t.frames.at(-1), p = t.pips(roll), l = 
   land = 0; roll(380, true); ok(heard.length === 1 && heard[0][0] === 0, "laid down: at once"); land = null; ok(!roll(880) && heard.length === 1, "no room for them: the dice of the page, and the sound at once"); heard.length = 0; v.holdSound(() => heard.push(1)); pass(5); ok(heard.length === 1, "a roll without dice still sounds");
 }
 { // two functions of one name in the same scope: the last one wins without a word (after a merge the table never got its full picture)
-  const { readFileSync } = await import("node:fs"), names = [...readFileSync(new URL("../src/board3d/scene.js", import.meta.url), "utf8").matchAll(/^  (?:async )?function (\w+)/gm)].map((m) => m[1]), twice = names.filter((s, i) => names.indexOf(s) !== i);
-  ok(names.length > 30 && !twice.length, "no two functions of the scene share a name", twice);
+  const { readFileSync, readdirSync } = await import("node:fs"), dir = new URL("../src/", import.meta.url), files = [...readdirSync(new URL("board3d/", dir)).filter((f) => f.endsWith(".js")).map((f) => `board3d/${f}`), "board3d-view.js", "look3d.js", "map-pics.js"], twice = []; let seen = 0;
+  for (const f of files) { const s = readFileSync(new URL(f, dir), "utf8").split("\n"); for (const re of [/^(?:export )?(?:async )?function (\w+)/, /^  (?:async )?function (\w+)/, /^  (?:static )?(?:async )?((?:get |set )?\w+)\([^)]*\) \{/]) { let had = new Set(); s.forEach((l) => { if (re.source.startsWith("^  ") && /^\S/.test(l)) had = new Set(); /* another scope */ const m = l.match(re)?.[1]; if (!m || /^(if|for|while|switch|catch)$/.test(m)) return; seen += 1; if (had.has(m)) twice.push(`${f}: ${m}`); had.add(m); }); } }
+  ok(seen > 100 && !twice.length, "no module of the 3D board has two functions of one name", twice);
 }
 console.log(fails ? `${fails} of ${n} FAILED` : `table-w90 ok (${n} checks)`); process.exit(fails ? 1 : 0);
