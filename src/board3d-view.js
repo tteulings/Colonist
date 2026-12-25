@@ -7,6 +7,7 @@ import { t as tt, onLang } from "./i18n.js";
 import { harbourBadges, harbourScale } from "./themes/art-util.js";
 import { motionReduced, effectivePalette, storedThemeId, saveThemeId, THEMES } from "./themes/manager.js";
 const KEY = "colonist_board3d", FLAT = "colonist.flatTheme", NOTE = "colonist_board3d_note", BACK_MS = 900, WAIT_MS = 4000, PICK_MS = 1500, RUSH_MS = 700 /* w93 a game opens: how long the calm sea waits for 3D before the flat board comes; shorter when you have to pick, and shortest in Rush */, UP_MS = 600, DOWN_MS = 400, AUTO_MS = 300, FADE_MS = 170 /* w95 the island stands up from the flat board, and lies down again; quicker when the boards change by themselves */, LOOK_S = 0.5 /* 3D has just come back: what answers to the robber waits until you can see it */;
+const USED = "colonist_board3d_used"; // w97 somebody chose 3D on this phone at least once: then the flat board has the 3D button too
 const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } };
 /** w91 How the 3D island looks: "" the living island, "world" a realistic landscape (src/board3d/world.js). The one place that decides; ISLAND in the storage tries the other one. */
 const ISLAND = "colonist_board3d_island", ISLAND_NOW = "world", WORLD_MAPS = ["island", "island6"], // the maps the world look is good enough for (island6: the Island with 5 or 6 players); any other keeps the island it has (Rush plays on the same maps)
@@ -17,6 +18,8 @@ const WORLD_OFF = "colonist_world_off" /* until which day */, WORLD_WAIT = 20000
 export const worldTook = () => get(WORLD_TOOK) || "";
 /** This phone needed the lighter level (measured, see world.js poll). After two weeks it may show again what it can do. */
 const LEVEL = "colonist_world_level", levelNow = () => (Date.now() / 864e5 - (get(LEVEL) || 0) < 14 ? "light" : "full");
+/** w97 The Island card shows the realistic world only when that is what opens: not with 5 or 6 players, not on a phone where it was too much. */
+export const worldShown = (players = 4) => islandStyle({ settings: { board: "island" }, players: { length: players } }) === "world";
 export const board3dOn = () => get(KEY) === "3d" && !view?.gaveUp;
 /** The line under the themes in Settings while 3D is the pick: what the board really does now ("" for a flat theme). */
 export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? `<span>Turn and zoom the island.</span>` : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
@@ -61,7 +64,7 @@ export function picking(g) {
 let view = null;
 export function installBoard3d(game) {
   if (document.documentElement.dataset.lab || view) return null;
-  view = new View(game); game._b3d = view; if (board3dOn()) view.choice(true); return view;
+  view = new View(game); game._b3d = view; if (board3dOn()) view.choice(true); else view.words(); return view;
 }
 
 class View {
@@ -69,6 +72,7 @@ class View {
   get active() { return this.shown; }
   choice(on) {
     if (this.dead) setTimeout(() => document.dispatchEvent(new CustomEvent("colonist:board3d")), 0);
+    if (on) { put(USED, "1"); if (document.body?.dataset?.gameReady && !(this.g.onboardingHold || this.g.home?.open)) { this.gen2 = this.g.gameGen; this.seen = true; } /* chosen in a game: its flat board has been in sight, so no sea */ }
     this.on = on; this.dead = ""; this.hold = null; this.fails = 0; this.gaveUp = false; clearInterval(this.timer); clearTimeout(this.again);
     if (!on) { if (this.shown && !this.covered()) this.flat(DOWN_MS, () => { if (!this.on) this.drop(); }); else this.drop(); this.veil(); return; }
     if (!this.wired) { this.wired = true; const down = (n) => (e) => { if (e.target === this.g.canvas) this.press = { on: n, at: performance.now() }; }; window.addEventListener("pointerdown", down(true), true); window.addEventListener("click", () => { this.clickAt = performance.now(); }, true); ["pointerup", "pointercancel"].forEach((k) => window.addEventListener(k, () => { if (this.press) this.press = { on: false, at: performance.now() }; }, true)); document.addEventListener("visibilitychange", () => { if (document.hidden) this.wasAway = true; if (!document.hidden) this.retry(); this.sync(); }); window.addEventListener("online", () => { this.tried = this.bare = false;  if (this.dead && this.net) { this.fails = 0; if (this.gaveUp) { this.gaveUp = false; clearInterval(this.timer); this.timer = setInterval(() => this.look(), 350); } } this.retry(); }); document.addEventListener("colonist:palette", () => { this.night(); this.sync(); }); onLang(() => this.words()); }
@@ -77,12 +81,12 @@ class View {
     this.veil(); this.sync();
   }
   /** The game changed something: look at it after the game's own work is done. */
-  sync() { const r = this.g.highlightRoll; if (this.on && r) this.due = r; /* Classic forgets it after two seconds */ if (!this.on || this.dead || this.queued) return; this.queued = true; setTimeout(() => { this.queued = false; this.look(); }, 30); }
+  sync() { if (!this.on) this.words(); const r = this.g.highlightRoll; if (this.on && r) this.due = r; /* Classic forgets it after two seconds */ if (!this.on || this.dead || this.queued) return; this.queued = true; setTimeout(() => { this.queued = false; this.look(); }, 30); }
   /** Something else (Home, a sheet, a review) lies over the board. */
   covered() { const w = document.getElementById("boardWrap"); if (!w || document.hidden) return true; const r = w.getBoundingClientRect(); if (r.width < 40 || r.height < 40) return true; return ![[0.5, 0.35], [0.3, 0.55], [0.7, 0.55]].some(([a, b]) => { const e = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b); return e && w.contains(e); }); }
   look() {
     const g = this.g; if (this.on && this.dead && g.gameGen !== this.gen0) { this.gen0 = g.gameGen; this.retry(); return; }
-    if (this.on) this.waiting(); this.veil();
+    if (this.on) this.waiting(); this.veil(); if (!this.shown) this.words();
     if (!this.on || this.dead || !g.geometry || !g.players?.length) return;
     const n7 = g.rollHistory?.[7] || 0, seven = this.n7?.gen === g.gameGen && n7 > this.n7.n; this.n7 = { gen: g.gameGen, n: n7 }; if (seven) this.due7 = { turn: `${g.gameGen}:${g.turnSerial}`, at: Date.now() }; // kept until 3D is in sight: your own 7 first brings the flat board
     if (this.covered()) { this.leaving?.(); this.seenAt = Date.now(); this.board?.stop(); this.prepare(); return; }
@@ -199,12 +203,12 @@ class View {
   }
   /** The flat board takes over. ms: the island first lies down until it covers the flat board; the game itself is on the flat board from the first moment (a tap counts there, see tap()). */
   flat(ms = 0, then = null) {
-    const g = this.g, v = this.board, on = !!this.canvas?.classList.contains("on"); this.shown = false; this.seen = true; delete g.worldToScreen; delete g.screenToWorld; this.okay(null); delete g.resetViewTransform; delete g.zoomBy; if (g.canvas) g.canvas.style.visibility = "";
-    const end = () => { if (this.leaving !== end) return; this.leaving = null; this.canvas?.classList.remove("on"); v?.stop(); v?.settle?.(); then?.(); }; this.leaving = end;
+    const g = this.g, v = this.board, on = !!this.canvas?.classList.contains("on"); this.shown = false; this.seen = true; delete g.worldToScreen; delete g.screenToWorld; this.okay(null); delete g.resetViewTransform; delete g.zoomBy;
+    const end = () => { if (this.leaving !== end) return; this.leaving = null; if (g.canvas) g.canvas.style.visibility = ""; /* not before: it would shine through the edge of the 3D sea */ this.canvas?.classList.remove("on"); v?.stop(); v?.settle?.(); then?.(); }; this.leaving = end;
     const to = ms && on && v?.running && (v.lag <= 50 || this.always) ? this.pose() : null; if (to) v.swing({ to, ms, done: end }); else end();
     this.unveil(); g.requestBoardDraw?.(); this.words(); this.hush();
   }
-  drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.leaving = null; this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.btn?.remove(); this.canvas = this.btn = null; this.sig = ""; }
+  drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.leaving = null; if (this.g.canvas) this.g.canvas.style.visibility = ""; this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.canvas = null; this.sig = ""; this.words(); }
   /** Something broke: flat for now, with a line the first time. It tries again when you come back to the page, when the network is back and in a new game
    *  (after a lost picture or a failed download also by itself); after three failures in a row it stays flat and Settings says so. */
   /** The living island instead of the world look. False: that is what you already have. */
@@ -250,14 +254,20 @@ class View {
     if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the flat board. 3D comes back by itself."), { kind: "pick" }); } else if (this.shown && !this.anaNote && this.g._analysisShown?.() && !forced(this.g)) { this.anaNote = true; this.note(tt("The marks of Analysis are on the flat board."), { kind: "ana", action: { label: tt("Use the flat board"), onClick: () => { this.hold = { ana: true }; this.look(); } } }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the flat board"), onClick: () => setBoard3d(false) } }); }
   }
   words() {
-    if (this.waitT) this.waitT.textContent = tt("Loading the 3D board\u2026"); const b = this.btn; if (!b) return; const back = !this.shown && !!this.hold && !needsFlat(this.g); b.hidden = !this.shown && !back; const s = this.shown ? tt("Flat") : "3D"; if (b.textContent !== s) b.textContent = s; b.setAttribute("aria-label", this.shown ? tt("Show the flat board") : tt("Show the 3D board")); this.canvas.setAttribute("aria-label", tt("The board in 3D. Drag to turn, pinch to zoom."));
+    if (this.waitT) this.waitT.textContent = tt("Loading the 3D board\u2026"); const g = this.g, soon = this.on && !this.dead && !this.gaveUp && !this.shown && !this.veiled && !this.hold && !needsFlat(g) && (!this.board || this.board.ready === false), offer = !this.on && get(USED) === "1" && !needsFlat(g), back = this.on && !this.shown && !!this.hold && !needsFlat(g);
+    if (!this.btn && !soon && !offer && !this.shown) return; const b = this.button(); b.hidden = !this.shown && !back && !soon && !offer; b.disabled = soon; /* 3D is on its way: a quiet sign, not a button */ const s = this.shown ? tt("Flat") : soon ? "3D\u2026" : "3D"; if (b.textContent !== s) b.textContent = s; b.setAttribute("aria-label", this.shown ? tt("Show the flat board") : soon ? tt("Loading the 3D board\u2026") : tt("Show the 3D board")); this.canvas?.setAttribute("aria-label", tt("The board in 3D. Drag to turn, pinch to zoom."));
+  }
+  /** The button Flat / 3D beside the zoom buttons. */
+  button() {
+    if (this.btn) return this.btn; this.css();
+    const b = (this.btn = document.createElement("button")); b.id = "b3dBtn"; b.type = "button"; b.className = "btn"; b.hidden = true; b.setAttribute("data-i18n-skip", ""); b.addEventListener("click", () => { this.hand = true; if (!this.on) setBoard3d(true); else if (this.shown) this.toFlat(false); else { this.hold = null; this.flatAt = 0; this.look(); } }); (document.querySelector("#boardWrap .board-tools") || document.getElementById("boardWrap")).appendChild(b);
+    return b;
   }
   dom() {
     this.css();
     const c = (this.canvas = document.createElement("canvas")); c.id = "board3d"; c.tabIndex = 0; c.setAttribute("role", "img"); this.g.canvas.after(c);
     // the board picks as the finger lifts; the click the browser makes of that same touch afterwards would press whatever the pick just opened there (a player in "Steal from"). As on the flat board: a touch on the board never becomes a click
     c.addEventListener("touchend", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-    const b = (this.btn = document.createElement("button")); b.id = "b3dBtn"; b.type = "button"; b.className = "btn"; b.hidden = true; b.setAttribute("data-i18n-skip", ""); b.addEventListener("click", () => { this.hand = true; if (this.shown) this.toFlat(false); else { this.hold = null; this.flatAt = 0; this.look(); } }); (document.querySelector("#boardWrap .board-tools") || document.getElementById("boardWrap")).appendChild(b);
     this.ro = new ResizeObserver(() => this.board?.resize()); this.ro.observe(document.getElementById("boardWrap"));
   }
   /** The game's own short notice, with a close button, where it covers nothing you need: never your hand, the bar with Build and End turn, or a spot. */
@@ -301,6 +311,7 @@ const CSS = `
 #board3d:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
 #b3dBtn{pointer-events:auto;min-width:48px;height:44px;padding:0 12px;font-weight:700}
 #b3dBtn[hidden]{display:none}
+#b3dBtn:disabled{opacity:.6;pointer-events:none}
 #b3dOk{position:absolute;left:0;top:0;width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;font-size:22px;z-index:3;transition:none}
 @media (min-width:901px) and (min-height:501px){
 #boardWrap:has(#board3d.on) #turnBanner{position:relative;box-sizing:border-box;max-width:264px}

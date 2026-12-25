@@ -4,7 +4,7 @@ const { chromium } = require("playwright"); const path = require("path"), fs = r
 const port = +process.argv[2] || 9610, OUT = process.argv[3] || "", ROOT = path.join(__dirname, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0, total = 0;
 const ok = (c, m, x = "") => { total++; if (!c) fails++; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" && !c ? "  " + JSON.stringify(x) : ""}`); };
-const IDS = ["island", "fog", "double", "seafarers", "lake", "isthmus", "shape", "randsea"];
+const PICS = ["island-world"], IDS = ["island", "fog", "double", "seafarers", "lake", "isthmus", "shape", "randsea"];
 const LOOK = () => {
   const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const home = document.querySelector(".sh-home"), cards = [...home.querySelectorAll(".hm-map")].filter(vis), on = home.querySelector(".hm-map.on"), row = home.querySelector(".hm-maps");
@@ -34,14 +34,14 @@ const LOOK = () => {
 
   // 0. the data: the drawing never builds a board, and the file is what the game's own boards give
   ok(!/sim\/index|makeBoard/.test(fs.readFileSync(path.join(ROOT, "src/map-thumbs.js"), "utf8")), "the drawing imports no board maker");
-  for (const id of IDS) for (const n of ["", "-night"]) ok(fs.existsSync(path.join(ROOT, `assets/start3d/${id}${n}.webp`)), `the 3D picture ${id}${n} is there`);
+  for (const id of [...IDS, ...PICS]) for (const n of ["", "-night"]) ok(fs.existsSync(path.join(ROOT, `assets/start3d/${id}${n}.webp`)), `the 3D picture ${id}${n} is there`);
 
   // 1. 360x780 Dutch: cards, ring, Board row, 3D and back, Settings in step
   let p = await open(); let r = await p.look();
   ok(r.n === 8, "eight map cards", r.n); fits(r, "360x780 nl light"); ok(r.board.join() === "b3d:flat radio true Plat,b3d:3d radio false 3D" && r.group === "Bord", "the row Bord: Plat | 3D", [r.board, r.group]); ok(p.got.length === 0, "no 3D picture is fetched while the board is flat", p.got); await p.shot("ok-start-flat-360-nl");
   ok(r.ok && r.op === "1" && /inset/.test(r.ring) && /3px/.test(r.ring), "the chosen card: a check on the picture and a ring of 3 px all round", r.ring);
   const flat0 = await p.G(() => document.querySelector(".hm-map-island .hm-map-pic").innerHTML);
-  await p.G(() => { window.__card = document.querySelector(".hm-map-island"); }); await p.page.locator('[data-q="b3d:3d"]').tap(); await p.page.waitForFunction(() => document.querySelectorAll(".hm-map-3d.in").length >= 3, null, { timeout: 8000 }).catch(() => {}); await sleep(300); r = await p.look();
+  await p.G(() => { window.__card = document.querySelector(".hm-map-island"); }); await p.page.locator('[data-q="b3d:3d"]').tap(); await p.page.waitForFunction(() => document.querySelectorAll(".hm-map-3d.in").length >= 3, null, { timeout: 8000 }).catch(() => {}); await sleep(300); await p.page.waitForFunction(() => { const t = getComputedStyle(document.querySelector('[data-q="b3d:3d"]')).transform; return t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)"; }, null, { timeout: 2000 }).catch(() => {}); /* the press springs back within half a second; on a slow machine later */ r = await p.look();
   ok(r.pics >= 3 && r.svg && r.board[1].includes("true"), "3D: the pictures come, the drawings stay under them", r); ok(await p.G(() => localStorage.getItem("colonist_board3d")) === "3d", "3D is the same setting as in Settings"); ok(await p.G(() => window.__card.isConnected), "the cards themselves stay"); ok(p.got.every((u) => !/night/.test(u)), "by day only the day pictures", p.got); fits(r, "360x780 nl light 3D"); await p.shot("ok-start-3d-360-nl");
   const settings = async () => { await p.page.locator(".sh-gear").first().tap(); await sleep(500); return p.G(() => [...document.querySelectorAll("[data-look][aria-checked=true]")].map((x) => x.dataset.look).join()); }, close = async () => { await p.page.locator(".sh-settings .st-close").tap(); await sleep(400); };
   ok(await settings() === "3d", "Settings shows 3D island as the theme"); await p.page.locator('[data-look="A"]').tap(); await sleep(150); r = await p.look(); ok(r.board[0].includes("true") && r.pics === 0, "a flat theme picked in Settings: the start screen follows at once", r.board); await p.page.locator('[data-look="3d"]').tap(); await sleep(200); await close(); r = await p.look(); ok(r.board[1].includes("true") && r.pics >= 3, "3D picked in Settings: the start screen follows", r.board);
