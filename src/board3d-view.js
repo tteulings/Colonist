@@ -93,7 +93,7 @@ class View {
     if (!this.on || this.dead || this.gaveUp || this.bare || this.lentFlat || !box?.isConnected || !box.matches(".rs-board, .gs-rp-board, .gs-intro, .pz-board")) { if (this.lent && box !== this.lent.box) this.unlend(true); if (this.on && !this.lentFlat && box?.isConnected) { this.lentFlat = true; this.lentSay(); } return false; }
     clearTimeout(this.lentT); this.lentT = 0; const L = this.lent; this.css(); box.classList.add("b3d-in");
     if (!L) { this.leaving?.(); const v = this.board; this.board?.finish?.(); this.lent = { since: performance.now(), was: this.shown, view: this.shown && v ? { ...v.view } : null, up: false }; this.lent.wait = setInterval(() => this.lentLook(), 120); }
-    if ((this.lent.of?.g || null) !== (of?.g || null)) this.lent.up = false; Object.assign(this.lent, { box, w, h, of, sig: "" }); this.lentPut(); return true;
+    if ((this.lent.of?.g || null) !== (of?.g || null)) { this.lent.up = false; this.lent.since = performance.now(); /* another board: its own time to appear, also when you thought long about the one before */ } Object.assign(this.lent, { box, w, h, of, sig: "" }); this.lentPut(); return true;
   }
   /** Before the box is measured: with 3D it gets the size it has there. */
   room4(box) { box.classList.toggle("b3d-in", !!(this.on && !this.dead && !this.gaveUp && !this.bare && !this.lentFlat)); }
