@@ -816,6 +816,7 @@ export class PuzzleUi {
     { // w53 the board's height leaves the first two rows above the bar (the question) or the table's first row above the fold (the reveal); never under 240 px
       const scr = this.screen.el, top = el.getBoundingClientRect().top - scr.getBoundingClientRect().top + scr.scrollTop, tip = scr.querySelector("[data-pz-tip]") ? 28 : 0;
       b.maxH = this.screen.revealed ? innerHeight - top - 150 : innerHeight - top - 100 - 166 - tip;
+      const v = this.game._b3d; if (v?.on && !v.dead && !v.gaveUp && !v.lentFlat) b.maxH = (w) => this.frameH(w, el); // w111 in 3D (asked again when the width changes)
     }
     b.mount(el);
     this.link?.destroy(); this.bl?.destroy();
@@ -830,6 +831,16 @@ export class PuzzleUi {
     this.link.onSelect((id) => { if (!this.screen?.revealed && id != null) { this.sel = +id; this.syncSel(); if (!this.hintSeen()) this.hintDone(); this.clearBar(+id); } }); // w53 the picked row clear of the bar
     if (!this.screen.revealed && this.sel != null) this.link.select(this.sel, true);
     draw();
+  }
+  /** w111 how high the 3D frame of this puzzle is at most, at width w: high enough to fill the width with the island, but no higher than leaves the first option whole above the bar, and never lower than the drawn board.
+   *  Decided once per puzzle and width, while the question stands there: the answer has the same frame, so nothing moves when you check. */
+  frameH(w, el) {
+    const s = this.screen, ih = innerHeight; if (s.trainer) return Math.max(240, ih * 0.42); // maps of every shape, some of them tall
+    const key = `${s.index}|${w}`, tall = Math.min(Math.max(240, ih * 0.42), Math.max(220, w * 0.925)), had = (this.frames ||= new Map()).get(key); if (had) return had;
+    const st = el.closest(".pz-stick"), opt = s.el.querySelector("[data-pz-o]"), bar = s.el.querySelector(".pz-bar"); if (s.revealed || !st || !opt || !bar) return tall; // (an answer whose question was not seen at this width)
+    st.style.position = "static"; const box = s.el.getBoundingClientRect(), r = el.getBoundingClientRect(), o = opt.getBoundingClientRect(), top = r.top - box.top + s.el.scrollTop, below = o.top - r.bottom; st.style.position = ""; // (where they lie when nothing is scrolled)
+    const barTop = ih - (parseFloat(getComputedStyle(s.el).paddingBottom) || 0) - (parseFloat(getComputedStyle(bar).bottom) || 0) - bar.offsetHeight, drawn = Math.max(240, Math.min(ih * 0.5, ih - top - 100 - 166 - (s.el.querySelector("[data-pz-tip]") ? 28 : 0)));
+    const h = below < -4 ? Math.max(drawn, tall) /* the options stand beside the board */ : Math.max(drawn, Math.min(tall, Math.floor(barTop - top - below - o.height))); this.frames.set(key, h); return h;
   }
   /** the board's preview of option id (null: none): the see-through piece with its letter on its spot; an option without a spot (End turn, a dev card): a caption */
   showOn(p, id) {

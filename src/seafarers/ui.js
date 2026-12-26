@@ -115,6 +115,7 @@ const SeaGameUi = {
     const w = el.offsetWidth, h = el.offsetHeight;
     el.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - w - 8, sx - w / 2)))}px`;
     el.style.top = `${Math.round(sy - h - 28 < 8 ? sy + 28 : sy - h - 28)}px`;
+    const free = this._b3d?.shown ? this._b3d.offLand(w, h, sx, sy, this._seaPreview.items) : null; if (free) { el.style.left = `${free[0]}px`; el.style.top = `${free[1]}px`; } // w111 on the 3D board: where it covers no land
     this._seaChooser = el;
     this._seaChooserOff = (ev) => { if (ev.type === "keydown" ? ev.key === "Escape" : !el.contains(ev.target)) this._seaCloseChooser(); };
     setTimeout(() => { if (this._seaChooser !== el) return; document.addEventListener("pointerdown", this._seaChooserOff, true); document.addEventListener("keydown", this._seaChooserOff, true); }, 0);
