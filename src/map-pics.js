@@ -24,8 +24,8 @@ export const styles = () => {
 const styleNow = () => B3D.lookId?.() || "A", CHECK = '<i class="sty-ok"></i>';
 const styleLine = (board) => { const id = styleNow(), [, name, pic] = styles().find((s) => s[0] === id) || styles()[2], note = B3D.styleNote?.(id, board) || ""; return `<span class="sty-pic" aria-hidden="true">${pic}</span><span class="sty-t"><b>${name}</b>${note ? `<small>${note}</small>` : ""}</span><span class="sty-go">Change</span>`; };
 const lineKey = (board) => [styleNow(), effectivePalette(), B3D.styleNote?.(styleNow(), board) || ""].join();
-/** w114 The chosen style as one line: its picture, its name, "Change". A tap opens the sheet with all of them. `board`: the map that is chosen, for the line that says what shows there instead. */
-export const styleLineHtml = (board = "island") => `<button type="button" class="sty-line" data-style-open data-board="${board}" data-style="${styleNow()}" data-key="${lineKey(board)}" aria-haspopup="dialog">${styleLine(board)}</button>`;
+/** w114 The chosen style as one line: its picture, its name, "Change". A tap opens the sheet with all of them. `board`: the map that is chosen, for the line that says what shows there instead. `label`: the id of the word "Style" beside it, read out before the name. */
+export const styleLineHtml = (board = "island", label = "") => `<button type="button" class="sty-line"${label ? ` id="${label}B" aria-labelledby="${label} ${label}B"` : ""} data-style-open data-board="${board}" data-style="${styleNow()}" data-key="${lineKey(board)}" aria-haspopup="dialog">${styleLine(board)}</button>`;
 /** The lines and the open sheet follow the style, the light and the map; what is right already stays as it is. */
 export function repaintStyles(board) {
   document.querySelectorAll("[data-style-open]").forEach((b) => { if (board && b.closest(".sh-home")) b.dataset.board = board; const k = lineKey(b.dataset.board); if (b.dataset.key !== k) { b.dataset.key = k; b.dataset.style = styleNow(); b.innerHTML = styleLine(b.dataset.board); } });

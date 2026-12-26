@@ -203,7 +203,7 @@ export class SettingsUI {
   mount(k, el) { this.el.querySelector(`[data-mount="${k}"]`)?.replaceWith(el); }
 
   /** The one style choice: the same line, and behind it the same sheet, as on the start screen (src/map-pics.js). */
-  boardHtml() { return `<div class="st-lk-row">${PICS.styleLineHtml?.() || ""}<small id="shLkT" role="status">${lookSub()}</small></div>`; }
+  boardHtml() { return `<div class="st-lk-row">${PICS.styleLineHtml?.("island", "shBoardH") || ""}<small id="shLkT" role="status">${lookSub()}</small></div>`; }
   /** Another theme was picked, or 3D stopped or came back: the cards and the rows that depend on it follow; nothing else is drawn again. */
   syncBoard() {
     const el = this.el; if (!el || this.view !== "main") return;
