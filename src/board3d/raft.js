@@ -50,8 +50,8 @@ export function makeRaft(scene, { own, radius, signs = () => [], boats = () => [
   /** The next picture of the throw; false when the dice lie still. */
   function rolling(now) { if (!act) return false; const t = Math.max(0, now - act.at) / 1000 * act.k; if (act.onLand && t >= act.t.first) { act.onLand(); act.onLand = null; } pose(t); if (room) lay(room, ...up(t)); /* it comes up while the dice fly in, and is there as they land */ if (t >= act.t.end) { act = null; restAt = now; } return true; }
   return {
-    /** w112 at sea the dice come from the open water beyond the raft, never across the island (a throw over the land did not pass on the Mist): straight out from the middle, a little turned per side */
-    from: (r, side) => { const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, a = Math.atan2(cz, cx) + [0.35, -0.35, 0.15, -0.15][side]; return [cx + Math.cos(a) * 3.2, cz + Math.sin(a) * 3.2, 1.5]; },
+    /** w112 at sea the dice come over the open water from beside the raft, along the coast and a little from outside, never across the island (a throw over the land did not pass on the Mist) and not from behind the bars at the top of the screen */
+    from: (r, side) => { const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, o = Math.atan2(cz, cx), a = o + [1.35, -1.35, 1.1, -1.1][side]; return [cx + Math.cos(a) * 3.4 + Math.cos(o) * 0.8, cz + Math.sin(a) * 3.4 + Math.sin(o) * 0.8, 1.4]; },
     reach: () => (radius() + 0.45) / S, get floor() { return dk(); }, inWay, get signs() { return signs().map(([x, z]) => quad(x / S, z / S, 0.3 / S, 0.18 / S)); },
     /** where the raft may never lie, in px of the starting view: the harbour signs and the boats, with room to spare */
     fixed: (V) => [...signs().map(([x, z]) => quad(x, z, 0.45, 0.3)), ...boats().map(([x, z]) => quad(x, z, 0.55, 0.55))].map((l) => { const p = l.map((q) => V.project(q.map((v) => v / S))), X = p.map((q) => q[0]), Y = p.map((q) => q[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }),
