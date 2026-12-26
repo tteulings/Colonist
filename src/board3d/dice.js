@@ -17,8 +17,8 @@ const hit = (d, r, n, e, mu, o, ro, push = 0) => { // a push along n at r from t
   go(n, j); if (tl > 1e-6) { const f = t.map((q) => -q / tl), rf = cross(r, f), kt = M_INV + I_INV * dot(rf, rf) + (o ? M_INV * 2 : 0); go(f, Math.min(mu * j, tl / kt)); } return j;
 };
 /** One throw from `from` towards `to`, worked out in small steps (it stops at every yield). Pictures at 120 a second; null if it does not come to rest in time. */
-function* thrown(R, from, to, floor, limit) {
-  const time = 0.24 + R() * 0.08, dice = [0, 1].map((i) => { const h = (from[2] || 1) + R() * 0.4, s = i ? 1 : -1, T = time + i * 0.03, dx = to[0] - from[0], dz = to[1] - from[1], L = Math.hypot(dx, dz) || 1, sx = -dz / L, sz = dx / L, side = s * 0.4, p = [from[0] + sx * side, floor + h, from[1] + sz * side], q = [R() - 0.5, R() - 0.5, R() - 0.5, R() - 0.5], l = Math.hypot(...q); return { p, q: q.map((k) => k / l), v: [dx / T * 0.86 - sx * s * 0.6, (HALF * 1.2 - h) / T + GRAV * T / 2, dz / T * 0.86 - sz * s * 0.6], w: [dz / L * 22 + (R() - 0.5) * 16, (R() - 0.5) * 14, -dx / L * 22 + (R() - 0.5) * 16], first: null, calm: 0 }; });
+function* thrown(R, from, to, floor, limit, fly = 1) {
+  const time = (0.24 + R() * 0.08) * fly /* w112 fly < 1: a lower, quicker arc (the raft at sea lies near the top of the picture) */, dice = [0, 1].map((i) => { const h = (from[2] || 1) + R() * 0.4, s = i ? 1 : -1, T = time + i * 0.03, dx = to[0] - from[0], dz = to[1] - from[1], L = Math.hypot(dx, dz) || 1, sx = -dz / L, sz = dx / L, side = s * 0.4, p = [from[0] + sx * side, floor + h, from[1] + sz * side], q = [R() - 0.5, R() - 0.5, R() - 0.5, R() - 0.5], l = Math.hypot(...q); return { p, q: q.map((k) => k / l), v: [dx / T * 0.86 - sx * s * 0.6, (HALF * 1.2 - h) / T + GRAV * T / 2, dz / T * 0.86 - sz * s * 0.6], w: [dz / L * 22 + (R() - 0.5) * 16, (R() - 0.5) * 14, -dx / L * 22 + (R() - 0.5) * 16], first: null, calm: 0 }; });
   const out = [], land = []; let touch = 0, flat = 0;
   for (let s = 0; s * DT < limit; s += 1) {
     if (s % 24 === 23) yield; if (s % 5 === 0) out.push(dice.map((d) => [...d.p, ...d.q]));
@@ -46,10 +46,10 @@ export function pips(up, n, R) { const v = Array(6); v[up] = n; v[up ^ 1] = 7 - 
  *  { frames: 120 a second, [x, y, z, qx, qy, qz, qw] for each die; pips(roll): the numbers on the sides of each die; first: s of the first landing; end }. */
 export function makeThrow(o) { const g = findThrow(o); let q = g.next(); while (!q.done) q = g.next(); return q.value; }
 /** The same in small steps, for the idle moments of a phone. A throw stays true when it is turned round the upright axis: every one is tried at a few angles. */
-export function* findThrow({ seed, from, room, floor, limit = 0.8, tries = 45, ms = 1e9, hits = () => false, view = () => 0 }) {
+export function* findThrow({ seed, from, room, floor, limit = 0.8, tries = 45, ms = 1e9, hits = () => false, view = () => 0, fly = 1 }) {
   const R = rng(seed), P = rng(seed + 77), mid = [(room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2]; let best = null, low = 1e9, n = 0; const t0 = performance.now();
   for (; n < tries && !(best && low <= GOOD && performance.now() - t0 > ms); n += 1) {
-    const t = yield* thrown(R, from, mid, floor, limit); if (!t) continue; const up = t.dice.map((d) => AX.map((a) => turn(d.q, a)[1])); if (up.some((u) => Math.max(...u) < 0.998)) continue;
+    const t = yield* thrown(R, from, mid, floor, limit, fly); if (!t) continue; const up = t.dice.map((d) => AX.map((a) => turn(d.q, a)[1])); if (up.some((u) => Math.max(...u) < 0.998)) continue;
     const e0 = t.dice.map((d) => [...d.p, ...d.q]);
     for (const a of ANGLES) {
       const ends = e0.map((d) => about(d, a)), put = (k, a1, b1) => { const l = Math.min(ends[0][k], ends[1][k]) - DIE * 0.62, h = Math.max(ends[0][k], ends[1][k]) + DIE * 0.62, w = Math.max(0, h - l - (b1 - a1)); return [clampTo(mid[k ? 1 : 0] - (l + h) / 2, a1 - l, b1 - h), w]; }, [dx, ox] = put(0, room.x0, room.x1), [dz, oz] = put(2, room.z0, room.z1), gap = Math.hypot(ends[0][0] - ends[1][0], ends[0][2] - ends[1][2]);

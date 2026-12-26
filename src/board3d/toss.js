@@ -33,7 +33,7 @@ export function makeToss({ table, view, avoid = () => [], idle = () => true, cha
       const r = room, k0 = key, seed = (serial += 7919), e = V.edge + 0.7, from = table.from?.(r, side) || [[e, r.z1 + 2.2, 1.9], [-e, (r.z0 + r.z1) / 2 + 0.6, 1.1], [r.x0 + 0.6, r.z0 - 3.4, 1.1], [e, (r.z0 + r.z1) / 2 - 0.4, 1.1]][side], cards = [...table.signs.map((s) => s.map(V.project)), ...no.map(corners)];
       // at rest both dice are seen whole: room between them, and between them and the harbour cards, buttons and bars
       const seen = (ends) => { const [A, C] = ends.map((d) => seenDie(d, V.project)); return Math.max(0, 3 - apart(A, C)) * 4 + cards.reduce((s, n) => s + Math.max(0, 2 - apart(A, n)) + Math.max(0, 2 - apart(C, n)), 0) + [...A, ...C].reduce((s, p) => s + Math.max(0, 6 - p[0], p[0] - V.W + 6), 0); };
-      const t = yield* findThrow({ seed, from, room: r, floor: table.floor, tries: 60, hits: table.inWay, view: seen }); if (key !== k0 || room !== r) continue; if (t) ready[side] = t; else given[side] += 1;
+      const t = yield* findThrow({ seed, from, fly: table.fly ?? 1, room: r, floor: table.floor, tries: 60, hits: table.inWay, view: seen }); if (key !== k0 || room !== r) continue; if (t) ready[side] = t; else given[side] += 1;
     }
   }
   function step() { timer = 0; if (dead || !job) return; if (idle() && !table.busy) { const t0 = performance.now(); do { if (job.next().done) { job = null; return; } } while (performance.now() - t0 < SLICE); } timer = setTimeout(step, PAUSE); }
