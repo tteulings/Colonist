@@ -64,8 +64,8 @@ function hidden(B, nodes) {
 }
 /** Where the harbour cards lie: near their own side of the island, on the screen in the starting view (which is as wide as the land), off the land, off each
  *  other and clear of every corner where a village or city may come, now or later; no road, village or city ever hides the print. The printed jetties lead to the two corners. */
-function layCards(B, land, wide) {
-  const nodes = B.nodes.filter((n) => n.adjacentHexes.some((i) => isLand(B.hexes[i]))), list = B.ports.map((p) => { const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z); return { type: p.type, A, C, mx, mz, nx: (mx - h.x) / L, nz: (mz - h.z) / L }; });
+function layCards(B, land, wide, which = B.ports, fixed = []) {
+  const nodes = B.nodes.filter((n) => n.adjacentHexes.some((i) => isLand(B.hexes[i]))), list = which.map((p) => { const e = B.edges[p.edgeId], [A, C] = e.nodes.map((i) => B.nodes[i]), h = B.hexes[e.hexIds.find((i) => isLand(B.hexes[i])) ?? e.hexIds[0]], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(mx - h.x, mz - h.z); return { type: p.type, A, C, mx, mz, nx: (mx - h.x) / L, nz: (mz - h.z) / L }; });
   const hid = hidden(B, nodes);
   const best = (p, rest) => {
     let low = 1e9, at = null, sure = false; const lost = (c) => (sure ? c >= low : c > low) /* of equals the first in the full round */, by = land.filter((h) => Math.hypot(h.x - p.mx, h.z - p.mz) < 3.4), corners = nodes.filter((n) => Math.hypot(n.x - p.mx, n.z - p.mz) < 2.9); // the others are too far away to count
@@ -83,7 +83,7 @@ function layCards(B, land, wide) {
     }
     return Object.assign(p, at);
   };
-  list.sort((a, b) => Math.abs(b.mx) - Math.abs(a.mx)).forEach((p, i) => best(p, list.slice(0, i))); for (let k = 0; k < 2; k += 1) list.forEach((p) => best(p, list.filter((o) => o !== p))); return list;
+  list.sort((a, b) => Math.abs(b.mx) - Math.abs(a.mx)).forEach((p, i) => best(p, list.slice(0, i).concat(fixed))); for (let k = 0; k < 2; k += 1) list.forEach((p) => best(p, list.filter((o) => o !== p).concat(fixed))); return list;
 }
 
 // ── prints ──
@@ -114,15 +114,34 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   // the prints of the tiles: painted by exp/table3d/paint.py, on paper with a narrow bare margin
   const T = 512, [tc, tx] = canvas(T * 4, T * 2), tiles = own(texture(tc));
   tx.drawImage(image, 0, 0); KINDS.forEach((_, i) => { tx.save(); tx.translate((i % 4 + 0.5) * T, (Math.floor(i / 4) + 0.5) * T); tx.scale(T / 2, T / 2); tx.beginPath(); hexPts(0.972).forEach(([a, b], q) => (q ? tx.lineTo(a, b) : tx.moveTo(a, b))); tx.closePath(); tx.lineWidth = 0.034; tx.strokeStyle = "#EFE5CC"; tx.stroke(); tx.restore(); });
+  // w113 maps with water or fog between the land: those are tiles too. Three more prints, made the first time such a board is laid: water, the back of a tile that nobody has turned yet, and a lake
+  let rows = 2; const hexLine = (x, r) => { x.beginPath(); hexPts(r).forEach(([a, b], q) => (q ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); };
+  function more() {
+    if (rows > 2) return; rows = 3; const [k, kx] = canvas(T * 4, T * 2); kx.drawImage(tc, 0, 0); tc.height = T * 3; tx.drawImage(k, 0, 0); const cell = (i, f) => { tx.save(); tx.translate((i % 4 + 0.5) * T, (Math.floor(i / 4) + 0.5) * T); tx.beginPath(); tx.rect(-T / 2, -T / 2, T, T); tx.clip(); tx.scale(T / 2, T / 2); f(tx); tx.restore(); };
+    const sea = (x) => { x.fillStyle = "#2F7D8A"; x.fillRect(-1, -1, 2, 2); x.globalCompositeOperation = "overlay"; x.globalAlpha = 0.75; x.drawImage(image, 3 * T, T, T, T, -1, -1, 2, 2); x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; // the blue of the ring: the painted water is grey, only its strokes are used
+      x.lineWidth = 0.02; x.lineCap = "round"; x.strokeStyle = "rgba(238,244,232,.5)"; [[-0.42, -0.5], [0.36, -0.36], [-0.12, -0.02], [-0.55, 0.3], [0.48, 0.26], [0.02, 0.6]].forEach(([X, Z]) => { x.beginPath(); x.moveTo(X - 0.1, Z); x.quadraticCurveTo(X - 0.05, Z - 0.05, X, Z); x.quadraticCurveTo(X + 0.05, Z - 0.05, X + 0.1, Z); x.stroke(); }); };
+    cell(7, (x) => { sea(x); hexLine(x, 0.975); x.lineWidth = 0.03; x.strokeStyle = "rgba(222,238,232,.5)"; x.stroke(); });
+    cell(8, (x) => { x.fillStyle = "#7E97A1"; x.fillRect(-1, -1, 2, 2); const r = rng(5); [["#8AA2AB", 9, 0.34], ["#97AEB5", 8, 0.26], ["#A6BABF", 6, 0.18]].forEach(([c, n, s]) => { x.fillStyle = c; for (let i = 0; i < n; i += 1) { const X = r() * 1.7 - 0.85, Y = r() * 1.7 - 0.85, l = s * (1.1 + r() * 0.7); x.beginPath(); x.ellipse(X, Y, l, s * 0.42, 0, 0, TAU); x.ellipse(X - l * 0.3, Y - s * 0.26, l * 0.46, s * 0.36, 0, 0, TAU); x.ellipse(X + l * 0.32, Y - s * 0.18, l * 0.4, s * 0.3, 0, 0, TAU); x.fill(); } });
+      hexLine(x, 0.86); x.lineWidth = 0.018; x.strokeStyle = "#E9E2CB"; x.globalAlpha = 0.75; x.stroke(); x.globalAlpha = 1; x.beginPath(); for (let i = 0; i < 16; i += 1) { const a = i / 16 * TAU - Math.PI / 2, l = i % 2 ? 0.075 : i % 4 ? 0.17 : 0.27; x[i ? "lineTo" : "moveTo"](Math.cos(a) * l, Math.sin(a) * l); } x.closePath(); x.fillStyle = "#EFE8D2"; x.fill(); x.beginPath(); x.arc(0, 0, 0.045, 0, TAU); x.fillStyle = "#5F7A85"; x.fill(); hexLine(x, 0.972); x.lineWidth = 0.034; x.strokeStyle = "#D9DCD0"; x.stroke(); });
+    cell(9, (x) => { sea(x); [[0.42, "#DDC893"], [0.3, "#C9D6B4"], [0.2, "#7FB9B0"]].forEach(([w, c]) => { hexLine(x, 1); x.lineWidth = w; x.lineJoin = "round"; x.strokeStyle = c; x.stroke(); }); hexLine(x, 0.972); x.lineWidth = 0.034; x.strokeStyle = "#EFE5CC"; x.stroke(); });
+    tiles.dispose(); tiles.needsUpdate = true;
+  }
+  const kindAt = (h) => (h.lake ? 9 : h.resource === "sea" ? 7 : h.resource === "fog" ? 8 : Math.max(0, KINDS.indexOf(h.resource)));
   const [water, wx] = canvas(T, T); wx.drawImage(image, 3 * T, T, T, T, 0, 0, T, T);
   const print = printCanvas(), prints = own(texture(print.c)), seaC = canvas(2048, 2048), seaT = own(texture(seaC[0])), tileMat = photo.material("print", tiles), seaMat = photo.material("print", seaT), printMat = photo.material("print", prints, { linen: 0.6 }), cardMat = photo.material("edge"), paintMat = photo.material("paint");
   const at = (k, w, h) => (v) => { const q = print.pos[k]; return [q[0] + (v.x / w * 0.5 + 0.5) * q[2], 1 - (q[1] + (v.z / h * 0.5 + 0.5) * q[3])]; };
 
   // ── the ring of sea ──
   let outline = [], ports = [], R0 = 6;
-  let rob = null;
+  let rob = null, wet = false, seaOf = null, broad = 0; // wet: water and fog are tiles here
+  /** Harbour cards on a map with water tiles: in the middle of the water tile beside their coast; two that share one, and those at the rim of the board, get a place of their own (layCards). */
+  function wetPorts(B, wide) {
+    const water = (p) => B.edges[p.edgeId].hexIds.find((i) => B.hexes[i].resource === "sea"), n = {}; B.ports.forEach((p) => { const w = water(p); if (w != null) n[w] = (n[w] || 0) + 1; }); const alone = (p) => n[water(p)] === 1;
+    const mid = B.ports.filter(alone).map((p) => { const [A, C] = B.edges[p.edgeId].nodes.map((i) => B.nodes[i]), w = B.hexes[water(p)], mx = (A.x + C.x) / 2, mz = (A.z + C.z) / 2, L = Math.hypot(w.x - mx, w.z - mz); return { type: p.type, A, C, mx, mz, nx: (w.x - mx) / L, nz: (w.z - mz) / L, x: w.x, z: w.z }; });
+    const rim = layCards(B, B.hexes, wide, B.ports.filter((p) => water(p) == null), mid); return mid.concat(rim, layCards(B, B.hexes.filter((h) => h.resource !== "sea"), wide, B.ports.filter((p) => n[water(p)] > 1), mid.concat(rim)));
+  }
   function sea(B) {
-    const solid = B.hexes.filter((h) => h.resource !== "sea" && !h.lake), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, wide = Math.max(Math.max(...solid.map((h) => Math.abs(h.x))) + S3 / 2, (Math.max(...solid.map((h) => Math.abs(h.z))) + 1) * 0.66 /* a long map stands smaller on the screen: more room beside it */), far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
+    const solid = wet ? B.hexes : B.hexes.filter((h) => !h.lake), dist = (x, z) => { let d = 99; for (const h of solid) d = Math.min(d, off(h, x, z)); return d; }, N = 720, wide = Math.max(Math.max(...solid.map((h) => Math.abs(h.x))) + S3 / 2, (Math.max(...solid.map((h) => Math.abs(h.z))) + 1) * 0.66 /* a long map stands smaller on the screen: more room beside it */), far = Math.max(...solid.map((h) => Math.hypot(h.x, h.z))) + 2.4;
     const ray = (a, w) => { const c = Math.cos(a), s = Math.sin(a); let t = far; while (t > 0 && dist(c * t, s * t) > w) t -= 0.05; for (let q = 0.05, i = 0; i < 6; i += 1) { q /= 2; t += dist(c * t, s * t) > w ? -q : q; } return t; };
     const inner = [], raw = [], outer = []; for (let i = 0; i < N; i += 1) { const a = i / N * TAU; inner.push(ray(a, 0.018)); raw.push(Math.min(ray(a, SEA), (wide + SIDE) / Math.max(1e-3, Math.abs(Math.cos(a))))); } for (let i = 0; i < N; i += 1) { let s = 0; for (let k = -14; k <= 14; k += 1) s += raw[(i + k + N) % N]; outer.push(s / 29); }
     const get = (l, a) => { const q = ((a / TAU) % 1 + 1) % 1 * N, i = Math.floor(q), f = q - i; return l[i % N] * (1 - f) + l[(i + 1) % N] * f; };
@@ -130,7 +149,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
     // w110 a bay, a lake or a narrow neck: water that a ring round the land would leave open. Then the sea is one sheet that runs on under the tiles
     let open = false; for (let i = 0; i < N && !open; i += 9) { const a = i / N * TAU; for (let t = 0; t < inner[i] - 0.1 && !open; t += 0.15) open = dist(Math.cos(a) * t, Math.sin(a) * t) > 0.06; }
     // harbour cards lie on the ring, straight for the reader
-    ports = layCards(B, solid, wide);
+    ports = wet ? wetPorts(B, broad = wide) : layCards(B, solid, wide);
     const P = ports.map((p) => Math.atan2(p.z, p.x)), gap = (a, b) => Math.abs(((a - b) % TAU + TAU * 1.5) % TAU - Math.PI), cuts = Array.from({ length: 6 }, (_, i) => { let best = 0, m = -1; for (let k = -20; k <= 20; k += 1) { const a = (i + 0.5) / 6 * TAU + k * 0.0145, q = Math.min(...P.map((b) => gap(a, b)), 0.3) - Math.abs(k) * 0.002; if (q > m) { m = q; best = a; } } return best; });
     // print: shallow water along the coast, deeper outwards, small waves, a jetty from each harbour card to its two corners
     const S = 2048, x = seaC[1], k = S / 2 / R0; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#1F5C6B"; /* the deepest: the middle of a lake, further from the coast than the bands below */ x.fillRect(0, 0, S, S); x.setTransform(k, 0, 0, k, S / 2, S / 2); x.lineJoin = x.lineCap = "round";
@@ -139,7 +158,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
     { x.save(); x.globalCompositeOperation = "overlay"; x.globalAlpha = 0.7; const p = x.createPattern(water, "repeat"); x.scale(1 / 190, 1 / 190); x.fillStyle = p; x.fillRect(-R0 * 190, -R0 * 190, R0 * 380, R0 * 380); x.restore(); }
     const r = rng(77), free = (X, Z) => ports.every((p) => Math.abs(p.x - X) > 0.62 || Math.abs(p.z - Z) > 0.34); x.strokeStyle = "rgba(238,244,232,.5)"; x.lineWidth = 0.022;
     for (let i = 0, n = 0; i < 900 && n < 64; i += 1) { const a = r() * TAU, q = get(inner, a) + 0.26 + r() * 0.4, X = Math.cos(a) * q, Z = Math.sin(a) * q; if (q > get(outer, a) - 0.14 || !free(X, Z)) continue; n += 1; x.beginPath(); x.moveTo(X - 0.1, Z); x.quadraticCurveTo(X - 0.05, Z - 0.05, X, Z); x.quadraticCurveTo(X + 0.05, Z - 0.05, X + 0.1, Z); x.stroke(); }
-    ports.forEach((p) => [p.A, p.C].forEach((n) => { const X = p.x + (n.x - p.x) * 0.2, Z = p.z + (n.z - p.z) * 0.2; [[0.185, "#4A3320", []], [0.135, "#F0D3A0", []], [0.135, "#B98E5C", [0.012, 0.06]]].forEach(([w, c, dash]) => { x.lineCap = "butt"; x.setLineDash(dash); x.beginPath(); x.moveTo(n.x, n.z); x.lineTo(X, Z); x.lineWidth = w; x.strokeStyle = c; x.stroke(); }); x.setLineDash([]); const L = Math.hypot(p.x - n.x, p.z - n.z) || 1, ex = n.x + (p.x - n.x) / L * 0.1, ez = n.z + (p.z - n.z) / L * 0.1; [[0.115, "#4A3320"], [0.085, "#FFF1CF"], [0.04, "#B98E5C"]].forEach(([r_, c]) => { x.beginPath(); x.arc(ex, ez, r_, 0, TAU); x.fillStyle = c; x.fill(); }); /* a landing stage at the corner itself */ }));
+    if (!wet) ports.forEach((p) => [p.A, p.C].forEach((n) => { const X = p.x + (n.x - p.x) * 0.2, Z = p.z + (n.z - p.z) * 0.2; [[0.185, "#4A3320", []], [0.135, "#F0D3A0", []], [0.135, "#B98E5C", [0.012, 0.06]]].forEach(([w, c, dash]) => { x.lineCap = "butt"; x.setLineDash(dash); x.beginPath(); x.moveTo(n.x, n.z); x.lineTo(X, Z); x.lineWidth = w; x.strokeStyle = c; x.stroke(); }); x.setLineDash([]); const L = Math.hypot(p.x - n.x, p.z - n.z) || 1, ex = n.x + (p.x - n.x) / L * 0.1, ez = n.z + (p.z - n.z) / L * 0.1; [[0.115, "#4A3320"], [0.085, "#FFF1CF"], [0.04, "#B98E5C"]].forEach(([r_, c]) => { x.beginPath(); x.arc(ex, ez, r_, 0, TAU); x.fillStyle = c; x.fill(); }); /* a landing stage at the corner itself */ }));
     x.beginPath(); for (let i = 0; i < N; i += 1) { const a = i / N * TAU, q = outer[i] - 0.055; if (i) x.lineTo(Math.cos(a) * q, Math.sin(a) * q); else x.moveTo(q, 0); } x.closePath(); x.lineWidth = 0.03; x.strokeStyle = "#F1E6CC"; x.stroke(); seaT.needsUpdate = true;
     // six pieces with a curved cut between them
     const top = new Sheet(), side = new Sheet(), h = THICK - 0.012, uv = (v) => [0.5 + v.x / R0 / 2, 0.5 - v.z / R0 / 2];
@@ -153,15 +172,17 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
 
   // ── cardboard on it ──
   let laid = "";
+  const plank = cut(roundRect(0.5, 0.055, 0.012, 2), 0.02, 0.004);
   function boards(B) {
     const now = B.key + rob + B.hexes.map((h) => h.resource + h.number).join(); if (now === laid) return; laid = now; // a road or a village changes nothing here
     const top = new Sheet(), side = new Sheet(), face = new Sheet(), g = cut(hexPts(0.989), THICK, 0.006), disc = new CylinderGeometry(DISC, DISC, 0.05, 56), plate = cut(roundRect(HW, HH, 0.09), 0.055, 0.008);
-    B.hexes.filter((h) => h.resource !== "sea" && !h.lake /* there the water of the sheet under it shows */).forEach((h) => {
-      const r = rng(h.id * 31 + 5), gone = h.id === rob, i = Math.max(0, KINDS.indexOf(h.resource)), flip = h.id % 2 ? -1 : 1, m = M(h.x + (r() - 0.5) * 0.012, DESK + 0.012, h.z + (r() - 0.5) * 0.012, (r() - 0.5) * 0.02);
-      top.add(g, m, gone && h.number ? BLOCKED : "#FFFFFF", (v) => [(i % 4 + 0.5 + v.x * flip * 0.5 * 0.99) / 4, 1 - (Math.floor(i / 4) + 0.5 + v.z * 0.5 * 0.99) / 2], 0); side.add(g, m, edge(THICK), null, 1);
+    B.hexes.filter((h) => wet || !h.lake /* there the water of the sheet under it shows */).forEach((h) => {
+      const r = rng(h.id * 31 + 5), gone = h.id === rob, i = kindAt(h), flip = h.id % 2 ? -1 : 1, m = M(h.x + (r() - 0.5) * 0.012, DESK + 0.012, h.z + (r() - 0.5) * 0.012, (r() - 0.5) * 0.02);
+      top.add(g, m, gone && h.number ? BLOCKED : "#FFFFFF", (v) => [(i % 4 + 0.5 + v.x * flip * 0.5 * 0.99) / 4, 1 - (Math.floor(i / 4) + 0.5 + v.z * 0.5 * 0.99) / rows], 0); side.add(g, m, edge(THICK), null, 1);
       if (!h.number) return; const d = M(h.x + (r() - 0.5) * 0.02 - (gone ? 0.2 : 0), TOP + 0.025, h.z + 0.03 + (r() - 0.5) * 0.02 + (gone ? 0.12 : 0), (r() - 0.5) * 0.1); face.add(disc, d, (v, n) => (n.y > 0.9 ? (gone ? "#FFFFFF" : BRIGHT) : gone ? "#B8AE98" : "#D9CBA9"), (v) => (Math.abs(v.y - 0.025) < 1e-4 ? at(gone ? `x${h.number}` : h.number, DISC, DISC)(v) : [print.pos[2][0] + 0.002, 1 - print.pos[2][1] - 0.002]));
     });
     ports.forEach((p, i) => { const m = M(p.x, TOP - 0.012, p.z, (rng(i * 7 + 3)() - 0.5) * 0.08); face.add(plate, m, "#FFFFFF", at(p.type, HW, HH), 0); side.add(plate, m, "#D8C59C", null, 1); });
+    if (wet) ports.forEach((p) => [p.A, p.C].forEach((n) => { const dx = n.x - p.x, dz = n.z - p.z, l = Math.hypot(dx, dz), a = 0.2, b = l - 0.1; side.add(plank, M(p.x + dx / l * (a + b) / 2, TOP - 0.004, p.z + dz / l * (a + b) / 2, -Math.atan2(dz, dx), [b - a, 1, 1]), "#C49A66"); })); // two planks from the card to its corners
     put("tiles", top, tileMat); put("tileEdge", side, cardMat); put("prints", face, printMat);
   }
 
@@ -208,7 +229,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
     *adorn(V, no) { if (!season) return; const signs = ports.map((p) => { const l = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => V.project([p.x + a * HW, TOP + 0.05, p.z + b * HH])), X = l.map((q) => q[0]), Y = l.map((q) => q[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }); decor = yield* findPlaces(season, V, [...no, ...signs], reach, DESK); decor.forEach((d) => photo.grow(Math.max(photo.R, Math.hypot(d.x, d.z) + d.r + 0.1))); yield* dress(); },
     keep: (V) => decor.map((d) => span(V, d)), get decor() { return decor; },
     inWay, floor: DESK, rest: (seed, room) => atRest({ seed, room, floor: DESK }), roll, rolling, reach, dice, clearDice() { act = null; dice.forEach((d) => { d.e.visible = false; }); photo.bake(); }, get busy() { return !!act; }, seek(t) { act.at = performance.now() - t * 1000 / act.k; pose(t); } /* a chosen moment of the throw (tests, pictures) */,
-    get ports() { return ports; }, set(B, yaw, reshaped, chosen) { if (reshaped) { laid = ""; sea(B); } rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
+    get ports() { return ports; }, set(B, yaw, reshaped, chosen) { if (reshaped) { laid = ""; if (wet && seaOf === B.key) ports = wetPorts(B, broad); /* a tile was turned: the sea round the board stays */ else { wet = B.hexes.some((h) => h.resource === "sea" || h.resource === "fog"); if (wet) more(); sea(B); seaOf = B.key; } } rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); },
     /** Only the pieces; with a tile chosen for the robber its number moves aside too. */
     pieces(B, yaw, chosen) { rob = chosen ?? B.robber; boards(B); pieces(B, yaw, chosen); }, get signs() { return ports.map((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p.x + a * HW, TOP + 0.05, p.z + b * HH])); }, get outline() { return outline.map(([x, z]) => [x, TOP - 0.02, z]).concat(ports.flatMap((p) => [[p.x - 0.44, TOP, p.z], [p.x + 0.44, TOP, p.z]])); },
     photo, light(on) { const turned_ = night !== !!on; night = !!on; photo.light(night); if (turned_ && last) pieces(...last); if (turned_ && decor.length) for (const _ of dress()); },
