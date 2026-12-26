@@ -112,26 +112,25 @@ export class Fx {
     const tumble = chip ? Math.max(chip.d, 28) : Math.max(34, Math.min(50, br.width * 0.05));
     const size = chip ? chip.d : tumble, k = size / tumble;
     const ex = chip ? chip.x : br.left + br.width / 2 - size, ey = chip ? chip.y : br.top + Math.min(br.height * 0.14, 90);
-    const land = this.reduced ? 380 : 880 * this.M.k * sp, thrown = !!this.game?._b3d?.throwDice?.(d1, d2, land, this.reduced); // w90 two real dice on the 3D table: then none fly over the page
+    const land = this.reduced ? 60 : 880 * this.M.k * sp, /* w112 reduced motion: the result at once */ thrown = !!this.game?._b3d?.throwDice?.(d1, d2, land, this.reduced); // w90 two real dice on the 3D table: then none fly over the page
     const dice = thrown ? [] : [d1, d2].map((fin, i) => {
       const el = this.actor(`<div class="die3">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face" data-n="${n}">${dieSvg(n)}</div>`).join("")}</div>`, 0, 0, tumble, "fx-die");
       el.style.height = `${tumble}px`;
       // the actor is `tumble` wide and scales about its centre: shift so its scaled box lands on the slot
       const off = (tumble - size) / 2;
       const tx = ex + i * size * (chip ? chip.step : 1.15) - off, ty = ey + (chip ? 0 : i * 6) - off;
-      const sx = br.left + br.width * 0.18, sy = chip ? br.top + tumble * 0.5 : br.top - tumble;
-      const M = this.M;
-      const kf = [{ transform: `translate(${sx}px,${sy - i * 20}px) rotate(${-200 + i * 40}deg) scale(.9)`, offset: 0, easing: M.fall }];
-      for (let b = 0; b < M.bounces; b += 1) {
-        const p = 0.45 + b * (0.4 / M.bounces), px = sx + (tx - sx) * (0.7 + (b * 0.3) / M.bounces), hy = tumble * 0.55 / (b + 1);
-        kf.push({ transform: `translate(${px}px,${ty}px) rotate(${-60 + b * 50}deg) scale(${M.squash[0]},${M.squash[1]})`, offset: p, easing: M.out });
-        kf.push({ transform: `translate(${px + 10}px,${ty - hy}px) rotate(${-20 + b * 20}deg) scale(1)`, offset: p + 0.2 / M.bounces, easing: M.fall });
-      }
-      kf.push({ transform: `translate(${tx}px,${ty}px) rotate(0deg) scale(${k})`, offset: 1 });
+      // w112 calm: one short throw from just beside the chip, one landing and a small settle; no long flight over the board, no rows of bounces
+      const sx = Math.max(br.left + 4, tx - size * 3.4), sy = ty - size * (chip ? 0.9 : 1.4);
+      const kf = [
+        { transform: `translate(${sx}px,${sy - i * 6}px) rotate(${-150 + i * 30}deg) scale(${k * 0.92})`, offset: 0, easing: "cubic-bezier(.3,.6,.5,1)" },
+        { transform: `translate(${tx - size * 0.22}px,${ty}px) rotate(${-14 + i * 6}deg) scale(${k})`, offset: 0.62, easing: "ease-out" },
+        { transform: `translate(${tx - size * 0.06}px,${ty - size * 0.08}px) rotate(-3deg) scale(${k})`, offset: 0.82, easing: "ease-in-out" },
+        { transform: `translate(${tx}px,${ty}px) rotate(0deg) scale(${k})`, offset: 1 },
+      ];
       this.A(el, kf, { duration: 760 * sp, delay: i * 60 * sp });
       el.querySelectorAll(".face").forEach((fc, n) => {
         if (this.reduced) { fc.style.opacity = n + 1 === fin ? 1 : 0; return; }
-        this.A(fc, Array.from({ length: 9 }, (_, s) => ({ opacity: s === 8 ? +(n + 1 === fin) : +((n + s * (i + 2)) % 6 === 0), offset: s / 8, easing: "steps(1,end)" })), { duration: 680 * sp, delay: i * 60 * sp });
+        this.A(fc, [0, 1, 2, 3].map((s) => ({ opacity: s === 3 ? +(n + 1 === fin) : +((n + s * (i + 2)) % 6 === 0), offset: [0, 0.2, 0.42, 0.62][s], easing: "steps(1,end)" })).concat([{ opacity: +(n + 1 === fin), offset: 1 }]), { duration: 760 * sp, delay: i * 60 * sp }); // three faces in the air, the rolled one from the landing on
       });
       return el;
     });

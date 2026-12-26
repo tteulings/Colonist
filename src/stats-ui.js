@@ -716,9 +716,10 @@ export const StatsUiMixin = {
     this.highlightRoll = null;
     if (this.sea) this.sea.bonusNode = {};
     this.players.forEach((p) => { p.roads = new Set(); p.ships = new Set(); p.settlements = new Set(); p.cities = new Set(); });
-    this._rpCur = -1;
+    this._rpCur = -1; this._rpMarks = null;
     this.boardRenderer?.resync();
     this._rpSeek(0);
+    this._b3d?.lend?.(canvas, w, h); // w111 in the chosen style: the 3D board comes into this box
   },
 
   /** Board state after the events of step s (v1.02: `upto`: only the events logged before that count, i.e.
@@ -758,9 +759,14 @@ export const StatsUiMixin = {
     }
     this._rpCur = s;
     this._rpPart = upto != null; // a partial step: the next seek starts over
+    if (this._b3d?.lent && !this._rpSoon) { this._rpSoon = true; queueMicrotask(() => { this._rpSoon = false; this._b3d.lentLook(); }); } // (after the last seek of this moment)
     this.boardRenderer?.requestDraw();
     this._classicDirty = true;
   },
+
+  /** A point of the board (world units) in px of the box the replay or the review draws in, and px per world unit: on the 3D board or on the drawn one. */
+  _rpXY(p) { const q = this._b3d?.lentAt?.(p), V = this.view; return q || [p.x * V.scale + V.offsetX, p.y * V.scale + V.offsetY]; },
+  _rpU() { return this._b3d?.lentScale ?? this.view.scale; },
 
   _rpClose() {
     const S = this._rpSaved;
@@ -773,7 +779,7 @@ export const StatsUiMixin = {
     if (this.sea) { this.sea.pirateHexId = S.pirate; this.sea.bonusNode = S.bonusNode; }
     this.ctx = S.ctx; this.boardWidth = S.bw; this.boardHeight = S.bh; this.pixelRatio = S.pr; this.view = S.view; this.highlightRoll = S.hl;
     this._rpSaved = null;
-    this._replay = false;
+    this._replay = false; this._rpMarks = null; this._b3d?.lentOver?.();
     this._rpCur = -1;
     this.boardRenderer?.resync();
     this.boardRenderer?.invalidateStatic();
@@ -788,12 +794,12 @@ export const StatsUiMixin = {
     const r = canvas.getBoundingClientRect();
     this._rpOpen(canvas, Math.round(r.width) || innerWidth, Math.round(r.height) || innerHeight);
     const t0 = performance.now();
-    let raf = 0, stopped = false;
+    let raf = 0, stopped = false, at = 0;
     const stop = () => { if (stopped) return; stopped = true; cancelAnimationFrame(raf); this._rpClose(); };
     const stepF = () => {
       if (stopped) return;
       const k = Math.min(1, (performance.now() - t0) / dur);
-      this._rpSeek(Math.round(k * st.N));
+      if (k === 1 || !this._b3d?.lent || performance.now() - at > 110) { at = performance.now(); this._rpSeek(Math.round(k * st.N)); } // (w111 the 3D board: some nine pictures a second is enough)
       if (k < 1) raf = requestAnimationFrame(stepF); else { raf = 0; onEnd?.(); }
     };
     raf = requestAnimationFrame(stepF);
@@ -962,11 +968,10 @@ export const StatsUiMixin = {
       const vrow = st.vp[last ? s : Math.max(0, s - 1)];
       rows.forEach((row) => { const v = vrow[+row.dataset.pid]; row.querySelector("b").style.width = `${(v / maxV) * 100}%`; row.querySelector(".gs-vpv").textContent = v; });
       // producing tiles glow on the roll beat (a calm warm outline), the robber's tile excluded
-      glow.innerHTML = "";
+      glow.innerHTML = ""; this._rpMarks = null;
       if (step && R.b === 0 && step[2] + step[3] !== 7) {
         const roll = step[2] + step[3], robber = st.robberAt[s];
-        const V = this.view;
-        glow.innerHTML = this.geometry.hexes.filter((h) => h.number === roll && h.id !== robber).map((h) => `<polygon class="${animate && !reduced ? "fade" : ""}" points="${(h.corners || []).map((c) => `${(c.x * V.scale + V.offsetX).toFixed(1)},${(c.y * V.scale + V.offsetY).toFixed(1)}`).join(" ")}"/>`).join("");
+        (this._rpMarks = () => { glow.innerHTML = this.geometry.hexes.filter((h) => h.number === roll && h.id !== robber).map((h) => `<polygon class="${animate && !reduced ? "fade" : ""}" points="${(h.corners || []).map((c) => this._rpXY(c).map((q) => q.toFixed(1)).join()).join(" ")}"/>`).join(""); animate = false; })(); // (again when the 3D board moves or comes in)
       }
       // awards fly to their new holder (at the end of the step)
       if (last && animate && !reduced) st.stepEvents[s].filter((e) => e[1] === "a" && e[3] >= 0).forEach((e) => this._rpFlyAward(ui, e[2], e[3]));

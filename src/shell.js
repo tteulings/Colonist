@@ -5,16 +5,14 @@
 //  - GameMenu        the Pause sheet (5 rows)
 //  - explainOn()     the "Explain the set-up" preference
 // The screens are DOM layers (see nav.js); the strings are English and the localizer (src/i18n.js) turns them into Dutch.
-import { avatarSvg, setPalette } from "./themes/manager.js"; // (no new export of an older module is imported: during an upgrade a stale cached manager.js must not stop the app)
+import { avatarSvg, setPalette, effectivePalette } from "./themes/manager.js"; // (no new export of an older module is imported: during an upgrade a stale cached manager.js must not stop the app)
 import { oicon } from "./ui-icons.js";
 import { toast } from "./toast.js";
 import { reviewAvailable } from "./master.js";
 import { isNL } from "./i18n.js";
-import { mapPicHtml, mapSeats, repaintMapPics } from "./map-pics.js"; // w83 the drawn map or, with Board on 3D, its 3D picture
-import * as B3D from "./board3d-view.js"; // w83 the Board row (a namespace: a stale cached older file must not stop the app during an update)
-const { board3dOn, setBoard3d } = B3D, boardPick = () => (!board3dOn() ? "flat" : B3D.board3dTable?.() ? "table" : "3d");
-/** w90 The table is there for the Island with up to 4 players. With another map its button says so, and the row shows what the game really opens in; your choice is kept. */
-const hasTable = (last) => last.board === "island", boardShown = (last) => (boardPick() === "table" && !hasTable(last) ? "3d" : boardPick());
+import { mapPicHtml, mapSeats, repaintMapPics } from "./map-pics.js"; import * as PICS from "./map-pics.js"; // w83 the drawn map or, with Board on 3D, its 3D picture
+import * as B3D from "./board3d-view.js"; // w110 the Style row (a namespace: a stale cached older file must not stop the app during an update)
+const styleNow = () => B3D.lookId?.() || "A", styleNote = (id, board) => B3D.styleNote?.(id, board) || "";
 import { isSeaBoard, VARIANTS } from "./sim/index.js";
 import { feedback, ICON_FLAG as FB_FLAG } from "./feedback.js"; // w70 Report a problem (off while src/leaderboard-config.js has no address)
 import { gamesBoard } from "./games-board.js"; // w48 the games leaderboard (off while src/leaderboard-config.js has no address)
@@ -226,6 +224,9 @@ const fogNoteHtml = (board, saved) => `<p class="hm-qnote hm-fognote"${fogNote(b
 /** w51 Home at 5-6 players: the maps that need 2-4 leave the row and one tile says so; a tap on it sets 4 players and brings them back. */
 const MAPS_FEW_N = () => MAPS.filter(([id]) => fewMap(id)).length;
 const mapMoreHtml = (players) => `<button type="button" class="hm-map-more" data-home="maps4"${MAPS.some(([id]) => !seatsFit(id, players)) ? "" : " hidden"} aria-label="More maps for up to ${SEA_MAX_BOTS + 1} players: play with ${SEA_MAX_BOTS + 1}"><b>+${MAPS_FEW_N()}</b><small>Up to ${SEA_MAX_BOTS + 1} players</small></button>`;
+/** w110 The Style row: every style of the app with its picture and name, in the order of Settings > Style. A style that cannot show the chosen map yet says so in a few words. */
+const styleCardsHtml = (board) => `<div class="hm-sys" role="radiogroup" aria-label="Style">${(PICS.styles?.() || []).map(([id, name, pic]) => { const on = id === styleNow(), note = styleNote(id, board);
+  return `<button type="button" role="radio" class="hm-sy${on ? " on" : ""}" data-q="style:${id}" data-k="style:${id}" aria-checked="${on}"><span class="hm-sy-pic" aria-hidden="true">${pic}</span><b>${esc(name)}</b><small data-n="${note}"${note ? "" : " hidden"}>${note}</small></button>`; }).join("")}</div>`;
 /** A 2-4 player map (Seafarers, Lake, Isthmus, Random shape); the Island and the Big board seat up to 6. */
 const fewMap = (board) => (VARIANTS[board]?.players?.[1] ?? 6) <= SEA_MAX_BOTS + 1;
 /** w51 the fewest bots a map is played with (the Big board: 3 players, so 2 bots). */
@@ -274,7 +275,7 @@ export class Home {
     this.onKey = (e) => { if (e.key === "Enter" && e.target === document.body && this.opts.saved()) this.opts.onContinue(); };
     this.onUpdate = () => { if (this.el) this.render(); };
     this.onSize = () => { if (this.el && this.el.classList.contains("mid-text") !== midText()) this.render(); }; // the text size was changed in Settings, or the phone was turned
-    this.onBoard3d = () => { if (this.el && this.tab === "play") this.patchQuick(this.opts.last()); }; // w83 Board picked in Settings, or 3D stopped
+    this.onBoard3d = () => { if (this.el && this.tab === "play") this.patchQuick(this.opts.last()); }; // a style picked in Settings, or 3D stopped
   }
 
   get open() { return !!this.el; }
@@ -347,16 +348,16 @@ export class Home {
       last.map && last.map !== "random" ? `${last.map} map` : "", last.numBots === 1 ? "2 players" : ""].filter(Boolean);
   }
 
-  /** The quick picks: Type, Map, Board (w83: Flat / 3D, the same setting as Settings > Appearance > Board), Players. One tap = saved through the same path as the sheet. */
+  /** The quick picks: Type, Map, Style (w110: one choice for the whole app, the same as Settings > Style), Players. One tap = saved through the same path as the sheet. */
   quickHtml(last) {
     const rush = last.mode === "rush", sea = fewMap(last.board), hot = !rush && last.humans.slice(0, last.numBots).some(Boolean), co = classicOnly(last.board);
     const seg = (key, label, opts, value, off = [], lab = null) => `<div class="hm-qrow"><span class="hm-ql" aria-hidden="true">${esc(label)}</span><div class="sh-seg" role="radiogroup" aria-label="${esc(label)}">${opts.map(([v, l]) =>
       `<button type="button" role="radio" data-q="${key}:${v}" data-k="${key}:${v}" aria-checked="${String(v) === String(value)}" class="${String(v) === String(value) ? "on" : ""}"${lab ? ` aria-label="${lab(v)}"` : ""}${off.includes(v) ? ' disabled' : ""}>${l}</button>`).join("")}</div></div>`;
     const note = hot ? "Classic only with a friend" : ""; // w51 Roar Special says it on the Rush button itself
     const rushL = `<span class="hm-rl">Rush</span><small class="hm-rwhy"${co && !hot ? "" : " hidden"}>Classic only</small>`;
-    const board = seg("b3d", "Board", [["flat", "Flat"], ["3d", "<span data-i18n-skip>3D</span>"], ["table", `<span class="hm-rl">Game table</span><small class="hm-rwhy hm-twhy"${hasTable(last) ? " hidden" : ""}>Island only</small>`]], boardShown(last), hasTable(last) ? [] : ["table"]), saved = !!this.opts.saved() || midText(); // with a game to resume or text size Normal, Board stands right under Type; Flat, 3D and Game table need a row of their own (w90)
-    return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}${saved ? board : ""}
-      <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>${saved ? "" : board}
+    const style = `<div class="hm-qrow hm-qstyle"><span class="hm-ql" aria-hidden="true">Style</span><div class="hm-mrow">${styleCardsHtml(last.board)}</div></div>`, saved = !!this.opts.saved() || midText(); // with a game to resume or text size Normal, Style stands right under Type
+    return `<div class="hm-quick">${seg("mode", "Type", [["classic", "Classic"], ["rush", rushL]], last.mode, hot || co ? ["rush"] : [])}${saved ? style : ""}
+      <div class="hm-qrow hm-qmap"><span class="hm-qhead"><span class="hm-ql" aria-hidden="true">Map</span>${mapLegend()}</span><div class="hm-mrow">${mapCardsHtml(last.board, last.numBots + 1, (id) => `data-q="board:${id}" data-k="board:${id}"`).replace(/<\/div>$/, `${mapMoreHtml(last.numBots + 1)}</div>`)}</div></div>${saved ? "" : style}
       ${seg("players", "Players", [3, 4, 5, 6].map((n) => [n, `<span class="hm-pp" aria-hidden="true">${PERSON_IC.repeat(n)}</span><b class="hm-pn" aria-hidden="true">${n}</b>`]), last.numBots + 1, sea ? [5, 6] : [], (v) => `${v} players`)}
       <p class="hm-qnote"${note ? "" : " hidden"}>${note}</p>${fogNoteHtml(last.board, !!this.opts.saved())}</div>`;
   }
@@ -381,7 +382,7 @@ export class Home {
     this.game.dailyUi.bind(this.el);
     gamesBoard().bindLink(this.el, this.game);
     this.el.scrollTop = keep;
-    this.revealMap();
+    this.revealMap(); this.revealStyle();
   }
   /** Home's map row scrolls sideways (five cards): the chosen card is always in view. */
   revealMap() {
@@ -397,12 +398,23 @@ export class Home {
     }
     this.mapFade(row);
   }
+  /** w110 The Style row: the chosen style is always whole in view. */
+  revealStyle() {
+    const row = this.el?.querySelector(".hm-sys"), c = row?.querySelector(".hm-sy.on"); if (!row) return;
+    if (c && [...row.children].includes(c)) { // as many whole cards as possible, the chosen one among them, clear of the fade at the edges where there is room
+      const W = row.clientWidth, max = Math.max(0, row.scrollWidth - W), at = [...row.children].map((e) => [e.offsetLeft - row.offsetLeft, e.offsetLeft - row.offsetLeft + e.offsetWidth]), k = [...row.children].indexOf(c), F = 14, fit = (x) => Math.min(max, Math.max(0, x)), whole = (x) => at.filter(([l, r]) => l >= x && r <= x + W).length, clear = (x) => at[k][0] - x >= (x > 0 ? F : 0) && at[k][1] - x <= W - (x < max ? F : 0), now = row.scrollLeft;
+      const spots = [now, fit(at[k][0] - F - 2), ...(k ? [fit(at[k - 1][0] - F - 2)] : []), ...(at[k + 1] ? [fit(at[k + 1][1] - W)] : [])].filter((x) => at[k][0] >= x && at[k][1] <= x + W), good = (x) => (whole(x) > 1 ? 2 : 0) + (clear(x) ? 1 : 0);
+      const best = spots.reduce((a, x) => (a == null || good(x) > good(a) ? x : a), null) ?? fit(at[k][0] - F - 2); if (best !== now) row.scrollLeft = best;
+    }
+    if (!row.__sized && typeof ResizeObserver === "function") { row.__sized = new ResizeObserver(() => { if (row.isConnected) this.revealStyle(); else row.__sized.disconnect(); }); for (const e of row.children) row.__sized.observe(e); } // another style brings another letter: the cards get other widths just after the pick
+    this.mapFade(row);
+  }
   /** w51 r5 the map row fades at an edge where more cards wait (the cue that it scrolls); the listener is set once per rendered row. */
   mapFade(row) {
-    const wrap = row?.parentElement; if (!wrap) return;
+    const wrap = row?.parentElement, F = row?.classList.contains("hm-sys") ? 14 : 26 /* how wide the fade is (themes/shell.css) */; if (!wrap) return;
     const set = () => {
-      const max = row.scrollWidth - row.clientWidth, c = row.querySelector(".hm-map.on"), l = c ? c.offsetLeft - row.offsetLeft - row.scrollLeft : -99, end = row.clientWidth - l - (c?.offsetWidth || 0), whole = l > -4 && end > -4; // the ring of the chosen card, whole in view, never fades
-      wrap.toggleAttribute("data-more-r", row.scrollLeft < max - 4 && !(whole && end < 26)); wrap.toggleAttribute("data-more-l", row.scrollLeft > 4 && !(whole && l < 26));
+      const max = row.scrollWidth - row.clientWidth, c = row.querySelector(".on"), l = c ? c.offsetLeft - row.offsetLeft - row.scrollLeft : -99, end = row.clientWidth - l - (c?.offsetWidth || 0), whole = l > -4 && end > -4; // the ring of the chosen card, whole in view, never fades
+      wrap.toggleAttribute("data-more-r", row.scrollLeft < max - 4 && !(whole && end < F)); wrap.toggleAttribute("data-more-l", row.scrollLeft > 4 && !(whole && l < F));
     };
     if (!row.__fade) { row.__fade = true; row.addEventListener("scroll", set, { passive: true }); }
     set();
@@ -458,7 +470,7 @@ export class Home {
     const D = this.opts.deps?.();
     if (!D) return;
     const i = spec.indexOf(":"), key = spec.slice(0, i), raw = spec.slice(i + 1);
-    if (key === "b3d") { if (raw === "3d" && boardPick() === "table" && this.el?.querySelector('[data-q="b3d:table"]')?.disabled) return; /* 3D is on already, because this map has no table: the table stays your choice */ setBoard3d(raw !== "flat", "", raw === "table" ? "table" : raw === "3d" ? "island" : ""); this.game.sfx?.click?.(); return; } // w83 the row and the pictures follow the event, as they do for a pick in Settings
+    if (key === "style") { B3D.pickLook?.(raw); this.game.sfx?.click?.(); return; } // w110 the row and the pictures follow the event, as they do for a pick in Settings
     const d = D.normalizeSettings(JSON.parse(JSON.stringify(D.loadLast())));
     if (key === "mode") setModeD(d, raw);
     else if (key === "board") setBoardD(this.game, D, d, raw);
@@ -473,11 +485,12 @@ export class Home {
     const root = this.el;
     if (!root) return;
     const sea = fewMap(last.board), hot = last.mode !== "rush" && last.humans.slice(0, last.numBots).some(Boolean), co = classicOnly(last.board);
-    const want = { mode: last.mode, board: last.board, players: String(last.numBots + 1), b3d: boardShown(last) };
+    const want = { mode: last.mode, board: last.board, players: String(last.numBots + 1), style: styleNow() };
     root.querySelectorAll("[data-q]").forEach((b) => {
       const [k, v] = b.dataset.q.split(":"), on = want[k] === v;
       b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on));
-      b.disabled = (k === "mode" && v === "rush" && (hot || co)) || (k === "board" && !seatsFit(v, last.numBots + 1)) || (k === "players" && sea && Number(v) > SEA_MAX_BOTS + 1) || (k === "b3d" && v === "table" && !hasTable(last));
+      b.disabled = (k === "mode" && v === "rush" && (hot || co)) || (k === "board" && !seatsFit(v, last.numBots + 1)) || (k === "players" && sea && Number(v) > SEA_MAX_BOTS + 1);
+      if (k === "style") { const s = b.querySelector("small"), n = styleNote(v, last.board); if (s && s.dataset.n !== n) { s.dataset.n = n; s.textContent = n; s.hidden = !n; } const im = b.querySelector(".st-lk-3d"), night = effectivePalette() === "night"; if (im) { const src = im.getAttribute("src").replace(/(-night)?\.webp$/, `${night ? "-night" : ""}.webp`); if (src !== im.getAttribute("src")) im.src = src; } }
       if (k === "board" && b.classList.contains("hm-map")) { // w51 the map card: its line (facts or why) and the check follow the picks too
         const sm = b.querySelector(".hm-map-f"), line = mapLine(v, last.numBots + 1);
         if (sm && sm.dataset.line !== line) { sm.dataset.line = line; sm.classList.toggle("why", b.disabled); sm.innerHTML = line; }
@@ -488,10 +501,9 @@ export class Home {
     const nt = root.querySelector(".hm-qnote:not(.hm-fognote)"), note = hot ? "Classic only with a friend" : ""; // w51 the note follows the picks too
     if (nt) { nt.hidden = !note; nt.textContent = note; }
     const fn = root.querySelector(".hm-fognote"); if (fn) fn.hidden = !fogNote(last.board, !!this.opts.saved()); // w81 Fog: what the map is
-    const tn = root.querySelector(".hm-twhy"); if (tn) tn.hidden = hasTable(last);
-    const rw = root.querySelector(".hm-rwhy:not(.hm-twhy)"); if (rw) rw.hidden = !(co && !hot); // w51 Roar Special: "Classic only" inside the Rush button
+    const rw = root.querySelector(".hm-rwhy"); if (rw) rw.hidden = !(co && !hot); // w51 Roar Special: "Classic only" inside the Rush button
     mapSeats(last.numBots + 1); repaintMapPics(); // w97 with 5 or 6 players the Island is the living one
-    this.revealMap();
+    this.revealMap(); this.revealStyle();
     const sum = root.querySelector(".hm-sum");
     if (sum) sum.innerHTML = this.summaryParts(last).map((x) => `<span>${esc(x)}</span>`).join(" · ");
   }

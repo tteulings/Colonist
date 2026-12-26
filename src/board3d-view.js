@@ -4,15 +4,15 @@
 // and Analysis step by step the flat board is there, and 3D comes back by itself. The 3D board never writes to the game and never runs inside the game's own calls:
 // a change only asks for a look at the board a moment later.
 // w90 "Game table" is a second 3D theme: the same board, picked and turned the same way, as cardboard and wood on a table, with real dice (src/board3d/table.js, only loaded
-// for it). So far it is there for the Island (with up to six players); every other map shows the 3D island (tableFits).
+// for it). So far it is there for the Island (with up to six players); every other map shows the 3D world (tableFits).
 import { t as tt, onLang } from "./i18n.js";
 import { harbourBadges, harbourScale } from "./themes/art-util.js";
 import { motionReduced, effectivePalette, storedThemeId, saveThemeId, THEMES } from "./themes/manager.js";
-const KEY = "colonist_board3d", LOOK = "colonist_board3d_look" /* "table": which of the two 3D themes, also while the board is flat */, TABLE_LEVEL = "colonist_table_level", FLAT = "colonist.flatTheme", NOTE = "colonist_board3d_note", BACK_MS = 900, WAIT_MS = 4000, PICK_MS = 1500, RUSH_MS = 700 /* w93 a game opens: how long the calm sea waits for 3D before the flat board comes; shorter when you have to pick, and shortest in Rush */, UP_MS = 600, DOWN_MS = 400, AUTO_MS = 300, FADE_MS = 170 /* w95 the island stands up from the flat board, and lies down again; quicker when the boards change by themselves */, LOOK_S = 0.5 /* 3D has just come back: what answers to the robber waits until you can see it */;
+const KEY = "colonist_board3d", LOOK = "colonist_board3d_look" /* "table": which of the two 3D themes, also while the board is flat */, TABLE_LEVEL = "colonist_table_level", FLAT = "colonist.flatTheme", NOTE = "colonist_board3d_note", BACK_MS = 900, LENT_MS = 12000 /* w111 so long the review waits for 3D */, WAIT_MS = 4000, PICK_MS = 1500, RUSH_MS = 700 /* w93 a game opens: how long the calm sea waits for 3D before the flat board comes; shorter when you have to pick, and shortest in Rush */, UP_MS = 600, DOWN_MS = 400, AUTO_MS = 300, FADE_MS = 170 /* w95 the island stands up from the flat board, and lies down again; quicker when the boards change by themselves */, LOOK_S = 0.5 /* 3D has just come back: what answers to the robber waits until you can see it */;
 const USED = "colonist_board3d_used"; // w97 somebody chose 3D on this phone at least once: then the flat board has the 3D button too
 const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } };
 /** w91 How the 3D island looks: "" the living island, "world" a realistic landscape (src/board3d/world.js). The one place that decides; ISLAND in the storage tries the other one. */
-const ISLAND = "colonist_board3d_island", ISLAND_NOW = "world", WORLD_MAPS = ["island", "island6", "seafarers", "randsea", "fog"], // the maps the world look is good enough for (island6: the Island with 5 or 6 players); any other keeps the island it has (Rush plays on the same maps)
+const ISLAND = "colonist_board3d_island", ISLAND_NOW = "world", WORLD_MAPS = ["island", "island6", "seafarers", "randsea", "fog", "double", "lake", "isthmus", "shape"], // the maps the world look is good enough for (island6: the Island with 5 or 6 players); any other keeps the island it has (Rush plays on the same maps)
   mapOf = (g) => { const b = g.settings?.board || "island"; return b === "island" && g.players?.length > 4 ? "island6" : b; }, islandStyle = (g) => { if (tired) return ""; const s = get(ISLAND); return s === "world" || (s == null && ISLAND_NOW === "world" && WORLD_MAPS.includes(mapOf(g)) && Date.now() / 864e5 >= (get(WORLD_OFF) || 0)) ? "world" : ""; };
 /** The world look was too much here: too slow even at its lighter level (then not again for two weeks), not ready in time (a day), or it stopped (then not until the page opens again). The living island takes over by itself. */
 const WORLD_OFF = "colonist_world_off" /* until which day */, WORLD_WAIT = 20000 /* ms in sight, from when its files are in */, WORLD_TOOK = "colonist_world_took"; let tired = false;
@@ -29,24 +29,27 @@ export function tableFits(g) {
   const H = g.geometry?.hexes, big = H?.length === 30 && (g.settings?.board || "island") === "island"; /* w108 the Island for five or six players */ if (g.sea || g.fog || (H?.length !== 19 && !big) || H.some((h) => h.resource === "sea" || h.resource === "fog" || h.lake)) return false; const n = H.length;
   const x = H.reduce((s, h) => s + h.center.x, 0) / n, y = H.reduce((s, h) => s + h.center.y, 0) / n; return H.every((h) => Math.hypot(h.center.x - x, h.center.y - y) < g.geometry.hexSize * (big ? 5 : 3.6));
 }
+const TABLE_MAPS = ["island"]; // the maps the game table can show (tableFits looks at the board itself)
 const styleOf = (g) => (board3dTable() && tableFits(g) ? "table" : islandStyle(g)); // which 3D board this game gets
 /** The level of detail that suited this phone (measured, see scene.js grade). After two weeks it may show again what it can do. */
 const tableLevel = () => { const [l, day] = (get(TABLE_LEVEL) || "").split(":"); return l === "full" ? "full" : l && +l > 0 ? +l : l === "light" && Date.now() / 864e5 - day < 14 ? "light" : "full"; };
 /** The line under the themes in Settings while 3D is the pick: what the board really does now ("" for a flat theme). */
-export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? (board3dTable() ? `<span>Only on the Island map for now. Other maps show the 3D island.</span>` : `<span>Turn and zoom the island.</span>`) : view.gaveUp ? "3D did not work here, so the board is flat. Tap 3D to try again." : "3D stopped for a moment, so the board is flat. It tries again by itself.");
-/** w85 3D is a theme of its own: its menus, cards and the flat board for picking are Sunny Island's. Going to 3D remembers the flat theme, going back to flat returns to it
- *  (or to `theme`). Who had 3D on before this keeps the look they had: their theme only changes with a pick. */
+export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? (board3dTable() ? `<span>Only on the Island map for now. Other maps show the 3D world.</span>` : `<span>Turn and zoom the island.</span>`) : view.gaveUp ? "3D did not work here, so the board is drawn. Tap the style to try again." : "3D stopped for a moment, so the board is drawn. It tries again by itself.");
+/** w85 3D is a theme of its own: its menus, cards and the flat board for picking are Sunny Island's. Going to 3D remembers the drawn style, going back returns to it
+ *  (or to `theme`). */
 export function setBoard3d(on, theme = "", look = "") {
   if (look) put(LOOK, look);
   const was = get(KEY) === "3d", g = view?.g, now = g?.theme?.id || storedThemeId(), kept = get(FLAT);
   if (on && !was) put(FLAT, now);
   put(KEY, on ? "3d" : "flat"); view?.choice(!!on);
-  const to = on ? (was ? now : "A") : THEMES[theme] ? theme : was && THEMES[kept] ? kept : now;
+  const to = on ? "A" : THEMES[theme] ? theme : was && THEMES[kept] ? kept : now;
   if (to !== now) { if (g) g.setTheme(to); else saveThemeId(to); }
   document.dispatchEvent(new CustomEvent("colonist:board3d-pick")); // w83 the start screen's Board row and pictures follow
 }
-/** The chosen theme as the pickers show it: "3d", "table" or a flat theme's id. */
-export const lookId = () => (board3dOn() ? (board3dTable() ? "table" : "3d") : view?.g.theme?.id || storedThemeId());
+/** w110 The chosen style, one choice for the whole app: "3d" (3D world), "table" (Game table) or a drawn style's id. It is what you chose, also while 3D cannot be shown: then styleNote says so. */
+export const lookId = () => (get(KEY) === "3d" ? (board3dTable() ? "table" : "3d") : view?.g.theme?.id || storedThemeId());
+/** One short line on the chosen style when the board will not look like this now ("" when it will): 3D is not there on this phone, or the game table does not have this map yet. */
+export const styleNote = (id, board = "island") => (id !== "3d" && id !== "table" ? "" : lookId() !== id ? "" : view?.dead ? "3D is off now" : id === "table" && !TABLE_MAPS.includes(board) ? "Here: 3D world" : "");
 export const pickLook = (id) => (id === "3d" || id === "table" ? setBoard3d(true, "", id === "table" ? "table" : "island") : setBoard3d(false, id));
 export function webglOk() { try { const c = document.createElement("canvas"), gl = c.getContext("webgl2"); gl?.getExtension("WEBGL_lose_context")?.loseContext(); return !!gl; } catch (_) { return false; } }
 
@@ -74,6 +77,7 @@ export function picking(g) {
 }
 
 let view = null;
+if (get(KEY) === "3d" && storedThemeId() !== "A") { put(FLAT, storedThemeId()); saveThemeId("A"); } // w110 one style for the whole app: who has had 3D on since before w85 could still have the menus of another style
 export function installBoard3d(game) {
   if (document.documentElement.dataset.lab || view) return null;
   view = new View(game); game._b3d = view; if (board3dOn()) view.choice(true); else view.words(); return view;
@@ -85,7 +89,56 @@ class View {
   get table() { return this.style === "table"; }
   /** The page round the table (its wood goes on behind the bars) as long as the table is in sight. */
   room() { const d = document.documentElement.dataset; if (this.table && this.canvas?.classList.contains("on")) d.table3d = this.night_ ? "night" : "day"; else delete d.table3d; }
+  // ── w111 the review and the replay in the chosen style: they borrow this same 3D board (its island is there already, so a step is only other pieces on it) ──
+  /** The review's box (.rs-board) or the replay's (.gs-rp-board) wants a board. True: 3D comes there, and the drawn picture under it stays out of sight. False: draw it, as always.
+   *  Until the box is closed there is one style in it: where 3D is not there in time or stops, the drawn board comes and stays for that visit. */
+  lend(cv, w, h) {
+    const box = cv?.parentElement; if (box?.matches(".gs-intro") && this.on && !this.dead && !this.gaveUp && !this.bare) { box.classList.add("b3d-in"); if (!this.board || this.board.ready === false || this.style !== styleOf(this.g)) return false; } /* the fast-forward behind "wins": 3D when it is there, else the sea, never the drawn board */
+    if (box?.closest(".rv-show") && !window.__show3d) { this.unlend(true); box.classList.remove("b3d-in"); return false; } // Show (pass & play): the card leaves too little room for the whole island in 3D; drawn, close by, until it has a view of its own
+    if (!this.on || this.dead || this.gaveUp || this.bare || this.lentFlat || !box?.isConnected || !box.matches(".rs-board, .gs-rp-board, .gs-intro")) { if (this.lent && box !== this.lent.box) this.unlend(true); if (this.on && !this.lentFlat && box?.isConnected) { this.lentFlat = true; this.lentSay(); } return false; }
+    clearTimeout(this.lentT); this.lentT = 0; const L = this.lent; this.css(); box.classList.add("b3d-in");
+    if (!L) { this.leaving?.(); const v = this.board; this.board?.finish?.(); this.lent = { since: performance.now(), was: this.shown, view: this.shown && v ? { ...v.view } : null, up: false }; this.lent.wait = setInterval(() => this.lentLook(), 120); }
+    Object.assign(this.lent, { box, w, h, sig: "" }); this.lentPut(); return true;
+  }
+  /** Before the box is measured: with 3D it gets the size it has there. */
+  room4(box) { box.classList.toggle("b3d-in", !!(this.on && !this.dead && !this.gaveUp && !this.bare && !this.lentFlat)); }
+  /** The canvas goes into the box, at its size. */
+  lentPut() {
+    const L = this.lent, v = this.board, c = this.canvas; if (!L) return; const note = L.box.querySelector(".b3d-lw");
+    if (!v || !c || (this.style != null && this.style !== styleOf(this.g)) || v.ready === false) { if (!note) { const n = document.createElement("div"); n.className = "b3d-lw"; n.setAttribute("role", "status"); n.setAttribute("data-i18n-skip", ""); n.textContent = tt("Loading the 3D board\u2026"); L.box.querySelector("canvas:not(#board3d)").after(n); } if (!v || !c) return; }
+    if (c.parentElement !== L.box) { this.grown = null; c.removeAttribute("style"); L.box.querySelector("canvas").after(c); this.room(); L.sig = ""; }
+  }
+  /** Shows the position the review stands on, as soon as the board has its land. */
+  lentLook() {
+    const L = this.lent, g = this.g; if (!L) return; if (!L.box.isConnected) { this.unlend(); return; } if (document.hidden) { L.since = performance.now(); return; }
+    if (!L.up && performance.now() - L.since > (this.always || window.__hold ? 2e5 : LENT_MS)) { this.lentBack(); return; }
+    if (this.loading) return; if (this.board && this.style !== styleOf(g)) { this.drop(); } if (!this.board) { this.load().then(() => { if (this.lent) this.lentLook(); }); return; }
+    this.lentPut(); const v = this.board, r = L.box.getBoundingClientRect(), size = `${Math.round(r.width)}x${Math.round(r.height)}|${this.lentOverlay().map((q) => q.map((n) => Math.round(n / 6))).join(";")}`;
+    try {
+      const sig = this.mod.boardSig(g), first = L.sig === "", moved = sig !== L.sig || size !== L.size; if (moved) { L.sig = sig; this.sig = sig; this.markKey = null; v.steep?.(false); v.spots?.(null); v.light?.([]); v.toss?.clear?.(); v.set(this.mod.position(g), 0); v.finish?.(); if (size !== L.size || first) { L.size = size; v.resize(); L.box.querySelector(".rs-marks, .gs-rp-glow")?.setAttribute("viewBox", `0 0 ${Math.round(r.width)} ${Math.round(r.height)}`); } v.home(true); }
+      if (v.ready === false) { if (L.up) L.since = performance.now(); L.up = false; this.canvas.style.visibility = "hidden"; this.lentPut(); if (v.running) v.stop(); /* nothing to draw before there is land; ready starts it */ return; } L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); g._rpMarks?.(); }
+    } catch (e) { console.warn("[3D board]", e); this.lentBack(); }
+  }
+  /** 3D is not to be had here: the drawn board, for as long as this review or replay is open. */
+  lentBack(quiet) { this.lentFlat = true; const g = this.g; this.unlend(true); if (!quiet) this.lentSay(); g.boardRenderer?.resync?.(); g.boardRenderer?.invalidateStatic?.(); g.boardRenderer?.requestDraw?.(); g._rpMarks?.(); if (g._rvBoardKey) g._rvReboard?.(); }
+  /** Never a silent change of style: one short line. */
+  lentSay() { if (!document.getElementById("b3dNote")) this.note(tt("3D did not work here, so this board is drawn.")); }
+  /** The step is over. The next one comes in the same breath: only when none does the board go home. */
+  lentOver() { if (!this.lent && !this.lentFlat) return; clearTimeout(this.lentT); this.lentT = setTimeout(() => { if (this.g._replay) return; this.unlend(); this.lentFlat = false; }, 0); }
+  unlend() {
+    const L = this.lent, g = this.g, v = this.board, c = this.canvas; if (!L) return; clearInterval(L.wait); this.lent = null; if (!L.box.matches(".gs-intro")) L.box.classList.remove("b3d-in"); /* "wins" fades away: not with the drawn board in it at the last moment */ L.box.querySelector(".b3d-lw")?.remove(); if (!v || !c) return;
+    v.stop(); g.canvas.after(c); c.removeAttribute("style"); if (!this.shown) { c.classList.remove("on"); c.style.visibility = "hidden"; } this.spread(); if (g._replay) { this.sig = ""; return; }
+    try { this.sig = this.mod.boardSig(g); v.set(this.mod.position(g), 0); v.finish?.(); v.resize(); v.home(true); if (L.view && this.shown) { Object.assign(v.view, L.view); v.zoomed(); } if (this.shown) this.canvas.paintNow?.(); } catch (e) { this.sig = ""; } this.room(); this.look();
+  }
+  /** World units of the game to px in the box, and how large a tile (its side) is there. Null: the drawn board is up, with the game's own view. */
+  lentAt(p) { const L = this.lent; if (!L?.up || !this.board) return null; const [a, b] = this.mod.toBoard(this.g, p.x, p.y); return this.board.project(a, this.board._.TOP, b); }
+  get lentScale() { return this.lent?.up && this.board ? this.board.ppu / this.g.geometry.hexSize : null; }
+  /** What the 3D board keeps free in the box: the row with the chances and Play above, the switch A / B below. The same for every step, so the island stands still. */
+  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), out = this.style === "table"; /* its harbour signs stand out beside the land, on every side */ return { x: out ? 20 : 6, top: rs ? (out ? 74 : 52) : out ? 26 : 10, bottom: rs ? (out ? 92 : 66) : out ? 26 : 10, keep: [], whole: true /* no sign off the screen */, under: this.lentOverlay(), moonAt: null }; }
+  /** What lies over the box: the chances, Play and the switch, in px of the box. The harbour signs keep off them. */
+  lentOverlay() { const b = this.lent.box, R = b.getBoundingClientRect(); return [...b.querySelectorAll(".rs-wc > *, .rs-pbp, .rs-tog")].map((e) => e.getBoundingClientRect()).filter((q) => q.width && q.height).map((q) => [q.left - R.left - 4, q.top - R.top - 3, q.right - R.left + 4, q.bottom - R.top + 3]); }
   choice(on) {
+    if (this.lent) this.lentBack(true);
     if (this.dead) setTimeout(() => document.dispatchEvent(new CustomEvent("colonist:board3d")), 0);
     if (on) { put(USED, "1"); if (document.body?.dataset?.gameReady && !(this.g.onboardingHold || this.g.home?.open)) { this.gen2 = this.g.gameGen; this.seen = true; } /* chosen in a game: its flat board has been in sight, so no sea */ }
     if (on && this.board && this.style !== styleOf(this.g)) this.drop(); this.on = on; this.dead = ""; this.hold = null; this.fails = 0; this.gaveUp = false; clearInterval(this.timer); clearTimeout(this.again);
@@ -102,16 +155,17 @@ class View {
   /** Something else (Home, a sheet, a review) lies over the board. */
   covered() { const w = document.getElementById("boardWrap"); if (!w || document.hidden) return true; const r = w.getBoundingClientRect(); if (r.width < 40 || r.height < 40) return true; return ![[0.5, 0.35], [0.3, 0.55], [0.7, 0.55]].some(([a, b]) => { const e = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b); return e && w.contains(e); }); }
   look() {
+    if (this.lent) { this.lentLook(); return; }
     const g = this.g; if (this.on && this.dead && g.gameGen !== this.gen0) { this.gen0 = g.gameGen; this.retry(); return; }
     if (this.on) this.waiting(); this.veil(); if (!this.shown) this.words();
     if (!this.on || this.dead || !g.geometry || !g.players?.length) return;
     const n7 = g.rollHistory?.[7] || 0, seven = this.n7?.gen === g.gameGen && n7 > this.n7.n; this.n7 = { gen: g.gameGen, n: n7 }; if (seven) this.due7 = { turn: `${g.gameGen}:${g.turnSerial}`, at: Date.now() }; // kept until 3D is in sight: your own 7 first brings the flat board
     if (this.covered()) { this.leaving?.(); this.seenAt = Date.now(); this.board?.stop(); this.prepare(); return; }
     const now = performance.now(), turn = `${g.gameGen}:${g.turnSerial}`, must = needsFlat(g); if (this.hold && (this.hold.ana ? !g.analysis?.on : this.hold.turn ? this.hold.turn !== turn : this.hold.gen !== g.gameGen)) this.hold = null; /* the flat board for Analysis stays until you go back or switch Analysis off */ if (this.hold?.built != null && this.hold.built !== this.pieces()) this.hold = null;
-    if (must || this.hold) { this.flatAt = now; if (this.shown) { this.flat(this.hand ? DOWN_MS : AUTO_MS); this.hand = false; if (must && !get(NOTE)) this.pickNote = true; } this.words(); return; }
+    if (must || this.hold) { this.flatAt = now; if (this.shown) { this.flat(AUTO_MS); if (must && !get(NOTE)) this.pickNote = true; } this.words(); return; }
     if (!this.shown && this.flatAt && now - this.flatAt < BACK_MS) return; // let the piece land first
     if (!this.shown && this.press && (this.press.on || now - this.press.at < 400)) return; // never swap the boards under a finger
-    const back = !this.shown; this.show(); this.marks(); this.glow(); this.lieDice(); if (this.due7 && this.shown) { const q = this.due7; this.due7 = null; if (q.turn === turn || (q.turn.startsWith(`${g.gameGen}:`) && Date.now() - q.at < 15000)) this.board.seven(back ? LOOK_S : 0); }
+    const back = !this.shown; this.show(); this.marks(); this.glow(); this.lieDice(); if (this.due7 && this.shown) { const q = this.due7; this.due7 = null; if (q.turn === turn || (q.turn.startsWith(`${g.gameGen}:`) && Date.now() - q.at < 15000)) this.board.seven(back ? LOOK_S : 0); } if (g.winner && this.won !== g.gameGen && this.shown) { this.won = g.gameGen; this.board.salvo?.(); } // w106 on New Year's Eve a salvo when someone wins
   }
   /** The legal spots, and the one that waits for Place. */
   marks() {
@@ -168,7 +222,7 @@ class View {
     try {
       const [mod] = await Promise.all([import("./board3d/adapter.js"), Promise.race([document.fonts?.load("700 100px Outfit", "0123456789:"), new Promise((r) => setTimeout(r, 1200))]).catch(() => 0)]), style = styleOf(this.g), kit = style === "table" ? await this.kit() : null; if (gen !== this.gen || !this.on) return;
       this.mod = mod; loaded = true; this.bare = false; this.style = style; this.dom(); this.canvas.style.visibility = "hidden";
-      const g = this.g; this.board = mod.createBoard3D(this.canvas, { calm: motionReduced, pad: () => this.pads(), tempo: (who) => this.tempo(who), style, level: levelNow(), onLight: () => put(LEVEL, String(Math.floor(Date.now() / 864e5))), ...(kit ? { kit: kit.mod, tiles: kit.tiles, level: tableLevel(), avoid: () => this.avoid(), onLight: () => put(TABLE_LEVEL, `light:${Math.floor(Date.now() / 864e5)}`) } : {}), onReady: () => { if (this.style === "world" && this.madeAt && !this.wasAway) put(WORLD_TOOK, `${Math.round(performance.now() - this.madeAt)} ${levelNow()}`); this.madeAt = this.waited = 0; this.sync(); }, onTap: (p) => this.tap(p), swing: this.always ? "always" : "", onSlow: () => { if (get(ISLAND) === "world" || !this.plainer(14)) this.slow(); }, onLost: () => this.fail(tt("The 3D board stopped. The flat board is back."), true) }); this.night(); this.sig = ""; this.madeAt = this.lastWait = performance.now(); this.waited = 0; this.wasAway = false;
+      const g = this.g; this.board = mod.createBoard3D(this.canvas, { calm: motionReduced, pad: () => this.pads(), diceAvoid: () => this.avoid(), avoid: () => document.querySelectorAll("#boardWrap .board-tools .btn"), openTop: () => document.getElementById("boardWrap").getBoundingClientRect().top, tempo: (who) => this.tempo(who), style, level: levelNow(), onLight: () => put(LEVEL, String(Math.floor(Date.now() / 864e5))), ...(kit ? { kit: kit.mod, tiles: kit.tiles, level: tableLevel(), avoid: () => this.avoid(), onLight: () => put(TABLE_LEVEL, `light:${Math.floor(Date.now() / 864e5)}`) } : {}), onReady: () => { if (this.style === "world" && this.madeAt && !this.wasAway) put(WORLD_TOOK, `${Math.round(performance.now() - this.madeAt)} ${levelNow()}`); this.madeAt = this.waited = 0; this.sync(); }, onTap: (p) => this.tap(p), swing: this.always ? "always" : "", onSlow: () => { if (get(ISLAND) === "world" || !this.plainer(14)) this.slow(); }, onLost: () => this.fail(tt("The 3D board stopped. The drawn board is back."), true) }); this.night(); this.sig = ""; this.madeAt = this.lastWait = performance.now(); this.waited = 0; this.wasAway = false;
     } catch (e) { console.warn("[3D board]", e); if (early && this.covered()) { this.bare = !loaded; /* the files are not to be had: no sea to wait behind */ if (gen === this.gen) this.drop(); this.veil(); return; } this.fail(navigator.onLine === false ? tt("The 3D board is not on this phone yet. It needs the internet once.") : tt("The 3D board could not start. The board stays flat."), !loaded, !loaded); } finally { if (gen === this.gen) this.loading = false; }
   }
   /** How long building takes against your own at an easy pace: another player's about half, in Rush and at a fast bot speed always short. */
@@ -193,7 +247,7 @@ class View {
   kit() { return (this.kit_ ||= import("./board3d/table.js").then(async (mod) => ({ mod, tiles: await mod.loadTiles("./assets/table3d/tiles.webp") })).catch((e) => { this.kit_ = null; throw e; })); }
   /** The table goes on behind the cards of the players and the bar below: its picture is as large as the whole page, the island's as large as the board. origin: where the board's own corner lies in it. */
   get origin() { return this.grown || [0, 0]; }
-  spread() {
+  spread() { if (this.lent) return; /* w111 the box has its own size */
     const el = document.getElementById("boardWrap"), app = this.table && this.g.isMobileLayout /* on a computer the bars beside the board are solid */ && document.getElementById("app"); if (!app || !this.canvas) { if (this.grown) { this.grown = null; this.canvas?.removeAttribute("style"); } return; } const w = el.getBoundingClientRect(), a = app.getBoundingClientRect(), s = this.canvas.style;
     const o = [w.left - a.left, w.top - a.top]; if (this.grown && Math.abs(o[0] - this.grown[0]) + Math.abs(o[1] - this.grown[1]) + Math.abs(a.width - this.grown[2]) + Math.abs(a.height - this.grown[3]) < 0.5) return; this.grown = [...o, a.width, a.height]; s.left = `${-o[0]}px`; s.top = `${-o[1]}px`; s.width = `${a.width}px`; s.height = `${a.height}px`;
   }
@@ -205,18 +259,22 @@ class View {
   throwSide(p) { const g = this.g, n = g.players.length, me = g._me?.()?.id ?? 0, k = p ? ((p.id - me) % n + n) % n : 0; return !p || p.isHuman || !k ? 0 : n === 2 ? 2 : k === 1 ? 1 : k === n - 1 ? 3 : 2; }
   /** The game rolled d1 and d2 and goes on in ms: two real dice show it, if the table is in sight and has room for them. True: then no other dice are needed. Never the other way round: nothing here decides or delays a thing. */
   throwDice(d1, d2, ms, still) {
-    const snd = this.snd, toss = this.board?.toss, g = this.g; this.snd = null; clearTimeout(snd?.timer); let r = null;
-    try { if (this.shown && toss && !this.covered()) r = toss.roll([d1, d2], g.rush ? null : this.throwSide(g.currentPlayer), ms, still); } catch (e) { console.warn("[3D board]", e); }
+    const snd = this.snd, toss = this.board?.toss, g = this.g; this.snd = null; clearTimeout(snd?.timer); let r = null; if (window.__colonistFlatDice && this.style !== "table") { snd?.play(); return false; } // (tests: the dice as they were before w112)
+    try { if (this.shown && toss && !this.covered() && this.raftGame(toss)) r = toss.roll([d1, d2], g.rush ? null : this.throwSide(g.currentPlayer), ms, still); } catch (e) { console.warn("[3D board]", e); }
     if (r) this.rolledTill = performance.now() + ms + 600; if (!snd) return !!r;
     if (!r?.land) snd.play(); else { const t0 = performance.now(), gen = g.gameGen; setTimeout(() => { const left = ms - (performance.now() - t0); if (left > 60 && g.gameGen === gen && !g.winner) snd.play(left / 600); }, r.land); } // the clacks begin as the first die lands, and never once the game has gone on
     return !!r;
   }
+  /** w112 On the island and the world: does this game throw its dice onto the raft? Decided once, at the first roll, and kept for the whole game: a map with no room for
+   *  the raft at this size (Double, New Shores, Mist at 360) has the drawn dice landing in the chip on every roll, never the one now and the other then. The table: always. */
+  raftGame(toss) { const g = this.g; if (this.style === "table") return true; if (this.raftFor?.gen !== g.gameGen) { try { toss.finish(0); } catch (_) { /* no throw: no raft */ } this.raftFor = { gen: g.gameGen, ok: !!toss.room }; } return this.raftFor.ok; }
   /** The sound of the roll waits for the dice (throwDice comes in the same breath); if none come it plays at once. */
   holdSound(play) { if (!this.shown || !this.board?.toss) return false; this.snd = { play, timer: setTimeout(() => { this.snd = null; play(); }, 0) }; return true; }
   /** Between two rolls: the last roll lies on the table (also in a game you open again), and the next throw is prepared in idle moments. */
   lieDice() {
     const t = this.shown && this.board?.toss, g = this.g; if (!t || t.busy) return; const d = g.lastDice, n = g.players.length; t.prepare(this.throwSide(g.phase === "pre_roll" ? g.currentPlayer : g.players[((g.currentPlayer?.id ?? 0) + 1) % n])); if (performance.now() < (this.rolledTill || 0)) return;
     { const k = d && !g.rush ? `${g.gameGen}:${g.turnSerial}:${d.d1}${d.d2}` : "", was = this.said3; this.said3 = k; if (this.say && k && was != null && was !== k) this.say.textContent = `${d.d1 + d.d2}: ${g.lastDiceDisplay?.querySelector(".dl")?.textContent || ""}`; } // the same words as on the chip with the total; not in Rush, where it never stops
+    if (this.style !== "table") return; // w112 on the island and the world the dice go a moment after the result; only the table keeps the last roll lying there
     if (!d) { if (t.two) t.clear(); } else if (!t.two || t.two[0] !== d.d1 || t.two[1] !== d.d2) t.lay([d.d1, d.d2]);
   }
   /** w95 The flat board as the 3D camera sees it from straight above: the same place, the same size. Null when nothing should swing. */
@@ -237,7 +295,7 @@ class View {
   }
   /** The free part of the board, in px from its edges. The lines above and below it are kept for the whole game: a bar that comes, goes or grows never moves the island. */
   pads() {
-    this.spread(); const [ox, oy, W, H] = this.origin, p = this.pads0(); if (!W) return p; const w = document.getElementById("boardWrap").getBoundingClientRect(), right = W - w.width - ox; // seen from the larger picture
+    if (this.lent) return this.lentPads(); this.spread(); const [ox, oy, W, H] = this.origin, p = this.pads0(); if (!W) return p; const w = document.getElementById("boardWrap").getBoundingClientRect(), right = W - w.width - ox; // seen from the larger picture
     return { ...p, top: p.top + oy, bottom: p.bottom + H - w.height - oy, left: ox, right, keep: p.keep.map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]), moonAt: null };
   }
   pads0() {
@@ -250,7 +308,7 @@ class View {
     if (wide) { const put = (r, m = 6) => r && keep.push([r.left - w.left - m, r.top - w.top - m, r.right - w.left + m, r.bottom - w.top + m]); document.querySelectorAll("#boardWrap .board-tools .btn").forEach((b) => put(box(b))); if (phone) keep.push([w.width - 160, top - 6, w.width, top + 50]); /* the dice */ else keep.push([0, 0, 250, 104]); /* whose turn */ }
     const zoom = phone && !wide && tools && this.night_ ? box("#boardWrap .board-tools .btn") : null; /* the moon hangs at the height of the zoom buttons, as on the flat board: there the sea may not fade away */
     el.style.setProperty("--b3dt", zoom ? "12px" : phone ? `${Math.min(this.style === "world" && !this.night_ ? 130 : 72, Math.round(wide ? Math.max(0, top - 12) : top))}px` : "0px"); el.style.setProperty("--b3db", !phone ? "0px" : wide ? "10px" : this.style === "world" && !this.night_ ? "125px" : "40px"); // where the 3D sea fades into the page's
-    const under = [...document.querySelectorAll("#boardWrap .board-tools .btn")].map(box).filter(Boolean), sw = box("#b3dBtn"), d = this.dice(); if (sw) under.push({ left: sw.left, top: sw.top, right: Math.max(sw.right, sw.left + 64) /* "3D" becomes a longer word */, bottom: sw.bottom }); under.push({ left: d[0], top: d[1], right: d[2], bottom: d[3] }); /* also while there are no dice: the signs stay where they are */
+    const under = [...document.querySelectorAll("#boardWrap .board-tools .btn")].map(box).filter(Boolean), sw = box("#b3dBtn"), d = this.dice(); if (sw) under.push({ left: sw.left, top: sw.top, right: Math.max(sw.right, sw.left + 64) /* "3D" becomes a longer word */, bottom: sw.bottom }); if (strip) { const n = box("#handTotal"), q = L.hand ||= { left: w.left, top: 1e5, right: w.left + 100, bottom: 0 }; if (n) { q.right = Math.max(q.right, n.right); q.off = Math.max(q.off ?? -99, strip.top - n.top); } q.top = L.low + 24 - (q.off ?? 14); q.bottom = w.bottom; under.push({ ...q }, { left: w.left, top: L.low + 24, right: w.right, bottom: w.bottom }); } /* w109 the pill with the number of your cards, and the cards: both kept at their largest, so that no sign moves in the game */ under.push({ left: d[0], top: d[1], right: d[2], bottom: d[3] }); /* also while there are no dice: the signs stay where they are */
     under.forEach((r, i) => { under[i] = [r.left - w.left - 3, r.top - w.top - 3, r.right - w.left + 3, r.bottom - w.top + 3]; }); // no harbour sign under a button
     return { x: phone && !wide ? 16 : 12 /* the outermost city stays whole */, top, bottom, keep, under, moonAt: zoom ? [Math.round(w.width * 0.8), Math.round(zoom.top + zoom.height / 2 - w.top)] : null };
   }
@@ -261,7 +319,7 @@ class View {
     const to = ms && on && v?.running && (v.lag <= 50 || this.always) ? this.pose() : null; if (to) v.swing({ to, ms, done: end }); else end();
     this.unveil(); g.requestBoardDraw?.(); this.words(); this.hush();
   }
-  drop() { this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.leaving = null; if (this.g.canvas) this.g.canvas.style.visibility = ""; this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.canvas = null; this.say?.remove(); this.say = null; this.grown = null; this.markKey = null; this.room(); this.sig = ""; this.words(); }
+  drop() { if (this.lent) { this.lent.up = false; this.lent.sig = ""; } this.gen = (this.gen || 0) + 1; this.loading = false; if (this.shown) this.flat(); this.leaving = null; if (this.g.canvas) this.g.canvas.style.visibility = ""; this.ro?.disconnect(); this.board?.dispose(); this.board = null; this.canvas?.remove(); this.canvas = null; this.say?.remove(); this.say = null; this.grown = null; this.markKey = null; this.room(); this.sig = ""; this.words(); }
   /** Something broke: flat for now, with a line the first time. It tries again when you come back to the page, when the network is back and in a new game
    *  (after a lost picture or a failed download also by itself); after three failures in a row it stays flat and Settings says so. */
   /** The living island instead of the world look. False: that is what you already have. */
@@ -271,7 +329,7 @@ class View {
     this.dead = text; this.net = net; const off = net && navigator.onLine === false, tell = off ? !this.said : !this.fails; if (off) this.said = true; else this.fails += 1; /* no internet is not a fault of 3D: it does not count */
     this.gen0 = this.g.gameGen; this.slowNote = this.pickNote = false; this.drop(); clearTimeout(this.again);
     if (this.fails >= 3) { this.gaveUp = true; clearInterval(this.timer); this.note(tt("3D did not work here, so the board is flat. Tap 3D in Settings to try again.")); } else { if (tell) this.note(text); if (soon && !off) this.again = setTimeout(() => { if (!document.hidden) this.retry(); }, 4000 * this.fails ** 2); }
-    this.veil();
+    if (this.lent) this.lentBack(tell || this.gaveUp); this.veil();
     document.dispatchEvent(new CustomEvent("colonist:board3d"));
   }
   retry() {
@@ -304,16 +362,16 @@ class View {
     this.hush();
     if (this.up?.kind === "pick" && this.shown) { this.up.t.close(); this.up = null; }
     if (this.noting || document.querySelector(".sh-toast:not(.out):not(#b3dNote)") || this.covered()) return;
-    if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the flat board. 3D comes back by itself."), { kind: "pick" }); } else if (this.shown && !this.anaNote && this.g._analysisShown?.() && !forced(this.g)) { this.anaNote = true; this.note(tt("The marks of Analysis are on the flat board."), { kind: "ana", action: { label: tt("Use the flat board"), onClick: () => { this.hold = { ana: true }; this.look(); } } }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the flat board"), onClick: () => setBoard3d(false) } }); }
+    if (this.pickNote) { if (!needsFlat(this.g)) { this.pickNote = false; return; } this.pickNote = false; put(NOTE, "1"); this.note(tt("Pick on the drawn board. 3D comes back by itself."), { kind: "pick" }); } else if (this.shown && !this.anaNote && this.g._analysisShown?.() && !forced(this.g)) { this.anaNote = true; this.note(tt("The marks of Analysis are on the drawn board."), { kind: "ana", action: { label: tt("Use the drawn board"), onClick: () => { this.hold = { ana: true }; this.look(); } } }); } else if (this.slowNote && this.shown && !forced(this.g)) { this.slowNote = false; this.note(tt("The 3D board runs slowly on this phone."), { kind: "slow", ms: 12000, action: { label: tt("Use the drawn board"), onClick: () => setBoard3d(false) } }); }
   }
   words() {
-    if (this.waitT) this.waitT.textContent = tt("Loading the 3D board\u2026"); const g = this.g, soon = this.on && !this.dead && !this.gaveUp && !this.shown && !this.veiled && !this.hold && !needsFlat(g) && (!this.board || this.board.ready === false), offer = !this.on && get(USED) === "1" && !needsFlat(g), back = this.on && !this.shown && !!this.hold && !needsFlat(g);
-    if (!this.btn && !soon && !offer && !this.shown) return; const b = this.button(); b.hidden = !this.shown && !back && !soon && !offer; b.disabled = soon; /* 3D is on its way: a quiet sign, not a button */ const s = this.shown ? tt("Flat") : soon ? "3D\u2026" : "3D"; if (b.textContent !== s) b.textContent = s; b.setAttribute("aria-label", this.shown ? tt("Show the flat board") : soon ? tt("Loading the 3D board\u2026") : tt("Show the 3D board")); this.canvas?.setAttribute("aria-label", tt("The board in 3D. Drag to turn, pinch to zoom."));
+    if (this.waitT) this.waitT.textContent = tt("Loading the 3D board\u2026"); const g = this.g, soon = this.on && !this.dead && !this.gaveUp && !this.shown && !this.veiled && !this.hold && !needsFlat(g) && (!this.board || this.board.ready === false), failed = get(KEY) === "3d" && (this.gaveUp || !!this.dead), back = (failed || (this.on && !this.shown && !!this.hold)) && !needsFlat(g); // w110 no button while the board looks as you chose: another style is in the menu
+    if (!this.btn && !soon && !back) return; const b = this.button(); b.hidden = !back && !soon; b.disabled = soon; /* 3D is on its way: a quiet sign, not a button */ const s = soon ? "3D\u2026" : "3D"; if (b.textContent !== s) b.textContent = s; b.setAttribute("aria-label", soon ? tt("Loading the 3D board\u2026") : tt("Show the 3D board")); this.canvas?.setAttribute("aria-label", tt("The board in 3D. Drag to turn, pinch to zoom."));
   }
-  /** The button Flat / 3D beside the zoom buttons. */
+  /** The button 3D beside the zoom buttons: only when 3D is not in sight although you chose it (it failed, it is on its way, or Analysis asked for the drawn board). */
   button() {
     if (this.btn) return this.btn; this.css();
-    const b = (this.btn = document.createElement("button")); b.id = "b3dBtn"; b.type = "button"; b.className = "btn"; b.hidden = true; b.setAttribute("data-i18n-skip", ""); b.addEventListener("click", () => { this.hand = true; if (!this.on) setBoard3d(true); else if (this.shown) this.toFlat(false); else { this.hold = null; this.flatAt = 0; this.look(); } }); (document.querySelector("#boardWrap .board-tools") || document.getElementById("boardWrap")).appendChild(b);
+    const b = (this.btn = document.createElement("button")); b.id = "b3dBtn"; b.type = "button"; b.className = "btn"; b.hidden = true; b.setAttribute("data-i18n-skip", ""); b.addEventListener("click", () => { if (this.dead || this.gaveUp) setBoard3d(true); else { this.hand = true; /* your own tap: it stands up calmly */ this.hold = null; this.flatAt = 0; this.look(); } }); (document.querySelector("#boardWrap .board-tools") || document.getElementById("boardWrap")).appendChild(b);
     return b;
   }
   dom() {
@@ -388,5 +446,9 @@ html[data-table3d="night"] :is(body,.app,#boardWrap){background:#20140B}
 #b3dWait{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 #b3dWait span{padding:9px 16px;border-radius:999px;background:rgba(8,38,48,.62);color:#fff;font:650 15px/1.3 var(--font-body,system-ui,sans-serif);animation:b3dSay .25s ease .35s backwards} /* a quick start never shows it */
 @keyframes b3dSay{from{opacity:0}}
+.b3d-in>canvas:not(#board3d){visibility:hidden}
+.b3d-in:has(>.b3d-lw)>svg{visibility:hidden}
+.b3d-in>#board3d{-webkit-mask-image:none;mask-image:none;pointer-events:none;transition:none}
+.b3d-lw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:9px 16px;border-radius:999px;background:rgba(8,38,48,.62);color:#fff;font:650 15px/1.3 var(--font-body,system-ui,sans-serif);white-space:nowrap;animation:b3dSay .25s ease .35s backwards}
 html[data-motion="reduced"] #board3d{transition:none}
 html[data-motion="reduced"] #b3dWait span{animation:none}`;

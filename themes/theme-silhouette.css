@@ -319,6 +319,7 @@
 [data-theme="C"] .home { background: var(--c-sea); }
 [data-theme="C"] .hm-brand { color: #1C1A19; text-shadow: none; }
 [data-theme="C"] .hm-brand h1, [data-theme="C"] .hm-brand p { color: #1C1A19; }
+[data-theme="C"] .sh-home .sh-brand :is(h1, p) { color: #fff; } /* w110 the start screen's title stands on a dark band */
 [data-theme="C"] .hm-brand .hm-logo { filter: none; }
 [data-theme="C"] .hm-continue { background: var(--primary); background-image: none; border: 1.5px solid #1C1A19; box-shadow: 0 3px 0 #1C1A19; }
 [data-theme="C"] .hm-score > span { background: rgba(28,26,25,.28); }

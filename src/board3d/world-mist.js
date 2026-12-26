@@ -12,7 +12,7 @@ export function around(hexes) { const key = (x, z) => `${Math.round(x * 4)},${Ma
 
 /** For a vertex shader: how far the ground at p still has to come up (a tile that was just found rises while the mist opens; at most six at once). Its sides stay where they are: roads and towns do not move. */
 export const RISE = "uniform vec4 uUp[6]; float rise(vec2 p){ float y = 0.; for (int i = 0; i < 6; i++) { vec2 l = abs(p - uUp[i].xy); float d = max(l.x, l.x * .5 + l.y * .8660254) / .8660254; y += uUp[i].z * smoothstep(.98, .74, d); } return y; }";
-const PLAIN = Object.fromEntries(Object.entries({ wood: [58, 76, 36], sheep: [96, 136, 70], wheat: [212, 170, 84], brick: [186, 108, 68], ore: [124, 124, 122], desert: [214, 186, 134], gold: [214, 170, 70] }).map(([k, c]) => [k, c.map((v) => (v / 255) ** 2.2)]));
+const PLAIN = Object.fromEntries(Object.entries({ wood: [58, 76, 36], sheep: [96, 136, 70], wheat: [212, 170, 84], brick: [186, 108, 68], ore: [124, 124, 122], desert: [214, 186, 134], gold: [214, 170, 70] })); // as a picture has them (0..255)
 const LOW = 0.5, HIGH = 1.1;
 /** How deep in the mist a point is: 0 at its edge, more further in. */
 export const depthIn = (fog, clear, x, z) => {
@@ -20,7 +20,7 @@ export const depthIn = (fog, clear, x, z) => {
   const o = e ? -Math.log(e) / 3 - 0.45 + 0.23 * Math.sin(x * 1.9 + z * 0.8 + 1.1) + 0.17 * Math.sin(z * 2.7 - x * 1.3) + 0.09 * Math.sin(x * 4.3 + z * 3.1) : 9; /* ragged by where it lies, nothing else */ return o >= 1.8 ? -0.28 : Math.min(nearest(clear, x, z, HIGH), HIGH + (0.8 - Math.max(0, o) * 0.6 - HIGH) * far);
 };
 
-export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
+export function makeMist({ own, mine, LIGHT, U, ShaderMaterial, defines, step }) {
   const uHex = { value: [0, 0] }, mat = mine(new ShaderMaterial({ transparent: true, depthWrite: false, defines: { ...defines }, uniforms: { ...U, uHex }, vertexShader: `
     attribute vec2 deep; varying vec3 vP; varying float vD; uniform float uT, uLift; uniform sampler2D uGrain;
     void main(){ float d = mix(deep.y, deep.x, uLift); vec3 p = position; vec4 a = texture2D(uGrain, p.xz * .062 + uT * vec2(.0016, .0004)), b = texture2D(uGrain, p.xz * .024 - uT * vec2(.0009, .0006)); float n = a.b * .6 + b.g * .4;
@@ -39,8 +39,10 @@ export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
       vec3 base = mix(vec3(.24, .32, .40), vec3(.42, .51, .59), smoothstep(.34, .68, n)) * (1. - .24 * ws * (1. - w)), alb = mix(base, vec3(.60, .68, .74), w * .72); alb = mix(alb, vec3(.46, .54, .60), .5 * uNight) * (1. - .30 * ring(p - to.xz / max(.3, to.y) * (vP.y - .15)));
       vec3 c = alb * (uSun * nl * sh * .46 + sky(N) * .88) * mix(vec3(1.), vec3(1.84, 1.36, 1.0), uNight); gl_FragColor = vec4(film(air(c, vP)), a); }` }));
   let was = null, geo = null, go = false, time = 1, shade = null; // time: 0..1 of a tile being found
-  // items: the tiles that rise, and those whose ground is not painted yet. Until it is they have the plain colour of their land (PLAIN): a tile that was found never waits under the mist for the painter.
-  let items = []; const lift = U.uLift, ease = (k) => k * k * (3 - 2 * k), move = () => { const c = (q) => Math.max(0, Math.min(1, q)), k = c((time - 0.42) / 0.58); lift.value = ease(c(time / 0.6)); /* first the mist goes, then the land comes up */ const up = new Array(24).fill(0), hue = new Array(18).fill(0); items.forEach((q, i) => { up.splice(i * 4, 4, q.x, q.z, q.rise ? -LOW * (1 - ease(k)) : 0, q.plain); hue.splice(i * 3, 3, ...q.c); }); U.uUp.value = up; U.uPlain.value = hue; };
+  // items: the tiles that rise, and those whose ground is not painted yet. Until it is they have the plain colour of their land (PLAIN), however many there are: a tile that was found never waits under the mist for the painter.
+  let items = []; const hue = new Uint8Array(64 * 64 * 4), plain = own(new DataTexture(hue, 64, 64, 1023)); plain.needsUpdate = true; U.uPlain.value = plain; const lift = U.uLift, ease = (k) => k * k * (3 - 2 * k), move = () => { const c = (q) => Math.max(0, Math.min(1, q)), k = c((time - 0.42) / 0.58); lift.value = ease(c(time / 0.6)); /* first the mist goes, then the land comes up */ const up = new Array(24).fill(0); items.filter((q) => q.rise).forEach((q, i) => up.splice(i * 4, 3, q.x, q.z, -LOW * (1 - ease(k)))); U.uUp.value = up; colour(); };
+  /** The plain colours, one dot for every place on the map (as the painter's map of the tiles, world.js chart()): any number of tiles at once. */
+  let shown = "", ox = 0, oz = 0; function colour() { const s = items.map((q) => `${q.at}:${q.plain}`).join(); if (s === shown) return; shown = s; hue.fill(0); let any = 0; items.forEach((q) => { if (q.plain > 0) { hue.set([...q.c, Math.round(q.plain * 255)], q.at * 4); any = 1; } }); plain.needsUpdate = true; U.uPlainAt.value = [ox, oz, any]; }
   let news = new Set(); const M = {
     /** Its number waits until the land is mostly up. */
     get hidden() { return time < 0.84 && news.size > 0; }, waits: (id) => time < 0.84 && news.has(id),
@@ -53,7 +55,7 @@ export function makeMist({ mine, LIGHT, U, ShaderMaterial, defines, step }) {
     /** The tiles that are covered now. In small pieces, like the land. */
     * set(B, R) {
       const fog = B.hexes.filter((h) => h.resource === "fog"), k = fog.map((h) => h.id).join(); if (was?.k === k && was.key === B.key) return; const clear = B.hexes.filter((h) => h.resource !== "fog"), n = Math.ceil(2 * R / step), s = 2 * R / n, m = n + 1, D = new Float32Array(m * m); for (let j = 0; j < m; j += 1) { for (let i = 0; i < m; i += 1) D[j * m + i] = depthIn(fog, clear, i * s - R, j * s - R); yield; }
-      const old = was?.key === B.key ? was : null; go = false; time = old ? 0 : 1; const found = old ? B.hexes.filter((h) => h.resource !== "fog" && old.ids.has(h.id)) : [], rises = found.filter((h) => h.resource !== "sea" && !h.lake); news = new Set(found.map((h) => h.id)); items = [...(old ? items.filter((q) => !q.done).map((q) => ({ ...q, rise: false })) : []), ...rises.map((h) => ({ x: h.x, z: h.z, rise: true, plain: 1, done: false, c: PLAIN[h.resource] || PLAIN.desert }))].slice(-6); move();
+      const old = was?.key === B.key ? was : null; go = false; time = old ? 0 : 1; const found = old ? B.hexes.filter((h) => h.resource !== "fog" && old.ids.has(h.id)) : [], rises = found.filter((h) => h.resource !== "sea" && !h.lake); news = new Set(found.map((h) => h.id)); items = [...(old ? items.filter((q) => !q.done).map((q) => ({ ...q, rise: false })) : []), ...rises.map((h, i) => ({ x: h.x, z: h.z, at: (h.r_ + 32) * 64 + h.q_ + 32, rise: i < 6 /* as many as rise() knows; more at once are simply there */, plain: 1, done: false, c: PLAIN[h.resource] || PLAIN.desert }))]; if (rises[0]) { const h = rises[0]; ox = h.x - S3 * (h.q_ + h.r_ / 2); oz = h.z - 1.5 * h.r_; } move();
       const P = [], A = [], ix = [], id = new Int32Array(m * m).fill(-1), v = (q) => { if (id[q] < 0) { id[q] = P.length / 3; const i = q % m, j = (q - i) / m; P.push(i * s - R, 0, j * s - R); A.push(D[q], old?.m === m ? old.D[q] : D[q]); } return id[q]; };
       for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) { const q = j * m + i, c = [q, q + 1, q + m, q + m + 1]; if (Math.max(...c.map((o) => Math.max(D[o], old?.m === m ? old.D[o] : -1))) <= 0) continue; if ((i + j) % 2) ix.push(v(c[0]), v(c[2]), v(c[3]), v(c[0]), v(c[3]), v(c[1])); else ix.push(v(c[0]), v(c[2]), v(c[1]), v(c[1]), v(c[2]), v(c[3])); }
       const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(P, 3)); g.setAttribute("deep", new Float32BufferAttribute(A, 2)); g.setIndex(ix); geo = g;

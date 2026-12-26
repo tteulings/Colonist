@@ -16,7 +16,7 @@ let fails = 0; const ok = (c, m, x) => { console.log(`${c ? "ok  " : "FAIL"} ${m
     const still = async (tag) => { await p.waitForTimeout(700); const a = await state(); await p.waitForTimeout(1500); const z = await state(); ok(z.shown && z.paused === "3d" && z.overlay === "none" && z.frames === a.frames, `${tag}: the flat overlay is hidden and draws nothing`, { a, z }); };
     ok(await up(), "3D shows", await state()); await still("3D");
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/3d.png` });
-    await p.evaluate(() => document.getElementById("b3dBtn").click());
+    await p.evaluate(() => window.__colonistGame._b3d.toFlat(false));
     const runs = await p.waitForFunction(() => { const g = window.__colonistGame, L = g.boardLife, e = document.getElementById("boardLife"); return !g._b3d.shown && L.stats.paused === "" && e && getComputedStyle(e).display !== "none"; }, null, { timeout: 20000 }).then(() => true, () => false);
     ok(runs, "flat: the living board runs again", await state());
     if (process.env.SHOTS) { await p.waitForTimeout(2500); await p.screenshot({ path: `${process.env.SHOTS}/flat.png` }); }
