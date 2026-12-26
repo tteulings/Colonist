@@ -1193,3 +1193,11 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .px-mt-nums td { padding-left: 10px; } .px-mt-nums .bpg-foot { padding: 0; }
 .px-mt-nums th span.sep { white-space: normal; } .px-mt-nums td { padding-left: 7px; } .px-mt-nums table { font-size: 12.5px; }
 .px-mt-nums td.px-mt-anc { white-space: normal; } .px-mt-nums td.px-mt-anc .px-ph { display: inline-block; max-width: 5.2em; text-align: right; }
+
+/* w111 the small drawn maps in the colours of the board you chose (board3d-view.js sets html[data-land]): the 3D landscape */
+html[data-land="world"] { --land-wood: #50703A; --land-sheep: #86A64C; --land-wheat: #CDA246; --land-ore: #85868A; --land-brick: #BC6C42; --land-desert: #DAC491; --land-gold: #E0B23C; --land-line: #EFE4C6; }
+html[data-land="world"] .px-mapw { --px-sea: #6FB4C6; --px-sea2: #5AA3B8; }
+/* the game table: the paint of its tiles */
+html[data-land="table"] { --land-wood: #3E6340; --land-sheep: #93B257; --land-wheat: #CF9F3F; --land-ore: #80858A; --land-brick: #AD5F45; --land-desert: #E0C89C; --land-gold: #B3903F; --land-line: #E9DCC0; }
+html[data-land="table"] .px-mapw { --px-sea: #58B4C4; --px-sea2: #3F9DB2; }
+html[data-land][data-palette="night"] .px-mapw { --px-sea: #14303D; --px-sea2: #1B3F50; }

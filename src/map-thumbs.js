@@ -12,11 +12,12 @@ const hex = (r) => hexPath(0, 0, r), at = (x, y, k, s) => `<g transform="transla
 const KIND = { w: "wood", s: "sheep", h: "wheat", b: "brick", o: "ore", g: "gold", d: "desert", l: "lake", f: "fog" };
 // what the picture shows, in hexes from the middle of the land: middle x, middle y, height (the width follows the picture's shape)
 // (Island, Lake and Random shape fit whole, also in the lower card of a low phone; the long maps show their middle, or their tiles would be too small to read)
-const FRAME = { island: [0, 0, 10.6], fog: [0, 0, 8.6], double: [0, 0, 12.1], seafarers: [0.1, 0.25, 12.4], lake: [0, 0, 10.6], isthmus: [0, 0, 9.6], shape: [0, 0, 12.4], randsea: [0, -0.2, 12] };
+const FRAME = { close: [1.2, 3.42, 2.6], island: [0, 0, 10.6], fog: [0, 0, 8.6], double: [0, 0, 12.1], seafarers: [0.1, 0.25, 12.4], lake: [0, 0, 10.6], isthmus: [0, 0, 9.6], shape: [0, 0, 12.4], randsea: [0, -0.2, 12] };
 // boats: x, y, which way they sail. ask: a "?" hex where the land differs per game
 const BOATS = { island: [[-3.9, 2.6, 1]], double: [[-5.9, 3.4, -1]], seafarers: [[1.6, 1.9, 1], [-6, -2.5, -1]], lake: [[3.9, 2.8, -1]], isthmus: [[-3.6, 0.3, 1], [3.7, -0.4, -1]], shape: [[2.6, 3.4, 1]], randsea: [[-2.4, -3.6, 1]], fog: [] };
 const ASK = { shape: [[-4.6, -2.6], [4.9, 2.4]], randsea: [[-6.7, -4.1], [7, 3.7]] };
-const W = 128, H = 94, WIDE = { island: 190, lake: 190, shape: 190 }; // the picture's shape; a map that shows whole has more sea at its sides, so a low, wide card still shows all of its land
+const CLOSE = { land: "w0,300 h173,300 o87,150 b260,150 b-87,150 s-173,300", towns: [[0, 0, 87, 350]], roads: [[0, 87, 350, 87, 250]], nums: [[8, 0, 300], [5, 173, 300], [9, 87, 150]] }; // w114 the same small piece of board for every style: two tiles with a number, a village, a road, a bit of coast (the style pictures; assets/styles/ has it from the real boards)
+const W = 128, H = 94, WIDE = { island: 190, lake: 190, shape: 190, close: 141 }; // the picture's shape; a map that shows whole has more sea at its sides, so a low, wide card still shows all of its land
 
 // ── one way of drawing per board style: tile(kind) is one hex (inside a clip where it asks for one), sea and coast lie under it ──
 const clipTile = (c, bg, art, rim, w = 7, r = 98) => `<g clip-path="url(#${c})"><path d="${hex(100)}" fill="${bg}"/>${art}</g><path d="${hex(r)}" fill="none" stroke="${rim}" stroke-width="${w}" stroke-linejoin="round"/>`;
@@ -161,7 +162,7 @@ const puff = (x, y, k, c, o) => `<g transform="translate(${f(x)} ${f(y)}) scale(
 let serial = 0;
 function build(id, style, night) {
   const T = THEMES[style], D = STYLES[style], S = D.art(T, night), pcs = T.pc || SEAT_PC_DAY, keys = T.seatKeys || THEMES.A.seatKeys, pieces = T.pieces?.settlement ? T.pieces : THEMES.A.pieces, ship = T.sea?.ship || THEMES.A.sea.ship;
-  const spot = SPOTS[id], land = spot.land.split(" ").map((s) => [KIND[s[0]], ...s.slice(1).split(",").map(Number)]), [cx, cy, high] = FRAME[id], h = high * 100, w = (h * (WIDE[id] || W)) / H, px = h / H; // px: one css pixel on the card in art units, so outlines and houses keep their size whatever the map
+  const spot = id === "close" ? CLOSE : SPOTS[id], land = spot.land.split(" ").map((s) => [KIND[s[0]], ...s.slice(1).split(",").map(Number)]), [cx, cy, high] = FRAME[id], h = high * 100, w = (h * (WIDE[id] || W)) / H, px = h / H; // px: one css pixel on the card in art units, so outlines and houses keep their size whatever the map
   const b = { x: cx * 100 - w / 2, y: cy * 100 - h / 2, w, h, mw: (h * W) / H }, u = `mt${(serial += 1)}`; // (a number of its own: Home and the sheet can show the same map at once)
   const [seaDefs, sea] = D.sea(S, b, px, u, id);
   let defs = `<clipPath id="${u}-c"><path d="${hex(style === "B" ? 96 : 100)}"/></clipPath><path id="${u}-h" d="${D.edge?.() || hex(100)}"/><g id="${u}-L">${land.map(([, x, y]) => `<use href="#${u}-h" x="${x}" y="${y}"/>`).join("")}</g>${seaDefs}`, g = sea;
@@ -182,7 +183,8 @@ function build(id, style, night) {
     if (!seen.has(n)) { seen.add(n); const sp = pieces[city ? "city" : "settlement"](pcs[keys[seat]]).filter((s) => !s.glow); defs += `<g id="${n}">${sp.filter((s) => s.body && s.d).map((s) => `<path d="${s.d}" fill="${S.halo}" stroke="${S.halo}" stroke-width="8" stroke-linejoin="round"/>`).join("")}${specSvg(sp)}</g>`; }
     g += at(x, y - 3 * px, (city ? 0.27 : 0.29) * px, `<use href="#${n}"/>`);
   }
-  if (style !== "B" || !TABLE.includes(id)) for (const [x, y, s] of BOATS[id]) g += `<g transform="translate(${f(x * 100)} ${f(y * 100)}) scale(${f(s * 0.34 * px)} ${f(0.34 * px)})">${specSvg(ship(pcs[s > 0 ? "orange" : "red"]))}</g>`;
+  if (style !== "B" || !TABLE.includes(id)) for (const [x, y, s] of BOATS[id] || []) g += `<g transform="translate(${f(x * 100)} ${f(y * 100)}) scale(${f(s * 0.34 * px)} ${f(0.34 * px)})">${specSvg(ship(pcs[s > 0 ? "orange" : "red"]))}</g>`;
+  for (const [n, x, y] of spot.nums || []) { const K = T.tokenStyle || {}, hot = n === 6 || n === 8; g += `<circle cx="${x}" cy="${y}" r="37" fill="${K.fill || "#FBF6EA"}" stroke="${K.ring || "#B9A786"}" stroke-width="3"/><text x="${x}" y="${y + 13}" text-anchor="middle" font-family="Outfit, sans-serif" font-weight="800" font-size="38" fill="${hot ? K.hot || "#C0392B" : K.ink || "#1C1A19"}">${n}</text>`; }
   if (id === "fog") { // a bank of clouds round the strip of land that is known, thinner at its edge
     const F = land.filter((q) => q[0] === "fog"), [c0, c1, c2] = S.fog;
     F.forEach(([, x, y]) => { g += `<circle cx="${x}" cy="${y}" r="104" fill="${c0}"/>`; });
@@ -209,13 +211,13 @@ export function mapThumbSrc(kind) { const s = mapThumb(kind); if (SRC.get(kind)?
 /** Is this map's picture made already (for the style and light of now)? */
 export const mapThumbReady = (kind) => forKey === thumbKey() && THUMBS.has(kind);
 const STYLED = new Map();
-/** w85 The Island picture in board style `style` ("A", "B", "C", "classic", "paper") whatever the chosen style is, as an image address: the theme cards in Settings.
+/** w85, w114 The same small piece of board in board style `style` ("A", "B", "C", "classic", "paper") whatever the chosen style is, as an image address: the style pictures (src/map-pics.js).
  *  A style's colours are one shared set, so they are put to the light of now for the drawing and then back as they were. */
 export function styleThumbSrc(style) {
   const T = THEMES[style], A = THEMES.A, pal = T.setPalette ? effectivePalette() : "day", key = `${style}:${pal}`;
   if (!STYLED.has(key)) {
     const was = [T.paletteId, A.paletteId]; T.setPalette?.(pal);
-    try { STYLED.set(key, `data:image/svg+xml,${encodeURIComponent(build("island", style, pal === "night" || pal === "dusk"))}`); } finally { if (T.setPalette) { T.setPalette(was[0]); A.setPalette(was[1]); } }
+    try { STYLED.set(key, `data:image/svg+xml,${encodeURIComponent(build("close", style, pal === "night" || pal === "dusk"))}`); } finally { if (T.setPalette) { T.setPalette(was[0]); A.setPalette(was[1]); } }
   }
   return STYLED.get(key);
 }

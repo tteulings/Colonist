@@ -93,7 +93,7 @@ async function walk(browser, vw, vh, lang, pal) {
   ok(!(await tabs()), `[${tag}] Settings: tab bar hidden`);
   ok(await G(() => document.querySelectorAll(".sh-settings .sh-group").length === 5), `[${tag}] Settings has five groups`);
   ok(await G((p) => document.querySelectorAll("[data-pal]").length === 3 && document.querySelector("[data-pal].on")?.dataset.pal === p, pal === "night" ? "night" : "light"), `[${tag}] colours: Auto, Light, Dark (the chosen one is on)`);
-  ok(await G(() => document.querySelectorAll(".sh-settings [data-look]").length === 6 && document.querySelectorAll(".sh-settings [data-look][aria-checked=true]").length === 1), `[${tag}] Settings: the six board themes, one chosen (v2.0.94: no Theme layer any more)`);
+  ok(await G(() => document.querySelectorAll(".sh-settings [data-style-open]").length === 1 && !!document.querySelector(".sh-settings [data-style-open]").dataset.style), `[${tag}] Settings: one line for the style (w114: the styles are in a sheet)`);
   await T(".sh-settings .st-close"); await sleep(300);
   ok(await G(() => !document.querySelector(".sh-settings")) && await tabs(), `[${tag}] Back from Settings returns to the tab`);
   // New game sheet

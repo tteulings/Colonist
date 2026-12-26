@@ -23,6 +23,7 @@ const glbBack = () => q(".hs.glb")?.dispatchEvent(new KeyboardEvent("keydown", {
 
 /** [name, open?(game), close(game)]; the first open one is the top. */
 const LAYERS = [
+  ["styles", () => q(".sty-sheet"), () => tap(".sty-sheet [data-x]")], // w114 the sheet with all styles, over Home or Settings
   ["daily", () => q(".dl-sheet-wrap, .dl-screen"), (g) => g.dailyUi.back()], // v1.99.5 Daily puzzle sheets and screens
   ["profile", () => q(".bp-sheet"), () => closeProfileSheet()],
   ["names", () => q(".nm-sheet"), () => tap(".nm-sheet [data-close]")],

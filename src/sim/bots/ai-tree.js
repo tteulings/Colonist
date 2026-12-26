@@ -431,14 +431,15 @@ export const TreeMixin = {
       ...(d.tradeStep?.node ? [{ label: "Trade with players", sub: d.tradeStep.node.sub, ok: !!d.tradeStep.does }] : []),
       ...(strat.expansion === "simple" ? d.kids.filter((k) => /^simple:/.test(k.id)).map((k) => ({ label: k.label, sub: k.sub, ok: !k.off && k.chosen ? true : !k.off ? null : false }))
         : [
-          { label: goal0 ? `Build the plan: ${name(goal0)}` : "Build the plan", sub: !goal0 ? "nothing to build" : stepOk ? "can pay the next step now" : "can't pay it yet", ok: act === "build" },
+          { label: goal0 ? `Build plan ${L.get(goal0)}: ${name(goal0)}` : "Build the plan", sub: !goal0 ? "nothing to build" : stepOk ? "can pay the next step now" : "can't pay it yet", ok: act === "build" },
           { label: "Bank / harbour trade toward it", sub: act === "bank" ? "a trade brings it closer" : act === "build" ? "not needed" : (bankPick?.why || "no useful trade"), ok: act === "bank" },
-          { label: "Side build that doesn't delay it", sub: act === "side" ? name(doing) : "none fits", ok: act === "side" },
+          { label: "Side build that doesn't delay it", sub: act === "side" ? `${L.get(doing)} · ${name(doing)}` : "none fits", ok: act === "side" },
           { label: "End turn", sub: act === "end" ? "saving cards" : "only if nothing above fits", ok: act === "end" },
         ]),
     ];
+    const named = strat.expansion === "simple" ? [] : [goal0, act === "side" && doing !== goal0 ? doing : null].filter(Boolean); // on the board only what the card names
     add({ key: "options", title: "Options, in order", sub: "the first that fits is what it does", rows: opts.map((o) => ({ label: o.label, sub: o.sub, vt: "none", ok: o.ok === true ? true : o.ok === false ? false : null })),
-      overlay: { ...goalOverlay(plan.goals), badges: goalBadges(plan.goals, (g) => `${L.get(g)} ${g.type === "settlement" ? "Town" : g.type === "city" ? "City" : "Road"}`) } });
+      overlay: { ...goalOverlay(named), badges: goalBadges(named, (g) => L.get(g)), noLabels: true } });
     if (strat.expansion !== "simple" && plan.goals.length) {
       const spots = (plan.spots || []).slice(0, 6);
       if (spots.length) {
@@ -451,10 +452,10 @@ export const TreeMixin = {
         const maxL = shown.reduce((m, l) => (l > m ? l : m), "A");
         const skipped = ranked.filter((g) => !(g.type === "settlement" && spots.some((x) => x.nodeId === g.nodeId)) && L.get(g) < maxL);
         const foot = [];
-        if (skipped.length) foot.push(`${skipped.map((g) => L.get(g)).join(", ")}: ${skipped.map((g) => name(g)).join(" / ")}: other plans, compared from step ${S.length + 2}.`);
+        if (skipped.length) foot.push(`${skipped.map((g) => L.get(g)).join(", ")}: ${skipped.map((g) => name(g)).join(" · ")}: other plans, compared from step ${S.length + 2}.`);
         if (spots.some((x) => info.get(x.nodeId)?.rival)) foot.push("Flag: a rival needs fewer roads to this spot (on a tie this bot builds first, as it is the one deciding now). Expert doesn't account for this.");
         add({ key: "spots", title: "Settlement spots in reach", sub: "what each costs in roads and turns; the top 3 by rank become plans",
-          legend: "reach", foot: foot.join(" "),
+          legend: "reach", foot: foot.join("\n"),
           rows: spots.map((x) => { const r = info.get(x.nodeId);
             return { letter: letterOf(`n${x.nodeId}`), label: `Spot on ${this._spotLabel(x.nodeId)}`, sub: r ? this._reachText(r) : x.d ? `+${x.d} road${x.d > 1 ? "s" : ""}` : "on its roads", v: x.h, vt: "score",
               warn: r?.rival ? { text: this._rivalText(r), color: this.players[r.rival.pid].color } : null,
@@ -579,7 +580,7 @@ export function stepCardHtml(steps, cur, sel = null) {
   if (!s) return "";
   return `<div class="sx-card1${s.ok === false ? " no" : ""}"><div class="sx-h"><span class="sx-n">${cur + 1}</span><b>${escH(s.title)}</b><small>${cur + 1} / ${steps.length}</small></div>
     ${s.sub ? `<p class="sx-sub">${escH(s.sub)}</p>` : ""}${s.text ? `<p class="sx-text">${escH(s.text)}</p>` : ""}${legendHtml(s.legend)}
-    ${s.hand ? handHtml(s.hand) : ""}${rowsHtml(s.rows).replace(new RegExp(`data-row="${sel}" class="sx-row`), `data-row="${sel}" class="sx-row sel`)}${s.race ? `<p class="sx-foot">${escH(s.foot)}</p>${raceHtml(s.race)}` : s.foot ? `<p class="sx-foot">${escH(s.foot)}</p>` : ""}${compareHtml(s.compare)}${s.verdict ? verdictHtml(s.verdict) : ""}</div>`;
+    ${s.hand ? handHtml(s.hand) : ""}${rowsHtml(s.rows).replace(new RegExp(`data-row="${sel}" class="sx-row`), `data-row="${sel}" class="sx-row sel`)}${s.race ? `<p class="sx-foot">${escH(s.foot)}</p>${raceHtml(s.race)}` : s.foot ? `<p class="sx-foot">${s.foot.split("\n").map(escH).join("<br>")}</p>` : ""}${compareHtml(s.compare)}${s.verdict ? verdictHtml(s.verdict) : ""}</div>`;
 }
 /** Legacy list (kept for the in-game panel's compact mode). */
 export function stepsHtml(steps, cur) { return stepStripHtml(steps, cur) + stepCardHtml(steps, cur); }

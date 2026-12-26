@@ -599,6 +599,7 @@ export class PuzzleUi {
     el.className = "home sh-home dl-screen pz-screen"; el.dataset.dlScreen = "puzzle"; el.setAttribute("role", "region"); el.setAttribute("data-i18n-skip", "");
     el.innerHTML = `<div class="hm-col sh-col dl-col">${this.headHtml(practice, d)}<p class="pz-load">${this.L("Loading the puzzle…", "De puzzel laden…")}</p></div>`;
     el.addEventListener("click", (e) => this.onClick(e));
+    el.addEventListener("pointerdown", (e) => { this.downAt = e.timeStamp; }, { capture: true, passive: true }); // (see aimed())
     el.addEventListener("change", (e) => { const sl = e.target.closest?.("[data-pz-fs]"); if (!sl) return; this.game.sfx?.click?.(); if (sl.dataset.pzFs === "d") this.pdiff = +sl.value || 0; else this.pfilter = sl.value; if (this.keepFits(sl)) return; this.pchanged = true; this.open({ practice: true, inPlace: true }); });
     el.addEventListener("keydown", (e) => { const m = e.target.closest?.(".pz-board .mk[data-pmk]"); if (m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.onClick({ target: m }); } });
     document.body.appendChild(el);
@@ -660,6 +661,7 @@ export class PuzzleUi {
     this.session = { n: 0, best: 0, good: 0, seq: [], at: 0 };
     el.innerHTML = `<div class="hm-col sh-col dl-col">${this.headHtml(true, this.today())}<p class="pz-load">${this.L("Loading the puzzle…", "De puzzel laden…")}</p></div>`;
     el.addEventListener("click", (e) => this.onClick(e));
+    el.addEventListener("pointerdown", (e) => { this.downAt = e.timeStamp; }, { capture: true, passive: true }); // (see aimed())
     el.addEventListener("keydown", (e) => { const m = e.target.closest?.(".pz-board .mk[data-pmk]"); if (m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.onClick({ target: m }); } });
     document.body.appendChild(el);
     try { this.bank = await P.loadSetupBank(); } catch (_) { el.querySelector(".pz-load").textContent = this.L("The puzzle could not be loaded. Check your connection.", "De puzzel kon niet laden. Controleer je verbinding."); return el; }
@@ -907,8 +909,15 @@ export class PuzzleUi {
     if (e.target.closest?.("[data-pz-board]") && this.pb && e.clientX != null) { const p = this.puzzle(); return this.pb.b.optionAt(e.clientX, e.clientY, p.c.map((c, k) => ({ ci: k, f: c.f })).filter((o) => o.f)); }
     return null;
   }
+  /** w111 a touch the page hears of after it has scrolled on: what lay under the finger when it came down, if that was the board */
+  aimed(e) {
+    const b = this.pb?.b, el = b?.wrap; if (!el?.isConnected || !e.detail /* a key */ || e.clientX == null || e.target.closest?.(".pz-bar")) return e;
+    const [dx, dy] = b.slid(this.downAt || e.timeStamp); if (Math.hypot(dx, dy) < 3) return e;
+    const x = e.clientX + dx, y = e.clientY + dy, r = el.getBoundingClientRect(); if (x < r.left || x > r.right || y < r.top || y > r.bottom) return e;
+    const t = document.elementFromPoint(x, y); return { target: t && el.contains(t) ? t : el, clientX: x, clientY: y, timeStamp: e.timeStamp };
+  }
   onClick(e) {
-    const a = e.target.closest("[data-pz-a]"), o = e.target.closest("[data-pz-o]"), fl = e.target.closest("[data-pz-f]"), dl = e.target.closest("[data-pz-d]"), r = e.target.closest(".pz-top[data-bl-id]");
+    e = this.aimed(e); const a = e.target.closest("[data-pz-a]"), o = e.target.closest("[data-pz-o]"), fl = e.target.closest("[data-pz-f]"), dl = e.target.closest("[data-pz-d]"), r = e.target.closest(".pz-top[data-bl-id]");
     if (fl) { this.game.sfx?.click?.(); this.pfilter = fl.dataset.pzF; this.pchanged = true; this.open({ practice: true }); return; }
     if (dl) { this.game.sfx?.click?.(); this.pdiff = +dl.dataset.pzD || 0; this.pchanged = true; this.open({ practice: true }); return; }
     if (a) {

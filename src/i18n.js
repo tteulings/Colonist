@@ -126,7 +126,7 @@ function lookup(s, depth = 0) {
   return undefined;
 }
 // a captured piece of a sentence: numbers stay (decimals get a comma), text is translated on its own
-const cap = (n, x) => (/^n\d*$/.test(n) ? x : /^d\d*$/.test(n) ? x.replace(".", ",") : (RESW[x] ?? NL[x] ?? lookup(x) ?? ord(x) ?? words(x)));
+const cap = (n, x) => (/^n\d*$/.test(n) ? x : /^d\d*$/.test(n) ? x.replace(".", ",") : (RESW[x] ?? NL[x] ?? (ONLY(x) ? words(x) : lookup(x)) ?? ord(x) ?? words(x)));
 const lookupPat = (x) => { for (const p of PAT) { const m = p.re.exec(x); if (m) return lookup(x); } return undefined; };
 /** The text of `s` in the current language (English: itself). Unknown text comes back unchanged. */
 // Dutch words that are spelled like the English ones ("Blaauw won": a name and a real Dutch word): such a text is already Dutch, not a miss

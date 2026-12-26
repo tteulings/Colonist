@@ -525,6 +525,7 @@ export class SvgBoardRenderer {
       this.drawFallbackBoard(ctx, devK);
     }
 
+    if (this.land) this.drawLand(ctx); // w111
     // 1a. w81 Fog: a hex the fog just lifted from: the cloud cover thins and drifts apart, a light ring shows where
     if (g.fog) this.drawFogFrontier(ctx);
     this.anims.forEach((a) => { if (a.kind === "reveal") this.drawReveal(ctx, a, now, reduced); else if (a.kind === "portPulse") this.drawPortPulse(ctx, a, now, reduced); });
@@ -630,6 +631,15 @@ export class SvgBoardRenderer {
       ctx.fillStyle = fill[h.resource] || P.sand; ctx.fill(HEX_P(97));
       ctx.restore();
       if (h.number) this.drawToken(ctx, c.x, c.y + (T.tokenDy || 0), h.number, 1);
+    });
+  }
+
+  /** w111 A still picture (the AI tab, the heat maps) next to a board in 3D: the drawn tiles in the colours of that board. The numbers keep theirs; the pieces come later. */
+  drawLand(ctx) {
+    const T = this.theme, r = (T.tokenStyle?.r || 15) * this.tokenScale + 3;
+    this.game.geometry.hexes.forEach((h) => {
+      const c = this.hexArt(h), col = !h.lake && this.land[h.resource]; if (!col) return; const p = new Path2D(HEX_P(97)); if (h.number) p.arc(0, T.tokenDy || 0, r, 0, Math.PI * 2);
+      ctx.save(); ctx.translate(c.x, c.y); ctx.fillStyle = col; ctx.globalCompositeOperation = "color"; ctx.globalAlpha = 0.85; ctx.fill(p, "evenodd"); ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = 0.32; ctx.fill(p, "evenodd"); ctx.restore();
     });
   }
 

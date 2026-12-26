@@ -203,7 +203,7 @@
 .gs-vpr { display: grid; grid-template-columns: 24px 1fr 24px; gap: 8px; align-items: center; }
 /* v1.28 rows: portrait · name · points bar · points · win chance (≈ estimate in a lighter style, exact review points solid) */
 .gs-replay.replay .gs-vpr { grid-template-columns: 24px minmax(0, 76px) 1fr 22px 50px; gap: 7px; min-height: 24px; }
-.gs-vpn { font: 700 13px var(--font-body); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-vpn { font: 700 13px var(--font-body); color: var(--ink); text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gs-vpw { font: 700 14px var(--font-display); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gs-vpw.est { color: var(--ink-soft); font-weight: 600; }
 .gs-vpw.exact { color: var(--heading); font-weight: 800; }
