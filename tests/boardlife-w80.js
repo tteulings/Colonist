@@ -285,7 +285,7 @@ async function sampleRules(page, tag, frames = 24, wagons = false) {
       await openSettings();
       const row = await G(() => { const s = document.querySelector("[data-life]"); const t = document.getElementById("shLbT"); const grp = s?.closest(".sh-group")?.querySelector(".sh-group-h")?.textContent; return s ? { on: s.getAttribute("aria-checked"), label: t?.querySelector("b")?.textContent, grp } : null; });
       ok(row && row.on === "true" && row.label === (lang === "nl" ? "Levend bord" : "Living board"), `[${tag}] Settings: "${lang === "nl" ? "Levend bord" : "Living board"}" switch, on by default`, row);
-      ok(row && row.grp === (lang === "nl" ? "Bord" : "Board"), `[${tag}] Settings: the switch is in the Board group`, row);
+      ok(row && row.grp === (lang === "nl" ? "Stijl" : "Style"), `[${tag}] Settings: the switch is in the Style group`, row);
       await page.locator("[data-life]").tap(); await sleep(400);
       await closeSettings();
       const off = await G(() => { const g = window.__colonistGame, L = g.boardLife, root = document.getElementById("boardLife"); const lit = root && getComputedStyle(root).display !== "none" ? [...root.querySelectorAll("canvas")].filter((c) => c.style.display !== "none").length : 0; return { running: L.stats.running, lit, stored: localStorage.getItem("colonist.boardLife") }; });

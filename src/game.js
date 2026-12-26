@@ -2943,7 +2943,7 @@ class ColonistFullGame extends GameCore {
       this.tradeProposalBtn.classList.toggle("sent", askedSame);
       const ans = askedSame ? this._tradeAnswers : null;
       const noTakers = !!ans && !ans.responses.some((x) => x.accepts) && !ans.counter;
-      const sub = askedSame ? (noTakers ? "change the offer to try again" : "edit to ask again") : !offerTotal ? "pick to give" : !requestTotal ? "pick to get" : n === 0 ? "no bots at the table" : `to ${who(n)}`;
+      const sub = askedSame ? "edit and retry" : !offerTotal ? "pick to give" : !requestTotal ? "pick to get" : n === 0 ? "no bots at the table" : `to ${who(n)}`;
       this.tradeProposalBtn.innerHTML = `${icon("trade")}<span class="rt"><b>${askedSame ? (noTakers ? "No takers" : "Offer sent") : hs ? "Ask the bots" : "Offer"}</b><small>${sub}</small></span>`;
       this.tradeProposalBtn.setAttribute("aria-label", askedSame ? "Offered to the players · change your offer to ask again" : `Offer to the players${offerTotal && requestTotal ? "" : `: ${sub}`}`);
     }
