@@ -94,6 +94,7 @@ class View {
    *  Until the box is closed there is one style in it: where 3D is not there in time or stops, the drawn board comes and stays for that visit. */
   lend(cv, w, h) {
     const box = cv?.parentElement; if (box?.matches(".gs-intro") && this.on && !this.dead && !this.gaveUp && !this.bare) { box.classList.add("b3d-in"); if (!this.board || this.board.ready === false || this.style !== styleOf(this.g)) return false; } /* the fast-forward behind "wins": 3D when it is there, else the sea, never the drawn board */
+    if (box?.closest(".rv-show") && !window.__show3d) { this.unlend(true); box.classList.remove("b3d-in"); return false; } // Show (pass & play): the card leaves too little room for the whole island in 3D; drawn, close by, until it has a view of its own
     if (!this.on || this.dead || this.gaveUp || this.bare || this.lentFlat || !box?.isConnected || !box.matches(".rs-board, .gs-rp-board, .gs-intro")) { if (this.lent && box !== this.lent.box) this.unlend(true); if (this.on && !this.lentFlat && box?.isConnected) { this.lentFlat = true; this.lentSay(); } return false; }
     clearTimeout(this.lentT); this.lentT = 0; const L = this.lent; this.css(); box.classList.add("b3d-in");
     if (!L) { this.leaving?.(); const v = this.board; this.board?.finish?.(); this.lent = { since: performance.now(), was: this.shown, view: this.shown && v ? { ...v.view } : null, up: false }; this.lent.wait = setInterval(() => this.lentLook(), 120); }
@@ -125,7 +126,7 @@ class View {
   /** The step is over. The next one comes in the same breath: only when none does the board go home. */
   lentOver() { if (!this.lent && !this.lentFlat) return; clearTimeout(this.lentT); this.lentT = setTimeout(() => { if (this.g._replay) return; this.unlend(); this.lentFlat = false; }, 0); }
   unlend() {
-    const L = this.lent, g = this.g, v = this.board, c = this.canvas; if (!L) return; clearInterval(L.wait); this.lent = null; L.box.classList.remove("b3d-in"); L.box.querySelector(".b3d-lw")?.remove(); if (!v || !c) return;
+    const L = this.lent, g = this.g, v = this.board, c = this.canvas; if (!L) return; clearInterval(L.wait); this.lent = null; if (!L.box.matches(".gs-intro")) L.box.classList.remove("b3d-in"); /* "wins" fades away: not with the drawn board in it at the last moment */ L.box.querySelector(".b3d-lw")?.remove(); if (!v || !c) return;
     v.stop(); g.canvas.after(c); c.removeAttribute("style"); if (!this.shown) { c.classList.remove("on"); c.style.visibility = "hidden"; } this.spread(); if (g._replay) { this.sig = ""; return; }
     try { this.sig = this.mod.boardSig(g); v.set(this.mod.position(g), 0); v.finish?.(); v.resize(); v.home(true); if (L.view && this.shown) { Object.assign(v.view, L.view); v.zoomed(); } if (this.shown) this.canvas.paintNow?.(); } catch (e) { this.sig = ""; } this.room(); this.look();
   }
