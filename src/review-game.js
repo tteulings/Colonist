@@ -66,31 +66,33 @@ export const rvPos = (g, f) => {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, edge: true };
 };
 /** w111 A corner or road marked on the 3D board: the ring keeps off the numbers round it. On small tiles (Seafarers) a slim one, on a road along the road. Null: not in 3D, or a tile. */
-const DISC = 10; // px, a number with its rim
+const discR = (game, hs) => Math.max(10, hs * (game._b3d?.style === "table" ? 0.45 /* larger numbers there */ : 0.34)); // px, half a number with its rim
 export const slim = (game, f) => {
   const g = game.geometry, hs = g.hexSize * game._rpU(); if (!game._b3d?.lent?.up || !f || f.hex != null) return null;
-  const q = rvPos(g, f), [x, y] = game._rpXY(q), room = Math.min(hs * (q.edge ? 0.866 : 1), ...g.hexes.filter((h) => h.number).map((h) => { const c = game._rpXY(h.center); return Math.hypot(c[0] - x, c[1] - y); })) - (game._b3d.style === "table" ? Math.max(DISC, hs * 0.45) /* larger numbers there */ : DISC);
-  if (hs >= 24) return { r: Math.max(8, Math.min(q.edge ? 15 : 17, room - 3.5)) };
+  const q = rvPos(g, f), [x, y] = game._rpXY(q), room = Math.min(hs * (q.edge ? 0.866 : 1), ...g.hexes.filter((h) => h.number).map((h) => { const c = game._rpXY(h.center); return Math.hypot(c[0] - x, c[1] - y); })) - discR(game, hs);
+  if (hs >= 24 && room >= 11.5) return { r: Math.max(8, Math.min(q.edge ? 15 : 17, room - 4)) };
   if (!q.edge) return { r: Math.max(4, room - 2.4), sw: [4.6, 2.4] };
-  const [a, b] = g.edges[f.edge].nodes.map((i) => game._rpXY(g.nodes[i])); return { r: hs / 2, sw: [4.6, 2.4], cap: [hs * 0.96, Math.max(3, room - 2.4), (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI] };
+  const [a, b] = g.edges[f.edge].nodes.map((i) => game._rpXY(g.nodes[i])); return { r: hs / 2, sw: [4.6, 2.4], cap: [Math.hypot(b[0] - a[0], b[1] - a[1]) * (hs < 24 ? 0.96 : 0.78) /* as long as the road looks from here; on large tiles its ends stay off the numbers */, Math.max(3, room - 2.4), (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI] };
 };
 /** One line of such a mark (m: c, r, and cap for a road). */
-export const outline = (m, attrs) => { const [x, y] = m.c; if (!m.cap) return `<circle cx="${x}" cy="${y}" r="${m.r}" fill="none" ${attrs}/>`; const [w, h, deg] = m.cap; return `<rect x="${x - w / 2}" y="${y - h}" width="${w}" height="${h * 2}" rx="${h}" transform="rotate(${deg.toFixed(1)} ${x} ${y})" fill="none" ${attrs}/>`; };
+export const outline = (m, attrs) => { const [x, y] = m.c; if (m.tile) return `<path d="M${m.tile}Z" fill="none" stroke-linejoin="round" ${attrs}/>`; if (!m.cap) return `<circle cx="${x}" cy="${y}" r="${m.r}" fill="none" ${attrs}/>`; const [w, h, deg] = m.cap; return `<rect x="${x - w / 2}" y="${y - h}" width="${w}" height="${h * 2}" rx="${h}" transform="rotate(${deg.toFixed(1)} ${x} ${y})" fill="none" ${attrs}/>`; };
 /** The strip shows its chosen turn; sideways only, or the page would scroll the board out of sight. */
 const stripTo = (el) => { const b = el.querySelector(".rs-strip .on"), s = b?.closest(".rs-strip"); if (s) s.scrollLeft += b.getBoundingClientRect().left + b.offsetWidth / 2 - s.getBoundingClientRect().left - s.clientWidth / 2; };
 /** A (better: accent ring, letter) and B (what was done: white dashed ring + class badge) on the zoomed board, with an arrow B to A. */
 export function rvMarks(game, d, Af, Bf, opt = {}) {
   const g = game.geometry, xy = (p) => game._rpXY(p), in3d = !opt.tight && !!game._b3d?.lent?.up;
-  const at = (f) => { if (!f) return null; const p = rvPos(g, f); const hs = g.hexSize * game._rpU(); return { c: xy(p), r: p.hex ? hs * (in3d ? 0.84 : 0.6) /* w111 on the 3D board round the number, not over it */ : opt.tight ? Math.max(8, Math.min(p.edge ? 11 : 13, hs * 0.34)) : p.edge ? 15 : 17, sw: [7, 3.6], hex: !!p.hex, p, ...(opt.tight ? null : slim(game, f)) }; };
+  /** Show: the road itself, from corner to corner, a little short of both. */
+  const road = (f) => { const [a, b] = g.edges[f.edge].nodes.map((i) => xy(g.nodes[i])), k = 0.1, p = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; return { road: [p(k), p(1 - k)], r: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 }; };
+  const at = (f) => { if (!f) return null; const p = rvPos(g, f); const hs = g.hexSize * game._rpU(); return { c: xy(p), r: p.hex ? hs * (in3d ? 0.84 : 0.6) /* w111 on the 3D board round the number, not over it */ : opt.tight ? Math.max(8, Math.min(p.edge ? 11 : 13, hs * 0.34)) : p.edge ? 15 : 17, sw: [7, 3.6], hex: !!p.hex, p, ...(opt.tight ? null : slim(game, f)), ...(opt.away && p.edge ? road(f) : opt.away && p.hex ? { ...(hs < 40 ? { sw: [4.6, 2.4] } : null), tile: g.hexes[f.hex].corners.map((c) => xy({ x: p.x + (c.x - p.x) * 0.95, y: p.y + (c.y - p.y) * 0.95 }).map((v) => v.toFixed(1)).join()).join("L") } /* the tile itself: a circle would lie over the numbers of its neighbours when the board is tilted */ : null) }; };
   const A = at(Af), B = at(Bf);
-  const small = in3d && g.hexSize * game._rpU() < 24, bR = small ? 8 : 11; // the size of a letter
+  const small = in3d && g.hexSize * game._rpU() < 24, seek = small || !!opt.away /* Show: a letter looks for a free place on larger tiles too */, bR = small ? 8 : seek ? 9 : 11, DISC = discR(game, g.hexSize * game._rpU()); // the size of a letter
   // tight (the AI tab): the badge sits in the direction with no number token of a neighbouring hex, so the ring and its label never cover a token
   const free = (m, avoid = []) => {
-    if (small) { // the nearest place clear of every number, the other marks, the row above and the switch below; its thin line to the mark crosses no number either
-      const box = game._b3d.lent.box.getBoundingClientRect(), toks = g.hexes.filter((h) => h.number).map((h) => xy(h.center)); let best = null, bd = -1e9;
-      for (let rr = m.r + bR + 1; rr < m.r + 110; rr += 3) for (let a = 0; a < 36; a++) {
+    if (seek) { // the nearest place clear of every number, the other marks, the row above and the switch below; its thin line to the mark crosses no number either
+      const box = (game._b3d?.lent?.box || document.querySelector(".gs-rp-board")).getBoundingClientRect(), toks = g.hexes.filter((h) => h.number).map((h) => xy(h.center)); let best = null, bd = -1e9;
+      for (let rr = m.road ? 0 : m.r + bR + 1 /* on the road itself, else the nearest place beside it */; rr < m.r + 110; rr += 3) for (let a = 0; a < 36; a++) {
         const ux = Math.cos((a * Math.PI) / 18), uy = Math.sin((a * Math.PI) / 18), P = [m.c[0] + ux * rr, m.c[1] + uy * rr], far = rr > m.r + bR + 6;
-        const room = Math.min(...toks.map(([x, y]) => { const t = Math.max(far ? 0 : rr, Math.min(rr, (x - m.c[0]) * ux + (y - m.c[1]) * uy)); return Math.min(Math.hypot(x - P[0], y - P[1]) - DISC - bR, Math.hypot(x - m.c[0] - ux * t, y - m.c[1] - uy * t) - DISC); }), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) - bR * 2 - 1), P[0] - bR - 2, P[1] - bR - 48, box.width - bR - 2 - P[0], box.height - bR - 62 - P[1]), sc = Math.min(0, room) * 20 - rr;
+        const room = Math.min(...toks.map(([x, y]) => { const t = Math.max(far ? 0 : rr, Math.min(rr, (x - m.c[0]) * ux + (y - m.c[1]) * uy)); return Math.min(Math.hypot(x - P[0], y - P[1]) - DISC - bR, Math.hypot(x - m.c[0] - ux * t, y - m.c[1] - uy * t) - DISC); }), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) - bR * 2 - 1), P[0] - bR - 2, P[1] - bR - (opt.away ? 3 : 48), box.width - bR - 2 - P[0], box.height - bR - (opt.away ? 3 : 62) - P[1]), sc = Math.min(0, room) * (opt.away ? 200 : 20) - rr;
         if (sc > bd) { bd = sc; best = P; }
       }
       return best;
@@ -101,17 +103,19 @@ export function rvMarks(game, d, Af, Bf, opt = {}) {
   };
   const away = opt.tight || opt.away || in3d, bpB = away && B ? free(B, A ? [A.c] : []) : null, bpA = away && A ? free(A, [...(B ? [B.c, bpB] : [])]) : null;
   /** The thin line from a mark to its letter, when that had to go further off. */
-  const lead = (m, P) => { if (!small || !P) return ""; const dx = P[0] - m.c[0], dy = P[1] - m.c[1], L = Math.hypot(dx, dy), t = m.cap ? 4 : m.r + 2; if (L <= m.r + bR + 6) return ""; const l = `x1="${(m.c[0] + (dx * t) / L).toFixed(1)}" y1="${(m.c[1] + (dy * t) / L).toFixed(1)}" x2="${P[0].toFixed(1)}" y2="${P[1].toFixed(1)}" stroke-linecap="round"`; return `<line ${l} stroke="rgba(8,24,32,.62)" stroke-width="3.6"/><line ${l} stroke="#fff" stroke-width="1.8"/>`; };
+  const lead = (m, P) => { if (!seek || !P) return ""; const dx = P[0] - m.c[0], dy = P[1] - m.c[1], L = Math.hypot(dx, dy), t = m.cap || m.road ? 4 : m.r + 2; if (L <= m.r + bR + 6) return ""; const l = `x1="${(m.c[0] + (dx * t) / L).toFixed(1)}" y1="${(m.c[1] + (dy * t) / L).toFixed(1)}" x2="${P[0].toFixed(1)}" y2="${P[1].toFixed(1)}" stroke-linecap="round"`; return `<line ${l} stroke="rgba(8,24,32,.62)" stroke-width="3.6"/><line ${l} stroke="#fff" stroke-width="1.8"/>`; };
   const ring = (m, alt) => {
     if (!m) return "";
+    const line = m.road && ((c, w, more = "") => `<line x1="${m.road[0][0].toFixed(1)}" y1="${m.road[0][1].toFixed(1)}" x2="${m.road[1][0].toFixed(1)}" y2="${m.road[1][1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${more}/>`);
     const [x, y] = m.c, r = m.r, [bx, by] = away ? (alt ? bpB : bpA) : [x + r * 0.78, y - r * 0.78], fill = m.hex && !in3d ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${alt ? "#fff" : "var(--primary)"}" opacity=".22"/>` : "";
-    const o = alt ? `${in3d ? outline(m, `stroke="rgba(8,24,32,.62)" stroke-width="${m.sw[0]}"`) : ""}${outline(m, `stroke="#fff" stroke-width="${small && !m.hex ? 2.6 : 3.5}" stroke-dasharray="${small && !m.hex ? "4 3" : "6 4"}"`)}` : `${outline(m, `stroke="#fff" stroke-width="${m.sw[0]}"`)}${outline(m, `stroke="var(--primary)" stroke-width="${m.sw[1]}"`)}`;
+    const o = line ? (alt ? line("rgba(8,24,32,.7)", 8) + line("#fff", 5, 'stroke-dasharray="4 8"') : line("#fff", 8) + line("var(--primary)", 5, 'stroke-dasharray="4 8"')) : alt ? `${in3d ? outline(m, `stroke="rgba(8,24,32,.62)" stroke-width="${m.sw[0]}"`) : ""}${outline(m, `stroke="#fff" stroke-width="${small && !m.hex ? 2.6 : 3.5}" stroke-dasharray="${small && !m.hex ? "4 3" : "6 4"}"`)}` : `${outline(m, `stroke="#fff" stroke-width="${m.sw[0]}"`)}${outline(m, `stroke="var(--primary)" stroke-width="${m.sw[1]}"`)}`;
     return `${fill}${o}${lead(m, [bx, by])}<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})"><circle r="${opt.tight ? 8 : bR}" fill="${alt ? "#fff" : "var(--primary)"}" stroke="${alt ? "var(--primary)" : "#fff"}" stroke-width="2"/><text y="${small ? 3.9 : 4.6}" text-anchor="middle" font-size="${small ? 11 : 13}" font-weight="800" fill="${alt ? "var(--primary)" : "#fff"}">${alt ? "B" : "A"}</text></g>`;
   };
   let arrow = "";
-  if (A && B && !A.hex && !opt.tight) {
+  if (A && B && !A.hex && !opt.tight && !(A.road && opt.away)) {
     const [x1, y1] = B.c, [x2, y2] = A.c, L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L, e1 = [x1 + ux * (B.r + 4), y1 + uy * (B.r + 4)], e2 = [x2 - ux * (A.r + 6), y2 - uy * (A.r + 6)];
-    if (L > A.r + B.r + 14) arrow = `<g class="mk-arrow"><line x1="${e1[0]}" y1="${e1[1]}" x2="${e2[0]}" y2="${e2[1]}" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".9"/><line x1="${e1[0]}" y1="${e1[1]}" x2="${e2[0]}" y2="${e2[1]}" stroke="var(--primary)" stroke-width="3" stroke-dasharray="1 7" stroke-linecap="round"/><path d="M${e2[0]},${e2[1]} l${-ux * 11 - uy * 7},${-uy * 11 + ux * 7} M${e2[0]},${e2[1]} l${-ux * 11 + uy * 7},${-uy * 11 - ux * 7}" stroke="var(--primary)" stroke-width="3.4" stroke-linecap="round" fill="none"/></g>`;
+    const over = opt.away && g.hexes.some((h) => { if (!h.number) return false; const [x, y] = xy(h.center), t = Math.max(0, Math.min(L, (x - x1) * ux + (y - y1) * uy)); return Math.hypot(x - x1 - ux * t, y - y1 - uy * t) < DISC + 4; }); // Show: no arrow across a number, A and B say it too
+    if (L > A.r + B.r + 14 && !over) arrow = `<g class="mk-arrow"><line x1="${e1[0]}" y1="${e1[1]}" x2="${e2[0]}" y2="${e2[1]}" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".9"/><line x1="${e1[0]}" y1="${e1[1]}" x2="${e2[0]}" y2="${e2[1]}" stroke="var(--primary)" stroke-width="3" stroke-dasharray="1 7" stroke-linecap="round"/><path d="M${e2[0]},${e2[1]} l${-ux * 11 - uy * 7},${-uy * 11 + ux * 7} M${e2[0]},${e2[1]} l${-ux * 11 + uy * 7},${-uy * 11 - ux * 7}" stroke="var(--primary)" stroke-width="3.4" stroke-linecap="round" fill="none"/></g>`;
   }
   const cp = !B || opt.tight || !d.cls ? null : in3d ? free(B, [bpB, ...(A ? [A.c, bpA] : [])]) : [B.c[0] - B.r * 0.78, B.c[1] - B.r * 0.78], cls = cp ? `${lead(B, cp)}<g transform="translate(${cp[0].toFixed(1)} ${cp[1].toFixed(1)})"><circle r="${bR - 1}" class="rs-cb c-${d.cls}"/><text y="${small ? 3.8 : 4.5}" text-anchor="middle" font-size="${small ? 10.5 : 12}" font-weight="800" fill="#fff">${CLS[d.cls][1]}</text></g>` : "";
   // v1.11 the plan behind A: the road route to the target, and the rival spots it takes away
@@ -380,10 +384,10 @@ export const ReviewGameMixin = {
     try { hand = JSON.parse(rec.st).players[rec.pid].resources; } catch (_) { hand = null; }
     const gp = gpOf(x), B = Math.round(x.win * 100), A = B + gp, cls = clsOf(x), gain = `+${gp}%`;
     const did = tradeShow(x.label), better = tradeShow(x.best.label);
-    return { kind: det?.kind || "eval", pid: rec.pid, i: x.i, t: x.t, s: x.s, e: x.e, size: gp, verified: true, markLabel: CLS[cls][0],
+    return { kind: det?.kind || "eval", seats: x.seats || null, pid: rec.pid, i: x.i, t: x.t, s: x.s, e: x.e, size: gp, verified: true, markLabel: CLS[cls][0],
       line: det?.line || `${better} was stronger`, gain, gainLong: `${gain} win chance was possible`,
       did, better, hand: det?.hand || hand,
-      why: `${det?.kind === "seven" ? `A 7 then took ${det.n} of your ${det.T7} cards. ` : ""}Checked by ${MC}: ${better} kept ${A}% win chance. ${did}: ${B}%.`.replace(/  +/g, " "),
+      why: `${det?.kind === "seven" ? `A 7 then took ${det.n} of your ${det.T7} cards. ` : ""}Checked by ${MC}: A gives ${gp}% more win chance.`.replace(/  +/g, " "),
       cmp: { a: better, b: did, total: "Win chance %", int: true, sa: A, sb: B,
         rows: [{ k: "win", label: "Win chance", a: A, b: B }, { k: "eta", label: "Games simulated", a: x.futures || 0, b: x.futures || 0 }] },
       focus: { a: x.best.focus || det?.focus?.a || null, b: x.focus || det?.focus?.b || null } };

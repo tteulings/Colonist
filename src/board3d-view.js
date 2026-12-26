@@ -4,7 +4,7 @@
 // and Analysis step by step the flat board is there, and 3D comes back by itself. The 3D board never writes to the game and never runs inside the game's own calls:
 // a change only asks for a look at the board a moment later.
 // w90 "Game table" is a second 3D theme: the same board, picked and turned the same way, as cardboard and wood on a table, with real dice (src/board3d/table.js, only loaded
-// for it). So far it is there for every map that is one piece of land; Seafarers and Mist show the 3D world (tableFits).
+// for it). So far it is there for every map but Seafarers, which shows the 3D world (tableFits).
 import { t as tt, onLang } from "./i18n.js";
 import { harbourBadges, harbourScale } from "./themes/art-util.js";
 import { motionReduced, effectivePalette, storedThemeId, saveThemeId, THEMES } from "./themes/manager.js";
@@ -24,16 +24,16 @@ const LEVEL = "colonist_world_level", levelNow = () => (Date.now() / 864e5 - (ge
 export const worldShown = (players = 4, board = "island") => islandStyle({ settings: { board }, players: { length: players } }) === "world";
 export const board3dOn = () => get(KEY) === "3d" && !view?.gaveUp;
 export const board3dTable = () => get(LOOK) === "table";
-/** Can this game be shown on the table? Every map that is one piece of land: the Island, Roar Special, Lake, Isthmus and the random shape; not yet the maps with sea or fog between the tiles. */
+/** Can this game be shown on the table? Every map that is one piece of land: the Island, Roar Special, Lake, Isthmus and the random shape; and Mist, where water and fog are tiles too; not yet Seafarers. */
 export function tableFits(g) {
-  const H = g.geometry?.hexes; return !!H?.length && !g.sea && !g.fog && TABLE_MAPS.includes(g.settings?.board || "island") && !H.some((h) => h.resource === "sea" || h.resource === "fog");
+  const H = g.geometry?.hexes; return !!H?.length && !g.sea && (!!g.fog || (TABLE_MAPS.includes(g.settings?.board || "island") && !H.some((h) => h.resource === "sea" || h.resource === "fog")));
 }
-export const TABLE_MAPS = ["island", "double", "lake", "isthmus", "shape"]; // the maps the game table can show (tableFits looks at the board itself)
+export const TABLE_MAPS = ["island", "double", "lake", "isthmus", "shape", "fog"]; // the maps the game table can show (tableFits looks at the board itself)
 const styleOf = (g) => (board3dTable() && tableFits(g) ? "table" : islandStyle(g)); // which 3D board this game gets
 /** The level of detail that suited this phone (measured, see scene.js grade). After two weeks it may show again what it can do. */
 const tableLevel = () => { const [l, day] = (get(TABLE_LEVEL) || "").split(":"); return l === "full" ? "full" : l && +l > 0 ? +l : l === "light" && Date.now() / 864e5 - day < 14 ? "light" : "full"; };
 /** The line under the themes in Settings while 3D is the pick: what the board really does now ("" for a flat theme). */
-export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? (board3dTable() ? `<span>Not yet on maps with islands or fog: those show the 3D world.</span>` : `<span>Turn and zoom the island.</span>`) : view.gaveUp ? "3D did not work here, so the board is drawn. Tap the style to try again." : "3D stopped for a moment, so the board is drawn. It tries again by itself.");
+export const board3dSub = () => (get(KEY) !== "3d" ? "" : !view?.dead ? (board3dTable() ? `<span>Not yet on maps with more islands: those show the 3D world.</span>` : `<span>Turn and zoom the island.</span>`) : view.gaveUp ? "3D did not work here, so the board is drawn. Tap the style to try again." : "3D stopped for a moment, so the board is drawn. It tries again by itself.");
 /** w85 3D is a theme of its own: its menus, cards and the flat board for picking are Sunny Island's. Going to 3D remembers the drawn style, going back returns to it
  *  (or to `theme`). */
 export function setBoard3d(on, theme = "", look = "") {
@@ -110,7 +110,8 @@ class View {
     if (this.loading) return; if (this.board && this.style !== styleOf(g)) { this.drop(); } if (!this.board) { this.load().then(() => { if (this.lent) this.lentLook(); }); return; }
     this.lentPut(); const v = this.board, r = L.box.getBoundingClientRect(), size = `${Math.round(r.width)}x${Math.round(r.height)}|${this.lentOverlay().map((q) => q.map((n) => Math.round(n / 6))).join(";")}`;
     try {
-      const N = L.box.closest(".rv-show") ? g._rvNear : null, near = N ? `${N.x}|${N.y}|${N.px}` : "", sig = this.mod.boardSig(g), first = L.sig === "", moved = sig !== L.sig || size !== L.size || near !== L.near; if (moved) { L.sig = sig; this.sig = sig; this.markKey = null; v.steep?.(false); v.spots?.(null); v.light?.([]); v.toss?.clear?.(); v.set(this.mod.position(g), 0); v.finish?.(); if (size !== L.size || first) { L.size = size; v.resize(); L.box.querySelector(".rs-marks, .gs-rp-glow")?.setAttribute("viewBox", `0 0 ${Math.round(r.width)} ${Math.round(r.height)}`); } v.home(true); L.near = near; if (N && v.ppu < N.px) { const [x, z] = this.mod.toBoard(g, N.x, N.y); Object.assign(v.view, { d: v.view.d * v.ppu / N.px, x, z }); v.zoomed(); } /* Show: close to the marks, tilted as ever */ }
+      const N = L.box.closest(".rv-show") ? g._rvNear : null, near = N ? `${N.x}|${N.y}|${N.px}` : "", sig = this.mod.boardSig(g), first = L.sig === ""; let moved = sig !== L.sig || size !== L.size || near !== L.near; if (moved) { L.sig = sig; this.sig = sig; this.markKey = null; v.steep?.(false); v.spots?.(null); v.light?.([]); v.toss?.clear?.(); v.set(this.mod.position(g), 0); v.finish?.(); if (size !== L.size || first) { L.size = size; v.resize(); L.box.querySelector(".rs-marks, .gs-rp-glow")?.setAttribute("viewBox", `0 0 ${Math.round(r.width)} ${Math.round(r.height)}`); } v.home(true); L.near = near; }
+      if (N && v.ppu < N.px - 0.5 && v.ready !== false) { const [x, z] = this.mod.toBoard(g, N.x, N.y); Object.assign(v.view, { d: v.view.d * v.ppu / N.px, x, z }); v.zoomed(); moved = true; } /* Show: close to the marks, tilted as ever; again when the board, just made, went back to its first view */
       if (v.ready === false) { if (L.up) L.since = performance.now(); L.up = false; this.canvas.style.visibility = "hidden"; this.lentPut(); if (v.running) v.stop(); /* nothing to draw before there is land; ready starts it */ return; } L.box.querySelector(".b3d-lw")?.remove(); if (!v.running) v.start(); if (moved || !L.up) { this.canvas.paintNow?.(); L.up = true; this.canvas.style.visibility = ""; this.canvas.classList.add("on"); if (L.of) L.of.up?.(); else g._rpMarks?.(); }
     } catch (e) { console.warn("[3D board]", e); this.lentBack(); }
   }
@@ -324,7 +325,7 @@ class View {
   /** The free part of the board, in px from its edges. The lines above and below it are kept for the whole game: a bar that comes, goes or grows never moves the island. */
   pads() {
     if (this.lent) return this.lentPads(); this.spread(); const [ox, oy, W, H] = this.origin, p = this.pads0(); if (!W) return p; const w = document.getElementById("boardWrap").getBoundingClientRect(), right = W - w.width - ox; // seen from the larger picture
-    return { ...p, top: p.top + oy, bottom: p.bottom + H - w.height - oy, left: ox, right, keep: p.keep.map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]), clear: p.under.slice(0, -1).map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]) /* the buttons and the pill, not the corner of the dice: the table's own dice lie where there is room */, moonAt: null };
+    return { ...p, top: p.top + oy, bottom: p.bottom + H - w.height - oy, left: ox, right, keep: p.keep.map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]), clear: p.under.slice(0, -1).map(([a, b, c, d]) => [a + ox, b + oy, c + ox, d + oy]) /* the buttons and the pill, not the corner of the dice: the table's own dice lie where there is room */, roof: oy + 6 /* the bars above the board */, middle: this.g.settings?.board === "isthmus", /* narrow: beside the buttons it would hang on the right with empty table on the left */ moonAt: null };
   }
   pads0() {
     const g = this.g, el = document.getElementById("boardWrap"), w = el.getBoundingClientRect(), box = (q) => { const e = typeof q === "string" ? document.querySelector(q) : q, r = e?.getBoundingClientRect(); return r?.height && r.width ? r : null; }, phone = !!g.isMobileLayout, wide = w.width > w.height;

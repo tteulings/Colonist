@@ -86,6 +86,9 @@ export function aimHtml(x, who, pct) {
 }
 const handHtml = (h) => `<div class="sx-hand rv-hand">${R5.map(([r, l]) => `<span class="sx-card r-${r}${h?.[r] ? "" : " zero"}"><b>${h?.[r] || 0}</b>${l}</span>`).join("")}</div>`;
 
+/** "Road toward …" knows both the road and the corner it goes to: Show marks the road. */
+const roadFirst = (f) => { const k = (q) => (q?.edge != null ? { edge: q.edge } : q); return { a: k(f.a), b: k(f.b) }; };
+
 export const ReviewUiMixin = {
   /** Missed chances per person (pass & play: everyone who played; solo: you). */
   _rvGroups() {
@@ -186,7 +189,7 @@ export const ReviewUiMixin = {
     ctl.innerHTML = `<div class="rvs"><div class="rvs-body" tabindex="0">
       <div class="rvs-top"><i class="rv-dot"></i><div><b>${this._rvTW()} ${f.t} · ${solo ? when : esc(who.name)}</b><small>${f.verified ? "Deep Monte Carlo check · " : ""}${f.markLabel || "Missed chance"} ${k + 1} of ${list.length}${f.gainLong ? ` · ${esc(f.gainLong)}` : ""}</small></div></div>
       ${handHtml(f.hand)}
-      <div class="rvs-vs"><div class="better"><span class="sx-win">A</span><small>Better</small><b>${esc(f.better)}</b></div><div><span class="sx-win alt">B</span>${solo ? "<small>You did</small>" : `<small data-i18n-skip>${esc(who.name)} ${isNL() ? "deed" : "did"}</small>`}<b>${esc(f.did)}</b></div></div>
+      <div class="rvs-vs"><div class="better"><span class="sx-win">A</span><small>Better</small><b>${esc(f.better)}</b></div><div><span class="sx-win alt">B</span>${solo || who.name === "You" ? "<small>You did</small>" : `<small data-i18n-skip>${esc(who.name)} ${isNL() ? "deed" : "did"}</small>`}<b>${esc(f.did)}</b></div></div>
       <p class="rvs-why">${esc(f.why)}</p>
       ${cmpHtml(f.cmp)}</div>
       <div class="rvs-nav"><button type="button" class="rv-btn" data-rvnav="-1"${k ? "" : " disabled"}>‹ Prev</button><button type="button" class="rv-btn pri" data-rvback>${this._rvBackToReview ? "Back to review" : "Back to results"}</button><button type="button" class="rv-btn" data-rvnav="1"${k < list.length - 1 ? "" : " disabled"}>Next ›</button></div>
@@ -197,6 +200,10 @@ export const ReviewUiMixin = {
     const cv = ui.querySelector(".gs-rp-board canvas"), br = cv.parentElement.getBoundingClientRect();
     this._rpOpen(cv, Math.round(br.width), Math.round(br.height));
     this._rpSeek(f.s, f.e); this._rvShowZoom(f.focus, Math.round(br.width), Math.round(br.height));
+    { // the win chances of this moment: what the review measured for the move you made (B on the card), else the estimate. (They stood still at those of the start.)
+      const put = (p, exact) => { if (!ui.isConnected || this._rvShowF !== f) return; ui.querySelectorAll(".gs-vpr").forEach((row) => { const el = row.querySelector(".gs-vpw"), v = p?.[+row.dataset.pid]; el.className = `gs-vpw${v == null ? " wait" : exact ? " exact" : " est"}`; el.textContent = v == null ? "…" : `${exact ? "" : "≈"}${Math.round(v * 100)}%`; el.title = exact ? "From the Game review (deep Monte Carlo)" : "Estimate"; }); };
+      this._rvShowF = f; const sum = f.seats?.length === this.players.length ? f.seats.reduce((a, b) => a + b, 0) : 0, O = this._rp?.odds; if (sum) put(f.seats.map((v) => v / sum), true); else if (O && !O.na) { put(null); O.at(f.s, f.e).then((p) => put(p || O.get(f.s), false)); }
+    }
     const st = this._st, maxV = Math.max(this.winPoints, ...st.vp[st.N]);
     ui.querySelectorAll(".gs-vpr").forEach((row) => { const v = st.vp[Math.min(f.s, st.N)][+row.dataset.pid]; row.querySelector("b").style.width = `${(v / maxV) * 100}%`; row.querySelector(".gs-vpv").textContent = v; });
     const glow = ui.querySelector(".gs-rp-glow");
@@ -207,7 +214,8 @@ export const ReviewUiMixin = {
 
   /** w111 Close enough to read: where the whole map would be too small in this box, the part round the marks, always as large. Both boards use the same place (g._rvNear). */
   _rvShowZoom(focus, w, h) {
-    const g = this.geometry, pts = [focus?.a, focus?.b].filter(Boolean).map((f) => rvPos(g, f)), fit = this.view, near = 38 / g.hexSize; this._rvNear = null;
+    focus = focus && roadFirst(focus);
+    const g = this.geometry, pts = [focus?.a, focus?.b].filter(Boolean).map((f) => rvPos(g, f)), fit = this.view, near = 54 / g.hexSize; this._rvNear = null;
     if (!pts.length || fit.scale >= near) return;
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), m = g.hexSize * 1.3, X = [Math.min(...xs) - m, Math.max(...xs) + m], Y = [Math.min(...ys) - m, Math.max(...ys) + m], sc = Math.max(fit.scale, Math.min(near, w / (X[1] - X[0]), h / (Y[1] - Y[0])));
     const mid = (lo, hi, off, size) => { const a = -off / fit.scale + size / 2 / sc, b = (size - off) / fit.scale - size / 2 / sc; return Math.max(a, Math.min(b, (lo + hi) / 2)); }, x = mid(...X, fit.offsetX, w), y = mid(...Y, fit.offsetY, h); // no further than the edge of the map
@@ -217,7 +225,7 @@ export const ReviewUiMixin = {
 
   /** A (better: teal ring + letter) and B (what was done: white dashed ring) on the board. */
   _rvMarks(focus) {
-    if (!focus) return "";
+    if (!focus) return ""; focus = roadFirst(focus);
     return `<g class="rv-marks">${rvMarks(this, { same: true, x: {} }, focus.a, focus.b, { away: true })}</g>`; // w111 the same marks as on a step, on either board
   },
 };

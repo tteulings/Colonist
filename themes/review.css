@@ -36,6 +36,8 @@
 .rvs { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
 .rvs-body { display: grid; gap: 8px; align-content: start; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
 .rvs-nav { flex: none; }
+.rvs-nav .rv-btn { padding: 0 8px; }
+.rvs-nav .rv-btn:not(.pri) { white-space: nowrap; }
 @media (max-height: 560px) { .gs-replay.rv-show .gs-rp-board { height: 45%; } }
 .rvs-top { display: flex; align-items: center; gap: 8px; }
 .rvs-top b { display: block; font: 800 15px/1.2 var(--font-body); color: var(--heading); }
