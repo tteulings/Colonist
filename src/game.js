@@ -2046,6 +2046,7 @@ class ColonistFullGame extends GameCore {
    *  "centred" as the zoom approaches fit (so the fitted board never drifts, and pinches stay anchored). */
   _clampView(v = this.view) {
     if (!this.geometry) return v;
+    const step = this._aiStepView?.(); if (step && Math.abs(v.scale - step.scale) < 1e-3 && Math.abs(v.offsetX - step.offsetX) + Math.abs(v.offsetY - step.offsetY) < 2) return v; // w111 Analysis step by step has its own place
     const { box, vp } = this._viewFrame();
     v.scale = clamp(v.scale, this._minScale(), this._maxScale());
     const t = clamp((v.scale / this._minScale() - 1) / 0.06, 0, 1);
@@ -7588,6 +7589,7 @@ class ColonistFullGame extends GameCore {
 
   /** The fitted view (also records the fit scale = minimum zoom). */
   _fitTarget(whole = false) {
+    const step = this._aiStepView?.(); if (step) return step; // w111 Analysis step by step: the map stays above the card
     // v2.0.34 while a steal picker sits over the bottom of the board (_trayUp, phones) the board is fitted into the room above it, but the harbour
     // pills keep the sizing of the last fit without it: a new pill size / clearance / font floor means a fresh harbour layout for every step of
     // the search below (4-8 s on a desktop core for a 60-70 hex Seafarers map, far longer on a phone: the game froze when you chose whom to rob)
