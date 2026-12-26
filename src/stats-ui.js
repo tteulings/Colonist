@@ -13,6 +13,7 @@
 // Colours: player colours only where a player is meant (house colours, --pN); everything else the theme ink
 // at low contrast with ONE accent (the theme's primary teal); heat = one warm gold ramp (--gs-heat).
 // Styles: themes/stats.css.
+import { landNow } from "./resources.js";
 import { icon, dieSvg, motionReduced, avatarAnimOn } from "./themes/manager.js";
 import { oicon } from "./ui-icons.js";
 import * as MGR from "./themes/manager.js"; // namespace import: a stale cached manager.js without the v1.99.3 look helpers must not break this module
@@ -581,10 +582,10 @@ export const StatsUiMixin = {
     this.ctx = c.getContext("2d"); this.boardWidth = w; this.boardHeight = h; this.pixelRatio = dpr; this.view = view; this.highlightRoll = null;
     const anims = this.boardRenderer?.anims;
     try {
-      if (this.boardRenderer) { this.boardRenderer.anims = []; this.boardRenderer.draw(performance.now()); } else this.drawCanvasScene();
+      if (this.boardRenderer) { this.boardRenderer.anims = []; this.boardRenderer.land = landNow(); this.boardRenderer.draw(performance.now()); } else this.drawCanvasScene();
     } catch (e) { console.warn("board still failed", e); } finally {
       this.ctx = save.ctx; this.boardWidth = save.bw; this.boardHeight = save.bh; this.pixelRatio = save.pr; this.view = save.view; this.highlightRoll = save.hl;
-      if (this.boardRenderer) { this.boardRenderer.anims = anims || []; this.boardRenderer.requestDraw(); }
+      if (this.boardRenderer) { this.boardRenderer.land = null; this.boardRenderer.anims = anims || []; this.boardRenderer.requestDraw(); }
     }
     return { canvas: c, view, dpr };
   },

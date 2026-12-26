@@ -6,7 +6,7 @@ import { histProgress, histRow, botsFacts } from "./post-facts.js";
 import { modelOf, tableOf, ptsAtStep, boardFor, momentFor } from "./post-model.js";
 import { stdGeo, hexCorners } from "./lessons-geo.js";
 import { isMapBoard, mapName, isSeaBoard, boardKind } from "./sim/index.js"; // v1.99.3
-import { RES_COLOR } from "./resources.js";
+import { RES_COLOR, landFill } from "./resources.js";
 import { youVsLevels, wilsonPct } from "./review/analysis-facts.js";
 import { BOT_PROFILES as P, profileMini } from "./bot-profiles.js";
 import { BOT_STATS, accOf, winOf, MEASURED_TABS, FAIR } from "./bot-stats.js";
@@ -207,7 +207,7 @@ function board(g, T0) {
   const draw = () => {
     const s = stops[cur], S = 30; const xs = geo.hexes.flatMap((h) => hexCorners(h)).map((q) => q.x * S), ys = geo.hexes.flatMap((h) => hexCorners(h)).map((q) => q.y * S);
     const x0 = Math.min(...xs) - 6, y0 = Math.min(...ys) - 6, W = Math.max(...xs) - x0 + 6, H = Math.max(...ys) - y0 + 6;
-    const hexes = geo.hexes.map((h) => { const b = bd[h.id], c = hexCorners(h).map((q) => `${(q.x * S).toFixed(1)},${(q.y * S).toFixed(1)}`).join(" "); return `<polygon points="${c}" fill="${RES_COLOR[b.res] || "#D9C79A"}" stroke="#fff" stroke-width="2"/>${b.num ? `<circle cx="${(h.x * S).toFixed(1)}" cy="${(h.y * S).toFixed(1)}" r="10" fill="#faf3e0"/><text x="${(h.x * S).toFixed(1)}" y="${(h.y * S + 4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="${b.num === 6 || b.num === 8 ? "#B8312A" : "#2c1810"}">${b.num}</text>` : ""}`; }).join("");
+    const hexes = geo.hexes.map((h) => { const b = bd[h.id], c = hexCorners(h).map((q) => `${(q.x * S).toFixed(1)},${(q.y * S).toFixed(1)}`).join(" "); return `<polygon points="${c}" fill="${landFill(b.res, RES_COLOR[b.res] || "#D9C79A")}" stroke="#fff" stroke-width="2"/>${b.num ? `<circle cx="${(h.x * S).toFixed(1)}" cy="${(h.y * S).toFixed(1)}" r="10" fill="#faf3e0"/><text x="${(h.x * S).toFixed(1)}" y="${(h.y * S + 4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="${b.num === 6 || b.num === 8 ? "#B8312A" : "#2c1810"}">${b.num}</text>` : ""}`; }).join("");
     const own = new Map(), roads = [];
     (st.stepEvents || []).forEach((evs, k) => (evs || []).forEach((e) => { const t = k === 0 ? 0 : st.turnOf[k]; if (t > s.T && !(s.T === 0 && k === 0)) return; if (e[1] === "b") { if (e[3] === "s") own.set(e[4], [e[2], 1]); else if (e[3] === "c") own.set(e[4], [e[2], 2]); else if (e[3] === "r") roads.push([e[2], e[4]]); } }));
     const rd = roads.map(([q, id]) => { const ed = geo.edges[id]; if (!ed) return ""; const a = geo.nodes[ed.a], b2 = geo.nodes[ed.b]; return `<line x1="${(a.x * S).toFixed(1)}" y1="${(a.y * S).toFixed(1)}" x2="${(b2.x * S).toFixed(1)}" y2="${(b2.y * S).toFixed(1)}" stroke="${col(q)}" stroke-width="5" stroke-linecap="round"/>`; }).join("");
