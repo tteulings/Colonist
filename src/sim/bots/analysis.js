@@ -468,11 +468,11 @@ export const AnalysisCore = {
     const S = [], where = d.pick && Object.values(d.pick).some((v) => v != null) ? d.pick : null, opts = d.alts?.length && where && d.alts.every((x) => x.focus) ? [{ label: where.node != null ? `Spot on ${this._spotLabel(where.node)}` : where.city != null ? `City on ${this._spotLabel(where.city)}` : d.title, score: d.score, focus: where, chosen: true }, ...d.alts].map((x, i) => ({ ...x, letter: "ABCD"[i] })) : null;
     const seen = { nodes: d.kind === "setupRoad" ? [] : d.nodes, cities: d.cities, edges: d.edges, hexes: d.hexes, ...(opts ? { noLabels: true, badges: opts.map((x) => ({ text: x.letter, ...x.focus, ...(x.chosen ? {} : { tone: "alt" }) })) } : {}) };
     const n = (seen.nodes?.length || 0) + (d.cities?.length || 0) + (d.edges?.length || 0) + (d.hexes?.length || 0);
-    if (n) S.push({ title: "What it looked at", sub: `${n} candidate${n > 1 ? "s" : ""} on the board`, rows: [], overlay: seen });
+    if (n) S.push({ title: "What it looked at", sub: `${n} candidate${n > 1 ? "s" : ""} on the board`, rows: [], overlay: { ...seen, badges: null } });
     if (d.offers?.length) S.push({ title: "Offers", sub: `${d.offers.length} considered`, rows: d.offers.slice(0, 4).map((o) => ({ label: `${cardsText(o.give)} → ${cardsText(o.get)}`, sub: o.skip ? "not closer" : o.answers.map((x) => `${this.players[x.pid].name} ${x.ok ? "✓" : x.ok === false ? "✗" : "?"}`).join(" · ") || "no taker", vt: "none" })), overlay: {} });
     if (opts) S.push({ title: "Options", sub: "with the score of each", rows: opts.map((x) => ({ letter: x.letter, label: x.label, v: x.score, vt: Number.isFinite(x.score) ? "score" : "none", chosen: !!x.chosen, focus: x.focus })), overlay: seen });
     else if (d.alts?.length) S.push({ title: "Next best", sub: "what it passed on", rows: d.alts.map((x) => ({ label: x.label, v: x.score, vt: Number.isFinite(x.score) ? "score" : "none", bar: x.score })), overlay: seen });
-    S.push({ title: "Choice", sub: d.title, text: d.note || "", rows: [], overlay: { ...seen, ...(opts ? { badges: [seen.badges[0]] } : {}), pick: d.pick || {}, focus: where } });
+    S.push({ title: "Choice", sub: opts ? `A · ${opts[0].label}` : d.title, text: d.note || "", rows: [], overlay: { ...seen, ...(opts ? { badges: [seen.badges[0]] } : {}), pick: d.pick || {}, focus: where } });
     return S;
   },
 
