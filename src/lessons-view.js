@@ -2,7 +2,7 @@
 // short lines under an example (derived from the hexes of THAT example), the move tiles for moves that have no spot, and the answers to the three preset questions.
 // Words: L(en, nl) picks by the app language (the page redraws on a language change); counts agree with their noun ("1 potje", "2 potjes").
 import { stdGeo, hexCorners } from "./lessons-geo.js";
-import { RES_COLOR, RES_ICON_URL, resName } from "./resources.js";
+import { RES_COLOR, RES_ICON_URL, resName, landFill } from "./resources.js";
 /** a resource as the app's own icon (not a plain colour dot: wood green and brick red would read as good and bad) */
 export const resIcon = (r, title = "") => `<img class="lc-rd" src="${RES_ICON_URL[r] || ""}" alt="" ${title ? `title="${esc(title)}" ` : ""}draggable="false">`;
 import { lang, dateLocale, num, tn } from "./i18n.js";
@@ -39,7 +39,7 @@ export function cropSvg(board, spec, { w = 150, color = "#D1453A", label = "" } 
   const hex = (h) => {
     const cs = hexCorners(h).map((q) => `${(q.x * SC).toFixed(1)},${(q.y * SC).toFixed(1)}`).join(" "), cx = h.x * SC, cy = h.y * SC, des = !h.num, red = h.num === 6 || h.num === 8;
     const dx = cx - at.x * SC, dy = cy - at.y * SC, dl = Math.hypot(dx, dy) || 1, ix = cx + (dx / dl) * 15, iy = cy + (dy / dl) * 15;
-    return `<g data-hex="${h.id}" data-res="${h.res}" data-num="${h.num || 0}"><polygon points="${cs}" fill="${RES_COLOR[h.res] || "#D9C79A"}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>`
+    return `<g data-hex="${h.id}" data-res="${h.res}" data-num="${h.num || 0}"><polygon points="${cs}" fill="${landFill(h.res, RES_COLOR[h.res] || "#D9C79A")}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>`
       + (ICON[h.res] && k !== "h" ? `<g transform="translate(${(ix - 5.5).toFixed(1)},${(iy - 5.5).toFixed(1)}) scale(1.1)" fill="#fff" fill-opacity=".92">${ICON[h.res]}</g>` : "")
       + (des ? "" : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11.5" fill="#faf3e0" stroke="rgba(0,0,0,.25)" stroke-width=".8"/><text x="${cx.toFixed(1)}" y="${(cy + 1).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="${red ? "#B8312A" : "#2c1810"}" font-family="Inter,sans-serif">${h.num}</text>`
         + Array.from({ length: PIP[h.num] }, (_, j) => `<circle cx="${(cx + (j - (PIP[h.num] - 1) / 2) * 3.1).toFixed(1)}" cy="${(cy + 7.2).toFixed(1)}" r="1.15" fill="${red ? "#B8312A" : "#2c1810"}"/>`).join("")) + `</g>`;
