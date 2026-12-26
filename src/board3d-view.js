@@ -257,8 +257,8 @@ class View {
   /** w93 While the start screen lies over the board: build the 3D board, the island that is there and its first picture, each in a quiet moment. Opening a game then only has to show it. */
   async prepare() {
     if (this.board || this.loading || this.tried || !document.body?.dataset.gameReady || document.getElementById("splash") || document.hidden) return; this.tried = true;
-    const quiet = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 1000 }) : setTimeout(r, 80))), still = () => this.on && this.board && !this.shown && !this.dead && this.covered();
-    await quiet(); if (!this.on || this.dead || this.board || this.loading) return; await this.load(true); if (!this.covered()) { this.look(); return; }
+    const quiet = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 1000 }) : setTimeout(r, 80))), still = () => this.on && this.board && !this.lent /* a puzzle or review that came meanwhile has the board: never the island of your game in it */ && !this.shown && !this.dead && this.covered();
+    await quiet(); if (!this.on || this.dead || this.board || this.loading) return; await this.load(true); if (this.lent) { this.tried = false; return; } if (!this.covered()) { this.look(); return; }
     try { await quiet(); if (!still()) return; const sig = this.mod.boardSig(this.g); this.board.set(this.mod.position(this.g), 0); this.sig = sig; await quiet(); if (still()) { this.spread(); this.board.resize(); if (this.board.ready !== false) this.canvas.paintNow?.(); } } catch (e) { console.warn("[3D board]", e); this.sig = ""; /* the game itself tries again, and says so if it fails */ }
   }
   /** The code and an empty 3D board. early: nobody waits for it yet, so a failure is not told; opening a game tries again. */
