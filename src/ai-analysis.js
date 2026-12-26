@@ -390,13 +390,15 @@ const AnalysisMixinUi = {
     ctx.restore();
   },
 
+  _aiStepMode(on) { const c = this.app?.classList; if (!c || c.contains("ana-step") === on) return; c.toggle("ana-step", on); this._renderRushOffers?.(); }, // a trade offer waits as long as the card is there
+
   // ── panel ─────────────────────────────────────────────────────────────────
   _renderAnalysis() {
     const a = this.analysis;
     if (!a) return;
     let el = document.getElementById("aiPanel");
     const show = a.on && !a.lab && !this.onboardingHold && !!this.players?.length;
-    if (!show) { if (el) el.hidden = true; this.app?.classList.remove("ana-step"); return; }
+    if (!show) { if (el) el.hidden = true; this._aiStepMode(false); return; }
     if (!el) {
       el = document.createElement("section");
       el.id = "aiPanel";
@@ -436,7 +438,7 @@ const AnalysisMixinUi = {
     const min = a.min || this._aiAutoMin(); // v0.91: folded on your turn (it showed the last bot's decision over a third of the board)
     el.classList.toggle("min", min);
     el.classList.toggle("stepping", !!a.stepView && !min); // v0.87: a short step card, the board stays visible
-    this.app?.classList.toggle("ana-step", !!a.stepView && !min && !!this.isMobileLayout && innerHeight > innerWidth); // w111 a phone: the card lies over the hand and the buttons while you step through, the board gets their room
+    this._aiStepMode(!!a.stepView && !min && !!this.isMobileLayout && innerHeight > innerWidth); // w111 a phone: the card lies over the hand and the buttons while you step through, the board gets their room
     el.classList.toggle("held", this._aiHeld());
     const d = a.last;
     const p = d ? this.players[d.pid] : null;

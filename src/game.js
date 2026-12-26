@@ -53,7 +53,7 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2218"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2219"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -3115,7 +3115,7 @@ class ColonistFullGame extends GameCore {
         own.left = CLASSIC_OFFER_MS;
         const tick = () => {
           if (this.pendingIncomingTrade?.id !== id) return;
-          if (!this._offerHeld && !this._counter) own.left -= 100; // w89 the clock stands still while you write a counter-offer
+          if (!this._offerHeld && !this._counter && !this.app?.classList.contains("ana-step")) own.left -= 100; // w89 the clock stands still while you write a counter-offer
           if (own.left > 0) { this._later(tick, 100); return; }
           this.emit({ type: "tradeAnswered", answer: "expired", from: fromPlayer.id });
           this.resolveIncomingTrade(false, true);
@@ -3551,10 +3551,10 @@ class ColonistFullGame extends GameCore {
     const human = pit?.to || this._me();
     const collapsed = !!this.rush && !!this._offersCollapsed && queue.length > 0; // v0.93: folded into a small "offers" pill
     // v2.00.6 while the robber / steal picker is open the offer card waits (its clock stands still in a 7 anyway): it sat on the lower third of the victim buttons
-    const yielding = (!!this.rush && this._offersYield()) || !!this._counter; // w89 (also while its counter-offer is being written)
+    const stepping = !!this.app?.classList.contains("ana-step") /* w111 the step card of the Analysis lies where the offer stands: it waits, clock and all, until you close the card */, yielding = (!!this.rush && this._offersYield()) || !!this._counter || stepping; // w89 (also while its counter-offer is being written)
     if (!yielding && el.classList.contains("yield")) this._offerTapBlockUntil = Math.max(this._offerTapBlockUntil || 0, performance.now() + 450); // back under your finger: the tap that placed a road must not answer it
     el.classList.toggle("yield", yielding);
-    el.classList.toggle("held", !!this._offerHeld || !!this._counter);
+    el.classList.toggle("held", !!this._offerHeld || !!this._counter || stepping);
     const key = queue.map((o) => o.id + (this._counterSource(o.id)?.raw.countered ? "c" : "") + (this._counterAllowed(this._counterSource(o.id)) ? "k" : "")).join(",") + this.theme?.id + "|" + collapsed + "|" + (human ? human.id + ":" + RESOURCES.map((r) => human.resources[r]).join(",") : "");
     if (key === this._lastOffersKey) return;
     this._lastOffersKey = key;
