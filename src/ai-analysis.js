@@ -15,6 +15,7 @@ export const AI_DIMS = [
   ["placement", "Placement"], ["expansion", "Expansion"], ["trading", "Trading"], ["devCards", "Dev Cards"], ["awareness", "Awareness"],
 ];
 import { RES_EN as RES_LABEL } from "./resources.js";
+import { isNL } from "./i18n.js";
 const KEY = "colonist.aiAnalysis";
 const MIN_KEY = "colonist.aiAnalysisMin";
 const UNIT = "AI score — higher is better";
@@ -81,11 +82,7 @@ const AnalysisMixinUi = {
     if (!pts.length) [...(d.nodes || []), ...(d.cities || [])].slice(0, 8).forEach((n) => nodeP(n.id));
     if (!pts.length) (d.hexes || []).slice(0, 6).forEach((h) => hexP(h.id));
     if (!pts.length) return;
-    if (this.app?.classList.contains("ana-step")) { // w111 a phone: the whole map above the card, at one place for every step, as on the 3D board
-      const cr = this.canvas.getBoundingClientRect(), { box, vp } = this._viewFrame(), top = 16, bottom = this._aiStepTop() - cr.top - 12, W = vp.W, bw = box.maxX - box.minX, bh = box.maxY - box.minY; if (bottom - top < 60) return;
-      const scale = clampN(Math.min(W / bw, (bottom - top) / bh), this._minScale() * 0.5, this._maxScale()); if (!a.stepPrevView) a.stepPrevView = { ...this.view };
-      Object.assign(this.view, { scale, offsetX: vp.l + W / 2 - ((box.minX + box.maxX) / 2) * scale, offsetY: (top + bottom) / 2 - ((box.minY + box.maxY) / 2) * scale }); this._viewChanged?.(); return;
-    }
+    const whole = this._aiStepView(); if (whole) { if (!a.stepPrevView) a.stepPrevView = { ...this.view }; Object.assign(this.view, whole); this._viewChanged?.(); return; }
     const cr = this.canvas.getBoundingClientRect(), pr = panel.getBoundingClientRect();
     const { vp } = this._viewFrame();
     const top = vp.t + 8, bottom = Math.min(vp.t + vp.H, pr.top - cr.top) - 10, left = vp.l + 6, right = vp.l + vp.W - 6;
@@ -100,6 +97,14 @@ const AnalysisMixinUi = {
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     Object.assign(this.view, { scale, offsetX: (left + right) / 2 - cx * scale, offsetY: (top + bottom) / 2 - cy * scale });
     this._viewChanged?.();
+  },
+
+  /** w111 Step through on a phone, on the drawn board: the whole map above the card, at one place for every step, as on the 3D board. Null: not now. */
+  _aiStepView() {
+    if (!this.app?.classList.contains("ana-step") || !this.geometry || this._b3d?.shown) return null; const low = this._aiStepTop(); if (low == null) return null;
+    const { box, vp } = this._viewFrame(), top = 16, bottom = low - this.canvas.getBoundingClientRect().top - 12, bw = box.maxX - box.minX, bh = box.maxY - box.minY; if (bottom - top < 60) return null;
+    const scale = clampN(Math.min(vp.W / bw, (bottom - top) / bh), this._minScale() * 0.5, this._maxScale());
+    return { scale, offsetX: vp.l + vp.W / 2 - ((box.minX + box.maxX) / 2) * scale, offsetY: (top + bottom) / 2 - ((box.minY + box.maxY) / 2) * scale };
   },
 
   /** w111 The top of the step card at the tallest it can get, in px of the page: what is above it is for the board, the same for every step. */
@@ -144,7 +149,8 @@ const AnalysisMixinUi = {
       const lo = Math.min(...v), hi = Math.max(...v);
       return (s) => (!Number.isFinite(s) ? 0 : hi - lo < 1e-9 ? 1 : (s - lo) / (hi - lo));
     };
-    const label = (x, y, text, strong = false) => {
+    const nl = isNL(), label = (x, y, text, strong = false) => {
+      if (nl) text = text.replace(".", ",");
       ctx.font = `${strong ? 800 : 700} ${(strong ? 12 : 10.5) * px}px ${font}`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
@@ -439,7 +445,7 @@ const AnalysisMixinUi = {
       ? `<button type="button" data-ai="resume" class="on" aria-label="Resume bots" title="Resume">${IC.play}</button>`
       : `<button type="button" data-ai="pause" aria-label="Pause bots" title="Pause">${IC.pause}</button>`}
       <button type="button" data-ai="step" aria-label="Step: next decision" title="Step (next decision)">${IC.step}</button></span>`;
-    const who = p ? `<i class="aip-dot" style="background:${p.color}"></i><b class="aip-t"><span class="aip-n">${esc(p.name)}</span> · ${esc(d.title)}</b>` : `<b class="aip-t">${a.paused ? "Paused" : "Waiting for a bot move…"}</b>`;
+    const who = p ? `<i class="aip-dot" style="background:${p.color}"></i><b class="aip-t"><span class="aip-n">${esc(p.name)}</span> · <span>${esc(d.title)}</span></b>` : `<b class="aip-t">${a.paused ? "Paused" : "Waiting for a bot move…"}</b>`;
     const score = d && d.score != null ? `<span class="aip-sc" title="${UNIT}">${fmt(d.score)}</span>` : "";
     const head = `<div class="aip-head">${who}${score}${ctl}<button type="button" class="aip-min" data-ai="min" aria-expanded="${!min}" aria-label="${min ? "Show details" : "Hide details"}">${IC.chev}</button></div>`;
     let body = "";
