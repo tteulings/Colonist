@@ -47,6 +47,8 @@ export function makePace({ cap, level = "full", past = {}, table = false, set, l
       bad = Math.max(0, bad - 1); if (low && (good += 1) >= wait) { good = 0; low = low + 0.35 >= rest ? 0 : low + 0.35; use(); }
     },
     get ratio() { return now; }, get lean() { return lean; }, get done() { return done; }, get moving() { return moving; }, get rest() { return rest; }, get drive() { return drive; }, get ms() { return ms; },
+    /** Measured, and there is time to spare. */
+    get roomy() { return done && ms > 0 && ms <= lim.rest; },
     /** For "Report a problem": level, pixels in use now, at rest, while moving, ms a picture. */
     get note() { return `${lean ? "light" : "full"} px ${now}/${rest}/${drive} max ${round(cap)} gpu ${ms || "?"}ms${done ? "" : " measuring"}`; },
   };
