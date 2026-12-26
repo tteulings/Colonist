@@ -1960,6 +1960,9 @@ html[data-motion="reduced"] .rush-offer.classic .offer-time i { animation: none 
   color: var(--ink); font-family: var(--font-body); font-size: 12px; padding: 6px 8px 8px 12px; box-sizing: border-box;
 }
 .ai-panel.min { padding-bottom: 6px; }
+/* w111 a phone, step through: the card slides down over the hand and the buttons, the board gets their room (two fingers still zoom) */
+.app.ana-step :is(.dock, .board-tools) { visibility: hidden; }
+.app.ana-step .ai-panel.stepping { position: fixed; bottom: calc(8px + env(safe-area-inset-bottom)) !important; }
 .ai-panel .aip-head { display: flex; align-items: center; gap: 7px; min-height: 32px; }
 .ai-panel .aip-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.8); }
 .ai-panel .aip-t { font-family: var(--font-display); font-weight: var(--display-weight); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }

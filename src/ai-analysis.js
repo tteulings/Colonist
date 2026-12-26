@@ -15,6 +15,7 @@ export const AI_DIMS = [
   ["placement", "Placement"], ["expansion", "Expansion"], ["trading", "Trading"], ["devCards", "Dev Cards"], ["awareness", "Awareness"],
 ];
 import { RES_EN as RES_LABEL } from "./resources.js";
+import { isNL } from "./i18n.js";
 const KEY = "colonist.aiAnalysis";
 const MIN_KEY = "colonist.aiAnalysisMin";
 const UNIT = "AI score — higher is better";
@@ -67,9 +68,11 @@ const AnalysisMixinUi = {
   /** v0.87 Step through (in game): move the board so what the step marks sits in the visible part above the
    *  step card (zooming in a little if needed); Close puts the view back. */
   _aiStepFrame() {
+    if (this._b3d?.shown) { this._b3d.ana(); return; } // w111 the 3D board makes its own room above the card
     const a = this.analysis, sv = a?.stepView;
     const panel = document.getElementById("aiPanel");
     if (!sv || !this.geometry || !panel || !this.canvas) return;
+    const whole = this._aiStepView(); if (whole) { if (!a.stepPrevView) a.stepPrevView = { ...this.view }; this._stopViewMotion?.(); Object.assign(this.view, whole); this._viewChanged?.(); return; }
     const d = this._analysisShown() || {};
     const g = this.geometry, pts = [];
     const nodeP = (id) => g.nodes[id] && pts.push({ x: g.nodes[id].x, y: g.nodes[id].y });
@@ -94,6 +97,20 @@ const AnalysisMixinUi = {
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     Object.assign(this.view, { scale, offsetX: (left + right) / 2 - cx * scale, offsetY: (top + bottom) / 2 - cy * scale });
     this._viewChanged?.();
+  },
+
+  /** w111 Step through on a phone, on the drawn board: the whole map above the card, at one place for every step, as on the 3D board. Null: not now. */
+  _aiStepView() {
+    if (!this.app?.classList.contains("ana-step") || !this.geometry || this._b3d?.shown) return null; const low = this._aiStepTop(); if (low == null) return null;
+    const { box, vp } = this._viewFrame(), top = 16, bottom = low - this.canvas.getBoundingClientRect().top - 12, bw = box.maxX - box.minX, bh = box.maxY - box.minY; if (bottom - top < 60) return null;
+    const scale = clampN(Math.min(vp.W / bw, (bottom - top) / bh), this._minScale() * 0.5, this._maxScale());
+    return { scale, offsetX: vp.l + vp.W / 2 - ((box.minX + box.maxX) / 2) * scale, offsetY: (top + bottom) / 2 - ((box.minY + box.maxY) / 2) * scale };
+  },
+
+  /** w111 The top of the step card at the tallest it can get, in px of the page: what is above it is for the board, the same for every step. */
+  _aiStepTop() {
+    const el = document.getElementById("aiPanel"), r = el?.getBoundingClientRect(), card = r?.height ? el.querySelector(".sx-card1") : null; if (!r?.height) return null;
+    const tall = card ? r.height - card.offsetHeight + (parseFloat(getComputedStyle(card).maxHeight) || 0) : 0; return Math.min(r.top, r.bottom - tall);
   },
 
   // ── board overlay (both renderers call this in world coordinates) ─────────
@@ -125,15 +142,16 @@ const AnalysisMixinUi = {
     if (!d) return;
     const g = this.geometry;
     const px = 1 / (this.view.scale || 1); // world units per CSS pixel
-    const hs = g.hexSize;
+    const hs = g.hexSize, font = getComputedStyle(document.body).fontFamily || "sans-serif";
     const color = this.players?.[d.pid]?.color || "#3C75C6";
     const norm = (list) => {
       const v = list.map((x) => x.s).filter(Number.isFinite);
       const lo = Math.min(...v), hi = Math.max(...v);
       return (s) => (!Number.isFinite(s) ? 0 : hi - lo < 1e-9 ? 1 : (s - lo) / (hi - lo));
     };
-    const label = (x, y, text, strong = false) => {
-      ctx.font = `${strong ? 800 : 700} ${(strong ? 12 : 10.5) * px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const nl = isNL(), label = (x, y, text, strong = false) => {
+      if (nl) text = text.replace(".", ",");
+      ctx.font = `${strong ? 800 : 700} ${(strong ? 12 : 10.5) * px}px ${font}`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
       ctx.lineWidth = 3.2 * px; ctx.strokeStyle = "rgba(20,32,44,.82)"; ctx.strokeText(text, x, y);
@@ -240,7 +258,7 @@ const AnalysisMixinUi = {
         if (ctx.roundRect) ctx.roundRect(x - r, y - r, 2 * r, 2 * r, 4 * px); else ctx.rect(x - r, y - r, 2 * r, 2 * r);
         ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 3 * px; ctx.fill(); ctx.shadowBlur = 0;
         ctx.lineWidth = 2 * px; ctx.strokeStyle = color; ctx.stroke();
-        ctx.font = `800 ${11 * px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+        ctx.font = `800 ${11 * px}px ${font}`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#22302F";
         ctx.fillText(String(i + 1), x, y + 0.5 * px);
       });
@@ -256,24 +274,18 @@ const AnalysisMixinUi = {
         if (b.edge != null && g.edges[b.edge]) { const [a, c] = g.edges[b.edge].nodes.map((n) => g.nodes[n]); return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }; }
         return null;
       };
-      // v0.89 polish: badges that would sit on top of each other (close spots on a small board) are pushed
-      // apart, each keeping a short leader line to its own spot
-      ctx.font = `800 ${11.5 * px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-      const placed = d.badges.map((b) => { const p = at(b); return p ? { b, p: { ...p }, home: p, w: Math.max(18 * px, ctx.measureText(b.text).width + 10 * px) } : null; }).filter(Boolean);
-      for (let it = 0; it < 24; it += 1) {
-        let moved = false;
-        for (let i = 0; i < placed.length; i += 1) for (let j = i + 1; j < placed.length; j += 1) {
-          const A = placed[i], B = placed[j];
-          if (A.b.edge != null || B.b.edge != null) continue;
-          let dx = B.p.x - A.p.x, dy = B.p.y - A.p.y, dist = Math.hypot(dx, dy);
-          const need = (Math.max(A.w, 18 * px) + Math.max(B.w, 18 * px)) / 2 + 2 * px;
-          if (dist >= need) continue;
-          if (dist < 1e-6) { dx = 1; dy = 0; dist = 1; }
-          const k = (need - dist) / 2 / dist;
-          A.p.x -= dx * k; A.p.y -= dy * k; B.p.x += dx * k; B.p.y += dy * k; moved = true;
-        }
-        if (!moved) break;
-      }
+      // w111: a badge stands at its own spot, or as close to it as it can without lying on a number or on another badge; one that had to step aside keeps a short line to its spot
+      ctx.font = `800 ${11.5 * px}px ${font}`;
+      const discs = g.hexes.filter((h) => h.number).map((h) => h.center), disc = Math.max(10 * px, hs * (this._b3d?.table && this._b3d.shown ? 0.42 : 0.36)), half = 9.8 * px, placed = [];
+      d.badges.forEach((b) => {
+        const home = at(b); if (!home) return;
+        const w = Math.max(18 * px, ctx.measureText(b.text).width + 10 * px), nid = b.node ?? b.city, o = b.hex != null ? g.hexes[b.hex].center : nid != null ? g.nodes[nid] : null; if (!o) { placed.push({ b, p: { ...home }, home, w }); return; }
+        const over = (p, q, r) => Math.max(0, r - Math.hypot(Math.max(0, Math.abs(p.x - q.x) - (w / 2 - half)), p.y - q.y)) / px; // how deep it lies on a round thing, in px
+        const cost = (p) => Math.hypot(p.x - home.x, p.y - home.y) / px * 0.1 + discs.reduce((a, c) => a + over(p, c, disc + half), 0) * 2 + placed.reduce((a, q) => a + over(p, q.p, half + q.w / 2 + px), 0) * 3;
+        let p = home, low = cost(home); if (low > 0) [0, 0.3, 0.45, 0.6, 0.75, 0.95].forEach((r) => { for (let k = 0; k < (r ? 16 : 1); k += 1) { const q = { x: o.x + Math.sin((k * Math.PI) / 8) * r * hs, y: o.y - Math.cos((k * Math.PI) / 8) * r * hs }, c = cost(q); if (c < low - 1e-6) { low = c; p = q; } } });
+        placed.push({ b, p: { x: p.x, y: p.y }, home, w });
+      });
+      if (this._b3d) this._b3d.anaMarks = placed.map(({ p, w }) => [p.x, p.y, w / 2]); // (tests)
       placed.forEach(({ b, p, home }) => {
         const nid0 = b.node ?? b.city;
         if (Math.hypot(p.x - home.x, p.y - home.y) > 3 * px && nid0 != null && g.nodes[nid0]) {
@@ -285,7 +297,7 @@ const AnalysisMixinUi = {
         }
       });
       placed.forEach(({ b, p, w }) => {
-        ctx.font = `800 ${11.5 * px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+        ctx.font = `800 ${11.5 * px}px ${font}`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         const h = 18 * px;
         ctx.beginPath();
@@ -384,7 +396,7 @@ const AnalysisMixinUi = {
     if (!a) return;
     let el = document.getElementById("aiPanel");
     const show = a.on && !a.lab && !this.onboardingHold && !!this.players?.length;
-    if (!show) { if (el) el.hidden = true; return; }
+    if (!show) { if (el) el.hidden = true; this.app?.classList.remove("ana-step"); return; }
     if (!el) {
       el = document.createElement("section");
       el.id = "aiPanel";
@@ -424,6 +436,7 @@ const AnalysisMixinUi = {
     const min = a.min || this._aiAutoMin(); // v0.91: folded on your turn (it showed the last bot's decision over a third of the board)
     el.classList.toggle("min", min);
     el.classList.toggle("stepping", !!a.stepView && !min); // v0.87: a short step card, the board stays visible
+    this.app?.classList.toggle("ana-step", !!a.stepView && !min && !!this.isMobileLayout && innerHeight > innerWidth); // w111 a phone: the card lies over the hand and the buttons while you step through, the board gets their room
     el.classList.toggle("held", this._aiHeld());
     const d = a.last;
     const p = d ? this.players[d.pid] : null;
@@ -432,7 +445,7 @@ const AnalysisMixinUi = {
       ? `<button type="button" data-ai="resume" class="on" aria-label="Resume bots" title="Resume">${IC.play}</button>`
       : `<button type="button" data-ai="pause" aria-label="Pause bots" title="Pause">${IC.pause}</button>`}
       <button type="button" data-ai="step" aria-label="Step: next decision" title="Step (next decision)">${IC.step}</button></span>`;
-    const who = p ? `<i class="aip-dot" style="background:${p.color}"></i><b class="aip-t"><span class="aip-n">${esc(p.name)}</span> · ${esc(d.title)}</b>` : `<b class="aip-t">${a.paused ? "Paused" : "Waiting for a bot move…"}</b>`;
+    const who = p ? `<i class="aip-dot" style="background:${p.color}"></i><b class="aip-t"><span class="aip-n">${esc(p.name)}</span> · <span>${esc(d.title)}</span></b>` : `<b class="aip-t">${a.paused ? "Paused" : "Waiting for a bot move…"}</b>`;
     const score = d && d.score != null ? `<span class="aip-sc" title="${UNIT}">${fmt(d.score)}</span>` : "";
     const head = `<div class="aip-head">${who}${score}${ctl}<button type="button" class="aip-min" data-ai="min" aria-expanded="${!min}" aria-label="${min ? "Show details" : "Hide details"}">${IC.chev}</button></div>`;
     let body = "";
