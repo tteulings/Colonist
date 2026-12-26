@@ -1,0 +1,14 @@
+// w111 every text of the Analysis step card in Dutch: bot games without a screen, each decision's card read as the page's localizer reads it. node tests/ana-dutch-w111.mjs [--all]
+const L = await import("./golden/lib.mjs"); globalThis.localStorage = { getItem: (k) => (k === "colonist_lang" ? "nl" : null), setItem() {}, removeItem() {} }; const I = await import("../src/i18n.js"), { stepCardHtml } = await import("../src/sim/index.js"), g = L.g, all = new Map(), bad = new Map();
+I.tr("Close"); await import("../src/i18n-nl.js"); await new Promise((r) => setTimeout(r, 200)); // the tables
+const un = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+const read = (steps) => steps?.forEach((s, i) => { stepCardHtml(steps, i).replace(/<text.*?<\/text>/g, "").split(/<[^>]+>/).map((x) => un(x).replace(/\s+/g, " ").trim()).filter((x) => /[A-Za-z]{2}/.test(x)).forEach((x) => { const y = I.tr(x); all.set(x, y);
+  // left in English: nothing changed, or an English word stands in the Dutch
+  if ((y === x && !/^(Hand|Dorp|Score|Productie|Bank|Variatie)$/.test(x)) || /\b(on|the|its|it|and|to|from|with|road|roads|turns?|spots?|needs?|pays?|cards?|build|builds|can't|toward|harbour|points|town|city|settlement|rival|trade|trades|steps?|both|own|no|not|than|more|first|plans|pip|pips|away|coast)\b/i.test(y.replace(/\b(Expert|Master)\b/g, "").replace(/\bin de top\b/g, ""))) bad.set(x, y); }); });
+const names = []; const see = (mode, p) => { if (!p || g.winner) return; const r = Math.random; Math.random = () => 0.5; try { read(g._aiTree(mode, p, { planOnly: names.length % 3 !== 0 })?.steps); names.push(1); } finally { Math.random = r; } };
+const wrap = (k, f) => { const o = g[k]; if (typeof o !== "function") throw new Error("no " + k); g[k] = function (...a) { f(a); return o.apply(this, a); }; };
+wrap("endTurn", () => { if (!g.setupPhase) see("build", g.currentPlayer); }); wrap("getBestInitialSettlementNode", ([p]) => { if (!busy) { busy = true; try { see("setup", p); } finally { busy = false; } } }); let busy = false;
+wrap("rollDice", () => { if (!g.setupPhase && names.length % 5 === 0) see("robber", g.currentPlayer); });
+for (const [i, spec] of [{ seats: ["expert", "intermediate", "simple", "beginner"] }, { seats: ["trader", "shark", "builder", "expert"] }, { seats: ["expert", "expert", "intermediate", "simple"], sea: true }].entries()) try { L.playGame({ id: `d${i}`, seed: 71 + i, ...spec }); } catch (e) { console.log("game", i, e.message); }
+if (process.argv.includes("--all")) for (const [x, y] of all) console.log(`${bad.has(x) ? "XX" : "  "} ${x}  =>  ${y}`); else [...bad].slice(0, 60).forEach(([x, y]) => console.log(`${x}  =>  ${y}`));
+console.log(`${names.length} decisions, ${all.size} texts, ${bad.size} not in Dutch`); process.exit(bad.size || !names.length ? 1 : 0);

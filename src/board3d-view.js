@@ -184,8 +184,8 @@ class View {
   /** Step through: the whole island stands above the card with the step, for every step at the same place (the highest card counts). */
   anaRoom() {
     const g = this.g, on = !!(this.shown && g.analysis?.on && g.analysis.stepView), r = on ? document.getElementById("aiPanel")?.getBoundingClientRect() : null, w = r ? document.getElementById("boardWrap").getBoundingClientRect() : null, was = this.anaLow ?? null;
-    const card = r?.height ? document.querySelector("#aiPanel .sx-card1") : null, tall = card ? r.height - card.offsetHeight + (parseFloat(getComputedStyle(card).maxHeight) || 0) : NaN, top = r ? (tall > 0 ? Math.min(r.top, r.bottom - tall) : r.top) : 0; // the tallest the card can get: the island does not move from one step to the next
-    const low = !on ? null : r?.height && w.height ? Math.min(was ?? 1e9, Math.max(w.top + 170, top) - 8) : was; if (low === was) return; this.anaLow = low; document.getElementById("boardWrap").classList.toggle("b3d-step", low != null); /* the zoom buttons make room; two fingers still zoom */ if (this.board && this.shown) { this.board.resize(); this.board.home(); }
+    const top = r ? g._aiStepTop() : 0; // the tallest the card can get: the island does not move from one step to the next
+    const low = !on ? null : r?.height && w.height ? Math.min(was ?? 1e9, Math.max(w.top + 170, top) - 8) : was; if (low === was) return; this.anaLow = low; if (this.board && this.shown) { this.board.resize(); this.board.home(); }
   }
   marks() {
     if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, rob = g._stealSpots?.() || null, up = rob ? rob.spots.filter((q) => q.node != null && (rob.sel == null || rob.sel === q.owner)).map((q) => q.node) : s?.cities || [], key = s || rob ? `${this.sig.length}|${g.currentPlayer.id}|${s?.nodes}|${up}|${s?.edges}|${s?.hexes}|${rob ? "rob" + rob.hexId : c ? c.type + c.id : ""}` : ""; /* the robber: the tile, and rings round whom you can rob there */ if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.((s || rob) && { nodes: s?.nodes || [], cities: up, tints: rob ? Object.fromEntries(rob.spots.filter((q) => q.node != null).map((q) => [q.node, this.mod.seatColor(g, g.players[q.owner])])) : null, edges: s?.edges || [], hexes: s?.hexes || null, color: rob ? "#E0A100" : this.mod.seatColor(g, g.currentPlayer), chosen: rob ? { hex: true, id: rob.hexId } : c ? { edge: c.type === "road", hex: false, id: c.id } : null }); }
@@ -466,7 +466,6 @@ html[data-table3d="night"] :is(body,.app,#boardWrap){background:#20140B}
 #b3dWait span{padding:9px 16px;border-radius:999px;background:rgba(8,38,48,.62);color:#fff;font:650 15px/1.3 var(--font-body,system-ui,sans-serif);animation:b3dSay .25s ease .35s backwards} /* a quick start never shows it */
 @keyframes b3dSay{from{opacity:0}}
 .b3d-in>canvas:not(#board3d){visibility:hidden}
-@media (orientation:portrait){.b3d-step .board-tools{visibility:hidden}}
 .b3d-in:has(>.b3d-lw)>svg{visibility:hidden}
 .b3d-in>#board3d{-webkit-mask-image:none;mask-image:none;pointer-events:none;transition:none}
 .b3d-lw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:9px 16px;border-radius:999px;background:rgba(8,38,48,.62);color:#fff;font:650 15px/1.3 var(--font-body,system-ui,sans-serif);white-space:nowrap;animation:b3dSay .25s ease .35s backwards}

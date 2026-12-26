@@ -81,6 +81,11 @@ const AnalysisMixinUi = {
     if (!pts.length) [...(d.nodes || []), ...(d.cities || [])].slice(0, 8).forEach((n) => nodeP(n.id));
     if (!pts.length) (d.hexes || []).slice(0, 6).forEach((h) => hexP(h.id));
     if (!pts.length) return;
+    if (this.app?.classList.contains("ana-step")) { // w111 a phone: the whole map above the card, at one place for every step, as on the 3D board
+      const cr = this.canvas.getBoundingClientRect(), { box, vp } = this._viewFrame(), top = 16, bottom = this._aiStepTop() - cr.top - 12, W = vp.W, bw = box.maxX - box.minX, bh = box.maxY - box.minY; if (bottom - top < 60) return;
+      const scale = clampN(Math.min(W / bw, (bottom - top) / bh), this._minScale() * 0.5, this._maxScale()); if (!a.stepPrevView) a.stepPrevView = { ...this.view };
+      Object.assign(this.view, { scale, offsetX: vp.l + W / 2 - ((box.minX + box.maxX) / 2) * scale, offsetY: (top + bottom) / 2 - ((box.minY + box.maxY) / 2) * scale }); this._viewChanged?.(); return;
+    }
     const cr = this.canvas.getBoundingClientRect(), pr = panel.getBoundingClientRect();
     const { vp } = this._viewFrame();
     const top = vp.t + 8, bottom = Math.min(vp.t + vp.H, pr.top - cr.top) - 10, left = vp.l + 6, right = vp.l + vp.W - 6;
@@ -95,6 +100,12 @@ const AnalysisMixinUi = {
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     Object.assign(this.view, { scale, offsetX: (left + right) / 2 - cx * scale, offsetY: (top + bottom) / 2 - cy * scale });
     this._viewChanged?.();
+  },
+
+  /** w111 The top of the step card at the tallest it can get, in px of the page: what is above it is for the board, the same for every step. */
+  _aiStepTop() {
+    const el = document.getElementById("aiPanel"), r = el?.getBoundingClientRect(), card = r?.height ? el.querySelector(".sx-card1") : null; if (!r?.height) return null;
+    const tall = card ? r.height - card.offsetHeight + (parseFloat(getComputedStyle(card).maxHeight) || 0) : 0; return Math.min(r.top, r.bottom - tall);
   },
 
   // ── board overlay (both renderers call this in world coordinates) ─────────
@@ -126,7 +137,7 @@ const AnalysisMixinUi = {
     if (!d) return;
     const g = this.geometry;
     const px = 1 / (this.view.scale || 1); // world units per CSS pixel
-    const hs = g.hexSize;
+    const hs = g.hexSize, font = getComputedStyle(document.body).fontFamily || "sans-serif";
     const color = this.players?.[d.pid]?.color || "#3C75C6";
     const norm = (list) => {
       const v = list.map((x) => x.s).filter(Number.isFinite);
@@ -134,7 +145,7 @@ const AnalysisMixinUi = {
       return (s) => (!Number.isFinite(s) ? 0 : hi - lo < 1e-9 ? 1 : (s - lo) / (hi - lo));
     };
     const label = (x, y, text, strong = false) => {
-      ctx.font = `${strong ? 800 : 700} ${(strong ? 12 : 10.5) * px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+      ctx.font = `${strong ? 800 : 700} ${(strong ? 12 : 10.5) * px}px ${font}`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
       ctx.lineWidth = 3.2 * px; ctx.strokeStyle = "rgba(20,32,44,.82)"; ctx.strokeText(text, x, y);
@@ -241,7 +252,7 @@ const AnalysisMixinUi = {
         if (ctx.roundRect) ctx.roundRect(x - r, y - r, 2 * r, 2 * r, 4 * px); else ctx.rect(x - r, y - r, 2 * r, 2 * r);
         ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 3 * px; ctx.fill(); ctx.shadowBlur = 0;
         ctx.lineWidth = 2 * px; ctx.strokeStyle = color; ctx.stroke();
-        ctx.font = `800 ${11 * px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+        ctx.font = `800 ${11 * px}px ${font}`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#22302F";
         ctx.fillText(String(i + 1), x, y + 0.5 * px);
       });
@@ -257,24 +268,18 @@ const AnalysisMixinUi = {
         if (b.edge != null && g.edges[b.edge]) { const [a, c] = g.edges[b.edge].nodes.map((n) => g.nodes[n]); return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }; }
         return null;
       };
-      // v0.89 polish: badges that would sit on top of each other (close spots on a small board) are pushed
-      // apart, each keeping a short leader line to its own spot
-      ctx.font = `800 ${11.5 * px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-      const placed = d.badges.map((b) => { const p = at(b); return p ? { b, p: { ...p }, home: p, w: Math.max(18 * px, ctx.measureText(b.text).width + 10 * px) } : null; }).filter(Boolean);
-      for (let it = 0; it < 24; it += 1) {
-        let moved = false;
-        for (let i = 0; i < placed.length; i += 1) for (let j = i + 1; j < placed.length; j += 1) {
-          const A = placed[i], B = placed[j];
-          if (A.b.edge != null || B.b.edge != null) continue;
-          let dx = B.p.x - A.p.x, dy = B.p.y - A.p.y, dist = Math.hypot(dx, dy);
-          const need = (Math.max(A.w, 18 * px) + Math.max(B.w, 18 * px)) / 2 + 2 * px;
-          if (dist >= need) continue;
-          if (dist < 1e-6) { dx = 1; dy = 0; dist = 1; }
-          const k = (need - dist) / 2 / dist;
-          A.p.x -= dx * k; A.p.y -= dy * k; B.p.x += dx * k; B.p.y += dy * k; moved = true;
-        }
-        if (!moved) break;
-      }
+      // w111: a badge stands at its own spot, or as close to it as it can without lying on a number or on another badge; one that had to step aside keeps a short line to its spot
+      ctx.font = `800 ${11.5 * px}px ${font}`;
+      const discs = g.hexes.filter((h) => h.number).map((h) => h.center), disc = Math.max(10 * px, hs * (this._b3d?.table && this._b3d.shown ? 0.42 : 0.36)), half = 9.8 * px, placed = [];
+      d.badges.forEach((b) => {
+        const home = at(b); if (!home) return;
+        const w = Math.max(18 * px, ctx.measureText(b.text).width + 10 * px), nid = b.node ?? b.city, o = b.hex != null ? g.hexes[b.hex].center : nid != null ? g.nodes[nid] : null; if (!o) { placed.push({ b, p: { ...home }, home, w }); return; }
+        const over = (p, q, r) => Math.max(0, r - Math.hypot(Math.max(0, Math.abs(p.x - q.x) - (w / 2 - half)), p.y - q.y)) / px; // how deep it lies on a round thing, in px
+        const cost = (p) => Math.hypot(p.x - home.x, p.y - home.y) / px * 0.1 + discs.reduce((a, c) => a + over(p, c, disc + half), 0) * 2 + placed.reduce((a, q) => a + over(p, q.p, half + q.w / 2 + px), 0) * 3;
+        let p = home, low = cost(home); if (low > 0) [0, 0.3, 0.45, 0.6, 0.75, 0.95].forEach((r) => { for (let k = 0; k < (r ? 16 : 1); k += 1) { const q = { x: o.x + Math.sin((k * Math.PI) / 8) * r * hs, y: o.y - Math.cos((k * Math.PI) / 8) * r * hs }, c = cost(q); if (c < low - 1e-6) { low = c; p = q; } } });
+        placed.push({ b, p: { x: p.x, y: p.y }, home, w });
+      });
+      if (this._b3d) this._b3d.anaMarks = placed.map(({ p, w }) => [p.x, p.y, w / 2]); // (tests)
       placed.forEach(({ b, p, home }) => {
         const nid0 = b.node ?? b.city;
         if (Math.hypot(p.x - home.x, p.y - home.y) > 3 * px && nid0 != null && g.nodes[nid0]) {
@@ -286,7 +291,7 @@ const AnalysisMixinUi = {
         }
       });
       placed.forEach(({ b, p, w }) => {
-        ctx.font = `800 ${11.5 * px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+        ctx.font = `800 ${11.5 * px}px ${font}`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         const h = 18 * px;
         ctx.beginPath();
@@ -385,7 +390,7 @@ const AnalysisMixinUi = {
     if (!a) return;
     let el = document.getElementById("aiPanel");
     const show = a.on && !a.lab && !this.onboardingHold && !!this.players?.length;
-    if (!show) { if (el) el.hidden = true; return; }
+    if (!show) { if (el) el.hidden = true; this.app?.classList.remove("ana-step"); return; }
     if (!el) {
       el = document.createElement("section");
       el.id = "aiPanel";
@@ -425,6 +430,7 @@ const AnalysisMixinUi = {
     const min = a.min || this._aiAutoMin(); // v0.91: folded on your turn (it showed the last bot's decision over a third of the board)
     el.classList.toggle("min", min);
     el.classList.toggle("stepping", !!a.stepView && !min); // v0.87: a short step card, the board stays visible
+    this.app?.classList.toggle("ana-step", !!a.stepView && !min && !!this.isMobileLayout && innerHeight > innerWidth); // w111 a phone: the card lies over the hand and the buttons while you step through, the board gets their room
     el.classList.toggle("held", this._aiHeld());
     const d = a.last;
     const p = d ? this.players[d.pid] : null;
