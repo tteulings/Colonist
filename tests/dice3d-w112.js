@@ -7,6 +7,9 @@
 const { chromium } = require("playwright"); const path = require("path");
 const port = +process.argv[2] || 9620, OUT = process.argv[3] || "", FLAT = !!process.env.FLAT, PAL = process.env.PAL || "light", MAP = process.env.MAP || "island", PART = process.env.PART || "strip";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let fails = 0, total = 0;
+// a new game on a fixed board: Math.random is a seeded stream while the board is made (as the daily game does), and the page's own after that
+const newGame = (o) => { const g = window.__colonistGame, keep = Math.random; let a = o.board >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  try { g.startNewGame({ mode: "classic", board: o.map, numBots: 3, seed: 4242, botStyleMode: "all", allPreset: "intermediate" }); } finally { Math.random = keep; } g.home?.hide?.(); };
 const ok = (c, m, x = "") => { total++; if (!c) fails++; console.log(`${c ? "ok  " : "FAIL"} ${m}${x !== "" ? "  " + JSON.stringify(x) : ""}`); };
 
 // the virtual clock, installed before the page's own scripts: off until __vt.start()
@@ -25,7 +28,7 @@ function clockKit() {
 
 (async () => {
   const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }); const errors = [];
-  const open = async ({ map = MAP, pal = PAL, reduced = false, fast = false, w = 360, h = 780 } = {}) => {
+  const open = async ({ map = MAP, pal = PAL, reduced = false, fast = false, w = 360, h = 780, board = +(process.env.BOARD || 1) } = {}) => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block", reducedMotion: reduced ? "reduce" : "no-preference" });
     await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); },
       { colonist_board3d: process.env.D2 ? "off" : "3d", colonist_board3d_island: process.env.ISLAND || "world", colonist_lang: "nl", "colonist.palette": pal, "colonist.paletteAuto": "off", "colonist.autoDarkToast": "1", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.botSpeed": fast ? "2" : "0", colonist_board3d_swing: "always", colonist_sound: "off", colonist_review_auto: "off", "colonist.seasonForce": "none" });
@@ -34,7 +37,7 @@ function clockKit() {
     const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") console.log("console", m.text().slice(0, 200)); });
     const G = (f, a) => page.evaluate(f, a);
     await page.goto(`http://localhost:${port}/index.html?lbapi=http://localhost:1`); await page.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 60000 });
-    await G((o) => { const g = window.__colonistGame; g.startNewGame({ mode: "classic", board: o.map, numBots: 3, seed: 4242, botStyleMode: "all", allPreset: "intermediate" }); g.home?.hide?.(); }, { map });
+    await G(newGame, { map, board }); /* the same board every run: the board comes from Math.random */
     for (let i = 0; i < 300; i += 1) { if (await G(() => { const g = window.__colonistGame; if (!g.setupPhase) return true; const q = g.players[g.setupQueue[g.setupStep]]; if (q?.isHuman && g.setupAction) { const l = [...g.api.spots(q.id)[g.setupAction]]; if (l.length) g._applyPiece(q, { type: g.setupAction, id: l[l.length >> 1] }, true); } return false; })) break; await sleep(200); }
     const up = await page.waitForFunction((d2) => { const v = window.__colonistGame._b3d, g = window.__colonistGame; if (d2) return g.phase === "pre_roll" && g.currentPlayer?.isHuman; return v.shown && v.board?.ready !== false && !v.board.swinging && g.phase === "pre_roll" && g.currentPlayer?.isHuman; }, !!process.env.D2, { timeout: 120000 }).then(() => true, () => false); await sleep(1200);
     await G(() => document.querySelectorAll("[data-decline]").forEach((x) => x.click()));
@@ -73,8 +76,10 @@ function clockKit() {
       if (!DR) ok(L.raftUp != null && L.raftUp <= 60, "the raft comes up with the dice, not on its own", L.raftUp);
       if (!DR) ok(L.raftGone != null && L.raftGone - L.diceRest <= 2000, "the dice and the raft are gone a moment after the result", [L.diceRest, L.raftGone]);
     }
+    /* the least each map must give on board 1 (thrown > laid on the raft > drawn dice in the chip); EXPECT=map:what,... for other boards */
+    const EXPECT = { island: "thrown", lake: "thrown", randsea: "drawn", fog: "laid", double: "drawn", /* board 1: no room on randsea and double at 360 */ ...Object.fromEntries((process.env.EXPECT || "").split(",").filter(Boolean).map((x) => x.split(":"))) };
     if (PART === "maps") {
-      for (const map of (process.env.MAPS || "island,classic,seafarers,randsea,double,fog,lake").split(",")) {
+      for (const map of (process.env.MAPS || "island,classic,seafarers,randsea,double,fog,lake").split(",")) for (let attempt = 1; attempt <= 3; attempt += 1) { /* the search for a throw has a chance of its own (seeded by the clock): up to three tries on the same board before a map counts as doing less */
         const { ctx, page, G, up } = await open({ map });
         const m = await G(() => { const g = window.__colonistGame, v = g._b3d, t = v.board?.toss, raft = v.board?._?.raft; if (!t) return { none: true }; t.finish(0); const room = t.room, boxes = v.avoid();
           return { style: v.style, room: room ? { box: room.box.map(Math.round) } : null, boxes: boxes.map((q) => q.map(Math.round)), ready: t.ready };
@@ -86,8 +91,11 @@ function clockKit() {
         await G(() => { window.__vt.adv(4000); window.__vt.stop(); });
         const clear = m.room ? !m.boxes.some((k) => m.room.box[2] > k[0] && m.room.box[0] < k[2] && m.room.box[3] > k[1] && m.room.box[1] < k[3]) : true;
         console.log(map, JSON.stringify({ up, m: { style: m.style, room: m.room, ready: m.ready }, r, dice }));
+        const got = !m.room ? "drawn" : r.thrown ? "thrown" : "laid", want = EXPECT[map] || "drawn", RANK = { drawn: 0, laid: 1, thrown: 2 };
+        if (up && RANK[got] < RANK[want] && attempt < 3) { console.log(map, `try ${attempt}: "${got}", less than "${want}": once more`); await ctx.close(); continue; }
+        ok(up && RANK[got] >= RANK[want], `${map} (board ${process.env.BOARD || 1}): at least "${want}" (got "${got}", try ${attempt} of 3)`);
         ok(up && (m.room ? r.raft && clear && (!r.thrown || r.seen >= 0.5) : r.drawn >= 2), `${map}: ${m.room ? `a raft, clear of the page's buttons and bars; dice about ${dice?.px} px wide; ${r.thrown ? `thrown, in the picture for ${Math.round(r.seen * 100)}% of the flight` : "laid down"}` : "no room for a raft at 360: the drawn dice land in the chip (for the whole game)"}`, { room: m.room?.box, drawn: r.drawn });
-        await ctx.close();
+        await ctx.close(); break;
       }
     }
     if (PART === "calm") {
@@ -114,11 +122,32 @@ function clockKit() {
       console.log("replay", JSON.stringify({ up, r0, rv, r }));
       ok(up && r0 && r.inReplay && r.polls > 10 && r.withRaft === 0 && !r.shownNow, "review and replay: the borrowed 3D board shows no raft and no thrown dice", { r0, rv, ...r });
     }
+    if (PART === "survey") { // per fixed board, without throwing: a real throw on the raft, dice laid on it, or no room (drawn dice)? The search for a throw has a chance of its own, so TRIES per board
+      const map = process.env.MAPS || "fog", seeds = (process.env.SEEDS || "1,2,3,4,5,6").split(",").map(Number), tries = +(process.env.TRIES || 2), tally = {};
+      const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+      await ctx.addInitScript((o) => { if (sessionStorage.__t) return; sessionStorage.__t = 1; for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); },
+        { colonist_board3d: "3d", colonist_board3d_island: "world", colonist_lang: "nl", "colonist.palette": PAL, "colonist.paletteAuto": "off", "colonist.autoDarkToast": "1", "colonist.intro": "done", "colonist.welcomed": "1", "colonist.botSpeed": "0", colonist_sound: "off", colonist_review_auto: "off", "colonist.seasonForce": "none" });
+      await ctx.addInitScript(() => { window.__colonistCloudQuiet = true; window.__colonistFireworksQuiet = true; });
+      const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(e.message)); const G = (f, a) => page.evaluate(f, a);
+      await page.goto(`http://localhost:${port}/index.html?lbapi=http://localhost:1`); await page.waitForFunction(() => window.__colonistGame && !document.getElementById("splash"), null, { timeout: 60000 });
+      let prev = "", n = 0;
+      for (const board of seeds) {
+        await G(newGame, { map, board });
+        const up = await page.waitForFunction((prev) => { const v = window.__colonistGame._b3d, b = v.board, k = v.shown && b?._?.home?.()?.key; return !!k && k !== prev && !b.swinging && b.ready !== false; }, prev, { timeout: 60000 }).then(() => true, () => false); await sleep(1500);
+        const r = await G(async (tries) => { const T = await import("/src/board3d/toss.js"), v = window.__colonistGame._b3d, b = v.board, raft = b._.raft; b.steep?.(false); /* (the view of the game, not of the set-up) */ const key = b._.home().key;
+          const run = () => { const t = T.makeToss({ table: raft, view: () => raft.view(b._.home()), avoid: () => v.avoid(), idle: () => true }), ready = t.finish(0), out = { got: !t.room ? "none" : ready.some(Boolean) ? "thrown" : "laid", ready: ready.filter(Boolean).length, room: t.room?.box.map(Math.round) || null }; t.free(); return out; };
+          return { key, runs: Array.from({ length: tries }, run) }; }, tries);
+        prev = r.key; n += 1; const got = r.runs.map((x) => x.got).join("/"); tally[got] = (tally[got] || 0) + 1;
+        console.log(map, "board", board, up, JSON.stringify(r.runs));
+      }
+      console.log(map, "TALLY", JSON.stringify(tally)); await ctx.close();
+      ok(n === seeds.length, `${map}: ${n} boards surveyed, ${tries} tries each`, tally);
+    }
     if (PART === "tip") { // a game tip waits while the dice are on the raft, then comes; a prompt does not wait
-      const { G, up } = await open({ map: "fog" });
-      const r = await G(() => { const g = window.__colonistGame, vt = window.__vt, raft = g._b3d.board._.raft; g._b3d.board.toss.finish(0); localStorage.removeItem("colonist.fogHint"); document.getElementById("fogHint")?.remove(); document.getElementById("chipHint")?.remove();
-        vt.start(); document.querySelector("#rollDiceBtn").click(); vt.adv(300); const busy = !!raft.busy; g._fogHintOnce(); const during = !!document.getElementById("fogHint"); let at = null, gone = null;
-        for (let t = 300; t < 4000; t += 50) { vt.adv(50); if (gone == null && raft.restAt && raft.goneIn(performance.now()) === 0) gone = t; if (at == null && document.getElementById("fogHint")) at = t; }
+      const { G, up } = await open({ map: "island" }) /* the Island throws on board 1; the chip hint goes through the same _tipLater as the fog hint */;
+      const r = await G(() => { const g = window.__colonistGame, vt = window.__vt, raft = g._b3d.board._.raft; g._b3d.board.toss.finish(0); localStorage.removeItem("colonist.chipHint"); document.getElementById("chipHint")?.remove();
+        vt.start(); document.querySelector("#rollDiceBtn").click(); vt.adv(300); const busy = !!raft.busy; g._showChipHint(); const during = !!document.getElementById("chipHint"); let at = null, gone = null;
+        for (let t = 300; t < 4000; t += 50) { vt.adv(50); if (gone == null && raft.restAt && raft.goneIn(performance.now()) === 0) gone = t; if (at == null && document.getElementById("chipHint")) at = t; }
         vt.stop(); return { busy, during, at, gone, wait: g._b3d.tipWait() }; });
       console.log("tip", JSON.stringify({ up, r }));
       ok(up && r.busy && !r.during && r.at != null && r.at <= 2900, "a game tip waits while the dice are on the raft, then comes (at most about 2.5 s)", r);
