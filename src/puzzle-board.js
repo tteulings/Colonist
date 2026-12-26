@@ -134,7 +134,7 @@ export class PuzzleBoard {
   ports() {
     const b3 = this.v3?.board; if (b3) { const px = (x, y, z) => b3.project(x, y, z); // the signs of the 3D board hang elsewhere than the drawn ones
       return b3.table ? b3.table.signs.map((l) => { const q = l.map((p) => px(...p)), X = q.map((p) => p[0]), Y = q.map((p) => p[1]); return { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }; })
-        : b3.life.signs.map((s) => { const [x, y] = px(s.x, 0.35, s.z), h = Math.max(7.4, Math.min(17, 0.19 * b3.ppu)) + 1.5, w = h * (s.type === "any" ? 1.8 : 2.55); return { x0: x - w, x1: x + w, y0: y - h, y1: y + h }; }); }
+        : b3.life.signs.map((s) => { const [x, y] = px(s.x, 0.35, s.z), hh = Math.max(7.4, Math.min(17, 0.19 * b3.ppu)), h = hh + 1.5, w = hh * (s.type === "any" ? 1.8 : 2.55) + 1.5; return { x0: x - w, x1: x + w, y0: y - h, y1: y + h }; }); }
     const G = this.g.geometry, u = G.hexSize / 100, out = [];
     let pd = []; try { pd = this.r.portData(); } catch (_) { return out; }
     pd.forEach(({ badge: q }) => [q, q?.ship].forEach((b) => { if (!b) return; const [x0, y0] = this.xy({ x: G.centerX + (b.x - b.w / 2) * u, y: G.centerY + (b.y - b.h / 2) * u }), [x1, y1] = this.xy({ x: G.centerX + (b.x + b.w / 2) * u, y: G.centerY + (b.y + b.h / 2) * u }); out.push({ x0, x1, y0, y1 }); }));
