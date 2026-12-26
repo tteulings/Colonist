@@ -28,13 +28,20 @@ function boxOf(g, r) {
   return { minX: Math.min(...xs) - m, maxX: Math.max(...xs) + m, minY: Math.min(...ys) - m, maxY: Math.max(...ys) + m };
 }
 
+const wrap3 = (b) => !!b.wrap?.classList.contains("b3d-in"); // the drawn board lies hidden under the 3D one: no pictures of it
+
 export class PuzzleBoard {
   constructor(game, bank, p) {
     this.game = game;
     this.g = puzzleGame(bank, p);
     const T = game.theme?.canvasArt ? game.theme : THEMES.A; // (Classic draws with the legacy game canvas code: the puzzle uses the Sunny art then)
+<<<<<<< HEAD
     this.r = new SvgBoardRenderer(this.g, T);
     this.g._tapK = () => this.g.view?.scale || 1; // the game's own picking (optionAt) asks how large the board is under a finger
+=======
+    this.r = new SvgBoardRenderer(this.g, T); this.g.theme ||= T;
+    this.g._tapK = () => this.S; // the game's own picking (optionAt) asks how large the board is under a finger
+>>>>>>> 665cf312
     this.raf = 0; this.wrap = null; this.ro = null;
   }
   /** draw into a fresh .pz-board element (a canvas + the marker layer), sized to its width; keeps drawing until the element leaves the page */
@@ -52,6 +59,7 @@ export class PuzzleBoard {
     g._fitScale = g.view.scale;
     wrap.querySelectorAll("svg.pz-mk, svg.pz-gl").forEach((svg) => svg.setAttribute("viewBox", `0 0 ${w} ${h}`));
     this.w = w; this.h = h;
+    this.game._b3d?.lend?.(cv, w, h, { g, up: () => this.onResize?.() }); // w111 in the chosen 3D style: the 3D board comes into this box
     this.r.requestDraw();
     this.loop();
     if (!this.ro && typeof ResizeObserver === "function") {
@@ -65,7 +73,7 @@ export class PuzzleBoard {
     const step = (now) => {
       this.raf = 0;
       if (!this.wrap?.isConnected) { this.ro?.disconnect(); return; }
-      try { this.r.frame(now); } catch (e) { console.warn("puzzle board", e); }
+      if (!wrap3(this)) try { this.r.frame(now); } catch (e) { console.warn("puzzle board", e); }
       if (this.r.layer && this.wrap.dataset.baked !== "1") this.wrap.dataset.baked = "1";
       this.raf = requestAnimationFrame(step);
     };
@@ -73,8 +81,12 @@ export class PuzzleBoard {
   }
   stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; this.ro?.disconnect(); this.wrap = null; }
 
+  /** w111 the 3D board, while it shows this puzzle */
+  get v3() { const v = this.game._b3d; return v?.lent?.up && v.lent.of?.g === this.g ? v : null; }
+  /** css px per world unit, on the board that is up */
+  get S() { return this.v3?.lentScale ?? this.g.view.scale; }
   /** world -> css px inside the board */
-  xy(p) { const V = this.g.view; return [p.x * V.scale + V.offsetX, p.y * V.scale + V.offsetY]; }
+  xy(p) { const q = this.v3?.lentAt(p); if (q) return q; const V = this.g.view; return [p.x * V.scale + V.offsetX, p.y * V.scale + V.offsetY]; }
   /** where an option's marker sits: { x, y, kind: node | edge | hex, a, b (edge ends) } (a road toward a spot: its road) */
   screenOf(f) {
     if (!f) return null;
@@ -85,14 +97,14 @@ export class PuzzleBoard {
     }
     const nid = f.city ?? f.node;
     if (nid != null && G.nodes[nid]) { const [x, y] = this.xy(G.nodes[nid]); return { x, y, kind: "node", city: f.city != null }; }
-    if (f.hex != null && G.hexes[f.hex]) { const [x, y] = this.xy(G.hexes[f.hex].center); return { x, y, kind: "hex", r: G.hexSize * this.g.view.scale }; }
+    if (f.hex != null && G.hexes[f.hex]) { const [x, y] = this.xy(G.hexes[f.hex].center); return { x, y, kind: "hex", r: G.hexSize * this.S }; }
     return null;
   }
   /** the option under a tap (the game's own picking and reach), among the shown options cis (with their focus) */
   optionAt(clientX, clientY, opts) {
     const cv = this.wrap?.querySelector("canvas"); if (!cv) return null;
     const rc = cv.getBoundingClientRect(), V = this.g.view;
-    const x = ((clientX - rc.left) / rc.width * this.w - V.offsetX) / V.scale, y = ((clientY - rc.top) / rc.height * this.h - V.offsetY) / V.scale;
+    let x = ((clientX - rc.left) / rc.width * this.w - V.offsetX) / V.scale, y = ((clientY - rc.top) / rc.height * this.h - V.offsetY) / V.scale, q3 = this.v3?.lentFrom(clientX, clientY); if (q3) ({ x, y } = q3);
     const at = opts.map(({ ci, f }) => ({ ci, s: this.screenOf(f), f })).filter((o) => o.s);
     const G = this.game, g = this.g;
     const byNode = new Map(at.filter((o) => o.s.kind === "node").map((o) => [o.f.city ?? o.f.node, o.ci]));
@@ -106,17 +118,17 @@ export class PuzzleBoard {
 
   /** w53 the number tokens on screen: [{ x, y, r }] (css px inside the board), for keeping letters and pills off them */
   tokens() {
-    const R = this.r, T = R.theme || {}, s = T.tokenStyle || { r: 15 }, G = this.g.geometry, u = G.hexSize / 100, V = this.g.view;
+    const R = this.r, T = R.theme || {}, s = T.tokenStyle || { r: 15 }, G = this.g.geometry, u = G.hexSize / 100;
     let ts = 1.38; try { ts = R.tokenScale; } catch (_) { /* default */ }
-    const out = G.hexes.filter((h) => h.number && h.resource !== "sea").map((h) => { const [x, y] = this.xy({ x: h.center.x, y: h.center.y + (T.tokenDy || 0) * u }); return { x, y, r: s.r * ts * u * V.scale }; });
+    const out = G.hexes.filter((h) => h.number && h.resource !== "sea").map((h) => { const [x, y] = this.xy({ x: h.center.x, y: h.center.y + (T.tokenDy || 0) * u }); return { x, y, r: s.r * ts * u * this.S }; });
     const rb = this.g.robberHexId != null ? G.hexes[this.g.robberHexId] : null; // w53 the robber is kept free of letters and pills like a token
-    if (rb) { const ex = (ts - 1) * s.r, [x, y] = this.xy({ x: rb.center.x + ((T.robberDx ?? 46) + ex) * u, y: rb.center.y + ((T.robberDy ?? -12) - 6) * u }); out.push({ x, y, r: 24 * u * V.scale, rob: true }); }
+    if (rb) { const ex = (ts - 1) * s.r, [x, y] = this.xy({ x: rb.center.x + ((T.robberDx ?? 46) + ex) * u, y: rb.center.y + ((T.robberDy ?? -12) - 6) * u }); out.push({ x, y, r: 24 * u * this.S, rob: true }); }
     return out;
   }
   /** w53 the players' pieces on screen as circles (css px): settlements and cities, and three points along each road; the option spots themselves are left out
    *  (skip: their focuses), so a letter can still sit on its own spot */
   pieces(skip = []) {
-    const G = this.g.geometry, H = G.hexSize * this.g.view.scale, out = [];
+    const G = this.g.geometry, H = G.hexSize * this.S, out = [];
     const sn = new Set(skip.map((f) => f?.node ?? f?.city).filter((x) => x != null)), se = new Set(skip.map((f) => f?.edge).filter((x) => x != null));
     G.nodes.forEach((n, id) => { if (!n.structure || sn.has(id)) return; const [x, y] = this.xy({ x: n.x, y: n.y }); out.push({ x, y: y - 0.08 * H, r: (n.structure === "city" ? 0.32 : 0.26) * H, pc: 1 }); });
     G.edges.forEach((e, id) => { if (e.owner == null || se.has(id)) return; const a = G.nodes[e.nodes[0]], b = G.nodes[e.nodes[1]]; if (!a || !b) return;
@@ -125,6 +137,9 @@ export class PuzzleBoard {
   }
   /** w53 the harbour pills and boats on screen: [{ x0, x1, y0, y1 }] (css px), kept free of letters and pills too */
   ports() {
+    const b3 = this.v3?.board; if (b3) { const px = (x, y, z) => b3.project(x, y, z); // the signs of the 3D board hang elsewhere than the drawn ones
+      return b3.table ? b3.table.signs.map((l) => { const q = l.map((p) => px(...p)), X = q.map((p) => p[0]), Y = q.map((p) => p[1]); return { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }; })
+        : b3.life.signs.map((s) => { const [x, y] = px(s.x, 0.3, s.z); return { x0: x - 24, x1: x + 24, y0: y - 10, y1: y + 10 }; }); }
     const G = this.g.geometry, u = G.hexSize / 100, out = [];
     let pd = []; try { pd = this.r.portData(); } catch (_) { return out; }
     pd.forEach(({ badge: q }) => [q, q?.ship].forEach((b) => { if (!b) return; const [x0, y0] = this.xy({ x: G.centerX + (b.x - b.w / 2) * u, y: G.centerY + (b.y - b.h / 2) * u }), [x1, y1] = this.xy({ x: G.centerX + (b.x + b.w / 2) * u, y: G.centerY + (b.y + b.h / 2) * u }); out.push({ x0, x1, y0, y1 }); }));
@@ -211,11 +226,12 @@ export class PuzzleBoard {
       if (!moved) break;
     }
     // a letter still in a clash (a crowded corner): the nearest free place round its spot, searched ring by ring
-    const viol = (a, x, y) => { let v = 0;
+    const in3 = !!this.v3, viol = (a, x, y) => { let v = 0;
       for (const b of items) if (b !== a) { const d = Math.hypot(x - b.x, y - b.y), mn = Math.max(MIN, a.r + b.r + 6, box(a, b, x - b.x, y - b.y, d)); if (d < mn) v += (mn - d) * 3; } // (w53 r7 two letters apart first: never touching) // (the extra room by a ring's letter is a wish: a crowded corner settles at the usual gap)
       for (const o of obst) { if (o.own === a.key && !o.hard) continue;
         if (o.seg) { const [x1, y1, x2, y2] = o.seg, sx = x2 - x1, sy = y2 - y1, t = Math.max(0, Math.min(1, ((x - x1) * sx + (y - y1) * sy) / (sx * sx + sy * sy || 1))), d = Math.hypot(x - x1 - t * sx, y - y1 - t * sy); if (d < a.r + 4) v += a.r + 4 - d; continue; }
-        if (o.x0 != null) { const nx = Math.max(o.x0, Math.min(x, o.x1)), ny = Math.max(o.y0, Math.min(y, o.y1)), d = Math.hypot(x - nx, y - ny), cg = cheb(a, x, y, o); if (d < a.r + 5.5) v += a.r + 5.5 - d; if (cg < 4) v += 4 - cg; }
+        if (o.x0 != null) { const nx = Math.max(o.x0, Math.min(x, o.x1)), ny = Math.max(o.y0, Math.min(y, o.y1)), d = Math.hypot(x - nx, y - ny), cg = cheb(a, x, y, o); if (d < a.r + 5.5) v += a.r + 5.5 - d; if (cg < 4) v += 4 - cg;
+          if (in3 && [0.2, 0.35, 0.5, 0.65, 0.8].some((t) => { const X = a.ax + (x - a.ax) * t, Y = a.ay + (y - a.ay) * t; return X > o.x0 - 2 && X < o.x1 + 2 && Y > o.y0 - 2 && Y < o.y1 + 2; })) v += 8; } // w111 on the 3D board a letter stands further off: its line does not cross a harbour sign
         else { const d = Math.hypot(x - o.x, y - o.y), pd = o.own === a.key ? 0 : o.pad || 0; if (d < o.r + a.r + 2.5) v += o.r + a.r + 2.5 - d; if (pd && d < o.r + a.r + 2.5 + pd) v += Math.min(pd, o.r + a.r + 2.5 + pd - d) * 0.7; // (w53 r6 a ring's 8 px: a lighter wish, worth a short move)
           if (o.own == null) { const sx = x - a.ax, sy = y - a.ay, L2 = sx * sx + sy * sy || 1, u = Math.max(0, Math.min(1, ((o.x - a.ax) * sx + (o.y - a.ay) * sy) / L2)), q = Math.hypot(a.ax + u * sx - o.x, a.ay + u * sy - o.y); if (q < o.r) v += (o.r - q) * 2; } } } // (nor its line back over a number token)
       if (x < a.r + 2 || x > this.w - a.r - 2 || y < a.r + 2 || y > this.h - a.r - 2) v += 50;
@@ -241,7 +257,7 @@ export class PuzzleBoard {
   /** the marker layer: [{ key, role: cand | best | you, f, n, label, aria }], live = tappable. w53 the letters never sit on a number token or on each other (spread()),
    *  the You pill goes to the free side toward the sea (placePill()); the Best pill is gone (the gold ring, the strip and the row say it). */
   marks(markers, { live = true, you = "var(--p0, #c0392b)" } = {}) {
-    const toks = this.tokens(), R0 = this.g.geometry.hexSize * this.g.view.scale < 27 ? 9.5 : 11; // (a small board, a wide map: a smaller letter, so it still fits between the tokens)
+    const toks = this.tokens(), R0 = this.g.geometry.hexSize * this.S < 27 ? 9.5 : 11; // (a small board, a wide map: a smaller letter, so it still fits between the tokens)
     const list = [], order = { cand: 0, best: 1, you: 2 };
     [...markers].sort((a, b) => order[a.role] - order[b.role]).forEach((m) => {
       const s = this.screenOf(m.f); if (!s) return;
@@ -314,10 +330,11 @@ export class PuzzleBoard {
       const nx = x - s.x, ny = y - s.y, off = m.role === "cand" && Math.hypot(nx, ny - (s.kind === "hex" ? -Math.min(rr, 22) : 0)) > 3;
       const dn = Math.hypot(nx, ny), Rn = (m.role === "cand" ? R0 : 9) + 1; // w53 r8 a letter off its spot: a short line from the spot's dot to the letter's edge, drawn over the rings and pieces
       const lead = off && s.kind !== "hex" && dn > Rn - 1 ? `<g class="ld" data-k="${esc(m.key)}" transform="translate(${f1(s.x)},${f1(s.y)})">${dn > Rn + 1 ? `<line x1="0" y1="0" x2="${f1((nx * (dn - Rn)) / dn)}" y2="${f1((ny * (dn - Rn)) / dn)}" stroke="#fff" stroke-width="4.6" stroke-linecap="round"/><line x1="0" y1="0" x2="${f1((nx * (dn - Rn)) / dn)}" y2="${f1((ny * (dn - Rn)) / dn)}" stroke="#1F2937" stroke-width="2.4" stroke-linecap="round"/>` : ""}<circle r="3.4" fill="#1F2937" stroke="#fff" stroke-width="1.6"/></g>` : ""; // (a letter within its own radius covers its spot: no dot)
+      const far = m.role !== "cand" && m.n != null && s.kind !== "hex" && dn > (rr || 10) + 28, R1 = (rr || 10) + 3.5, own = far ? `<g class="ld" data-k="${esc(m.key)}" transform="translate(${f1(s.x)},${f1(s.y)})">${[["#fff", 4.6], [c, 2.4]].map(([q, w]) => `<line x1="${f1((nx * R1) / dn)}" y1="${f1((ny * R1) / dn)}" x2="${f1((nx * (dn - Rn)) / dn)}" y2="${f1((ny * (dn - Rn)) / dn)}" stroke="${q}" stroke-width="${w}" stroke-linecap="round"/>`).join("")}</g>` : ""; // w111 the letter of your own or the best spot, pushed far off: a line back to its piece
       const num = m.n != null ? `<g class="nm" transform="translate(${f1(nx)},${f1(ny)})"><circle r="${m.role === "cand" ? R0 : 9}" fill="${m.role === "you" ? you : "#1F2937"}" stroke="#fff" stroke-width="2"/><text y="4.4" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff" font-family="Inter,sans-serif">${m.n}</text></g>` : "";
       const aria = esc(m.aria || [m.label, m.n != null ? `#${m.n}` : ""].filter(Boolean).join(" "));
       const hit = live ? `<circle class="hit" r="22" cx="${f1(nx)}" cy="${f1(ny)}" fill="transparent"/>` : "";
-      return { svg: `<g class="mk ${m.role}" data-pmk="${esc(m.key)}" data-role="${m.role}" data-at="${s.kind[0]}${m.f.edge ?? m.f.hex ?? m.f.city ?? m.f.node}"${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(s.x)},${f1(s.y)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${f1(rr + 6)}" cx="${f1(m.role === "cand" ? nx : 0)}" cy="${f1(m.role === "cand" ? ny : 0)}" fill="none"/>${hit}${body}${num}</g>`, lead, lab: m.label && m.role === "you" ? [m, s, rr] : null };
+      return { svg: `<g class="mk ${m.role}" data-pmk="${esc(m.key)}" data-role="${m.role}" data-at="${s.kind[0]}${m.f.edge ?? m.f.hex ?? m.f.city ?? m.f.node}"${m.n != null ? ` data-n="${m.n}"` : ""} transform="translate(${f1(s.x)},${f1(s.y)})"${live ? ` tabindex="0" role="button" aria-label="${aria}"` : ""}><circle class="sel" r="${f1(rr + 6)}" cx="${f1(m.role === "cand" ? nx : 0)}" cy="${f1(m.role === "cand" ? ny : 0)}" fill="none"/>${hit}${body}${num}</g>`, lead: lead + own, lab: m.label && m.role === "you" ? [m, s, rr] : null };
     });
     return items.map((i) => i.svg).join("") + `<g class="lds" pointer-events="none">${items.map((i) => i.lead).join("")}</g>` + labs;
   }
