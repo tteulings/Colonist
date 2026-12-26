@@ -2046,6 +2046,7 @@ class ColonistFullGame extends GameCore {
    *  "centred" as the zoom approaches fit (so the fitted board never drifts, and pinches stay anchored). */
   _clampView(v = this.view) {
     if (!this.geometry) return v;
+    const step = this._aiStepView?.(); if (step && Math.abs(v.scale - step.scale) < 1e-3 && Math.abs(v.offsetX - step.offsetX) + Math.abs(v.offsetY - step.offsetY) < 2) return v; // w111 Analysis step by step has its own place
     const { box, vp } = this._viewFrame();
     v.scale = clamp(v.scale, this._minScale(), this._maxScale());
     const t = clamp((v.scale / this._minScale() - 1) / 0.06, 0, 1);
