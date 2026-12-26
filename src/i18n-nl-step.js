@@ -109,4 +109,5 @@ export const NL_STEP = [
   ["Settlement · most dice dots", "Dorp · meeste ogen"], ["Robber · leader's best tile", "Rover · beste tegel van de koploper"], ["Road → {x}", "Weg voor {x}"], ["Ship move", "Schip verzetten"], ["Affordable now", "Nu te betalen"],
   ["~{x} turns away", "over ~{x} beurten"],
   ["Ends turn · saving for New island ({x}) by ship (+{n} ships) ({y})", "Beurt voorbij · spaart voor een nieuw eiland ({x}) per schip (+{n} schepen) ({y})"], ["Ends turn · saving for New island ({x}) by ship (+{n} ship) ({y})", "Beurt voorbij · spaart voor een nieuw eiland ({x}) per schip (+{n} schip) ({y})"],
+  ["Options", "Opties"], ["Options, in order", "Opties, op volgorde"],
 ];
