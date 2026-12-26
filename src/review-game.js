@@ -99,13 +99,14 @@ export function rvMarks(game, d, Af, Bf, opt = {}) {
       const box = (game._b3d?.lent?.box || document.querySelector(".gs-rp-board")).getBoundingClientRect(), toks = g.hexes.filter((h) => h.number).map((h) => xy(h.center)); let best = null, bd = -1e9;
       for (let rr = m.road ? 0 : m.r + bR + 1 /* on the road itself, else the nearest place beside it */; rr < m.r + 110; rr += 3) for (let a = 0; a < 36; a++) {
         const ux = Math.cos((a * Math.PI) / 18), uy = Math.sin((a * Math.PI) / 18), P = [m.c[0] + ux * rr, m.c[1] + uy * rr], far = rr > m.r + bR + 6;
-        const room = Math.min(...toks.map(([x, y]) => { const t = Math.max(far ? 0 : rr, Math.min(rr, (x - m.c[0]) * ux + (y - m.c[1]) * uy)); return Math.min(Math.hypot(x - P[0], y - P[1]) - DISC - bR, Math.hypot(x - m.c[0] - ux * t, y - m.c[1] - uy * t) - DISC); }), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) - bR * 2 - 1), offSign(P[0], P[1]), P[0] - bR - 2, P[1] - bR - (opt.away ? 3 : 48), box.width - bR - 2 - P[0], box.height - bR - (opt.away ? 3 : 62) - P[1]), sc = Math.min(0, room) * (opt.away ? 200 : 20) - rr;
+        const room = Math.min(...toks.map(([x, y]) => { const t = Math.max(far ? 0 : rr, Math.min(rr, (x - m.c[0]) * ux + (y - m.c[1]) * uy)); return Math.min(Math.hypot(x - P[0], y - P[1]) - DISC - bR, Math.hypot(x - m.c[0] - ux * t, y - m.c[1] - uy * t) - DISC); }), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) - bR * 2 - 1), P[0] - bR - 2, P[1] - bR - (opt.away ? 3 : 48), box.width - bR - 2 - P[0], box.height - bR - (opt.away ? 3 : 62) - P[1]), sc = Math.min(0, room) * (opt.away ? 200 : 20) + Math.min(0, offSign(...P)) * 200 - rr;
         if (sc > bd) { bd = sc; best = P; }
       }
       return best;
     }
     const rr = m.r + bR, toks = g.hexes.filter((h) => Math.hypot(h.center.x - m.p.x, h.center.y - m.p.y) < g.hexSize * (in3d && m.hex ? 2.3 : 1.6)).map((h) => xy(h.center)); let best = [m.c[0], m.c[1] - rr], bd = -1e9;
-    for (let a = 0; a < 24; a++) { const ang = (a * Math.PI) / 12, P = [m.c[0] + Math.cos(ang) * rr, m.c[1] + Math.sin(ang) * rr], dm = Math.min(99, ...toks.map((t) => Math.hypot(t[0] - P[0], t[1] - P[1])), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) * 1.4)) + Math.min(0, offSign(P[0], P[1])) * 20 /* never over a harbour sign */; if (dm > bd) { bd = dm; best = P; } }
+    const by = offSign(...m.c) < m.r + bR; // a harbour sign beside it: a little further out is allowed, and never over a sign or another letter, rather not over a number
+    for (const more of by ? [0, 6, 12, 18] : [0]) for (let a = 0; a < 24; a++) { const ang = (a * Math.PI) / 12, P = [m.c[0] + Math.cos(ang) * (rr + more), m.c[1] + Math.sin(ang) * (rr + more)], tok = Math.min(99, ...toks.map((t) => Math.hypot(t[0] - P[0], t[1] - P[1]))), let_ = Math.min(99, ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]))), dm = Math.min(tok, let_ * 1.4) + (by ? Math.min(0, offSign(...P)) * 200 + Math.min(0, let_ - bR * 2 - 1) * 30 + Math.min(0, tok - DISC - bR) * 10 - more * 3 : 0); if (dm > bd) { bd = dm; best = P; } }
     return best;
   };
   /** The drawn board: a letter has its own corner of the ring; when a harbour sign is there, the nearest place on the ring clear of signs, the other letters and, if it can be, the numbers. */
@@ -115,7 +116,7 @@ export function rvMarks(game, d, Af, Bf, opt = {}) {
     for (let i = 0; i < 36; i++) for (const rr of [k, k + 7, k + 14]) { const a = a0 + (i * Math.PI) / 18, P = [m.c[0] + Math.cos(a) * rr, m.c[1] + Math.sin(a) * rr], turn = Math.min(i, 36 - i), c = turn + (rr - k) - Math.min(0, offSign(...P)) * 200 + others.reduce((s, q) => s + Math.max(0, bR * 2 + 1 - Math.hypot(q[0] - P[0], q[1] - P[1])) * 60, 0) + toks.reduce((s, q) => s + Math.max(0, DISC + bR - Math.hypot(q[0] - P[0], q[1] - P[1])) * 4, 0); if (c < bc) { bc = c; best = P; } }
     return best;
   };
-  const away = opt.tight || opt.away || in3d, bpB = !B ? null : away ? free(B, A ? [A.c] : []) : corner(B, 1, d.cls ? [[B.c[0] - B.r * 0.78, B.c[1] - B.r * 0.78]] : []), bpA = !A ? null : away ? free(A, [...(B ? [B.c, bpB] : [])]) : corner(A, 1, B ? [bpB] : []);
+  const away = opt.tight || opt.away || in3d, bpB = !B ? null : away ? free(B, A ? [A.c] : []) : corner(B, 1, [...(d.cls ? [[B.c[0] - B.r * 0.78, B.c[1] - B.r * 0.78]] : []), ...(A ? [[A.c[0] + A.r * 0.78, A.c[1] - A.r * 0.78]] : [])]), bpA = !A ? null : away ? free(A, [...(B ? [B.c, bpB] : [])]) : corner(A, 1, B ? [bpB, ...(d.cls ? [corner(B, -1, [bpB])] : [])] : []);
   /** The thin line from a mark to its letter, when that had to go further off. */
   const lead = (m, P) => { if (!seek || !P) return ""; const dx = P[0] - m.c[0], dy = P[1] - m.c[1], L = Math.hypot(dx, dy), t = m.cap || m.road ? 4 : m.r + 2; if (L <= m.r + bR + 6) return ""; const l = `x1="${(m.c[0] + (dx * t) / L).toFixed(1)}" y1="${(m.c[1] + (dy * t) / L).toFixed(1)}" x2="${P[0].toFixed(1)}" y2="${P[1].toFixed(1)}" stroke-linecap="round"`; return `<line ${l} stroke="rgba(8,24,32,.62)" stroke-width="3.6"/><line ${l} stroke="#fff" stroke-width="1.8"/>`; };
   const ring = (m, alt) => {
