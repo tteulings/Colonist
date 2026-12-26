@@ -197,7 +197,9 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   // w113 a ship: a hull with a raised bow, a mast and one full sail. The pirate has the same one, larger and dark
   const slab = (draw, d, b) => { const s = new Shape(); draw(s); const g = new ExtrudeGeometry(s, { depth: d - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelOffset: -b, bevelSegments: 2 }); g.translate(0, 0, -d / 2 + b); return g; };
   const hull = slab((s) => { s.moveTo(-0.32, 0.15); s.quadraticCurveTo(-0.27, 0, -0.14, 0); s.lineTo(0.15, 0); s.quadraticCurveTo(0.31, 0.03, 0.37, 0.19); s.quadraticCurveTo(0.2, 0.12, 0, 0.12); s.quadraticCurveTo(-0.2, 0.12, -0.32, 0.15); s.closePath(); }, 0.15, 0.014), sail = slab((s) => { s.moveTo(-0.2, 0.2); s.lineTo(0.23, 0.2); s.quadraticCurveTo(0.25, 0.43, 0.03, 0.58); s.quadraticCurveTo(-0.01, 0.36, -0.2, 0.2); }, 0.05, 0.01), mast = cut(roundRect(0.02, 0.02, 0.006, 2), 0.5, 0.004), shipFoot = cut(roundRect(0.24, 0.1, 0.05, 3), 0.014, 0.004);
-  const ship = (s, m, c, wood, light) => { s.add(shipFoot, m, light); s.add(hull, m, worn(wood, "z")); s.add(mast, m.clone().multiply(M(-0.01, 0.1, 0)), light); s.add(sail, m, worn(c, "z")); };
+  // you look down on the table steeply: a ship leans back a little, so that you see its hull and sail from the side, and a pale rim goes round both
+  const LEAN = new Matrix4().makeTranslation(0, 0.05, 0.05).multiply(new Matrix4().makeRotationX(-0.62)), rimOf = (cx, cy, kx, ky) => new Matrix4().makeTranslation(cx * (1 - kx), cy * (1 - ky), -0.012).multiply(new Matrix4().makeScale(kx, ky, 0.8)), HULL_RIM = rimOf(0.02, 0.08, 1.08, 1.34), SAIL_RIM = rimOf(0.02, 0.36, 1.17, 1.17);
+  const ship = (s, m0, c, wood, light) => { s.add(shipFoot, m0, light); const m = m0.clone().multiply(LEAN); s.add(hull, m.clone().multiply(HULL_RIM), CREAM); s.add(sail, m.clone().multiply(SAIL_RIM), CREAM); s.add(hull, m, worn(wood, "z")); s.add(mast, m.clone().multiply(M(-0.01, 0.1, 0)), light); s.add(sail, m, worn(c, "z")); };
   let night = false, last = null;
   // ── the season, beside the board ──
   const season = THINGS[look3d()?.id] || null; let decor = [];
@@ -208,7 +210,7 @@ export function makeTable(renderer, { tiles: image, level, onCost, own = (o) => 
   function pieces(B, yaw, chosen) {
     last = [B, yaw, chosen]; const s = new Sheet(), base = (o) => paint(B.seats[o].base);
     B.edges.filter((e) => e.owner != null && e.ship).forEach((e) => { const [A, C] = e.nodes.map((i) => B.nodes[i]), a = -Math.atan2(C.z - A.z, C.x - A.x), c = base(e.owner); ship(s, M((A.x + C.x) / 2, TOP, (A.z + C.z) / 2, a > Math.PI / 2 ? a - Math.PI : a <= -Math.PI / 2 ? a + Math.PI : a /* the bow to the right */, 0.98), c, c, CREAM); });
-    { const q = B.pirate != null && B.hexes[B.pirate]; if (q) { const by = ports.filter((p) => Math.hypot(p.x - q.x, p.z - q.z) < 0.5).length; ship(s, M(q.x, TOP, q.z - (by ? 0.52 : 0), 0.22, by ? 1.15 : 1.6), col("#2A211D"), col("#2A211D"), col("#D8B27A")); } }
+    { const q = B.pirate != null && B.hexes[B.pirate]; if (q) { const by = ports.filter((p) => Math.hypot(p.x - q.x, p.z - q.z) < 0.5).length; ship(s, M(q.x, TOP, q.z - (by ? 0.52 : 0), 0.12, by ? 1.2 : 1.65), col("#2A211D"), col("#3A2A22"), col("#D8B27A")); } }
     B.edges.filter((e) => e.owner != null && !e.ship).forEach((e) => {
       const [A, C] = e.nodes.map((i) => B.nodes[i]), dx = C.x - A.x, dz = C.z - A.z, len = Math.hypot(dx, dz), room = (n) => (n.structure === "city" ? 0.25 : n.structure ? 0.21 : 0.1), a = room(A), b = len - room(C), t = (a + b) / 2 / len, L = b - a; const at0 = M(A.x + dx * t, TOP, A.z + dz * t, -Math.atan2(dz, dx) + (rng(e.id + 9)() - 0.5) * 0.06, [L, 1, 1]); s.add(barFoot, at0.clone().multiply(M(0, 0, 0, 0, [1 + 0.05 / L, 1, 1])), CREAM); s.add(bar, at0, worn(base(e.owner), "y"));
     });
