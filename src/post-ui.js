@@ -473,7 +473,7 @@ export function progressCard(g, pid) {
 
 // ───────────────────────── sheets ─────────────────────────
 export function sheet(g, title, body, key = "x") {
-  const el = g._rvEl || document.body;
+  const el = (g._gmStatsEl?.isConnected && g._gmStatsEl) /* w111 the statistics lie over the review */ || g._rvEl || document.body;
   el.querySelectorAll(".rv-info.px-sheet").forEach((n) => n.remove());
   const d = document.createElement("div");
   d.className = "rv-info px-sheet"; d.dataset.pxsheet = key; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", title);

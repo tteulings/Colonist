@@ -125,9 +125,10 @@ export function installGame(Cls) {
     this._gmStatsClose();
     const d = document.createElement("div");
     d.className = "rv tm px gm-stats"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", W().stats);
-    d.innerHTML = `<div class="rv-bar"><button type="button" class="rv-btn" data-gmstatsx aria-label="${esc(W().back)}">${IC.back}</button><div><h3 class="ht" data-i18n-skip>${esc(W().stats)}</h3>${gameWhen(this) ? `<small class="gm-when" data-i18n-skip>${esc(gameWhen(this))}</small>` : ""}</div></div><div class="rv-scroll gm-stsc">${tryv(() => this._stStatsTabsHtml(), "")}</div>`;
+    d.innerHTML = `<div class="rv-bar"><button type="button" class="rv-btn" data-gmstatsx aria-label="${esc(W().back)}">${IC.back}</button><div><h3 class="ht" data-i18n-skip>${esc(W().stats)}</h3>${gameWhen(this) ? `<small class="gm-when" data-i18n-skip>${esc(gameWhen(this))}</small>` : ""}</div><button type="button" class="rv-btn rv-i" data-rvinfo aria-label="About this review">${IC.info}</button></div><div class="rv-scroll gm-stsc">${tryv(() => this._stStatsTabsHtml(), "")}</div>`;
     this._stHost().appendChild(d);
     this._gmStatsEl = d;
+    d.querySelector("[data-rvinfo]").addEventListener("click", () => this._rvShowInfo());
     d.querySelector("[data-gmstatsx]").addEventListener("click", () => this._gmStatsClose());
     d.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => this._stTab(b.dataset.tab, false, d)));
     tryv(() => this._stTab("race", true, d));

@@ -559,6 +559,9 @@ export const StatsUiMixin = {
     return v;
   },
 
+  /** The number on a tile of a map, in words: "3 cards", "1 turn". */
+  _stMapN(kind, n) { return `${n} ${kind === "robber" ? this._stTurnWord() : "card"}${n === 1 ? "" : "s"}`; },
+
   _stMapTitle(st, kind, pid, v) {
     // the robber card is titled by land (the pirate's sea tiles show on the map too)
     const land = kind === "robber" && st.sea ? v.map((x, i) => (this.geometry.hexes[i].resource === "sea" ? 0 : x)) : v;
@@ -569,7 +572,7 @@ export const StatsUiMixin = {
     if (kind === "prod") return `${cap(tile)} paid out most: ${v[best]} card${v[best] === 1 ? "" : "s"}`;
     if (kind === "robber") return !this.winner && !st.robberMoves && best === st.r0 ? `The robber hasn't moved yet` : `The robber liked ${tile}: ${v[best]} ${this._stTurnWord()}${v[best] === 1 ? "" : "s"}`;
     const p = this.players[pid];
-    return `${this._you(p) ? "Your" : `${p.name}'s`} best tile: ${tile} · ${v[best]} cards`;
+    return `${this._you(p) ? "Your" : `${p.name}'s`} best tile: ${tile} · ${this._stMapN("", v[best])}`;
   },
 
   /** A still of the real board (themed renderer, with the pieces) at w×h CSS px, fitted. */
@@ -651,7 +654,7 @@ export const StatsUiMixin = {
         ctx.lineWidth = 2.5; ctx.strokeStyle = kind === "robber" ? "rgba(255,255,255,.9)" : "#FFF6D8"; ctx.stroke();
         const c = g.hexes[best].center;
         bestEl.hidden = false;
-        bestEl.textContent = kind === "robber" ? `${v[best]} ${this._stTurnWord()}${v[best] === 1 ? "" : "s"}` : `${v[best]} cards`;
+        bestEl.textContent = this._stMapN(kind, v[best]);
         bestEl.style.left = `${((c.x * img.view.scale + img.view.offsetX) / w) * 100}%`;
         bestEl.style.top = `${((c.y * img.view.scale + img.view.offsetY) / h) * 100}%`;
       } else bestEl.hidden = true;
@@ -671,7 +674,7 @@ export const StatsUiMixin = {
         if (!hit || bd > g.hexSize) { tip.hidden = true; return; }
         const v = this._stHeat(st, el.dataset.map, +(el.dataset.pid ?? -1));
         tip.hidden = false;
-        tip.textContent = `${cap(this._stTile(hit.id))}: ${v[hit.id]} ${el.dataset.map === "robber" ? `${this._stTurnWord()}s` : "cards"}`;
+        tip.textContent = `${cap(this._stTile(hit.id))}: ${this._stMapN(el.dataset.map, v[hit.id])}`;
         tip.style.left = `${(sx / w) * 100}%`; tip.style.top = `${(sy / h) * 100}%`;
       });
       // ▶: watch the heat build up over the game
