@@ -41,5 +41,6 @@ ok(capOf(2.63, 411, 833) === 2.5 && capOf(3, 1280, 800) === 2 && capOf(1, 411, 8
   const a = phone({ gpu: make(16), table: true }), b = phone({ gpu: make(90), table: true, s: 60 }); ok(a.r === 2.5 && !a.p.lean, "the table on a fast phone: sharp", a.note); ok(b.p.lean, "the table on a slow phone: light", b.note);
 }
 { const a = phone({ gpu: make(90), table: true, s: 30, drag: () => true }); ok(a.p.lean, "the table draws mostly while the camera moves: a slow phone is found out then too", a.note); }
+{ const a = phone({ gpu: make(400), table: true, s: 60, drag: () => true }), b = phone({ gpu: make(9), s: 30, laid: () => true }); ok(a.p.lean && a.light < 14000, "far too slow: found out after fewer pictures", [a.light, a.note]); ok(!b.p.lean, "a fast one stays full", b.note); }
 { const a = phone({ gpu: make(9), laid: (t) => t > 20000, s: 23 }); ok(!a.p.done && !a.set.length, "nothing is measured before the board has been there for some seconds", a.note); ok(/^full px [\d.]+\/[\d.]+\/[\d.]+ max 2\.5 gpu \?ms measuring$/.test(a.note) && a.note.length < 80, "the note for a report", a.note); }
 console.log(fails ? `${fails} of ${n} FAILED` : `board3d-pace-w115 ok (${n} checks)`); process.exit(fails ? 1 : 0);

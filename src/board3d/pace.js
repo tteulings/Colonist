@@ -23,7 +23,7 @@ export function makePace({ cap, level = "full", past = {}, table = false, set, l
   const driveOf = (mid) => { const r = now * Math.sqrt(Math.min(1, lim.drive / mid)), d = Math.max(Math.min(1.5, cap), Math.floor(r / STEP) * STEP); drive = rest - d < 0.3 ? rest : round(d); };
   function judge(mid) {
     ms = Math.round(mid * 10) / 10;
-    if (!lean && mid > HEAVY) { if ((heavy += 1) < 2) return again(8); lean = true; n += 1; heavy = 0; top = cap; rest = drive = first("light"); low = 0; save("light", n, rest); lighter(); use(); quiet = WARM / 2; return again(8); }
+    if (!lean && mid > HEAVY) { if ((heavy += 1) < 2) return again(mid > HEAVY * 3 ? 3 : 8); lean = true; n += 1; heavy = 0; top = cap; rest = drive = first("light"); low = 0; save("light", n, rest); lighter(); use(); quiet = WARM / 2; return again(8); }
     heavy = 0; if (!lean && mid < HEAVY * 0.75) n = 0; driveOf(mid);
     if (mid > lim.fail && now > first(lean ? "light" : "full") + 0.01) { rest = round(now - STEP); top = rest; drive = Math.min(drive, rest); use(); return end(); }
     const room = Math.floor(now * Math.sqrt(lim.rest / mid) / STEP + 1e-6) * STEP, next = round(Math.min(top, Math.max(room, mid <= lim.rest ? now + STEP : 0)));
@@ -37,7 +37,7 @@ export function makePace({ cap, level = "full", past = {}, table = false, set, l
     /** Should the next picture be timed? */
     get asks() { return !done && quiet >= WARM && !moving; },
     /** So long the graphics chip worked on one whole picture, at the present number of pixels. */
-    cost(t) { if (done || quiet < WARM || (moving && (!table /* the table hardly draws but then */ || drive !== rest))) return; if (skip > 0) { skip -= 1; return; } took.push(t); if (took.length >= BATCH) { const mid = [...took].sort((a, b) => a - b)[BATCH >> 1]; took.length = 0; judge(mid); } },
+    cost(t) { if (done || quiet < WARM || (moving && (!table /* the table hardly draws but then */ || drive !== rest))) return; if (skip > 0) { skip -= 1; return; } took.push(t); if (took.length >= BATCH || (took.length > 4 && Math.min(...took) > HEAVY * 3) /* no doubt: five will do */) { const mid = [...took].sort((a, b) => a - b)[took.length >> 1]; took.length = 0; judge(mid); } },
     /** The camera moves (a finger, a swing, zooming) or not. */
     camera(on, t) { if (on) { hot += 1; movedAt = t; if (hot > 1 && !moving) { moving = true; use(); } } else if (t - movedAt > 350) { hot = 0; if (moving) { moving = false; use(); } } },
     /** Quiet pictures that come much too late: fewer pixels for a while; sharp again after a good while, and each time it was too much that wait doubles. */
