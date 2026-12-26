@@ -2,7 +2,7 @@
    Built only from the theme tokens: sea backdrop, sheet surfaces, dock footer, primary button.
    Player colours (--pc via .pc-N) only where a player is meant; everything else the theme ink at low
    contrast (--gs-ink) with ONE accent (--gs-acc = the theme's primary); heat = one warm gold (--gs-heat). */
-.gs-over, .gs-replay, .gs-count, .ls-sheet {
+.gs-over, .gs-replay, .gs-count, .ls-sheet, .gm-stats {
   --gs-acc: var(--primary);
   --gs-ink: color-mix(in srgb, var(--ink) 24%, transparent);
   --gs-ink2: color-mix(in srgb, var(--ink) 42%, transparent);
@@ -10,9 +10,9 @@
   --gs-grid: color-mix(in srgb, var(--ink) 11%, transparent);
   --gs-heat: #F6C34A; --gs-shade: #1A2428;
 }
-[data-theme="B"] :is(.gs-over, .gs-replay, .ls-sheet) { --gs-heat: #F0B848; --gs-shade: #2A1C10; }
-[data-theme="C"] :is(.gs-over, .gs-replay, .ls-sheet) { --gs-heat: #F5C02E; --gs-shade: #1C1A19; }
-[data-theme="classic"] :is(.gs-over, .gs-replay, .ls-sheet) { --gs-heat: #FFD45C; --gs-shade: #142430; }
+[data-theme="B"] :is(.gs-over, .gs-replay, .ls-sheet, .gm-stats) { --gs-heat: #F0B848; --gs-shade: #2A1C10; }
+[data-theme="C"] :is(.gs-over, .gs-replay, .ls-sheet, .gm-stats) { --gs-heat: #F5C02E; --gs-shade: #1C1A19; }
+[data-theme="classic"] :is(.gs-over, .gs-replay, .ls-sheet, .gm-stats) { --gs-heat: #FFD45C; --gs-shade: #142430; }
 
 /* ── 1. winning-move count on the board ── */
 .gs-count { position: fixed; inset: 0; z-index: 60; pointer-events: auto; }

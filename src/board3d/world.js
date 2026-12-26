@@ -105,10 +105,11 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   let mist = null, land = null, field = null, meshGeo = null, sig = "", shape = "";
 
   // ── materials ──
-  const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6) };
+  const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6), uSoft: { get value() { return skin.width <= 512 ? 1 / skin.width : 0; }, set value(_) { /* the size of the ground says it */ } } /* a dot of the ground while that is still coarse, else 0 */ };
   const mine = (m) => { mats.push(m); return own(m); }, landMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: landU, vertexShader: `${RISE} varying vec3 vP; void main(){ vP = position; vP.y += rise(vP.xz); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`, fragmentShader: `${LIGHT}
-    varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR; uniform sampler2D uPlain; uniform vec3 uPlainAt;
-    void main(){ vec2 q = vP.xz / (2. * uR) + .5; vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); alb *= 1. + uNight * .55 * smoothstep(.02, .10, alb.g - max(alb.r, alb.b) * .9); /* pasture by moonlight */ vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
+    varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR, uSoft; uniform sampler2D uPlain; uniform vec3 uPlainAt;
+    void main(){ vec2 q = vP.xz / (2. * uR) + .5; if (uSoft > 0.) { q += (texture2D(uGrain, vP.xz * 1.9).rg - .5) * 1.8 * uSoft; } /* a coarse ground from nearby: frayed edges between the tiles, not stairs */
+      vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); alb *= 1. + uNight * .55 * smoothstep(.02, .10, alb.g - max(alb.r, alb.b) * .9); /* pasture by moonlight */ vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
       if (uPlainAt.z > 0.) { vec2 l = vP.xz - uPlainAt.xy; float r = l.y / 1.5, q = l.x / 1.7320508 - r * .5; vec3 c = vec3(q, r, -q - r), n = floor(c + .5), d = abs(n - c); if (d.x > d.y && d.x > d.z) n.x = -n.y - n.z; else if (d.y > d.z) n.y = -n.x - n.z; vec4 u = texelFetch(uPlain, ivec2(n.xy) + 32, 0); l = abs(l - vec2(1.7320508 * (n.x + n.y * .5), 1.5 * n.y));
         float w = u.a * (1. - smoothstep(.95, 1., max(l.x, l.x * .5 + l.y * .8660254) / .8660254)); alb = mix(alb, pow(u.rgb, vec3(2.2)), w); g *= 1. - w; s.b = mix(s.b, .06, w); } // just found, its ground still to be painted (world-mist.js)
       float px = length(fwidth(vP.xz)), near = 1. - smoothstep(.004, .012, px); 
@@ -244,7 +245,7 @@ mark("land"); on.land(all); if (near && !all && !quick) on.ready?.(); /* the mis
     // then the fine one beside it, in pieces of some 10 ms between the pictures, and a change of robber meanwhile is painted afterwards
     const ms = coarse, to = ms * 4 > SLOW * 4 ? 512 : ms * 4 > SLOW ? Math.min(1024, L.bake) : L.bake; fine = true; const n = clamp(Math.ceil(Math.sqrt(ms * (to / FIRST) ** 2 / 10)), 4, 24), was = painted, old = [skin, form], neat = spare = [target(L.lean ? 1 : 3, to), target(1, to)];
     for (const i of [0, 1]) { const l = grid(n); for (let k = 0; k < l.length; k += 1) { yield 24; const now_ = [skin, form]; [skin, form] = neat; paintU.uBake.value = to; dab(i, l[k], k === l.length - 1); [skin, form] = now_; paintU.uBake.value = FIRST; yield "gpu"; } }
-    [skin, form] = neat; paintU.uBake.value = to; landU.uSkin.value = skin.texture; landU.uForm.value = form.texture; old.forEach((x) => x.dispose()); painted = was; fine = false; spare = []; sharp = true; mark("fine " + to + " in " + n * n); took.length = seen = 0;
+    [skin, form] = neat; paintU.uBake.value = to; landU.uSkin.value = skin.texture; landU.uForm.value = form.texture; old.forEach((x) => x.dispose()); painted = was; fine = false; spare = []; sharp = true; mark("fine " + to + " in " + n * n);
   }
   /** Goes on with the work for some 7 ms, then lets the page breathe. */
   function pump(sync) {
@@ -279,14 +280,11 @@ mark("land"); on.land(all); if (near && !all && !quick) on.ready?.(); /* the mis
     if (night) { seaU.uGlit.value = 0.05; c("uSun", 0.27, 0.37, 0.58); c("uSkyTop", 0.034, 0.056, 0.115); c("uSkyLow", 0.044, 0.068, 0.12); c("uGround", 0.030, 0.036, 0.05); c("uHaze", 0.035, 0.065, 0.115); U.uExp.value = 1.0; U.uFog.value = [13, 0.05, 0.6, 1.0]; U.uCloud.value.set(0.45, 0.53); }
     else { seaU.uGlit.value = 1.5; c("uSun", 3.7, 3.02, 2.12); c("uSkyTop", 0.30, 0.44, 0.68); c("uSkyLow", 0.42, 0.50, 0.58); c("uGround", 0.17, 0.145, 0.10); c("uHaze", 0.50, 0.64, 0.80); U.uExp.value = 0.62; U.uFog.value = [14, 0.035, 0.55, 0.9]; U.uCloud.value.set(0.42, 0.55); }
   }
-  // ── how long a picture takes here: a slower phone gets the lighter level by itself ──
-  const gl = renderer.getContext(), took = []; let gate = null, t0 = 0, seen = 0, lite = L.lean;
+  // ── the lighter level, for a slower phone (./pace.js decides) ──
+  let lite = L.lean;
   function lighter() { if (lite) return; lite = true; mats.forEach((m) => { m.defines.TAPS = 1; m.defines.LITE = 1; m.needsUpdate = true; }); }
-  /** Asks (never waits) whether the last picture is done. True: this device needs the lighter level. */
-  function poll() { if (!gate) return false; const q = gl.clientWaitSync(gate, 0, 0); if (q === gl.TIMEOUT_EXPIRED) return false; gl.deleteSync(gate); gate = null; if (lite || (seen += 1) <= 6) return false; took.push(performance.now() - t0); if (took.length < 11) return false; const mid = [...took].sort((a, b) => a - b)[5]; took.length = 0; return mid > 45; }
-  function drawn() { if (gate || lite || fine) return; gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); t0 = performance.now(); }
   return {
-    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get sharp() { return sharp; }, get laid() { return laid !== "" && laid === wanted?.key && !owing.length; }, get steps() { return steps; }, poll, drawn, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, mist, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); mist.dispose(); } },
+    U, L, haloMat, want, recolour: repaint, settle, stop, get ready() { return ready; }, get sharp() { return sharp; }, get laid() { return laid !== "" && laid === wanted?.key && !owing.length; }, get steps() { return steps; }, lighter, get lite() { return lite; }, piece, landMat, light, get land() { return land; }, get mesh() { return meshGeo; }, mist, sea: { mesh: seaMesh, u: seaU, onSand() {}, set() {}, dispose() { field?.dispose(); mist.dispose(); } },
     /** The colour of the sky low over the sea, behind everything. */ get back() { const h = U.uHaze.value; return new Color(h.r, h.g, h.b); },
     frame(t, d) { U.uT.value = t; U.uFog.value[0] = d * 1.04; U.uFog.value[1] = 0.6 / d; haloU.uA.value = haloK * clamp((d - 3) / 11 + 0.35, 0.35, 1); U.uSunDir.value.copy(sun.position).normalize(); },
   };

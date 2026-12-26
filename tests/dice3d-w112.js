@@ -49,7 +49,7 @@ function clockKit() {
     try { const v = navigator.vibrate?.bind(navigator); navigator.vibrate = (p) => { vt.mark("vibrate"); return v ? v(p) : true; }; } catch (_) {}
     g.events.on("fx", (e) => { if (e.type === "payout") vt.mark("cards"); }); g.events.on("sfx", (e) => { if (e.type === "rolled") vt.mark("result"); });
     const b3 = g._b3d.board || {}, L = b3.light; if (L) b3.light = (...a) => { if (a[0]?.length) vt.mark("tileLight"); return L.apply(b3, a); };
-    window.__poll = () => { if (g.highlightRoll) vt.mark("highlight"); const r = b3._?.raft; if (r) { if (r.shown) vt.mark("raftUp"); if (r.restAt) vt.mark("diceRest"); if (vt.log.diceRest != null && !r.shown) vt.mark("raftGone"); } if (document.querySelector(".fx-die")) vt.mark("drawnDice"); if (document.querySelector(".fx-card, .fx-res, [class*=fly]")) vt.mark("cardInAir"); };
+    window.__poll = () => { if (g.highlightRoll && g.highlightRoll.startTime >= vt.dbase) vt.mark("highlight"); /* only a glow of this roll, not the one of the bot before */ const r = b3._?.raft; if (r) { if (r.shown) vt.mark("raftUp"); if (r.restAt) vt.mark("diceRest"); if (vt.log.diceRest != null && !r.shown) vt.mark("raftGone"); } if (document.querySelector(".fx-die")) vt.mark("drawnDice"); if (document.querySelector(".fx-card, .fx-res, [class*=fly]")) vt.mark("cardInAir"); };
   });
 
   try {
@@ -79,22 +79,24 @@ function clockKit() {
         const m = await G(() => { const g = window.__colonistGame, v = g._b3d, t = v.board?.toss, raft = v.board?._?.raft; if (!t) return { none: true }; t.finish(0); const room = t.room, boxes = v.avoid();
           return { style: v.style, room: room ? { box: room.box.map(Math.round) } : null, boxes: boxes.map((q) => q.map(Math.round)), ready: t.ready };
         });
-        const r = await G(() => { const g = window.__colonistGame; window.__vt.start(); document.querySelector("#rollDiceBtn").click(); const v = g._b3d, raft = v.board._?.raft; window.__vt.adv(1200); return { raft: !!raft?.shown || !!raft?.restAt || v.raftFor?.ok, drawn: document.querySelectorAll(".fx-die").length, mode: v.raftFor }; });
-        for (let i = 0; i < 3; i += 1) await G(() => new Promise((r) => requestAnimationFrame(() => r()))); await sleep(800); if (OUT) await page.screenshot({ path: path.join(OUT, `raw-map-${map}.png`), timeout: 90000 }); /* the dice at rest on the raft, the result shown (virtual clock: 1200 ms after the tap) */ const dice = await G(() => { const v = window.__colonistGame._b3d, raft = v.board._?.raft; if (!raft) return null; /* measured where the dice lay, also once they are gone */ const c = document.getElementById("board3d").getBoundingClientRect(), cam = v.board._.cam; const out = raft.dice.map((d) => { const p = d.e.position.clone().project(cam); return [(p.x + 1) / 2 * c.width, (1 - p.y) / 2 * c.height]; }); const e = raft.dice[0].e.position.clone(); const a = e.clone().project(cam), q = e.clone().add({ x: 0.62 * raft.S, y: 0, z: 0 }).project(cam); return { at: out.map((p) => p.map(Math.round)), px: Math.round(Math.abs(q.x - a.x) / 2 * c.width) }; });
+        const r = await G(() => { const g = window.__colonistGame; window.__vt.start(); document.querySelector("#rollDiceBtn").click(); const v = g._b3d, raft = v.board._?.raft, thrown = !!raft?.busy; let seen = null;
+          if (thrown) { const c = document.getElementById("board3d").getBoundingClientRect(), cam = v.board._.cam, f = raft.firstT, n = 12; let k = 0; for (let i = 0; i < n; i += 1) { raft.seek(f * i / (n - 1)); const inside = raft.dice.every((d) => { const p = d.e.position.clone().project(cam), x = (p.x + 1) / 2 * c.width, y = (1 - p.y) / 2 * c.height; return x > 0 && x < c.width && y > 0 && y < c.height; }); if (inside) k += 1; } raft.seek(0); seen = +(k / n).toFixed(2); } /* the share of the flight (until the first landing) in which both dice are in the picture */
+          window.__vt.adv(220); return { thrown, seen, raft: !!raft?.shown || !!raft?.restAt || v.raftFor?.ok, drawn: document.querySelectorAll(".fx-die").length, mode: v.raftFor }; });
+        const frames = async () => { for (let i = 0; i < 3; i += 1) await G(() => new Promise((r) => requestAnimationFrame(() => r()))); await sleep(800); }; await frames(); if (OUT && r.thrown) await page.screenshot({ path: path.join(OUT, `raw-map-${map}-mid.png`), timeout: 90000 }); const mid = await G(() => { const v = window.__colonistGame._b3d, raft = v.board._?.raft, c = document.getElementById("board3d").getBoundingClientRect(), cam = v.board._.cam; return raft ? { now: Math.round(performance.now() - window.__vt.base), busy: raft.busy, vis: raft.dice.map((d) => d.e.visible), a: raft.dice.map((d) => +d.u.uA.value.toFixed(2)), at: raft.dice.map((d) => { const p = d.e.position.clone().project(cam); return [Math.round((p.x + 1) / 2 * c.width), Math.round((1 - p.y) / 2 * c.height), +d.e.position.y.toFixed(2)]; }), canvasTop: Math.round(c.top) } : null; }); console.log(map, "in the air", JSON.stringify(mid)); /* in the air (220 ms) */ await G(() => window.__vt.adv(980)); await frames(); if (OUT) await page.screenshot({ path: path.join(OUT, `raw-map-${map}.png`), timeout: 90000 }); /* the dice at rest on the raft, the result shown (virtual clock: 1200 ms after the tap) */ const dice = await G(() => { const v = window.__colonistGame._b3d, raft = v.board._?.raft; if (!raft) return null; /* measured where the dice lay, also once they are gone */ const c = document.getElementById("board3d").getBoundingClientRect(), cam = v.board._.cam; const out = raft.dice.map((d) => { const p = d.e.position.clone().project(cam); return [(p.x + 1) / 2 * c.width, (1 - p.y) / 2 * c.height]; }); const e = raft.dice[0].e.position.clone(); const a = e.clone().project(cam), q = e.clone().add({ x: 0.62 * raft.S, y: 0, z: 0 }).project(cam); return { at: out.map((p) => p.map(Math.round)), px: Math.round(Math.abs(q.x - a.x) / 2 * c.width) }; });
         await G(() => { window.__vt.adv(4000); window.__vt.stop(); });
         const clear = m.room ? !m.boxes.some((k) => m.room.box[2] > k[0] && m.room.box[0] < k[2] && m.room.box[3] > k[1] && m.room.box[1] < k[3]) : true;
         console.log(map, JSON.stringify({ up, m: { style: m.style, room: m.room, ready: m.ready }, r, dice }));
-        ok(up && (m.room ? r.raft && clear : r.drawn >= 2), `${map}: ${m.room ? `a raft, clear of the page's buttons and bars; dice about ${dice?.px} px wide` : "no room for a raft at 360: the drawn dice land in the chip (for the whole game)"}`, { room: m.room?.box, drawn: r.drawn });
+        ok(up && (m.room ? r.raft && clear && (!r.thrown || r.seen >= 0.5) : r.drawn >= 2), `${map}: ${m.room ? `a raft, clear of the page's buttons and bars; dice about ${dice?.px} px wide; ${r.thrown ? `thrown, in the picture for ${Math.round(r.seen * 100)}% of the flight` : "laid down"}` : "no room for a raft at 360: the drawn dice land in the chip (for the whole game)"}`, { room: m.room?.box, drawn: r.drawn });
         await ctx.close();
       }
     }
     if (PART === "calm") {
       for (const o of [{ reduced: true }, { fast: true }]) {
         const { ctx, G, up } = await open(o); await watch(G); if (o.fast) await G(() => { const r = window.__colonistGame.speedRange; if (r) r.value = r.max; });
-        const r = await G(() => { const g = window.__colonistGame, vt = window.__vt; vt.start(); document.querySelector("#rollDiceBtn").click(); const raft = g._b3d.board._?.raft, busy = !!raft?.busy; vt.adv(3000); window.__poll(); const L = vt.log; vt.stop(); return { busy, log: L }; });
+        const r = await G(() => { const g = window.__colonistGame, vt = window.__vt; vt.start(); document.querySelector("#rollDiceBtn").click(); const raft = g._b3d.board._?.raft, busy = !!raft?.busy; vt.adv(200); const tipWait = g._b3d.tipWait(); vt.adv(2800); window.__poll(); const L = vt.log; vt.stop(); return { busy, tipWait, log: L }; });
         console.log(JSON.stringify(o), JSON.stringify(r));
-        if (o.reduced) ok(up && !r.busy && (r.log.result ?? 999) <= 150, "reduced motion: no throw, the result at once (within 150 ms)", r);
-        else ok(up && (r.log.result ?? 9999) <= 900, "Fast: the roll is short", r);
+        if (o.reduced) ok(up && !r.busy && (r.log.result ?? 999) <= 150 && r.tipWait === 0, "reduced motion: no throw, the result at once (within 150 ms); tips do not wait", r);
+        else ok(up && (r.log.result ?? 9999) <= 900 && r.tipWait === 0, "Fast: the roll is short; tips do not wait", r);
         await ctx.close();
       }
     }
@@ -111,6 +113,15 @@ function clockKit() {
       const r = await G(() => { const g = window.__colonistGame, v = g._b3d, q = v.board?._?.raft; clearInterval(window.__tw); return { inReplay: !!g._replay, lent: !!v.lent, shownNow: !!(q?.shown || q?.busy), polls: window.__seen.length, withRaft: window.__seen.filter(Boolean).length }; });
       console.log("replay", JSON.stringify({ up, r0, rv, r }));
       ok(up && r0 && r.inReplay && r.polls > 10 && r.withRaft === 0 && !r.shownNow, "review and replay: the borrowed 3D board shows no raft and no thrown dice", { r0, rv, ...r });
+    }
+    if (PART === "tip") { // a game tip waits while the dice are on the raft, then comes; a prompt does not wait
+      const { G, up } = await open({ map: "fog" });
+      const r = await G(() => { const g = window.__colonistGame, vt = window.__vt, raft = g._b3d.board._.raft; g._b3d.board.toss.finish(0); localStorage.removeItem("colonist.fogHint"); document.getElementById("fogHint")?.remove(); document.getElementById("chipHint")?.remove();
+        vt.start(); document.querySelector("#rollDiceBtn").click(); vt.adv(300); const busy = !!raft.busy; g._fogHintOnce(); const during = !!document.getElementById("fogHint"); let at = null, gone = null;
+        for (let t = 300; t < 4000; t += 50) { vt.adv(50); if (gone == null && raft.restAt && raft.goneIn(performance.now()) === 0) gone = t; if (at == null && document.getElementById("fogHint")) at = t; }
+        vt.stop(); return { busy, during, at, gone, wait: g._b3d.tipWait() }; });
+      console.log("tip", JSON.stringify({ up, r }));
+      ok(up && r.busy && !r.during && r.at != null && r.at <= 2900, "a game tip waits while the dice are on the raft, then comes (at most about 2.5 s)", r);
     }
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }

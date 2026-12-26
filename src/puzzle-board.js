@@ -139,7 +139,7 @@ export class PuzzleBoard {
   ports() {
     const b3 = this.v3?.board; if (b3) { const px = (x, y, z) => b3.project(x, y, z); // the signs of the 3D board hang elsewhere than the drawn ones
       return b3.table ? b3.table.signs.map((l) => { const q = l.map((p) => px(...p)), X = q.map((p) => p[0]), Y = q.map((p) => p[1]); return { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }; })
-        : b3.life.signs.map((s) => { const [x, y] = px(s.x, 0.3, s.z); return { x0: x - 24, x1: x + 24, y0: y - 10, y1: y + 10 }; }); }
+        : b3.life.signs.map((s) => { const [x, y] = px(s.x, 0.35, s.z), hh = Math.max(7.4, Math.min(17, 0.19 * b3.ppu)), h = hh + 1.5, w = hh * (s.type === "any" ? 1.8 : 2.55) + 1.5; return { x0: x - w, x1: x + w, y0: y - h, y1: y + h }; }); }
     const G = this.g.geometry, u = G.hexSize / 100, out = [];
     let pd = []; try { pd = this.r.portData(); } catch (_) { return out; }
     pd.forEach(({ badge: q }) => [q, q?.ship].forEach((b) => { if (!b) return; const [x0, y0] = this.xy({ x: G.centerX + (b.x - b.w / 2) * u, y: G.centerY + (b.y - b.h / 2) * u }), [x1, y1] = this.xy({ x: G.centerX + (b.x + b.w / 2) * u, y: G.centerY + (b.y + b.h / 2) * u }); out.push({ x0, x1, y0, y1 }); }));
@@ -280,8 +280,9 @@ export class PuzzleBoard {
     const cSpots = list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y })), fixed = [];
     list.filter((i) => i.m.role !== "cand" && i.m.n != null && i.s.kind !== "hex").forEach((i) => {
       const D = ((i.rr || 10) + 3.5 + 9 + 2) / Math.SQRT2, [ox, oy] = this.outward(i.s.x, i.s.y); let best = null;
-      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const x = i.s.x + sx * D, y = i.s.y + sy * D; let pen = 0;
+      const slots = [[1, 1], [1, -1], [-1, 1], [-1, -1]]; if (this.v3) for (const far of [1, 1.2, 1.45]) for (let k = 0; k < 16; k++) slots.push([Math.cos((k * Math.PI) / 8) * Math.SQRT2 * far, Math.sin((k * Math.PI) / 8) * Math.SQRT2 * far]); // w111 a tilted board has other gaps: more places close by, before the letter goes far off
+      for (const [sx, sy] of slots) {
+        const x = i.s.x + sx * D, y = i.s.y + sy * D; let pen = Math.max(0, Math.hypot(sx, sy) - 1.42) * 6 /* the nearest place first */;
         const near = (qx, qy, need) => { const d = Math.hypot(qx - x, qy - y); if (d < need) pen += need - d; };
         toks.forEach((q) => near(q.x, q.y, q.r + 9 + 3));
         pcs.forEach((q) => near(q.x, q.y, q.r + 9 + 2));
@@ -293,7 +294,7 @@ export class PuzzleBoard {
         const sc = pen * 10 - (sx * ox + sy * oy) * 4;
         if (!best || sc < best.sc) best = { x, y, sc, pen };
       }
-      i.x = best.x; i.y = best.y; if (best.pen < 1) { i.fix = true; fixed.push(best); } // (no free slot, a crowded corner: the letters share the room as before)
+      i.x = best.x; i.y = best.y; if (best.pen < (this.v3 ? 6 : 1)) { i.fix = true; fixed.push(best); } // (no free slot, a crowded corner: the letters share the room as before)
     });
     // w53 the letters first (off tokens, harbours, pieces and the rings), then the You pill next to its ring where they left room
     const avoid = [...toks, ...prt, ...pcs, ...rings.filter((q) => list.find((i) => i.key === q.own)?.m.role !== "you"), ...list.filter((i) => i.m.role === "cand").map((i) => ({ x: i.s.x, y: i.s.y, r: R0 + 1, cs: 1 })) /* (w53 r5 room for the option's letter on its spot) */, ...fixed.map((q) => ({ x: q.x, y: q.y, r: 9 }))];

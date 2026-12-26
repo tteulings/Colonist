@@ -279,10 +279,10 @@ const AnalysisMixinUi = {
       const discs = g.hexes.filter((h) => h.number).map((h) => h.center), disc = Math.max(10 * px, hs * (this._b3d?.table && this._b3d.shown ? 0.42 : 0.36)), half = 9.8 * px, placed = [];
       d.badges.forEach((b) => {
         const home = at(b); if (!home) return;
-        const w = Math.max(18 * px, ctx.measureText(b.text).width + 10 * px), nid = b.node ?? b.city, o = b.hex != null ? g.hexes[b.hex].center : nid != null ? g.nodes[nid] : null; if (!o) { placed.push({ b, p: { ...home }, home, w }); return; }
+        const w = Math.max(18 * px, ctx.measureText(b.text).width + 10 * px), nid = b.node ?? b.city, o = b.hex != null ? g.hexes[b.hex].center : nid != null ? g.nodes[nid] : b.edge != null ? home /* on a road: along it, off the numbers on both sides */ : null; if (!o) { placed.push({ b, p: { ...home }, home, w }); return; }
         const over = (p, q, r) => Math.max(0, r - Math.hypot(Math.max(0, Math.abs(p.x - q.x) - (w / 2 - half)), p.y - q.y)) / px; // how deep it lies on a round thing, in px
         const cost = (p) => Math.hypot(p.x - home.x, p.y - home.y) / px * 0.1 + discs.reduce((a, c) => a + over(p, c, disc + half), 0) * 2 + placed.reduce((a, q) => a + over(p, q.p, half + q.w / 2 + px), 0) * 3;
-        let p = home, low = cost(home); if (low > 0) [0, 0.3, 0.45, 0.6, 0.75, 0.95].forEach((r) => { for (let k = 0; k < (r ? 16 : 1); k += 1) { const q = { x: o.x + Math.sin((k * Math.PI) / 8) * r * hs, y: o.y - Math.cos((k * Math.PI) / 8) * r * hs }, c = cost(q); if (c < low - 1e-6) { low = c; p = q; } } });
+        let p = home, low = cost(home); if (low > 0) (b.edge != null && nid == null && b.hex == null ? [0, 0.15, 0.3, 0.45] : [0, 0.3, 0.45, 0.6, 0.75, 0.95]).forEach((r) => { for (let k = 0; k < (r ? 16 : 1); k += 1) { const q = { x: o.x + Math.sin((k * Math.PI) / 8) * r * hs, y: o.y - Math.cos((k * Math.PI) / 8) * r * hs }, c = cost(q); if (c < low - 1e-6) { low = c; p = q; } } });
         placed.push({ b, p: { x: p.x, y: p.y }, home, w });
       });
       if (this._b3d) this._b3d.anaMarks = placed.map(({ p, w }) => [p.x, p.y, w / 2]); // (tests)
