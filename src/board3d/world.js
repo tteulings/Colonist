@@ -212,7 +212,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   const seaGeo = own(new PlaneGeometry(160, 160)); seaGeo.rotateX(-Math.PI / 2); const seaMesh = new Mesh(seaGeo, seaMat); seaMesh.frustumCulled = false; seaMesh.renderOrder = 0.5;
 
   // ── the position: the shape of the land once a game (and again where fog lifts), the ground painted from it. All in small pieces: the game goes on meanwhile ──
-  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; let laid = "" /* the game whose ground has been painted as a whole, coarse at least */, sharp = false /* and fine too */, coarse = 0 /* ms the coarse one took */, owing = [] /* places whose new ground is not painted yet: a next change may come first */; let fine = false, spare = [], steps = [], began = 0; const mark = (n) => steps.push([n, Math.round(performance.now() - began)]); const SLOW = 120 /* ms for a sixteenth of the ground (512 x 512) */, FIRST = 256, FINEST = 2048; let walked = [] /* where the robber was while the fine ground was being painted: a piece may be from before or after */;
+  const gl_ = renderer.getContext(); let job = null, goal = "", ready = false, timer = 0, painted = "", wanted = null, brush = null, quick = false; let laid = "" /* the game whose ground has been painted as a whole, coarse at least */, sharp = false /* and fine too */, coarse = 0 /* ms the coarse one took */, owing = [] /* places whose new ground is not painted yet: a next change may come first */; let fine = false, spare = [], steps = [], began = 0; const mark = (n) => steps.push([n, Math.round(performance.now() - began)]); const SLOW = 120 /* ms for a sixteenth of the ground (512 x 512) */, FIRST = 256, FINEST = 2048, LONGEST = 90e3 /* ms in sight that painting a ground may take */, HEAVY = 70 /* ms from piece to piece while the board moves: about 42 where a piece takes 10; more, and you would see the pictures stutter */, TRIES = 3; let tries = 0 /* at the finest ground, this game */;  let walked = [] /* where the robber was while the fine ground was being painted: a piece may be from before or after */;
   const kinds = (B) => B.hexes.map((h) => kindOf(h)).join();
   /** Which tile is what, for the painter. */
   function chart(B) { tiles.fill(0); B.hexes.forEach((h) => { if (h.q_ == null) return; const i = ((h.r_ + 32) * 64 + h.q_ + 32) * 4; tiles[i] = kindOf(h) % 9 /* under the mist (9) it is painted as open sea (0) */; tiles[i + 1] = h.id; tiles[i + 2] = h.id === B.robber && isLand(h) ? 1 : 0; tiles[i + 3] = 255; }); tileT.needsUpdate = true; painted = `${B.robber}`; }
@@ -232,7 +232,7 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   }
   /** yield: a good moment to stop; yield "gpu": until the graphics chip is done; yield f: until f() is true. */
   function* work(B, extent, all, near, on) {
-    if (all) { steps = []; began = performance.now(); sharp = false; laid = ""; }
+    if (all) { steps = []; began = performance.now(); sharp = false; laid = ""; tries = 0; }
     const now = kinds(B), R = extent + 1.7, next = yield* landJob(B, home, R, L.map, all ? null : land, near); next.key = B.key; next.kinds = now; land = next; yield;
     const half = new Uint16Array(land.H.length * 2); land.H.forEach((v, i) => { half[i * 2] = DataUtils.toHalfFloat(v); half[i * 2 + 1] = DataUtils.toHalfFloat(land.D[i]); }); field?.dispose(); field = new DataTexture(half, L.map, L.map, 1030 /* two channels: height, distance to the tiles */, HalfFloatType); field.minFilter = field.magFilter = LinearFilter; field.needsUpdate = true; paintU.uH.value = seaU.uH.value = field; paintU.uR.value = landU.uR.value = seaU.uR.value = R; yield;
     mesh(); if (B.mist) yield* mist.set(B, R); else mist.off(); yield; paintU.uO.value = [land.lattice.ox, land.lattice.oz, 0, 0]; paintU.uPit.value = [0, 1, 2, 3, 4, 5].map((i) => { const [x, z] = land.pitOf({ id: i }); return [x, z, 0, 0]; }).flat(); yield;
@@ -247,13 +247,15 @@ mark("land"); on.land(all); if (near && !all && !quick) on.ready?.(); /* the mis
   }
   const grid = (n) => Array.from({ length: n * n }, (_, i) => [(i % n) / n, Math.floor(i / n) / n, (i % n + 1) / n, (Math.floor(i / n) + 1) / n]);
   /** The ground once more, `to` pixels wide, beside the one you see, in n x n pieces. */
-  function* finely(to, n) {
+  /** It has an end: when it takes too long (extra: as soon as the first pieces show that it will), the ground you see stays, for the rest of the game, and the memory of the new one is given back. */
+  function* finely(to, n, extra) {
+    let spent = 0, at = performance.now(), k0 = 0; const all = 2 * n * n, tooLong = () => { const t = performance.now(); if (!globalThis.document?.hidden) spent += t - at; at = t; k0 += 1; return spent > LONGEST || (extra && (k0 > 24 ? spent / k0 > HEAVY : k0 > 12 && spent / k0 > 2 * HEAVY)); };
     fine = true; walked = []; spare.forEach((t) => t.dispose()); const was = painted, old = [skin, form], neat = spare = [target(L.lean ? 1 : 3, to), target(1, to)];
-    for (const i of [0, 1]) { const l = grid(n); for (let k = 0; k < l.length; k += 1) { yield 24; const now_ = [skin, form]; [skin, form] = neat; paintU.uBake.value = to; dab(i, l[k], k === l.length - 1); [skin, form] = now_; paintU.uBake.value = skin.width; yield "gpu"; } }
+    for (const i of [0, 1]) { const l = grid(n); for (let k = 0; k < l.length; k += 1) { yield 24; const now_ = [skin, form]; [skin, form] = neat; paintU.uBake.value = to; dab(i, l[k], k === l.length - 1); [skin, form] = now_; paintU.uBake.value = skin.width; yield "gpu"; if (tooLong()) { spare.forEach((t) => t.dispose()); spare = []; walked = []; fine = false; sharp = true; tries = TRIES; mark("gave up " + to + " at " + k0 + " of " + all); return; } } }
     [skin, form] = neat; paintU.uBake.value = to; landU.uSkin.value = skin.texture; landU.uForm.value = form.texture; old.forEach((x) => x.dispose()); painted = was; fine = false; spare = []; sharp = true; const k = `${wanted.robber}`, l = [...new Set([was, ...walked, k])]; walked = []; if (l.length > 1) { chart(wanted); redo(l); } mark("fine " + to + " in " + n * n);
   }
   /** w115 The size of the ground was chosen while the game was still loading. The phone has shown since that it has time to spare (./pace.js): now the finest one, in the background. */
-  function finer(again) { if (job || !ready || !sharp || !land || (skin.width >= FINEST && !again)) return; job = finely(FINEST, clamp(Math.ceil(Math.sqrt(coarse * (FINEST / FIRST) ** 2 / 10)), 12, 24)); pump(); }
+  function finer(again) { if (job || !ready || !sharp || !land || (!again && (skin.width >= FINEST || tries >= TRIES))) return; tries += 1; /* a tile found in the mist starts it again: not without end */ job = finely(FINEST, clamp(Math.ceil(Math.sqrt(coarse * (FINEST / FIRST) ** 2 / 10)), 12, 24), true); pump(); }
   /** Goes on with the work for some 7 ms, then lets the page breathe. */
   function pump(sync) {
     quick = !!sync;    clearTimeout(timer); const t = performance.now(); let wait = 0;
