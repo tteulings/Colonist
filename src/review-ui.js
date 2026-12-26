@@ -215,7 +215,7 @@ export const ReviewUiMixin = {
   /** w111 Close enough to read: where the whole map would be too small in this box, the part round the marks, always as large. Both boards use the same place (g._rvNear). */
   _rvShowZoom(focus, w, h) {
     focus = focus && roadFirst(focus);
-    const g = this.geometry, pts = [focus?.a, focus?.b].filter(Boolean).map((f) => rvPos(g, f)), fit = this.view, near = 38 / g.hexSize; this._rvNear = null;
+    const g = this.geometry, pts = [focus?.a, focus?.b].filter(Boolean).map((f) => rvPos(g, f)), fit = this.view, near = 54 / g.hexSize; this._rvNear = null;
     if (!pts.length || fit.scale >= near) return;
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), m = g.hexSize * 1.3, X = [Math.min(...xs) - m, Math.max(...xs) + m], Y = [Math.min(...ys) - m, Math.max(...ys) + m], sc = Math.max(fit.scale, Math.min(near, w / (X[1] - X[0]), h / (Y[1] - Y[0])));
     const mid = (lo, hi, off, size) => { const a = -off / fit.scale + size / 2 / sc, b = (size - off) / fit.scale - size / 2 / sc; return Math.max(a, Math.min(b, (lo + hi) / 2)); }, x = mid(...X, fit.offsetX, w), y = mid(...Y, fit.offsetY, h); // no further than the edge of the map
