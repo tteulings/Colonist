@@ -113,6 +113,7 @@ export class Chrome {
       return at(top, ":scope > .hs-bar", "bar");
     }
     if (g.home?.open && g.home.el) return at(g.home.el, ".sh-brand, .sh-title", "home");
+    const sp = g._gmStatsEl; if (vis(sp)) return at(sp, ":scope > .rv-bar", "bar"); // w111 the game statistics lie over the review: the same bar
     const rv = g._rvEl; if (vis(rv)) return at(rv, ":scope > .rv-bar", "bar");
     const ov = g._stOverlay; if (vis(ov)) return at(ov, ":scope > .rv-bar, :scope > .gs-top", "bar"); // the results of a finished game
     // w66 a running game: no gear on the board (Settings is in the ☰ menu: GameMenu's "Settings" row); the board keeps its whole area
@@ -129,7 +130,7 @@ export class Chrome {
       if (gear.dataset.at !== kind) gear.dataset.at = kind;
       // a bar that is full already (a narrow phone with the review's Ask and (i), a step of the review with its Whose-moves button):
       // the title keeps its room, so no gear there (the bar would grow by more than a line of its subtitle, or a label would be cut)
-      if (kind === "bar") {
+      if (kind === "bar" && !h.querySelector("h3.ht") /* w111 the review's tabs and the statistics: one bar, its title always leaves this room (themes/review.css .rv-tp) */) {
         const cut = () => [...h.querySelectorAll("*")].filter((e) => e !== gear && !e.closest("svg") && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).length; // a label cut short ("Review not started" …)
         gear.hidden = true; const h0 = h.getBoundingClientRect().height, c0 = cut();
         gear.hidden = false; if (h.getBoundingClientRect().height > h0 + 20 || cut() > c0) gear.hidden = true; // one more line of the small subtitle is fine
@@ -138,7 +139,7 @@ export class Chrome {
     }
     const g = this.game, app = document.getElementById("app");
     this.mo.disconnect();
-    for (const n of new Set([app, app?.querySelector(".board-panel"), document.querySelector(".board-panel"), g.home?.el, g._rvEl, g._stOverlay, ...document.querySelectorAll(".hs")])) if (n) this.mo.observe(n, { childList: true, attributes: true, attributeFilter: ["hidden"] });
+    for (const n of new Set([app, app?.querySelector(".board-panel"), document.querySelector(".board-panel"), g.home?.el, g._rvEl, g._gmStatsEl, g._stOverlay, ...document.querySelectorAll(".hs")])) if (n) this.mo.observe(n, { childList: true, attributes: true, attributeFilter: ["hidden"] });
   }
   /** Open a tab root: the other roots are closed first (no history entry per tab, nav.js counts the overlays). */
   go(tab) {

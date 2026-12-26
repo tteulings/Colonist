@@ -13,6 +13,7 @@ import { qualityOf, starOf, normQuality } from "./review/coach-rules.js";
 import { qiIcon, qLabel } from "./post-ui.js";
 import { esc, IC, cmpHtml, whyHtml, aimHtml, morph, morphKids } from "./review-ui.js";
 import { oicon } from "./ui-icons.js";
+import { harbourBadges, harbourScale } from "./themes/art-util.js";
 import { isNL } from "./i18n.js";
 import { REVIEW_MODELS, modelOfId, STAR_Z, STAR_MIN } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
@@ -78,6 +79,12 @@ export const slim = (game, f) => {
 export const outline = (m, attrs) => { const [x, y] = m.c; if (m.tile) return `<path d="M${m.tile}Z" fill="none" stroke-linejoin="round" ${attrs}/>`; if (!m.cap) return `<circle cx="${x}" cy="${y}" r="${m.r}" fill="none" ${attrs}/>`; const [w, h, deg] = m.cap; return `<rect x="${x - w / 2}" y="${y - h}" width="${w}" height="${h * 2}" rx="${h}" transform="rotate(${deg.toFixed(1)} ${x} ${y})" fill="none" ${attrs}/>`; };
 /** The strip shows its chosen turn; sideways only, or the page would scroll the board out of sight. */
 const stripTo = (el) => { const b = el.querySelector(".rs-strip .on"), s = b?.closest(".rs-strip"); if (s) s.scrollLeft += b.getBoundingClientRect().left + b.offsetWidth / 2 - s.getBoundingClientRect().left - s.clientWidth / 2; };
+/** w111 The harbour signs in this frame, in its own px: middle and half size. On the drawn board the pill, on the 3D board the sign as it stands there now. */
+export const signsAt = (game) => {
+  if (game._b3d?.lent?.up) return game._b3d.signBoxes(); if (!game.ports?.length || !game.view) return [];
+  const g = game.geometry, u = g.hexSize / 100; try { return harbourBadges(game, harbourScale(game)).map((q) => { const [x, y] = game._rpXY({ x: g.centerX + q.x * u, y: g.centerY + q.y * u }), k = u * game.view.scale / 2; return { x, y, w: q.w * k, h: q.h * k }; }); } catch (_) { return []; }
+};
+const signGap = (s, x, y) => Math.hypot(Math.max(0, Math.abs(x - s.x) - s.w), Math.max(0, Math.abs(y - s.y) - s.h));
 /** A (better: accent ring, letter) and B (what was done: white dashed ring + class badge) on the zoomed board, with an arrow B to A. */
 export function rvMarks(game, d, Af, Bf, opt = {}) {
   const g = game.geometry, xy = (p) => game._rpXY(p), in3d = !opt.tight && !!game._b3d?.lent?.up;
@@ -85,29 +92,37 @@ export function rvMarks(game, d, Af, Bf, opt = {}) {
   const road = (f) => { const [a, b] = g.edges[f.edge].nodes.map((i) => xy(g.nodes[i])), k = 0.1, p = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; return { road: [p(k), p(1 - k)], r: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 }; };
   const at = (f) => { if (!f) return null; const p = rvPos(g, f); const hs = g.hexSize * game._rpU(); return { c: xy(p), r: p.hex ? hs * (in3d ? 0.84 : 0.6) /* w111 on the 3D board round the number, not over it */ : opt.tight ? Math.max(8, Math.min(p.edge ? 11 : 13, hs * 0.34)) : p.edge ? 15 : 17, sw: [7, 3.6], hex: !!p.hex, p, ...(opt.tight ? null : slim(game, f)), ...(opt.away && p.edge ? road(f) : opt.away && p.hex ? { ...(hs < 40 ? { sw: [4.6, 2.4] } : null), tile: g.hexes[f.hex].corners.map((c) => xy({ x: p.x + (c.x - p.x) * 0.95, y: p.y + (c.y - p.y) * 0.95 }).map((v) => v.toFixed(1)).join()).join("L") } /* the tile itself: a circle would lie over the numbers of its neighbours when the board is tilted */ : null) }; };
   const A = at(Af), B = at(Bf);
-  const small = in3d && g.hexSize * game._rpU() < 24, seek = small || !!opt.away /* Show: a letter looks for a free place on larger tiles too */, bR = small ? 8 : seek ? 9 : 11, DISC = discR(game, g.hexSize * game._rpU()); // the size of a letter
+  const small = in3d && g.hexSize * game._rpU() < 24, seek = small || !!opt.away /* Show: a letter looks for a free place on larger tiles too */, bR = small ? 8 : seek ? 9 : 11, DISC = discR(game, g.hexSize * game._rpU()), signs = opt.tight ? [] : signsAt(game), offSign = (x, y) => Math.min(99, ...signs.map((s) => signGap(s, x, y))) - bR - 1.5; // the size of a letter; the room between a letter there and the nearest harbour sign
   // tight (the AI tab): the badge sits in the direction with no number token of a neighbouring hex, so the ring and its label never cover a token
   const free = (m, avoid = []) => {
     if (seek) { // the nearest place clear of every number, the other marks, the row above and the switch below; its thin line to the mark crosses no number either
       const box = (game._b3d?.lent?.box || document.querySelector(".gs-rp-board")).getBoundingClientRect(), toks = g.hexes.filter((h) => h.number).map((h) => xy(h.center)); let best = null, bd = -1e9;
       for (let rr = m.road ? 0 : m.r + bR + 1 /* on the road itself, else the nearest place beside it */; rr < m.r + 110; rr += 3) for (let a = 0; a < 36; a++) {
         const ux = Math.cos((a * Math.PI) / 18), uy = Math.sin((a * Math.PI) / 18), P = [m.c[0] + ux * rr, m.c[1] + uy * rr], far = rr > m.r + bR + 6;
-        const room = Math.min(...toks.map(([x, y]) => { const t = Math.max(far ? 0 : rr, Math.min(rr, (x - m.c[0]) * ux + (y - m.c[1]) * uy)); return Math.min(Math.hypot(x - P[0], y - P[1]) - DISC - bR, Math.hypot(x - m.c[0] - ux * t, y - m.c[1] - uy * t) - DISC); }), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) - bR * 2 - 1), P[0] - bR - 2, P[1] - bR - (opt.away ? 3 : 48), box.width - bR - 2 - P[0], box.height - bR - (opt.away ? 3 : 62) - P[1]), sc = Math.min(0, room) * (opt.away ? 200 : 20) - rr;
+        const room = Math.min(...toks.map(([x, y]) => { const t = Math.max(far ? 0 : rr, Math.min(rr, (x - m.c[0]) * ux + (y - m.c[1]) * uy)); return Math.min(Math.hypot(x - P[0], y - P[1]) - DISC - bR, Math.hypot(x - m.c[0] - ux * t, y - m.c[1] - uy * t) - DISC); }), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) - bR * 2 - 1), P[0] - bR - 2, P[1] - bR - (opt.away ? 3 : 48), box.width - bR - 2 - P[0], box.height - bR - (opt.away ? 3 : 62) - P[1]), sc = Math.min(0, room) * (opt.away ? 200 : 20) + Math.min(0, offSign(...P)) * 200 - rr;
         if (sc > bd) { bd = sc; best = P; }
       }
       return best;
     }
-    const rr = m.r + bR, toks = g.hexes.filter((h) => Math.hypot(h.center.x - m.p.x, h.center.y - m.p.y) < g.hexSize * (in3d && m.hex ? 2.3 : 1.6)).map((h) => xy(h.center)); let best = [m.c[0], m.c[1] - rr], bd = -1;
-    for (let a = 0; a < 24; a++) { const ang = (a * Math.PI) / 12, P = [m.c[0] + Math.cos(ang) * rr, m.c[1] + Math.sin(ang) * rr], dm = Math.min(99, ...toks.map((t) => Math.hypot(t[0] - P[0], t[1] - P[1])), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) * 1.4)); if (dm > bd) { bd = dm; best = P; } }
+    const rr = m.r + bR, toks = g.hexes.filter((h) => Math.hypot(h.center.x - m.p.x, h.center.y - m.p.y) < g.hexSize * (in3d && m.hex ? 2.3 : 1.6)).map((h) => xy(h.center)); let best = [m.c[0], m.c[1] - rr], bd = -1e9;
+    const by = offSign(...m.c) < m.r + bR; // a harbour sign beside it: a little further out is allowed, and never over a sign or another letter, rather not over a number
+    for (const more of by ? [0, 6, 12, 18] : [0]) for (let a = 0; a < 24; a++) { const ang = (a * Math.PI) / 12, P = [m.c[0] + Math.cos(ang) * (rr + more), m.c[1] + Math.sin(ang) * (rr + more)], tok = Math.min(99, ...toks.map((t) => Math.hypot(t[0] - P[0], t[1] - P[1]))), let_ = Math.min(99, ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]))), dm = Math.min(tok, let_ * 1.4) + (by ? Math.min(0, offSign(...P)) * 200 + Math.min(0, let_ - bR * 2 - 1) * 30 + Math.min(0, tok - DISC - bR) * 10 - more * 3 : 0); if (dm > bd) { bd = dm; best = P; } }
     return best;
   };
-  const away = opt.tight || opt.away || in3d, bpB = away && B ? free(B, A ? [A.c] : []) : null, bpA = away && A ? free(A, [...(B ? [B.c, bpB] : [])]) : null;
+  /** The drawn board: a letter has its own corner of the ring; when a harbour sign is there, the nearest place on the ring clear of signs, the other letters and, if it can be, the numbers. */
+  const corner = (m, side, others) => {
+    const k = Math.hypot(0.78, 0.78) * m.r, a0 = side > 0 ? -Math.PI / 4 : (-3 * Math.PI) / 4, P0 = [m.c[0] + m.r * 0.78 * side, m.c[1] - m.r * 0.78]; if (offSign(...P0) >= 0) return P0;
+    const toks = g.hexes.filter((h) => h.number).map((h) => xy(h.center)); let best = P0, bc = 1e9;
+    for (let i = 0; i < 36; i++) for (const rr of [k, k + 7, k + 14]) { const a = a0 + (i * Math.PI) / 18, P = [m.c[0] + Math.cos(a) * rr, m.c[1] + Math.sin(a) * rr], turn = Math.min(i, 36 - i), c = turn + (rr - k) - Math.min(0, offSign(...P)) * 200 + others.reduce((s, q) => s + Math.max(0, bR * 2 + 1 - Math.hypot(q[0] - P[0], q[1] - P[1])) * 60, 0) + toks.reduce((s, q) => s + Math.max(0, DISC + bR - Math.hypot(q[0] - P[0], q[1] - P[1])) * 4, 0); if (c < bc) { bc = c; best = P; } }
+    return best;
+  };
+  const away = opt.tight || opt.away || in3d, bpB = !B ? null : away ? free(B, A ? [A.c] : []) : corner(B, 1, [...(d.cls ? [[B.c[0] - B.r * 0.78, B.c[1] - B.r * 0.78]] : []), ...(A ? [[A.c[0] + A.r * 0.78, A.c[1] - A.r * 0.78]] : [])]), bpA = !A ? null : away ? free(A, [...(B ? [B.c, bpB] : [])]) : corner(A, 1, B ? [bpB, ...(d.cls ? [corner(B, -1, [bpB])] : [])] : []);
   /** The thin line from a mark to its letter, when that had to go further off. */
   const lead = (m, P) => { if (!seek || !P) return ""; const dx = P[0] - m.c[0], dy = P[1] - m.c[1], L = Math.hypot(dx, dy), t = m.cap || m.road ? 4 : m.r + 2; if (L <= m.r + bR + 6) return ""; const l = `x1="${(m.c[0] + (dx * t) / L).toFixed(1)}" y1="${(m.c[1] + (dy * t) / L).toFixed(1)}" x2="${P[0].toFixed(1)}" y2="${P[1].toFixed(1)}" stroke-linecap="round"`; return `<line ${l} stroke="rgba(8,24,32,.62)" stroke-width="3.6"/><line ${l} stroke="#fff" stroke-width="1.8"/>`; };
   const ring = (m, alt) => {
     if (!m) return "";
     const line = m.road && ((c, w, more = "") => `<line x1="${m.road[0][0].toFixed(1)}" y1="${m.road[0][1].toFixed(1)}" x2="${m.road[1][0].toFixed(1)}" y2="${m.road[1][1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${more}/>`);
-    const [x, y] = m.c, r = m.r, [bx, by] = away ? (alt ? bpB : bpA) : [x + r * 0.78, y - r * 0.78], fill = m.hex && !in3d && !m.tile ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${alt ? "#fff" : "var(--primary)"}" opacity=".22"/>` : "";
+    const [x, y] = m.c, r = m.r, [bx, by] = alt ? bpB : bpA, fill = m.hex && !in3d && !m.tile ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${alt ? "#fff" : "var(--primary)"}" opacity=".22"/>` : "";
     const o = line ? (alt ? line("rgba(8,24,32,.7)", 8) + line("#fff", 5, 'stroke-dasharray="4 8"') : line("#fff", 8) + line("var(--primary)", 5, 'stroke-dasharray="4 8"')) : alt ? `${in3d ? outline(m, `stroke="rgba(8,24,32,.62)" stroke-width="${m.sw[0]}"`) : ""}${outline(m, `stroke="#fff" stroke-width="${small && !m.hex ? 2.6 : 3.5}" stroke-dasharray="${small && !m.hex ? "4 3" : "6 4"}"`)}` : `${outline(m, `stroke="#fff" stroke-width="${m.sw[0]}"`)}${outline(m, `stroke="var(--primary)" stroke-width="${m.sw[1]}"`)}`;
     return `${fill}${o}${lead(m, [bx, by])}<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})"><circle r="${opt.tight ? 8 : bR}" fill="${alt ? "#fff" : "var(--primary)"}" stroke="${alt ? "var(--primary)" : "#fff"}" stroke-width="2"/><text y="${small ? 3.9 : 4.6}" text-anchor="middle" font-size="${small ? 11 : 13}" font-weight="800" fill="${alt ? "var(--primary)" : "#fff"}">${alt ? "B" : "A"}</text></g>`;
   };
@@ -117,7 +132,7 @@ export function rvMarks(game, d, Af, Bf, opt = {}) {
     const over = opt.away && g.hexes.some((h) => { if (!h.number) return false; const [x, y] = xy(h.center), t = Math.max(0, Math.min(L, (x - x1) * ux + (y - y1) * uy)); return Math.hypot(x - x1 - ux * t, y - y1 - uy * t) < DISC + 4; }); // Show: no arrow across a number, A and B say it too
     if (L > A.r + B.r + 14 && !over) arrow = `<g class="mk-arrow"><line x1="${e1[0]}" y1="${e1[1]}" x2="${e2[0]}" y2="${e2[1]}" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".9"/><line x1="${e1[0]}" y1="${e1[1]}" x2="${e2[0]}" y2="${e2[1]}" stroke="var(--primary)" stroke-width="3" stroke-dasharray="1 7" stroke-linecap="round"/><path d="M${e2[0]},${e2[1]} l${-ux * 11 - uy * 7},${-uy * 11 + ux * 7} M${e2[0]},${e2[1]} l${-ux * 11 + uy * 7},${-uy * 11 - ux * 7}" stroke="var(--primary)" stroke-width="3.4" stroke-linecap="round" fill="none"/></g>`;
   }
-  const cp = !B || opt.tight || !d.cls ? null : in3d ? free(B, [bpB, ...(A ? [A.c, bpA] : [])]) : [B.c[0] - B.r * 0.78, B.c[1] - B.r * 0.78], cls = cp ? `${lead(B, cp)}<g transform="translate(${cp[0].toFixed(1)} ${cp[1].toFixed(1)})"><circle r="${bR - 1}" class="rs-cb c-${d.cls}"/><text y="${small ? 3.8 : 4.5}" text-anchor="middle" font-size="${small ? 10.5 : 12}" font-weight="800" fill="#fff">${CLS[d.cls][1]}</text></g>` : "";
+  const cp = !B || opt.tight || !d.cls ? null : in3d ? free(B, [bpB, ...(A ? [A.c, bpA] : [])]) : corner(B, -1, [bpB, ...(A ? [bpA] : [])]), cls = cp ? `${lead(B, cp)}<g transform="translate(${cp[0].toFixed(1)} ${cp[1].toFixed(1)})"><circle r="${bR - 1}" class="rs-cb c-${d.cls}"/><text y="${small ? 3.8 : 4.5}" text-anchor="middle" font-size="${small ? 10.5 : 12}" font-weight="800" fill="#fff">${CLS[d.cls][1]}</text></g>` : "";
   // v1.11 the plan behind A: the road route to the target, and the rival spots it takes away
   const W = d.x.why?.mark, wp = (f) => { const p = rvPos(g, f); return xy(p); };
   let why = "";

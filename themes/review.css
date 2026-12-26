@@ -581,6 +581,7 @@
 .rvw-ev { margin: 0 0 6px; padding: 0 0 0 18px; font: 600 13px/1.4 var(--font-body); color: var(--ink); }
 .rvw-top { margin: 4px 0 8px; padding: 7px 10px; border-left: 3px solid var(--accent, #D9714E); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--accent, #D9714E) 10%, transparent); font: 600 13px/1.35 var(--font-body); } .rvw-top .pos { color: var(--pos); font-weight: 800; } .rvw-top .neg { color: var(--neg); font-weight: 800; }
 .rvw-i .rvw-l em { font-style: normal; font-weight: 600; opacity: .8; margin-left: 4px; }
+@media (max-width: 400px) { .rv-bar:has(> div > h3.ht) { gap: 8px; } .rv-bar h3.ht.ht { font-size: 17px; } } @media (max-width: 359px) { .rv-tp { display: none; } } /* w111 room for the longest tab name beside all four buttons */
 .rv-bar h3.ht { font-size: var(--fs-xl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-bar h3 { font-size: var(--fs-xl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rs-bar > div:nth-child(2) { min-width: 0; } .rs-bar .rs-ov { padding: 0 10px; font-size: var(--fs-m); min-width: 0; } .rs-bar { gap: 6px; }
 .rs-bar small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
