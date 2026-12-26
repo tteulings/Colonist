@@ -5399,6 +5399,7 @@ class ColonistFullGame extends GameCore {
 
   /** v1.89 first game only: one dismissible hint under the strip that the chips explain themselves on a tap. Stored once seen. */
   _showChipHint() {
+    if (this._tipLater(() => this._showChipHint())) return; // w112 not over the dice on the raft: it comes when they are gone
     const strip = this.playerStrip;
     if (!strip || this.onboardingHold || this.hotseat || document.getElementById("chipHint")) return;
     // w51: not over the board while the set-up placements need all of it: once the set-up is over
@@ -5425,6 +5426,7 @@ class ColonistFullGame extends GameCore {
     if (document.getElementById("fogHint")) return true;
     let seen = false; try { seen = localStorage.getItem("colonist.fogHint") === "1"; } catch (_) { /* private mode */ }
     if (seen) return true;
+    if (this._tipLater(() => this._fogHintOnce())) return true; // w112 not over the dice on the raft: it comes when they are gone
     try { localStorage.setItem("colonist.fogHint", "1"); } catch (_) { /* private mode */ }
     const sr = this.playerStrip?.getBoundingClientRect();
     if (!sr) return true;
@@ -5439,6 +5441,8 @@ class ColonistFullGame extends GameCore {
     window.setTimeout(() => document.addEventListener("pointerdown", gone, { once: true, capture: true }), 300);
     return true;
   }
+  /** w112 A game tip waits while the dice lie on the raft in 3D (at most about 2.5 s), then comes; true: it was put off. Prompts and errors never come through here. */
+  _tipLater(show) { const w = this._b3d?.tipWait?.() || 0; if (!(w > 0)) return false; window.setTimeout(show, Math.min(2600, w + 60)); return true; }
   /** w81 r3: where a first-game callout goes: below the ticker and the board's zoom buttons (whichever ends lower), so it covers neither. */
   _calloutTop(min) {
     const low = ["#ticker", ".board-tools"].map((q) => document.querySelector(q)?.getBoundingClientRect()).filter((b) => b && b.height).reduce((a, b) => Math.max(a, b.bottom), min);

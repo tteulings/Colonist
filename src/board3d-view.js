@@ -297,6 +297,8 @@ class View {
   /** w112 On the island and the world: does this game throw its dice onto the raft? Decided once, at the first roll, and kept for the whole game: a map with no room for
    *  the raft at this size (Double, New Shores, Mist at 360) has the drawn dice landing in the chip on every roll, never the one now and the other then. The table: always. */
   raftGame(toss) { const g = this.g; if (this.style === "table") return true; if (this.raftFor?.gen !== g.gameGen) { try { toss.finish(0); } catch (_) { /* no throw: no raft */ } this.raftFor = { gen: g.gameGen, ok: !!toss.room }; } return this.raftFor.ok; }
+  /** w112 ms a game tip waits so that it does not come up over the raft and its dice (0: show it now). Not with reduced motion or Fast, and never for prompts or errors (they do not ask). */
+  tipWait() { const r = this.shown && this.board?._?.raft; if (!r || motionReduced() || this.g.fx?.fast) return 0; return r.goneIn(performance.now()); }
   /** The sound of the roll waits for the dice (throwDice comes in the same breath); if none come it plays at once. */
   holdSound(play) { if (!this.shown || !this.board?.toss) return false; this.snd = { play, timer: setTimeout(() => { this.snd = null; play(); }, 0) }; return true; }
   /** Between two rolls: the last roll lies on the table (also in a game you open again), and the next throw is prepared in idle moments. */
