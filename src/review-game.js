@@ -380,10 +380,10 @@ export const ReviewGameMixin = {
     try { hand = JSON.parse(rec.st).players[rec.pid].resources; } catch (_) { hand = null; }
     const gp = gpOf(x), B = Math.round(x.win * 100), A = B + gp, cls = clsOf(x), gain = `+${gp}%`;
     const did = tradeShow(x.label), better = tradeShow(x.best.label);
-    return { kind: det?.kind || "eval", pid: rec.pid, i: x.i, t: x.t, s: x.s, e: x.e, size: gp, verified: true, markLabel: CLS[cls][0],
+    return { kind: det?.kind || "eval", seats: x.seats || null, pid: rec.pid, i: x.i, t: x.t, s: x.s, e: x.e, size: gp, verified: true, markLabel: CLS[cls][0],
       line: det?.line || `${better} was stronger`, gain, gainLong: `${gain} win chance was possible`,
       did, better, hand: det?.hand || hand,
-      why: `${det?.kind === "seven" ? `A 7 then took ${det.n} of your ${det.T7} cards. ` : ""}Checked by ${MC}: ${better} kept ${A}% win chance. ${did}: ${B}%.`.replace(/  +/g, " "),
+      why: `${det?.kind === "seven" ? `A 7 then took ${det.n} of your ${det.T7} cards. ` : ""}Checked by ${MC}: A gives ${gp}% more win chance.`.replace(/  +/g, " "),
       cmp: { a: better, b: did, total: "Win chance %", int: true, sa: A, sb: B,
         rows: [{ k: "win", label: "Win chance", a: A, b: B }, { k: "eta", label: "Games simulated", a: x.futures || 0, b: x.futures || 0 }] },
       focus: { a: x.best.focus || det?.focus?.a || null, b: x.focus || det?.focus?.b || null } };

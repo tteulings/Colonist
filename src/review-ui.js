@@ -197,6 +197,10 @@ export const ReviewUiMixin = {
     const cv = ui.querySelector(".gs-rp-board canvas"), br = cv.parentElement.getBoundingClientRect();
     this._rpOpen(cv, Math.round(br.width), Math.round(br.height));
     this._rpSeek(f.s, f.e); this._rvShowZoom(f.focus, Math.round(br.width), Math.round(br.height));
+    { // the win chances of this moment: what the review measured for the move you made (B on the card), else the estimate. (They stood still at those of the start.)
+      const put = (p, exact) => { if (!ui.isConnected || this._rvShowF !== f) return; ui.querySelectorAll(".gs-vpr").forEach((row) => { const el = row.querySelector(".gs-vpw"), v = p?.[+row.dataset.pid]; el.className = `gs-vpw${v == null ? " wait" : exact ? " exact" : " est"}`; el.textContent = v == null ? "…" : `${exact ? "" : "≈"}${Math.round(v * 100)}%`; el.title = exact ? "From the Game review (deep Monte Carlo)" : "Estimate"; }); };
+      this._rvShowF = f; const sum = f.seats?.length === this.players.length ? f.seats.reduce((a, b) => a + b, 0) : 0, O = this._rp?.odds; if (sum) put(f.seats.map((v) => v / sum), true); else if (O && !O.na) { put(null); O.at(f.s, f.e).then((p) => put(p || O.get(f.s), false)); }
+    }
     const st = this._st, maxV = Math.max(this.winPoints, ...st.vp[st.N]);
     ui.querySelectorAll(".gs-vpr").forEach((row) => { const v = st.vp[Math.min(f.s, st.N)][+row.dataset.pid]; row.querySelector("b").style.width = `${(v / maxV) * 100}%`; row.querySelector(".gs-vpv").textContent = v; });
     const glow = ui.querySelector(".gs-rp-glow");
