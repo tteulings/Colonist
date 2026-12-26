@@ -186,7 +186,7 @@ export const ReviewUiMixin = {
     ctl.innerHTML = `<div class="rvs"><div class="rvs-body" tabindex="0">
       <div class="rvs-top"><i class="rv-dot"></i><div><b>${this._rvTW()} ${f.t} · ${solo ? when : esc(who.name)}</b><small>${f.verified ? "Deep Monte Carlo check · " : ""}${f.markLabel || "Missed chance"} ${k + 1} of ${list.length}${f.gainLong ? ` · ${esc(f.gainLong)}` : ""}</small></div></div>
       ${handHtml(f.hand)}
-      <div class="rvs-vs"><div class="better"><span class="sx-win">A</span><small>Better</small><b>${esc(f.better)}</b></div><div><span class="sx-win alt">B</span>${solo ? "<small>You did</small>" : `<small data-i18n-skip>${esc(who.name)} ${isNL() ? "deed" : "did"}</small>`}<b>${esc(f.did)}</b></div></div>
+      <div class="rvs-vs"><div class="better"><span class="sx-win">A</span><small>Better</small><b>${esc(f.better)}</b></div><div><span class="sx-win alt">B</span>${solo || who.name === "You" ? "<small>You did</small>" : `<small data-i18n-skip>${esc(who.name)} ${isNL() ? "deed" : "did"}</small>`}<b>${esc(f.did)}</b></div></div>
       <p class="rvs-why">${esc(f.why)}</p>
       ${cmpHtml(f.cmp)}</div>
       <div class="rvs-nav"><button type="button" class="rv-btn" data-rvnav="-1"${k ? "" : " disabled"}>‹ Prev</button><button type="button" class="rv-btn pri" data-rvback>${this._rvBackToReview ? "Back to review" : "Back to results"}</button><button type="button" class="rv-btn" data-rvnav="1"${k < list.length - 1 ? "" : " disabled"}>Next ›</button></div>
