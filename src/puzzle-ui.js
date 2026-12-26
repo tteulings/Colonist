@@ -816,6 +816,7 @@ export class PuzzleUi {
     { // w53 the board's height leaves the first two rows above the bar (the question) or the table's first row above the fold (the reveal); never under 240 px
       const scr = this.screen.el, top = el.getBoundingClientRect().top - scr.getBoundingClientRect().top + scr.scrollTop, tip = scr.querySelector("[data-pz-tip]") ? 28 : 0;
       b.maxH = this.screen.revealed ? innerHeight - top - 150 : innerHeight - top - 100 - 166 - tip;
+      const v = this.game._b3d; if (v?.on && !v.dead && !v.gaveUp && !v.lentFlat) b.maxH = Math.max(240, innerHeight * 0.42); // w111 in 3D the frame has one height, whatever stands above it: the island may not change size at the moment you check
     }
     b.mount(el);
     this.link?.destroy(); this.bl?.destroy();
