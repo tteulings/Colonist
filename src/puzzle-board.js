@@ -68,12 +68,17 @@ export class PuzzleBoard {
     const step = (now) => {
       this.raf = 0;
       if (!this.wrap?.isConnected) { this.ro?.disconnect(); return; }
+      this.stood();
       if (!wrap3(this)) try { this.r.frame(now); } catch (e) { console.warn("puzzle board", e); }
       if (this.r.layer && this.wrap.dataset.baked !== "1") this.wrap.dataset.baked = "1";
       this.raf = requestAnimationFrame(step);
     };
     this.raf = requestAnimationFrame(step);
   }
+  /** w111 where the board stood in each picture, while the page scrolls (choosing an option scrolls its row clear of the bar) */
+  stood() { const r = this.wrap.getBoundingClientRect(), l = (this.trail ||= []), q = l.at(-1); if (!q || Math.abs(q.x - r.left) + Math.abs(q.y - r.top) > 0.5) { l.push({ t: performance.now(), x: r.left, y: r.top }); if (l.length > 90) l.shift(); } }
+  /** How far the board has moved since the moment t (an event's timeStamp): a busy phone hears of a finger some pictures late, and it aimed at the board it saw */
+  slid(t) { if (!this.wrap || !(t > 0)) return [0, 0]; const r = this.wrap.getBoundingClientRect(), q = this.trail?.findLast((p) => p.t <= t); return q ? [r.left - q.x, r.top - q.y] : [0, 0]; }
   stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; this.ro?.disconnect(); this.wrap = null; }
 
   /** w111 the 3D board, while it shows this puzzle */
