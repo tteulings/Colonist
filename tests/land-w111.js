@@ -1,5 +1,5 @@
 // w111 the small drawn maps in the colours of the chosen board: node tests/land-w111.js PORT   SHOTS=dir   VERBOSE=1
-const { chromium } = require("playwright"), port = +process.argv[2] || 9482, SHOTS = process.env.SHOTS, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { chromium } = require("playwright"), fs = require("fs"), path = require("path"), port = +process.argv[2] || 9482, SHOTS = process.env.SHOTS, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, n = 0; const ok = (c, m, x = "") => { n += 1; if (!c || process.env.VERBOSE) console.log(`${c ? "ok  " : "FAIL"} ${m}  ${JSON.stringify(x)?.slice(0, 700)}`); if (!c) fails += 1; return c; };
 (async () => {
   const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }), day = {};
@@ -10,6 +10,16 @@ let fails = 0, n = 0; const ok = (c, m, x = "") => { n += 1; if (!c || process.e
     await G(() => { const v = window.__colonistGame._b3d; if (v) { v.plainer = () => false; v.slow = () => {}; } }); await page.click('[data-tab="daily"]'); await sleep(900);
     ok(await G((k) => (document.documentElement.dataset.land || "flat") === k, { flat: "flat", "3d": "world", table: "table" }[look]), `${look}: the page knows the colours`, await G(() => document.documentElement.dataset.land || ""));
     day[look] = await G(() => [...new Set([...document.querySelectorAll('svg[aria-label] polygon')].map((p) => getComputedStyle(p).fill))].sort().join(" ")); ok(day[look].split(" rgb").length > 3, `${look}: the daily card has its map`, day[look]); await shot("daily");
+    // one sheet with every kind of small map: the daily card, a lesson, the report, the heat map of the statistics, a picture of the AI tab
+    const { meta, format, v: _v, ...rec } = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/board2010/sea.json"), "utf8"));
+    await G(async ({ meta, rec }) => { const H = window.__colonistGame.hist; await H.open(); await H.put({ ...meta }, rec, { quiet: true }); }, { meta, rec }); await G((id) => window.__colonistGame.histView(id, "stats"), meta.id); await page.waitForFunction(() => document.querySelector(".game-over-overlay"), null, { timeout: 30000 }); await sleep(1500);
+    const sheet = await G(async () => {
+      const g = window.__colonistGame, out = {}, box = document.createElement("div"); box.id = "sheet"; box.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;color:#222;font:700 13px sans-serif;overflow:hidden;padding:6px;display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start";
+      const put = (k, html, wide) => { const d = document.createElement("div"); if (wide) d.style.gridColumn = "1 / 3"; d.textContent = k; const q = document.createElement("div"); if (typeof html === "string") q.innerHTML = html; else if (html) { html.style.cssText = "width:100%;height:auto;display:block"; q.append(html); } d.append(q); box.append(d); out[k] = !!q.firstElementChild; };
+      const { cropSvg } = await import("./src/lessons-view.js"), { boardMap } = await import("./src/post-map.js"), R = ["wood", "sheep", "wheat", "ore", "brick"], std = Array.from({ length: 19 }, (_, i) => (i === 9 ? { res: "desert", num: 0 } : { res: R[i % 5], num: [5, 2, 6, 3, 8, 10, 9, 12, 11, 4][i % 10] })), day = new Date().toISOString().slice(0, 10), safe = (f) => { try { return f(); } catch (e) { out.err = `${out.err || ""} ${e.message}`; return ""; } };
+      put("Daily card", safe(() => g.dailyUi.boardSvg(day, 160))); put("Lesson", safe(() => cropSvg(std, ["n", 20], { w: 160 }))); put("Heat map and AI tab", safe(() => g._stBoardImage(170, 190).canvas)); let shot = null; try { shot = g._aiShot(12, g._aiCtx(), 170, 190); } catch (e) { out.ai = e.message; } if (shot?.url) { const i = new Image(); i.src = shot.url; await i.decode(); put("AI tab, one turn", i); }
+      put("Report", `<div class="px-mapw" style="width:340px">${safe(() => boardMap(g, { always: true, upto: 60, fit: 340, id: "sheet", label: "x" }))}</div>`, true); document.body.append(box); await new Promise((r) => setTimeout(r, 600)); return out; });
+    ok(sheet["Daily card"] && sheet.Lesson && sheet["Heat map and AI tab"] && sheet.Report && !sheet.err, `${look}: the sheet of small maps`, sheet); await shot("sheet");
     ok(!errs.length, `${look}: no page errors`, errs); await ctx.close();
   } ok(new Set(Object.values(day)).size === 3, "three styles, three sets of colours", day); } finally { await b.close(); }
   console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} ok`); process.exit(fails ? 1 : 0);
