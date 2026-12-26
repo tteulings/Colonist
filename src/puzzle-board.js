@@ -44,7 +44,7 @@ export class PuzzleBoard {
     this.wrap = wrap;
     const cv = wrap.querySelector("canvas"), g = this.g;
     const B = this.box || (this.box = boxOf(g, this.r)), pad = 6;
-    const w = Math.max(200, Math.round(wrap.clientWidth || 320)), h = Math.min(Math.round((w - 2 * pad) * (B.maxY - B.minY) / (B.maxX - B.minX) + 2 * pad), Math.max(240, Math.round(Math.min((window.innerHeight || 800) * 0.5, this.maxH ?? Infinity)))); // w53 maxH (the host): what leaves the first rows above the bar // w53 a tall map (the Isthmus) at most half the screen high: the strip stays above the bar
+    const w = Math.max(200, Math.round(wrap.clientWidth || 320)), h = Math.min(Math.round((w - 2 * pad) * (B.maxY - B.minY) / (B.maxX - B.minX) + 2 * pad), Math.max(240, Math.round(Math.min((window.innerHeight || 800) * 0.5, (typeof this.maxH === "function" ? this.maxH(w) : this.maxH) ?? Infinity)))); // w53 maxH (the host): what leaves the first rows above the bar // w53 a tall map (the Isthmus) at most half the screen high: the strip stays above the bar
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     wrap.style.height = `${h}px`;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -121,6 +121,7 @@ export class PuzzleBoard {
     const R = this.r, T = R.theme || {}, s = T.tokenStyle || { r: 15 }, G = this.g.geometry, u = G.hexSize / 100;
     let ts = 1.38; try { ts = R.tokenScale; } catch (_) { /* default */ }
     const out = G.hexes.filter((h) => h.number && h.resource !== "sea").map((h) => { const [x, y] = this.xy({ x: h.center.x, y: h.center.y + (T.tokenDy || 0) * u }); return { x, y, r: s.r * ts * u * this.S }; });
+    const v = this.v3; if (v && !v.board.table) { const r = Math.max(9.6, Math.min(23, 0.3 * v.board.ppu)) * 0.8; out.length = 0; G.hexes.forEach((h) => { if (!h.number || h.resource === "sea") return; const [a, b] = v.mod.toBoard(this.g, h.center.x, h.center.y), [x, y] = v.board.project(a, v.board._.TOP + 0.05, b); out.push({ x, y, r }); }); } // w111 the numbers of the 3D world: in the middle of the tile, in their own size (src/board3d/labels.js), not where a drawn theme puts them
     const rb = this.g.robberHexId != null ? G.hexes[this.g.robberHexId] : null; // w53 the robber is kept free of letters and pills like a token
     if (rb) { const ex = (ts - 1) * s.r, [x, y] = this.xy({ x: rb.center.x + ((T.robberDx ?? 46) + ex) * u, y: rb.center.y + ((T.robberDy ?? -12) - 6) * u }); out.push({ x, y, r: 24 * u * this.S, rob: true }); }
     return out;
