@@ -36,6 +36,7 @@ export class PuzzleBoard {
     this.g = puzzleGame(bank, p);
     const T = game.theme?.canvasArt ? game.theme : THEMES.A; // (Classic draws with the legacy game canvas code: the puzzle uses the Sunny art then)
     this.r = new SvgBoardRenderer(this.g, T); this.g.theme ||= T;
+    this.g._tapK = () => this.S; // the game's own picking (optionAt) asks how large the board is under a finger
     this.raf = 0; this.wrap = null; this.ro = null;
   }
   /** draw into a fresh .pz-board element (a canvas + the marker layer), sized to its width; keeps drawing until the element leaves the page */
@@ -131,6 +132,9 @@ export class PuzzleBoard {
   }
   /** w53 the harbour pills and boats on screen: [{ x0, x1, y0, y1 }] (css px), kept free of letters and pills too */
   ports() {
+    const b3 = this.v3?.board; if (b3) { const px = (x, y, z) => b3.project(x, y, z); // the signs of the 3D board hang elsewhere than the drawn ones
+      return b3.table ? b3.table.signs.map((l) => { const q = l.map((p) => px(...p)), X = q.map((p) => p[0]), Y = q.map((p) => p[1]); return { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }; })
+        : b3.life.signs.map((s) => { const [x, y] = px(s.x, 0.3, s.z); return { x0: x - 24, x1: x + 24, y0: y - 10, y1: y + 10 }; }); }
     const G = this.g.geometry, u = G.hexSize / 100, out = [];
     let pd = []; try { pd = this.r.portData(); } catch (_) { return out; }
     pd.forEach(({ badge: q }) => [q, q?.ship].forEach((b) => { if (!b) return; const [x0, y0] = this.xy({ x: G.centerX + (b.x - b.w / 2) * u, y: G.centerY + (b.y - b.h / 2) * u }), [x1, y1] = this.xy({ x: G.centerX + (b.x + b.w / 2) * u, y: G.centerY + (b.y + b.h / 2) * u }); out.push({ x0, x1, y0, y1 }); }));
