@@ -21,7 +21,7 @@ import { readPref, writePref } from "../review/depth.js";
 import { reviewModel } from "../review/evaluate.js"; // w72 one depth choice (the card, Review again, Settings)
 import { t as tt, lang, onLang } from "../i18n.js";
 import * as B3D from "../board3d-view.js"; // w81, w85 (namespaces: a stale cached older file must not stop the app during an update)
-import * as PICS from "../map-pics.js"; // w110 the styles, as on the start screen
+import * as PICS from "../map-pics.js"; // w110, w114 the style line and its sheet, as on the start screen
 import { setupSpotsPref, SETUP_SPOTS_KEY } from "../review/evaluate.js"; // w48 Start spots in review: All / Fast
 import { gamesBoard } from "../games-board.js"; // w48 the games leaderboard group
 import { feedback } from "../feedback.js"; // w70 Help: Report a problem, My reports
@@ -202,17 +202,12 @@ export class SettingsUI {
   }
   mount(k, el) { this.el.querySelector(`[data-mount="${k}"]`)?.replaceWith(el); }
 
-  /** The one style picker: the same styles, names and pictures as on the start screen (src/map-pics.js). */
-  boardHtml() {
-    const look = lookId();
-    const card = (id, name, pic) => `<button type="button" class="st-lk${id === look ? " on" : ""}" role="radio" data-look="${id}" aria-checked="${id === look}"><span class="st-lk-pic" aria-hidden="true">${pic}<i></i></span><span class="st-lk-n">${name}</span></button>`;
-    return `<div class="st-lk-row"><div class="st-lks" role="radiogroup" aria-labelledby="shBoardH" aria-describedby="shLkT">${(PICS.styles?.() || []).map(([id, name, pic]) => card(id, esc(name), pic)).join("")}</div><small id="shLkT" role="status">${lookSub()}</small></div>`;
-  }
+  /** The one style choice: the same line, and behind it the same sheet, as on the start screen (src/map-pics.js). */
+  boardHtml() { return `<div class="st-lk-row">${PICS.styleLineHtml?.() || ""}<small id="shLkT" role="status">${lookSub()}</small></div>`; }
   /** Another theme was picked, or 3D stopped or came back: the cards and the rows that depend on it follow; nothing else is drawn again. */
   syncBoard() {
     const el = this.el; if (!el || this.view !== "main") return;
-    const look = lookId(), $ = (x) => el.querySelector(x);
-    el.querySelectorAll("[data-look]").forEach((b) => { const o = b.dataset.look === look; b.classList.toggle("on", o); b.setAttribute("aria-checked", String(o)); });
+    const $ = (x) => el.querySelector(x); PICS.repaintStyles?.();
     $("#shLkT").innerHTML = lookSub(); $("#shLbT").closest(".sh-set-row").hidden = board3dOn();
     $("#shColT").innerHTML = `<b>Colours</b>${this.colourSub()}`; $('[data-go="colours"]').hidden = !this.sunny();
   }
@@ -309,8 +304,6 @@ export class SettingsUI {
     const sw = (sel, fn) => on(sel, (e) => { const b = e.currentTarget, v = b.getAttribute("aria-checked") !== "true"; b.classList.toggle("on", v); b.setAttribute("aria-checked", String(v)); fn(v); });
     on("[data-pal]", (e) => { const v = e.currentTarget.dataset.pal; if (v === "auto") setPaletteAuto(paletteAutoMode() === "time" ? "time" : "system"); else setPalette(v === "night" ? "night" : "light"); g.requestBoardDraw?.(); again(); });
     pick("[data-ts]", "data-ts", (v) => { setTextSize(v); });
-    body.querySelectorAll("[data-look]").forEach((b) => { if (THEMES[b.dataset.look]) b.addEventListener("pointerenter", () => prefetchFonts(THEMES[b.dataset.look])); });
-    on("[data-look]", (e) => pickLook(e.currentTarget.dataset.look)); // (the cards follow the event: syncBoard)
     pick("[data-lang]", "data-lang", (v) => { setLang(v); });
     pick("[data-live]", "data-live", (v) => setLiveWin(v));
     sw("[data-refine]", setLiveRefine);
