@@ -17,7 +17,7 @@ const ISLAND = "colonist_board3d_island", ISLAND_NOW = "world", WORLD_MAPS = ["i
 /** The world look was too much here: too slow even at its lighter level (then not again for two weeks), not ready in time (a day), or it stopped (then not until the page opens again). The living island takes over by itself. */
 const WORLD_OFF = "colonist_world_off" /* until which day */, WORLD_WAIT = 20000 /* ms in sight, from when its files are in */, WORLD_TOOK = "colonist_world_took"; let tired = false;
 /** How long the first world picture took on this device and at which level, "1840 full", then what the 3D board uses now: "full px 2.5/2.5/2.5 max 2.5 gpu 9ms" (now, at rest, while the camera moves); for the feedback form (it goes along only when you send one). */
-export const worldTook = () => [get(WORLD_TOOK), view?.board && `${view.table ? "table " : ""}${view.board.speed.note}`].filter(Boolean).join(" | ");
+export const worldTook = () => [get(WORLD_TOOK), view?.board && `${view.table ? "table " : ""}${view.board.speed.note}${view.board.groundPx ? ` ground ${view.board.groundPx}` : ""}`].filter(Boolean).join(" | ");
 /** w115 What this phone turned out to need: the level and how many pixels (./board3d/pace.js). New names: what versions up to 2.2.24 stored was measured too early and is not read any more. */
 const PACE = "colonist_world_pace", TABLE_PACE = "colonist_table_pace", paceKey = (table) => (table ? TABLE_PACE : PACE);
 /** w97 A map card shows the realistic world only when that is what opens: not on a map that keeps its own look, not on a phone where it was too much. */
