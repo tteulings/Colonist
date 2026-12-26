@@ -408,7 +408,7 @@ export function createBoard3D(canvas, opt = {}) {
     const p = new Vector3(moonNow[0], -moonNow[1], moonNow[2]).multiplyScalar(10).add(cam.position), ahead = p.clone().applyMatrix4(cam.matrixWorldInverse).z < 0; p.project(cam); sea.u.uMoon.value = ahead ? [(p.x + 1) / 2 * W * dpr, (p.y + 1) / 2 * H * dpr, moon.r * dpr] : [0, 0, 0];
   }
   /** While you choose spots all over the island (set-up) an upright phone looks down more steeply: the far rows lie further apart, for your finger. */
-  function steep(on) { on = !!on; if (on === steeper) return; const home_ = !tween && Math.abs(v.d - fitD) < 0.01 && Math.abs(v.el - HOME.el) < 1e-3 && Math.abs(v.yaw - HOME.yaw) < 1e-3, was = { ...v }; steeper = on; if (!B) return; fit(); Object.assign(v, was); if (home_) home(); keep(); dirty = true; }
+  function steep(on) { on = !!on && !table; /* the table is seen from as high at every moment */ if (on === steeper) return; const home_ = !tween && Math.abs(v.d - fitD) < 0.01 && Math.abs(v.el - HOME.el) < 1e-3 && Math.abs(v.yaw - HOME.yaw) < 1e-3, was = { ...v }; steeper = on; if (!B) return; fit(); Object.assign(v, was); if (home_) home(); keep(); dirty = true; }
 
   // ── the spots you may choose: rings and dashes of the same size at every zoom, over everything that stands on the island ──
   const spotU = { uScr: cards.scr, uCol: { value: new Color("#fff") }, uPx: { value: 0.02 } };
