@@ -17,6 +17,7 @@ ok(capOf(2.63, 411, 833) === 2.5 && capOf(3, 1280, 800) === 2 && capOf(1, 411, 8
   ok(!a.p.lean && !a.light && a.r === 2.5 && a.p.drive === 2.5, "a fast phone with a slow start: full, sharp", a.note); const ends = a.set.filter(([t]) => t > 9000); ok(ends.length <= 1, "and it gets there once", a.set);
   const b = phone({ gpu: f, stored: a.stored }); ok(b.first === 2.5 && !b.set.length, "next time it is sharp at once and nothing changes", [b.first, b.set]);
   const d = phone({ gpu: f, stored: a.stored, s: 60, drag: (t) => t % 5000 < 2000 }); ok(!d.set.length, "a fast phone never switches, not while you turn the board either", d.set);
+  ok(a.p.roomy && !phone({ gpu: make(30) }).p.roomy && !phone({ gpu: f, s: 3 }).p.roomy, "time to spare (for a finer ground): only when measured and fast");
   const spikes = phone({ gpu: (r, l, t) => (Math.floor(t / 1000) % 6 === 0 ? 110 : f(r, l)), stored: "", s: 60 }); ok(!spikes.p.lean && spikes.r >= 2, "a second of trouble now and then is not a slow phone", [spikes.note, spikes.set]);
 }
 { // slow: 70 ms a picture at the full level
