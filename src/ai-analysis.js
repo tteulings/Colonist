@@ -110,7 +110,7 @@ const AnalysisMixinUi = {
   /** w111 The top of the step card at the tallest it can get, in px of the page: what is above it is for the board, the same for every step. */
   _aiStepTop() {
     const el = document.getElementById("aiPanel"), r = el?.getBoundingClientRect(), card = r?.height ? el.querySelector(".sx-card1") : null; if (!r?.height) return null;
-    const tall = card ? r.height - card.offsetHeight + (parseFloat(getComputedStyle(card).maxHeight) || 0) : 0; return Math.min(r.top, r.bottom - tall);
+    const tall = card ? r.height - card.offsetHeight + (parseFloat(getComputedStyle(card).maxHeight) || 0) : 0; return Math.floor(Math.min(r.top, r.bottom - tall)); // whole px: the camera is the same for every step
   },
 
   // ── board overlay (both renderers call this in world coordinates) ─────────
