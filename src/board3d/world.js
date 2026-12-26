@@ -105,10 +105,11 @@ export function makeWorld(renderer, { own: own0, level = "full", home, sun }) {
   let mist = null, land = null, field = null, meshGeo = null, sig = "", shape = "";
 
   // ── materials ──
-  const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6) };
+  const defines = { TAPS: L.taps, ...(L.lean ? { LITE: 1 } : {}) }, mats = [], landU = { ...U, uSkin: u(skin.texture), uForm: u(form.texture), uR: u(6), uSoft: { get value() { return skin.width <= 512 ? 1 / skin.width : 0; }, set value(_) { /* the size of the ground says it */ } } /* a dot of the ground while that is still coarse, else 0 */ };
   const mine = (m) => { mats.push(m); return own(m); }, landMat = mine(new ShaderMaterial({ defines: { ...defines }, uniforms: landU, vertexShader: `${RISE} varying vec3 vP; void main(){ vP = position; vP.y += rise(vP.xz); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`, fragmentShader: `${LIGHT}
-    varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR; uniform sampler2D uPlain; uniform vec3 uPlainAt;
-    void main(){ vec2 q = vP.xz / (2. * uR) + .5; vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); alb *= 1. + uNight * .55 * smoothstep(.02, .10, alb.g - max(alb.r, alb.b) * .9); /* pasture by moonlight */ vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
+    varying vec3 vP; uniform sampler2D uSkin, uForm; uniform float uR, uSoft; uniform sampler2D uPlain; uniform vec3 uPlainAt;
+    void main(){ vec2 q = vP.xz / (2. * uR) + .5; if (uSoft > 0.) { q += (texture2D(uGrain, vP.xz * 1.9).rg - .5) * 1.8 * uSoft; } /* a coarse ground from nearby: frayed edges between the tiles, not stairs */
+      vec4 a = texture2D(uSkin, q), s = texture2D(uForm, q); vec3 alb = pow(a.rgb, vec3(2.2)); alb *= 1. + uNight * .55 * smoothstep(.02, .10, alb.g - max(alb.r, alb.b) * .9); /* pasture by moonlight */ vec2 g = s.rg * 2. - 1.; g /= max(.06, 1. - length(g));
       if (uPlainAt.z > 0.) { vec2 l = vP.xz - uPlainAt.xy; float r = l.y / 1.5, q = l.x / 1.7320508 - r * .5; vec3 c = vec3(q, r, -q - r), n = floor(c + .5), d = abs(n - c); if (d.x > d.y && d.x > d.z) n.x = -n.y - n.z; else if (d.y > d.z) n.y = -n.x - n.z; vec4 u = texelFetch(uPlain, ivec2(n.xy) + 32, 0); l = abs(l - vec2(1.7320508 * (n.x + n.y * .5), 1.5 * n.y));
         float w = u.a * (1. - smoothstep(.95, 1., max(l.x, l.x * .5 + l.y * .8660254) / .8660254)); alb = mix(alb, pow(u.rgb, vec3(2.2)), w); g *= 1. - w; s.b = mix(s.b, .06, w); } // just found, its ground still to be painted (world-mist.js)
       float px = length(fwidth(vP.xz)), near = 1. - smoothstep(.004, .012, px); 
