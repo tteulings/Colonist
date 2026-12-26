@@ -46,7 +46,9 @@ export function pips(up, n, R) { const v = Array(6); v[up] = n; v[up ^ 1] = 7 - 
  *  { frames: 120 a second, [x, y, z, qx, qy, qz, qw] for each die; pips(roll): the numbers on the sides of each die; first: s of the first landing; end }. */
 export function makeThrow(o) { const g = findThrow(o); let q = g.next(); while (!q.done) q = g.next(); return q.value; }
 /** The same in small steps, for the idle moments of a phone. A throw stays true when it is turned round the upright axis: every one is tried at a few angles. */
-export function* findThrow({ seed, from, room, floor, limit = 0.8, tries = 45, ms = 1e9, hits = () => false, view = () => 0, fly = 1 }) {
+export function* findThrow({ seed, from, room, floor, limit = 0.8, tries = 45, ms = 1e9, hits = () => false, view = () => 0, fly = 1, sight = null }) {
+  /* w112 sight(p): is this point in the picture? Then both dice are in it for at least half of their flight (until the first landing), or it is not a throw to show */
+  const share = (t, a, dx, dz) => { const m = Math.max(1, Math.min(t.frames.length, Math.ceil(t.first * 120) + 1)); let k = 0; for (let i = 0; i < m; i += 1) if (t.frames[i].every((d) => { const o = about(d, a); return sight([o[0] + dx, o[1], o[2] + dz]); })) k += 1; return k / m; };
   const R = rng(seed), P = rng(seed + 77), mid = [(room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2]; let best = null, low = 1e9, n = 0; const t0 = performance.now();
   for (; n < tries && !(best && low <= GOOD && performance.now() - t0 > ms); n += 1) {
     const t = yield* thrown(R, from, mid, floor, limit, fly); if (!t) continue; const up = t.dice.map((d) => AX.map((a) => turn(d.q, a)[1])); if (up.some((u) => Math.max(...u) < 0.998)) continue;
@@ -54,7 +56,7 @@ export function* findThrow({ seed, from, room, floor, limit = 0.8, tries = 45, m
     for (const a of ANGLES) {
       const ends = e0.map((d) => about(d, a)), put = (k, a1, b1) => { const l = Math.min(ends[0][k], ends[1][k]) - DIE * 0.62, h = Math.max(ends[0][k], ends[1][k]) + DIE * 0.62, w = Math.max(0, h - l - (b1 - a1)); return [clampTo(mid[k ? 1 : 0] - (l + h) / 2, a1 - l, b1 - h), w]; }, [dx, ox] = put(0, room.x0, room.x1), [dz, oz] = put(2, room.z0, room.z1), gap = Math.hypot(ends[0][0] - ends[1][0], ends[0][2] - ends[1][2]);
       let c = Math.abs(a) * 0.05 + (ox + oz) * 20 + Math.max(0, DIE * 1.3 - gap) * 6 + Math.max(0, gap - 1.7) + (t.touch ? 0 : 0.35) + Math.max(0, 0.45 - t.end);
-      if (c < low) c += view(ends.map((e) => [e[0] + dx, e[1], e[2] + dz, ...e.slice(3)])); if (c < low) c += t.frames.reduce((q, f) => q + f.filter((d) => { const o = about(d, a); return hits(o[0] + dx, o[1] - HALF * 1.4, o[2] + dz); }).length, 0) * 0.5;
+      if (c < low) c += view(ends.map((e) => [e[0] + dx, e[1], e[2] + dz, ...e.slice(3)])); if (c < low) c += t.frames.reduce((q, f) => q + f.filter((d) => { const o = about(d, a); return hits(o[0] + dx, o[1] - HALF * 1.4, o[2] + dz); }).length, 0) * 0.5; if (sight && c < low) { const k = share(t, a, dx, dz); c += k < 0.5 ? GOOD + 1 : (1 - k) * 0.3; }
       if (c < low) { low = c; best = { ...t, a, dx, dz, up: up.map((u) => u.indexOf(Math.max(...u))) }; }
     }
     if (low < 0.12) break; yield;
