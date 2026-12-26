@@ -107,7 +107,7 @@ export function rvMarks(game, d, Af, Bf, opt = {}) {
   const ring = (m, alt) => {
     if (!m) return "";
     const line = m.road && ((c, w, more = "") => `<line x1="${m.road[0][0].toFixed(1)}" y1="${m.road[0][1].toFixed(1)}" x2="${m.road[1][0].toFixed(1)}" y2="${m.road[1][1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${more}/>`);
-    const [x, y] = m.c, r = m.r, [bx, by] = away ? (alt ? bpB : bpA) : [x + r * 0.78, y - r * 0.78], fill = m.hex && !in3d ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${alt ? "#fff" : "var(--primary)"}" opacity=".22"/>` : "";
+    const [x, y] = m.c, r = m.r, [bx, by] = away ? (alt ? bpB : bpA) : [x + r * 0.78, y - r * 0.78], fill = m.hex && !in3d && !m.tile ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${alt ? "#fff" : "var(--primary)"}" opacity=".22"/>` : "";
     const o = line ? (alt ? line("rgba(8,24,32,.7)", 8) + line("#fff", 5, 'stroke-dasharray="4 8"') : line("#fff", 8) + line("var(--primary)", 5, 'stroke-dasharray="4 8"')) : alt ? `${in3d ? outline(m, `stroke="rgba(8,24,32,.62)" stroke-width="${m.sw[0]}"`) : ""}${outline(m, `stroke="#fff" stroke-width="${small && !m.hex ? 2.6 : 3.5}" stroke-dasharray="${small && !m.hex ? "4 3" : "6 4"}"`)}` : `${outline(m, `stroke="#fff" stroke-width="${m.sw[0]}"`)}${outline(m, `stroke="var(--primary)" stroke-width="${m.sw[1]}"`)}`;
     return `${fill}${o}${lead(m, [bx, by])}<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})"><circle r="${opt.tight ? 8 : bR}" fill="${alt ? "#fff" : "var(--primary)"}" stroke="${alt ? "var(--primary)" : "#fff"}" stroke-width="2"/><text y="${small ? 3.9 : 4.6}" text-anchor="middle" font-size="${small ? 11 : 13}" font-weight="800" fill="${alt ? "var(--primary)" : "#fff"}">${alt ? "B" : "A"}</text></g>`;
   };
