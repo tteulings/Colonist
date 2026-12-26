@@ -91,10 +91,10 @@ function clockKit() {
     if (PART === "calm") {
       for (const o of [{ reduced: true }, { fast: true }]) {
         const { ctx, G, up } = await open(o); await watch(G); if (o.fast) await G(() => { const r = window.__colonistGame.speedRange; if (r) r.value = r.max; });
-        const r = await G(() => { const g = window.__colonistGame, vt = window.__vt; vt.start(); document.querySelector("#rollDiceBtn").click(); const raft = g._b3d.board._?.raft, busy = !!raft?.busy; vt.adv(3000); window.__poll(); const L = vt.log; vt.stop(); return { busy, log: L }; });
+        const r = await G(() => { const g = window.__colonistGame, vt = window.__vt; vt.start(); document.querySelector("#rollDiceBtn").click(); const raft = g._b3d.board._?.raft, busy = !!raft?.busy; vt.adv(200); const tipWait = g._b3d.tipWait(); vt.adv(2800); window.__poll(); const L = vt.log; vt.stop(); return { busy, tipWait, log: L }; });
         console.log(JSON.stringify(o), JSON.stringify(r));
-        if (o.reduced) ok(up && !r.busy && (r.log.result ?? 999) <= 150, "reduced motion: no throw, the result at once (within 150 ms)", r);
-        else ok(up && (r.log.result ?? 9999) <= 900, "Fast: the roll is short", r);
+        if (o.reduced) ok(up && !r.busy && (r.log.result ?? 999) <= 150 && r.tipWait === 0, "reduced motion: no throw, the result at once (within 150 ms); tips do not wait", r);
+        else ok(up && (r.log.result ?? 9999) <= 900 && r.tipWait === 0, "Fast: the roll is short; tips do not wait", r);
         await ctx.close();
       }
     }
@@ -111,6 +111,15 @@ function clockKit() {
       const r = await G(() => { const g = window.__colonistGame, v = g._b3d, q = v.board?._?.raft; clearInterval(window.__tw); return { inReplay: !!g._replay, lent: !!v.lent, shownNow: !!(q?.shown || q?.busy), polls: window.__seen.length, withRaft: window.__seen.filter(Boolean).length }; });
       console.log("replay", JSON.stringify({ up, r0, rv, r }));
       ok(up && r0 && r.inReplay && r.polls > 10 && r.withRaft === 0 && !r.shownNow, "review and replay: the borrowed 3D board shows no raft and no thrown dice", { r0, rv, ...r });
+    }
+    if (PART === "tip") { // a game tip waits while the dice are on the raft, then comes; a prompt does not wait
+      const { G, up } = await open({ map: "fog" });
+      const r = await G(() => { const g = window.__colonistGame, vt = window.__vt, raft = g._b3d.board._.raft; g._b3d.board.toss.finish(0); localStorage.removeItem("colonist.fogHint"); document.getElementById("fogHint")?.remove(); document.getElementById("chipHint")?.remove();
+        vt.start(); document.querySelector("#rollDiceBtn").click(); vt.adv(300); const busy = !!raft.busy; g._fogHintOnce(); const during = !!document.getElementById("fogHint"); let at = null, gone = null;
+        for (let t = 300; t < 4000; t += 50) { vt.adv(50); if (gone == null && raft.restAt && raft.goneIn(performance.now()) === 0) gone = t; if (at == null && document.getElementById("fogHint")) at = t; }
+        vt.stop(); return { busy, during, at, gone, wait: g._b3d.tipWait() }; });
+      console.log("tip", JSON.stringify({ up, r }));
+      ok(up && r.busy && !r.during && r.at != null && r.at <= 2900, "a game tip waits while the dice are on the raft, then comes (at most about 2.5 s)", r);
     }
     ok(!errors.length, "no page errors", errors.slice(0, 3));
   } finally { await b.close(); }
