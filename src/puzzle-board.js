@@ -35,13 +35,8 @@ export class PuzzleBoard {
     this.game = game;
     this.g = puzzleGame(bank, p);
     const T = game.theme?.canvasArt ? game.theme : THEMES.A; // (Classic draws with the legacy game canvas code: the puzzle uses the Sunny art then)
-<<<<<<< HEAD
-    this.r = new SvgBoardRenderer(this.g, T);
-    this.g._tapK = () => this.g.view?.scale || 1; // the game's own picking (optionAt) asks how large the board is under a finger
-=======
     this.r = new SvgBoardRenderer(this.g, T); this.g.theme ||= T;
     this.g._tapK = () => this.S; // the game's own picking (optionAt) asks how large the board is under a finger
->>>>>>> 665cf312
     this.raf = 0; this.wrap = null; this.ro = null;
   }
   /** draw into a fresh .pz-board element (a canvas + the marker layer), sized to its width; keeps drawing until the element leaves the page */
