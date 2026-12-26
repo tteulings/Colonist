@@ -431,7 +431,7 @@ export const TreeMixin = {
       ...(d.tradeStep?.node ? [{ label: "Trade with players", sub: d.tradeStep.node.sub, ok: !!d.tradeStep.does }] : []),
       ...(strat.expansion === "simple" ? d.kids.filter((k) => /^simple:/.test(k.id)).map((k) => ({ label: k.label, sub: k.sub, ok: !k.off && k.chosen ? true : !k.off ? null : false }))
         : [
-          { label: goal0 ? `Build the plan: ${name(goal0)}` : "Build the plan", sub: !goal0 ? "nothing to build" : stepOk ? "can pay the next step now" : "can't pay it yet", ok: act === "build" },
+          { label: goal0 ? `Build plan ${L.get(goal0)}: ${name(goal0)}` : "Build the plan", sub: !goal0 ? "nothing to build" : stepOk ? "can pay the next step now" : "can't pay it yet", ok: act === "build" },
           { label: "Bank / harbour trade toward it", sub: act === "bank" ? "a trade brings it closer" : act === "build" ? "not needed" : (bankPick?.why || "no useful trade"), ok: act === "bank" },
           { label: "Side build that doesn't delay it", sub: act === "side" ? name(doing) : "none fits", ok: act === "side" },
           { label: "End turn", sub: act === "end" ? "saving cards" : "only if nothing above fits", ok: act === "end" },
