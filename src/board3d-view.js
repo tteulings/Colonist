@@ -190,7 +190,15 @@ class View {
   }
   marks() {
     if (!this.shown) return; const g = this.g, s = picking(g), c = s && g.confirmBuild, rob = g._stealSpots?.() || null, up = rob ? rob.spots.filter((q) => q.node != null && (rob.sel == null || rob.sel === q.owner)).map((q) => q.node) : s?.cities || [], key = s || rob ? `${this.sig.length}|${g.currentPlayer.id}|${s?.nodes}|${up}|${s?.edges}|${s?.hexes}|${s?.lift}|${rob ? "rob" + rob.hexId : c ? c.type + c.id : ""}` : ""; /* the robber: the tile, and rings round whom you can rob there */ if (key !== this.markKey) { this.markKey = key; if (!s) this.board.away?.(); this.board.spots?.((s || rob) && { nodes: s?.nodes || [], cities: up, tints: rob ? Object.fromEntries(rob.spots.filter((q) => q.node != null).map((q) => [q.node, this.mod.seatColor(g, g.players[q.owner])])) : null, at: rob ? rob.spots.filter((q) => q.node == null && (rob.sel == null || rob.sel === q.owner)).map((q) => ({ x: q.x, y: q.y, tint: this.mod.seatColor(g, g.players[q.owner]) })).map((q) => { const [x, z] = this.mod.toBoard(g, q.x, q.y); return { x, z, tint: q.tint }; }) : (s?.lift || []).map((id) => { const [a, b] = g.geometry.edges[id].nodes.map((i) => g.geometry.nodes[i]), [x, z] = this.mod.toBoard(g, (a.x + b.x) / 2, (a.y + b.y) / 2); return { x, z }; }), edges: s?.edges || [], hexes: s?.hexes || null, color: rob ? "#E0A100" : this.mod.seatColor(g, g.currentPlayer), chosen: rob ? { hex: true, id: rob.hexId } : c ? { edge: c.type === "road" || c.type === "ship", hex: false, id: c.id } : null }); }
-    this.above(c); this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
+    this.nums(); this.above(c); this.okay(c && !g.isMobileLayout && !(c.type === "robber" && c.victim == null && g._stealVictims(c.id, g.currentPlayer).length > 1) ? c : null); // (with several to steal from, first choose whom)
+  }
+  /** w111 "Settlement or move ship": the number of each choice stands at its place on the island, as on the drawn board, with a ring round the ship that would sail. */
+  nums() {
+    const g = this.g, pv = g._seaPreview, on = pv?.numbered && pv.items?.length; if (this.numsOf === (on ? pv : null)) return; this.numsOf = on ? pv : null; this.numEls?.forEach(([e]) => e.remove()); this.numEls = null; if (!on) return;
+    const G = g.geometry, make = (it, ring) => { const e = document.createElement("span"); e.className = `b3d-num${ring ? " ring" : ""}`; e.setAttribute("aria-hidden", "true"); e.setAttribute("data-i18n-skip", ""); if (!ring) e.textContent = it.n; this.canvas.after(e); return [e, it, ring]; };
+    this.numEls = pv.items.flatMap((it) => (it.type === "move" ? [make(it, true), make(it)] : [make(it)]));
+    const put_ = () => { if (this.numsOf !== pv) return; if (!this.shown || g._seaPreview !== pv) { this.numsOf = null; this.numEls?.forEach(([e]) => e.remove()); this.numEls = null; return; }
+      this.numEls.forEach(([e, it, ring]) => { const n = it.type === "settlement" || it.type === "city", [a, b] = n ? [G.nodes[it.id], G.nodes[it.id]] : G.edges[it.id].nodes.map((i) => G.nodes[i]), q = g.worldToScreen((a.x + b.x) / 2, (a.y + b.y) / 2), sea = it.type === "move" || it.type === "ship", x = q.x + (ring ? -16 : (sea ? -22 : 20) - 10), y = q.y + (ring ? -16 : (sea ? -20 : 16) - 10); e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }); requestAnimationFrame(put_); }; put_();
   }
   /** On a phone the sheet "Steal from" may lie over the tile you chose: the island slides up. */
   above(c) {
@@ -444,6 +452,8 @@ const CSS = `
 #b3dBtn{pointer-events:auto;min-width:48px;height:44px;padding:0 12px;font-weight:700}
 #b3dBtn[hidden]{display:none}
 #b3dBtn:disabled{opacity:.6;pointer-events:none}
+.b3d-num{position:absolute;left:0;top:0;z-index:3;width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:#FBF6EA;border:2px solid #22313A;color:#22313A;font:800 12px/16px system-ui,sans-serif;text-align:center;pointer-events:none}
+.b3d-num.ring{width:32px;height:32px;background:none;border:3px solid #FBF6EA;box-shadow:0 0 0 2px rgba(8,24,32,.6),inset 0 0 0 1px rgba(8,24,32,.5)}
 #b3dOk{position:absolute;left:0;top:0;width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;font-size:22px;z-index:3;transition:none}
 @media (min-width:901px) and (min-height:501px){
 #boardWrap:has(#board3d.on) #turnBanner{position:relative;box-sizing:border-box;max-width:264px}
