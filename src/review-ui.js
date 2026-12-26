@@ -86,6 +86,9 @@ export function aimHtml(x, who, pct) {
 }
 const handHtml = (h) => `<div class="sx-hand rv-hand">${R5.map(([r, l]) => `<span class="sx-card r-${r}${h?.[r] ? "" : " zero"}"><b>${h?.[r] || 0}</b>${l}</span>`).join("")}</div>`;
 
+/** "Road toward …" knows both the road and the corner it goes to: Show marks the road. */
+const roadFirst = (f) => { const k = (q) => (q?.edge != null ? { edge: q.edge } : q); return { a: k(f.a), b: k(f.b) }; };
+
 export const ReviewUiMixin = {
   /** Missed chances per person (pass & play: everyone who played; solo: you). */
   _rvGroups() {
@@ -211,6 +214,7 @@ export const ReviewUiMixin = {
 
   /** w111 Close enough to read: where the whole map would be too small in this box, the part round the marks, always as large. Both boards use the same place (g._rvNear). */
   _rvShowZoom(focus, w, h) {
+    focus = focus && roadFirst(focus);
     const g = this.geometry, pts = [focus?.a, focus?.b].filter(Boolean).map((f) => rvPos(g, f)), fit = this.view, near = 38 / g.hexSize; this._rvNear = null;
     if (!pts.length || fit.scale >= near) return;
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), m = g.hexSize * 1.3, X = [Math.min(...xs) - m, Math.max(...xs) + m], Y = [Math.min(...ys) - m, Math.max(...ys) + m], sc = Math.max(fit.scale, Math.min(near, w / (X[1] - X[0]), h / (Y[1] - Y[0])));
@@ -221,7 +225,7 @@ export const ReviewUiMixin = {
 
   /** A (better: teal ring + letter) and B (what was done: white dashed ring) on the board. */
   _rvMarks(focus) {
-    if (!focus) return "";
+    if (!focus) return ""; focus = roadFirst(focus);
     return `<g class="rv-marks">${rvMarks(this, { same: true, x: {} }, focus.a, focus.b, { away: true })}</g>`; // w111 the same marks as on a step, on either board
   },
 };
