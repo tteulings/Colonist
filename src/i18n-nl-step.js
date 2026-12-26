@@ -110,4 +110,5 @@ export const NL_STEP = [
   ["~{x} turns away", "over ~{x} beurten"],
   ["Ends turn · saving for New island ({x}) by ship (+{n} ships) ({y})", "Beurt voorbij · spaart voor een nieuw eiland ({x}) per schip (+{n} schepen) ({y})"], ["Ends turn · saving for New island ({x}) by ship (+{n} ship) ({y})", "Beurt voorbij · spaart voor een nieuw eiland ({x}) per schip (+{n} schip) ({y})"],
   ["Options", "Opties"], ["Options, in order", "Opties, op volgorde"],
+  ["Step through this decision ›", "Bekijk deze keuze stap voor stap ›"], ["Show details", "Toon details"], ["Hide details", "Verberg details"], ["Waiting for a bot move…", "Wacht op een zet van een bot…"], ["Previous step", "Vorige stap"], ["Next step", "Volgende stap"], ["Resume bots", "Bots gaan verder"], ["Pause bots", "Bots op pauze"], ["Resume", "Verder"], ["Step (next decision)", "Stap (volgende keuze)"], ["Step: next decision", "Stap: volgende keuze"],
 ];

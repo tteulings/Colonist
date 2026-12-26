@@ -7588,6 +7588,7 @@ class ColonistFullGame extends GameCore {
 
   /** The fitted view (also records the fit scale = minimum zoom). */
   _fitTarget(whole = false) {
+    const step = this._aiStepView?.(); if (step) return step; // w111 Analysis step by step: the map stays above the card
     // v2.0.34 while a steal picker sits over the bottom of the board (_trayUp, phones) the board is fitted into the room above it, but the harbour
     // pills keep the sizing of the last fit without it: a new pill size / clearance / font floor means a fresh harbour layout for every step of
     // the search below (4-8 s on a desktop core for a 60-70 hex Seafarers map, far longer on a phone: the game froze when you chose whom to rob)
