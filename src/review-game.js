@@ -99,7 +99,7 @@ export function rvMarks(game, d, Af, Bf, opt = {}) {
     for (let a = 0; a < 24; a++) { const ang = (a * Math.PI) / 12, P = [m.c[0] + Math.cos(ang) * rr, m.c[1] + Math.sin(ang) * rr], dm = Math.min(99, ...toks.map((t) => Math.hypot(t[0] - P[0], t[1] - P[1])), ...avoid.map((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) * 1.4)); if (dm > bd) { bd = dm; best = P; } }
     return best;
   };
-  const away = opt.tight || in3d, bpB = away && B ? free(B, A ? [A.c] : []) : null, bpA = away && A ? free(A, [...(B ? [B.c, bpB] : [])]) : null;
+  const away = opt.tight || opt.away || in3d, bpB = away && B ? free(B, A ? [A.c] : []) : null, bpA = away && A ? free(A, [...(B ? [B.c, bpB] : [])]) : null;
   /** The thin line from a mark to its letter, when that had to go further off. */
   const lead = (m, P) => { if (!small || !P) return ""; const dx = P[0] - m.c[0], dy = P[1] - m.c[1], L = Math.hypot(dx, dy), t = m.cap ? 4 : m.r + 2; if (L <= m.r + bR + 6) return ""; const l = `x1="${(m.c[0] + (dx * t) / L).toFixed(1)}" y1="${(m.c[1] + (dy * t) / L).toFixed(1)}" x2="${P[0].toFixed(1)}" y2="${P[1].toFixed(1)}" stroke-linecap="round"`; return `<line ${l} stroke="rgba(8,24,32,.62)" stroke-width="3.6"/><line ${l} stroke="#fff" stroke-width="1.8"/>`; };
   const ring = (m, alt) => {
@@ -383,7 +383,7 @@ export const ReviewGameMixin = {
     return { kind: det?.kind || "eval", pid: rec.pid, i: x.i, t: x.t, s: x.s, e: x.e, size: gp, verified: true, markLabel: CLS[cls][0],
       line: det?.line || `${better} was stronger`, gain, gainLong: `${gain} win chance was possible`,
       did, better, hand: det?.hand || hand,
-      why: `${det?.kind === "seven" ? `A 7 then took ${det.n} of your ${det.T7} cards. ` : ""}Checked by ${MC}: ${better} kept ${A}% win chance, ${did.charAt(0).toLowerCase() + did.slice(1)} ${B}%.`.replace(/  +/g, " "),
+      why: `${det?.kind === "seven" ? `A 7 then took ${det.n} of your ${det.T7} cards. ` : ""}Checked by ${MC}: ${better} kept ${A}% win chance. ${did}: ${B}%.`.replace(/  +/g, " "),
       cmp: { a: better, b: did, total: "Win chance %", int: true, sa: A, sb: B,
         rows: [{ k: "win", label: "Win chance", a: A, b: B }, { k: "eta", label: "Games simulated", a: x.futures || 0, b: x.futures || 0 }] },
       focus: { a: x.best.focus || det?.focus?.a || null, b: x.focus || det?.focus?.b || null } };

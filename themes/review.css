@@ -27,8 +27,16 @@
 @keyframes rvSpin { to { transform: rotate(360deg); } }
 
 /* ── Show: the coaching card in the replay's panel ── */
-.gs-replay.rv-show .gs-rp-ctl { padding: 10px 12px 12px; }
-.rvs { display: grid; gap: 8px; }
+.gs-replay.rv-show .gs-rp-ctl { padding: 10px 12px 12px; flex: 1 1 0; min-height: 0; margin-top: 10px; display: flex; flex-direction: column; }
+/* w111 the board keeps one size for every chance; the text under it scrolls */
+.gs-replay.rv-show .gs-rp-board { flex: none; height: clamp(300px, 46%, 560px); margin-top: 8px; overflow: hidden; }
+.gs-replay.rv-show .gs-rp-top { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; padding: 6px 12px; }
+.gs-replay.rv-show .gs-vpr { grid-template-columns: 24px minmax(0, 1fr) auto auto; }
+.gs-replay.rv-show .gs-vpt { display: none; }
+.rvs { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.rvs-body { display: grid; gap: 8px; align-content: start; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline-offset: -2px; }
+.rvs-nav { flex: none; }
+@media (max-height: 560px) { .gs-replay.rv-show .gs-rp-board { height: 45%; } }
 .rvs-top { display: flex; align-items: center; gap: 8px; }
 .rvs-top b { display: block; font: 800 15px/1.2 var(--font-body); color: var(--heading); }
 .rvs-top small { display: block; font-size: var(--fs-s); color: var(--ink-soft); font-weight: 650; }
@@ -44,7 +52,7 @@
 .rv-cmp :is(.sx-cmph, .sx-cmpr) { grid-template-columns: minmax(0, 1.7fr) minmax(0, .8fr) minmax(0, .8fr) 50px; }
 .rv-cmp .sx-cmph > span:last-child { font-size: var(--fs-s); }
 .rvs-nav { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 6px; }
-.rv-btn { min-height: 42px; min-width: 40px; padding: 0 12px; border-radius: 999px; border: var(--btn-border); background: var(--btn); color: var(--btn-ink); font: 750 13px var(--font-body);
+.rv-btn { min-height: 44px; min-width: 40px; padding: 0 12px; border-radius: 999px; border: var(--btn-border); background: var(--btn); color: var(--btn-ink); font: 750 13px var(--font-body);
   box-shadow: var(--btn-shadow); display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 .rv-btn svg { width: 16px; height: 16px; flex: none; }
 .rv-btn.pri { background: var(--primary); background-image: var(--primary-image); color: var(--primary-ink, #fff); border: var(--primary-border, 0); }

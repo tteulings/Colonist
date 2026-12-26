@@ -6,7 +6,8 @@
 //     replay's control panel: the hand, "Better: A · You did: B", one line of why, and the A/B score split in
 //     the AI Lab's own table (same terms, colours and letters as its Choice step).
 // Pass & play: each person gets their own lines under their name. Styles: themes/review.css.
-import { rvMarks } from "./review-game.js";
+import { rvMarks, rvPos } from "./review-game.js";
+import { isNL } from "./i18n.js";
 import { summarize, decide, totals } from "./sim/index.js";
 import { tileOf } from "./sim/index.js";
 const R5 = [["wood", "Lumber"], ["brick", "Brick"], ["sheep", "Wool"], ["wheat", "Grain"], ["ore", "Ore"]];
@@ -182,12 +183,12 @@ export const ReviewUiMixin = {
     const who = this.players[pid];
     const solo = !this.hotseat;
     const when = { seven: "end of your turn", robber: "your robber", knight: "start of your turn" }[f.kind] || "your turn";
-    ctl.innerHTML = `<div class="rvs">
+    ctl.innerHTML = `<div class="rvs"><div class="rvs-body" tabindex="0">
       <div class="rvs-top"><i class="rv-dot"></i><div><b>${this._rvTW()} ${f.t} · ${solo ? when : esc(who.name)}</b><small>${f.verified ? "Deep Monte Carlo check · " : ""}${f.markLabel || "Missed chance"} ${k + 1} of ${list.length}${f.gainLong ? ` · ${esc(f.gainLong)}` : ""}</small></div></div>
       ${handHtml(f.hand)}
-      <div class="rvs-vs"><div class="better"><span class="sx-win">A</span><small>Better</small><b>${esc(f.better)}</b></div><div><span class="sx-win alt">B</span><small>${solo ? "You did" : `${esc(who.name)} did`}</small><b>${esc(f.did)}</b></div></div>
+      <div class="rvs-vs"><div class="better"><span class="sx-win">A</span><small>Better</small><b>${esc(f.better)}</b></div><div><span class="sx-win alt">B</span>${solo ? "<small>You did</small>" : `<small data-i18n-skip>${esc(who.name)} ${isNL() ? "deed" : "did"}</small>`}<b>${esc(f.did)}</b></div></div>
       <p class="rvs-why">${esc(f.why)}</p>
-      ${cmpHtml(f.cmp)}
+      ${cmpHtml(f.cmp)}</div>
       <div class="rvs-nav"><button type="button" class="rv-btn" data-rvnav="-1"${k ? "" : " disabled"}>‹ Prev</button><button type="button" class="rv-btn pri" data-rvback>${this._rvBackToReview ? "Back to review" : "Back to results"}</button><button type="button" class="rv-btn" data-rvnav="1"${k < list.length - 1 ? "" : " disabled"}>Next ›</button></div>
     </div>`;
     ctl.querySelector("[data-rvback]").addEventListener("click", () => this._rpExit());
@@ -195,7 +196,7 @@ export const ReviewUiMixin = {
     // the board fits the room the card leaves, at the moment just before the move
     const cv = ui.querySelector(".gs-rp-board canvas"), br = cv.parentElement.getBoundingClientRect();
     this._rpOpen(cv, Math.round(br.width), Math.round(br.height));
-    this._rpSeek(f.s, f.e);
+    this._rpSeek(f.s, f.e); this._rvShowZoom(f.focus, Math.round(br.width), Math.round(br.height));
     const st = this._st, maxV = Math.max(this.winPoints, ...st.vp[st.N]);
     ui.querySelectorAll(".gs-vpr").forEach((row) => { const v = st.vp[Math.min(f.s, st.N)][+row.dataset.pid]; row.querySelector("b").style.width = `${(v / maxV) * 100}%`; row.querySelector(".gs-vpv").textContent = v; });
     const glow = ui.querySelector(".gs-rp-glow");
@@ -204,29 +205,20 @@ export const ReviewUiMixin = {
     this.boardRenderer?.requestDraw?.();
   },
 
+  /** w111 Close enough to read: where the whole map would be too small in this box, the part round the marks, always as large. Both boards use the same place (g._rvNear). */
+  _rvShowZoom(focus, w, h) {
+    const g = this.geometry, pts = [focus?.a, focus?.b].filter(Boolean).map((f) => rvPos(g, f)), fit = this.view, near = 38 / g.hexSize; this._rvNear = null;
+    if (!pts.length || fit.scale >= near) return;
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), m = g.hexSize * 1.3, X = [Math.min(...xs) - m, Math.max(...xs) + m], Y = [Math.min(...ys) - m, Math.max(...ys) + m], sc = Math.max(fit.scale, Math.min(near, w / (X[1] - X[0]), h / (Y[1] - Y[0])));
+    const mid = (lo, hi, off, size) => { const a = -off / fit.scale + size / 2 / sc, b = (size - off) / fit.scale - size / 2 / sc; return Math.max(a, Math.min(b, (lo + hi) / 2)); }, x = mid(...X, fit.offsetX, w), y = mid(...Y, fit.offsetY, h); // no further than the edge of the map
+    this._rvNear = { x, y, px: sc * g.hexSize }; this.view = { scale: sc, offsetX: w / 2 - x * sc, offsetY: h / 2 - y * sc };
+    this.boardRenderer?.resync?.(); this.boardRenderer?.invalidateStatic?.();
+  },
+
   /** A (better: teal ring + letter) and B (what was done: white dashed ring) on the board. */
   _rvMarks(focus) {
     if (!focus) return "";
-    if (this._b3d?.lent?.up) return `<g class="rv-marks">${rvMarks(this, { same: true, x: {} }, focus.a, focus.b)}</g>`; // w111 the same marks as on a step
-    const g = this.geometry;
-    const xy = (p) => this._rpXY(p);
-    const at = (f) => {
-      if (!f) return null;
-      if (f.hex != null) { const h = g.hexes[f.hex]; return { c: xy(h.center), r: g.hexSize * this._rpU() * 0.62 }; }
-      if (f.city != null || f.node != null) return { c: xy(g.nodes[f.city ?? f.node]), r: 16 };
-      if (f.edge != null) { const [a, b] = g.edges[f.edge].nodes.map((n) => xy(g.nodes[n])); return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], r: 13 }; }
-      return null;
-    };
-    const mark = (f, letter, alt) => {
-      const m = at(f);
-      if (!m) return "";
-      const [x, y] = m.c, r = m.r;
-      const ring = alt ? `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="3.5" stroke-dasharray="5 4"/>`
-        : `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="6"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="var(--primary)" stroke-width="3.2"/>`;
-      const bx = x - r * 0.75 - 4, by = y - r * 0.75 - 6;
-      return `${ring}<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})"><circle r="11" fill="${alt ? "#fff" : "var(--primary)"}" stroke="${alt ? "var(--primary)" : "#fff"}" stroke-width="2"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="800" fill="${alt ? "#22302F" : "#fff"}">${letter}</text></g>`;
-    };
-    return `<g class="rv-marks">${mark(focus.b, "B", true)}${mark(focus.a, "A", false)}</g>`;
+    return `<g class="rv-marks">${rvMarks(this, { same: true, x: {} }, focus.a, focus.b, { away: true })}</g>`; // w111 the same marks as on a step, on either board
   },
 };
 
