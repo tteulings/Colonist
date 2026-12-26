@@ -17,7 +17,7 @@ const ISLAND = "colonist_board3d_island", ISLAND_NOW = "world", WORLD_MAPS = ["i
 /** The world look was too much here: too slow even at its lighter level (then not again for two weeks), not ready in time (a day), or it stopped (then not until the page opens again). The living island takes over by itself. */
 const WORLD_OFF = "colonist_world_off" /* until which day */, WORLD_WAIT = 20000 /* ms in sight, from when its files are in */, WORLD_TOOK = "colonist_world_took"; let tired = false;
 /** How long the first world picture took on this device and at which level, "1840 full", then what the 3D board uses now: "full px 2.5/2.5/2.5 max 2.5 gpu 9ms" (now, at rest, while the camera moves); for the feedback form (it goes along only when you send one). */
-export const worldTook = () => [get(WORLD_TOOK), view?.board && `${view.table ? "table " : ""}${view.board.speed.note}${view.board.ground ? ` ground ${view.board.ground}` : ""}`].filter(Boolean).join(" | ");
+export const worldTook = () => [get(WORLD_TOOK), view?.board && `${view.table ? "table " : ""}${view.board.speed.note}${view.board.groundPx ? ` ground ${view.board.groundPx}` : ""}`].filter(Boolean).join(" | ");
 /** w115 What this phone turned out to need: the level and how many pixels (./board3d/pace.js). New names: what versions up to 2.2.24 stored was measured too early and is not read any more. */
 const PACE = "colonist_world_pace", TABLE_PACE = "colonist_table_pace", paceKey = (table) => (table ? TABLE_PACE : PACE);
 /** w97 A map card shows the realistic world only when that is what opens: not on a map that keeps its own look, not on a phone where it was too much. */
@@ -297,6 +297,8 @@ class View {
   /** w112 On the island and the world: does this game throw its dice onto the raft? Decided once, at the first roll, and kept for the whole game: a map with no room for
    *  the raft at this size (Double, New Shores, Mist at 360) has the drawn dice landing in the chip on every roll, never the one now and the other then. The table: always. */
   raftGame(toss) { const g = this.g; if (this.style === "table") return true; if (this.raftFor?.gen !== g.gameGen) { try { toss.finish(0); } catch (_) { /* no throw: no raft */ } this.raftFor = { gen: g.gameGen, ok: !!toss.room }; } return this.raftFor.ok; }
+  /** w112 ms a game tip waits so that it does not come up over the raft and its dice (0: show it now). Not with reduced motion or Fast, and never for prompts or errors (they do not ask). */
+  tipWait() { const r = this.shown && this.board?._?.raft; if (!r || motionReduced() || this.g.fx?.fast) return 0; return r.goneIn(performance.now()); }
   /** The sound of the roll waits for the dice (throwDice comes in the same breath); if none come it plays at once. */
   holdSound(play) { if (!this.shown || !this.board?.toss) return false; this.snd = { play, timer: setTimeout(() => { this.snd = null; play(); }, 0) }; return true; }
   /** Between two rolls: the last roll lies on the table (also in a game you open again), and the next throw is prepared in idle moments. */
