@@ -93,7 +93,7 @@ class View {
     if (!this.on || this.dead || this.gaveUp || this.bare || this.lentFlat || !box?.isConnected || !box.matches(".rs-board, .gs-rp-board, .gs-intro, .pz-board")) { if (this.lent && box !== this.lent.box) this.unlend(true); if (this.on && !this.lentFlat && box?.isConnected) { this.lentFlat = true; this.lentSay(); } return false; }
     clearTimeout(this.lentT); this.lentT = 0; const L = this.lent; this.css(); box.classList.add("b3d-in");
     if (!L) { this.leaving?.(); const v = this.board; this.board?.finish?.(); this.lent = { since: performance.now(), was: this.shown, view: this.shown && v ? { ...v.view } : null, up: false }; this.lent.wait = setInterval(() => this.lentLook(), 120); }
-    if ((this.lent.of?.g || null) !== (of?.g || null)) this.lent.up = false; Object.assign(this.lent, { box, w, h, of, sig: "" }); this.lentPut(); return true;
+    if ((this.lent.of?.g || null) !== (of?.g || null)) { this.lent.up = false; this.lent.since = performance.now(); /* another board: its own time to appear, also when you thought long about the one before */ } Object.assign(this.lent, { box, w, h, of, sig: "" }); this.lentPut(); return true;
   }
   /** Before the box is measured: with 3D it gets the size it has there. */
   room4(box) { box.classList.toggle("b3d-in", !!(this.on && !this.dead && !this.gaveUp && !this.bare && !this.lentFlat)); }
@@ -132,7 +132,7 @@ class View {
   lentFrom(X, Y) { const L = this.lent; if (!L?.up || !this.board) return null; const r = this.canvas.getBoundingClientRect(), q = this.board.ground(X - r.left, Y - r.top); return q && this.mod.fromBoard(L.of?.g || this.g, ...q); }
   get lentScale() { return this.lent?.up && this.board ? this.board.ppu / (this.lent.of?.g || this.g).geometry.hexSize : null; }
   /** What the 3D board keeps free in the box: the row with the chances and Play above, the switch A / B below. The same for every step, so the island stands still. */
-  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), out = this.style === "table"; /* its harbour signs stand out beside the land, on every side */ return { x: out ? 20 : 6, top: rs ? (out ? 74 : 52) : out ? 26 : 10, bottom: rs ? (out ? 92 : 66) : out ? 26 : 10, keep: [], whole: true /* no sign off the screen */, under: this.lentOverlay(), moonAt: null }; }
+  lentPads() { const L = this.lent, rs = L.box.matches(".rs-board"), out = this.style === "table"; if (L.box.matches(".pz-board")) return { x: out ? 5 : 7, top: out ? 8 : 18, bottom: out ? 20 : 14 /* the cards of the harbours below are the nearest, so the largest */, keep: [], whole: true, full: true, under: [], moonAt: null }; /* a puzzle: the land as large as its frame allows */ /* its harbour signs stand out beside the land, on every side */ return { x: out ? 20 : 6, top: rs ? (out ? 74 : 52) : out ? 26 : 10, bottom: rs ? (out ? 92 : 66) : out ? 26 : 10, keep: [], whole: true /* no sign off the screen */, under: this.lentOverlay(), moonAt: null }; }
   /** What lies over the box: the chances, Play and the switch, in px of the box. The harbour signs keep off them. */
   lentOverlay() { const b = this.lent.box, R = b.getBoundingClientRect(); return [...b.querySelectorAll(".rs-wc > *, .rs-pbp, .rs-tog")].map((e) => e.getBoundingClientRect()).filter((q) => q.width && q.height).map((q) => [q.left - R.left - 4, q.top - R.top - 3, q.right - R.left + 4, q.bottom - R.top + 3]); }
   choice(on) {
