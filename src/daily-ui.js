@@ -2,6 +2,7 @@
 // into Dutch (patterns in src/i18n-nl-199.js); dates and the share text are made in the language directly.
 //   cardHtml()  the gold card (Home and the tab)   tabHtml()  the Dagpuzzel tab   bind(root)  its taps
 //   finish(rec) a run ended -> record, result screen, the smart bot   sheets: intro, gate, already played, late run, update, give up, share, compare
+import { landFill } from "./resources.js";
 import { oicon, uicon } from "./ui-icons.js";
 import { avatarChar } from "./themes/manager.js";
 import { toast } from "./toast.js";
@@ -61,7 +62,7 @@ export class DailyUi {
     const P = hexes.map((h) => ({ ...h, x: W * (h.q + h.r / 2), y: 1.5 * R * h.r }));
     const x0 = Math.min(...P.map((p) => p.x)) - W / 2, x1 = Math.max(...P.map((p) => p.x)) + W / 2, y0 = Math.min(...P.map((p) => p.y)) - R, y1 = Math.max(...P.map((p) => p.y)) + R;
     return `<svg viewBox="${x0.toFixed(1)} ${y0.toFixed(1)} ${(x1 - x0).toFixed(1)} ${(y1 - y0).toFixed(1)}" width="${size}" height="${size}" role="img" aria-label="Board of today">${P.map((p) => { const [f, s] = TERRAIN[p.resource] || TERRAIN.desert;
-      return `<polygon points="${pts(p.x, p.y)}" fill="${f}" stroke="${s}" stroke-width="1"/>${p.number ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#FFF9EC"/><text x="${p.x.toFixed(1)}" y="${(p.y + 1.7).toFixed(1)}" text-anchor="middle" font-size="4.8" font-weight="700" fill="${p.number === 6 || p.number === 8 ? "#B3321F" : "#3A3A33"}" font-family="Outfit,system-ui,sans-serif">${p.number}</text>` : ""}`; }).join("")}</svg>`;
+      return `<polygon points="${pts(p.x, p.y)}" fill="${landFill(p.resource, f)}" stroke="var(--land-line, ${s})" stroke-width="1"/>${p.number ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#FFF9EC"/><text x="${p.x.toFixed(1)}" y="${(p.y + 1.7).toFixed(1)}" text-anchor="middle" font-size="4.8" font-weight="700" fill="${p.number === 6 || p.number === 8 ? "#B3321F" : "#3A3A33"}" font-family="Outfit,system-ui,sans-serif">${p.number}</text>` : ""}`; }).join("")}</svg>`;
   }
   avatars(size = 22) {
     const look = D.dayLook(this.game.constructor.loadLastSettings?.()?.look?.[0] ?? 0);
@@ -344,7 +345,7 @@ export class DailyUi {
       let w = null, done = false;
       const end = (v) => { if (done) return; done = true; try { w?.terminate(); } catch (_) { /* gone */ } this.botJobs.delete(day); if (v !== undefined) { D.saveBot(day, v); D.patchDay(day, { bot: v }); } resolve(v); this.botDone(day); };
       try {
-        w = new Worker(new URL("./master/worker.js?v=2220", import.meta.url), { type: "module" });
+        w = new Worker(new URL("./master/worker.js?v=2221", import.meta.url), { type: "module" });
         w.onmessage = (e) => { const m = e.data; if (m.type === "daily" && m.day === day) end(m.turns ?? 0); else if (m.type === "error") end(undefined); else if (m.type === "ready") w.postMessage({ type: "daily", id: 1, day }); };
         w.onerror = () => end(undefined);
         window.setTimeout(() => end(undefined), 60000);
