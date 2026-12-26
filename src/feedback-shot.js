@@ -101,6 +101,7 @@ function cloneTree(root, skip) {
       for (const m of st.matchAll(/url\(['"]?#([^'")]+)/g)) ids.add(m[1]);
       if (tag === "CANVAS") st += `width:${el.getBoundingClientRect().width}px;height:${el.getBoundingClientRect().height}px;`; if (el.paintNow) st += `opacity:${el.classList.contains("on") ? 1 : 0};`; // (also while it still fades in or out)
     }
+    if (!isSvg && cs.webkitLineClamp > 1 && el.clientHeight < 1.7 * (parseFloat(cs.lineHeight) || 1.2 * parseFloat(cs.fontSize))) st += "white-space:nowrap;overflow:visible;"; // w115 one line on the screen is one line here too: a hair wider and its last word went to a second line that nobody sees
     if (isSvg && document.documentElement.dataset.look3d) { const a = cs.getPropertyValue("--i2"), b = cs.getPropertyValue("--i3"), l = cs.getPropertyValue("--l3c"); if (a || b) st += `--i2:${a || "inline"};--i3:${b || "none"};${l ? `--l3c:${l};` : ""}`; } // w84 drawn or 3D: per place (themes/avatar.css)
     if (look) st += `${look};`;
     if (st) c.setAttribute("style", st);
