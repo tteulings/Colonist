@@ -816,7 +816,7 @@ export class PuzzleUi {
     { // w53 the board's height leaves the first two rows above the bar (the question) or the table's first row above the fold (the reveal); never under 240 px
       const scr = this.screen.el, top = el.getBoundingClientRect().top - scr.getBoundingClientRect().top + scr.scrollTop, tip = scr.querySelector("[data-pz-tip]") ? 28 : 0;
       b.maxH = this.screen.revealed ? innerHeight - top - 150 : innerHeight - top - 100 - 166 - tip;
-      const v = this.game._b3d; if (v?.on && !v.dead && !v.gaveUp && !v.lentFlat) b.maxH = this.screen.trainer ? Math.max(240, innerHeight * 0.42) /* maps of every shape, some of them tall */ : Math.min(Math.max(240, innerHeight * 0.42), Math.max(220, el.clientWidth * 0.895)) /* the round island needs no more to fill the width; what is left is for the options */; // w111 in 3D the frame has one height, whatever stands above it: the island may not change size at the moment you check
+      const v = this.game._b3d; if (v?.on && !v.dead && !v.gaveUp && !v.lentFlat) { const tall = !!this.screen.trainer; b.maxH = (w) => (tall ? Math.max(240, innerHeight * 0.42) /* maps of every shape, some of them tall */ : Math.min(Math.max(240, innerHeight * 0.42), Math.max(220, w * 0.925))) /* the round island needs no more to fill the width; what is left is for the options. Asked again when the width changes */; } // w111 in 3D the frame has one height, whatever stands above it: the island may not change size at the moment you check
     }
     b.mount(el);
     this.link?.destroy(); this.bl?.destroy();

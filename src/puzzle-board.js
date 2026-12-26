@@ -44,7 +44,7 @@ export class PuzzleBoard {
     this.wrap = wrap;
     const cv = wrap.querySelector("canvas"), g = this.g;
     const B = this.box || (this.box = boxOf(g, this.r)), pad = 6;
-    const w = Math.max(200, Math.round(wrap.clientWidth || 320)), h = Math.min(Math.round((w - 2 * pad) * (B.maxY - B.minY) / (B.maxX - B.minX) + 2 * pad), Math.max(240, Math.round(Math.min((window.innerHeight || 800) * 0.5, this.maxH ?? Infinity)))); // w53 maxH (the host): what leaves the first rows above the bar // w53 a tall map (the Isthmus) at most half the screen high: the strip stays above the bar
+    const w = Math.max(200, Math.round(wrap.clientWidth || 320)), h = Math.min(Math.round((w - 2 * pad) * (B.maxY - B.minY) / (B.maxX - B.minX) + 2 * pad), Math.max(240, Math.round(Math.min((window.innerHeight || 800) * 0.5, (typeof this.maxH === "function" ? this.maxH(w) : this.maxH) ?? Infinity)))); // w53 maxH (the host): what leaves the first rows above the bar // w53 a tall map (the Isthmus) at most half the screen high: the strip stays above the bar
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     wrap.style.height = `${h}px`;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
