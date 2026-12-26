@@ -72,7 +72,7 @@ export const slim = (game, f) => {
   const q = rvPos(g, f), [x, y] = game._rpXY(q), room = Math.min(hs * (q.edge ? 0.866 : 1), ...g.hexes.filter((h) => h.number).map((h) => { const c = game._rpXY(h.center); return Math.hypot(c[0] - x, c[1] - y); })) - discR(game, hs);
   if (hs >= 24 && room >= 11.5) return { r: Math.max(8, Math.min(q.edge ? 15 : 17, room - 4)) };
   if (!q.edge) return { r: Math.max(4, room - 2.4), sw: [4.6, 2.4] };
-  const [a, b] = g.edges[f.edge].nodes.map((i) => game._rpXY(g.nodes[i])); return { r: hs / 2, sw: [4.6, 2.4], cap: [Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.96 /* as long as the road looks from here */, Math.max(3, room - 2.4), (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI] };
+  const [a, b] = g.edges[f.edge].nodes.map((i) => game._rpXY(g.nodes[i])); return { r: hs / 2, sw: [4.6, 2.4], cap: [Math.hypot(b[0] - a[0], b[1] - a[1]) * (hs < 24 ? 0.96 : 0.78) /* as long as the road looks from here; on large tiles its ends stay off the numbers */, Math.max(3, room - 2.4), (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI] };
 };
 /** One line of such a mark (m: c, r, and cap for a road). */
 export const outline = (m, attrs) => { const [x, y] = m.c; if (!m.cap) return `<circle cx="${x}" cy="${y}" r="${m.r}" fill="none" ${attrs}/>`; const [w, h, deg] = m.cap; return `<rect x="${x - w / 2}" y="${y - h}" width="${w}" height="${h * 2}" rx="${h}" transform="rotate(${deg.toFixed(1)} ${x} ${y})" fill="none" ${attrs}/>`; };
