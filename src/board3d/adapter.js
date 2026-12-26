@@ -2,6 +2,7 @@
 // harbours of game.geometry / game.ports (in Fog an unfound tile is just "fog" there; game.fog's own maps are never touched), owners, roads, robber.
 import { SEAT_PC_DAY } from "../themes/seats.js";
 export { createBoard3D } from "./scene.js";
+export { recall, keep } from "./pace.js";
 /** A short text that changes when anything on the board changes. */
 export function boardSig(g) {
   const G = g.geometry, th = g.theme; return [`${g.gameGen}:${boardKey(g)}`, G.hexes.map((h) => `${h.resource}${h.number ?? ""}${h.lake ? "l" : ""}`).join(), G.nodes.map((n) => (n.structure ? `${n.id}${n.structure[0]}${n.owner}` : "")).join(""), G.edges.map((e) => (e.owner != null ? `${e.id}${e.ship ? "s" : "r"}${e.owner}` : "")).join("."), g.robberHexId, g.sea?.pirateHexId, (g.ports || []).map((p) => p.edgeId + p.type).join(), g.players.map((p) => pcOf(th, p).base).join(), bonus(g).join()].join("|");
