@@ -15,6 +15,7 @@ export const AI_DIMS = [
   ["placement", "Placement"], ["expansion", "Expansion"], ["trading", "Trading"], ["devCards", "Dev Cards"], ["awareness", "Awareness"],
 ];
 import { RES_EN as RES_LABEL } from "./resources.js";
+import { isNL } from "./i18n.js";
 const KEY = "colonist.aiAnalysis";
 const MIN_KEY = "colonist.aiAnalysisMin";
 const UNIT = "AI score — higher is better";
@@ -144,7 +145,8 @@ const AnalysisMixinUi = {
       const lo = Math.min(...v), hi = Math.max(...v);
       return (s) => (!Number.isFinite(s) ? 0 : hi - lo < 1e-9 ? 1 : (s - lo) / (hi - lo));
     };
-    const label = (x, y, text, strong = false) => {
+    const nl = isNL(), label = (x, y, text, strong = false) => {
+      if (nl) text = text.replace(".", ",");
       ctx.font = `${strong ? 800 : 700} ${(strong ? 12 : 10.5) * px}px ${font}`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.lineJoin = "round";

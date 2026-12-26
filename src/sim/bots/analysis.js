@@ -100,6 +100,12 @@ export const AnalysisCore = {
     return hs.length ? hs.map((h) => (RES_LABEL[h.resource] ? `${RES_LABEL[h.resource]} ${h.number}` : String(h.number))).join(", ") : "coast";
   },
 
+  /** w111 Where a road goes: "Road toward Grain 4, Lumber 9" (the end that is not `from`, or the end where the player has nothing yet). */
+  _roadLabel(player, edgeId, from = null) {
+    const n = this.geometry.nodes, mine = (id) => player.settlements.has(id) || player.cities.has(id) || (n[id].edgeIds || []).some((e) => e !== edgeId && player.roads.has(e));
+    const [a, b] = this.geometry.edges[edgeId].nodes, to = from === a ? b : from === b ? a : mine(b) && !mine(a) ? a : b; return `Road toward ${this._spotLabel(to)}`;
+  },
+
   _nodeDims(player, nodeId) {
     const parts = dims0();
     const score = this.getNodeProductionScore(nodeId, player, null, parts);
@@ -141,8 +147,8 @@ export const AnalysisCore = {
     const best = cands.find((c) => c.id === roadId);
     const dims = dims0();
     if (best && Number.isFinite(best.score)) dims.placement = best.score;
-    this._aiNote({ kind: "setupRoad", pid: player.id, title: "Road", score: best && Number.isFinite(best.score) ? best.score : null, dims,
-      alts: cands.filter((c) => c.id !== roadId && Number.isFinite(c.score)).sort((a, b) => b.score - a.score).slice(0, 3).map((c) => ({ label: "Road", score: c.score })),
+    this._aiNote({ kind: "setupRoad", pid: player.id, title: this._roadLabel(player, roadId, nodeId), score: best && Number.isFinite(best.score) ? best.score : null, dims,
+      alts: cands.filter((c) => c.id !== roadId && Number.isFinite(c.score)).sort((a, b) => b.score - a.score).slice(0, 3).map((c) => ({ label: this._roadLabel(player, c.id, nodeId), score: c.score, focus: { edge: c.id } })),
       note: "Points at the best spot one step further", edges: cands.filter((c) => Number.isFinite(c.score)).map((c) => ({ id: c.id, s: c.score })),
       nodes: [{ id: nodeId, s: 0 }], pick: { edge: roadId } });
   },
@@ -429,17 +435,17 @@ export const AnalysisCore = {
       const c = snap.cands.find((x) => x.id === newNode);
       if (snap.best?.id === newNode) Object.assign(dims, snap.best.dims); // split read before building
       d = { ...d, title: "Settlement", score: c ? c.s : null, nodes: snap.cands.map((x) => ({ id: x.id, s: x.s })), pick: { node: newNode },
-        alts: others(newNode).map((x) => ({ label: `Spot on ${this._spotLabel(x.id)}`, score: x.s })) };
+        alts: others(newNode).map((x) => ({ label: `Spot on ${this._spotLabel(x.id)}`, score: x.s, focus: { node: x.id } })) };
     } else if (kind === "city" && newCity != null) {
       const c = snap.cands.find((x) => x.id === newCity);
       dims.placement = c ? c.s : 0;
       d = { ...d, title: "City", score: c ? c.s : null, cities: snap.cands.map((x) => ({ id: x.id, s: x.s })), pick: { city: newCity },
-        alts: others(newCity).map((x) => ({ label: `City on ${this._spotLabel(x.id)}`, score: x.s })) };
+        alts: others(newCity).map((x) => ({ label: `City on ${this._spotLabel(x.id)}`, score: x.s, focus: { city: x.id } })) };
     } else if (kind === "road" && newEdge != null) {
       const c = snap.cands.find((x) => x.id === newEdge);
       dims.expansion = c && Number.isFinite(c.s) ? c.s : 0;
-      d = { ...d, title: "Road", score: c && Number.isFinite(c.s) ? c.s : null, edges: snap.cands.filter((x) => Number.isFinite(x.s)).map((x) => ({ id: x.id, s: x.s })), pick: { edge: newEdge },
-        alts: others(newEdge).map((x) => ({ label: "Road", score: x.s })) };
+      d = { ...d, title: this._roadLabel(player, newEdge), score: c && Number.isFinite(c.s) ? c.s : null, edges: snap.cands.filter((x) => Number.isFinite(x.s)).map((x) => ({ id: x.id, s: x.s })), pick: { edge: newEdge },
+        alts: others(newEdge).map((x) => ({ label: this._roadLabel(player, x.id), score: x.s, focus: { edge: x.id } })) };
     } else if (kind === "dev") {
       dims.devCards = 1;
       d = { ...d, title: "Development card", note: "Buys a card with spare cards" };
@@ -458,12 +464,15 @@ export const AnalysisCore = {
 
   /** Steps for a decision noted without them (dev cards, trades, fixed-order builds): what it looked at → choice. */
   _aiGenericSteps(d) {
-    const S = [];
-    const n = (d.nodes?.length || 0) + (d.cities?.length || 0) + (d.edges?.length || 0) + (d.hexes?.length || 0);
-    if (n) S.push({ title: "What it looked at", sub: `${n} candidate${n > 1 ? "s" : ""} on the board`, rows: [], overlay: { nodes: d.nodes, cities: d.cities, edges: d.edges, hexes: d.hexes } });
+    // w111 what it chose is A, the next best B, C, D: the same letters in the list and on the board
+    const S = [], where = d.pick && Object.values(d.pick).some((v) => v != null) ? d.pick : null, opts = d.alts?.length && where && d.alts.every((x) => x.focus) ? [{ label: where.node != null ? `Spot on ${this._spotLabel(where.node)}` : where.city != null ? `City on ${this._spotLabel(where.city)}` : d.title, score: d.score, focus: where, chosen: true }, ...d.alts].map((x, i) => ({ ...x, letter: "ABCD"[i] })) : null;
+    const seen = { nodes: d.kind === "setupRoad" ? [] : d.nodes, cities: d.cities, edges: d.edges, hexes: d.hexes, ...(opts ? { noLabels: true, badges: opts.map((x) => ({ text: x.letter, ...x.focus, ...(x.chosen ? {} : { tone: "alt" }) })) } : {}) };
+    const n = (seen.nodes?.length || 0) + (d.cities?.length || 0) + (d.edges?.length || 0) + (d.hexes?.length || 0);
+    if (n) S.push({ title: "What it looked at", sub: `${n} candidate${n > 1 ? "s" : ""} on the board`, rows: [], overlay: seen });
     if (d.offers?.length) S.push({ title: "Offers", sub: `${d.offers.length} considered`, rows: d.offers.slice(0, 4).map((o) => ({ label: `${cardsText(o.give)} → ${cardsText(o.get)}`, sub: o.skip ? "not closer" : o.answers.map((x) => `${this.players[x.pid].name} ${x.ok ? "✓" : x.ok === false ? "✗" : "?"}`).join(" · ") || "no taker", vt: "none" })), overlay: {} });
-    if (d.alts?.length) S.push({ title: "Next best", sub: "what it passed on", rows: d.alts.map((x) => ({ label: x.label, v: x.score, vt: Number.isFinite(x.score) ? "score" : "none", bar: x.score })), overlay: { nodes: d.nodes, cities: d.cities, edges: d.edges, hexes: d.hexes } });
-    S.push({ title: "Choice", sub: d.title, text: d.note || "", rows: [], overlay: { nodes: d.nodes, cities: d.cities, edges: d.edges, hexes: d.hexes, pick: d.pick || {}, focus: d.pick && Object.values(d.pick).some((v) => v != null) ? d.pick : null } });
+    if (opts) S.push({ title: "Options", sub: "with the score of each", rows: opts.map((x) => ({ letter: x.letter, label: x.label, v: x.score, vt: Number.isFinite(x.score) ? "score" : "none", chosen: !!x.chosen, focus: x.focus })), overlay: seen });
+    else if (d.alts?.length) S.push({ title: "Next best", sub: "what it passed on", rows: d.alts.map((x) => ({ label: x.label, v: x.score, vt: Number.isFinite(x.score) ? "score" : "none", bar: x.score })), overlay: seen });
+    S.push({ title: "Choice", sub: d.title, text: d.note || "", rows: [], overlay: { ...seen, ...(opts ? { badges: [seen.badges[0]] } : {}), pick: d.pick || {}, focus: where } });
     return S;
   },
 
