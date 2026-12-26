@@ -72,6 +72,7 @@ const AnalysisMixinUi = {
     const a = this.analysis, sv = a?.stepView;
     const panel = document.getElementById("aiPanel");
     if (!sv || !this.geometry || !panel || !this.canvas) return;
+    const whole = this._aiStepView(); if (whole) { if (!a.stepPrevView) a.stepPrevView = { ...this.view }; this._stopViewMotion?.(); Object.assign(this.view, whole); this._viewChanged?.(); return; }
     const d = this._analysisShown() || {};
     const g = this.geometry, pts = [];
     const nodeP = (id) => g.nodes[id] && pts.push({ x: g.nodes[id].x, y: g.nodes[id].y });
@@ -82,7 +83,6 @@ const AnalysisMixinUi = {
     if (!pts.length) [...(d.nodes || []), ...(d.cities || [])].slice(0, 8).forEach((n) => nodeP(n.id));
     if (!pts.length) (d.hexes || []).slice(0, 6).forEach((h) => hexP(h.id));
     if (!pts.length) return;
-    const whole = this._aiStepView(); if (whole) { if (!a.stepPrevView) a.stepPrevView = { ...this.view }; this._stopViewMotion?.(); Object.assign(this.view, whole); this._viewChanged?.(); return; }
     const cr = this.canvas.getBoundingClientRect(), pr = panel.getBoundingClientRect();
     const { vp } = this._viewFrame();
     const top = vp.t + 8, bottom = Math.min(vp.t + vp.H, pr.top - cr.top) - 10, left = vp.l + 6, right = vp.l + vp.W - 6;
