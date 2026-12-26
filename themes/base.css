@@ -2437,6 +2437,9 @@ button.sx-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .sx-card b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sx-card.zero { opacity: .5; }
 .sx-card.r-wood { border-color: #6E9A4A; } .sx-card.r-brick { border-color: #C66536; } .sx-card.r-sheep { border-color: #7EC850; } .sx-card.r-wheat { border-color: #D9BC52; } .sx-card.r-ore { border-color: #8B96A8; }
+/* w111 the ink and paper of the hand cards (there --cnt-ink / --cnt-tint): dark on light by day, light on dark by night */
+.sx-card.r-wood { color: #1C5226; background: #D7EED9; } .sx-card.r-brick { color: #7E2810; background: #F9DCCF; } .sx-card.r-sheep { color: #2F5512; background: #E6F3D3; } .sx-card.r-wheat { color: #6E4204; background: #FCEBC4; } .sx-card.r-ore { color: #263246; background: #E1E6EE; }
+:is([data-palette="night"], [data-palette="dusk"]) .sx-card.r-wood { color: #BFE6C6; background: #1F3A26; } :is([data-palette="night"], [data-palette="dusk"]) .sx-card.r-brick { color: #F7C2AE; background: #3E241B; } :is([data-palette="night"], [data-palette="dusk"]) .sx-card.r-sheep { color: #D2EBAE; background: #283A1A; } :is([data-palette="night"], [data-palette="dusk"]) .sx-card.r-wheat { color: #F8DC96; background: #3C3014; } :is([data-palette="night"], [data-palette="dusk"]) .sx-card.r-ore { color: #D2DCEA; background: #232E3E; }
 .sx-builds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .sx-builds span { display: grid; gap: 0; font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: var(--sep, rgba(0,0,0,.06)); color: var(--ink-soft); }
 .sx-builds span.ok { background: color-mix(in srgb, var(--good, #4F8A33) 18%, transparent); color: var(--ink); }

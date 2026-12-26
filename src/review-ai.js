@@ -2,6 +2,7 @@
 // visual (win chance line, luck / points bars, plan timeline, zoomed board, moves). The app, not the AI, decides directions and numbers:
 // the real win-chance change of the card's turn is shown as a chip, and a sentence that contradicts it (or quotes a number >2 points off
 // the review) is replaced by a neutral line. Insights and answers are kept in the saved review (R.ai). Online only.
+import { landNow } from "./resources.js";
 import { RESOURCES } from "./sim/index.js";
 import { CI } from "./ui-icons.js";
 import { aiFacts, aiSeries, aiTimeline, aiPlan, aiNearMiss, aiStart, aiRoute, wcAt, wcChange } from "./review/ai-facts.js";
@@ -771,7 +772,7 @@ export const ReviewAiMixin = {
   /** The board at the turn as a picture (the Replay's renderer into an off-screen canvas), zoomed to the decision's A and B plus a ring of hexes, or what was built.
    *  The picture is as tall as that box needs (a tall box gets a taller picture instead of a smaller board). */
   _aiShot(T0, C, w, h0, only = null, ov = null) {
-    const key = `${this._rvPid}|${T0}|${w}|${only || ""}|${ov?.tag || ""}`; this._aiImgs ||= new Map();
+    const key = `${document.documentElement.dataset.land || ""}|${this._rvPid}|${T0}|${w}|${only || ""}|${ov?.tag || ""}`; this._aiImgs ||= new Map();
     if (this._aiImgs.has(key)) return this._aiImgs.get(key);
     const g = this.geometry, st = this._st; if (!g || !st) return null;
     const sp = ov ? { d: ov.d, use: ov.use, both: ov.use.length >= 2 } : this._aiSpots(T0, C, only), d = sp.d, box = this._aiCropView(sp.use, w, h0, 1)?.box;
@@ -784,7 +785,7 @@ export const ReviewAiMixin = {
       const fit = this._rpFitView(w, h, 8), v = this._aiCropView(sp.use, w, h, fit.scale);
       if (v) this.view = v;
       this.boardRenderer?.resync?.(); this.boardRenderer?.invalidateStatic?.();
-      if (this.boardRenderer) { this.boardRenderer.anims = []; this.boardRenderer.draw(performance.now()); } else this.drawCanvasScene(); // synchronous: requestDraw would paint after the canvas is read
+      if (this.boardRenderer) { this.boardRenderer.anims = []; this.boardRenderer.land = landNow(); this.boardRenderer.draw(performance.now()); this.boardRenderer.land = null; } else this.drawCanvasScene(); // synchronous: requestDraw would paint after the canvas is read
       out = { url: cv.toDataURL("image/png"), marks: d && !ov ? rvMarks(this, d, sp.A, sp.B, { tight: true }) : "", w, h, view: { scale: this.view.scale, offsetX: this.view.offsetX, offsetY: this.view.offsetY }, box: v?.box, full: { w: w / fit.scale, h: h / fit.scale }, far: !only && sp.both && !ov?.tag?.startsWith("full") && v?.box && ((v.box.maxX - v.box.minX) * (v.box.maxY - v.box.minY)) / ((w / fit.scale) * (h / fit.scale)) > 0.5 };
     } catch (e) { console.warn("ai board", e); } finally { try { this._rpClose(); } catch (_) { /* none open */ } }
     if (out) this._aiImgs.set(key, out);

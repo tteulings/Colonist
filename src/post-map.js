@@ -6,7 +6,7 @@
 //   boardMap(g, { i, markers: [{ key, role: "you" | "best" | "cand", f: focus, n, label, road }], id, label, live }) -> html ("" when there is nothing to draw)
 //   bindMap(root, { onPick }) wires marker <-> row highlight inside root.
 import { hexCorners } from "./lessons-geo.js";
-import { RES_COLOR } from "./resources.js";
+import { RES_COLOR, landFill } from "./resources.js";
 import { PIPS as PIP } from "./sim/index.js";
 import { ICON } from "./lessons-view.js";
 
@@ -63,7 +63,7 @@ export function boardMap(g, o = {}) {
   // sea behind the land (the sea hexes of the layout that touch the box), the land
   const seaHex = geo.hexes.filter((h) => h.resource === "sea" || h.lake).map((h) => `<polygon class="sea" points="${h.corners.map((c) => `${f1(X(c.x))},${f1(Y(c.y))}`).join(" ")}"/>`).join("");
   const hexSvg = land.map((h) => {
-    const [cx, cy] = pt(h.center), des = !h.number, red = h.number === 6 || h.number === 8, fill = RES_COLOR[h.resource] || LAND_FILL[h.resource] || "#D9C79A";
+    const [cx, cy] = pt(h.center), des = !h.number, red = h.number === 6 || h.number === 8, fill = landFill(h.resource, RES_COLOR[h.resource] || LAND_FILL[h.resource] || "#D9C79A");
     return `<g data-hex="${h.id}"><polygon points="${h.corners.map((c) => `${f1(X(c.x))},${f1(Y(c.y))}`).join(" ")}" fill="${fill}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>`
       + (ICON[h.resource] ? `<g transform="translate(${f1(cx - 6)},${f1(cy - 25)}) scale(1.2)" fill="#fff" fill-opacity=".92">${ICON[h.resource]}</g>` : "")
       + (des ? "" : `<circle class="px-nt" cx="${f1(cx)}" cy="${f1(cy + (z - 1) * 4)}" r="${z === 1 ? 11.5 : f1(11.5 * z)}" fill="#faf3e0" stroke="rgba(0,0,0,.25)" stroke-width=".8"/><text x="${f1(cx)}" y="${f1(cy + 1 + (z - 1) * 4)}" text-anchor="middle" font-size="${z === 1 ? 13 : f1(13 * z)}" font-weight="800" fill="${red ? "#B8312A" : "#2c1810"}" font-family="Inter,sans-serif">${h.number}</text>`
