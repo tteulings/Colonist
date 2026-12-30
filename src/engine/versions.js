@@ -8,7 +8,7 @@ export const ENGINE_VERSIONS = {
   setupSettlement1: { setupFutures: 480, setupRest: "mix", treeTurns: 0, tailTurns: 16 }, setupSettlement2: { setupFutures: 480, setupRest: "mix", treeTurns: 0, tailTurns: 16 },
   moveRobber: { futures: 160, treeTurns: 1, turnWorlds: 2, turnBeam: 6, tailTurns: 4 }, steal: { futures: 160, treeTurns: 1, turnWorlds: 2, turnBeam: 6, tailTurns: 4 } },
   maxDeals: 1, maxOffersPerTurn: 4 },
-    measured: "end to end on 150 boards, one seat each against Super Expert+ and two Hard: wins minus Super Expert+'s +28.1 points [18.5, 37.7], at 1.38 times its CPU per game",
+    measured: "end to end on 150 boards (300 games) with Super Expert+ and two Hard, bots only: wins minus those of Super Expert+ +29.0 points [19.3, 38.7], at 1.38 times its CPU per game",
     notMeasured: "against people, at tables with weak players, in other modes; its win chance is not calibrated" },
 };
 export const CURRENT = "v1";
