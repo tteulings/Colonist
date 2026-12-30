@@ -7,12 +7,12 @@ const DEV = [["Knight", "Ridder", "Move the robber and steal 1 card", "Verplaats
   ["Victory Point", "Puntenkaart", "Worth 1 victory point", "Is 1 punt waard"]];
 const LV = [["Simple", "Simpel"], ["Easy", "Makkelijk"], ["Medium", "Gemiddeld"], ["Hard", "Moeilijk"], ["Master", "Meester"], ["Super Expert", "Superexpert"], ["Super Expert+", "Superexpert+"], ["Grandmaster", "Grootmeester"], ["New engine (test)", "Nieuwe engine (test)"], ["Builder", "Bouwer"], ["Trader", "Handelaar"], ["Shark", "Haai"], ["Beginner", "Beginner"], ["Intermediate", "Gemiddeld"], ["Expert", "Expert"], ["Custom", "Eigen mix"]];
 export const NL_198 = [
-  ["New engine (test)", "Nieuwe engine (test)"], ["still being tested", "wordt nog getest"], ["One offer a turn, can think for some seconds", "Eén aanbod per beurt, kan enkele seconden nadenken"], ["Not in this game", "Niet in dit spel"],
+  ["New engine (test)", "Nieuwe engine (test)"], ["still being tested", "wordt nog getest"], ["Still being tested, can think for some seconds", "Wordt nog getest, kan enkele seconden nadenken"], ["Not in this game", "Niet in dit spel"],
   ["How strong it is against people has not been measured.", "Hoe sterk hij tegen mensen is, is nog niet gemeten."],
   ["A new engine, still being tested. It plays every choice on into many possible futures and picks what wins most.", "Een nieuwe engine die nog wordt getest. Hij speelt elke keuze door naar veel mogelijke vervolgen en kiest wat het vaakst wint."],
   ["It weighs building, trading, cards and the robber in one comparison.", "Hij weegt bouwen, ruilen, kaarten en de rover in één vergelijking."],
   ["It can think for some seconds, longest for the start spots. Only in Classic with 3 or 4 players: in other games Super Expert+ plays in its place.", "Hij kan enkele seconden nadenken, het langst bij de startplekken. Alleen in Klassiek met 3 of 4 spelers: in andere spellen speelt Superexpert+ in zijn plaats."],
-  ["At most one offer of its own in a turn. It answers every offer you make.", "Hooguit één eigen aanbod per beurt. Hij antwoordt op elk aanbod dat jij doet."], ["It compares every hex and every victim.", "Hij vergelijkt elk vak en elk slachtoffer."],
+  ["Up to four offers of its own in a turn, at most one deal. It answers every offer you make.", "Tot vier eigen aanbiedingen per beurt, hooguit één ruil. Hij antwoordt op elk aanbod dat jij doet."], ["It compares every hex and every victim.", "Hij vergelijkt elk vak en elk slachtoffer."],
   ["It works them out together with the rest of its turn.", "Hij rekent ze samen met de rest van zijn beurt door."],
   ["The new engine plays only in Classic with 3 or 4 players. In this game Super Expert+ plays in its place.", "De nieuwe engine speelt alleen in Klassiek met 3 of 4 spelers. In dit spel speelt Superexpert+ in zijn plaats."],
   // ── build tray, spot cards, Undo ──

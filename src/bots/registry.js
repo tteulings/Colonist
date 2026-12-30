@@ -18,4 +18,4 @@ export function engineFlag() {
   } catch (_) { return false; }
 }
 // (its dials are Hard's: that is what plays when the engine cannot. No `page`: it is not on the Bots page, which shows measured strength)
-if (engineFlag()) registerBot({ id: "engine", name: "New engine (test)", tagline: "One offer a turn, can think for some seconds", level: 5, beyond: true, glyph: "◆", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: { placement: "complex", expansion: "complex", trading: "balanced", devCards: "strategic", awareness: "advanced", policy: "engine" } });
+if (engineFlag()) registerBot({ id: "engine", name: "New engine (test)", tagline: "Still being tested, can think for some seconds", level: 5, beyond: true, glyph: "◆", isNew: true, family: "search", needs: { sim: true, worker: true }, strategy: { placement: "complex", expansion: "complex", trading: "balanced", devCards: "strategic", awareness: "advanced", policy: "engine" } });

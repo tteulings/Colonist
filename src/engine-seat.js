@@ -17,6 +17,7 @@ import { isNL } from "./i18n.js";
 const RES = ["wood", "brick", "sheep", "wheat", "ore"];
 export const LIMIT = { setupSettlement: 20000, main: 10000, default: 8000 }; // ms
 const LOAD_LIMIT = 30000, MAX_FELL = 3, MAX_STEPS = 24, GAP_MS = 120;
+const ASK_MS = 8000, ASK_LEAST = 3000; // a person's time for ALL offers of one turn of this bot together (one offer of any bot has 8 s); with less than ASK_LEAST left nobody asks again this turn: that counts as a no
 const full = (h) => Object.fromEntries(RES.map((r) => [r, h?.[r] || 0]));
 const clean = (h) => Object.fromEntries(RES.filter((r) => h?.[r]).map((r) => [r, h[r]]));
 const same = (a, b) => RES.every((r) => (a?.[r] || 0) === (b?.[r] || 0));
@@ -53,7 +54,8 @@ async function request(msg, limit) {
 }
 
 // ── what is kept per game ──
-const fresh = () => ({ gid: `${Date.now()}-${Math.random()}`, seq: 0, log: [{ a: { type: "endTurn" } }], offers: [], heard: {}, stats: {}, done: [], inRow: 0, off: false });
+let made = 0; // (no Math.random here: a game without this bot must draw exactly the same luck as before)
+const fresh = () => ({ gid: `${Date.now()}-${++made}`, seq: 0, log: [{ a: { type: "endTurn" } }], offers: [], heard: {}, stats: {}, done: [], inRow: 0, off: false });
 const E = (g) => (g._eng ||= fresh());
 const isSeat = (p) => !!p && !p.isHuman && p.strategy?.policy === "engine";
 const covered = (g) => !g.labMode && !g._labSim && !g._replay && engineCovers(g);
@@ -115,7 +117,7 @@ export function installEngineSeat(Game) {
     style: "A new engine, still being tested. It plays every choice on into many possible futures and picks what wins most.",
     good: "It weighs building, trading, cards and the robber in one comparison.",
     weak: "It can think for some seconds, longest for the start spots. Only in Classic with 3 or 4 players: in other games Super Expert+ plays in its place.",
-    trades: "At most one offer of its own in a turn. It answers every offer you make.", robber: "It compares every hex and every victim.", cards: "It works them out together with the rest of its turn." };
+    trades: "Up to four offers of its own in a turn, at most one deal. It answers every offer you make.", robber: "It compares every hex and every victim.", cards: "It works them out together with the rest of its turn." };
   if (!engineFlag()) return;
   const P = Game.prototype, B = {};
   const wrap = (name, fn) => { const b = (B[name] = P[name]); P[name] = function (...a) { return fn.call(this, (...x) => b.apply(this, x), ...a); }; };
@@ -250,7 +252,13 @@ export function installEngineSeat(Game) {
     const to = a.to === "all" ? g.players.filter((q) => q !== p).map((q) => q.id) : a.to, id = noteOffer(g, p.id, to, a.give, a.want), give = full(a.give), want = full(a.want);
     for (const i of to) {
       const q = g.players[i]; let yes;
-      if (g._isInteractive(q)) { const n = E(g).log.length; yes = (await B.showIncomingTrade.call(g, p, give, want, q)) === true; if (g.winner) return; const counter = E(g).log.slice(n).some((x) => x.a.answer === "counter"); hear(g, p.id, per, i, yes && !counter); if (!yes) noteAnswer(g, i, id, "reject"); }
+      if (g._isInteractive(q)) {
+        const n = E(g).log.length, k = `${g.turnSerial}|${p.id}|${q.id}`, T = g._engAskT?.k === k ? g._engAskT : (g._engAskT = { k, left: ASK_MS, n: 0 });
+        if (g.hotseat ? T.n > 0 : T.left < ASK_LEAST) { noteAnswer(g, i, id, "reject"); continue; } // (pass & play has no clock: one question a turn; not learned from, nobody said no)
+        const said = B.showIncomingTrade.call(g, p, give, want, q), own = g.pendingIncomingTrade; T.n++;
+        if (own && !g.hotseat && T.left < own.left) { own.left = own.ms = T.left; g._renderRushOffers(); }
+        yes = (await said) === true; if (own && !g.hotseat) T.left = Math.min(T.left, own.left); if (g.winner) return; const counter = E(g).log.slice(n).some((x) => x.a.answer === "counter"); hear(g, p.id, per, i, yes && !counter); if (!yes) noteAnswer(g, i, id, "reject");
+      }
       else if (live(g, q)) yes = await answer(g, p, give, want, q, { id, to, per });
       else { yes = has(q, want) && has(p, give) && B._aiTradeVerdict.call(g, q, give, want, p).ok; hear(g, p.id, per, i, yes); if (yes) swap(g, p, q, give, want); else noteAnswer(g, i, id, "reject"); }
       if (yes) return;
