@@ -32,7 +32,7 @@ export const NL_UI = [
   // new game bar / quick tile
   ["New Classic game: first to 10 points.", "Nieuw klassiek spel: wie het eerst 10 punten heeft wint."], ["New Classic game: first to {n} points.", "Nieuw klassiek spel: wie het eerst {n} punten heeft wint."],
   ["New {x} game: first to {n} points.", "Nieuw {x}-spel: wie het eerst {n} punten heeft wint."], ["New {x} Seafarers game: Heading for New Shores, first to {n} points.", "Nieuw {x} Zeevaarders-spel: Op naar nieuwe kusten, wie het eerst {n} punten heeft wint."],
-  ["Placing a starting settlement…", "Een startdorp plaatsen…"], ["{x}'s turn", "Beurt van {x}"], ["{x} is playing", "{x} speelt"],
+  ["Placing a starting settlement…", "Een startdorp plaatsen…"], ["{x}'s turn", "Beurt van {x}"], ["{x} is playing", "{x} speelt"], ["{x} is thinking…", "{x} denkt na…"], ["is thinking…", "denkt na…"],
   ["Need {x}", "Nodig: {x}"], ["No ship can move now", "Geen schip kan nu bewegen"], ["Trading opens after setup.", "Ruilen kan na de beginopstelling."], ["Buy card: you need {x} more", "Koop kaart: je mist nog {x}"],
   ["{x} in the bank", "{x} in de bank"], ["Development cards left", "Ontwikkelingskaarten over"], ["{n} left", "nog {n}"], ["{n} in deck", "{n} in de stapel"],
   ["Lumber: none", "Hout: geen"], ["Brick: none", "Baksteen: geen"], ["Wool: none", "Wol: geen"], ["Grain: none", "Graan: geen"], ["Ore: none", "Erts: geen"], ["No Lumber", "Geen hout"], ["No Brick", "Geen baksteen"], ["No Wool", "Geen wol"], ["No Grain", "Geen graan"], ["No Ore", "Geen erts"],

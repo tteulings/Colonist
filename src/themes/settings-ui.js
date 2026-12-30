@@ -31,7 +31,7 @@ export function getTextSize() { try { const v = localStorage.getItem("colonist_t
 export function setTextSize(v) { try { localStorage.setItem("colonist_textsize", v); } catch (_) {} document.documentElement.dataset.textsize = v; window.__colonistAppH?.(); window.dispatchEvent(new Event("resize")); }
 try { document.documentElement.dataset.textsize = getTextSize(); window.__colonistAppH?.(); } catch (_) {}
 /** Shown in Settings › About and on the settings button; bumped with every release. */
-export const APP_VERSION = "2.2.32";
+export const APP_VERSION = "2.2.33";
 
 /** v1.34 Settings: the running version and "Check for updates" (index.html: reg.update() + a version compare). */
 function versionRow() {
@@ -232,7 +232,7 @@ export class SettingsUI {
       ${this.group("shLookH", "Appearance",
         row("Colours", this.sunny() ? "" : "Only for Sunny Island and Paper.", seg("data-pal", "Colours", [["auto", "Auto"], ["light", "Light"], ["night", "Dark"]], colour), "shColT", true) +
         link("colours", "More colours", val(esc(`${tt("Vivid")}, ${tt("Dusk").toLowerCase()}, ${tt("Time of day").toLowerCase()}`))).replace(">", `${this.sunny() ? "" : " hidden"}>`) +
-        row("Seasonal look", "Snow and warm lights from 1 December to 6 January.", swBtn("data-season", seasonOn(), "shSeT"), "shSeT") +
+        row("Seasonal look", "Snow and warm lights from 1 December to 6 January, bunting at carnival.", swBtn("data-season", seasonOn(), "shSeT"), "shSeT") +
         row("Text size", "", seg("data-ts", "Text size", [["compact", "Small"], ["normal", "Normal"], ["large", "Large"]], getTextSize()), "shTsT", true) +
         row("Language", "", seg("data-lang", "Language", [["en", "English", " data-i18n-skip"], ["nl", "Nederlands", " data-i18n-skip"]], langChoice() || "en"), "shLgT", true))}
       ${this.group("shGameH", "Game", `<div data-mount="sound"></div>` + vibrationRowHtml({ row, swBtn }))}

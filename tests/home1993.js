@@ -66,7 +66,7 @@ async function run(browser, vw, vh, lang, theme, withResume) {
   // sheet agrees, and a change in the sheet shows on Home
   await tapq("mode:rush"); await tapq("players:5"); await tapq("board:island");
   await page.locator("[data-home=adjust]").tap(); await sleep(450);
-  const sh = await G(() => ({ rush: document.querySelector(".sh-tile[data-mode=rush]")?.getAttribute("aria-pressed"), bots: document.querySelectorAll(".sh-bot.on").length, island: document.querySelector("[data-board=island]")?.getAttribute("aria-checked") }));
+  const sh = await G(() => ({ rush: document.querySelector(".sh-tile[data-mode=rush]")?.getAttribute("aria-pressed"), bots: document.querySelectorAll(".sh-bot.on").length, island: document.querySelector('[data-set="board:island"]')?.getAttribute("aria-checked") }));
   ok(sh.rush === "true" && sh.bots === 4 && sh.island === "true", `[${tag}] the sheet shows Rush, 4 bots (5 players), Island`, sh);
   await shot(page, `sheet-${vw}-${lang}-${theme}.png`);
   const sm = await G(() => { const c = [...document.querySelectorAll(".sh-sheet .hm-map")]; return { n: c.length, on: c.filter((x) => x.getAttribute("aria-checked") === "true").map((x) => x.dataset.board), th: c.every((x) => x.querySelector(".hm-map-2d")) }; });
