@@ -64,6 +64,7 @@ export const ENGINE_OPTS = { seed: 0, leaf: makeLeaf(ENGINE_MODEL), includeHard:
   fair: null, // { min, step, z, max }: instead of halving on a fixed total: every option gets min futures, then in steps an option drops out only when it is more than z standard errors of the PAIRED difference behind the best; at most max futures per option
   perOption: 0, // n: the total is n futures for every option raced
   byKind: null, // { main: { futures, treeTurns, tailTurns, ... }, ... }: other options for the decisions of that kind only (one that is read during a decision); the set-up also per round: setupSettlement1, setupSettlement2, setupRoad1, setupRoad2 (before the kind's own name)
+  must: null, // (the review, never in play) an action that stays in the race to the end, so that its difference with the best has all the futures
   measure: false, // keep every option's futures in stats.all
   halve: true, // false (measuring only): no option is dropped on the way, all get the same number of futures, kept in stats.all
   insideOwn: "tree", insideOpp: "tree", // who plays the later turns of a future, the own seat and the others: "tree" (tries, shared by move) | "start" (the move the value model likes best right after it, no tries) | "hard" (the rule policy). Never a root choice
@@ -432,6 +433,7 @@ export function makeEngineSearch(options = {}) {
     if (xs.some((x) => x.wins)) xs.forEach((x) => { if (!x.wins) x.dropped = "another option wins at once"; });
     W.load();
     if (o.includeHard && xs.length > 1 && !xs.some((x) => x.wins)) { Math.random = mulberry32(5); const h = hardOf(engine, prompt), k = h && actionKey(h), x = xs.find((y) => y.key === k); W.load(); if (x) { x.hard = true; if (x.dropped) { x.was = x.dropped; delete x.dropped; } } }
+    if (o.must) { const k = actionKey(o.must), x = xs.find((y) => y.key === k); if (x) { x.must = true; if (x.dropped && !xs.some((y) => y.wins)) { x.was = x.dropped; delete x.dropped; } } }
     xs.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)); // a neutral order
     return { xs, outside, plan };
   }
@@ -491,7 +493,7 @@ export function makeEngineSearch(options = {}) {
           j++; mix(alive);
           if (idx.length > 1 && j >= o.earlyMin && j % 4 === 0) { const b = top(alive); if (alive.every((k) => { if (k === b) return true; const d = pair(b, k); return d.m > o.earlyZ * d.se + 1e-9; })) { early = true; break; } }
         }
-        if (o.halve && r < R - 1 && !early) { const q = plain(alive); alive = alive.slice().sort((a, b) => better(b, a)).slice(0, Math.max(2, Math.ceil(alive.length / 2))); if (q != null && !alive.includes(q)) alive.push(q); if (rejectAt >= 0 && mixed.some((k) => alive.includes(k)) && !alive.includes(rejectAt)) alive.push(rejectAt); if (o.hardFirst) { const h0 = cands.findIndex((c) => c.hard); if (h0 >= 0 && !alive.includes(h0)) alive.push(h0); } alive.sort((a, b) => a - b); } // (the best move that is no offer always runs on: offers are judged against it)
+        if (o.halve && r < R - 1 && !early) { const q = plain(alive); alive = alive.slice().sort((a, b) => better(b, a)).slice(0, Math.max(2, Math.ceil(alive.length / 2))); if (q != null && !alive.includes(q)) alive.push(q); if (rejectAt >= 0 && mixed.some((k) => alive.includes(k)) && !alive.includes(rejectAt)) alive.push(rejectAt); if (o.hardFirst) { const h0 = cands.findIndex((c) => c.hard); if (h0 >= 0 && !alive.includes(h0)) alive.push(h0); } if (o.must) { const m = cands.findIndex((c) => c.must); if (m >= 0 && !alive.includes(m)) alive.push(m); } alive.sort((a, b) => a - b); } // (the best move that is no offer always runs on: offers are judged against it)
       }
     }
     // the choice, only among the options that ran to the end, all on the same futures: the best mean; a trade offer only when it beats the best other option by
@@ -551,7 +553,7 @@ export function makeEngineSearch(options = {}) {
         rec = one && !value ? { K: 1, pick: 0, hard: -1, pickZ: 0, used: 0, n: [0], mean: [null], ses: [null], gaps: [null], gain: 0, se: 0, win: null } : race(W, cands, seed, prompt.kind.startsWith("setup") ? o.setupFutures : o.futures, tree);
         if (memo) memo[prompt.actor] = key && !one ? { key, g, xs, cands, tree, seed, X: rec.X } : null;
       }
-      rec.options = xs.map((x) => { const k = cands.indexOf(x); return { acts: [x.action], hard: !!x.hard, prior: x.prior ?? null, ...(x.pAccept != null ? { pAccept: x.pAccept } : {}), ...(k < 0 ? { status: "dropped", why: x.dropped } : { status: k === rec.pick ? "chosen" : "raced", value: rec.mean[k], se: rec.ses[k], n: rec.n[k], gap: rec.gaps[k], ...(was?.X.dead.has(k) ? { status: "dropped", why: "refused this turn, or no better for that partner than a refused offer" } : one ? { why: "the only option" } : k === rec.held ? { why: `best mean, but not better than the best move without a trade by more than ${o.offerZ} standard error` } : x.was ? { why: `raced as Hard's answer (${x.was})` } : {}) }) }; });
+      rec.options = xs.map((x) => { const k = cands.indexOf(x); return { acts: [x.action], hard: !!x.hard, prior: x.prior ?? null, ...(x.pAccept != null ? { pAccept: x.pAccept } : {}), ...(x.must ? { must: true } : {}), ...(k < 0 ? { status: "dropped", why: x.dropped } : { status: k === rec.pick ? "chosen" : "raced", value: rec.mean[k], se: rec.ses[k], n: rec.n[k], gap: rec.gaps[k], ...(was?.X.dead.has(k) ? { status: "dropped", why: "refused this turn, or no better for that partner than a refused offer" } : one ? { why: "the only option" } : k === rec.held ? { why: `best mean, but not better than the best move without a trade by more than ${o.offerZ} standard error` } : x.was ? { why: `raced as Hard's answer (${x.was})` } : {}) }) }; });
       if (tree.said) rec.said = tree.said[rec.pick] || null;
       rec.notEvaluated = outside || null;
       rec.tree = { ownTurn: tree.plan ? { ...tree.plan.stat, positions: tree.plan.memo.size, after: tree.after, onPlan: tree.onPlan, offPlan: tree.offPlan } : null, nodes: tree.nodes.size, moves: tree.moves.size, levels: tree.levels, replaced: tree.replaced, futures: tree.futures, ownNext: tree.ownNext, turnEnds: tree.futures ? tree.turnEnds / tree.futures : 0, policy: o.tailTurns ? `Hard, ${o.tailTurns} turn ends after the tree` : "none", ...(tree.diceLog ? { diceLog: tree.diceLog } : {}) };
