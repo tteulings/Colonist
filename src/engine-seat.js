@@ -12,6 +12,7 @@ import { redact, presetStrategies } from "./sim/index.js";
 import { engineFlag } from "./bots/registry.js";
 import { BOT_PROFILES } from "./bot-profiles.js";
 import { engineCovers } from "./bot-profile-ui.js";
+import { CURRENT } from "./engine/versions.js";
 import { isNL } from "./i18n.js";
 
 const RES = ["wood", "brick", "sheep", "wheat", "ore"];
@@ -55,7 +56,7 @@ async function request(msg, limit) {
 
 // ── what is kept per game ──
 let made = 0; // (no Math.random here: a game without this bot must draw exactly the same luck as before)
-const fresh = () => ({ gid: `${Date.now()}-${++made}`, seq: 0, log: [{ a: { type: "endTurn" } }], offers: [], heard: {}, stats: {}, done: [], inRow: 0, off: false });
+const fresh = () => ({ gid: `${Date.now()}-${++made}`, v: CURRENT, seq: 0, log: [{ a: { type: "endTurn" } }], offers: [], heard: {}, stats: {}, done: [], inRow: 0, off: false });
 const E = (g) => (g._eng ||= fresh());
 const isSeat = (p) => !!p && !p.isHuman && p.strategy?.policy === "engine";
 const covered = (g) => !g.labMode && !g._labSim && !g._replay && engineCovers(g);
@@ -85,7 +86,7 @@ function fell(g, kind, why) {
   if (++e.inRow >= MAX_FELL && !e.off) { e.off = true; g.pushToast?.(say("The new engine is too slow here: the Hard bot plays on for it.", "De nieuwe engine is hier te traag: de bot Moeilijk speelt voor hem verder."), "important"); }
 }
 /** This game's choices: { kinds, choices, fell, off, loadMs } (shown nowhere by the app itself; the preview and the tests read it). */
-export function engineStats(g) { const e = E(g), k = Object.values(e.stats); return { kinds: e.stats, choices: k.reduce((a, s) => a + s.n, 0), fell: k.reduce((a, s) => a + s.fell, 0), off: e.off, loadMs: W.loadMs, done: e.done }; }
+export function engineStats(g) { const e = E(g), k = Object.values(e.stats); return { version: e.v, kinds: e.stats, choices: k.reduce((a, s) => a + s.n, 0), fell: k.reduce((a, s) => a + s.fell, 0), off: e.off, loadMs: W.loadMs, done: e.done }; }
 
 // ── the public log of this turn ──
 const note = (g, a) => E(g).log.push({ a });
@@ -113,7 +114,7 @@ function swap(g, a, b, give, want) { // a hands over `give`, b `want`
 
 export function installEngineSeat(Game) {
   // (the profile is there with the switch off too: a finished game against it stays in the list of games)
-  BOT_PROFILES.engine ||= { ...BOT_PROFILES.superplus, label: "New engine (test)", tagline: "still being tested", win: null, acc: null, note: "How strong it is against people has not been measured.",
+  BOT_PROFILES.engine ||= { ...BOT_PROFILES.superplus, label: "New engine (test)", tagline: "still being tested", win: null, acc: null, note: `Version ${CURRENT}. How strong it is against people has not been measured.`,
     style: "A new engine, still being tested. It plays every choice on into many possible futures and picks what wins most.",
     good: "It weighs building, trading, cards and the robber in one comparison.",
     weak: "It can think for some seconds, longest for the start spots. Only in Classic with 3 or 4 players: in other games Super Expert+ plays in its place.",
@@ -125,12 +126,13 @@ export function installEngineSeat(Game) {
   // ── the game: start, save, load ──
   wrap("_installEventSubscribers", function (base) { base(); this.events.on("eng", (ev) => onEvent(this, ev)); });
   wrap("resetGame", function (base, ...a) { this._eng = fresh(); this._engWait = false; return base(...a); });
-  wrap("serializeState", function (base) { const s = base(); if (!this._engBare && this.players.some(isSeat)) { const e = E(this); s.eng = { seq: e.seq, log: e.log, offers: e.offers, heard: e.heard, stats: e.stats, done: e.done, off: e.off }; } return s; });
+  wrap("serializeState", function (base) { const s = base(); if (!this._engBare && this.players.some(isSeat)) { const e = E(this); s.eng = { v: e.v, seq: e.seq, log: e.log, offers: e.offers, heard: e.heard, stats: e.stats, done: e.done, off: e.off }; } return s; });
   // the position kept before each move for the review does not need this log (it would hold all of it again, at every move)
   if (P._rvPre) wrap("_rvPre", function (base, ...a) { this._engBare = true; try { return base(...a); } finally { this._engBare = false; } });
   wrap("loadFromStorage", function (base, state = null) {
     let s = state; if (!s) try { const raw = this.host.local.getItem(this.constructor.STORAGE_KEY); s = raw && raw.includes('"eng"') ? JSON.parse(raw) : null; } catch (_) { s = null; }
     this._eng = { ...fresh(), ...(s?.eng ? JSON.parse(JSON.stringify(s.eng)) : {}) };
+    if (!this._eng.v.split("+").includes(CURRENT)) this._eng.v += `+${CURRENT}`; // (a saved game goes on with the version of today: both are kept)
     this._engWait = false;
     const r = base(state); if (anyLive(this)) start(); return r;
   });

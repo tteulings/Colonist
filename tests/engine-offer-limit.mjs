@@ -7,7 +7,7 @@ import { bootCore } from "../src/sim/node.js";
 import * as I from "../src/sim/index.js";
 import { tradeOffers } from "../src/sim/bots/engine-trade.js";
 import { makeSeatEngine } from "../src/engine/core.js";
-import { ENGINE_FORM } from "../src/engine/options.js";
+import { ENGINE_FORM } from "../src/engine/versions.js";
 const WANT = Number(process.argv[2] || 40), SECS = Number(process.argv[3] || 100), t0 = Date.now(), left = () => SECS - (Date.now() - t0) / 1000;
 const g = bootCore(), choose = makeSeatEngine(bootCore({ fresh: true })), bad = [], did = { positions: 0, asked: 0, offered: 0, again: 0 };
 const END = { a: { type: "endTurn" } }, lim = { info: "seat", max: 40, maxDeals: ENGINE_FORM.maxDeals, maxOffersPerTurn: ENGINE_FORM.maxOffersPerTurn };

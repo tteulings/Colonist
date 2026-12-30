@@ -201,7 +201,7 @@ export function revMeta(recs, rv, pid, prev = null) {
   const st = reviewStatus(recs, rv);
   return { acc: sum.acc, rn: sum.n, lost: sum.lost, cls, k99: kindsOfReview(rv), mist, prov: !st.complete, mid: !!rv.midCheck, rk: ACC.id, fmt: FMT, rp: [st.deep, rv.total || rv.results.length] };
 }
-const seatProf = (p, game) => { if (p.isHuman) return {}; const pr = game ? profileOf(game, game.players[p.id] || p) : null; const k = pr?.key || (BOT_PROFILES[p.personality] ? p.personality : "intermediate"); return { prof: k, custom: pr ? pr.custom : !BOT_PROFILES[p.personality] }; };
+const seatProf = (p, game) => { if (p.isHuman) return {}; const pr = game ? profileOf(game, game.players[p.id] || p) : null; const k = pr?.key || (BOT_PROFILES[p.personality] ? p.personality : "intermediate"); return { prof: k, custom: pr ? pr.custom : !BOT_PROFILES[p.personality], ...(k === "engine" && game?._eng?.v ? { ev: game._eng.v } : {}) }; }; // ev: the version of the new engine that played
 
 /** v1.94 the entry gets its Lessons row (about 1 KB, see src/lessons-row.js) when the game has a review of its player; never throws, never blocks the save */
 function lessonRow(meta, payload) {

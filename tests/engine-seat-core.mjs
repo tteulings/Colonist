@@ -4,7 +4,7 @@ import { bootCore } from "../src/sim/node.js";
 import * as I from "../src/sim/index.js";
 import { createEngine } from "../src/sim/core/engine.js";
 import { makeSeatEngine } from "../src/engine/core.js";
-import { ENGINE_FORM } from "../src/engine/options.js";
+import { ENGINE_FORM } from "../src/engine/versions.js";
 import { makeEngineSearch, actionKey, ALL_KINDS } from "../src/sim/bots/engine-bot.js";
 import { newBelief } from "../src/sim/bots/engine-accept.js";
 import { ACCEPT_MODEL } from "../src/sim/bots/engine-accept-model.js";

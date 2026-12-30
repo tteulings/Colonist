@@ -11,7 +11,7 @@ import { referenceStrategy } from "../sim/bots/registry.js";
 import { makeEngineSearch } from "../sim/bots/engine-bot.js";
 import { newBelief, heard } from "../sim/bots/engine-accept.js";
 import { ACCEPT_MODEL } from "../sim/bots/engine-accept-model.js";
-import { ENGINE_FORM } from "./options.js";
+import { ENGINE_FORM } from "./versions.js";
 
 const FOLLOW = new Set(["setupRoad", "moveRobber", "steal", "yearOfPlenty", "monopoly", "freeRoad"]);
 const RES = ["wood", "brick", "sheep", "wheat", "ore"];

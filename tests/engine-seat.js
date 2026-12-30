@@ -23,7 +23,7 @@ const { person } = require("./engine-seat-person.js");
   const calm = () => { localStorage.setItem("colonist_sound", "off"); localStorage.setItem("colonist.intro", "done"); localStorage.setItem("colonist.welcomed", "1"); };
   if (what === "off") { // nobody chose it: it is in the list, no file of it is loaded; ?engine=0: it is not there; the AI Lab never has it; and the page starts without a network after the first visit
     const b = await chromium.launch(opt), out = [], ready = (p) => p.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 60000 });
-    const files = () => urls.filter((u) => /engine-(?!seat)|src\/engine\//.test(u));
+    const files = () => urls.filter((u) => /engine-(?!seat)|src\/engine\/(?!versions)/.test(u));
     ctx = await b.newContext(opt); page = await ctx.newPage(); watch(page); await page.addInitScript(calm);
     await page.goto(base); await ready(page); await page.waitForTimeout(1500); let s = await seen();
     out.push(["in the list, nothing of it loaded", s.home.includes("engine") && !files().length, files()]);
