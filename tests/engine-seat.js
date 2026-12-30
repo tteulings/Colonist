@@ -27,7 +27,7 @@ const { person } = require("./engine-seat-person.js");
     ctx = await b.newContext(opt); page = await ctx.newPage(); watch(page); await page.addInitScript(calm);
     await page.goto(base); await ready(page); await page.waitForTimeout(1500); let s = await seen();
     out.push(["in the list, nothing of it loaded", s.home.includes("engine") && !files().length, files()]);
-    const def = await page.evaluate(() => { const d = window.__colonistGame.constructor.loadLastSettings(); return [d.allPreset, ...d.perBot]; }); out.push(["the defaults are the old ones", !def.includes("engine"), def]);
+    const def = await page.evaluate(() => { const C = window.__colonistGame.constructor, d = C.loadLastSettings() || C.labHelpers.DEFAULT_SETTINGS; return [d.allPreset, ...d.perBot]; }); out.push(["the defaults are the old ones", !def.includes("engine"), def]);
     await page.evaluate(() => window.__colonistGame.startNewGame({ mode: "classic", board: "island", map: "balanced", numBots: 3, botStyleMode: "all", allPreset: "expert" })); await page.waitForTimeout(2500); out.push(["a game with other bots loads nothing of it", !files().length, files()]);
     await page.goto(base + "?engine=0"); await ready(page); s = await seen(); out.push(["?engine=0: not in the list, nothing wrapped", !s.home.includes("engine") && !s.stats, s]); await ctx.close();
     ctx = await b.newContext({ ...opt, serviceWorkers: "allow" }); page = await ctx.newPage(); await page.addInitScript(calm); await page.goto(base); await ready(page);
