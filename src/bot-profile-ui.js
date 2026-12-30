@@ -54,6 +54,8 @@ export function superHere(game, why = false) {
   if (!why) return ok;
   return "";
 }
+/** The new engine plays Classic (in turns) with 3 or 4 players, without Seafarers, Fog or Roar Special. */
+export const engineCovers = (g) => !g.sea && !g.rush && !g.isRush?.() && !g.bigBoard && !g.fog && g.players.length >= 3 && g.players.length <= 4;
 const isSuperKey = (k) => k === "super" || k === "superplus" || k === "grandmaster";
 
 const row = (cls, glyph, title, text) => `<div class="bp-row"><span class="ic2 ${cls}" aria-hidden="true">${glyph}</span><div><b>${title}</b>${text}</div></div>`;
@@ -200,7 +202,7 @@ export function presetCards(game, keys, hl, onPick) {
   box.innerHTML = keys.map((k) => {
     const p = P[k];
     const on = hl.active === k, near = hl.active === "custom" && hl.closest === k;
-    const off = isSuperKey(k) ? superOff(game) : "";
+    const off = isSuperKey(k) ? superOff(game) : k === "engine" && game?.players && !engineCovers(game) ? "this game" : "";
     return `<div class="bs-cell"><button type="button" class="bs-card${on ? " on" : ""}${near ? " near" : ""}${off ? " off" : ""}" data-preset="${k}" aria-pressed="${on}"${off ? ` disabled aria-disabled="true"` : ""} aria-label="${p.label}, strength ${p.level} of 5${p.beyond ? " plus a star" : ""}, ${off ? `not in ${off}` : p.tagline}">
       <span class="bs-art">${profileArt(k, 56)}</span>
       <span class="bs-nm">${p.label}${on ? `<span class="bs-ck" aria-hidden="true">✓</span>` : ""}</span>
