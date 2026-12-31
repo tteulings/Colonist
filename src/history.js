@@ -37,6 +37,8 @@ import { recapLang } from "./review-recap.js";
 import { rowOf, rowKey, ROW_V } from "./lessons-row.js"; // v1.94 the Lessons row of a reviewed game is saved with its list entry
 
 const DB_NAME = "colonist_history";
+// A small second copy of the list in localStorage (results and statistics, not the games): when the browser drops the database, the app must not say "No past games yet".
+export const HIST_COPY = `${DB_NAME}_copy`; const HIST_LOSTOK = `${DB_NAME}_lostok`, COPY_MAX = 90e3; // characters; 50 games are about 36e3
 export const LIMITS = { games: 50, bytes: 10 * 1024 * 1024, nearFull: 0.8 };
 // lab-131 the AI Lab keeps the games of its last run in a store of its own (same format), so Past games and its limits are untouched
 export const LAB_DB = "colonist_lab", LAB_LIMITS = { games: 50, bytes: 5 * 1024 * 1024, nearFull: 0.8 };
@@ -82,10 +84,12 @@ export class HistoryStore {
           const r = indexedDB.open(this.name, 1);
           r.onupgradeneeded = () => { r.result.createObjectStore("games", { keyPath: "id" }); r.result.createObjectStore("blobs", { keyPath: "id" }); };
           const db = await req(r);
-          const all = await req(db.transaction("games").objectStore("games").getAll()), gone = new Set([...this._goneList(), ...(this._gone || [])]);
+          let all = await req(db.transaction("games").objectStore("games").getAll()), gone = new Set([...this._goneList(), ...(this._gone || [])]);
+          if (!all.length) all = await this._fromCopy(db, gone);
           this.metas = all.filter((m) => !gone.has(m.id));
           this.db = db; ok = true;
           if (this.metas.length < all.length) this._del(all.filter((m) => gone.has(m.id)).map((m) => m.id)).catch(() => {}); // removed by the person while the store could not be reached
+          this._copy({ all: true });
         } catch (_) { /* try again */ }
       }
       if (ok) { this.mode = "idb"; this.unavailable = false; this._failAt = 0; } else { this.db = null; this.mode = "memory"; if (!noIdb) { this.unavailable = true; this._failAt = Date.now(); } } // no IndexedDB at all = private window: this tab only
@@ -133,6 +137,34 @@ export class HistoryStore {
     await end;
   }
   _del(ids) { return this._try(() => this._write(null, null, ids)); }
+  /** Keep the copy in step: set / out (ids) one change on what is there now (another tab may have written), all: the list as it was just read. It never throws and never
+   *  holds more than COPY_MAX: then the oldest go, starred ones last. When a shorter copy cannot be written there is none: a removed game must not come back from it. */
+  _copy({ set = null, out = [], all = false }) {
+    if (this.name !== DB_NAME || (!this.db && !out.length)) return;
+    try {
+      const have = localStorage.getItem(HIST_COPY); if (!this.db && have == null) return;
+      const drop = new Set([...out, ...(set ? [set.id] : [])]), slim = ({ lr, ...m }) => m;
+      let rows = all || have == null ? this.metas.filter((m) => !drop.has(m.id) && !this.isUnsaved(m.id)).map(slim) : this._copyRows().filter((m) => !drop.has(m.id));
+      if (set) rows.push(slim(set));
+      if (!rows.length) { localStorage.removeItem(HIST_COPY); return; }
+      rows.sort((a, b) => !!b.star - !!a.star || b.end - a.end);
+      let size = 0; const parts = [];
+      for (const m of rows) { const j = JSON.stringify(m); if (size + j.length > COPY_MAX) break; size += j.length + 1; parts.push(j); }
+      const text = `[${parts.join(",")}]`;
+      if (have === text) return;
+      try { localStorage.setItem(HIST_COPY, text); } catch (_) { if (out.length || all) localStorage.removeItem(HIST_COPY); }
+    } catch (_) { /* no localStorage: no copy */ }
+  }
+  _copyRows() { try { const l = JSON.parse(localStorage.getItem(HIST_COPY) || "[]"); return Array.isArray(l) ? l.filter((m) => m?.id && Array.isArray(m.seats)) : []; } catch (_) { return []; } }
+  /** The database opened empty but the copy has games the person did not remove: their list entries come back, marked lost (the game itself is gone). */
+  async _fromCopy(db, gone) {
+    if (this.name !== DB_NAME) return [];
+    const rows = this._copyRows().filter((m) => !gone.has(m.id)).map((m) => ({ ...m, lost: 1, rec: false, kb: 0 }));
+    if (!rows.length) return [];
+    try { localStorage.removeItem(HIST_LOSTOK); } catch (_) { /* the notice shows anyway */ }
+    try { const tx = db.transaction("games", "readwrite"), end = done(tx); rows.forEach((m) => tx.objectStore("games").put(m)); await end; } catch (_) { /* shown from the copy; the next start tries again */ }
+    return rows;
+  }
   _sort() { this.metas.sort((a, b) => b.end - a.end); }
   get count() { return this.metas.length; }
   get bytes() { return this.metas.reduce((a, m) => a + (m.kb || 0), 0); }
@@ -156,7 +188,7 @@ export class HistoryStore {
     }
     const isNew = fresh ?? (this.isUnsaved(meta.id) || !this.metas.some((m) => m.id === meta.id));
     const p = await pack(payload);
-    meta.kb = p.bytes;
+    meta.kb = p.bytes; delete meta.lost; // (a lost game that is saved again is whole again)
     const blob = { id: meta.id, enc: p.enc, data: p.data };
     if (this.gone(meta.id)) return false; // removed while it was being packed (from here to the transaction nothing waits: a later removal runs after it)
     let out = [];
@@ -177,6 +209,7 @@ export class HistoryStore {
     if (out.length) { this.metas = this.metas.filter((m) => !out.includes(m.id)); this.pruned += out.length; }
     if (this.gone(meta.id)) return false; // removed while it was being written: the removal's own transaction took it out
     show();
+    this._copy({ set: meta, out });
     if (isNew) await this._prune(meta.id);
     if (this.queue.size) await this._flush(); // (does nothing while a flush is running)
     if (!quiet) this.onChange?.();
@@ -193,6 +226,7 @@ export class HistoryStore {
     try { await this._del(out); } catch (_) { return; } // still there: the next save tries again
     this.metas = this.metas.filter((m) => !out.includes(m.id));
     this.pruned += out.length;
+    this._copy({ out });
   }
   /** v1.94 the stored blob of a game as it is ({ id, enc, data }), not unpacked: the Lessons analysis hands it to its worker */
   async getRaw(id) {
@@ -206,7 +240,7 @@ export class HistoryStore {
   }
   /** The person removes a game. */
   async remove(id, quiet = false) {
-    this._setGone(id); this.queue.delete(id);
+    this._copy({ out: [id] }); this._setGone(id); this.queue.delete(id); // (the copy first: a shorter one makes room for the note)
     if (!this._flushing) await this.open();
     try { await this._del([id]); } catch (_) { /* the store cannot be reached: open() takes it out later (see _gone) */ }
     this.metas = this.metas.filter((m) => m.id !== id);
@@ -218,7 +252,7 @@ export class HistoryStore {
     if (!m || this.gone(id)) return;
     Object.assign(m, fields);
     if (this.isUnsaved(id)) Object.assign(this.queue.get(id).meta, fields); // written with the game itself
-    else try { if (this.db) await this._try(() => this._write(m)); } catch (_) { /* kept in memory */ }
+    else try { if (this.db) { await this._try(() => this._write(m)); this._copy({ set: m }); } } catch (_) { /* kept in memory */ }
     this.onChange?.();
   }
   /** How full: our share of the budget and what the device says (navigator.storage.estimate). */
@@ -411,7 +445,7 @@ export const HistoryMixin = {
     if (this.hist.unavailable) return; // v1.99.5 the store is not open: the old slot stays where it is until the next launch
     try {
       const st = old.save ? JSON.parse(old.save) : null;
-      if (st?.winnerId != null && st.stats?.id && !this.hist.metas.some((m) => m.id === st.stats.id) && !this.hist.gone(st.stats.id)) {
+      if (st?.winnerId != null && st.stats?.id && !this.hist.metas.some((m) => m.id === st.stats.id && !m.lost) && !this.hist.gone(st.stats.id)) {
         const rv = old.rv ? JSON.parse(old.rv) : null;
         const same = rv && rv.id === st.stats.id;
         const recs = same ? (rv.v === 3 ? unpackRecs(rv.recs) : rv.recs) : []; // v1.98 (the recording is stored packed since v1.29)
@@ -440,7 +474,7 @@ export const HistoryMixin = {
     const meta = this.hist.metas.find((m) => m.id === id);
     const same = !!meta && this.winner && this.stats?.id === id && !this._histView; // the game on the end screen: use it as it is
     const rec = same ? null : await this.hist.get(id);
-    if (!meta || (!same && !rec)) { this._histToast("This game can’t be opened any more."); return; }
+    if (!meta || (!same && !rec)) { this._histToast(meta?.lost ? this._histLostTx() : "This game can’t be opened any more."); return; }
     // v2.0.43 where the game was opened from: Back from its review returns there (the list, or Home for a link from elsewhere); kept with the game and in the history entry
     const from = this._histEl ? "list" : "home";
     try { history.replaceState({ ...(history.state || {}), rvFrom: from }, ""); } catch (_) { /* no history */ }
@@ -585,6 +619,7 @@ export const HistoryMixin = {
     el.querySelector("[data-hreset]")?.addEventListener("click", () => { F.res = "all"; F.mode.clear(); F.rev = F.star = false; this._histDraw(); });
     el.querySelectorAll("[data-hreload]").forEach((b) => b.addEventListener("click", () => location.reload()));
     el.querySelector("[data-hplay]")?.addEventListener("click", () => { this.histClose(); this.goHome(); });
+    el.querySelector("[data-hlostok]")?.addEventListener("click", () => { try { localStorage.setItem(HIST_LOSTOK, "1"); } catch (_) { /* it comes back next time */ } this._histDraw(); });
     el.querySelector("[data-hfree]")?.addEventListener("click", async () => { const old = H.metas.filter((m) => !m.star).sort((a, b) => a.end - b.end).slice(0, 10); for (const m of old) await H.remove(m.id, true); H.full = H.full && H.queue.size > 0; H.onChange?.(); });
     el.querySelectorAll("[data-hrow]").forEach((b) => b.addEventListener("click", () => this._histOpenGame(b.dataset.hrow)));
     el.querySelectorAll("[data-hrstar]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._histStar(b.dataset.hrstar); }));
@@ -669,12 +704,22 @@ export const HistoryMixin = {
     if (H.unavailable) return H.metas.length ? this._histDown(true) : ""; // with no game to show, the empty state below carries the notice
     if (H.mode === "memory") return `<aside class="hs-ban warn" role="status">${WARN}<div><b>Private window</b><p>This browser doesn’t let Colonist save games here. Your past games last until you close this tab.</p></div></aside>`;
     if (H.full || H.queue.size) return this._histUnsaved();
+    const lost = this._histLost(); if (lost) return lost;
     if (u.near) return `<aside class="hs-ban" role="status">${WARN}<div><b>Storage almost full</b><p>${H.metas.filter((m) => !m.star).length} of ${LIMITS.games} games kept · ${kb(u.bytes)} used. ${u.free != null && u.free < 0.05 ? "This device is nearly out of space. " : ""}When it is full the oldest games are removed first; star the ones to keep.</p>
       <div class="hs-meter" role="img" aria-label="${Math.round(u.share * 100)} percent used"><i style="width:${Math.min(100, Math.round(u.share * 100))}%"></i></div><button type="button" class="hs-btn" data-hfree>Delete the 10 oldest</button></div></aside>`;
     if (H.pruned) return `<aside class="hs-ban" role="status"><div><b>${H.pruned} old game${H.pruned > 1 ? "s were" : " was"} removed</b><p>Only ${LIMITS.games} games are kept; starred games stay.</p></div></aside>`;
     return "";
   },
 
+  /** The database was empty and the list came back from the small copy: say what is gone and what is not. */
+  _histLost() {
+    const n = this.hist.metas.filter((m) => m.lost).length, nl = recapLang() === "nl", one = n === 1; if (!n) return "";
+    try { if (localStorage.getItem(HIST_LOSTOK)) return ""; } catch (_) { /* show it */ }
+    const head = nl ? (one ? "1 spel is van dit apparaat verdwenen" : `${n} spellen zijn van dit apparaat verdwenen`) : one ? "1 game is gone from this device" : `${n} games are gone from this device`;
+    const what = nl ? `De uitslag${one ? "" : "en"} en statistieken zijn er nog. ${one ? "Het spel zelf kun" : "De spellen zelf kun"} je niet meer openen, terugkijken of laten beoordelen.` : `The result${one ? "" : "s"} and statistics are still here. The game${one ? " itself" : "s themselves"} can’t be opened, replayed or reviewed any more.`;
+    return `<aside class="hs-ban warn" role="status" data-hlost>${WARN}<div data-i18n-skip><b>${head}</b><p>${what}</p><button type="button" class="hs-btn" data-hlostok>${nl ? "Begrepen" : "Got it"}</button></div></aside>`;
+  },
+  _histLostTx() { return recapLang() === "nl" ? "Dit spel zelf is verdwenen; alleen de uitslag is er nog." : "This game itself is gone; only its result is left."; },
   /** What could not be written: new games (they last until the app closes) or only the last change to a kept game. The kept games are all still there. */
   _histUnsaved() {
     const H = this.hist, nl = recapLang() === "nl", n = H.unsaved.length, one = n === 1;
@@ -725,6 +770,7 @@ export const HistoryMixin = {
   _histOpenGame(id) {
     const m = this.hist.metas.find((x) => x.id === id);
     if (!m) return;
+    if (m.lost) { this._histToast(this._histLostTx()); return; }
     if (this._histReviewable(m)) return this.histView(id, "review", m.me == null && m.hot && m.hn?.length ? m.hn[0].pid : null);
     return this.histView(id, "stats");
   },
