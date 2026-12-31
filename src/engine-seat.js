@@ -33,7 +33,7 @@ function start() {
   W.ready = new Promise((resolve) => {
     let w; const t0 = performance.now(), fail = () => { clearTimeout(t); if (W.w === w) stop(); resolve(null); };
     const t = setTimeout(() => fail(), LOAD_LIMIT);
-    try { w = W.w = new Worker(new URL("./engine/worker.js?v=2238", import.meta.url), { type: "module" }); } catch (_) { clearTimeout(t); W.ready = null; resolve(null); return; }
+    try { w = W.w = new Worker(new URL("./engine/worker.js?v=2239", import.meta.url), { type: "module" }); } catch (_) { clearTimeout(t); W.ready = null; resolve(null); return; }
     w.onmessage = (e) => {
       if (e.data.type === "ready") { clearTimeout(t); W.loadMs = Math.round(performance.now() - t0); resolve(w); return; }
       const f = W.waiting.get(e.data.id); if (f) { W.waiting.delete(e.data.id); f(e.data); }

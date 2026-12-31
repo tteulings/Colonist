@@ -178,6 +178,9 @@ export class HistoryStore {
   gone(id) { return !!this._gone?.has(id) || this._goneList().includes(id); }
   _setGone(id) { (this._gone ||= new Set()).add(id); try { localStorage.setItem(`${this.name}_gone`, JSON.stringify([...this._goneList().filter((x) => x !== id), id].slice(-100))); } catch (_) { /* in memory only */ } }
 
+  /** The person puts a removed game back from a file. */
+  _unGone(id) { this._gone?.delete(id); try { localStorage.setItem(`${this.name}_gone`, JSON.stringify(this._goneList().filter((x) => x !== id))); } catch (_) { /* full: this session only */ } }
+
   /** Save a game. Another game is only ever taken out for a game that is new here, and only in the transaction that saves it. What cannot be saved goes to the queue
    *  (hold: false = not needed, the old entry is good enough) and the answer is false; nothing that was kept is lost. */
   async put(meta, payload, { quiet = false, hold = true, fresh } = {}) {
@@ -288,6 +291,10 @@ export function revMeta(recs, rv, pid, prev = null) {
   return { acc: sum.acc, rn: sum.n, lost: sum.lost, cls, k99: kindsOfReview(rv), mist, prov: !st.complete, mid: !!rv.midCheck, rk: ACC.id, fmt: FMT, rp: [st.deep, rv.total || rv.results.length] };
 }
 const seatProf = (p, game) => { if (p.isHuman) return {}; const pr = game ? profileOf(game, game.players[p.id] || p) : null; const k = pr?.key || (BOT_PROFILES[p.personality] ? p.personality : "intermediate"); return { prof: k, custom: pr ? pr.custom : !BOT_PROFILES[p.personality], ...(k === "engine" && game?._eng?.v ? { ev: game._eng.v } : {}) }; }; // ev: the version of the new engine that played
+
+/** A game from a file: only the shape the list and the store can hold. */
+const importable = (g) => { const m = g?.meta; return !!m && typeof m.id === "string" && /^[\w-]{4,40}$/.test(m.id) && Number.isFinite(m.end) && ["won", "lost", "table"].includes(m.result) && /^\w{1,20}$/.test(String(m.mode)) && /^[\w-]{1,30}$/.test(String(m.board))
+  && Array.isArray(m.seats) && m.seats.length > 1 && m.seats.length <= 6 && m.seats.every((s) => s && typeof s === "object" && Number.isFinite(+s.vp)) && Array.isArray(g.state?.players) && g.state.players.length === m.seats.length; };
 
 /** v1.94 the entry gets its Lessons row (about 1 KB, see src/lessons-row.js) when the game has a review of its player; never throws, never blocks the save */
 function lessonRow(meta, payload) {
@@ -622,6 +629,7 @@ export const HistoryMixin = {
     el.querySelector("[data-hstar]")?.addEventListener("click", () => { F.star = !F.star; this._histDraw(); });
     el.querySelector("[data-hreset]")?.addEventListener("click", () => { F.res = "all"; F.mode.clear(); F.rev = F.star = false; this._histDraw(); });
     el.querySelectorAll("[data-hreload]").forEach((b) => b.addEventListener("click", () => location.reload()));
+    el.querySelector("[data-hfile]")?.addEventListener("click", () => this.histPickFile());
     el.querySelector("[data-hplay]")?.addEventListener("click", () => { this.histClose(); this.goHome(); });
     el.querySelector("[data-hlostok]")?.addEventListener("click", () => { try { localStorage.setItem(HIST_LOSTOK, "1"); } catch (_) { /* it comes back next time */ } this._histDraw(); });
     el.querySelector("[data-hfree]")?.addEventListener("click", async () => { const old = H.metas.filter((m) => !m.star).sort((a, b) => a.end - b.end).slice(0, 10); for (const m of old) await H.remove(m.id, true); H.full = H.full && H.queue.size > 0; H.onChange?.(); });
@@ -744,7 +752,7 @@ export const HistoryMixin = {
     if (this.hist.unavailable) return this._histDown(false);
     return `<section class="hs-empty"><svg viewBox="0 0 120 96" aria-hidden="true"><rect x="22" y="16" width="76" height="64" rx="10" class="e-card"/><path d="M36 36h48M36 50h34M36 64h40" class="e-line"/><circle cx="90" cy="70" r="16" class="e-badge"/><path d="M90 61v10l7 4" class="e-hand"/></svg>
       <h4>No past games yet</h4><p>Every game you finish is kept here on this device: replay it, see the stats, or have it reviewed.</p>
-      <button type="button" class="hs-btn pri" data-hplay>Start a game</button></section>`;
+      <button type="button" class="hs-btn pri" data-hplay>Start a game</button><button type="button" class="hs-btn" data-hfile>Put games back from a file</button></section>`;
   },
 
   /** "3x Medium" / "Trader · Shark · Builder": the bots' profiles with their mini emblems. */
@@ -790,6 +798,35 @@ export const HistoryMixin = {
     a.download = `colonist-${new Date(m.end).toISOString().slice(0, 10)}-${m.id}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  },
+
+  /** Games from a file back into Past games: "Save my data" (all games) or "Export file" (one game). A whole game that is there stays as it is; settings in the file are not used. */
+  histPickFile() {
+    const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.hidden = true; i.dataset.himport = "";
+    i.addEventListener("change", () => { const f = i.files?.[0]; i.remove(); if (f) this.histImport(f); }); i.addEventListener("cancel", () => i.remove());
+    document.body.appendChild(i); i.click();
+  },
+  async histImport(file) {
+    const nl = recapLang() === "nl", H = this.hist, say = async (text) => { try { (await import("./toast.js")).toast?.({ text, ms: 6000 }); } catch (_) { /* no toast */ } };
+    let list;
+    try { const d = JSON.parse(await file.text()); list = d?.format === "colonist-game" ? [d] : d?.app === "katan" && Array.isArray(d.games) ? d.games : null; } catch (_) { list = null; }
+    list = list?.filter(importable);
+    if (!list?.length) { say(nl ? "In dit bestand staan geen spellen." : "There are no games in this file."); return { added: 0, there: 0, failed: 0 }; }
+    await H.open();
+    const r = { added: 0, there: 0, failed: 0 }, room = H.lim.games - H.metas.filter((m) => !m.star).length;
+    let free = Math.max(0, room);
+    for (const g of list.sort((x, y) => y.meta.end - x.meta.end)) { // the newest first; never at the cost of a game that is there
+      const m = H.metas.find((x) => x.id === g.meta.id);
+      if (m && !m.lost) { r.there += 1; continue; }
+      if (!m && !g.meta.star) { if (!free) { r.failed += 1; continue; } free -= 1; }
+      H._unGone(g.meta.id);
+      if (await H.put({ ...g.meta, ...(m?.star ? { star: true } : {}) }, { state: g.state, rv: g.rv || null }, { quiet: true, hold: false, fresh: false })) r.added += 1; else r.failed += 1;
+    }
+    H.onChange?.(); this._histChanged?.();
+    try { document.dispatchEvent(new Event("colonist:update")); } catch (_) { /* no DOM */ }
+    const n = (k, one, more) => `${k} ${k === 1 ? one : more}`;
+    say([r.added || !r.there ? (nl ? `${n(r.added, "spel", "spellen")} teruggezet` : `${n(r.added, "game", "games")} put back`) : "", r.there ? (nl ? `${r.there} stond${r.there === 1 ? "" : "en"} er al` : `${r.there} already here`) : "", r.failed ? (nl ? `${r.failed} paste${r.failed === 1 ? "" : "n"} niet` : `${r.failed} didn’t fit`) : ""].filter(Boolean).join(" · "));
+    return r;
   },
 
   /** End screen line: "Saved to Past games" + the star + a link. */
