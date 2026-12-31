@@ -109,6 +109,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
       return { cls: H.className, img: a?.backgroundImage.slice(0, 30), box: br ? [Math.round(br.left + l), Math.round(br.top + t), Math.round(w), Math.round(h)] : null, vw: innerWidth, bg, brandH: br ? Math.round(br.height) : 0, titleW };
     });
     ok(/season-xmas/.test(ny.cls) && /season-newyear/.test(ny.cls), "New Year's Eve: on, over the Christmas look", ny.cls);
+    const nh = await p.G(LOGO); ok(nh.hat === "" && /\/favicon\.svg$/.test(nh.icon), "New Year's Eve: no Christmas hat on the logo, the normal tab icon", nh);
     ok(ny.bg === "none", "New Year's Eve start screen: no tiled bursts or specks over the background", ny.bg);
     ok(/^url\(/.test(ny.img || "") && ny.box && ny.box[0] >= 0 && ny.box[0] + ny.box[2] <= ny.vw && ny.box[1] >= 0 && ny.box[3] > 20, "New Year's Eve start screen: two whole bursts in the header band, inside the screen", ny);
     ok(!ny.titleW || ny.box[0] >= ny.titleW[1] - 1, "New Year's Eve start screen: the bursts are clear of the title", ny);
@@ -156,9 +157,9 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     await set("{not json"); ok(isPlain(await MF()), "app icon: a broken entry: the normal manifest");
     await set({ on: true, force: null, wd: false }); const today = await MF();
     const days = await p.G(async () => { const m = await import("./src/themes/season.js"), src = await (await fetch("./sw.js")).text(), f = new Function(`${src.match(/function xmasDay\(d\) \{[^\n]*\}/)[0]}; return xmasDay;`)(); const bad = [];
-      for (let t = new Date(2026, 0, 1); t < new Date(2028, 0, 1); t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) if (f(t) !== (m.seasonBase(m.seasonFor(t)) === "xmas")) bad.push(t.toDateString()); // (New Year's Eve has the Christmas icons)
-      return { bad, jan7: f(new Date(2027, 0, 7)), jan6: f(new Date(2027, 0, 6)), now: f(new Date()) }; });
-    ok(!days.bad.length && days.jan6 && !days.jan7, "app icon: the worker's dates equal season.js on every day of 2026 and 2027 (6 January yes, 7 January no)", days);
+      for (let t = new Date(2026, 0, 1); t < new Date(2028, 0, 1); t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) if (f(t) !== m.hatFor(t) || (f(t) && m.seasonFor(t)?.id !== "xmas")) bad.push(t.toDateString()); // (the hat: 1 to 26 December)
+      return { bad, d27: f(new Date(2026, 11, 27)), d26: f(new Date(2026, 11, 26)), now: f(new Date()) }; });
+    ok(!days.bad.length && days.d26 && !days.d27, "app icon: the worker's hat days equal season.js on every day of 2026 and 2027 (26 December yes, 27 December no)", days);
     ok(days.now ? !isPlain(today) : isPlain(today), "app icon: by today's date (no test switch) the worker follows the calendar", { now: days.now });
     await set({ on: true, force: "xmas", wd: true });
     const cleanup = await p.G(async () => { await caches.open("colonist-v0001").then((c) => c.put("./x", new Response("old"))); const reg = await navigator.serviceWorker.register("./sw.js?update=" + Date.now());

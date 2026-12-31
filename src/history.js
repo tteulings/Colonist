@@ -44,7 +44,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 
 // ── storage ─────────────────────────────────────────────────────────────────────────────────────
 const req = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-const done = (tx) => new Promise((ok, no) => { tx.oncomplete = () => ok(); tx.onerror = tx.onabort = () => no(tx.error); });
+const done = (tx) => new Promise((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error || new Error("aborted")); }); // (a failed request aborts too; only then tx.error names the cause)
+const isFull = (e) => e?.name === "QuotaExceededError";
 
 async function pack(obj) {
   const json = JSON.stringify(obj);
@@ -65,7 +66,7 @@ async function unpack(b) {
 export class HistoryStore {
   constructor(name = DB_NAME, limits = LIMITS) { this.name = name; this.lim = limits; this.db = null; this.mem = new Map(); this.mode = "idb"; this.metas = []; this.ready = null; this.full = false; this.pruned = 0; this.budget = limits.bytes; this.onChange = null;
     this.unavailable = false; this.queue = new Map(); this._failAt = 0; // v1.99.5: an open that failed is not a final answer (see open())
-    try { if (typeof document !== "undefined") { const kick = () => { if (this.unavailable && document.visibilityState !== "hidden") this.retry(); }; document.addEventListener("visibilitychange", kick); addEventListener("pageshow", kick); } } catch (_) { /* no DOM */ }
+    try { if (typeof document !== "undefined") { const kick = () => { if (document.visibilityState === "hidden") return; if (this.unavailable) this.retry(); else if (this.queue.size) this._flush().then(() => this.onChange?.()); }; document.addEventListener("visibilitychange", kick); addEventListener("pageshow", kick); } } catch (_) { /* no DOM */ }
   }
 
   open() {
@@ -81,13 +82,16 @@ export class HistoryStore {
           const r = indexedDB.open(this.name, 1);
           r.onupgradeneeded = () => { r.result.createObjectStore("games", { keyPath: "id" }); r.result.createObjectStore("blobs", { keyPath: "id" }); };
           const db = await req(r);
-          this.metas = await req(db.transaction("games").objectStore("games").getAll());
+          const all = await req(db.transaction("games").objectStore("games").getAll()), gone = new Set([...this._goneList(), ...(this._gone || [])]);
+          this.metas = all.filter((m) => !gone.has(m.id));
           this.db = db; ok = true;
+          if (this.metas.length < all.length) this._del(all.filter((m) => gone.has(m.id)).map((m) => m.id)).catch(() => {}); // removed by the person while the store could not be reached
         } catch (_) { /* try again */ }
       }
       if (ok) { this.mode = "idb"; this.unavailable = false; this._failAt = 0; } else { this.db = null; this.mode = "memory"; if (!noIdb) { this.unavailable = true; this._failAt = Date.now(); } } // no IndexedDB at all = private window: this tab only
       this._sort();
-      if (ok) await this._flush();
+      if (ok && !this._reo) await this._flush();
+      else if (ok) { for (const { meta } of this.queue.values()) if (!this.metas.some((m) => m.id === meta.id)) this.metas.push(meta); this._sort(); } // opened again in the middle of a save: a flush here would wait for that same save
       if (this.unavailable) this.ready = null; // not cached: the next access tries again (retry() / open() after 5 s)
       this.onChange?.();
       if (ok) try { document.dispatchEvent(new Event("colonist:update")); } catch (_) { /* no DOM */ }
@@ -97,79 +101,124 @@ export class HistoryStore {
   }
   /** v1.99.5 the store failed to open: try once more (page visible again). */
   retry() { if (!this.unavailable || this._busy) return Promise.resolve(this); this._busy = true; this.ready = null; this._failAt = 0; return this.open().finally(() => { this._busy = false; }); }
-  /** v1.99.5 games finished while the store was unavailable go to IndexedDB as soon as it opens (never the other way round). */
+  /** Games that could not be written yet (the store did not open, no room) are tried again: when it opens, after a save that worked, after a removal, when the page is
+   *  visible again. put() puts what still does not fit back in the queue. */
   async _flush() {
-    if (!this.db || !this.queue.size) return;
+    if (!this.db || !this.queue.size || this._flushing) return;
     const q = [...this.queue.values()]; this.queue.clear(); this._flushing = true;
-    try { for (const { meta, payload } of q) await this.put(meta, payload, { quiet: true }); } finally { this._flushing = false; }
+    try { for (const { meta, payload, fresh } of q) await this.put(meta, payload, { quiet: true, fresh }); } finally { this._flushing = false; }
   }
+  /** The games of the list that are in no store yet: they last until the app closes. */
+  get unsaved() { return this.metas.filter((m) => this.isUnsaved(m.id)); }
+  isUnsaved(id) { const q = this.queue.get(id); return !!q && q.fresh !== false; }
+  /** The browser can close the connection while the app is open; every later call on it fails. Open it once more (one time for all who wait). */
+  _reopen(was) {
+    if (this.db && this.db !== was) return Promise.resolve(true); // someone else did
+    return (this._reo ||= (async () => { try { was?.close(); } catch (_) { /* closed already */ } this.db = null; this.ready = null; this._failAt = 0; await this.open(); return !!this.db; })().finally(() => { this._reo = null; }));
+  }
+  /** fn on the store; when it fails for another reason than room: once more on a new connection. */
+  async _try(fn) {
+    const db = this.db;
+    try { return await fn(); } catch (e) { if (!db || isFull(e) || e?.name === "DataCloneError" || !(await this._reopen(db))) throw e; return fn(); }
+  }
+  /** One transaction: write a game and / or take games out. All of it happens or nothing does. */
+  async _write(meta, blob, out = []) {
+    if (!this.db) { if (blob) this.mem.set(blob.id, blob); out.forEach((id) => this.mem.delete(id)); return; }
+    const tx = this.db.transaction(["games", "blobs"], "readwrite"), end = done(tx);
+    try {
+      if (meta) tx.objectStore("games").put(meta);
+      if (blob) tx.objectStore("blobs").put(blob);
+      for (const id of out) { tx.objectStore("games").delete(id); tx.objectStore("blobs").delete(id); }
+    } catch (e) { end.catch(() => {}); try { tx.abort(); } catch (_) { /* over already */ } throw e; }
+    await end;
+  }
+  _del(ids) { return this._try(() => this._write(null, null, ids)); }
   _sort() { this.metas.sort((a, b) => b.end - a.end); }
   get count() { return this.metas.length; }
   get bytes() { return this.metas.reduce((a, m) => a + (m.kb || 0), 0); }
 
-  async put(meta, payload, { quiet = false } = {}) {
+  /** The games the person removed on this device (the last 100 ids): a save that was still under way, a review that ends later, another open tab or the next
+   *  start must not put them back. In localStorage: read at once, the same for every tab. In memory too, for when that is full or not allowed. */
+  _goneList() { try { const l = JSON.parse(localStorage.getItem(`${this.name}_gone`) || "[]"); return Array.isArray(l) ? l : []; } catch (_) { return []; } }
+  gone(id) { return !!this._gone?.has(id) || this._goneList().includes(id); }
+  _setGone(id) { (this._gone ||= new Set()).add(id); try { localStorage.setItem(`${this.name}_gone`, JSON.stringify([...this._goneList().filter((x) => x !== id), id].slice(-100))); } catch (_) { /* in memory only */ } }
+
+  /** Save a game. Another game is only ever taken out for a game that is new here, and only in the transaction that saves it. What cannot be saved goes to the queue
+   *  (hold: false = not needed, the old entry is good enough) and the answer is false; nothing that was kept is lost. */
+  async put(meta, payload, { quiet = false, hold = true, fresh } = {}) {
     if (!this._flushing) await this.open(); // (the flush runs inside open(): waiting for it here would wait for ourselves)
+    if (this.gone(meta.id)) return false;
+    const show = () => { const i = this.metas.findIndex((m) => m.id === meta.id); if (i >= 0) this.metas[i] = meta; else this.metas.push(meta); this._sort(); };
     if (this.unavailable && !this.db) { // v1.99.5 kept in the queue (and shown) until IndexedDB opens; never pruned, never written over IndexedDB from here
       this.queue.set(meta.id, { meta, payload });
-      const i = this.metas.findIndex((m) => m.id === meta.id); if (i >= 0) this.metas[i] = meta; else this.metas.push(meta);
-      this._sort(); this.full = false; if (!quiet) this.onChange?.();
+      show(); this.full = false; if (!quiet) this.onChange?.();
       return true;
     }
+    const isNew = fresh ?? (this.isUnsaved(meta.id) || !this.metas.some((m) => m.id === meta.id));
     const p = await pack(payload);
     meta.kb = p.bytes;
     const blob = { id: meta.id, enc: p.enc, data: p.data };
-    const write = async () => {
-      if (!this.db) { this.mem.set(meta.id, blob); return; }
-      const tx = this.db.transaction(["games", "blobs"], "readwrite");
-      tx.objectStore("games").put(meta); tx.objectStore("blobs").put(blob);
-      await done(tx);
-    };
-    try { await write(); } catch (e) {
-      // quota: make room (oldest un-starred first) and try once more, then give up quietly
-      await this._prune(meta.id, 3);
-      try { await write(); } catch (_) { this.full = true; this.onChange?.(); return false; }
+    if (this.gone(meta.id)) return false; // removed while it was being packed (from here to the transaction nothing waits: a later removal runs after it)
+    let out = [];
+    try {
+      try { await this._try(() => this._write(meta, blob)); } catch (e) {
+        if (this.gone(meta.id)) return false;
+        out = isNew && isFull(e) ? this._oldest(meta.id).slice(0, 3).map((m) => m.id) : [];
+        if (!out.length) throw e;
+        await this._write(meta, blob, out); // no room: the oldest go and this one comes, or nothing changes
+      }
+    } catch (e) {
+      if (this.gone(meta.id)) return false;
+      if (hold) { this.full = isFull(e); this.queue.set(meta.id, { meta, payload, fresh: isNew }); show(); this.onChange?.(); }
+      return false;
     }
     this.full = false;
-    const i = this.metas.findIndex((m) => m.id === meta.id);
-    if (i >= 0) this.metas[i] = meta; else this.metas.push(meta);
-    this._sort();
-    await this._prune(meta.id, 0);
+    this.queue.delete(meta.id);
+    if (out.length) { this.metas = this.metas.filter((m) => !out.includes(m.id)); this.pruned += out.length; }
+    if (this.gone(meta.id)) return false; // removed while it was being written: the removal's own transaction took it out
+    show();
+    if (isNew) await this._prune(meta.id);
+    if (this.queue.size) await this._flush(); // (does nothing while a flush is running)
     if (!quiet) this.onChange?.();
     return true;
   }
-  /** Keep to the limits; `extra` more games are removed first (a failed write). The just-saved game stays. */
-  async _prune(keep, extra) {
-    if (this.unavailable && !this.db) return;
-    let n = 0;
-    const cand = () => this.metas.filter((m) => !m.star && m.id !== keep).sort((a, b) => a.end - b.end);
-    while (cand().length && (extra > n || this.metas.filter((m) => !m.star).length > this.lim.games || this.bytes > this.budget)) { await this.remove(cand()[0].id, true); n += 1; }
-    if (n) this.pruned += n;
+  /** The games that may go to make room: kept in the store, not starred, not this one; the oldest first. */
+  _oldest(keep) { return this.metas.filter((m) => !m.star && m.id !== keep && !this.isUnsaved(m.id)).sort((a, b) => a.end - b.end); }
+  /** Keep to the limits after a new game was saved. That game stays. */
+  async _prune(keep) {
+    const c = this._oldest(keep), out = [];
+    let n = this.metas.filter((m) => !m.star).length, bytes = this.bytes;
+    while (c.length && (n > this.lim.games || bytes > this.budget)) { const m = c.shift(); out.push(m.id); n -= 1; bytes -= m.kb || 0; }
+    if (!out.length) return;
+    try { await this._del(out); } catch (_) { return; } // still there: the next save tries again
+    this.metas = this.metas.filter((m) => !out.includes(m.id));
+    this.pruned += out.length;
   }
   /** v1.94 the stored blob of a game as it is ({ id, enc, data }), not unpacked: the Lessons analysis hands it to its worker */
   async getRaw(id) {
     await this.open();
-    try { return this.db ? await req(this.db.transaction("blobs").objectStore("blobs").get(id)) : this.mem.get(id) || null; } catch (_) { return null; }
+    const q = this.queue.get(id);
+    if (q) return { id, enc: "json", data: JSON.stringify(q.payload) }; // not in the store yet
+    try { return (await this._try(() => (this.db ? req(this.db.transaction("blobs").objectStore("blobs").get(id)) : this.mem.get(id)))) || null; } catch (_) { return null; }
   }
   async get(id) {
-    await this.open();
-    try {
-      const b = this.db ? await req(this.db.transaction("blobs").objectStore("blobs").get(id)) : this.mem.get(id);
-      return b ? await unpack(b) : null;
-    } catch (_) { return null; }
+    try { const b = await this.getRaw(id); return b ? await unpack(b) : null; } catch (_) { return null; }
   }
+  /** The person removes a game. */
   async remove(id, quiet = false) {
+    this._setGone(id); this.queue.delete(id);
     if (!this._flushing) await this.open();
-    try {
-      if (this.db) { const tx = this.db.transaction(["games", "blobs"], "readwrite"); tx.objectStore("games").delete(id); tx.objectStore("blobs").delete(id); await done(tx); } else this.mem.delete(id);
-    } catch (_) { /* gone or not: the list below is what counts */ }
+    try { await this._del([id]); } catch (_) { /* the store cannot be reached: open() takes it out later (see _gone) */ }
     this.metas = this.metas.filter((m) => m.id !== id);
+    if (this.queue.size) await this._flush(); // there may be room now
     if (!quiet) this.onChange?.();
   }
   async patch(id, fields) {
     const m = this.metas.find((x) => x.id === id);
-    if (!m) return;
+    if (!m || this.gone(id)) return;
     Object.assign(m, fields);
-    try { if (this.db) { const tx = this.db.transaction("games", "readwrite"); tx.objectStore("games").put(m); await done(tx); } } catch (_) { /* kept in memory */ }
+    if (this.isUnsaved(id)) Object.assign(this.queue.get(id).meta, fields); // written with the game itself
+    else try { if (this.db) await this._try(() => this._write(m)); } catch (_) { /* kept in memory */ }
     this.onChange?.();
   }
   /** How full: our share of the budget and what the device says (navigator.storage.estimate). */
@@ -362,7 +411,7 @@ export const HistoryMixin = {
     if (this.hist.unavailable) return; // v1.99.5 the store is not open: the old slot stays where it is until the next launch
     try {
       const st = old.save ? JSON.parse(old.save) : null;
-      if (st?.winnerId != null && st.stats?.id && !this.hist.metas.some((m) => m.id === st.stats.id)) {
+      if (st?.winnerId != null && st.stats?.id && !this.hist.metas.some((m) => m.id === st.stats.id) && !this.hist.gone(st.stats.id)) {
         const rv = old.rv ? JSON.parse(old.rv) : null;
         const same = rv && rv.id === st.stats.id;
         const recs = same ? (rv.v === 3 ? unpackRecs(rv.recs) : rv.recs) : []; // v1.98 (the recording is stored packed since v1.29)
@@ -488,7 +537,8 @@ export const HistoryMixin = {
         const reviews = rec.rv.reviews || (rec.rv.review?.results?.length ? { [rec.rv.review.pid]: rec.rv.review } : {});
         Object.values(reviews).forEach((r) => rescoreReview(r));
         const meta = m.hn?.length ? { ...m, hn: m.hn.map((h) => ({ ...h, ...revMeta(rec.rv.recs, reviews[h.pid], h.pid, h) })), fmt: FMT } : { ...m, ...revMeta(rec.rv.recs, reviews[m.me], m.me, m), fmt: FMT };
-        if (await H.put(meta, { state: rec.state, rv: { base: rec.rv.base, recs: rec.rv.recs, reviews, ...(rec.rv.bots ? { bots: 1 } : {}), ...(rec.rv.luck ? { luck: rec.rv.luck } : {}), ...(rec.rv.recap ? { recap: rec.rv.recap } : {}), ...(rec.rv.vdAi ? { vdAi: rec.rv.vdAi } : {}), ...(rec.rv.ai ? { ai: rec.rv.ai } : {}), ...(rec.rv.engv ? { engv: rec.rv.engv } : {}) } }, { quiet: true })) n += 1;
+        if (await H.put(meta, { state: rec.state, rv: { base: rec.rv.base, recs: rec.rv.recs, reviews, ...(rec.rv.bots ? { bots: 1 } : {}), ...(rec.rv.luck ? { luck: rec.rv.luck } : {}), ...(rec.rv.recap ? { recap: rec.rv.recap } : {}), ...(rec.rv.vdAi ? { vdAi: rec.rv.vdAi } : {}), ...(rec.rv.ai ? { ai: rec.rv.ai } : {}), ...(rec.rv.engv ? { engv: rec.rv.engv } : {}) } }, { quiet: true, hold: false })) n += 1;
+        else break; // not the moment to write: the old numbers stay, the next open tries again
       }
       if (n) H.onChange?.();
       // the v1.99 counts of the game sheet (real errors, could be better, close calls): a saved game gets them once, from its own review, with the same function the Moves tiles use
@@ -535,7 +585,7 @@ export const HistoryMixin = {
     el.querySelector("[data-hreset]")?.addEventListener("click", () => { F.res = "all"; F.mode.clear(); F.rev = F.star = false; this._histDraw(); });
     el.querySelectorAll("[data-hreload]").forEach((b) => b.addEventListener("click", () => location.reload()));
     el.querySelector("[data-hplay]")?.addEventListener("click", () => { this.histClose(); this.goHome(); });
-    el.querySelector("[data-hfree]")?.addEventListener("click", async () => { const old = H.metas.filter((m) => !m.star).sort((a, b) => a.end - b.end).slice(0, 10); for (const m of old) await H.remove(m.id, true); H.full = false; H.onChange?.(); });
+    el.querySelector("[data-hfree]")?.addEventListener("click", async () => { const old = H.metas.filter((m) => !m.star).sort((a, b) => a.end - b.end).slice(0, 10); for (const m of old) await H.remove(m.id, true); H.full = H.full && H.queue.size > 0; H.onChange?.(); });
     el.querySelectorAll("[data-hrow]").forEach((b) => b.addEventListener("click", () => this._histOpenGame(b.dataset.hrow)));
     el.querySelectorAll("[data-hrstar]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); this._histStar(b.dataset.hrstar); }));
   },
@@ -618,11 +668,21 @@ export const HistoryMixin = {
     const H = this.hist;
     if (H.unavailable) return H.metas.length ? this._histDown(true) : ""; // with no game to show, the empty state below carries the notice
     if (H.mode === "memory") return `<aside class="hs-ban warn" role="status">${WARN}<div><b>Private window</b><p>This browser doesn’t let Colonist save games here. Your past games last until you close this tab.</p></div></aside>`;
-    if (H.full) return `<aside class="hs-ban warn" role="status">${WARN}<div><b>Storage is full</b><p>The last game couldn’t be kept. Free some room: starred games stay, the oldest others go.</p><button type="button" class="hs-btn" data-hfree>Delete the 10 oldest</button></div></aside>`;
+    if (H.full || H.queue.size) return this._histUnsaved();
     if (u.near) return `<aside class="hs-ban" role="status">${WARN}<div><b>Storage almost full</b><p>${H.metas.filter((m) => !m.star).length} of ${LIMITS.games} games kept · ${kb(u.bytes)} used. ${u.free != null && u.free < 0.05 ? "This device is nearly out of space. " : ""}When it is full the oldest games are removed first; star the ones to keep.</p>
       <div class="hs-meter" role="img" aria-label="${Math.round(u.share * 100)} percent used"><i style="width:${Math.min(100, Math.round(u.share * 100))}%"></i></div><button type="button" class="hs-btn" data-hfree>Delete the 10 oldest</button></div></aside>`;
     if (H.pruned) return `<aside class="hs-ban" role="status"><div><b>${H.pruned} old game${H.pruned > 1 ? "s were" : " was"} removed</b><p>Only ${LIMITS.games} games are kept; starred games stay.</p></div></aside>`;
     return "";
+  },
+
+  /** What could not be written: new games (they last until the app closes) or only the last change to a kept game. The kept games are all still there. */
+  _histUnsaved() {
+    const H = this.hist, nl = recapLang() === "nl", n = H.unsaved.length, one = n === 1;
+    const head = !n ? (nl ? "De laatste wijziging is niet bewaard" : "The last change wasn’t saved") : nl ? `${n} ${one ? "spel is" : "spellen zijn"} nog niet bewaard` : `${n} game${one ? " isn’t" : "s aren’t"} saved yet`;
+    const why = H.full ? (nl ? "Er is geen ruimte meer op dit apparaat." : "This device has no room left.") : nl ? "Opslaan lukte niet." : "Saving didn’t work.";
+    const what = !n ? (nl ? "Het spel zelf is er nog." : "The game itself is still there.") : nl ? `${one ? "Het blijft" : "Ze blijven"} hier tot je de app sluit. Je andere spellen zijn er nog.` : `${one ? "It stays" : "They stay"} here until you close the app. Your other games are still there.`;
+    const next = H.full ? (nl ? "Maak ruimte, dan probeert de app het opnieuw." : "Free some room and the app tries again.") : nl ? "De app probeert het vanzelf opnieuw." : "The app tries again by itself.";
+    return `<aside class="hs-ban warn" role="status">${WARN}<div data-i18n-skip><b>${head}</b><p>${why} ${what} ${next}</p>${H.full ? `<button type="button" class="hs-btn" data-hfree>${nl ? "Verwijder de 10 oudste" : "Delete the 10 oldest"}</button>` : ""}</div></aside>`;
   },
 
   /** v1.99.5 the store could not be opened: say so (and offer Reload) instead of "No past games yet". */
@@ -690,7 +750,8 @@ export const HistoryMixin = {
     ov.querySelector(".gs-rbtns")?.before(row);
     const draw = () => {
       const m = this.hist.metas.find((x) => x.id === this.stats?.id);
-      const h = m ? `<span>${CHECK}Saved to Past games</span><button type="button" class="hs-star${m.star ? " on" : ""}" data-estar aria-pressed="${!!m.star}">${STAR(m.star)}<em>${m.star ? "Kept" : "Keep"}</em></button><button type="button" class="hs-link" data-elist>All games ›</button>`
+      const nl = recapLang() === "nl";
+      const h = m && this.hist.isUnsaved(m.id) ? `<span data-i18n-skip>${WARN}${nl ? "Nog niet bewaard: blijft tot je de app sluit" : "Not saved yet: stays until you close the app"}</span><button type="button" class="hs-link" data-elist>Past games ›</button>` : m ? `<span>${CHECK}Saved to Past games</span><button type="button" class="hs-star${m.star ? " on" : ""}" data-estar aria-pressed="${!!m.star}">${STAR(m.star)}<em>${m.star ? "Kept" : "Keep"}</em></button><button type="button" class="hs-link" data-elist>All games ›</button>`
         : this.hist.mode === "memory" || this.hist.full ? `<span>${WARN}Not saved: no room on this device</span><button type="button" class="hs-link" data-elist>Past games ›</button>` : `<span class="dim">Saving…</span>`;
       if (row.__h === h) return; // v1.29 the review saves often while the others are checked: redraw only when it says something new
       row.__h = h; row.innerHTML = h;

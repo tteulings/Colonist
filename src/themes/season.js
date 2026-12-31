@@ -9,7 +9,7 @@
 
 const SEASONS = [
   // w98 New Year's Eve and New Year's Day (inside Christmas: the shorter one wins, so it comes first). Christmas stays (snow, lights, the
-  // tree, its logo and icons: base "xmas"); the board adds a few still fireworks over the sea, the start screen a bowl of oliebollen and
+  // tree: base "xmas"; not its hat, see hatFor); the board adds a few still fireworks over the sea, the start screen a bowl of oliebollen and
   // still bursts instead of the flakes.
   { id: "newyear", base: "xmas", from: [12, 31], to: [1, 1], snow: true, lights: true, tree: true, fireworks: true },
   // Christmas: 1 December to 6 January (inclusive)
@@ -55,7 +55,14 @@ export function look(date) {
   return seasonFor(date || new Date());
 }
 export const seasonId = () => look()?.id || "";
-/** The season whose logo, icons and style a look borrows (New Year's Eve: Christmas). */
+/** The Christmas hat on the logo, the tab icon and the app icon: 1 to 26 December only; the snow, the lights and the tree stay to 6 January. */
+export const hatFor = (d = new Date()) => d.getMonth() === 11 && d.getDate() <= 26;
+function hatOn(L) {
+  if (L?.id !== "xmas") return false;
+  let force = null; try { force = window.__colonistSeasonForce || localStorage.getItem("colonist.seasonForce"); } catch (_) { force = null; }
+  return force ? true : hatFor();
+}
+/** The season whose style a look borrows (New Year's Eve: Christmas). */
 export const seasonBase = (s = look()) => s?.base || s?.id || "";
 
 /* ------------------------------------------------------------------ New Year's Eve art */
@@ -261,7 +268,8 @@ export function applySeasonUi() {
   const L = look(), id = L?.id || "", base = seasonBase(L), H = document.documentElement;
   [...H.classList].filter((c) => c.startsWith("season-")).forEach((c) => H.classList.remove(c));
   let st = document.getElementById("season-style");
-  const ic = base === "xmas" || base === "carnival" ? `-${base}` : "", icon = document.querySelector('link[rel="icon"]'), want = `./assets/favicon${ic}.svg`; // the tab icon follows (the home-screen icon stays: phones keep it)
+  const hat = hatOn(L); H.classList.toggle("kt-hat", hat);
+  const ic = hat || base === "carnival" ? `-${base}` : "", icon = document.querySelector('link[rel="icon"]'), want = `./assets/favicon${ic}.svg`; // the tab icon follows (the home-screen icon stays: phones keep it)
   if (icon && icon.getAttribute("href") !== want) icon.setAttribute("href", want);
   const touch = document.querySelector('link[rel="apple-touch-icon"]'), th = `./assets/pwa/apple-touch-icon${ic}.png`;
   if (touch && touch.getAttribute("href") !== th) touch.setAttribute("href", th);
