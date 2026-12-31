@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Katan" />
     <title>Katan</title>
-    <style>html.season-xmas { --kt-xmas: inline; } html.season-carnival { --kt-carnival: inline; }</style>
+    <style>html.kt-hat { --kt-xmas: inline; } html.season-carnival { --kt-carnival: inline; }</style>
     <script>
       // w92 the seasonal look before first paint, so the splash logo and the tab icon never change under your eyes (src/themes/season.js look() has the same rule)
       (function () {
@@ -20,9 +20,11 @@
           if (f === "none" || ls.getItem("colonist.season") === "off") x = false; else if (f) x = f === "xmas" || f === "newyear"; else x = !navigator.webdriver && (m === 12 || (m === 1 && d.getDate() <= 6));
           // w104 Carnival: Friday to Tuesday before Ash Wednesday (Easter - 51 .. - 47 days; src/themes/season.js has the same rule)
           var cv = false; if (f === "none" || ls.getItem("colonist.season") === "off") cv = false; else if (f) cv = f === "carnival"; else if (!navigator.webdriver) { var y = d.getFullYear(), a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l7 = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, mm = Math.floor((a + 11 * h + 22 * l7) / 451), em = Math.floor((h + l7 - 7 * mm + 114) / 31), ed = (h + l7 - 7 * mm + 114) % 31 + 1, k = Math.round((new Date(y, m - 1, d.getDate()) - new Date(y, em - 1, ed)) / 864e5); cv = k >= -51 && k <= -47; }
-          var sk = x ? "xmas" : cv ? "carnival" : "";
-          if (sk) { document.documentElement.classList.add("season-" + sk); var l = document.querySelector('link[rel="icon"]'); if (l) l.href = "./assets/favicon-" + sk + ".svg";
-            var at = document.querySelector('link[rel="apple-touch-icon"]'); if (at) at.href = "./assets/pwa/apple-touch-icon-" + sk + ".png"; } } catch (e) {} // (the manifest keeps its one address: sw.js gives it the season's icons)
+          var hat = x && (f ? f === "xmas" : m === 12 && d.getDate() <= 26); // the Christmas hat (logo and icons): 1 to 26 December
+          var sk = x ? "xmas" : cv ? "carnival" : "", ik = x ? (hat ? "-xmas" : "") : "-" + sk;
+          if (hat) document.documentElement.classList.add("kt-hat");
+          if (sk) { document.documentElement.classList.add("season-" + sk); var l = document.querySelector('link[rel="icon"]'); if (l) l.href = "./assets/favicon" + ik + ".svg";
+            var at = document.querySelector('link[rel="apple-touch-icon"]'); if (at) at.href = "./assets/pwa/apple-touch-icon" + ik + ".png"; } } catch (e) {} // (the manifest keeps its one address: sw.js gives it the season's icons)
       })();
     </script>
     <script>
@@ -97,7 +99,7 @@
     </script>
     <!-- v1.27: fetch the start-up modules in parallel (without these the browser only finds each import after parsing its parent: one round trip per level).
          Same URLs as the imports (game.js keeps its ?v=); a stale entry costs one extra fetch, a missing one only its head start. -->
-    <link rel="modulepreload" href="./src/game.js?v=2235" />
+    <link rel="modulepreload" href="./src/game.js?v=2236" />
     <link rel="modulepreload" href="./src/i18n.js" />
     <link rel="modulepreload" href="./src/i18n-nl.js" />
     <link rel="modulepreload" href="./src/themes/manager.js" />
@@ -304,33 +306,33 @@
     </script>
     <!-- v1.27: the stylesheets follow the splash, so the splash paints while they load (the app below still waits for them).
          Legacy styles sit in a low-priority cascade layer: the themed CSS below always wins -->
-    <style>@import url("./styles.css?v=2235") layer(legacy);</style>
-    <link rel="stylesheet" href="./themes/base.css?v=2235" />
-    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2235" />
-    <link rel="stylesheet" href="./themes/theme-wood.css?v=2235" />
-    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2235" />
-    <link rel="stylesheet" href="./themes/theme-classic.css?v=2235" />
-    <link rel="stylesheet" href="./themes/six.css?v=2235" />
-    <link rel="stylesheet" href="./themes/seafarers.css?v=2235" />
-    <link rel="stylesheet" href="./themes/hotseat.css?v=2235" />
-    <link rel="stylesheet" href="./themes/stats.css?v=2235" />
-    <link rel="stylesheet" href="./themes/avatar.css?v=2235" />
-    <link rel="stylesheet" href="./themes/avatar-detail.css?v=2235" />
-    <link rel="stylesheet" href="./themes/review.css?v=2235" />
-    <link rel="stylesheet" href="./themes/review-ai.css?v=2235" />
-    <link rel="stylesheet" href="./themes/sunny-night.css?v=2235" />
-    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2235" />
-    <link rel="stylesheet" href="./themes/theme-paper.css?v=2235" />
-    <link rel="stylesheet" href="./themes/profiles.css?v=2235" />
-    <link rel="stylesheet" href="./themes/history.css?v=2235" />
-    <link rel="stylesheet" href="./themes/lessons.css?v=2235" />
-    <link rel="stylesheet" href="./themes/bots.css?v=2235" />
-    <link rel="stylesheet" href="./themes/coherence.css?v=2235" />
-    <link rel="stylesheet" href="./themes/i18n.css?v=2235" />
-    <link rel="stylesheet" href="./themes/shell.css?v=2235" />
-    <link rel="stylesheet" href="./themes/daily.css?v=2235" />
-    <link rel="stylesheet" href="./themes/post.css?v=2235" />
-    <link rel="stylesheet" href="./themes/feedback.css?v=2235" />
+    <style>@import url("./styles.css?v=2236") layer(legacy);</style>
+    <link rel="stylesheet" href="./themes/base.css?v=2236" />
+    <link rel="stylesheet" href="./themes/theme-sunny.css?v=2236" />
+    <link rel="stylesheet" href="./themes/theme-wood.css?v=2236" />
+    <link rel="stylesheet" href="./themes/theme-silhouette.css?v=2236" />
+    <link rel="stylesheet" href="./themes/theme-classic.css?v=2236" />
+    <link rel="stylesheet" href="./themes/six.css?v=2236" />
+    <link rel="stylesheet" href="./themes/seafarers.css?v=2236" />
+    <link rel="stylesheet" href="./themes/hotseat.css?v=2236" />
+    <link rel="stylesheet" href="./themes/stats.css?v=2236" />
+    <link rel="stylesheet" href="./themes/avatar.css?v=2236" />
+    <link rel="stylesheet" href="./themes/avatar-detail.css?v=2236" />
+    <link rel="stylesheet" href="./themes/review.css?v=2236" />
+    <link rel="stylesheet" href="./themes/review-ai.css?v=2236" />
+    <link rel="stylesheet" href="./themes/sunny-night.css?v=2236" />
+    <link rel="stylesheet" href="./themes/sunny-dusk.css?v=2236" />
+    <link rel="stylesheet" href="./themes/theme-paper.css?v=2236" />
+    <link rel="stylesheet" href="./themes/profiles.css?v=2236" />
+    <link rel="stylesheet" href="./themes/history.css?v=2236" />
+    <link rel="stylesheet" href="./themes/lessons.css?v=2236" />
+    <link rel="stylesheet" href="./themes/bots.css?v=2236" />
+    <link rel="stylesheet" href="./themes/coherence.css?v=2236" />
+    <link rel="stylesheet" href="./themes/i18n.css?v=2236" />
+    <link rel="stylesheet" href="./themes/shell.css?v=2236" />
+    <link rel="stylesheet" href="./themes/daily.css?v=2236" />
+    <link rel="stylesheet" href="./themes/post.css?v=2236" />
+    <link rel="stylesheet" href="./themes/feedback.css?v=2236" />
     <div class="app" id="app">
       <header class="topbar" id="topbar">
         <div class="brand">
@@ -564,7 +566,7 @@
     </div>
     <div id="fxLayer" aria-hidden="true"></div>
 
-    <script type="module" src="./src/game.js?v=2235"></script>
+    <script type="module" src="./src/game.js?v=2236"></script>
     <script>
       // Updates: sw.js and its imports are never taken from the HTTP cache (updateViaCache), the
       // registration is re-checked whenever the app comes back to the foreground, and a new
