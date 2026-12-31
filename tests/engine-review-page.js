@@ -1,6 +1,6 @@
 // The review by the new engine in the real page (src/review-engine.js): the panel on the Game tab, nothing loaded before Start (automatic review off), progress, Stop, Continue, the page with
 // every choice next to the classic review, no failed choice, taps of 44 px, no sideways scroll.   node tests/engine-review-page.js [PORT=8961] [DIR for pictures]     env LG=nl W=390 DARK=1 GAME=id PLAY=3 (a new game with so many players) APP=another folder to serve
-const http = require("http"), fs = require("fs"), path = require("path"), { open, games, importGames, sleep } = require("./lessons194-lib.js");
+const http = require("http"), fs = require("fs"), path = require("path"), { open, games, hardBots, importGames, sleep } = require("./lessons194-lib.js");
 const PORT = +(process.argv[2] || 8961), DIR = process.argv[3], LG = process.env.LG || "nl", WI = +(process.env.W || 390), ROOT = process.env.APP || path.join(__dirname, "..");
 const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 let bad = 0; const check = (ok, m, x = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${m}${x === "" ? "" : `  (${x})`}`); if (!ok) bad++; };
@@ -13,8 +13,8 @@ let bad = 0; const check = (ok, m, x = "") => { console.log(`${ok ? "PASS" : "FA
     const { person } = require("./engine-seat-person.js"); await S((n) => window.__colonistGame.startNewGame({ mode: "classic", board: "island", map: "balanced", numBots: n - 1, botStyleMode: "all", allPreset: "expert" }), +process.env.PLAY);
     await S(() => { const g = window.__colonistGame, x = g._speedSlider?.(); if (x) { x.value = x.min; if (g.botStepMs() > 450) x.value = x.max; } }); let l = ""; const t = Date.now(); while (l !== "over" && Date.now() - t < 240000) { l = await S(person); await page.waitForTimeout(l === "wait" ? 100 : 30); }
     check(l === "over", `a game with ${process.env.PLAY} players played to the end`, `${Math.round((Date.now() - t) / 1000)} s`); await sleep(2500); id = await S(async () => { const g = window.__colonistGame; await g.histArchive?.(); return g._rv.id; });
-  } else { const g = games().find((x) => x.meta.id === (process.env.GAME || "mwbvik30avfn")); await importGames(page, [g], { rows: true }); id = g.meta.id; }
-  const openIt = async () => { await page.waitForFunction((i) => window.__colonistGame.hist.metas.some((m) => m.id === i), id, { timeout: 30000 }); await S((i) => window.__colonistGame.histView(i, "review", 0), id); await page.waitForSelector("[data-engp]", { timeout: 30000 }); await sleep(500); };
+  } else { const g = hardBots(games().find((x) => x.meta.id === (process.env.GAME || "mwbvik30avfn"))); await importGames(page, [g], { rows: true }); id = g.meta.id; }
+  const openIt = async () => { await page.waitForFunction((i) => window.__colonistGame.hist.metas.some((m) => m.id === i), id, { timeout: 30000 }); await S((i) => window.__colonistGame.histView(i, "review", 0), id); await page.waitForSelector("[data-engp]", { timeout: 30000 }); await page.click('[data-epside="engine"]'); await sleep(500); };
   await openIt(); await page.locator("[data-engp]").scrollIntoViewIfNeeded(); await sleep(200); await shot("before");
   check(!asked.length, "nothing of the engine is loaded before Start", asked.join(","));
   const t0 = Date.now(); await page.click('[data-re="start"]'); await page.waitForFunction(() => { const g = window.__colonistGame; return Object.keys(g._rv.engv[g._rvPid].rows).length >= 3; }, null, { timeout: 90000 }); await page.click("[data-gmeng]"); await page.waitForSelector(".gm-engrev"); await sleep(300); await shot("busy");

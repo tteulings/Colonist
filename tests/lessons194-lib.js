@@ -26,4 +26,9 @@ async function open(port, { w = 360, h = 780, lang = "nl", locale } = {}) {
 async function importGames(page, gs, { rows = false } = {}) {
   for (const g of gs) await page.evaluate(async ({ g, rows }) => { const H = window.__colonistGame.hist; await H.open(); const m = { ...g.meta }; if (!rows) delete m.lr; await H.put(m, g.rec, { quiet: true }); }, { g, rows });
 }
-module.exports = { games, fixture, open, importGames, sleep };
+/** the same game with three Hard bots (dials and name; the moves stay): the review's first side goes by the strength of the bots (src/engine/versions.js REVIEW_LEVEL) */
+function hardBots(game) {
+  const D = { placement: "complex", expansion: "complex", trading: "balanced", devCards: "strategic", awareness: "advanced" }, up = (ps) => ps.forEach((p) => { if (p.strategy) p.strategy = { ...D }; if (p.personality) p.personality = "expert"; });
+  const c = JSON.parse(JSON.stringify(game)), r0 = c.rec.rv.recs[0], st = JSON.parse(r0.st); up(st.players); r0.st = JSON.stringify(st); up(c.rec.state.players); c.meta.seats.forEach((x) => { if (x.prof) x.prof = "expert"; }); return c;
+}
+module.exports = { hardBots, games, fixture, open, importGames, sleep };

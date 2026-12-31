@@ -8,8 +8,9 @@ import { isNL } from "./i18n.js";
 import { moveTerse } from "./post-text.js";
 import { qLabel, luckSettled } from "./post-ui.js";
 import { qualityOf } from "./review/coach-rules.js";
-import { engineCovers } from "./bot-profile-ui.js";
-import { ENGINE_VERSIONS, CURRENT } from "./engine/versions.js";
+import { engineCovers, profileOf } from "./bot-profile-ui.js";
+import { getBot } from "./sim/bots/registry.js";
+import { ENGINE_VERSIONS, CURRENT, REVIEW_STARTS, REVIEW_LEVEL, MEASURED_LEVEL } from "./engine/versions.js";
 
 const T = {
   en: { back: "Back to the review", title: "New engine", sides: "Which review", eng: "New engine", cls: "Classic review", clsRun: (p) => `Classic · ${p}%`, below: "Classic review", start: "Start", stop: "Stop", go: "Continue", load: "Loading the engine…", opts: "Options",
@@ -18,7 +19,8 @@ const T = {
     you: "You", best: "Engine", old: "Classic", same: "Same move", even: "About equal", small: "Small difference", clear: "Clear difference", none: "No number", later: "not checked yet", notIn: "not counted there", pm: "Differences in win chance. ± is the 95% margin.", view: "Order", byTurn: "In turn order", byLoss: "Biggest first", diffs: "Hide same moves", empty: "No choices to show", again: (v) => `Check again with ${v}`, noChoice: "no real choice",
     costs: (d, e) => `${d} less win chance (±${e})`, about: (d, e) => `${d} (±${e}): too close to call`, ahead: "your move is not behind", setup: "Set-up", turn: (n) => `Turn ${n}`, roll: "Roll the dice", discard: "Discard", gone: "This choice failed",
     oMargin: "Margin (95%)", oMarginV: (x) => `usually ±${x}`, oFut: "Futures", oFutV: (n) => `about ${n} per choice`, oWho: "Players", oWhoV: "you as Hard, bots as themselves", oWhoE: "you and the engine as Hard, other bots as themselves", oVer: "Version",
-    start: "The start is judged by the classic review.", honest: "The margin covers only the noise of the sampled futures, not errors of the value model. A difference inside its margin counts as about equal.",
+    weak: "Measured against strong bots, not these.", weakWhy: "Against Easy and Medium bots, 16 of its differences were played out to the end: 8 agreed, 3 were clearly the other way round, 5 stayed undecided.",
+    startBy: "The start is judged by the classic review.", honest: "The margin covers only the noise of the sampled futures, not errors of the value model. A difference inside its margin counts as about equal.",
     lim: "What this does not do", L: ["It plays a sample of possible futures.", "The win chance has not been checked against real results (not calibrated).", "The loss shown is on average a little too high, because the best move is picked from noisy numbers.",
       "About equal: the difference is not above its margin, is 0.1% or less, or your move is not behind.", "It knows only what you could see: hidden cards are guessed.", "Its view of ending a turn leaves out offers you could have made."],
     miss: (n) => `Not weighed in this game: ${n} trades with players. The game does not record the full offer.`, miss0: "Refused offers, counter-offers and who you robbed are not recorded, so they are not weighed." },
@@ -28,7 +30,8 @@ const T = {
     you: "Jij", best: "Engine", old: "Klassiek", same: "Zelfde zet", even: "Ongeveer gelijk", small: "Klein verschil", clear: "Duidelijk verschil", none: "Geen getal", later: "nog niet bekeken", notIn: "telt daar niet mee", pm: "Verschillen in winstkans. ± is de marge van 95%.", view: "Volgorde", byTurn: "Op beurt", byLoss: "Grootste eerst", diffs: "Zelfde zet verbergen", empty: "Geen keuzes om te tonen", again: (v) => `Opnieuw met ${v}`, noChoice: "geen echte keuze",
     costs: (d, e) => `${d} minder winstkans (±${e})`, about: (d, e) => `${d} (±${e}): te dicht bij elkaar`, ahead: "jouw zet ligt niet achter", setup: "Start", turn: (n) => `Beurt ${n}`, roll: "Dobbelen", discard: "Afleggen", gone: "Deze keuze mislukte",
     oMargin: "Marge (95%)", oMarginV: (x) => `meestal ±${x}`, oFut: "Toekomsten", oFutV: (n) => `ongeveer ${n} per keuze`, oWho: "Spelers", oWhoV: "jij als Moeilijk, bots als zichzelf", oWhoE: "jij en de engine als Moeilijk, andere bots als zichzelf", oVer: "Versie",
-    start: "De start wordt beoordeeld door de klassieke review.", honest: "De marge dekt alleen het toeval van de getrokken toekomsten, niet fouten van het waardemodel. Een verschil binnen de marge telt als ongeveer gelijk.",
+    weak: "Gemeten tegen sterke bots, niet deze.", weakWhy: "Tegen de bots Makkelijk en Gemiddeld zijn 16 van haar verschillen uitgespeeld tot het einde: 8 klopten, 3 waren duidelijk andersom, 5 bleven onbeslist.",
+    startBy: "De start wordt beoordeeld door de klassieke review.", honest: "De marge dekt alleen het toeval van de getrokken toekomsten, niet fouten van het waardemodel. Een verschil binnen de marge telt als ongeveer gelijk.",
     lim: "Wat dit niet doet", L: ["Het speelt een steekproef van mogelijke toekomsten.", "De winstkans is niet getoetst aan echte uitslagen (niet gekalibreerd).", "Het getoonde verlies is gemiddeld iets te hoog, omdat de beste zet uit ruizige getallen wordt gekozen.",
       "Ongeveer gelijk: het verschil komt niet boven zijn marge uit, is hoogstens 0,1%, of jouw zet ligt niet achter.", "Het weet alleen wat jij kon zien: verborgen kaarten worden geschat.", "Bij beurt beëindigen tellen aanbiedingen die je had kunnen doen niet mee."],
     miss: (n) => `Niet gewogen in dit potje: ${n} keer ruilen met spelers. Het potje bewaart niet het hele aanbod.`, miss0: "Geweigerde aanbiedingen, tegenboden en wie je beroofde worden niet bewaard, dus ook niet gewogen." },
@@ -43,7 +46,8 @@ const tryv = (f, d = null) => { try { return f(); } catch (_) { return d; } };
  *  another version stays, under its own version, until the person asks for a new one. */
 function store(R, pid) {
   const s = ((R.engv ||= {})[pid] ||= now());
-  for (const [i, r] of Object.entries(s.rows)) if (r.k === "setup") { delete s.rows[i]; if (s.todo) s.todo = s.todo.filter((x) => x !== +i); } // (results from before 31 Dec 2026 hold start picks: those are the classic review's)
+  if (REVIEW_STARTS) { if (s.none?.start) { delete s.none.start; s.done = false; } } // (made without the start picks: they are still to be weighed)
+  else for (const [i, r] of Object.entries(s.rows)) if (r.k === "setup") { delete s.rows[i]; if (s.todo) s.todo = s.todo.filter((x) => x !== +i); (s.none ||= {}).start = (s.none.start || 0) + 1; }
   return s;
 }
 const keep = (g) => { try { g._rvSave?.(); } catch (e) { console.warn("engine review not saved", e); } };
@@ -52,14 +56,17 @@ const good = (s) => Object.values(s.rows).filter((r) => !r.failed), behind = (r)
 const own = (g, pid = g._rvPid) => !!g.players?.[pid]?.isHuman && !!g._rv?.recs?.length && !!g.winner && !g._rvMid && typeof Worker !== "undefined";
 /** is the new engine's side there: a person's own finished game of a kind the engine plays */
 export const engineHere = (g, pid) => own(g, pid) && engineCovers(g);
+/** are all bots of this game at least this strong? (a mix of one's own counts as weaker) */
+const botsFrom = (g, level) => g.players.every((p) => { if (p.isHuman) return true; const f = tryv(() => profileOf(g, p)); return (p.strategy?.policy === "engine" ? 5 : f && !f.custom ? getBot(f.key)?.level ?? 0 : 0) >= level; });
+const first = (g) => Number.isFinite(REVIEW_LEVEL) && botsFrom(g, REVIEW_LEVEL), measured = (g) => botsFrom(g, MEASURED_LEVEL); // the engine's side first (and by itself) | the bots it was measured against
 const autoOn = () => tryv(() => localStorage.getItem("colonist_review_auto") !== "off", true);
 const jobOf = (g, pid = g._rvPid) => { const j = g._engJob; return j && g._rv && j.id === g._rv.id && j.pid === pid ? j : null; };
 /** the seat it starts for by itself: the one person of the game; pass & play: the person whose review is open */
 const autoPid = (g) => tryv(() => g._rvSoloPid?.()) ?? (g._rvEl && g.players?.[g._rvPid]?.isHuman ? g._rvPid : null);
 /** would it still start by itself for this game? (not after Stop, a failure, or for a result there is) */
 function wants(g) {
-  const pid = autoPid(g); if (pid == null || !autoOn() || g.labMode || g._replay || !engineHere(g, pid) || g._engFail === g._rv.id) return false;
-  const s = g._rv.engv?.[pid]; return !s || (!s.done && !s.stopped && !Object.values(s.rows).some((r) => r.failed));
+  const pid = autoPid(g); if (pid == null || !autoOn() || g.labMode || g._replay || !engineHere(g, pid) || !first(g) || g._engFail === g._rv.id) return false;
+  const s = g._rv.engv?.[pid] && store(g._rv, pid); return !s || (!s.done && !s.stopped && !Object.values(s.rows).some((r) => r.failed));
 }
 /** your own classic check comes first (or was stopped); the check of the bots may go on beside it */
 const mayGo = (g, pid) => !g._rv.again && (tryv(() => g._rvReviewComplete(pid), false) || !!g._rv.revs?.[pid]?.stopped) && (luckSettled(g) || !!tryv(() => g._ldReady()));
@@ -85,9 +92,9 @@ function status(g, pid = g._rvPid) {
   const btn = (k, l, pri = true) => `<button type="button" class="px-btn${pri ? " pri" : ""}" data-re="${k}">${esc(l)}</button>`;
   if (j) { const per = rows.length ? rows.reduce((a, r) => a + (r.ms || 0), 0) / rows.length / 1000 : 1; return { run: true, p: all ? Math.round((100 * rows.length) / all) : 0, txt: j.paused ? w.paused : all ? `${w.prog(rows.length, all)} · ${w.left((all - rows.length) * per)}` : w.load, btn: btn("stop", w.stop, false) }; }
   if (g._engFail === g._rv.id) return { txt: w.fail, btn: btn("start", w.start) };
-  if (s.done) return { txt: w.found(rows.filter(behind).length), btn: "" };
+  if (s.done) return { txt: !measured(g) ? w.weak : w.found(rows.filter(behind).length), btn: "" };
   if (rows.length) return { txt: w.stopped(n, all), btn: btn("start", w.go) };
-  return wants(g) ? { txt: w.wait, btn: btn("start", w.start, false) } : { txt: w.idle, btn: btn("start", w.start) };
+  return wants(g) ? { txt: w.wait, btn: btn("start", w.start, false) } : { txt: measured(g) ? w.idle : w.weak, btn: btn("start", w.start) };
 }
 function putStatus(el, t) {
   if (!el) return; const run = t.run && el.querySelector(".ep-run");
@@ -96,7 +103,7 @@ function putStatus(el, t) {
 }
 
 // ── the panel on the Game tab ──
-const side = (g) => (g._engSide?.id === g._rv?.id && g._engSide.v === "classic" ? "classic" : "engine");
+const side = (g) => (g._engSide?.id === g._rv?.id ? g._engSide.v : first(g) ? "engine" : "classic"); // first the side that was measured for these opponents
 function showSide(g, v) { g._engSide = { id: g._rv?.id, v }; }
 /** The panel: New engine | Classic review. Where the engine is not there (a bot's page, other modes): the classic control alone. */
 export function reviewPanel(g, notes = "") {
@@ -113,7 +120,7 @@ const med = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : null);
 function optsHtml(g, s) {
   const w = W(), rows = good(s), pm = med(rows.filter((r) => r.diff).map((r) => r.diff.pm)), f = med(rows.map((r) => r.futures).filter(Boolean)), e = g.players.some((p) => !p.isHuman && p.strategy?.policy === "engine");
   const li = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : "");
-  return `<div class="ep-opts" id="ep-opts"><dl>${li(w.oMargin, pm != null && w.oMarginV(num(pm)))}${li(w.oFut, f && w.oFutV(f))}${li(w.oWho, e ? w.oWhoE : w.oWhoV)}${li(w.oVer, s.v)}</dl><p>${esc(w.start)}</p><p>${esc(w.honest)}</p>${s.done && !isNow(s) ? `<button type="button" class="px-btn" data-re="start">${esc(w.again(CURRENT))}</button>` : ""}</div>`;
+  return `<div class="ep-opts" id="ep-opts"><dl>${li(w.oMargin, pm != null && w.oMarginV(num(pm)))}${li(w.oFut, f && w.oFutV(f))}${li(w.oWho, e ? w.oWhoE : w.oWhoV)}${li(w.oVer, s.v)}</dl>${REVIEW_STARTS ? "" : `<p>${esc(w.startBy)}</p>`}${measured(g) ? "" : `<p>${esc(w.weakWhy)}</p>`}<p>${esc(w.honest)}</p>${s.done && !isNow(s) ? `<button type="button" class="px-btn" data-re="start">${esc(w.again(CURRENT))}</button>` : ""}</div>`;
 }
 function paintPanel(g) {
   const el = g._rvEl?.querySelector("[data-engp]"), q = (k) => el?.querySelector(`[data-ep="${k}"]`); if (!q("st") || !engineHere(g)) return;
@@ -146,7 +153,7 @@ function draw(g) {
   set(el.querySelector("[data-re-view]"), `<p class="px-fn">${esc(w.pm)}</p><div class="re-tgs" role="group" aria-label="${esc(w.view)}">${tog("turn", !U.big, w.byTurn)}${tog("big", U.big, w.byLoss)}${tog("diff", U.diff, w.diffs)}</div>`);
   const shown = rows.filter((r) => !(U.diff && r.label === "same")); if (U.big) shown.sort((a, b) => loss(b) - loss(a) || a.i - b.i);
   set(el.querySelector("[data-re-rows]"), shown.map((r) => rowHtml(by, r, complete)).join("") || `<li class="re-row">${esc(w.empty)}</li>`); el.querySelector("[data-re-list]").hidden = !rows.length;
-  set(el.querySelector("[data-re-lim]"), [w.start, w.honest, ...w.L, ...(tr ? [w.miss(tr)] : []), w.miss0].map((x) => `<li>${esc(x)}</li>`).join(""));
+  set(el.querySelector("[data-re-lim]"), [...(REVIEW_STARTS ? [] : [w.startBy]), w.honest, ...w.L, ...(tr ? [w.miss(tr)] : []), w.miss0].map((x) => `<li>${esc(x)}</li>`).join(""));
 }
 
 // ── the work ──

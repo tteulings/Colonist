@@ -7,6 +7,7 @@
 //   * The best move is picked from a noisy race, so the shown loss is on average a little too high: the page says so.
 import { loadPosition } from "../sim/core/load.js";
 import { redact, playedMove } from "../sim/index.js";
+import { REVIEW_STARTS } from "./versions.js";
 
 export const Z = 1.96, TINY = 1; // the margin in standard errors; tenths of a point that say nothing
 export const BIG = 0.03; // 3 points of win chance, as on the comparison page
@@ -71,6 +72,5 @@ export function makeReviewer(g, choose) {
     return { kind: m.kind, label: labelOf(w), played: say(m.must), best: say(w.best), diff: d && d.se != null ? { m: d.m, se: d.se, pm: Z * d.se, n: d.n } : null, futures: r.futures, ms: r.ms };
   };
 }
-/** Does the review ask the engine about this record? (null: yes, else why not; without loading it: the page counts them first) The start is judged by the classic review
- *  only (31 Dec 2026): played out to the end, the sign of the engine's difference on a start spot turned round with the strength of the opponents. */
-export const asks = (rec) => (rec.k === "setup" ? "start" : questionOf(rec).none || null);
+/** Does the review ask the engine about this record? (null: yes, else why not; without loading it: the page counts them first) Start picks: versions.js REVIEW_STARTS. */
+export const asks = (rec) => (rec.k === "setup" && !REVIEW_STARTS ? "start" : questionOf(rec).none || null);
