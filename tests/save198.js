@@ -123,9 +123,11 @@ const win = (page) => page.evaluate(() => { const g = window.__colonistGame; con
     await page.evaluate(() => localStorage.setItem("colonist_lang", "nl")); await page.reload();
     await page.waitForFunction(() => window.__colonistGame && document.body.dataset.gameReady, null, { timeout: 30000 });
     await playTo(page, 2);
+    // other toasts of the running game may come and go: keep every text a toast has shown, and wait for the one about the storage
+    await page.evaluate(() => { const seen = (window.__toasts = []), look = () => document.querySelectorAll(".toast").forEach((t) => { const x = t.textContent.trim(); if (x && !seen.includes(x)) seen.push(x); }); new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true }); });
     await page.evaluate(() => { const g = window.__colonistGame; localStorage.removeItem("colonist_save_v3"); for (let n = 0, sz = 1e6; sz >= 1; sz = Math.floor(sz / 10)) for (;;) { try { localStorage.setItem("pad" + n++, "x".repeat(sz)); } catch (_) { break; } } g.turn += 1; g._lastSavedJson = null; g._saveWarned = 0; g.saveToStorage(); });
-    await sleep(800);
-    const nlT = await page.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.textContent.trim()).join("|"));
+    await page.waitForFunction(() => window.__toasts.some((x) => /opslag van dit apparaat is vol|storage is full/.test(x)), null, { timeout: 8000 }).catch(() => {});
+    const nlT = await page.evaluate(() => window.__toasts.join("|"));
     check(/opslag van dit apparaat is vol/.test(nlT) && !/storage is full/.test(nlT), "S3 the quota toast is Dutch in NL", nlT);
     await ctx.close();
   }
