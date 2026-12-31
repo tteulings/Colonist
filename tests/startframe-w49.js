@@ -116,7 +116,7 @@ const STATE = () => {
     ok(JSON.stringify([...S.sbo].sort((a, c) => a - c)) === JSON.stringify(outD), `${tag}: R3 every house outside the top 15 has its dashed mark on the board`, { sbo: S.sbo, outD });
     ok(!S.onPill.length, `${tag}: R3 no letter on a harbour badge`, S.onPill);
     const fr = lang === "nl" ? "op jouw beurt" : "on your turn";
-    ok(S.svd.find((c) => c.k === "seat")?.text.includes(fr) && S.svd.filter((c) => /^pick/.test(c.k)).every((c) => /pp$/.test(c.text)), `${tag}: R3 the summary chips name their moment ("${fr}") and the picks are in pp`, S.svd);
+    ok(S.svd.find((c) => c.k === "seat")?.text.includes(fr) && S.svd.filter((c) => /^pick/.test(c.k)).every((c) => /%$/.test(c.text)), `${tag}: R3 the summary chips name their moment ("${fr}") and the picks are in %`, S.svd);
     ok(S.align.every((d) => d <= 4), `${tag}: R3 a seat's name sits level with its first chip`, S.align);
     ok(S.inf.length >= 3 && S.inf.every(([w, h]) => w >= 43.5 && h >= 43.5), `${tag}: R3 the (i) buttons are 44 px`, S.inf);
     // R5

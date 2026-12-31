@@ -400,7 +400,7 @@ html[data-motion="reduced"] .ls-sheet.in { animation: none; }
 .gs-look.gs-card { padding: 12px; }
 .gs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
 .gs-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px 9px; border-radius: 14px; border: var(--btn-border); background: var(--btn); background-image: var(--btn-image, none); color: var(--btn-ink); box-shadow: var(--btn-shadow); font: 800 14px/1.2 var(--font-body); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.gs-tile { justify-content: center; min-height: 88px; }
+.gs-tile { justify-content: flex-start; min-height: 88px; } /* (from the top: icons and titles level, whatever the length of the small line) */
 .gs-tile .ic { flex: none; width: 22px; height: 22px; font-size: var(--fs-xxl); color: var(--primary); margin-bottom: 2px; }
 .gs-tile b { font-weight: 800; }
 .gs-tile small { font: 650 11px/1.2 var(--font-body); color: var(--ink-soft); text-align: center; }

@@ -347,6 +347,7 @@ export const ReviewGameMixin = {
     const pop = document.createElement("div");
     pop.className = "rv-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Review progress");
     root.appendChild(pop);
+    const tabs = root.querySelector(".rv-tabs"); if (tabs?.offsetParent) pop.style.top = `${Math.round(tabs.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 6)}px`; // under the tabs: they stay in reach while a check runs
     this._rvChipPop(root, pop);
     host.querySelector("[data-rvchip]")?.setAttribute("aria-expanded", "true");
     const off = (e) => { if (!pop.isConnected) { document.removeEventListener("click", off, true); return; } if (pop.contains(e.target) || e.target.closest?.("[data-rvchip]")) return; pop.remove(); host.querySelector("[data-rvchip]")?.setAttribute("aria-expanded", "false"); document.removeEventListener("click", off, true); };

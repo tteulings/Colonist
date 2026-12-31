@@ -65,7 +65,7 @@ const READY = () => { const g = window.__colonistGame; try { const L = g._lkStat
           ring: scroll.querySelectorAll(".mk-ring").length, standings: scroll.querySelectorAll(".px-sb, .px-stand").length,
           pts: [...t.querySelectorAll("thead th.hd")].map((th) => !!th.querySelector(".gm-pt [data-fact], .gm-pt")),
           rows: [...t.querySelectorAll("tbody th.lab")].map((e) => e.innerText.trim()).join(),
-          foot: [...t.querySelectorAll("tfoot tr")].map((r) => r.className.split(" ")[0]).join(), footL: [...t.querySelectorAll("tfoot th.lab")].map((e) => e.innerText.trim()).join(), stNote: document.querySelector("[data-gmtable] .qt-st")?.innerText || "",
+          foot: [...t.querySelectorAll("tfoot tr")].map((r) => r.className.split(" ")[0]).join(), footL: [...t.querySelectorAll("tfoot th.lab")].map((e) => e.innerText.trim()).join(), stNote: document.querySelector("[data-gmtable] .qt-st")?.textContent || "",
           chev: { start: !!t.querySelector("tfoot tr.st button[data-pxtab=start] svg"), luck: !!t.querySelector("tfoot tr.lk button[data-pxtab=luck] svg") },
           acc: (() => { const ids = [...t.querySelectorAll("thead th.hd")].map((th) => +[...th.classList].find((c) => /^pc-\d+$/.test(c)).slice(3)); return [...t.querySelectorAll("tfoot tr.ac td")].map((td, i) => ({ q: ids[i], n: PF.fact(`q.n:${ids[i]}`)?.value ?? null, t: td.innerText.trim() })); })(),
           st: cells("tfoot tr.st", "startCost"), lk: cells("tfoot tr.lk", "luck"),

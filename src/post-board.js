@@ -150,7 +150,7 @@ export function movesBoard(g, m, rowOf) {
   const cnt = {}; marks.forEach((d) => { const q = starOf(d) ? "star" : qualityOf(d); cnt[q] = (cnt[q] || 0) + 1; });
   const LEG = ["great", "star", ...QUALITY.filter((q) => q !== "great")];
   LEG.forEach((q) => { if (cnt[q]) m.F.put(`mb.${q}`, pid, "count", cnt[q], "fact.mbMarks", "board marks"); }); // the legend's counts: the marks on the board per quality (facts, like every number on screen)
-  const lg = `<div class="mb-lg" data-mblg>${LEG.filter((q) => cnt[q]).map((q) => `<span data-mbq="${q}">${q === "star" ? qiIcon("good", 16, true) : qiIcon(q, 16)}${m.F.n(`mb.${q}`)}<span data-i18n-skip>${esc(qLabel(q))}</span></span>`).join("")}${ghosts.length ? `<span class="gh"><i class="mb-gh" aria-hidden="true"></i>Better spot</span>` : ""}</div>`;
+  const lg = `<div class="mb-lg" data-mblg><span>On the board:</span>${LEG.filter((q) => cnt[q]).map((q) => `<span data-mbq="${q}">${q === "star" ? qiIcon("good", 16, true) : qiIcon(q, 16)}${m.F.n(`mb.${q}`)}<span data-i18n-skip>${esc(qLabel(q))}</span></span>`).join("")}${ghosts.length ? `<span class="gh"><i class="mb-gh" aria-hidden="true"></i>Better spot</span>` : ""}</div>`;
   const all = [...new Map([...marks, ...ghosts].map((d) => [d.i, d])).values()].sort((a, b) => a.i - b.i);
   const rows = all.map((d) => `<div class="mb-row" data-mbrow="${d.i}"${d.i === sel ? "" : " hidden"}>${rowOf(d).replace(/ data-rvj="/g, ' data-mbgo="').replace(/ data-rvq="[^"]*"/g, "").replace(/ data-fam="[^"]*"/g, "")}<button type="button" class="px-link mb-find" data-mbfind="${d.i}">Find it in the list${IC.chev}</button></div>`).join("");
   const live = (() => { try { return g._rvReviewComplete(pid) ? "" : `<p class="px-fn mb-live">Still checking: more marks appear as moves are checked.</p>`; } catch (_) { return ""; } })();
@@ -339,10 +339,9 @@ export function startBoard(g, m, pid, det = null) {
     const pickLab = esc(you ? f("your pick {n}", { n: p.n }) : f("pick {n}", { n: p.n }));
     if (!(p.sp && X)) return `<div class="sb-pk" data-sbp="${p.n}"><div class="sb-rl"><button type="button" class="sb-r" data-sbk="p${p.n}" data-node="${p.node}" data-sblab="${pickLab}" aria-pressed="false">${mineT}${lab}</button></div><p class="px-fn sb-wait">${m && done ? "Best free spot: not checked for this pick" : "Best free spot: still being checked"}</p></div>`;
     const top0 = p.sp.shortlist?.[0], good = p.sp.followed || p.rk === 0, bestRef = top0 && !top0.played ? X.slRef(nn, 0, p.sp) : null; // (a pick within 2 points of the best: "Good pick", as on the Moves board)
-    // w49 R5 ONE sign: the row's loss "−7 pp" in a verdict pill on every pick ("Mistake · −7 pp", "Close to best · −1 pp", "Best free spot"); R6 the pill on the pick line itself,
+    // w49 R5 ONE sign: the row's loss "−7%" in a verdict pill on every pick ("Mistake · −7%", "Close to best · −1%", "Best free spot"); R6 the pill on the pick line itself,
     // with the grade's icon (no second icon); every number of the row tagged "on your turn" (never a bare 38% next to the chart's 38s); "Best free" a plain line
-    const NB = "\u202f"; // (a thin no-break space: "−7 pp")
-    const cost = `pick${nn}.cost`, cv = X.has(cost) ? Math.round(X.v(cost)) : null, num = X.has(cost) ? `${X.n(cost, { bare: true })}<span class="sb-pp">${NB}pp</span>` : "";
+    const cost = `pick${nn}.cost`, cv = X.has(cost) ? Math.round(X.v(cost)) : null, num = X.has(cost) ? X.n(cost) : "";
     const word = p.rk === 0 ? f("Best free spot") : good ? (cv ? f("Close to best") : f("Good pick")) : (q ? `<span data-i18n-skip>${esc(qLabel(st ? "star" : q))}</span>` : f("Weaker pick"));
     const ok = `<span class="${good ? "px-ok" : "px-no"} sb-vp" data-sbvq="${good ? "ok" : q || "no"}">${q ? qiIcon(q, 16, st) : ""}${word}${p.rk !== 0 && cv ? ` <span class="sb-gc">${num}</span>` : ""}</span>`;
     const ot = `<small class="sb-ot">${you ? f("on your turn") : f("on their turn")}</small>`;

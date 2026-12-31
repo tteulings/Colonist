@@ -216,7 +216,7 @@ export class Fx {
 
   plus(target, n, r = rect(target)) {
     if (!r) return;
-    const el = this.actor(`+${n}`, r.left + r.width / 2, r.top - 6, 0, "fx-plus");
+    const el = this.actor(`+${n}`, r.left + r.width / 2, Math.max(28, r.top - 6), 0, "fx-plus");
     this.A(el, [{ opacity: 0, transform: "translate(-50%,10px) scale(.6)" }, { opacity: 1, transform: "translate(-50%,-6px) scale(1.1)", offset: 0.4 }, { opacity: 1, transform: "translate(-50%,-14px) scale(1)", offset: 0.8 }, { opacity: 0, transform: "translate(-50%,-24px) scale(1)" }], { duration: 900, easing: this.M.out });
     this.later([el], 950);
   }

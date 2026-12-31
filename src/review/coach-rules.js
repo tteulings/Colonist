@@ -229,6 +229,12 @@ export function tallyQuality(ds) {
   (ds || []).forEach((d) => { const q = qualityOf(d); if (q) n[q] += 1; });
   return n;
 }
+/** The moves of the Moves tab (in scope, no start picks) by the class their icon shows: { good (Great + Good), weak, err (the real errors) }. Its tiles, its rows and the Numbers sheet read this. */
+export function tallyRows(ds) {
+  const n = { good: 0, weak: 0, err: 0 };
+  (ds || []).forEach((d) => { const k = kindOfDecision(d); if (KINDS.includes(k)) n[k === "err" ? "err" : qualityOf(d) === "weak" ? "weak" : "good"] += 1; });
+  return n;
+}
 /** w42 the class of a decision for the AI facts (the same words as the screens): { rating: great | good | weak | mistake | blunder (the Move quality row; the old
  *  class when it has none, e.g. triv), clearlyBest: true only on a starred Good move }. The recap prompt reads the meaning of each from contract.json (score.js GRADE_WORDS). */
 export const ratingOf = (d) => { const q = qualityOf(d); return { rating: q || d?.cls || null, ...(starOf(d) ? { clearlyBest: true } : {}) }; };
