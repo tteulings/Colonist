@@ -142,7 +142,7 @@ export const ReviewAgainMixin = {
   },
   /** w72 "Who plays the futures" from the sheet: the card's own panel, open (the review's Game tab) */
   _raPolOpen() {
-    this._raAsk = false; this._dpOpen = true;
+    this._raAsk = false; this._dpOpen = true; this._engShowSide?.("classic");
     const pid = this._rvPid ?? this.players?.find((p) => p.isHuman)?.id ?? 0;
     if (!this._rvEl) this._rvOpenReview?.(pid, { tab: "game" });
     else { this._rvStep = null; this._rvTab = "game"; this._dpRefresh?.(); this._raRedraw(); }

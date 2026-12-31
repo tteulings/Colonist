@@ -27,6 +27,9 @@ export const NL_W67 = [
   ["measuring time…", "meet tijd…"], ["< 1 min", "< 1 min"], ["~{n} min", "~{n} min"], ["~1 h", "~1 uur"], ["> 1 h", "> 1 uur"],
   ["Costs {t} per game, and battery.", "Kost {t} per potje, en accu."], ["Costs time and battery (the first run measures how much).", "Kost tijd en accu (de eerste run meet hoeveel)."],
   ["avg {n} futures per move", "gem. {n} toekomsten per zet"], ["you as {x}", "jij als {x}"], ["others as Expert", "anderen als Expert"], ["changed", "aangepast"],
+  // the classic side of the review panel
+  ["Futures", "Toekomsten"], ["about {n} per move", "ongeveer {n} per zet"], ["Opponents play", "Tegenstanders spelen"], ["Deep after every game", "Diep na elk potje"], ["Deep: all moves checked", "Diep: alle zetten gecontroleerd"],
+  ["The margin covers only the noise of the sampled futures.", "De marge dekt alleen het toeval van de getrokken toekomsten."],
   ["Analysis", "Analyse"], ["done", "klaar"],
   ["Deep: move {a} of {b}", "Diep: zet {a} van {b}"], ["Deep: win chance line {n}%", "Diep: winkanslijn {n}%"],
 ];

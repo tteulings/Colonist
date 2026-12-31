@@ -31,7 +31,7 @@ const BAND = "(< 1 min|~\\d+ min|~1 (uur|h)|> 1 (uur|h))";
     await page.evaluate(() => window.__colonistGame.histOpen()); await sleep(800);
     await page.evaluate((i) => window.__colonistGame.histView(i, "review"), gid); await page.waitForSelector(".rv .rv-tabs", { timeout: 20000 });
     for (let k = 0; k < 160 && !(await page.evaluate(() => !!window.__colonistGame._ldReady?.() && !window.__colonistGame._rv?.lrun)); k++) await sleep(1500); // the line's W (the luck run)
-    await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._rvDrawReview(); }); await sleep(600);
+    await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvTab = "game"; g._engShowSide("classic"); g._rvDrawReview(); }); await sleep(600);
     return { page, ctx };
   };
   const shot = async (page, n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${n}.png`) }); };
@@ -96,8 +96,8 @@ const BAND = "(< 1 min|~\\d+ min|~1 (uur|h)|> 1 (uur|h))";
     // Wie speelt de toekomsten: the card's own panel, open
     await page.tap(".rv [data-rapol]"); await sleep(800);
     const pp = await page.evaluate(() => { const p = document.querySelector("[data-dpctl] .dp-pol"), r = p?.getBoundingClientRect(); return { sheet: !!document.querySelector(".rv .ra-ask"), pol: !!p, vis: !!r && r.top < innerHeight && r.bottom > 0 }; });
-    const pt = await page.evaluate(() => [document.querySelector("[data-dpctl] .dp-pol > b")?.textContent.trim(), [...document.querySelectorAll("[data-dpctl] .dp-pol label > span")].map((e) => e.textContent.trim())]);
-    ok(pp.pol && pp.vis && !pp.sheet && pt[0] === "Spelers in de simulatie" && pt[1][1] === "Tegenstanders in de simulatie", "nl 360: the row opens the card's panel (the same words: Spelers / Tegenstanders in de simulatie), in view; the sheet closes", { pp, pt });
+    const pt = await page.evaluate(() => [document.querySelector("[data-dpctl] [data-dpmore]")?.textContent.trim(), [...document.querySelectorAll("[data-dpctl] .dp-pol label > span")].map((e) => e.textContent.trim())]);
+    ok(pp.pol && pp.vis && !pp.sheet && pt[0] === "Opties" && pt[1][1] === "Tegenstanders spelen", "nl 360: the row opens the card's panel (its Opties), in view; the sheet closes", { pp, pt });
     await page.evaluate(() => { const g = window.__colonistGame; g._dpOpen = false; g._dpRefresh(); }); await sleep(300);
 
     // Diep from the sheet

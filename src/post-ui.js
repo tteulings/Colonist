@@ -340,6 +340,12 @@ function swingLabel(g, m, x) {
   if (rs > mv && rs > dv) return "What the others did";
   return f("{x} played the turn", { x: nm(x.round ? (mv > 0 ? m.pid : actor ?? m.pid) : actor ?? m.pid) });
 }
+/** the chart's notes on the set-up band: in the Options of the classic review (src/review-depth.js _dpCtl) */
+export function timelineNote(m) {
+  const tl = m.timeline; if (!tl) return ""; const X = m.F, su = tl.su, wait = !su && tl.suWait;
+  return su ? `<p class="px-fn px-sun">${X.ph(m.you ? "Before your first pick: {a} (fair share {b}, dashed)." : "Before the first pick: {a} (fair share {b}, dashed).", { a: ["su.anchor"], b: ["su.fair"] })}</p><p class="px-fn px-sun">${X.ph(m.you ? "Set-up {c}: your picks {p} vs best play, rest {e}." : "Set-up {c}: own picks {p} vs best play, rest {e}.", { c: ["su.start"], p: ["su.mine"], e: ["su.rest"] })}</p>`
+    : wait ? `<p class="px-fn px-sun">${X.ph("Start: fair share {b} for now (still computing: the set-up picks are being checked).", { b: ["fair"] })}</p>` : "";
+}
 export function timelineCard(g, m) {
   const tl = m.timeline; if (!tl) return "";
   const X = m.F, W = 336, H = 150, x0 = 40, x1 = W - 12, top = 10, bot = H - 8, T = Math.max(2, tl.T);
@@ -363,14 +369,12 @@ export function timelineCard(g, m) {
   const aria = su ? f("Win chance of every player from before the set-up to the end, you from {a} before your first pick to {n2}", { a: X.t("su.anchor"), n2: X.t("tl.to") }) : f("Win chance of every player through the game, you from {n} to {n2}", { n: X.t("tl.from"), n2: X.t("tl.to") });
   const svg = `<svg viewBox="0 0 ${W} ${H}" class="px-tl" role="img" aria-label="${esc(aria)}">${bands}${grid}${fairL}${lines}${myDots}${sPin}${pins}</svg>`;
   const caps = `<div class="px-bcap${setW ? " su" : ""}" style="margin-left:${((xt0 / W) * 100).toFixed(1)}%;margin-right:${(((W - x1) / W) * 100).toFixed(1)}%">${tl.phases.map((p) => `<span style="flex:${p.to - p.from + 1} 1 0"><b>${esc(PHASE_NAME[p.k])}</b><small>${f("turns {n}–{n2}", { n: p.from, n2: p.to })}</small></span>`).join("")}</div>`;
-  const suNote = su ? `<p class="px-fn px-sun">${X.ph(m.you ? "Before your first pick: {a} (fair share {b}, dashed)." : "Before the first pick: {a} (fair share {b}, dashed).", { a: ["su.anchor"], b: ["su.fair"] })}</p><p class="px-fn px-sun">${X.ph(m.you ? "Set-up {c}: your picks {p} vs best play, rest {e}." : "Set-up {c}: own picks {p} vs best play, rest {e}.", { c: ["su.start"], p: ["su.mine"], e: ["su.rest"] })}</p>`
-    : wait ? `<p class="px-fn px-sun">${X.ph("Start: fair share {b} for now (still computing: the set-up picks are being checked).", { b: ["fair"] })}</p>` : "";
   const leg = `<div class="px-lgd">${g.players.map((p) => `<span class="pc-${p.id}"><i></i>${p.id === m.pid && m.you ? "You" : p.isHuman && !m.you ? humanNm(p.name, p.id, false) : esc(p.short || p.name)}</span>`).join("")}</div>`;
   const sp = (p) => `<small class="px-sp"><span>${X.ph(m.you ? "your moves {x}" : "own moves {x}", { x: [`${p.k}.move`] })}</span> · <span>${X.ph("dice {x}", { x: [`${p.k}.dice`] })}</span> · <span>${X.ph("rest {x}", { x: [`${p.k}.rest`] })}</span></small>`;
   const row = (p) => `<button type="button" class="px-km${pd(p)}" data-pxstop="${p.T}"><span class="t">${p.n ? `<i class="pn">${p.n}</i> ` : ""}${f("Turn {n}", { n: p.T })}${pd(p) ? `<small class="dp-tag">${isNL() ? "standaard" : "standard"}</small>` : ""}</span><span class="x"><span>${swingLabel(g, m, p)}</span>${sp(p)}</span>${X.d(`${p.k}.d`)}</button>`;
   const shownT = new Set(tl.pins.map((p) => p.T)), restAll = (tl.all || []).filter((p) => !shownT.has(p.T));
   const more = restAll.length ? fold("allk", `<span>${X.ph("All {n} moments", { n: ["momN"] })}</span>`, restAll.map(row).join(""), { cls: "px-allk" }) : "";
-  return `<section class="rv-card px-card px-time"><div class="rv-gt"><b>${m.you ? "Your win chance" : f("{x}’s win chance", { x: esc(m.me.name) })}</b><small>pins = biggest swings</small></div>${svg}${caps}${leg}${(() => { try { return g._dpCtl ? g._dpCtl(suNote) : suNote; } catch (_) { return suNote; } })()}<div class="px-kms">${tl.pins.map(row).join("")}</div>${more}<button type="button" class="px-link" data-pxboard>View board${IC.chev}</button></section>`;
+  return `<section class="rv-card px-card px-time"><div class="rv-gt"><b>${m.you ? "Your win chance" : f("{x}’s win chance", { x: esc(m.me.name) })}</b><small>pins = biggest swings</small></div>${svg}${caps}${leg}<div class="px-kms">${tl.pins.map(row).join("")}</div>${more}<button type="button" class="px-link" data-pxboard>View board${IC.chev}</button></section>`;
 }
 // ── lesson 1: real errors ──
 const noiseLine = (X, e) => (X.has(`mv.${e.i}.margin`) ? `<p class="px-fn"><span>${X.ph("This choice cost {g} against the better move, margin {s}", { g: [`mv.${e.i}.cost`, { abs: true }], s: [`mv.${e.i}.margin`] })}</span></p>` : "");
