@@ -7,6 +7,7 @@
 // decider directly. The main phase is a plan: each planner step is probed (probe.js), its actions queue up, and the queue is played one
 // action per call, each re-judged by ctx.isLegal before it is returned. Phase 1 plays against ctx.game, the one legacy game object (so it
 // declares view:false, legal:false: the host does not build a redacted view or enumerate the legal set for it).
+import { TRK_DEALS } from "../rules/game-core.js";
 import { probe, suspended } from "./probe.js";
 import { isRulesBot } from "./ai-rules.js";
 
@@ -85,7 +86,7 @@ export function legacyBot(meta, { strategy = null } = {}) {
   function takeQueued(g, m, ctx) {
     while (m.queue.length) {
       const a = m.queue.shift();
-      if (ctx.isLegal(a)) { g.__noTrk = a.type !== "playDev"; if (a.type === "offerTrade") DEALS.add(dealKey(a.actor, a.to[0], a.give, a.want)); return a; }
+      if (ctx.isLegal(a)) { g.__noTrk = a.type !== "playDev" && !(TRK_DEALS.on && a.type === "offerTrade"); if (a.type === "offerTrade") DEALS.add(dealKey(a.actor, a.to[0], a.give, a.want)); return a; }
       ctx.warn(`plan queue: ${JSON.stringify(a)} no longer legal, planning again`);
       m.queue.length = 0;
     }

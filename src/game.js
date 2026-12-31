@@ -54,8 +54,9 @@ import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte C
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2240"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2241"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
+import { TRK_DEALS } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
 import { drawClassicSea } from "./seafarers/render.js";
@@ -8102,6 +8103,8 @@ installDaily(ColonistFullGame, { normalizeSettings, loadLast: () => ColonistFull
 Object.assign(ColonistFullGame.prototype, NavMixin); // v1.26
 installEngineSeat(ColonistFullGame); // the new engine as a bot (a test): does nothing unless its switch is on (src/engine-seat.js)
 
+// The public card notes book every closed deal once, also one with a person or with the new engine. Only in the game page itself: Node, the AI Lab and the workers keep the default (off).
+if (!globalThis.process?.versions?.node && !document.documentElement.dataset.lab && !document.documentElement.dataset.labwatch) TRK_DEALS.on = true;
 const game = new ColonistFullGame();
 window.__colonistGame = game; // debug/testing handle
 installScreenGuard(game); // w45 the app frame never scrolls away; an uncaught error that leaves no screen shows the error card (src/review-game.js)

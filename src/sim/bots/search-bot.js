@@ -6,6 +6,7 @@
 // The agent is `opts.agent` (a ready makeMaster agent: the golden harness hands in counted budgets) or built from the budget of the bot's policy
 // (master.js budgetFor). A Grandmaster fans its futures out over workers (parallel.js) in the browser; in Node and in the lab sim it is the same
 // search as the Super Expert+ on one core, which is what the golden games pin.
+import { TRK_DEALS } from "../rules/game-core.js";
 import { legacyBot, DEALS, dealKey } from "./legacy.js";
 import { probe, suspended } from "./probe.js";
 import { makeMaster } from "./search.js";
@@ -42,7 +43,7 @@ export function searchBot(meta, { strategy = null, agent = null, rush = false, s
     for (let guard = 0; guard < 64; guard++) {
       while (m.queue.length) {
         const a = m.queue.shift();
-        if (ctx.isLegal(a)) { g.__noTrk = a.type !== "playDev"; if (a.type === "offerTrade") DEALS.add(dealKey(a.actor, a.to[0], a.give, a.want)); return a; }
+        if (ctx.isLegal(a)) { g.__noTrk = a.type !== "playDev" && !(TRK_DEALS.on && a.type === "offerTrade"); if (a.type === "offerTrade") DEALS.add(dealKey(a.actor, a.to[0], a.give, a.want)); return a; }
         ctx.warn(`plan queue: ${JSON.stringify(a)} no longer legal`);
         m.queue.length = 0;
       }
