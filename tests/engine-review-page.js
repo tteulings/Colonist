@@ -1,7 +1,7 @@
 // The review by the new engine in the real page (src/review-engine.js): the card on the Game tab, nothing loaded before Start, progress, Stop, Continue, the rows
-// next to the old review, no failed choice, taps of 44 px, no sideways scroll.   node tests/engine-review-page.js [PORT=8961] [DIR for pictures]     env LG=nl W=390 DARK=1 GAME=id PLAY=3 (a new game with so many players)
+// next to the old review, no failed choice, taps of 44 px, no sideways scroll.   node tests/engine-review-page.js [PORT=8961] [DIR for pictures]     env LG=nl W=390 DARK=1 GAME=id PLAY=3 (a new game with so many players) APP=another folder to serve
 const http = require("http"), fs = require("fs"), path = require("path"), { open, games, importGames, sleep } = require("./lessons194-lib.js");
-const PORT = +(process.argv[2] || 8961), DIR = process.argv[3], LG = process.env.LG || "nl", WI = +(process.env.W || 390), ROOT = path.join(__dirname, "..");
+const PORT = +(process.argv[2] || 8961), DIR = process.argv[3], LG = process.env.LG || "nl", WI = +(process.env.W || 390), ROOT = process.env.APP || path.join(__dirname, "..");
 const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 let bad = 0; const check = (ok, m, x = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${m}${x === "" ? "" : `  (${x})`}`); if (!ok) bad++; };
 (async () => {
