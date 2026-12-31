@@ -26,6 +26,9 @@ import { dateLocale, num, t } from "./i18n.js";
 import { icon, avatarSvg, avatarLive } from "./themes/manager.js";
 import * as MG from "./themes/manager.js"; // namespace: a stale manager.js without avatarChar falls back to the seat portrait
 /** v1.99.3: the portrait of seat i of a past game, in the character it had then (m.look; an older game: the default characters). */
+/** Up to 2.2.36 a deep check that got no answer (the worker had not loaded, or took too long) kept the quick score but was saved as checked, marked err: true (written
+ *  nowhere else; a later round that kept the score has `kept`). Those decisions are open again, once: since then such a row gets err: 1. */
+const reopenFailed = (rv) => { for (const x of rv?.results || []) if (x.err === true && !x.kept) { x.eng = "m100"; delete x.err; rv.done = false; } };
 const seatAv = (m, i, cls, live) => (MG.avatarChar ? MG.avatarChar((m.look || [0, 1, 2, 3, 4, 5])[i] ?? i, cls, live) : live ? avatarLive(i, cls) : avatarSvg(i, cls));
 import { BOT_PROFILES, profileMini } from "./bot-profiles.js";
 import { profileOf } from "./bot-profile-ui.js";
@@ -459,6 +462,7 @@ export const HistoryMixin = {
       if (this._labBack) this.players.forEach((p, i) => { const sp = rec.state.players?.[i]; if (p.isHuman && sp?.strategy) Object.assign(p, { isHuman: false, strategy: { ...sp.strategy }, personality: sp.personality || p.personality }); });
       const revs = rec.rv ? (rec.rv.reviews || (rec.rv.review?.results?.length ? { [rec.rv.review.pid]: rec.rv.review } : {})) : {}; // (older entries: one review)
       Object.values(revs).forEach((r) => rescoreReview(r)); // v1.21 today's numbers, classes and labels from the saved candidates
+      Object.values(revs).forEach((r) => reopenFailed(r));
       Object.values(revs).forEach((r) => upgradeSpots(this, r)); // v1.91 old "6·11·10" spot names become "Grain 6, Lumber 11, …"
       this._rv = rec.rv ? { id, base: rec.rv.base, recs: unpackRecs(rec.rv.recs), res: null, busy: false, ms: 0, revs, queue: [], bots: !!rec.rv.bots, review: this._rvMine?.(revs) || undefined, ...(rec.rv.luck ? { luck: rec.rv.luck } : {}), ...(rec.rv.recap ? { recap: rec.rv.recap } : {}), ...(rec.rv.vdAi ? { vdAi: rec.rv.vdAi } : {}), ...(rec.rv.ai ? { ai: rec.rv.ai } : {}) } : null;
       this._rv?.recs?.length && this._rvFinish?.(false); // v1.11: the missed-chance detectors run for a past game too (no auto review): without this the end screen said "checking…" for ever

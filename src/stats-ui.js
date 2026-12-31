@@ -13,6 +13,7 @@
 // Colours: player colours only where a player is meant (house colours, --pN); everything else the theme ink
 // at low contrast with ONE accent (the theme's primary teal); heat = one warm gold ramp (--gs-heat).
 // Styles: themes/stats.css.
+import { substituteHtml } from "./substitute.js";
 import { landNow } from "./resources.js";
 import { icon, dieSvg, motionReduced, avatarAnimOn } from "./themes/manager.js";
 import { oicon } from "./ui-icons.js";
@@ -198,7 +199,7 @@ export const StatsUiMixin = {
           ${rhead}
           <div class="podium gs-rank">${ranked.map((p, k) => `<div class="r${p === winner ? " win" : ""}" data-pid="${p.id}"><span class="pl">${PL[p.id].place}</span>${this._stPortrait(p.id, p === winner ? "gs-emb" : "", 30)}<span class="nmc"><span class="pname">${this._stName(p)}</span></span><span class="s">${p.victoryPoints}</span></div>`).join("")}</div>
           ${ov}
-        </section>
+        ${substituteHtml(this)}</section>
         <section class="gs-look gs-card" aria-label="Look back">
           <div class="gs-lh">Look back</div>
           <div class="gs-rbtns gs-tiles">${st && st.N > 2 && !reduced ? `<button type="button" class="gs-tile" data-timelapse>${FF_IC}<b>Timelapse</b><small>a fast-forward</small></button>` : ""}<button type="button" class="gs-tile" data-see>${icon("fit")}<b>Final board</b><small>see the map</small></button><button type="button" class="gs-tile" data-pastgames>${HIST_IC}<b>Past games</b><small>all saved games</small></button></div>

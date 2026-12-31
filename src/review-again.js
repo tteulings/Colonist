@@ -4,7 +4,7 @@
 // The history keeps one entry per game (the same record is written again), and your accuracy record takes the new accuracy.
 // Each review and the luck carry a stamp (the app version and an id of the engine): "reviewed with v1.40", and the button gets more
 // weight when the engine has changed since.
-import { reviewRequest, reviewLaneCount, GM_WORKERS, SEA_LEAF } from "./master.js";
+import { reviewRequest, reviewLaneCount, GM_WORKERS, SEA_LEAF, reviewLaneDown } from "./master.js";
 import { REVIEW, REVIEW_ENGINE, REVIEW_ENGINES, FMT, needsFull, liftReview, analysisOpts, engineId, REVIEW_MODELS, modelOfId } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { itemOpts, needsOpening, openingRun, setupWork, ALL_TIMEOUT } from "./review/setup-spots.js"; // w48 Start spots in review: All / Fast
@@ -263,7 +263,7 @@ export const ReviewAgainMixin = {
   },
   /** Run items on the review lanes (results by record index). */
   async _raItems(items, eng, A, live, tick, into) {
-    const lanes = await reviewLaneCount(), opts = analysisOpts(eng, lanes), R = this._rv;
+    const lanes = await reviewLaneCount(), opts = analysisOpts(eng, lanes), R = this._rv; items = [...items]; // (its own list: a decision without a worker goes to the end)
     if (eng === A.final) A.eid = engineId(lanes, A.model);
     let next = 0;
     const T = etaTimer(kindOf(eng, !!A.cur?.bot), lanes); // w47 this device's rate (src/review/eta.js)
@@ -276,6 +276,7 @@ export const ReviewAgainMixin = {
         const o = itemOpts(opts, rec, this.players, eng); // w48 an own set-up pick under "All": every free spot
         const t0 = now(), m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts: o }, o.setupAll ? ALL_TIMEOUT : 40000, w);
         if (!live()) return;
+        if (!m?.result && reviewLaneDown(w)) { items.push([rec, i]); return; } // no worker here: another lane takes it
         if (m?.result) T.req(now() - t0);
         const r = m?.result ? { ...m.result, i } : { k: rec.k, pid: rec.pid, t: rec.t, s: rec.s, e: rec.e, i, skip: "error", eng };
         const k = into.findIndex((x) => x.i === i);
@@ -284,6 +285,7 @@ export const ReviewAgainMixin = {
       }
     };
     await Promise.all(Array.from({ length: lanes }, (_, w) => lane(w)));
+    if (next < items.length && live()) { R.down = true; this._raStop(); return; } // no lane is left: the review there was stays
     if (live()) T.end();
   },
   /** One seat's review into a new object: quick round for every decision, then the deep round (a person: every real choice; a bot:
@@ -324,7 +326,7 @@ export const ReviewAgainMixin = {
   },
   /** The luck of every chance event into a new store. null when stopped. */
   async _raLuck(A, live, tick) {
-    const evs = this._lkEvents(), L = { id: LUCK_ID, res: {}, ...this._raStamp() }, R = this._rv;
+    const evs = [...this._lkEvents()], L = { id: LUCK_ID, res: {}, ...this._raStamp() }, R = this._rv;
     A.what = "luck"; A.j = 0; A.n = evs.length; tick();
     const lanes = await reviewLaneCount();
     const keep = R.luck; R.luck = L; let budget; try { budget = this._lkBudget(lanes); } finally { R.luck = keep; } // the budget as for a new run
@@ -339,12 +341,14 @@ export const ReviewAgainMixin = {
         const { i, ...plain } = ev;
         const t0 = now(), m = await reviewRequest({ type: "luck", base: R.base, ev: plain, opts: { leaf: this.sea ? SEA_LEAF : REVIEW.budget.leaf || "gbm", ...budget } }, 120000, w);
         if (!live()) return;
+        if (!m?.result && reviewLaneDown(w)) { evs.push(ev); return; }
         if (m?.result) T.req(now() - t0);
         L.res[luckKey(ev)] = luckRecord(ev, m?.result);
         A.j += 1; tick();
       }
     };
     await Promise.all(Array.from({ length: lanes }, (_, w) => lane(w)));
+    if (next < evs.length && live()) { R.down = true; this._raStop(); return null; }
     if (live()) T.end();
     return live() ? L : null;
   },
