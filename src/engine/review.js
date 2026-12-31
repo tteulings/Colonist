@@ -2,11 +2,13 @@
 //   questionOf(rec)  -> { kind, played, offers } or { none: reason }     labelOf(r) -> "same" | "even" | "small" | "clear" | null (not weighed)
 // The rules were fixed before the first run (30 Dec 2026):
 //   * The played move stays in the race to the end; the difference is paired (the same futures), its error is the standard error of that difference.
-//   * No verdict ("even") where the error is larger than the difference. Otherwise "small" under BIG, "clear" from BIG on.
+//   * No verdict ("even") where the difference is not above its 95% margin (Z standard errors; 31 Dec 2026: was one standard error), or is TINY after rounding,
+//     or the played move is not behind. Otherwise "small" under BIG, "clear" from BIG on. The page shows the same margin.
 //   * The best move is picked from a noisy race, so the shown loss is on average a little too high: the page says so.
 import { loadPosition } from "../sim/core/load.js";
 import { redact, playedMove } from "../sim/index.js";
 
+export const Z = 1.96, TINY = 1; // the margin in standard errors; tenths of a point that say nothing
 export const BIG = 0.03; // 3 points of win chance, as on the comparison page
 const RES = ["wood", "brick", "sheep", "wheat", "ore"], hand = (h) => Object.fromEntries(RES.filter((r) => h?.[r]).map((r) => [r, h[r]]));
 
@@ -50,7 +52,7 @@ export function labelOf(r) {
   if (!r.played) return null;
   if (/wins at once/.test(r.played.why || "")) return "clear";
   const d = r.played.gap; if (!d || d.se == null || !(d.n > 1)) return null;
-  const loss = -d.m; if (!(loss > 0) || d.se > loss) return "even";
+  const loss = -d.m; if (!(loss > 0) || Z * d.se >= loss || Math.round(loss * 1000) <= TINY) return "even";
   return loss >= BIG ? "clear" : "small";
 }
 
@@ -66,7 +68,7 @@ export function makeReviewer(g, choose) {
   return function one(base, rec, id) {
     const m = messageOf(g, base, rec, id); if (m.none) return { none: m.none };
     const say = (a) => ({ a, label: wordsOf(g, rec.pid, a) }), r = choose(m), w = r.review, d = w.played?.gap;
-    return { kind: m.kind, label: labelOf(w), played: say(m.must), best: say(w.best), diff: d && d.se != null ? { m: d.m, se: d.se, n: d.n } : null, futures: r.futures, ms: r.ms };
+    return { kind: m.kind, label: labelOf(w), played: say(m.must), best: say(w.best), diff: d && d.se != null ? { m: d.m, se: d.se, pm: Z * d.se, n: d.n } : null, futures: r.futures, ms: r.ms };
   };
 }
 /** Is this record a question at all? (without loading it: the page counts them first) */
