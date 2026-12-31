@@ -107,8 +107,15 @@ export class HistoryStore {
   get count() { return this.metas.length; }
   get bytes() { return this.metas.reduce((a, m) => a + (m.kb || 0), 0); }
 
+  /** The games the person removed on this device (the last 100 ids): a save that was still under way, a review that ends later, another open tab or the next
+   *  start must not put them back. In localStorage: read at once, the same for every tab. In memory too, for when that is full or not allowed. */
+  _goneList() { try { const l = JSON.parse(localStorage.getItem(`${this.name}_gone`) || "[]"); return Array.isArray(l) ? l : []; } catch (_) { return []; } }
+  gone(id) { return !!this._gone?.has(id) || this._goneList().includes(id); }
+  _setGone(id) { (this._gone ||= new Set()).add(id); try { localStorage.setItem(`${this.name}_gone`, JSON.stringify([...this._goneList().filter((x) => x !== id), id].slice(-100))); } catch (_) { /* in memory only */ } }
+
   async put(meta, payload, { quiet = false } = {}) {
     if (!this._flushing) await this.open(); // (the flush runs inside open(): waiting for it here would wait for ourselves)
+    if (this.gone(meta.id)) return false;
     if (this.unavailable && !this.db) { // v1.99.5 kept in the queue (and shown) until IndexedDB opens; never pruned, never written over IndexedDB from here
       this.queue.set(meta.id, { meta, payload });
       const i = this.metas.findIndex((m) => m.id === meta.id); if (i >= 0) this.metas[i] = meta; else this.metas.push(meta);
@@ -124,12 +131,15 @@ export class HistoryStore {
       tx.objectStore("games").put(meta); tx.objectStore("blobs").put(blob);
       await done(tx);
     };
+    if (this.gone(meta.id)) return false; // removed while it was being packed (from here to the transaction nothing waits: a later removal runs after it)
     try { await write(); } catch (e) {
       // quota: make room (oldest un-starred first) and try once more, then give up quietly
       await this._prune(meta.id, 3);
+      if (this.gone(meta.id)) return false;
       try { await write(); } catch (_) { this.full = true; this.onChange?.(); return false; }
     }
     this.full = false;
+    if (this.gone(meta.id)) return false; // removed while it was being written: the removal's own transaction took it out
     const i = this.metas.findIndex((m) => m.id === meta.id);
     if (i >= 0) this.metas[i] = meta; else this.metas.push(meta);
     this._sort();
@@ -142,7 +152,7 @@ export class HistoryStore {
     if (this.unavailable && !this.db) return;
     let n = 0;
     const cand = () => this.metas.filter((m) => !m.star && m.id !== keep).sort((a, b) => a.end - b.end);
-    while (cand().length && (extra > n || this.metas.filter((m) => !m.star).length > this.lim.games || this.bytes > this.budget)) { await this.remove(cand()[0].id, true); n += 1; }
+    while (cand().length && (extra > n || this.metas.filter((m) => !m.star).length > this.lim.games || this.bytes > this.budget)) { await this.remove(cand()[0].id, true, true); n += 1; }
     if (n) this.pruned += n;
   }
   /** v1.94 the stored blob of a game as it is ({ id, enc, data }), not unpacked: the Lessons analysis hands it to its worker */
@@ -157,7 +167,9 @@ export class HistoryStore {
       return b ? await unpack(b) : null;
     } catch (_) { return null; }
   }
-  async remove(id, quiet = false) {
+  /** room: removed to make room, not by the person (such a game may come back when it is saved again). */
+  async remove(id, quiet = false, room = false) {
+    if (!room) { this._setGone(id); this.queue.delete(id); }
     if (!this._flushing) await this.open();
     try {
       if (this.db) { const tx = this.db.transaction(["games", "blobs"], "readwrite"); tx.objectStore("games").delete(id); tx.objectStore("blobs").delete(id); await done(tx); } else this.mem.delete(id);
@@ -362,7 +374,7 @@ export const HistoryMixin = {
     if (this.hist.unavailable) return; // v1.99.5 the store is not open: the old slot stays where it is until the next launch
     try {
       const st = old.save ? JSON.parse(old.save) : null;
-      if (st?.winnerId != null && st.stats?.id && !this.hist.metas.some((m) => m.id === st.stats.id)) {
+      if (st?.winnerId != null && st.stats?.id && !this.hist.metas.some((m) => m.id === st.stats.id) && !this.hist.gone(st.stats.id)) {
         const rv = old.rv ? JSON.parse(old.rv) : null;
         const same = rv && rv.id === st.stats.id;
         const recs = same ? (rv.v === 3 ? unpackRecs(rv.recs) : rv.recs) : []; // v1.98 (the recording is stored packed since v1.29)
