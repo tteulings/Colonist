@@ -174,7 +174,9 @@ export const winOf = (key, tab = "classic") => (tab === "classic" ? BOT_STATS[ke
  *  follows the numbers). A key without a measured figure (a new preset) leads, in the given order; ties keep the given order. */
 export function byStrength(keys) {
   const w = (k) => { const x = winOf(k); return x.label === "measured" && x.v != null ? x.v : Infinity; };
-  return keys.slice().sort((a, b) => w(b) - w(a) || keys.indexOf(a) - keys.indexOf(b));
+  const L = keys.slice().sort((a, b) => w(b) - w(a) || keys.indexOf(a) - keys.indexOf(b)), i = L.indexOf("engine");
+  if (i >= 0) { L.splice(i, 1); const at = L.indexOf("superplus"); L.splice(at < 0 ? L.length : at + 1, 0, "engine"); } // the new engine (test) has no such figure and must not look like the strongest: right below Super Expert+
+  return L;
 }
 
 /** Do two ± ranges overlap? (value ± half-width) */

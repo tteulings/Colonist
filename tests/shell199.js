@@ -2,7 +2,7 @@
 //  per viewport (360x780, 412x923) x language (EN, NL) x palette (light, dark), on every shell screen (Play, Daily puzzle, Review, Bots, New game sheet
 //  with More rules and Levels, Pause sheet, Settings): no horizontal overflow, no text under 11.5 px, taps of at least 44 x 44
 //  (the shell's own screens), the tab bar shown on the four tab roots only, every screen reachable, Back returns where it came from
-//  all 11 registry levels reachable (all bots, and a level per bot), English with empty storage (also in a Dutch browser), Dutch from the stored choice
+//  all 12 registry levels reachable (all bots, and a level per bot), English with empty storage (also in a Dutch browser), Dutch from the stored choice
 //  (and the legacy key), the colour mode Auto by default (dark phone = night), the one toast "Colours follow your phone." with Undo, shown once.
 const { chromium } = require("playwright");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -147,14 +147,14 @@ async function walk(browser, vw, vh, lang, pal) {
   const views = quick ? [[360, 780]] : [[360, 780], [412, 923]];
   if (!process.env.SKIP_WALK) for (const [vw, vh] of views) for (const lang of ["en", "nl"]) for (const pal of quick && lang === "nl" ? ["night"] : ["light", "night"]) await walk(browser, vw, vh, lang, pal);
 
-  // all 11 registry levels reachable: every level can be picked for all bots (and starts that game), and for a single bot
+  // all 12 registry levels reachable: every level can be picked for all bots (and starts that game), and for a single bot
   {
     const { ctx, page } = await open(browser, { vw: 360, vh: 780, lang: "en", pal: "light" });
     page.setDefaultTimeout(15000);
     const G = (f, a) => page.evaluate(f, a);
     const keys = await G(async () => { const m = await import("/src/bots/registry.js"); return Object.keys(m.presetInfo()).filter((k) => k !== "custom"); });
-    ok(keys.length === 11, "the registry holds 11 levels", keys.length);
-    await G(() => { const g = window.__colonistGame; g.startNewGame = (s) => { window.__cap = g.constructor.normalizeSettingsForTest ? s : s; }; }); // capture what Start would start (no 11 real games)
+    ok(keys.length === 12 && keys.includes("engine"), "the registry holds 12 levels, the new engine (test) among them", keys);
+    await G(() => { const g = window.__colonistGame; g.startNewGame = (s) => { window.__cap = g.constructor.normalizeSettingsForTest ? s : s; }; }); // capture what Start would start (no 12 real games)
     const fromMain = [];
     for (const k of keys) { if (process.env.DBG) console.log("level", k);
       await page.locator("[data-home=adjust]").tap(); await sleep(350);
@@ -166,10 +166,10 @@ async function walk(browser, vw, vh, lang, pal) {
       const got = await G(() => ({ mode: window.__cap?.botStyleMode, p: window.__cap?.allPreset }));
       if (got.mode === "all" && got.p === k) fromMain.push(k); else console.log("level not reached", k, got);
     }
-    ok(fromMain.length === 11, "all 11 registry levels reachable from New game (main segment or Levels layer) and started", fromMain.length);
+    ok(fromMain.length === 12, "all 12 registry levels reachable from New game (main segment or Levels layer) and started", fromMain.length);
     await page.locator("[data-home=adjust]").tap(); await sleep(350); await page.locator("[data-action=levels]").tap(); await sleep(300); await page.locator("[data-set='styleMode:each']").tap(); await sleep(300);
     const opts = await G(() => [...document.querySelectorAll(".sh-layer select")].map((s) => [...s.options].map((o) => o.value)));
-    ok(opts.length >= 1 && opts.every((o) => keys.every((k) => o.includes(k))), "a level per bot: every bot offers all 11 levels", opts.map((o) => o.length));
+    ok(opts.length >= 1 && opts.every((o) => keys.every((k) => o.includes(k))), "a level per bot: every bot offers all 12 levels", opts.map((o) => o.length));
     const sel = page.locator(".sh-layer select").first(); await sel.selectOption("grandmaster"); await sleep(200);
     await page.locator(".sh-layer [data-action=back]").first().tap(); await sleep(250); await G(() => { window.__cap = null; }); await page.locator(".ng-start").tap(); await sleep(400);
     ok(await G(() => window.__cap?.botStyleMode === "each" && window.__cap.perBot[0] === "grandmaster"), "a level per bot starts the game with it");
