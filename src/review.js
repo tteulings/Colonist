@@ -13,7 +13,7 @@
 //
 // After the game the records go to the Master Web Worker (src/master/worker.js), which runs the detectors
 // in src/review/detect.js on its private headless engine; the end screen never waits for them.
-import { masterRequest, masterAvailable, reviewRequest, reviewLaneCount } from "./master.js";
+import { masterRequest, masterAvailable, reviewRequest, reviewLaneCount, reviewLaneDown } from "./master.js";
 import { REVIEW_ENGINE, REVIEW, FMT, needsFull, rescoreReview, liftReview, analysisOpts, engineId, REVIEW_MODELS } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { itemOpts, needsOpening, openingRun, ALL_TIMEOUT } from "./review/setup-spots.js"; // w48 Start spots in review: All / Fast
@@ -222,7 +222,7 @@ export const ReviewMixin = {
     R.revs[pid] = rv;
     if (this.players[pid]?.isHuman) R.review = rv; // the one last touched (history of a one-person game reads it; a person's, never a bot's)
     rv.total = todo.length;
-    rv.stopped = false;
+    rv.stopped = false; R.down = false;
     if (mid) { rv.midCheck = true; rv.upto = this.turn; }
     if (this._rvReviewComplete(pid)) { rv.done = true; if (!mid) setTimeout(() => { if (this._rv === R) this._rvQueueNext(); }, 0); return Promise.resolve(rv); }
     rv.done = false;
@@ -267,10 +267,11 @@ export const ReviewMixin = {
           const o = mid ? opts : itemOpts(opts, rec, this.players, eng); // w48 an own set-up pick under "All": every free spot
           const t0 = now(), m = await reviewRequest({ type: "evaluate", base: R.base, rec, opts: o }, o.setupAll ? ALL_TIMEOUT : 40000, w);
           if (!live()) return;
+          if (!m?.result && reviewLaneDown(w)) { items.push([rec, i]); return; } // no worker here: the decision stays open, for another lane or for Continue (never saved as checked)
           if (m?.result) T?.req(now() - t0);
           const k = rv.results.findIndex((x) => x.i === i);
           let r = m?.result ? { ...m.result, i } : null;
-          if (!r) r = k >= 0 ? { ...rv.results[k], eng: REVIEW_ENGINE, err: true } : { k: rec.k, pid, t: rec.t, s: rec.s, e: rec.e, i, skip: "error", eng };
+          if (!r) r = k >= 0 ? { ...rv.results[k], eng: REVIEW_ENGINE, err: 1 } : { k: rec.k, pid, t: rec.t, s: rec.s, e: rec.e, i, skip: "error", eng };
           // finding 3: once a decision is scored it stays scored. A later round that finds no score for it (no real choice, an engine error) does not take the score away:
           // the earlier result is kept (marked as checked by this round, so it is not asked again) and the review never counts fewer scored decisions than before.
           if (k >= 0) { const old = rv.results[k]; if (old.acc != null && !old.skip && (r.acc == null || r.skip) && !r.err) r = { ...old, eng: r.eng || old.eng, leaf: r.leaf || old.leaf, kept: 1 }; rv.results[k] = r; } else { rv.results.push(r); rv.results.sort((a, b) => a.i - b.i); }
@@ -286,6 +287,7 @@ export const ReviewMixin = {
       const loops = Array.from({ length: nl }, (_, w) => lane(w + off));
       if (off && !run.stop) { R.lkEnd = () => { R.lkEnd = null; if (!run.stop && live() && next < items.length) for (let w = 0; w < off; w += 1) loops.push(lane(w)); }; }
       try { while (loops.length) { const l = loops.splice(0); await Promise.all(l); } } finally { R.lkEnd = null; }
+      if (next < items.length && !run.stop && live() && R.run === run) { R.down = true; this._rvStop(); } // no lane is left: stopped, with Continue
       if (!run.stop && live()) T?.end();
     };
     run.promise = (async () => {

@@ -18,7 +18,7 @@ import { isNL } from "./i18n.js";
 import { REVIEW_MODELS, modelOfId, STAR_Z, STAR_MIN } from "./sim/index.js";
 import { reviewModel } from "./review/evaluate.js"; // the page's device preference
 import { summarize, REVIEW, REVIEW_ENGINE, ACC, clsOf, LIMITS, SETUP_LIMITS, CLASSES, GREAT, gpOf, decide, totals, tradeShow, needsFull } from "./sim/index.js";
-import { reviewAvailable, GM_WORKERS } from "./master.js";
+import { reviewAvailable, GM_WORKERS, reviewRevive } from "./master.js";
 import { etaWork, etaUnit, etaText, etaPer, etaPerText, kindOf, SETUP_UNITS } from "./review/eta.js"; // w47 every time estimate (this device's measured rate)
 import { setupWork } from "./review/setup-spots.js"; // w48 Start spots in review: All / Fast
 import { cardsText, topText, tileOf, sentence } from "./sim/index.js";
@@ -269,7 +269,7 @@ export const ReviewGameMixin = {
     else if (bt) rows.push({ label: `Bots (${bt.left || 0} to check)`.replace(/ \(0 to check\)/, ""), st: bt.st, j: bt.j, n: bt.n, txt: bt.st === "done" ? "done" : bt.st === "run" ? `${esc(bt.name)} ${bt.eng === "m100" ? "first look" : "deep"} ${bt.j}/${bt.n}` : bt.st === "stop" ? "stopped" : "waiting" });
     const ico = { done: `<i class="ok" aria-hidden="true">✓</i>`, run: `<i class="rv-ring" aria-hidden="true"></i>`, stop: `<i class="pz" aria-hidden="true">II</i>`, wait: `<i class="wt" aria-hidden="true"></i>` };
     const eta = (F.etaMine + F.etaBots) > 3 ? `${this._rvEtaText(F.etaMine + F.etaBots)} left` : "";
-    const head = !F.running ? (F.stopped ? "Stopped" : F.started ? "Waiting" : "Not started") : F.again ? "Checking this game again" : "Checking this game";
+    const head = !F.running ? (F.stopped ? (this._rv.down ? "The check didn’t load" : "Stopped") : F.started ? "Waiting" : "Not started") : F.again ? "Checking this game again" : "Checking this game";
     const btn = F.running ? `<button type="button" class="rv-btn" data-rvfs="stop">Stop</button>` : `<button type="button" class="rv-btn pri" data-rvfs="go">${F.started ? "Continue" : "Start"}</button>`;
     return `<section class="rv-card rsp" data-rvflow role="status" aria-label="Review progress"><div class="rsp-rows">${rows.map((r) => `<div class="rsp-r ${r.st}"><span class="ic">${ico[r.st]}</span><b>${r.label}</b><span class="tx">${r.txt}</span><i class="bar"><i style="width:${r.st === "done" ? 100 : r.n ? Math.round((100 * r.j) / Math.max(1, r.n)) : 0}%"></i></i></div>`).join("")}</div>
       <div class="rsp-f"><span><b>${head}</b>${eta ? `<small>${eta}</small>` : ""}</span>${btn}</div></section>`;
@@ -278,6 +278,7 @@ export const ReviewGameMixin = {
   _rvFlowGo() {
     const R = this._rv;
     if (!R) return;
+    reviewRevive(); R.down = false;
     const hum = this.players.filter((p) => p.isHuman && this._rvTodo(p.id).length && !this._rvReviewComplete(p.id));
     hum.forEach((p) => { if (R.revs[p.id]) R.revs[p.id].stopped = false; });
     this._lkStore().stopped = false;
@@ -786,7 +787,7 @@ export const ReviewGameMixin = {
     }
     if (rv?.pid === pid && rv.stopped && !this._rvReviewComplete(pid)) {
       const todo = this._rvTodo(pid), left = todo.filter(([, i]) => { const x = rv.results.find((y) => y.i === i); return !x || this._rvNeedsFull(x); }).length;
-      return `<section class="rv-card rv-prog" role="status"><div class="pr"><b>Stopped</b><small>${todo.length - left} of ${todo.length}</small><button type="button" class="rv-btn pri" data-rvgo>Continue</button></div></section>`;
+      return `<section class="rv-card rv-prog" role="status"><div class="pr"><b>${this._rv.down ? "The check didn’t load" : "Stopped"}</b><small>${todo.length - left} of ${todo.length}</small><button type="button" class="rv-btn pri" data-rvgo>Continue</button></div></section>`;
     }
     return "";
   },
