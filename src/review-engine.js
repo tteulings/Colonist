@@ -63,7 +63,7 @@ function draw(g) {
   const el = g._engRevEl; if (!el) return; const s = store(g, g._rvPid), U = g._engRevU, w = W(), rows = Object.values(s.rows).sort((a, b) => a.i - b.i), all = s.todo?.length || 0, run = !!g._engRevW, n = (l) => rows.filter((r) => r.label === l).length;
   const rv = g._rv?.revs?.[g._rvPid]; let ds = [], complete = false; try { ds = rv ? g._rvDecisions(rv.results) : []; complete = !!g._rvReviewComplete(g._rvPid); } catch (_) { /* the old review is not there yet */ } const by = new Map(ds.map((d) => [d.i, d]));
   const perRow = rows.length ? rows.reduce((a, r) => a + (r.ms || 0), 0) / rows.length / 1000 : 1, old = !isNow(s) && rows.length;
-  const status = U.fail ? w.fail : run ? (all ? `${w.prog(rows.length, all)}, ${w.left((all - rows.length) * perRow)}` : w.load) : s.done ? `${w.done(rows.length)}${old ? `. ${w.oldV(s.v)}` : ""}` : all ? `${w.stopped}: ${w.prog(rows.length, all)}` : "";
+  const status = U.fail ? w.fail : run ? (all ? `${w.prog(rows.length, all)}, ${w.left((all - rows.length) * perRow)}` : w.load) : s.done ? `${w.done(rows.length)}${old ? `. ${w.oldV(s.v)}` : ""}` : all ? `${w.stopped}: ${w.prog(rows.filter((r) => !r.failed).length, all)}` : "";
   const btn = run ? `<button type="button" class="px-btn" data-re="stop">${w.stop}</button>` : s.done && !old ? "" : `<button type="button" class="px-btn pri" data-re="start">${esc(old ? w.again(CURRENT) : rows.length ? w.go : w.start)}</button>`;
   const sum = rows.length ? `<ul class="re-sum">${["same", "even", "small", "clear"].map((l) => `<li class="l-${l}"><b>${n(l)}</b><span>${esc(w[l])}</span></li>`).join("")}</ul>` : "", tr = (s.none.incoming || 0) + (s.none.ownDeal || 0);
   el.querySelector(".gm-when").textContent = `${s.v} · ${s.model}`;
@@ -85,10 +85,10 @@ function start(g) {
   draw(g); w.onerror = fail;
   w.onmessage = ({ data: m }) => {
     if (g._engRevW !== w) return;
-    if (m.type === "ready") w.postMessage({ type: "review", id: R.id, pid, base: R.base, recs: R.recs, have: Object.keys(s.rows).map(Number) });
+    if (m.type === "ready") w.postMessage({ type: "review", id: R.id, pid, base: R.base, recs: R.recs, have: Object.values(s.rows).filter((r) => !r.failed).map((r) => r.i) });
     else if (m.type === "plan") { s.todo = m.todo; s.none = m.none; }
     else if (m.type === "row") { const { type, ...row } = m; s.rows[m.i] = row; }
-    else if (m.type === "done") { s.done = true; end(g); keep(g); }
+    else if (m.type === "done") { s.done = !Object.values(s.rows).some((r) => r.failed); /* a choice the engine failed on is not judged: Go on asks it again */ end(g); keep(g); }
     draw(g);
   };
 }
