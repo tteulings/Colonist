@@ -56,7 +56,7 @@ export const NL_199 = [
   ["Auto follows the time of day.", "Auto volgt het moment van de dag."], ["Phone dark mode", "Donkere stand van je telefoon"],
   ["Fine-tune each bot, and see how you do against them", "Stem elke bot af en zie hoe jij het doet tegen hem"],
   ["Learn", "Leren"], ["For new games", "Voor nieuwe spellen"], ["How does Katan work?", "Hoe werkt Katan?"], ["Cards, robber, winning", "Kaarten, rover, winnen"],
-  ["Data", "Gegevens"], ["Save my data", "Bewaar mijn gegevens"], ["Games, results and settings as a file", "Spellen, uitslagen en instellingen als bestand"],
+  ["Data", "Gegevens"], ["Save my data", "Bewaar mijn gegevens"], ["Put games back from a file", "Zet spellen terug uit een bestand"], ["A file made with Save my data or Export file", "Een bestand van Bewaar mijn gegevens of Exporteer bestand"], ["Games, results and settings as a file", "Spellen, uitslagen en instellingen als bestand"],
   ["For curious players", "Voor nieuwsgierige spelers"], ["Let a bot play for you, screen details", "Laat een bot voor je spelen, schermgegevens"],
   ["More colour modes", "Meer kleurstanden"],
   // v1.99.3 characters
