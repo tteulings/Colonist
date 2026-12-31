@@ -71,5 +71,6 @@ export function makeReviewer(g, choose) {
     return { kind: m.kind, label: labelOf(w), played: say(m.must), best: say(w.best), diff: d && d.se != null ? { m: d.m, se: d.se, pm: Z * d.se, n: d.n } : null, futures: r.futures, ms: r.ms };
   };
 }
-/** Is this record a question at all? (without loading it: the page counts them first) */
-export const asks = (rec) => questionOf(rec).none || null;
+/** Does the review ask the engine about this record? (null: yes, else why not; without loading it: the page counts them first) The start is judged by the classic review
+ *  only (31 Dec 2026): played out to the end, the sign of the engine's difference on a start spot turned round with the strength of the opponents. */
+export const asks = (rec) => (rec.k === "setup" ? "start" : questionOf(rec).none || null);

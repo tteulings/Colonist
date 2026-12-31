@@ -1116,7 +1116,7 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .dp-seg { display: flex; flex: 1 1 auto; min-width: 0; padding: 3px; gap: 2px; border-radius: 12px; background: var(--dp-soft); }
 .dp-seg button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 4px 4px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); font: 750 12.5px/1.1 var(--font-body); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .dp-seg button b { font-weight: 800; white-space: nowrap; } .dp-seg button small { font: 650 11.5px/1.15 var(--font-body); text-align: center; opacity: .9; }
-.dp-seg button.on { background: var(--chip, #fff); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.dp-seg button.on { background: var(--chip, #fff); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.14), inset 0 0 0 2px var(--accent, #F0B45C); }
 .dp-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; min-height: 20px; }
 .dp-st:empty { display: none; }
 .dp-pm { font-weight: 800; color: var(--heading); white-space: nowrap; }
@@ -1204,7 +1204,8 @@ html[data-land][data-palette="night"] .px-mapw { --px-sea: #14303D; --px-sea2: #
 .ep-rows { margin: 0; padding: 0; list-style: none; } .ep-rows li { border-top: 1px solid var(--sep, rgba(0,0,0,.1)); } .ep-rows:not(:empty) + .ep-foot { border-top: 1px solid var(--sep, rgba(0,0,0,.1)); }
 .ep-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
 .ep-m { flex: 1; min-width: 0; display: grid; gap: 2px; font: 500 14px/1.3 var(--font-body); } .ep-m small { font: 700 12px/1.2 var(--font-body); color: var(--ink-soft); } .ep-m > span { display: grid; grid-template-columns: 50px minmax(0, 1fr); overflow-wrap: anywhere; } .ep-m i { font-style: normal; color: var(--ink-soft); } .ep-m .ep-b { font-weight: 750; } .ep-m .ep-b i { font-weight: 500; }
-.ep-d { flex: none; text-align: right; } .ep-d b { display: block; font: 800 17px/1.15 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; } .ep-d small { display: block; font: 600 11.5px/1.2 var(--font-body); color: var(--ink-soft); }
+.ep-d { flex: none; min-width: 48px; text-align: right; font: 800 17px/1.15 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; } .ep-wc { flex: none; align-self: end; margin-bottom: 2px; font: 650 12px/1.2 var(--font-body); color: var(--ink-soft); } .ep-wc:not([hidden]) { display: block; text-align: right; }
+.ep-line { display: flex; align-items: center; gap: 4px; }
 .ep-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: -6px; } .ep-foot .px-link { flex: 1; width: auto; margin: 0; padding: 0; justify-content: flex-start; } .ep-foot .px-link svg { width: 13px; height: 13px; }
 .ep-ob { position: relative; min-height: 44px; padding: 0 2px 0 10px; border: 0; background: none; color: var(--ink-soft); font: 700 13.5px/1 var(--font-body); cursor: pointer; } .ep-ob[aria-expanded="true"] { color: var(--heading); text-decoration: underline; text-underline-offset: 4px; }
 .ep-ob .dp-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--accent, #2E6F8E); }
@@ -1220,3 +1221,7 @@ html[data-land][data-palette="night"] .px-mapw { --px-sea: #14303D; --px-sea2: #
 .re-row dl { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 3px 10px; margin: 6px 0 0; font: 500 13.5px/1.35 var(--font-body); } .re-row dt { color: var(--ink-soft); } .re-row dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .re-lim summary { min-height: 44px; display: flex; align-items: center; font: 750 14px/1.3 var(--font-body); cursor: pointer; } .re-lim ul { margin: 0 0 8px; padding-left: 18px; font: 500 13px/1.45 var(--font-body); color: var(--ink-soft); } .re-lim li + li { margin-top: 6px; }
 .re-tgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; } .re-tg { min-height: 44px; padding: 0 14px; border: 1px solid var(--sep, rgba(0,0,0,.2)); border-radius: 22px; background: none; color: var(--ink); font: 700 13px/1.2 var(--font-body); cursor: pointer; } .re-tg[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--on-primary, #fff); }
+/* the short line under the title ("11 nov · 17/23") stays one line, also beside the progress ring */
+@media (max-width: 430px) { .rv.px .rv-bar small:has(> .rv-ss), .rv.px .rv-bar:has(.rv-chip) small:has(> .rv-ss) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; letter-spacing: -.2px; } }
+/* the progress box opens under the tabs: they stay in reach */
+.rv.px:has(> .rv-tabs) > .rv-pop { top: calc(112px + max(0px, env(safe-area-inset-top, 0px) - 10px)); }

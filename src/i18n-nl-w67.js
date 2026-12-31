@@ -5,7 +5,7 @@ export const NL_W67 = [
   ["moves {a} of {b}", "zetten {a} van {b}"], ["Deep: moves {a} of {b}", "Diep: zetten {a} van {b}"], ["{n} futures", "{n} toekomsten"],
   ["Busy: one analysis at a time", "Bezig: één analyse tegelijk"], ["1024 futures, about 30 s on a phone", "1024 toekomsten, ongeveer 30 s op een telefoon"],
   ["Who plays the futures", "Wie speelt de toekomsten"], ["Your seat plays as", "Jouw plek speelt als"], ["The others play", "De anderen spelen"],
-  ["as themselves", "als zichzelf"], ["all Expert", "allemaal Expert"],
+  ["as themselves", "als zichzelf"], ["all Hard", "allemaal Moeilijk"],
   ["The bots that play every future to the end. Expert is the yardstick.", "De bots die elke toekomst uitspelen tot het einde. Expert is de maatstaf."],
   // round 2: one sign, the margin said in words, the depths with their time, one counter
   ["B costs {n}%", "B kost {n}%"], ["Close call", "Twijfelgeval"], ["Standard said {x}", "Standaard zei: {x}"],

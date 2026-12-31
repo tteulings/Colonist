@@ -13,27 +13,27 @@ import { ENGINE_VERSIONS, CURRENT } from "./engine/versions.js";
 
 const T = {
   en: { back: "Back to the review", title: "New engine", sides: "Which review", eng: "New engine", cls: "Classic review", clsRun: (p) => `Classic · ${p}%`, below: "Classic review", start: "Start", stop: "Stop", go: "Continue", load: "Loading the engine…", opts: "Options",
-    idle: "Compare your moves.", wait: "Starts after the classic review.", found: (k) => (k ? `The engine saw ${k} better move${k > 1 ? "s" : ""}.` : "No move was clearly behind."), all: (n) => (n ? `All ${n} choices` : "All choices"), pts: (one) => (one ? "point" : "points"), wc: "win chance",
+    idle: "Compare your moves.", wait: "Starts after the classic review.", found: (k) => (k ? `The engine saw ${k} better move${k > 1 ? "s" : ""}.` : "No move was clearly behind."), all: (n) => (n ? `All ${n} choices` : "All choices"), wc: "win chance",
     prog: (a, b) => `${a} of ${b}`, left: (s) => (s < 60 ? "under 1 min" : `${Math.ceil(s / 60)} min left`), paused: "Paused", stopped: (a, b) => `Stopped at ${a} of ${b}.`, done: (n) => `Done: ${n} choices`, fail: "The engine did not start here.",
-    you: "You", best: "Engine", old: "Classic", same: "Same move", even: "About equal", small: "Small difference", clear: "Clear difference", none: "No number", later: "not checked yet", notIn: "not counted there", pm: "In points of win chance. ± is the 95% margin.", view: "Order", byTurn: "In turn order", byLoss: "Biggest first", diffs: "Hide same moves", empty: "No choices to show", again: (v) => `Check again with ${v}`, noChoice: "no real choice",
-    costs: (d, e, one) => `${d} ${one ? "point" : "points"} less win chance (± ${e})`, about: (d, e, one) => `${d} ${one ? "point" : "points"} (± ${e}): too close to call`, ahead: "your move is not behind", setup: "Set-up", turn: (n) => `Turn ${n}`, roll: "Roll the dice", discard: "Discard", gone: "This choice failed",
-    oMargin: "Margin (95%)", oMarginV: (x) => `usually ± ${x}`, oFut: "Futures", oFutV: (n) => `about ${n} per choice`, oWho: "Players", oWhoV: "you as Hard, bots as themselves", oWhoE: "you and the engine as Hard, other bots as themselves", oVer: "Version",
-    honest: "The margin covers only the noise of the sampled futures, not errors of the value model. A difference inside its margin counts as about equal.",
+    you: "You", best: "Engine", old: "Classic", same: "Same move", even: "About equal", small: "Small difference", clear: "Clear difference", none: "No number", later: "not checked yet", notIn: "not counted there", pm: "Differences in win chance. ± is the 95% margin.", view: "Order", byTurn: "In turn order", byLoss: "Biggest first", diffs: "Hide same moves", empty: "No choices to show", again: (v) => `Check again with ${v}`, noChoice: "no real choice",
+    costs: (d, e) => `${d} less win chance (±${e})`, about: (d, e) => `${d} (±${e}): too close to call`, ahead: "your move is not behind", setup: "Set-up", turn: (n) => `Turn ${n}`, roll: "Roll the dice", discard: "Discard", gone: "This choice failed",
+    oMargin: "Margin (95%)", oMarginV: (x) => `usually ±${x}`, oFut: "Futures", oFutV: (n) => `about ${n} per choice`, oWho: "Players", oWhoV: "you as Hard, bots as themselves", oWhoE: "you and the engine as Hard, other bots as themselves", oVer: "Version",
+    start: "The start is judged by the classic review.", honest: "The margin covers only the noise of the sampled futures, not errors of the value model. A difference inside its margin counts as about equal.",
     lim: "What this does not do", L: ["It plays a sample of possible futures.", "The win chance has not been checked against real results (not calibrated).", "The loss shown is on average a little too high, because the best move is picked from noisy numbers.",
-      "About equal: the difference is not above its margin, is 0.1 point or less, or your move is not behind.", "It knows only what you could see: hidden cards are guessed.", "Its view of ending a turn leaves out offers you could have made."],
+      "About equal: the difference is not above its margin, is 0.1% or less, or your move is not behind.", "It knows only what you could see: hidden cards are guessed.", "Its view of ending a turn leaves out offers you could have made."],
     miss: (n) => `Not weighed in this game: ${n} trades with players. The game does not record the full offer.`, miss0: "Refused offers, counter-offers and who you robbed are not recorded, so they are not weighed." },
   nl: { back: "Terug naar de review", title: "Nieuwe engine", sides: "Welke review", eng: "Nieuwe engine", cls: "Klassieke review", clsRun: (p) => `Klassiek · ${p}%`, below: "Klassieke review", start: "Start", stop: "Stop", go: "Verder", load: "Engine laden…", opts: "Opties",
-    idle: "Vergelijk je zetten.", wait: "Begint na de klassieke review.", found: (k) => (k ? `De engine zag ${k} betere zet${k > 1 ? "ten" : ""}.` : "Geen zet lag duidelijk achter."), all: (n) => (n ? `Alle ${n} keuzes` : "Alle keuzes"), pts: () => "punt", wc: "winstkans",
+    idle: "Vergelijk je zetten.", wait: "Begint na de klassieke review.", found: (k) => (k ? `De engine zag ${k} betere zet${k > 1 ? "ten" : ""}.` : "Geen zet lag duidelijk achter."), all: (n) => (n ? `Alle ${n} keuzes` : "Alle keuzes"), wc: "winstkans",
     prog: (a, b) => `${a} van ${b}`, left: (s) => (s < 60 ? "nog geen minuut" : `nog ${Math.ceil(s / 60)} min`), paused: "Gepauzeerd", stopped: (a, b) => `Gestopt bij ${a} van ${b}.`, done: (n) => `Klaar: ${n} keuzes`, fail: "De engine start hier niet.",
-    you: "Jij", best: "Engine", old: "Klassiek", same: "Zelfde zet", even: "Ongeveer gelijk", small: "Klein verschil", clear: "Duidelijk verschil", none: "Geen getal", later: "nog niet bekeken", notIn: "telt daar niet mee", pm: "In punten winstkans. ± is de marge van 95%.", view: "Volgorde", byTurn: "Op beurt", byLoss: "Grootste eerst", diffs: "Zelfde zet verbergen", empty: "Geen keuzes om te tonen", again: (v) => `Opnieuw met ${v}`, noChoice: "geen echte keuze",
-    costs: (d, e) => `${d} punt minder winstkans (± ${e})`, about: (d, e) => `${d} punt (± ${e}): te dicht bij elkaar`, ahead: "jouw zet ligt niet achter", setup: "Start", turn: (n) => `Beurt ${n}`, roll: "Dobbelen", discard: "Afleggen", gone: "Deze keuze mislukte",
-    oMargin: "Marge (95%)", oMarginV: (x) => `meestal ± ${x}`, oFut: "Toekomsten", oFutV: (n) => `ongeveer ${n} per keuze`, oWho: "Spelers", oWhoV: "jij als Moeilijk, bots als zichzelf", oWhoE: "jij en de engine als Moeilijk, andere bots als zichzelf", oVer: "Versie",
-    honest: "De marge dekt alleen het toeval van de getrokken toekomsten, niet fouten van het waardemodel. Een verschil binnen de marge telt als ongeveer gelijk.",
+    you: "Jij", best: "Engine", old: "Klassiek", same: "Zelfde zet", even: "Ongeveer gelijk", small: "Klein verschil", clear: "Duidelijk verschil", none: "Geen getal", later: "nog niet bekeken", notIn: "telt daar niet mee", pm: "Verschillen in winstkans. ± is de marge van 95%.", view: "Volgorde", byTurn: "Op beurt", byLoss: "Grootste eerst", diffs: "Zelfde zet verbergen", empty: "Geen keuzes om te tonen", again: (v) => `Opnieuw met ${v}`, noChoice: "geen echte keuze",
+    costs: (d, e) => `${d} minder winstkans (±${e})`, about: (d, e) => `${d} (±${e}): te dicht bij elkaar`, ahead: "jouw zet ligt niet achter", setup: "Start", turn: (n) => `Beurt ${n}`, roll: "Dobbelen", discard: "Afleggen", gone: "Deze keuze mislukte",
+    oMargin: "Marge (95%)", oMarginV: (x) => `meestal ±${x}`, oFut: "Toekomsten", oFutV: (n) => `ongeveer ${n} per keuze`, oWho: "Spelers", oWhoV: "jij als Moeilijk, bots als zichzelf", oWhoE: "jij en de engine als Moeilijk, andere bots als zichzelf", oVer: "Versie",
+    start: "De start wordt beoordeeld door de klassieke review.", honest: "De marge dekt alleen het toeval van de getrokken toekomsten, niet fouten van het waardemodel. Een verschil binnen de marge telt als ongeveer gelijk.",
     lim: "Wat dit niet doet", L: ["Het speelt een steekproef van mogelijke toekomsten.", "De winstkans is niet getoetst aan echte uitslagen (niet gekalibreerd).", "Het getoonde verlies is gemiddeld iets te hoog, omdat de beste zet uit ruizige getallen wordt gekozen.",
-      "Ongeveer gelijk: het verschil komt niet boven zijn marge uit, is hoogstens 0,1 punt, of jouw zet ligt niet achter.", "Het weet alleen wat jij kon zien: verborgen kaarten worden geschat.", "Bij beurt beëindigen tellen aanbiedingen die je had kunnen doen niet mee."],
+      "Ongeveer gelijk: het verschil komt niet boven zijn marge uit, is hoogstens 0,1%, of jouw zet ligt niet achter.", "Het weet alleen wat jij kon zien: verborgen kaarten worden geschat.", "Bij beurt beëindigen tellen aanbiedingen die je had kunnen doen niet mee."],
     miss: (n) => `Niet gewogen in dit potje: ${n} keer ruilen met spelers. Het potje bewaart niet het hele aanbod.`, miss0: "Geweigerde aanbiedingen, tegenboden en wie je beroofde worden niet bewaard, dus ook niet gewogen." },
 };
-const W = () => T[isNL() ? "nl" : "en"], num = (x) => { const s = (Math.abs(x) * 100).toFixed(1); return isNL() ? s.replace(".", ",") : s; };
+const W = () => T[isNL() ? "nl" : "en"], num = (x) => { const v = Math.abs(x) * 100, s = v < 0.95 ? v.toFixed(1) : String(Math.round(v)); return `${isNL() ? s.replace(".", ",") : s}%`; }; // percent of win chance, whole as everywhere in the review; one decimal under 1%
 const RESN = { en: { wood: "Lumber", brick: "Brick", sheep: "Wool", wheat: "Grain", ore: "Ore" }, nl: { wood: "Hout", brick: "Baksteen", sheep: "Wol", wheat: "Graan", ore: "Erts" } };
 const FORMAT = 2; // the layout and the label rule of a kept result
 const now = () => ({ v: CURRENT, model: ENGINE_VERSIONS[CURRENT].modelId, f: FORMAT, rows: {}, todo: null, none: {}, done: false });
@@ -41,7 +41,11 @@ const isNow = (s) => s.v === CURRENT && s.model === ENGINE_VERSIONS[CURRENT].mod
 const tryv = (f, d = null) => { try { return f(); } catch (_) { return d; } };
 /** What is kept with the game for this seat (R.engv, saved with the review in the history): { v, model, f, rows: { i: row }, todo, none, done, stopped }. A result of
  *  another version stays, under its own version, until the person asks for a new one. */
-function store(R, pid) { const E = (R.engv ||= {}); return (E[pid] ||= now()); }
+function store(R, pid) {
+  const s = ((R.engv ||= {})[pid] ||= now());
+  for (const [i, r] of Object.entries(s.rows)) if (r.k === "setup") { delete s.rows[i]; if (s.todo) s.todo = s.todo.filter((x) => x !== +i); } // (results from before 31 Dec 2026 hold start picks: those are the classic review's)
+  return s;
+}
 const keep = (g) => { try { g._rvSave?.(); } catch (e) { console.warn("engine review not saved", e); } };
 const good = (s) => Object.values(s.rows).filter((r) => !r.failed), behind = (r) => r.label === "small" || r.label === "clear", loss = (r) => (behind(r) && r.diff ? -r.diff.m : behind(r) ? 1 : -1);
 
@@ -70,7 +74,7 @@ function words(x) {
 function oldWord(by, i, k, complete) { const d = by.get(i), w = W(); if (!d) return k === "discard" || complete ? w.notIn : w.later; const q = qualityOf(d); if (!q) return w.noChoice; return `${qLabel(q)}${d.gp > 0 ? ` · ${Math.round(d.gp)}%` : ""}`; }
 function rowHtml(by, r, complete) {
   const w = W(), when = r.k === "setup" ? w.setup : w.turn(r.t); if (r.failed) return `<li class="re-row" data-ri="${r.i}"><div class="re-h"><b>${when}</b><i class="re-l">${w.gone}</i></div></li>`;
-  const d = r.diff, n = d && num(d.m), one = n === "1.0", gap = behind(r) ? (d ? w.costs(n, num(d.pm), one) : "") : r.label === "even" && d ? (d.m >= 0 ? w.ahead : w.about(n, num(d.pm), one)) : "";
+  const d = r.diff, gap = behind(r) ? (d ? w.costs(num(d.m), num(d.pm)) : "") : r.label === "even" && d ? (d.m >= 0 ? w.ahead : w.about(num(d.m), num(d.pm))) : "";
   const line = (k, v, c = "") => `<dt${c}>${esc(k)}</dt><dd${c}>${esc(v)}</dd>`;
   return `<li class="re-row l-${r.label || "none"}" data-ri="${r.i}"><div class="re-h"><b>${when}</b><i class="re-l">${esc(w[r.label || "none"])}</i></div>${gap ? `<p class="re-d">${esc(gap)}</p>` : ""}<dl>${line(w.you, words(r.played))}${r.label === "same" ? "" : line(w.best, words(r.best))}${line(w.old, oldWord(by, r.i, r.k, complete), ' class="re-o"')}</dl></li>`;
 }
@@ -100,7 +104,7 @@ export function reviewPanel(g, notes = "") {
   const tab = (k, on, l) => `<button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-epside="${k}">${esc(l)}</button>`;
   const seg = eng ? `<div class="dp-seg ep-seg" role="radiogroup" aria-label="${esc(w.sides)}" data-i18n-skip>${tab("engine", !cls, w.eng)}${tab("classic", cls, (!cls && run) || w.cls)}</div>` : `<div class="rv-gt" data-i18n-skip><b>${esc(w.cls)}</b></div>`;
   tryv(() => g._dpBind?.()); tryv(() => g._dpResumeSoon?.()); if (eng) kick(g);
-  const body = cls ? tryv(() => g._dpCtl?.(notes), "") || "" : `<div data-i18n-skip><div class="ep-st" data-ep="st"></div><ul class="ep-rows" data-ep="rows"></ul><div class="ep-foot" data-ep="foot"></div><div data-ep="opts"></div></div>`;
+  const body = cls ? tryv(() => g._dpCtl?.(notes), "") || "" : `<div data-i18n-skip><div class="ep-st" data-ep="st"></div><small class="ep-wc" data-ep="wc" hidden>${esc(w.wc)}</small><ul class="ep-rows" data-ep="rows"></ul><div class="ep-foot" data-ep="foot"></div><div data-ep="opts"></div></div>`;
   return `<section class="rv-card px-card ep" data-engp>${seg}${body}</section>`;
 }
 /** what stands under the panel comes from the classic review: said once, on every tab with its numbers */
@@ -109,15 +113,15 @@ const med = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : null);
 function optsHtml(g, s) {
   const w = W(), rows = good(s), pm = med(rows.filter((r) => r.diff).map((r) => r.diff.pm)), f = med(rows.map((r) => r.futures).filter(Boolean)), e = g.players.some((p) => !p.isHuman && p.strategy?.policy === "engine");
   const li = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : "");
-  return `<div class="ep-opts" id="ep-opts"><dl>${li(w.oMargin, pm != null && w.oMarginV(num(pm)))}${li(w.oFut, f && w.oFutV(f))}${li(w.oWho, e ? w.oWhoE : w.oWhoV)}${li(w.oVer, s.v)}</dl><p>${esc(w.honest)}</p>${s.done && !isNow(s) ? `<button type="button" class="px-btn" data-re="start">${esc(w.again(CURRENT))}</button>` : ""}</div>`;
+  return `<div class="ep-opts" id="ep-opts"><dl>${li(w.oMargin, pm != null && w.oMarginV(num(pm)))}${li(w.oFut, f && w.oFutV(f))}${li(w.oWho, e ? w.oWhoE : w.oWhoV)}${li(w.oVer, s.v)}</dl><p>${esc(w.start)}</p><p>${esc(w.honest)}</p>${s.done && !isNow(s) ? `<button type="button" class="px-btn" data-re="start">${esc(w.again(CURRENT))}</button>` : ""}</div>`;
 }
 function paintPanel(g) {
   const el = g._rvEl?.querySelector("[data-engp]"), q = (k) => el?.querySelector(`[data-ep="${k}"]`); if (!q("st") || !engineHere(g)) return;
   const w = W(), s = store(g._rv, g._rvPid), rows = good(s), top = rows.filter(behind).sort((a, b) => loss(b) - loss(a) || a.i - b.i).slice(0, 3), open = !!g._engOpts;
-  putStatus(q("st"), status(g));
-  set(q("rows"), top.map((r) => { const n = r.diff && num(r.diff.m); return `<li><button type="button" class="ep-row" data-eprow="${r.i}"><span class="ep-m"><small>${esc(r.k === "setup" ? w.setup : w.turn(r.t))}</small><span><i>${esc(w.you)}</i>${esc(words(r.played))}</span><span class="ep-b"><i>${esc(w.best)}</i>${esc(words(r.best))}</span></span>${n ? `<span class="ep-d"><b>−${n}</b><small>${esc(w.pts(n === "1.0"))}<br>${esc(w.wc)}</small></span>` : ""}</button></li>`; }).join(""));
-  set(q("foot"), `${rows.length ? `<button type="button" class="px-link" data-gmeng>${esc(w.all(s.done ? rows.length : 0))}${IC.chev}</button>` : ""}<button type="button" class="ep-ob" data-epopts aria-expanded="${open}" aria-controls="ep-opts">${esc(w.opts)}</button>`);
-  set(q("opts"), open ? optsHtml(g, s) : "");
+  const t = status(g); putStatus(q("st"), top.length && !t.btn ? { ...t, btn: `<small class="ep-wc">${esc(w.wc)}</small>` } : t); q("wc").hidden = !top.length || !t.btn; // "win chance" once, over the differences
+  set(q("rows"), top.map((r) => { const n = r.diff && num(r.diff.m); return `<li><button type="button" class="ep-row" data-eprow="${r.i}"><span class="ep-m"><small>${esc(r.k === "setup" ? w.setup : w.turn(r.t))}</small><span><i>${esc(w.you)}</i>${esc(words(r.played))}</span><span class="ep-b"><i>${esc(w.best)}</i>${esc(words(r.best))}</span></span>${n ? `<b class="ep-d">−${n}</b>` : ""}</button></li>`; }).join(""));
+  set(q("foot"), !rows.length ? "" : `<button type="button" class="px-link" data-gmeng>${esc(w.all(s.done ? rows.length : 0))}${IC.chev}</button><button type="button" class="ep-ob" data-epopts aria-expanded="${open}" aria-controls="ep-opts">${esc(w.opts)}</button>`);
+  set(q("opts"), open && rows.length ? optsHtml(g, s) : "");
 }
 export function bindPanel(g, root) {
   const el = root.querySelector("[data-engp]"); if (!el) return; paintPanel(g);
@@ -142,7 +146,7 @@ function draw(g) {
   set(el.querySelector("[data-re-view]"), `<p class="px-fn">${esc(w.pm)}</p><div class="re-tgs" role="group" aria-label="${esc(w.view)}">${tog("turn", !U.big, w.byTurn)}${tog("big", U.big, w.byLoss)}${tog("diff", U.diff, w.diffs)}</div>`);
   const shown = rows.filter((r) => !(U.diff && r.label === "same")); if (U.big) shown.sort((a, b) => loss(b) - loss(a) || a.i - b.i);
   set(el.querySelector("[data-re-rows]"), shown.map((r) => rowHtml(by, r, complete)).join("") || `<li class="re-row">${esc(w.empty)}</li>`); el.querySelector("[data-re-list]").hidden = !rows.length;
-  set(el.querySelector("[data-re-lim]"), [w.honest, ...w.L, ...(tr ? [w.miss(tr)] : []), w.miss0].map((x) => `<li>${esc(x)}</li>`).join(""));
+  set(el.querySelector("[data-re-lim]"), [w.start, w.honest, ...w.L, ...(tr ? [w.miss(tr)] : []), w.miss0].map((x) => `<li>${esc(x)}</li>`).join(""));
 }
 
 // ── the work ──

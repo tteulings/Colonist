@@ -144,7 +144,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.evaluate(() => { const g = window.__colonistGame; g._rvStep = null; g._rvDrawReview(); }); await sleep(400); await toCtl(page);
     await page.tap("[data-dpmore]"); await sleep(300);
     const pol = await page.evaluate(() => ({ me: [...document.querySelectorAll("[data-dppol=me] option")].map((o) => o.textContent), opp: [...document.querySelectorAll("[data-dppol=opp] option")].map((o) => o.textContent), ex: document.querySelector("[data-dpopts]")?.textContent || "" }));
-    ok(pol.me.join("|") === "Expert|Bouwer|Handelaar|Haai" && pol.opp.join("|") === "als zichzelf|allemaal Expert" && /Tegenstanders spelen/.test(pol.ex), "nl 360: Wie speelt de toekomsten: Expert / Bouwer / Handelaar / Haai, als zichzelf / allemaal Expert", pol);
+    ok(pol.me.join("|") === "Moeilijk|Bouwer|Handelaar|Haai" && pol.opp.join("|") === "als zichzelf|allemaal Moeilijk" && /Tegenstanders spelen/.test(pol.ex), "nl 360: Wie speelt de toekomsten: Expert / Bouwer / Handelaar / Haai, als zichzelf / allemaal Expert", pol);
     await shot(page, "w67-policy-nl-360-light");
     ok(!(await page.$(".dp-more .dp-dot")), "nl 360: the default bots: no dot on Opties");
     await page.selectOption("[data-dppol=me]", "builder"); await sleep(500);
