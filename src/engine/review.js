@@ -5,7 +5,7 @@
 //   * No verdict ("even") where the error is larger than the difference. Otherwise "small" under BIG, "clear" from BIG on.
 //   * The best move is picked from a noisy race, so the shown loss is on average a little too high: the page says so.
 import { loadPosition } from "../sim/core/load.js";
-import { redact } from "../sim/index.js";
+import { redact, playedMove } from "../sim/index.js";
 
 export const BIG = 0.03; // 3 points of win chance, as on the comparison page
 const RES = ["wood", "brick", "sheep", "wheat", "ore"], hand = (h) => Object.fromEntries(RES.filter((r) => h?.[r]).map((r) => [r, h[r]]));
@@ -53,3 +53,21 @@ export function labelOf(r) {
   const loss = -d.m; if (!(loss > 0) || d.se > loss) return "even";
   return loss >= BIG ? "clear" : "small";
 }
+
+/** A move in the words of the old review (its English label: src/post-text.js puts it in the language), read in the position g holds; null: shown by its kind. */
+export function wordsOf(g, seat, a) {
+  const rec = { place: () => ({ k: "setup", a: { n: a.node } }), build: () => ({ k: "build", a: { type: a.piece, id: a.piece === "road" ? a.edge : a.node } }), tradeBank: () => ({ k: "bank", a: { tr: [[a.give, a.get]] } }),
+    buyDev: () => ({ k: "buy" }), playDev: () => ({ k: "play", a: { t: a.card } }), moveRobber: () => ({ k: "robber", a: { hex: a.hex } }), endTurn: () => ({ k: "end" }) }[a.type]?.();
+  return rec ? playedMove(g, g.players[seat], rec)?.label ?? null : null;
+}
+
+/** The whole review of one seat, one record at a time. g: a headless game to load positions in; choose: makeSeatEngine of ANOTHER headless game. */
+export function makeReviewer(g, choose) {
+  return function one(base, rec, id) {
+    const m = messageOf(g, base, rec, id); if (m.none) return { none: m.none };
+    const say = (a) => ({ a, label: wordsOf(g, rec.pid, a) }), r = choose(m), w = r.review, d = w.played?.gap;
+    return { kind: m.kind, label: labelOf(w), played: say(m.must), best: say(w.best), diff: d && d.se != null ? { m: d.m, se: d.se, n: d.n } : null, futures: r.futures, ms: r.ms };
+  };
+}
+/** Is this record a question at all? (without loading it: the page counts them first) */
+export const asks = (rec) => questionOf(rec).none || null;

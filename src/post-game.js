@@ -9,6 +9,7 @@ import { isNL, dateLocale } from "./i18n.js";
 import { ready, vdSentence, qualityCard, progressCard, cards, verdictSpans, seatRunning, luckSettled, timelineCard } from "./post-ui.js";
 import { homeAvail, homeBlock, bindHome, homeState } from "./post-home.js";
 import { bindPost } from "./post-ui.js";
+import { engineCard, installEngineReview } from "./review-engine.js"; // the new engine's view of your own choices (a test), next to this review
 
 const tryv = (fn, d = null) => { try { return fn(); } catch (_) { return d; } };
 
@@ -59,6 +60,7 @@ export function gameTab(g) {
   if (m) parts.push(["timeline", () => timelineCard(g, m)]); // the win chance of every player with the key moments marked (each pin opens the board at that turn)
   if (K) parts.push(["kern", () => K.html]);
   if (own && tryv(() => g._aiAvail?.(), false)) parts.push(["ailink", () => `<button type="button" class="rv-card gm-ailink" data-gmai data-i18n-skip><i class="px-aim">AI</i><span>${esc(W().aiLink)}</span>${IC.chev}</button>`]); // the AI tab: the model's own page and the chat
+  parts.push(["engine", () => tryv(() => engineCard(g), "")]);
   parts.push(["more", () => tryv(() => g._stGameMoreHtml(), "")]);
   const extra = `${tryv(() => g._rcBox?.(true), "") || ""}${tryv(() => g._raBox?.(), "") || ""}`; // the AI lesson (its chat row is the chat card) and Review again
   const html = `<div class="gm" data-gm-page>${cards(parts)}${extra}</div>`;
@@ -73,6 +75,7 @@ function bindGame(g, el) {
   on("[data-gmreplay]", () => g._gmPlay("replay"));
   on("[data-gmsee]", () => g._gmSeeBoard());
   on("[data-gmstats]", () => g._gmStatsOpen());
+  on("[data-gmeng]", () => g._engRevOpen());
   on("[data-gmrematch]", () => { g.removeGameOverOverlay(); g.stopAutoplay?.(); g.startNewGame({ ...g.settings }); });
   on("[data-gmchange]", () => { g.removeGameOverOverlay(); g.stopAutoplay?.(); g._showDifficultyModal?.(); });
 }
@@ -136,4 +139,5 @@ export function installGame(Cls) {
   P._gmStatsClose = function () { this._stMapStop?.(); this._gmStatsEl?.remove(); this._gmStatsEl = null; };
   const close = P._rvCloseReview;
   P._rvCloseReview = function (...a) { this._gmStatsClose?.(); document.querySelector(".gm-seeback")?.remove(); return close.apply(this, a); };
+  installEngineReview(Cls);
 }

@@ -16,6 +16,9 @@ import { ENGINE_FORM } from "./versions.js";
 const FOLLOW = new Set(["setupRoad", "moveRobber", "steal", "yearOfPlenty", "monopoly", "freeRoad"]);
 const RES = ["wood", "brick", "sheep", "wheat", "ore"];
 
+// A review may think longer than a bot at the table: its own number of futures for discarding (the bot has 42 in all, 8 to 12 per option). Not a version of the bot.
+const REVIEW_KIND = { discard: { futures: 420 } };
+
 /** The review's numbers of one choice: the played move against the engine's best on the same futures (gap: played minus best, with its standard error). */
 function weigh(d) {
   const R = d.record, L = R.options.map((x) => ({ act: x.acts[0], n: x.n || 0, value: x.value ?? null, se: x.se ?? null, gap: x.gap || null, status: x.status, ...(x.why ? { why: x.why } : {}) })), mine = R.options.findIndex((x) => x.must);
@@ -31,7 +34,7 @@ export function makeSeatEngine(g, form = ENGINE_FORM) {
   return function choose(m) {
     const t0 = performance.now();
     if (m.game !== game) { game = m.game; seats.clear(); }
-    let S = m.must ? makeEngineSearch({ ...form, must: m.must }) : seats.get(m.seat); if (!S) seats.set(m.seat, (S = makeEngineSearch(form)));
+    let S = m.must ? makeEngineSearch({ ...form, byKind: { ...form.byKind, ...REVIEW_KIND }, must: m.must }) : seats.get(m.seat); if (!S) seats.set(m.seat, (S = makeEngineSearch(form)));
     const people = m.state.players.map((p) => !!p.isHuman);
     loadPosition(g, { state: m.state, trk: m.trk, turnSerial: m.turnSerial, seat: m.seat, kind: m.kind });
     // in the futures a person and this bot play by Hard's rule, every other bot by its own (the loader gives seat 0 the Medium dials: it is a person in most games)
