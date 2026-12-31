@@ -7,9 +7,9 @@ function person() { // one beat of the scripted person; tells what it did
   if (g._counter || g._engWait) return "wait";
   if (g.pendingIncomingTrade) {
     const p = g.pendingIncomingTrade, src = g._counterSource(p.id), eng = p.fromPlayer.strategy.policy === "engine";
-    if (eng && g._counterAllowed(src) && rnd() < 0.5) { // another card back, or one more
-      const give = R.find((r) => me.resources[r] > 0 && !p.give[r]), want = R.find((r) => p.give[r]);
-      if (give && want) { g._openCounter(p.id); R.forEach((r) => { g.tradeOffer[r] = r === give ? 1 : 0; g.tradeRequest[r] = r === want ? 1 : 0; }); g._refreshTradeGrids(); g._sendCounter(); return did("counter to engine"); }
+    if (eng && g._counterAllowed(src) && rnd() < 0.5) { // another card back (never the offer itself: Send is off for that)
+      const give = R.find((r) => me.resources[r] > 0 && !p.give[r] && !p.want[r]), want = R.find((r) => p.give[r]);
+      if (give && want) { g._openCounter(p.id); R.forEach((r) => { g.tradeOffer[r] = r === give ? 1 : 0; g.tradeRequest[r] = r === want ? 1 : 0; }); g._refreshTradeGrids(); g._sendCounter(); if (g._counter && !g._engWait) M.bad.push(`counter-offer not sent, turn ${g.turn}`); return did("counter to engine"); }
     }
     const y = rnd() < 0.5; g.resolveIncomingTrade(y); return did(`${y ? "yes" : "no"} to ${eng ? "engine" : "Hard"}`);
   }

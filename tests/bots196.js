@@ -30,21 +30,29 @@ const check = (ok, msg, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${
   // ── (a) one list ──
   console.log("(a) one list of bots");
   const before = J("tests/fixtures/bots-lists-195.json");
-  const ids = BOTS.botIds();
+  // the new engine (test, 2.2.34) is on the game's own page only (engineFlag: this boot has a document and localStorage, so it is here too); the eleven of
+  // v1.95 are held to v1.95 without it, and it has its own checks below. Playing: tests/engine-seat*.js (it needs its worker, so not (b) here).
+  const all = BOTS.botIds(), ids = all.filter((k) => k !== "engine"), noEng = (o) => { const c = { ...o }; delete c.engine; return c; };
   check(same(ids, before.presetKeys), "registry order = the preset order of the new-game screen", ids.join(","));
-  check(same(H.AI_PRESETS, before.presets), "game.js AI_PRESETS (setup screen presets, dials and policies) = v1.95");
-  check(same(H.AI_PRESET_INFO, before.info), "game.js AI_PRESET_INFO (names, taglines, glyphs, new flags) = v1.95");
-  check(same(byStrength(BOTS.botIds()), before.byStrength), "new-game picker / AI Lab pool order (byStrength of the registry ids) = v1.95", byStrength(BOTS.botIds()).join(","));
-  check(same(BOTS.byLevel(BOTS.botIds()), before.labDrawPool), "AI Lab Random draw pool (by level) = v1.95", BOTS.byLevel(BOTS.botIds()).join(","));
+  check(same(noEng(H.AI_PRESETS), before.presets), "game.js AI_PRESETS (setup screen presets, dials and policies) = v1.95");
+  check(same(noEng(H.AI_PRESET_INFO), before.info), "game.js AI_PRESET_INFO (names, taglines, glyphs, new flags) = v1.95");
+  check(same(byStrength(ids), before.byStrength), "new-game picker / AI Lab pool order (byStrength of the registry ids) = v1.95", byStrength(ids).join(","));
+  check(same(BOTS.byLevel(ids), before.labDrawPool), "AI Lab Random draw pool (by level) = v1.95", BOTS.byLevel(ids).join(","));
   check(same(BOTS.listBots({ order: "page" }).map((e) => e.id), before.botsPageKeys), "Bots page rows = v1.95", BOTS.listBots({ order: "page" }).map((e) => e.id).join(","));
-  check(same(BOTS.listBots({ search: true }).map((e) => e.id), before.slow), "the search bots (slow in the AI Lab) = v1.95", before.slow.join(","));
-  check(same(BOTS.botIds().filter((k) => BOTS.isSearchBot(k)), before.slow) && BOTS.isSearchBot("master") && !BOTS.isSearchBot("expert"), "isSearchBot");
-  const prof = BOTS.botIds().every((k) => { const p = BOT_PROFILES[k], e = BOTS.getBot(k), b = before.profiles[k]; return p && e.level === b.level && !!e.beyond === b.beyond && e.name === b.label && e.tagline === b.tagline && BOTS.profileFor(k) === p; });
+  check(same(BOTS.listBots({ search: true }).map((e) => e.id).filter((k) => k !== "engine"), before.slow), "the search bots (slow in the AI Lab) = v1.95", before.slow.join(","));
+  check(same(ids.filter((k) => BOTS.isSearchBot(k)), before.slow) && BOTS.isSearchBot("master") && !BOTS.isSearchBot("expert"), "isSearchBot");
+  const prof = ids.every((k) => { const p = BOT_PROFILES[k], e = BOTS.getBot(k), b = before.profiles[k]; return p && e.level === b.level && !!e.beyond === b.beyond && e.name === b.label && e.tagline === b.tagline && BOTS.profileFor(k) === p; });
   check(prof, "every entry carries its profile (level, beyond, label, tagline equal the Bots page profile)");
   check(same(BOTS.referenceStrategy(), before.presets.expert) && BOTS.REFERENCE_BOT === "expert", "the review's reference player = the Hard bot");
-  check(BOTS.botIds().every((k) => { const b = BOTS.createBot(k, BOTS.isSearchBot(k) ? { agent: makeMaster({ n: 2, timeMs: 0, depth: 1, setupDepth: 1 }) } : {}); return b.id === k && typeof b.decide === "function" && b.level === BOTS.getBot(k).level; }), "createBot(id) gives a Bot with decide() for every id");
+  check(ids.every((k) => { const b = BOTS.createBot(k, BOTS.isSearchBot(k) ? { agent: makeMaster({ n: 2, timeMs: 0, depth: 1, setupDepth: 1 }) } : {}); return b.id === k && typeof b.decide === "function" && b.level === BOTS.getBot(k).level; }), "createBot(id) gives a Bot with decide() for every id");
   let threw = false; try { BOTS.createBot("nope"); } catch (_) { threw = true; }
   check(threw, "createBot of an unknown id throws");
+  const E = BOTS.getBot("engine"), order = byStrength(all), { engineFlag } = await import("../src/bots/registry.js");
+  check(all.length === ids.length + 1 && all.at(-1) === "engine" && engineFlag() === true, "the new engine is one extra entry, last in the registry, on the game page");
+  check(order[order.indexOf("superplus") + 1] === "engine" && same(order.filter((k) => k !== "engine"), before.byStrength), "it stands right below Super Expert+ in the picker, the rest in the v1.95 order", order.join(","));
+  check(E.name === "New engine (test)" && BOTS.isSearchBot("engine") && E.strategy.policy === "engine" && !BOTS.listBots({ order: "page" }).includes(E), "called a test, a search bot, not on the Bots page");
+  const was = localStorage.getItem("colonist.engine"); localStorage.setItem("colonist.engine", "0"); const offNow = engineFlag(); if (was == null) localStorage.removeItem("colonist.engine"); else localStorage.setItem("colonist.engine", was);
+  check(offNow === false, "its switch (colonist.engine = 0) turns it off");
 
   // ── (b) every bot plays every mode ──
   console.log("\n(b) every registry bot, every mode, through the host loop");
@@ -83,7 +91,7 @@ const check = (ok, msg, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${
   const pad = (s, n) => String(s).padEnd(n);
   for (const mode of MODES) {
     let bad = [], games = 0, moves = 0, t0 = performance.now();
-    for (const [i, id] of BOTS.botIds().entries()) {
+    for (const [i, id] of ids.entries()) {
       if (QUICK && BOTS.isSearchBot(id) && (mode === "sea" || mode === "six") && id !== "master") continue;
       const seed = 96000 + i * 7 + MODES.indexOf(mode);
       let res;
