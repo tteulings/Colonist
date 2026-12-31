@@ -1,0 +1,2 @@
+// Written by scripts/posterior/version.py or final-b.py, never by hand: the weight n / (n + c) of what n futures add to the start value, main turn only. c null: weight 0.
+export const POSTERIOR = {"B": {"c": 16, "folds": [16, 16, 32, 16, 16, 16, 16, 32, 32, 16], "way": "B5all, halving, 260 futures", "positions": 338, "options": 990, "futures": 33.0, "raw": "e8bd73c09f9e", "truth": "bfab4d10c8cd"}};

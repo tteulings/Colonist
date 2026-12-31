@@ -48,12 +48,13 @@ import { presetHighlight, BOT_PROFILES } from "./bot-profiles.js";
 import { presetStrategies, presetInfo } from "./bots/registry.js"; // step 4: the one list of bots // v1.04 Settings › Bots: which preset chip is lit
 import { framedAvatar, profileLabel, profileOf, openProfileSheet, pickerExtras, tableList, presetCards, dots, superOff, byStrength } from "./bot-profile-ui.js"; // v1.04 bot profile frames + sheet
 import { LiveBarMixin } from "./live-bar.js"; // v1.59 optional live win-chance bar
+import { installEngineSeat } from "./engine-seat.js";
 import { MasterMixin } from "./master.js"; // v0.90 "Master": Expert + a Monte Carlo search in a Web Worker
 // ⚓ Seafarers ("Heading for New Shores"): engine, bots, board and UI live in src/seafarers/*;
 // this file only calls in through hooks marked with ⚓.
 import { eventToText } from "./core/events.js"; // architecture step 5: the game talks in events (the emitter and the English line are the package's, src/sim/core/events.js; this is the translation)
 import { hostOn, hostRecover, mainPhase as hostMainPhase } from "./bots/inapp.js"; // follow-up of step 4: the bot host plays the bots' main phase in the app
-import { createUiEngine } from "./ui/intent.js?v=2233"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
+import { createUiEngine } from "./ui/intent.js?v=2234"; // (versioned: a release bumps it with the rest, so a stale copy never meets a newer game.js) architecture step 3: human input goes through the Action API
 import { randSeaMap, randSeaSave } from "./sim/index.js";
 import { Seafarers, WIN_POINTS as SEA_WIN_POINTS } from "./sim/index.js";
 import { SeaGame } from "./seafarers/ui.js";
@@ -8099,6 +8100,7 @@ installLessons(ColonistFullGame);
 installPost(ColonistFullGame); // v1.99 last: it replaces review, scorecard, Terugblik and Bots screens
 installDaily(ColonistFullGame, { normalizeSettings, loadLast: () => ColonistFullGame.loadLastSettings(), createBoardGeometry, assignTiles }); // v1.99.5 outermost: the daily puzzle
 Object.assign(ColonistFullGame.prototype, NavMixin); // v1.26
+installEngineSeat(ColonistFullGame); // the new engine as a bot (a test): does nothing unless its switch is on (src/engine-seat.js)
 
 const game = new ColonistFullGame();
 window.__colonistGame = game; // debug/testing handle

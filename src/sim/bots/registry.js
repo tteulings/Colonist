@@ -34,7 +34,7 @@ export const getBot = (id) => (ENTRIES.has(id) && visible(ENTRIES.get(id)) ? ENT
 /** All bots in the app's preset order, optionally filtered ({family, search: true|false, order: "page"}). The Grandmaster only while its flag is on. */
 export function listBots(f = {}) {
   const out = [...ENTRIES.values()].filter(visible).filter((e) => (f.family == null || e.family === f.family) && (f.search == null || !!e.needs.sim === f.search));
-  return f.order === "page" ? out.sort((a, b) => a.page - b.page) : out; // "page": the Bots page's own order (strongest first, by measured rank)
+  return f.order === "page" ? out.filter((e) => e.page != null).sort((a, b) => a.page - b.page) : out; // "page": the Bots page's own order (strongest first, by measured rank)
 }
 export const botIds = (f) => listBots(f).map((e) => e.id);
 /** Preset dials by id ({beginner: {placement, ...}, ...}): what game.js calls AI_PRESETS. A fresh object whose keys are in preset order. */

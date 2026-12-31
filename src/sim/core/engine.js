@@ -158,7 +158,7 @@ export class Engine {
       s: snapshot(g),
       x: { diceDeck: Array.isArray(g.diceDeck) ? g.diceDeck.slice() : g.diceDeck, devPick: g.devPick ? JSON.parse(JSON.stringify(g.devPick)) : null, victims: (g.robberVictimOptions || []).slice(),
         flow: g.pendingRobberFlow ? JSON.parse(JSON.stringify(g.pendingRobberFlow)) : null, busy: g.robberBusy, thief: g.sea ? g.sea.thief : null, logLen: g.logEntries?.length ?? 0,
-        offers: JSON.parse(JSON.stringify(this._offers)), offerSeq: this._offerSeq, via: this._via },
+        offers: this._offers.length ? JSON.parse(JSON.stringify(this._offers)) : [], offerSeq: this._offerSeq, via: this._via },
     };
   }
   _load(snap) {
@@ -171,7 +171,7 @@ export class Engine {
     g.robberBusy = x.busy;
     if (g.sea) g.sea.thief = x.thief;
     if (g.logEntries && g.logEntries.length > x.logLen) g.logEntries.length = x.logLen;
-    this._offers = JSON.parse(JSON.stringify(x.offers)); this._offerSeq = x.offerSeq; this._via = x.via;
+    this._offers = x.offers.length ? JSON.parse(JSON.stringify(x.offers)) : []; this._offerSeq = x.offerSeq; this._via = x.via;
   }
   _note(c) { // a chance outcome happened: it belongs to the apply() in progress, else to the observed move in progress
     if (this._applying) { if (this._chanceUsed === NOCHANCE) this._chanceUsed = []; this._chanceUsed.push(c); }

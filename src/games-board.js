@@ -56,6 +56,7 @@ const puzzleNick = () => { try { return JSON.parse(ls()?.getItem(LB.KEY || "colo
 export function summaryOf(m) {
   if (!m || m.hot || m.me == null || (m.result !== "won" && m.result !== "lost") || !Array.isArray(m.seats) || !m.id) return null;
   const you = m.seats.find((s) => s.you); if (!you) return null;
+  if (m.seats.some((s) => s.prof === "engine")) return null; // a game against the engine under test does not count on the board
   const mode = m.board === "fog" ? "fog" : m.board === "double" ? "big" : /sea/.test(String(m.board || "")) ? "seafarers" : m.mode === "rush" ? "rush" : "classic"; // w51 the Big board: its own mode
   if (mode === "big" && !bigOn()) return null; // not sent until the server knows the mode (src/leaderboard-config.js GAMES_BIG)
   if (mode === "fog" && !fogOn()) return null; // w81 the same for Fog (GAMES_FOG)

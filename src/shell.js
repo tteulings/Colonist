@@ -545,6 +545,9 @@ export function openNewGame(game, deps, { friend = false } = {}) {
   let enter = false, focusKey = "";
   const P = D.PLAYER_CONFIG;
   const levelName = (k) => D.AI_PRESET_INFO[k]?.label || "Custom";
+  const engineHere = () => d.mode !== "rush" && ["classic", "maps"].includes(VARIANTS[d.board]?.family) && d.numBots >= 2 && d.numBots <= 3; // the new engine (test): Classic, 3 or 4 players
+  const engineNote = (on) => (on && !engineHere() ? `<p class="sh-help">The new engine plays only in Classic with 3 or 4 players. In this game Super Expert+ plays in its place.</p>` : "");
+  const engineOn = () => (d.botStyleMode === "each" ? botSeats().some((id) => d.perBot[id - 1] === "engine") : d.allPreset === "engine");
   const allKeys = () => D.byStrength(Object.keys(D.AI_PRESETS));
   const sea = () => isSeaBoard(d.board);
   const few = () => fewMap(d.board); // a 2-4 player map
@@ -600,7 +603,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
         ${d.board === "fog" ? `<p class="sh-help">${FOG_LINE()} 3–4 players, 12 points.</p>` : sea() ? `<p class="sh-help">Seafarers is for up to 4 players.</p>` : few() ? `<p class="sh-help">${MAPS.find((m) => m[0] === d.board)[1]} is for up to 4 players.</p>` : d.board === "double" ? (d.mode === "rush" ? "" : `<p class="sh-chips" aria-label="Roar Special"><span${bigN(d.numBots) ? ' class="on"' : ""}>Build window at 5–6</span></p>`) : bigN(d.numBots) ? `<p class="sh-help">${d.numBots + 1} players: the bigger island and a build window between turns.</p>` : ""}</section>
       <section class="sh-sec"><h3 class="sh-lab">Level</h3>
         ${seg("level", LEVELS, inMain ? lv : "", "Bot level")}
-        ${inMain ? "" : `<p class="sh-help">Now: <b>${esc(levelSummary())}</b></p>`}
+        ${inMain ? "" : `<p class="sh-help">Now: <b>${esc(levelSummary())}</b></p>`}${engineNote(engineOn())}
         <button type="button" class="sh-row sh-row-link" data-action="levels" data-k="levels"><span class="sh-row-t"><b>More levels and a level per bot</b><small>${esc(`${allKeys().length} levels, up to Grandmaster`)}</small></span>${CHEV}</button></section>
       <section class="sh-sec"><div class="sh-lab-row"><h3 class="sh-lab">Map</h3>${mapLegend()}</div>
         ${mapCardsHtml(d.board, d.numBots + 1, (id) => `data-set="board:${id}" data-board="${id}" data-k="board:${id}"`, true)}</section>
@@ -661,6 +664,7 @@ export function openNewGame(game, deps, { friend = false } = {}) {
         ${each ? `<section class="sh-sec sh-each">${seats.length ? seats.map((id) => `<label class="sh-each-row">${portrait(id, "sh-bot-av")}<span class="sh-each-n">${esc(nameOf(id))}</span>
             <select data-bot-level="${id - 1}" data-k="lv${id}" aria-label="${esc(nameOf(id))} level">${keys.map((k) => `<option value="${k}"${d.perBot[id - 1] === k ? " selected" : ""}>${esc(levelName(k))}</option>`).join("")}</select></label>`).join("") : `<p class="sh-help">No bots at this table.</p>`}</section>`
         : `<section class="sh-sec"><div class="sh-levels" role="radiogroup" aria-label="Level for all bots">${keys.map((k) => `<button type="button" role="radio" class="sh-level${d.allPreset === k ? " on" : ""}" data-level="${k}" data-k="lvl:${k}" aria-checked="${d.allPreset === k}"><b>${esc(levelName(k))}</b><small>${esc(D.AI_PRESET_INFO[k]?.tagline || "")}</small></button>`).join("")}</div></section>`}
+        ${engineNote(engineOn())}
       </div>
       <footer class="sh-sheet-foot"><button type="button" class="btn primary block" data-action="back">Done</button></footer>`;
   };
