@@ -164,7 +164,7 @@ function start(g, pid = g._rvPid) {
   const R = g._rv; if (!R || !engineHere(g, pid)) return; if (g._engJob) { if (jobOf(g, pid)) return; end(g); }
   if (R.engv?.[pid] && !isNow(R.engv[pid])) R.engv[pid] = now(); g._engFail = null;
   const s = store(R, pid); delete s.stopped; let w; const fail = () => { if (g._engJob?.w !== w) return; end(g); g._engFail = R.id; keep(g); draw(g); };
-  try { w = new Worker(new URL("./engine/review-worker.js?v=2240", import.meta.url), { type: "module" }); } catch (_) { g._engFail = R.id; draw(g); return; }
+  try { w = new Worker(new URL("./engine/review-worker.js?v=2241", import.meta.url), { type: "module" }); } catch (_) { g._engFail = R.id; draw(g); return; }
   const j = (g._engJob = { w, id: R.id, pid, s, paused: false, n: 0 }); g._engRevW = w; w.onerror = fail;
   // twice a second: another game on screen ends it (it never runs beside a game being played), a hidden app makes it wait after the choice it is on
   const look = () => {
