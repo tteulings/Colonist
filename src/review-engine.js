@@ -109,13 +109,13 @@ function showSide(g, v) { g._engSide = { id: g._rv?.id, v }; }
 export function reviewPanel(g, notes = "") {
   const w = W(), eng = engineHere(g), cls = !eng || side(g) === "classic", dj = tryv(() => g._dpJobFor?.()), run = dj?.kind === "game" ? w.clsRun(Math.round((100 * dj.done) / Math.max(1, dj.n))) : "";
   const tab = (k, on, l) => `<button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-epside="${k}">${esc(l)}</button>`;
-  const seg = eng ? `<div class="dp-seg ep-seg" role="radiogroup" aria-label="${esc(w.sides)}" data-i18n-skip>${tab("engine", !cls, w.eng)}${tab("classic", cls, (!cls && run) || w.cls)}</div>` : `<div class="rv-gt" data-i18n-skip><b>${esc(w.cls)}</b></div>`;
+  const seg = eng ? `<div class="dp-seg ep-seg" role="radiogroup" aria-label="${esc(w.sides)}" data-i18n-skip>${[tab("engine", !cls, w.eng), tab("classic", cls, (!cls && run) || w.cls)][first(g) ? "slice" : "reverse"]().join("")}</div>` : `<div class="rv-gt" data-i18n-skip><b>${esc(w.cls)}</b></div>`;
   tryv(() => g._dpBind?.()); tryv(() => g._dpResumeSoon?.()); if (eng) kick(g);
   const body = cls ? tryv(() => g._dpCtl?.(notes), "") || "" : `<div data-i18n-skip><div class="ep-st" data-ep="st"></div><small class="ep-wc" data-ep="wc" hidden>${esc(w.wc)}</small><ul class="ep-rows" data-ep="rows"></ul><div class="ep-foot" data-ep="foot"></div><div data-ep="opts"></div></div>`;
   return `<section class="rv-card px-card ep" data-engp>${seg}${body}</section>`;
 }
 /** what stands under the panel comes from the classic review: said once, on every tab with its numbers */
-export const classicMark = (g) => (engineHere(g) ? `<p class="px-eb ep-eb" data-i18n-skip>${esc(W().below)}</p>` : "");
+export const classicMark = (g) => (engineHere(g) && side(g) === "engine" ? `<p class="px-eb ep-eb" data-i18n-skip>${esc(W().below)}</p>` : "");
 const med = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : null);
 function optsHtml(g, s) {
   const w = W(), rows = good(s), pm = med(rows.filter((r) => r.diff).map((r) => r.diff.pm)), f = med(rows.map((r) => r.futures).filter(Boolean)), e = g.players.some((p) => !p.isHuman && p.strategy?.policy === "engine");
@@ -164,7 +164,7 @@ function start(g, pid = g._rvPid) {
   const R = g._rv; if (!R || !engineHere(g, pid)) return; if (g._engJob) { if (jobOf(g, pid)) return; end(g); }
   if (R.engv?.[pid] && !isNow(R.engv[pid])) R.engv[pid] = now(); g._engFail = null;
   const s = store(R, pid); delete s.stopped; let w; const fail = () => { if (g._engJob?.w !== w) return; end(g); g._engFail = R.id; keep(g); draw(g); };
-  try { w = new Worker(new URL("./engine/review-worker.js?v=2239", import.meta.url), { type: "module" }); } catch (_) { g._engFail = R.id; draw(g); return; }
+  try { w = new Worker(new URL("./engine/review-worker.js?v=2240", import.meta.url), { type: "module" }); } catch (_) { g._engFail = R.id; draw(g); return; }
   const j = (g._engJob = { w, id: R.id, pid, s, paused: false, n: 0 }); g._engRevW = w; w.onerror = fail;
   // twice a second: another game on screen ends it (it never runs beside a game being played), a hidden app makes it wait after the choice it is on
   const look = () => {

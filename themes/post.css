@@ -1217,8 +1217,6 @@ html[data-land][data-palette="night"] .px-mapw { --px-sea: #14303D; --px-sea2: #
 .re-tgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; } .re-tg { min-height: 44px; padding: 0 14px; border: 1px solid var(--sep, rgba(0,0,0,.2)); border-radius: 22px; background: none; color: var(--ink); font: 700 13px/1.2 var(--font-body); cursor: pointer; } .re-tg[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--on-primary, #fff); }
 /* the short line under the title ("11 nov · 17/23") stays one line; beside the progress ring there is room for the day only */
 @media (max-width: 430px) { .rv.px .rv-bar small:has(> .rv-ss) { white-space: nowrap; } .rv.px .rv-bar:has(.rv-chip) .rv-sn { display: none; } }
-/* the progress box opens under the tabs: they stay in reach */
-.rv.px:has(> .rv-tabs) > .rv-pop { top: calc(112px + max(0px, env(safe-area-inset-top, 0px) - 10px)); }
 /* 2.2.40 glitches: the "You" column of the Move quality table is one unbroken band; one line under the table, the rest behind its (i) */
 .qt tfoot tr:not(:last-child) .you { border-radius: 0; }
 .qt-ft { margin-top: 4px; } .qt-ft > .px-fn { display: inline; margin: 0; }
