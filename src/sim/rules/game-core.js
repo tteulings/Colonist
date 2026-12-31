@@ -386,6 +386,10 @@ export function headlessHost() {
 const UNDO_MS = 8000; // a placement can be taken back for this long (builds that were not confirmed first)
 const SILENT_SFX = new Proxy({}, { get: () => () => {} });
 
+/** When the public card notes book a deal between players. off (as it has always been): a bot's planner books its deal in the ESTIMATE while it plans it, before the partner has answered,
+ *  and a no does not take it back; a deal with a person or with the new engine is never in the estimate at all. on: every deal once, when it is closed. The certain part (fl) is right in both. */
+export const TRK_DEALS = { on: false };
+
 export class GameCore {
   /** The host the class's static helpers use (saved settings); the page sets its browser host here. */
   static host = null;
@@ -1459,6 +1463,9 @@ export class GameCore {
     RESOURCES.forEach((r) => { into[r] += n * (total > 0 ? inc[r] / total : 0.2); });
     return into;
   }
+
+  /** A closed deal in the notes, when they follow the deal itself (TRK_DEALS.on): the certain part, the estimate and lb, whoever made it. */
+  _aiTrkDeal(e) { const a = this.players[e.seat], b = this.players[e.partner]; if (!a || !b) return; this._aiTrkNote(a, e.gave, -1); this._aiTrkNote(a, e.got, 1); this._aiTrkNote(b, e.got, -1); this._aiTrkNote(b, e.gave, 1); }
 
   _aiTrkNote(player, delta, sign) {
     if (player && this.players?.includes(player)) this._aiFlNote(player.id, delta, sign); // (the floors: every real event once, see _aiFlDo)
@@ -3431,6 +3438,7 @@ export class GameCore {
         case "stole": this._aiTrkSteal(this.players[e.victim], this.players[e.seat], e.res); break; // before the card moves: the card itself stays hidden from the others
         case "devPlayed": if (e.card === "monopoly") this._aiTrkMonopoly(this.players[e.seat], e.res, e.collected); break;
         case "traded":
+          if (TRK_DEALS.on) { if (!this.__probing) this._aiTrkDeal(e); break; } // a bot that only plans the deal has not made it: the partner may say no
           if (e.style !== "ai") { // the estimate never noted these; the certain part does (a trade is public)
             if (this.players[e.seat] && this.players[e.partner]) {
               this._aiFlNote(e.seat, e.gave, -1); this._aiFlNote(e.seat, e.got, 1); this._aiFlNote(e.partner, e.got, -1); this._aiFlNote(e.partner, e.gave, 1);
