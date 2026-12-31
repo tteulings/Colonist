@@ -69,7 +69,7 @@ function draw(g) {
 function stop(g) { try { g._engRevW?.terminate(); } catch (_) { /* gone */ } g._engRevW = null; const s = g._engRevS; if (s && (s.state === "run" || s.state === "load")) s.state = "idle"; draw(g); }
 function start(g) {
   const s = g._engRevS, R = g._rv; if (g._engRevW || !s || !R) return; s.state = "load"; draw(g); let w; const fail = () => { if (g._engRevW !== w) return; stop(g); s.state = "fail"; draw(g); };
-  try { w = g._engRevW = new Worker(new URL("./engine/review-worker.js?v=2234", import.meta.url), { type: "module" }); } catch (_) { s.state = "fail"; draw(g); return; }
+  try { w = g._engRevW = new Worker(new URL("./engine/review-worker.js?v=2235", import.meta.url), { type: "module" }); } catch (_) { s.state = "fail"; draw(g); return; }
   w.onerror = fail;
   w.onmessage = ({ data: m }) => {
     if (g._engRevW !== w) return;
