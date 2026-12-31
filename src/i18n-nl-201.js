@@ -27,11 +27,11 @@ export const NL_201 = [
   ["Roll the dice first, then build.", "Gooi eerst de dobbelstenen, dan kun je bouwen."],
   // v2.0.39 the set-up line: the start prior (board and seat order) and every set-up pick as a step of the win chance
   ["Fair share (reference)", "Eerlijk deel (referentie)"], ["Start: board and seat order", "Start: bord en stoelvolgorde"], ["Other set-up picks", "Overige startkeuzes"],
-  ["the others’ picks and re-measuring between picks; vs best play", "keuzes van de anderen en opnieuw meten tussen keuzes; t.o.v. beste spel"], ["seat order is in the start; with it {x}", "stoelvolgorde zit in de start; samen {x}"],
+  ["the others’ picks and re-measuring between picks; vs best play", "keuzes van de anderen en opnieuw meten tussen keuzes; t.o.v. beste spel"], ["seat order is in the start; with it {x}", "de zitplaats zit in de start; samen {x}"],
   ["The rows add up: from {a} before any pick to {b} at the end. The fair share {c} is only a reference.", "De rijen tellen op: van {a} vóór de eerste keuze tot {b} aan het eind. Het eerlijk deel {c} is alleen een referentie."],
   ["Start: board and seat order is the win chance before any pick, measured on this board.", "Start: bord en stoelvolgorde is de winkans vóór de eerste keuze, gemeten op dit bord."],
   ["Other set-up picks is what the others’ picks did, plus the re-measuring between two picks.", "Overige startkeuzes is wat de keuzes van de anderen deden, plus het opnieuw meten tussen twee keuzes."],
-  ["Luck is rolls, steals and card draws (the seat order is in the start).", "Geluk is worpen, gepakte kaarten en getrokken kaarten (de stoelvolgorde zit in de start)."],
+  ["Luck is rolls, steals and card draws (the seat order is in the start).", "Geluk is worpen, gepakte kaarten en getrokken kaarten (de de zitplaats zit in de start)."],
   ["Start {a}: board and seat order (fair share {b}, dashed).", "Start {a}: bord en stoelvolgorde (eerlijk deel {b}, gestippeld)."],
   ["Set-up {c}: your picks {p} vs best play, rest {e}.", "Beginopstelling {c}: je keuzes {p} t.o.v. beste spel, rest {e}."], ["Set-up {c}: own picks {p} vs best play, rest {e}.", "Beginopstelling {c}: eigen keuzes {p} t.o.v. beste spel, rest {e}."],
   ["Start: fair share {b} for now (still computing: the set-up picks are being checked).", "Start: voorlopig eerlijk deel {b} (wordt nog berekend: de startkeuzes worden gecheckt)."],

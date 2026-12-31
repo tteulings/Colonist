@@ -20,14 +20,14 @@ import { movesBoard, bindMovesBoard, startBoard, startBoardPlain, bindStartBoard
 
 const accWord = "Accuracy";
 const SRC_NL = { road: "Langste weg", army: "Grootste riddermacht" }; // the glossary names of the two bonus score sources
-const reconTable = (m) => { const X = m.F, row = (l, ref) => `<span>${l}</span><b>${X.n(ref)}</b>`; return `<div class="px-rc">${row("Decisions", "decisions")}${X.v("oneOption") > 0 ? row("Only one sensible option", "oneOption") : ""}${row("Scored", "scored")}${row("Start picks", "startN")}${row("Real errors", "errors")}${row("Other decisions", "otherN")}${X.v("fam.out") > 0 ? `${row("of which outside this analysis", "fam.out")}` : ""}</div>${X.v("fam.out") > 0 ? `<p class="px-fn">The four counts above leave out the moves outside this analysis.</p>` : ""}`; };
+const reconTable = (m) => { const X = m.F, row = (l, ref) => `<span>${l}</span><b>${X.n(ref)}</b>`; return `<div class="px-rc">${row("Decisions", "decisions")}${X.v("oneOption") > 0 ? row("Only one sensible option", "oneOption") : ""}${row("Scored", "scored")}${row("of which start picks", "startN")}${X.v("fam.out") > 0 ? `${row("of which outside this analysis", "fam.out")}` : ""}</div>`; };
 const stepText = (m) => (m.you ? "Step through your moves" : f("Step through {y}’s moves", { y: esc(m.me.name) }));
 function lkLabel(g, X, lab, q) {
   const nm = (z) => (z === g._rvPid && g._rvIsYou?.(z) ? "You" : g.players[z]?.isHuman ? humanNm(g.players[z].name, z, false) : esc(g.players[z]?.name || "Someone"));
   if (!lab) return "";
   if (lab.k === "dice" && lab.lost) return lab.rush ? X.ph("Rolled {n}, cards lost", { n: [lab.n] }) : X.ph("{x} rolled {n}, cards lost", { x: nm(lab.who), n: [lab.n] }); // a 7 this seat discarded on
   if (lab.k === "dice") return lab.rush ? X.ph("Rolled {n}", { n: [lab.n] }) : X.ph("{x} rolled {n}", { x: nm(lab.who), n: [lab.n] });
-  if (lab.k === "steal") return f("{x} stole a card from {y}", { x: nm(lab.thief), y: nm(lab.victim) });
+  if (lab.k === "steal") { const y = nm(lab.victim); return y === "You" ? f("{x} stole a card from you", { x: nm(lab.thief) }) : f("{x} stole a card from {y}", { x: nm(lab.thief), y }); }
   if (lab.k === "dev") return lab.vp ? f("{x} drew a point card", { x: nm(lab.who) }) : f("{x} drew a development card", { x: nm(lab.who) });
   void q; return "";
 }
@@ -40,8 +40,11 @@ export const mvText = (g, d) => {
 };
 const low1 = (x) => x.charAt(0).toLowerCase() + x.slice(1);
 /** w42 the family of a row (data-fam): its kind, with strong moves and close calls in one, Good (the Moves tiles: Good / Weaker / Real errors) */
-const famOf = (m, d) => { const k = m.F.data.kind?.[d.i] || ""; return k === "strong" || k === "close" ? "good" : k; };
+const famOf = (m, d) => { const k = m.F.data.kind?.[d.i] || ""; return !k || k === "err" ? k : qualityOf(d) === "weak" ? "could" : "good"; };
 const mvRow = (g, m, d, q = "all", word = "") => `<button type="button" class="px-mv" data-rvj="${d.i}" data-rvq="${q}" data-fam="${famOf(m, d)}"><span class="t">${qiOf(d, 18)}${when(g, d)}</span><span class="x"><span class="mt">${mvText(g, d)}</span><small><i class="px-cls c-${rowCls(m.F, d)}">${word || rowWord(m.F, d)}</i></small></span><span class="px-dp">${m.F.d(`mv.${d.i}.cost`)}${pm(m.F, d.i)}</span>${IC.chev}</button>`;
+
+/** the rows of "All moves in order": forced moves of one turn in a row are one line; an out-of-scope move (robber, harbour, longest road) is scored, so it is never called forced */
+const walkRows = (ds) => { const out = []; [...ds].sort((a, b) => a.i - b.i).forEach((d) => { const thin = d.cls === "triv" ? "triv" : d.k !== "setup" && !inScope(d) ? "out" : "", p = out[out.length - 1]; if (thin === "triv" && p?.thin === "triv" && p.d.t === d.t && p.d.k !== "setup" && d.k !== "setup") p.n += 1; else out.push({ d, n: 1, thin }); }); return out; };
 
 // ───────────────────────── Moves ─────────────────────────
 export function movesTab(g, ds, res, rv) {
@@ -49,7 +52,7 @@ export function movesTab(g, ds, res, rv) {
   const m = r.m, X = m.F;
   // ONE vocabulary: Real errors (the count every page shows) and Could be better (every other weaker move) are separate; strong and close calls as before
   // w42 three tiles in the classes of the Move quality table: Good (strong moves and close calls in one), Weaker, Real errors (Mistake + Blunder)
-  const tiles = [["good", "fam.good", "Good moves"], ["costly", "fam.could", "Weaker moves"], ["err", "fam.err", "Real errors"]].map(([k, ref, l]) => `<div class="px-fam f-${k}${k === "err" && !X.v("fam.err") ? " z" : ""}" data-famtile="${k === "costly" ? "could" : k}"><b>${X.n(ref)}</b><span>${l}</span></div>`).join("");
+  const tiles = [["good", "row.good", "Good"], ["costly", "row.weak", "Weaker"], ["err", "fam.err", "Real errors"]].map(([k, ref, l]) => `<div class="px-fam f-${k}${k === "err" && !X.v("fam.err") ? " z" : ""}" data-famtile="${k === "costly" ? "could" : k}"><b>${X.n(ref)}</b><span>${l}</span></div>`).join("");
   const cap = X.cost?.capped ? `<p class="px-fn">${X.ph("Together the moves cannot cost more than the best win chance held ({w}).", { w: ["capNote"] })}</p>` : "";
   const head = `<section class="rv-card px-card"><div class="rv-gt"><b>${whose(m)} moves</b>${infoBtn("error")}</div><p class="px-l"><b>Moves in total</b> ${X.d("movesTotal")} ${(X.v("scored") ?? 99) < 5 ? "" : `· <b>${accWord} ${X.has(`acc:${m.pid}`) ? X.n(`acc:${m.pid}`) : "–"}</b>`}</p><p class="px-fn px-ms">${X.ph("Start picks {a} + moves {b}", { a: ["startCost"], b: ["moveCost"] })}</p>${cap}<div class="px-fams">${tiles}</div>${reconTable(m)}</section>`;
   const first = m.errs[0]?.i ?? m.ds[0]?.i;
@@ -61,7 +64,7 @@ export function movesTab(g, ds, res, rv) {
   const lead = (o) => (o.d.B >= 99 ? `<span class="px-lead win"><b>Winning move</b></span>` : X.lead(`lead.${o.d.i}`));
   const best = m.bestRows.length ? `<section class="rv-card px-card"><div class="rv-gt"><b>Best moves</b><small>lead = how much win chance the best move had over the next-best option</small></div>${m.bestRows.map((o) => `<button type="button" class="px-mv" data-rvj="${o.d.i}" data-rvq="all"><span class="t">${qiOf(o.d, 18)}${when(g, o.d)}</span><span class="x"><span class="mt">${mvText(g, o.d)}</span><small><i class="px-cls c-${rowCls(X, o.d)}">${rowWord(X, o.d)}</i></small></span><span class="px-dp">${lead(o)}</span>${IC.chev}</button>`).join("")}</section>` : "";
   // every decision in turn order, one row each; a forced move is a thin muted line, so the timeline is complete. A tap opens the step-through (Previous / Next / swipe) over ALL of them.
-  const walk = m.ds.length ? `<section class="rv-card px-card px-walk"><div class="rv-gt"><b>All moves in order</b><small>tap one to step through</small></div>${[...m.ds].sort((a, b) => a.i - b.i).map((d) => (d.cls === "triv" || (d.k !== "setup" && !inScope(d)) ? `<button type="button" class="px-mv thin" data-rvj="${d.i}" data-rvq="walk"><span class="t">${when(g, d)}</span><span class="x"><small>forced, not counted</small></span>${IC.chev}</button>` : mvRow(g, m, d, "walk", d.k === "setup" ? (d.gp <= 2 ? "Good pick" : "Not the best spot") : ""))).join("")}</section>` : "";
+  const walk = m.ds.length ? `<section class="rv-card px-card px-walk"><div class="rv-gt"><b>All moves in order</b><small>tap one to step through</small></div>${walkRows(m.ds).map(({ d, n, thin }) => (thin ? `<button type="button" class="px-mv thin" data-rvj="${d.i}" data-rvq="walk"><span class="t">${when(g, d)}</span><span class="x"><small>${thin === "out" ? "only in the totals" : n > 1 ? "forced moves, not counted" : "forced, not counted"}</small></span>${IC.chev}</button>` : mvRow(g, m, d, "walk", d.k === "setup" ? (d.gp <= 2 ? "Good pick" : "Not the best spot") : ""))).join("")}</section>` : "";
   const Q = g._pxQual ? normQuality(g._pxQual) : null, qd = Q ? [...m.ds].filter((d) => qualityOf(d) === Q).sort((a, b) => a.i - b.i) : [];
   const qf = Q && qd.length ? `<section class="rv-card px-card px-qfc"><div class="px-qf">${qiIcon(Q, 24)}<b data-i18n-skip>${esc(qLabel(Q))}</b><span class="px-fn">${f("Showing {n} moves", { n: qd.length })}</span><button type="button" class="px-link" data-pxqclear>Show all moves</button></div>${qd.map((d) => mvRow(g, m, d, `q:${Q}`)).join("")}</section>` : "";
   // v2.0.41 the moves on the board (src/post-board.js), at the top (under the quality filter when one is on)
@@ -117,8 +120,8 @@ const fin = (v) => typeof v === "number" && Number.isFinite(v);
  *  Every combination has its Dutch in src/i18n-nl-w49.js (built from the same parts). */
 export function startSentence(seat, good, you, rk) {
   const S = { strong: ["Strong seat and good picks", "Strong seat, but "], fair: ["Ordinary seat and good picks", "Ordinary seat; "], weak: ["Weak seat, but good picks", "Weak seat, and "] }[seat];
-  if (good) return `${S[0]}${rk < 0 ? "; the rest of the set-up cost {r} pp" : rk > 0 ? "; the rest of the set-up gave {r} pp back" : ""}.`;
-  return `${S[1]}${you ? "your picks" : "the picks"} cost {n} pp${rk < 0 ? ", the rest of the set-up another {r}" : rk > 0 ? ", the rest of the set-up gave {r} back" : ""}.`;
+  if (good) return `${S[0]}${rk < 0 ? "; the rest of the set-up cost {r}" : rk > 0 ? "; the rest of the set-up gave {r} back" : ""}.`;
+  return `${S[1]}${you ? "your picks" : "the picks"} cost {n}${rk < 0 ? ", the rest of the set-up another {r}" : rk > 0 ? ", the rest of the set-up gave {r} back" : ""}.`;
 }
 /** w45 THE START VERDICT (top of the Start tab): graded chips with the Move quality icons and colours, then one short sentence.
  *    Seat & board: the win chance before the first pick (su.anchor) against the fair share (su.seat = anchor - fair), graded by coach-rules seatGradeOf (symmetric: +-3 neutral,
@@ -127,15 +130,15 @@ export function startSentence(seat, good, you, rk) {
 export function startVerdictCard(g, m) {
   const X = m.F, you = m.you, S = m.start; if (!X.has("su.anchor") || !X.has("su.fair")) return "";
   const G = startGrades(m);
-  // w49 R3 each chip names its moment: the start position on your turn (its best free spot), the picks in points of win chance (pp), after set-up
+  // w49 R3 each chip names its moment: the start position on your turn (its best free spot), the picks in win chance lost, after set-up
   const chips = [svChip("seat", G.seat, "Start position", `<small class="svd-fr">${you ? "on your turn" : "on their turn"}</small>${X.n("su.anchor")}`)];
-  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), `${X.n(`pick${p.n}.cost`, { bare: true })}<small class="svd-pp">\u202fpp</small>`, star)); });
+  G.picks.forEach(({ p, q, star }) => { if (X.has(`pick${p.n}.cost`)) chips.push(svChip(`pick${p.n}`, q, f("Pick {n}", { n: p.n }), X.n(`pick${p.n}.cost`), star)); });
   // w49 R5 the chips add up: start position + the picks + the rest of the set-up (the others' picks, the re-check at your pick 2, the drift between estimates) = after set-up.
   // The rest is what the shown (whole) numbers leave, so the chain sums exactly; it differs from su.rest by at most the rounding of the picks.
   if (X.has("su.after")) {
     const shown = (ref) => Math.round(X.v(ref)), costs = G.picks.filter(({ p }) => X.has(`pick${p.n}.cost`)).map(({ p }) => shown(`pick${p.n}.cost`));
     X.put("su.chain", m.pid, "wcDelta", shown("su.after") - shown("su.anchor") - costs.reduce((a, b) => a + b, 0), "fact.setupRest", "review.setup");
-    chips.push(svChip("rest", null, "Rest of set-up", `${X.n(`su.chain:${m.pid}`, { bare: true })}<small class="svd-pp">\u202fpp</small>`));
+    chips.push(svChip("rest", null, "Rest of set-up", X.n(`su.chain:${m.pid}`)));
     chips.push(svChip("after", G.after, "After set-up", X.n("su.after")));
   }
   // the sentence (<= 14 words): the seat in one word, then the picks: good, or what they cost (su.mine = startCost, the picks added up)
@@ -143,10 +146,10 @@ export function startVerdictCard(g, m) {
   const good = allPicks && G.picks.every((x) => x.q === "great" || x.q === "good") || (X.v("su.mine") ?? 0) > -2;
   // w49 R6 ONE sentence for the whole chain (<= 14 words): the seat, the picks, the rest of the set-up ("Strong seat, but your picks cost 8 pp, the rest of the set-up another 4.")
   const rv = X.has("su.chain") ? Math.round(X.v("su.chain")) : 0, rk = !rv ? 0 : rv < 0 ? -1 : 1;
-  const tpl = allPicks ? startSentence(seatW, good, you, rk) : "", sv = {}; if (tpl.includes("{n}")) sv.n = ["su.mine", { abs: true, bare: true }]; if (tpl.includes("{r}")) sv.r = ["su.chain", { abs: true, bare: true }];
+  const tpl = allPicks ? startSentence(seatW, good, you, rk) : "", sv = {}; if (tpl.includes("{n}")) sv.n = ["su.mine", { abs: true }]; if (tpl.includes("{r}")) sv.r = ["su.chain", { abs: true }];
   const sent = !allPicks ? "" : X.ph(tpl, sv);
   // w49 R4 the card is the sentence and the chips; the plan and what each chip measures sit behind the (i)
-  const defs = [S?.plan ? `<p class="px-fn svd-f">${f("Plan: {x}", { x: esc(PLAN_NAME[S.plan] || "") })}</p>` : "", `<p class="px-fn svd-f">${you ? "Start position: your win chance on your turn, just before your first pick." : "Start position: the win chance on their turn, just before the first pick."}</p>`, `<p class="px-fn svd-f">${you ? "Picks: points of win chance (pp) lost on your turn, against the best free spot." : "Picks: points of win chance (pp) lost on their turn, against the best free spot."}</p>`, `<p class="px-fn svd-f">${you ? "Rest of set-up: the others’ picks, a re-check of your pick 2, estimate drift." : "Rest of set-up: the other picks, a re-check of pick 2, estimate drift."}</p>`, `<p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. An equal chance is {b}.", { b: ["su.fair"] })}</p>`].join("");
+  const defs = [S?.plan ? `<p class="px-fn svd-f">${f("Plan: {x}", { x: esc(PLAN_NAME[S.plan] || "") })}</p>` : "", `<p class="px-fn svd-f">${you ? "Start position: your win chance on your turn, just before your first pick." : "Start position: the win chance on their turn, just before the first pick."}</p>`, `<p class="px-fn svd-f">${you ? "Picks: win chance lost on your turn, against the best free spot." : "Picks: win chance lost on their turn, against the best free spot."}</p>`, `<p class="px-fn svd-f">${you ? "Rest of set-up: the others’ picks, a re-check of your pick 2, estimate drift." : "Rest of set-up: the other picks, a re-check of pick 2, estimate drift."}</p>`, `<p class="px-fn svd-f">${X.ph("After set-up: once everyone has placed. An equal chance is {b}.", { b: ["su.fair"] })}</p>`].join("");
   const inf = `<details class="su-inf svd-inf" data-inf="svd"${g._infOpen?.svd ? " open" : ""}><summary aria-label="${f("About the numbers")}">i</summary><div class="svd-fs">${defs}</div></details>`;
   return `<section class="rv-card px-card svd" data-svd><div class="rv-gt"><b>${you ? "Your start" : f("{x}’s start", { x: esc(m.me.name) })}</b></div><div class="svd-cs">${chips.join("")}</div><div class="svd-sw">${sent ? `<p class="svd-s" data-svs="${seatW}">${sent}</p>` : ""} ${inf}</div></section>`;
 }
@@ -283,7 +286,7 @@ export function luckTab(g, ds) {
   const bar = (v) => `<i class="px-zb"><i class="${v >= 0 ? "up" : "dn"}" style="${v < 0 ? "right" : "left"}:50%;width:${Math.min(50, (Math.abs(v) / mx) * 50).toFixed(1)}%"></i></i>`;
   const rows = sorted.map((s) => `<button type="button" class="px-lk pc-${s.id}${s.id === U.pid ? " on" : ""}" data-pxlk="${s.id}" aria-pressed="${s.id === U.pid}">${g._av(s.p, "rt-av")}<span class="nm">${s.you ? "You" : esc(s.name)}</span>${bar(val(s) ?? 0)}${X.d(ref(s))}</button>`).join("");
   const seg = `<div class="px-seg" role="group" aria-label="Unit"><button type="button" class="${unit === "win" ? "on" : ""}" aria-pressed="${unit === "win"}" data-pxunit="win">Win chance</button>${cardsOk ? `<button type="button" class="${unit === "cards" ? "on" : ""}" aria-pressed="${unit === "cards"}" data-pxunit="cards">Cards</button>` : ""}</div>`;
-  const head = `<section class="rv-card px-card"><div class="rv-gt"><b>Luck per player</b>${seg}</div>${rows}<p class="px-fn">Each player has an own estimate (rolls, steals, card draws).</p></section>`;
+  const head = `<section class="rv-card px-card"><div class="rv-gt"><b>Luck per player</b>${seg}</div>${rows}<p class="px-fn">Each player has an own estimate (seat order, rolls, steals, card draws).</p></section>`;
   // events of the chosen player
   const q = U.pid, cards = unit === "cards", showOthers = !!U.others, L = luckRows(X, g, m, q, unit, showOthers), SHOW = 8;
   const whenT = (t) => { const mm = /^[TB](\d+)$/.exec(String(t || "")); return mm ? f("Turn {n}", { n: mm[1] }) : esc(t || ""); };
@@ -292,7 +295,7 @@ export function luckTab(g, ds) {
   const othBtn = L.othN ? `<button type="button" class="px-ev px-eg" data-pxothers aria-expanded="${showOthers}"><span class="t"></span><span class="x"><b>${X.ph(showOthers ? "Hide {n} rolls" : "Show {n} rolls", { n: [L.nOthRef] })}</b>${L.bigO ? `<small><span>biggest</span> ${X.n(L.bigO.id, { word: cards })} · ${whenT(L.bigO.t)}</small>` : ""}</span>${X.d(L.othSum, { word: cards })}</button>` : "";
   const own = q === pid && m.you, sub = own ? "Your seat, rolls and cards" : f("{x}’s seat, rolls and cards", { x: esc(g.players[q].name) });
   const totalPill = L.total ? X.d(L.total, { word: cards }) : "";
-  const evs = `<section class="rv-card px-card"><div class="rv-gt"><b>${own ? "Your luck" : f("{x}’s luck", { x: esc(g.players[q].name) })}</b><small>${cards ? "cards above or below expected" : "win chance, biggest first"}</small></div><p class="px-fn">Every roll, steal and card changes your win chance.</p><div class="px-sh">${sub}</div>${seatRow}${L.big.slice(0, SHOW).map((G) => evRow(G)).join("")}${L.big.length > SHOW ? fold("lkmore", `<span>${pl(X, L.moreRef, "{n} more turn", "{n} more turns")}</span>`, L.big.slice(SHOW).map((G) => evRow(G)).join("")) : ""}${L.small.length ? fold("lksmall", `<span>${pl(X, L.smallRef, "{n} turn with almost no effect", "{n} turns with almost no effect")}</span>`, L.small.map((G) => evRow(G)).join("")) : ""}<div class="px-sh">Other players’ rolls</div><p class="px-fn">Every roll, steal and card changes your win chance.</p>${othBtn}${L.oth.map((G) => evRow(G, true)).join("")}<div class="px-ev tot"><span class="t"></span><span class="x"><b>Total</b>${cards ? "<small>dice only</small>" : ""}</span>${totalPill}</div></section>`;
+  const evs = `<section class="rv-card px-card"><div class="rv-gt"><b>${own ? "Your luck" : f("{x}’s luck", { x: esc(g.players[q].name) })}</b><small>${cards ? "cards above or below expected" : "win chance, biggest first"}</small></div><p class="px-fn">${cards ? "Every roll, steal and card changes your win chance." : "What each event did to your win chance; a steal against an average card."}</p><div class="px-sh">${sub}</div>${seatRow}${L.big.slice(0, SHOW).map((G) => evRow(G)).join("")}${L.big.length > SHOW ? fold("lkmore", `<span>${pl(X, L.moreRef, "{n} more turn", "{n} more turns")}</span>`, L.big.slice(SHOW).map((G) => evRow(G)).join("")) : ""}${L.small.length ? fold("lksmall", `<span>${pl(X, L.smallRef, "{n} turn with almost no effect", "{n} turns with almost no effect")}</span>`, L.small.map((G) => evRow(G)).join("")) : ""}<div class="px-sh">Other players’ rolls</div><p class="px-fn">Every roll, steal and card changes your win chance.</p>${othBtn}${L.oth.map((G) => evRow(G, true)).join("")}<div class="px-ev tot"><span class="t"></span><span class="x"><b>Total</b>${cards ? "<small>dice only</small>" : ""}</span>${totalPill}</div></section>`;
   return { html: `${head}${evs}`, bind: (el) => {
     bindPost(g, el, m);
     el.querySelectorAll("[data-pxlk]").forEach((b) => b.addEventListener("click", () => { U.pid = +b.dataset.pxlk; g._rvDrawReview(); }));

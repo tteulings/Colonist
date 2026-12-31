@@ -9,7 +9,7 @@
 //        pp (w43: a difference between two spots of one pick in percentage points, signed, no % sign: "1a +9" = 9 points more win chance than your spot)
 import { isNL } from "./i18n.js";
 import { seOf, SCORE_TRIVIAL as TRIVIAL, STAR_MIN } from "./sim/index.js";
-import { inScope, kindOfDecision, tallyKinds } from "./review/coach-rules.js";
+import { inScope, kindOfDecision, tallyKinds, tallyRows } from "./review/coach-rules.js";
 import { whyVerdict, TH as VTH, MOVE_THEMES, startPart, startHard } from "./review/verdict.js";
 import { measureThemes } from "./review/verdict-data.js";
 import { setupChain, setupLineOf } from "./review/setup-line.js";
@@ -140,7 +140,8 @@ export function tableFacts(S, g, tab, A) {
       // ONE kind per decision (coach-rules kindOfDecision): the tiles, the list, the Numbers sheet and the history sheet all count these
       // v2.1 the quality rows per seat (coach-rules qualityOf): "q.<row>:<seat>" and their sum "q.n:<seat>" (= that seat's scored decisions = fam.strong + close + could + err + out + start)
       if (bs.quality) { let tot = 0; Object.entries(bs.quality).forEach(([k, v]) => { P(`q.${k}`, q, "count", v, "fact.q", "decisions"); tot += v; }); P("q.n", q, "count", tot, "fact.q", "decisions"); if (bs.nAll != null) P("q.all", q, "count", Math.max(bs.nAll, tot), "fact.qAll", "recorder"); } // v2.0.35 q.all: every decision of that seat ("4 of 19": the rest had one option or no real choice)
-      if (bs.kinds) { const K = bs.kinds; ["strong", "close", "could", "err", "out", "start"].forEach((k) => P(`fam.${k}`, q, "count", K[k], "fact.fam", "decisions")); P("fam.good", q, "count", K.strong + K.close, "fact.fam", "decisions"); P("num.cls.good", q, "count", K.strong + K.close, "num.cls.good", "decisions"); P("num.cls.could", q, "count", K.could, "num.cls.could", "decisions"); } // w42 Good = strong moves + close calls (one class)
+      if (bs.kinds) { const K = bs.kinds; ["strong", "close", "could", "err", "out", "start"].forEach((k) => P(`fam.${k}`, q, "count", K[k], "fact.fam", "decisions")); P("fam.good", q, "count", K.strong + K.close, "fact.fam", "decisions"); }
+      if (bs.rows) { P("row.good", q, "count", bs.rows.good, "fact.fam", "decisions"); P("row.weak", q, "count", bs.rows.weak, "fact.fam", "decisions"); P("num.cls.good", q, "count", bs.rows.good, "num.cls.good", "decisions"); P("num.cls.could", q, "count", bs.rows.weak, "num.cls.could", "decisions"); } // w42 Good = strong moves + close calls (one class)
     }
     const bf = A?.facts?.[q]; if (bf) ["settlement", "city", "road", "cards", "bank", "player"].forEach((k) => P(`num.${k === "settlement" ? "settlements" : k === "city" ? "cities" : k === "road" ? "roads" : k}`, q, "count", bf[k], `num.${k}`, "stats")), P("num.firstCity", q, "turn", bf.firstCity, "num.firstCity", "stats");
   });
@@ -190,6 +191,7 @@ export function buildFacts(g, m, tab) {
     const others = m.other.filter((d) => d.cls !== "triv" && inScope(d)).sort((a, b) => b.gp - a.gp || a.i - b.i), top = others.filter((d) => d.gp >= 1).slice(0, 3);
     const miss = [...errs, ...top], shown = new Set(miss.map((d) => d.i)), rest = others.filter((d) => !shown.has(d.i));
     if (!S.has(`fam.strong:${me}`)) { const K = tallyKinds(m.ds); KIND4.concat(["out", "start"]).forEach((k) => P(`fam.${k}`, me, "count", K[k], "fact.fam", "decisions")); P("fam.good", me, "count", K.strong + K.close, "fact.fam", "decisions"); }
+    if (!S.has(`row.good:${me}`)) { const W = tallyRows(m.ds); P("row.good", me, "count", W.good, "fact.fam", "decisions"); P("row.weak", me, "count", W.weak, "fact.fam", "decisions"); }
     P("restN", me, "count", rest.length, "fact.restN", "decisions");
     // the small differences: close calls and could-be-better moves that cost 1% or more (the Overview list, the "other moves" pillar and the Moves tab are the same rows)
     const small = m.ds.filter((d) => (kind[d.i] === "close" || kind[d.i] === "could") && d.gp >= 1).sort((a, b) => b.gp - a.gp || a.i - b.i);
@@ -221,7 +223,7 @@ export function buildFacts(g, m, tab) {
     if (p.spot) { P(`pick${nn}.dots`, me, "count", p.spot.total, "fact.dots", "board"); RES.forEach((r) => { if (p.spot.dots?.[r] > 0) P(`pick${nn}.dots.${r}`, me, "count", p.spot.dots[r], "fact.dots", "board"); }); }
     const top = p.shortlist?.[0]; if (top?.spot) P(`pick${nn}.bestDots`, me, "count", top.spot.total, "fact.dots", "board");
     // w43 sl<n>.<k>.dv: every other spot against your pick, in percentage points (the best spot: A - B = the pick's gap exactly)
-    (p.shortlist || []).forEach((q, k) => { if (!(q.played || q.best)) { P(`sl${nn}.${k}.win`, me, "wc", q.win, "fact.slWin", "review.cands"); } if (!q.played && fin(q.win) && fin(p.win)) P(`sl${nn}.${k}.dv`, me, "pp", q.win - p.win, "fact.slDiff", "review.cands"); if (q.spot) { P(`sl${nn}.${k}.dots`, me, "count", q.spot.total, "fact.dots", "board"); RES.forEach((r) => { if (q.spot.dots?.[r] > 0) P(`sl${nn}.${k}.dots.${r}`, me, "count", q.spot.dots[r], "fact.dots", "board"); }); } });
+    (p.shortlist || []).forEach((q, k) => { if (!(q.played || q.best)) { P(`sl${nn}.${k}.win`, me, "wc", q.win, "fact.slWin", "review.cands"); } if (!q.played && fin(q.win) && fin(p.win)) P(`sl${nn}.${k}.dv`, me, "wcDelta", q.win - p.win, "fact.slDiff", "review.cands"); if (q.spot) { P(`sl${nn}.${k}.dots`, me, "count", q.spot.total, "fact.dots", "board"); RES.forEach((r) => { if (q.spot.dots?.[r] > 0) P(`sl${nn}.${k}.dots.${r}`, me, "count", q.spot.dots[r], "fact.dots", "board"); }); } });
   });
   S.slRef = (nn, k, p) => { const q = p.shortlist[k]; return { dv: q.played ? null : `sl${nn}.${k}.dv`, win: q.played ? `pick${nn}.win` : q.best ? `pick${nn}.best` : `sl${nn}.${k}.win`, dots: q.spot ? (q.played ? `pick${nn}.dots` : k === 0 ? `pick${nn}.bestDots` : `sl${nn}.${k}.dots`) : null }; };
   // best moves: the lead over the next option

@@ -287,7 +287,7 @@ export class SettingsUI {
         link("import", "Put games back from a file", "A file made with Save my data or Export file") +
         `<a class="sh-set-row sh-set-link" href="./lab.html"><span class="sh-set-t"><b>AI Lab</b><small>For curious players</small></span>${CHEV}</a>` +
         `<details class="sh-dev"><summary><b>Developer</b><small>Let a bot play for you, screen details</small></summary><div data-mount="dev"></div></details>`) +
-      `<p class="sh-set-note">Katan, a settle-and-trade island game against friendly bots. Keyboard: R roll dice · E end turn · 1–3 build · B buy card · T trade · V fit board · Esc cancel.</p>`;
+      `<p class="sh-set-note">Katan, a settle-and-trade island game against friendly bots.</p><p class="sh-set-note sh-kbd">Keyboard: R roll dice · E end turn · 1⁠–⁠3 build · B buy card · T trade · V fit board · Esc cancel.</p>`;
     this.mount("version", versionRow());
     this.devPane.querySelector(".st-vpinfo")?.remove();
     const vp = document.createElement("details");
@@ -351,11 +351,12 @@ export class SettingsUI {
     const g = this.game, on = this.sunny(), mode = paletteAutoMode(), pcur = mode ? "auto" : palettePref();
     const shown = effectivePalette(), NAME = { light: "Light", vivid: "Vivid", dusk: "Dusk", night: "Night" };
     const hm = (ms) => new Date(ms).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
+    const now = `${lang() === "nl" ? "Nu" : "Now"}: ${tt(NAME[shown])}`;
     let autoLine = "";
     if (mode === "time") {
       const t = autoTimeInfo(), ne = t.edges?.find((e) => e[0] === t.next);
-      autoLine = `Now ${NAME[shown]}${ne ? ` · ${NAME[ne[1] === "day" ? dayPalette() : ne[1]]} from ${hm(ne[0])}` : ""}`;
-    } else if (mode === "system") autoLine = `Now ${NAME[shown]}`;
+      autoLine = val(`${now}${ne ? ` · ${tt(NAME[ne[1] === "day" ? dayPalette() : ne[1]])} ${lang() === "nl" ? "vanaf" : "from"} ${hm(ne[0])}` : ""}`);
+    } else if (mode === "system") autoLine = val(now);
     body.innerHTML = `${this.group("", "", `<div class="sh-set-row sh-set-col${on ? "" : " st-row-off"}"><div class="sh-set-t"><b>Colours</b><small>${on ? "Light is soft · Vivid is bold · Dusk is golden hour · Night is calm and dark." : "Only for Sunny Island and Paper."}</small></div>
           <div class="sh-seg sh-seg5" role="radiogroup" aria-label="Colours"${on ? "" : ` aria-disabled="true"`}>${[["light", "Light"], ["vivid", "Vivid"], ["dusk", "Dusk"], ["night", "Night"], ["auto", "Auto"]].map(([v, l]) => `<button type="button" role="radio" data-palette="${v}" aria-checked="${pcur === v}" class="${pcur === v ? "on" : ""}"${on ? "" : " disabled"}>${l}</button>`).join("")}</div></div>
           ${mode && on ? `<div class="sh-set-row sh-set-col"><div class="sh-set-t"><b>Auto follows</b><small>${autoLine}</small></div>

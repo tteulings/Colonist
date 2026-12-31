@@ -36,7 +36,7 @@ export function mountainFacts(X, M) {
   X.put("mt.year", "-", "count", +HONEST.date.slice(0, 4), "fact.source", "constant");
   if (M.base) X.put(`mt.v.${M.base}`, "-", "wc", VS_EXPERTS[M.base].v, "fact.botVsHard", "bots");
   [...M.climb, M.base, ...M.foot].filter((k) => k && RATING[k]).forEach((k) => { X.put(`mt.rt.${k}`, "-", "count", RATING[k].v, "fact.botRating", "bots"); X.put(`mt.rtci.${k}`, "-", "count", RATING[k].ci, "fact.botRating", "bots"); });
-  Object.entries(DUELS).forEach(([id, d]) => { X.put(`du.kx.${id}`, "-", "count", d.kx, "fact.duel", "bots"); X.put(`du.ky.${id}`, "-", "count", d.ky, "fact.duel", "bots"); X.put(`du.n.${id}`, "-", "count", d.n, "fact.duel", "bots");
+  Object.entries(DUELS).forEach(([id, d]) => { X.put(`du.kx.${id}`, "-", "count", d.kx, "fact.duel", "bots"); X.put(`du.ky.${id}`, "-", "count", d.ky, "fact.duel", "bots"); X.put(`du.n.${id}`, "-", "count", d.n, "fact.duel", "bots"); X.put(`du.r.${id}`, "-", "count", d.n - d.kx - d.ky, "fact.duel", "bots");
     X.put(`du.xv.${id}`, "-", "wc", d.xv, "fact.duel", "bots", 1); X.put(`du.yv.${id}`, "-", "wc", d.yv, "fact.duel", "bots", 1); X.put(`du.d.${id}`, "-", "pp", d.diff, "fact.duel", "bots", 1); X.put(`du.dci.${id}`, "-", "count", d.diffci, "fact.duel", "bots", 1); });
   return X;
 }
@@ -73,7 +73,7 @@ export function mountainHtml(X, levels, keys) {
     const rows = g.map((k) => { const h = climbRow(X, lv, k, g.length > 1 ? `${r0}=` : r0, first); first = false; return h; }).join("");
     if (g.length < 2) return `<div class="px-mt-camp${gi === 0 ? " top" : ""}">${rows}</div>`;
     const d = duelOf(g[0], g[1]), id = d ? `${d.x}-${d.y}` : "", wx = d && d.kx >= d.ky;
-    const why = d ? `<p class="px-mt-lv">${X.ph("{x} and {y} are statistically level. {z} stands first: it won their duel {n} to {n2}, out of {n3} games.", { x: name(g[0]), y: name(g[1]), z: name(g[0]), n: [`du.${wx ? "kx" : "ky"}.${id}`], n2: [`du.${wx ? "ky" : "kx"}.${id}`], n3: [`du.n.${id}`] })}</p>` : "";
+    const why = d ? `<p class="px-mt-lv">${X.ph("{x} and {y} are statistically level. {z} stands first: it won their duel {n} to {n2}. The two Hard bots won the other {n4} of {n3} games.", { x: name(g[0]), y: name(g[1]), z: name(g[0]), n: [`du.${wx ? "kx" : "ky"}.${id}`], n2: [`du.${wx ? "ky" : "kx"}.${id}`], n3: [`du.n.${id}`], n4: [`du.r.${id}`] })}</p>` : "";
     return `<div class="px-mt-camp${gi === 0 ? " top" : ""} level"><span class="px-mt-pill">${gi === 0 ? "Shared summit: statistically level" : "Statistically level"}</span>${rows}${why}</div>`;
   }).join("");
   const base = M.base ? `<div class="px-mt-camp base"><button type="button" class="px-mt-row" data-open="${M.base}"><span class="rk" aria-hidden="true">${++rk}</span>${em(M.base)}
