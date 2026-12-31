@@ -3570,7 +3570,7 @@ export class GameCore {
     const K = this.constructor.STORAGE_KEY;
     const ls = this.host.local;
     try { ls.setItem(K, json); return true; } catch (_) { /* quota: make room */ }
-    for (const k of ["colonist.lab.runs", "colonist_review_v1"]) {
+    for (const k of ["colonist.lab.runs", "colonist_review_v1", "colonist_history_copy"]) { // (the last: the small copy of Past games, src/history.js writes it again)
       let old = null;
       try { old = ls.getItem(k); } catch (_) { continue; }
       if (old == null) continue;
