@@ -4,6 +4,7 @@
 // a link to the AI tab, "More about this game" (Timelapse, Final board, Game stats) and a sticky bar with Replay and Rematch.
 // While the review runs the same rows and boxes are there: your own numbers provisional, the others "…", the verdict and the key points "still measuring".
 // Back goes to where the review was opened from (the Past games list, the end screen, Home); see installGame.
+import { substituteHtml } from "./substitute.js";
 import { esc, IC } from "./review-ui.js";
 import { isNL, dateLocale } from "./i18n.js";
 import { ready, vdSentence, qualityCard, progressCard, cards, verdictSpans, seatRunning, luckSettled, timelineCard } from "./post-ui.js";
@@ -54,7 +55,7 @@ export function gameTab(g) {
   const pid = g._rvPid, r = ready(g, pid), m = r.m, own = homeAvail(g);
   const vd1 = m && m.you ? tryv(() => vdSentence(m), "") || "" : ""; // the header's verdict sentence (the key points merge an AI theme that repeats it)
   const K = own ? tryv(() => homeBlock(g, m, vd1), null) : null;
-  const parts = [["head", () => headCard(g, m, vd1)]];
+  const parts = [["head", () => headCard(g, m, vd1)], ["subst", () => { const h = substituteHtml(g); return h ? `<section class="rv-card px-card">${h}</section>` : ""; }]];
   if (m) parts.push(["quality", () => qualityCard(g, m) || progressCard(g, pid)]); else parts.push(["progress", () => progressCard(g, pid)]); // (no seat scored yet: the check's own card in the table's place)
   if (m) parts.push(["timeline", () => timelineCard(g, m)]); // the win chance of every player with the key moments marked (each pin opens the board at that turn)
   if (K) parts.push(["kern", () => K.html]);

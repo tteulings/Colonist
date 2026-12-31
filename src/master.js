@@ -15,33 +15,55 @@ export { WALL_CAP_MS, MASTER_BUDGET, SUPER_BUDGET, SUPER_PLUS_BUDGET, GRANDMASTE
 /** Workers for one Grandmaster decision: the cores past the page's own, at most 3 (a Galaxy S24 has 8). */
 export const GM_WORKERS = () => Math.max(1, Math.min(3, ((typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2) - 1));
 const ASK_TIMEOUT_MS = 6000;   // a decision that takes longer falls back to the Expert (the cap + 3 s: Super Expert 3 s + 3 s)
-const READY_TIMEOUT_MS = 8000;
+const READY_TIMEOUT_MS = 8000, READY_CALM_MS = 30000; // the bots' worker: the player waits for it; the review's: nobody does (a slow phone gets the time)
 // Pacing: the Expert makes all its builds of a turn at once; a Master shows each searched step, a short
 // beat apart (the search itself takes ~0.2–0.5 s), so its turn takes only a little longer
 const STEP_GAP_MS = 120; // the worker loads the whole game code once (~0.4 s on a laptop)
 const RUSH_TICK = [1000, 2000], RUSH_HURRY_MS = 300; // as RUSH_TICK_MS / RUSH_HURRY_TICK_MS in game.js
-const shared = { worker: null, ready: null, broken: false, seq: 0, waiting: new Map() };
+const shared = { fast: true, worker: null, ready: null, broken: false, seq: 0, waiting: new Map() };
 
-/** A worker of src/master/worker.js with its request queue (`pool`: the bots' own, or the review's). */
+const RETRY_MS = 1000, DOWN_MS = 30000; // a worker that does not load: once more after a second; then not again for half a minute (each request would wait for it)
+const NONE = Promise.resolve(null);
+/** This pool has no worker now, and it is too soon to try again. */
+const isDown = (pool) => pool.broken && Date.now() - pool.at < DOWN_MS;
+const reset = (pool) => { pool.tok = null; pool.up = false; try { pool.worker?.terminate(); } catch (_) { /* gone already */ } Object.assign(pool, { worker: null, ready: null, broken: false }); };
+/** A worker of src/master/worker.js with its request queue (`pool`: the bots' own, or the review's). One request that fails (a module that could not be fetched: a
+ *  phone that changes network) must not end every search until the app is loaded again. fast (the bots' pools): only the first load is waited for, as always; while it
+ *  is tried again the answer is null at once, so the player never waits for that: the Expert makes this one choice. */
 function poolWorker(pool) {
-  if (pool.broken || typeof Worker === "undefined") return null;
-  if (pool.worker) return pool.ready;
-  try {
-    pool.worker = new Worker(new URL("./master/worker.js?v=2237", import.meta.url), { type: "module" });
-  } catch (_) { pool.broken = true; return null; }
-  pool.ready = new Promise((resolve) => {
-    const t = setTimeout(() => { pool.broken = true; resolve(null); }, READY_TIMEOUT_MS);
-    pool.worker.addEventListener("message", (e) => {
+  if (isDown(pool) || typeof Worker === "undefined") return null;
+  const later = pool.broken && pool.fast;
+  if (pool.broken) reset(pool);
+  if (pool.ready) return pool.ready;
+  let up = false, again = true, t = 0; const tok = (pool.tok = {});
+  const flush = () => { const l = [...pool.waiting.values()]; pool.waiting.clear(); l.forEach((w) => w({ type: "error" })); };
+  const start = (resolve) => {
+    let w; const mine = () => pool.tok === tok && pool.worker === w, down = () => { pool.broken = true; pool.up = false; pool.at = Date.now(); clearTimeout(t); resolve(null); flush(); };
+    try { w = pool.worker = new Worker(new URL("./master/worker.js?v=2238", import.meta.url), { type: "module" }); } catch (_) { pool.worker = null; down(); return; }
+    w.addEventListener("message", (e) => {
+      if (!mine()) return;
       const m = e.data;
-      if (m.type === "ready") { clearTimeout(t); resolve(pool.worker); return; }
-      const w = pool.waiting.get(m.id);
-      if (!w) return;
-      if (m.type === "progress") { w.progress?.(m); return; } // lab-131: a lab game's live progress (the request stays open)
+      if (m.type === "ready") { clearTimeout(t); up = pool.up = true; pool.broken = false; pool.ready = Promise.resolve(w); resolve(w); return; } // (later than the time it had: used from now on)
+      const f = pool.waiting.get(m.id);
+      if (!f) return;
+      if (m.type === "progress") { f.progress?.(m); return; } // lab-131: a lab game's live progress (the request stays open)
       pool.waiting.delete(m.id);
-      w(m);
+      f(m);
     });
-    pool.worker.addEventListener("error", (e) => { console.warn("Master worker failed", e.message || e); pool.broken = true; clearTimeout(t); resolve(null); pool.waiting.forEach((w) => w({ type: "error" })); pool.waiting.clear(); });
+    w.addEventListener("error", (e) => {
+      if (!mine()) return;
+      console.warn("Master worker failed", e.message || e);
+      try { w.terminate(); } catch (_) { /* gone already */ }
+      if (up || !again || pool.broken) { down(); return; }
+      again = false; if (pool.fast) { pool.ready = NONE; resolve(null); }
+      setTimeout(() => { if (mine() && !pool.broken) start(resolve); }, RETRY_MS);
+    });
+  };
+  pool.ready = new Promise((resolve) => {
+    t = setTimeout(() => { if (pool.tok !== tok) return; pool.broken = true; pool.at = Date.now(); resolve(null); }, pool.fast ? READY_TIMEOUT_MS : READY_CALM_MS);
+    start(resolve);
   });
+  if (later) pool.ready = pool.broken ? pool.ready : NONE;
   return pool.ready;
 }
 function poolRequest(pool, msg, timeoutMs, onProgress = null) {
@@ -63,7 +85,7 @@ export function masterWorker() { return poolWorker(shared); }
 export function masterRequest(msg, timeoutMs = ASK_TIMEOUT_MS) { return poolRequest(shared, msg, timeoutMs); }
 // eng-130 Grandmaster: helper workers next to the shared one (created on first use; each loads the game code once)
 const helpers = [];
-const gmPool = (w) => (w === 0 ? shared : (helpers[w - 1] = helpers[w - 1] || { worker: null, ready: null, broken: false, seq: 0, waiting: new Map() }));
+const gmPool = (w) => (w === 0 ? shared : (helpers[w - 1] = helpers[w - 1] || { fast: true, worker: null, ready: null, broken: false, seq: 0, waiting: new Map() }));
 /** Warm the helper workers (a Grandmaster at the table). */
 export function grandmasterWarm() { for (let w = 0; w < GM_WORKERS(); w++) poolWorker(gmPool(w)); }
 /** One Grandmaster decision over GM_WORKERS() workers; resolves like masterRequest ({ choice, record } or null). Falls back to the
@@ -99,7 +121,11 @@ export function reviewRequest(msg, timeoutMs, lane = 0) {
 }
 /** Forget the remembered analysis results (tests). */
 export function reviewMemoClear() { memo.clear(); }
-export const reviewAvailable = () => !review.broken && typeof Worker !== "undefined";
+export const reviewAvailable = () => !isDown(review) && typeof Worker !== "undefined";
+/** This lane has no worker: an empty answer from it says nothing about the decision that was asked. */
+export const reviewLaneDown = (lane = 0) => !!reviewPool(lane).broken;
+/** Continue was pressed: try the lanes that did not load again, at once. */
+export function reviewRevive() { reviewLanes.forEach((p) => { if (p?.broken) reset(p); }); }
 /** How many review lanes may run now (the cores past the page's own, at most 3; GM_WORKERS), each one started and ready. 1: as before. */
 export async function reviewLaneCount(max = GM_WORKERS()) {
   if (max <= 1 || typeof Worker === "undefined") return 1;
@@ -107,7 +133,7 @@ export async function reviewLaneCount(max = GM_WORKERS()) {
   let n = 0; while (n < max && ok[n]) n += 1;
   return Math.max(1, n);
 }
-export const masterAvailable = () => !shared.broken && typeof Worker !== "undefined";
+export const masterAvailable = () => typeof Worker !== "undefined";
 // lab-131 the AI Lab's tournament games with a Master / Super seat have a worker of their own, so Stop can end a game at once
 // (the worker is terminated; a whole game is one long synchronous call there) without touching the Analysis searches.
 const labPool = { worker: null, ready: null, broken: false, seq: 0, waiting: new Map() };
@@ -118,7 +144,7 @@ export function labGameCancel() {
   if (!labPool.worker) return;
   try { labPool.worker.terminate(); } catch (_) { /* gone already */ }
   const w = [...labPool.waiting.values()];
-  Object.assign(labPool, { worker: null, ready: null, broken: false });
+  Object.assign(labPool, { worker: null, ready: null, broken: false, tok: null });
   labPool.waiting.clear();
   w.forEach((f) => f({ type: "stopped" }));
 }
@@ -160,6 +186,10 @@ export const MasterMixin = {
     const r = this._masterReq("main", player);
     this._masterPre = { key: r.key, promise: r.send(), t0: performance.now() };
   },
+  /** The worker gave no answer: the Expert makes this choice. Kept with the game: [turn, seat, kind, "load" (no worker) or "none" (no answer)]. */
+  _masterFell(player, kind) { if (this.stats) (this.stats.fell ||= []).push([this.turn, player.id, kind, shared.up ? "none" : "load"]); },
+  /** one more choice this seat gave to its search (for "3 of 41 choices", src/substitute.js) */
+  _masterCount(player) { if (this.stats) { const a = (this.stats.asked ||= []); a[player.id] = (a[player.id] || 0) + 1; } },
   _masterAsk(kind, player) {
     const gen = this.gameGen;
     const r = this._masterReq(kind, player);
@@ -174,7 +204,8 @@ export const MasterMixin = {
         this._masterBusy = null;
         this._thinkTick(false);
         try { this.renderLog(); this.renderStatusAndControls(); } catch (_) { /* headless */ }
-        if (!m || !m.record) return null;
+        this._masterCount(player);
+        if (!m || !m.record) { if (!m) this._masterFell(player, kind); return null; }
         return { choice: m.choice, record: m.record };
       });
   },
@@ -245,6 +276,7 @@ export const MasterMixin = {
     this._masterReq("main", player).send().then((m) => {
       if (gen !== this.gameGen) return;
       if (stale()) { this._rushMasterBusy = null; next(250); return; } // the roll came in between: ask again for the new position
+      this._masterCount(player); if (!m) this._masterFell(player, "main");
       const choice = m && m.record ? m.choice : null;
       const go = (hexPick) => {
         this._rushMasterBusy = null;
@@ -261,7 +293,7 @@ export const MasterMixin = {
         finish(acted);
       };
       if (choice && choice.kind === "dev" && choice.t === "knight") { // the Knight's tile is searched too
-        this._masterReq("robber", player).send().then((rr) => { if (gen !== this.gameGen) return; go(rr && rr.choice != null && this._robberHexAllowed(rr.choice, player) && rr.choice !== this.robberHexId ? rr.choice : null); });
+        this._masterReq("robber", player).send().then((rr) => { if (gen !== this.gameGen) return; this._masterCount(player); if (!rr) this._masterFell(player, "robber"); go(rr && rr.choice != null && this._robberHexAllowed(rr.choice, player) && rr.choice !== this.robberHexId ? rr.choice : null); });
       } else go(null);
     });
     return true;
@@ -269,6 +301,7 @@ export const MasterMixin = {
   /** The 7 in Rush: the robber tile of a Master seat (null: the Expert's own pick). */
   _rushMasterHex(player) {
     return this._masterReq("robber", player).send().then((m) => {
+      this._masterCount(player); if (!m) this._masterFell(player, "robber");
       const c = m && m.record ? m.choice : null;
       return c != null && this._robberHexAllowed(c, player) && c !== this.robberHexId ? c : null;
     });

@@ -5,7 +5,7 @@
 // Seafarers (v1.31 with eng-130's recording): gold is part of a roll's outcome (the bots pick, as in the search), the pirate's steal
 // is a steal; the leaf is the search's Seafarers leaf (src/master.js SEA_LEAF). A game recorded before v1.31 has no position before a bot's roll: its rolls start from
 // that bot's End turn the turn before (played again), which is close but not exact (a pre-roll Knight is missed).
-import { reviewRequest, reviewAvailable, reviewLaneCount, SEA_LEAF } from "./master.js";
+import { reviewRequest, reviewAvailable, reviewLaneCount, SEA_LEAF, reviewLaneDown } from "./master.js";
 import { REVIEW, decide, totals } from "./sim/index.js";
 import { luckEvents, LUCK_MC } from "./sim/index.js";
 import { wEvents, wbEvents, wdEvents, ldHave, wbReuse, wbPair, ledgerOrder } from "./review/ledger.js";
@@ -159,6 +159,7 @@ export const ReviewLuckMixin = {
         if (ev.kind === "wb") { const pair = wbPair(R.recs, L.res, ev, this._ldViewer()); if (pair) plain.pair = pair; } // v2.0.40 W-eff: paired with the played move's W
         const t0 = now(), m = await reviewRequest({ type: "luck", base: R.base, ev: plain, opts: { leaf: this.sea ? SEA_LEAF : REVIEW.budget.leaf || "gbm", ...this._lkBudget(lanes) } }, 120000, w);
         if (!live() && this._rv !== R) break;
+        if (!m?.result && reviewLaneDown(w)) { todo.push(ev); break; } // no worker here: this event stays open
         const x = m?.result;
         if (x && ev.kind !== "w" && ev.kind !== "wb" && !this._rv?.luck?.lite) T.req(now() - t0);
         L.res[keyOf(ev)] = luckRecord(ev, x);
@@ -175,7 +176,8 @@ export const ReviewLuckMixin = {
       run.grow = () => { run.grow = null; if (live()) for (let w = nl; w < lanes; w += 1) loops.push(lane(w)); };
       while (loops.length) { const l = loops.splice(0); await Promise.all(l); }
       run.grow = null;
-      if (live()) T.end();
+      if (next < todo.length && live()) { L.stopped = true; R.down = true; } // no lane is left: Continue takes it up again
+      else if (live()) T.end();
       if (this._rv === R) { R.lrun = null; R.share = false; R.lkEnd?.(); if (this._lkEvents().every((ev) => L.res[keyOf(ev)])) Object.assign(L, this._raStamp?.() || {}); this._rvSave?.(); this._rvTick?.(); this._ldAfterRun?.(); }
     })();
     return run.promise;
