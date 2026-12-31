@@ -104,7 +104,7 @@ export const ReviewAgainMixin = {
   /** "Opponents in the simulation: as themselves" (and "· you as Builder" when your seat is not played by Expert) */
   _raPolText() {
     let pol = D.POL_DEFAULT; try { pol = D.readPref().pol; } catch (_) { /* default */ }
-    return `${tt("Opponents in the simulation: {x}", { x: tt(pol.opp === "expert" ? "all Expert" : "as themselves") })}${pol.me !== "expert" ? ` · ${tt("you as {x}", { x: tt(BOT_NAME[pol.me]) })}` : ""}`;
+    return `${tt("Opponents in the simulation: {x}", { x: tt(pol.opp === "expert" ? "all Hard" : "as themselves") })}${pol.me !== "expert" ? ` · ${tt("you as {x}", { x: tt(BOT_NAME[pol.me]) })}` : ""}`;
   },
 
   /** The row under the review button: what made the review, and Review again (with weight when the engine changed). While it runs:
@@ -142,7 +142,7 @@ export const ReviewAgainMixin = {
   },
   /** w72 "Who plays the futures" from the sheet: the card's own panel, open (the review's Game tab) */
   _raPolOpen() {
-    this._raAsk = false; this._dpOpen = true;
+    this._raAsk = false; this._dpOpen = true; this._engShowSide?.("classic");
     const pid = this._rvPid ?? this.players?.find((p) => p.isHuman)?.id ?? 0;
     if (!this._rvEl) this._rvOpenReview?.(pid, { tab: "game" });
     else { this._rvStep = null; this._rvTab = "game"; this._dpRefresh?.(); this._raRedraw(); }

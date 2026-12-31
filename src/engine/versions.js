@@ -17,3 +17,12 @@ export const ENGINE_VERSIONS = {
 };
 export const CURRENT = "v1.1";
 export const ENGINE_FORM = ENGINE_VERSIONS[CURRENT].form;
+/** Does the engine's review weigh the start picks too? Off since 31 Dec 2026: the start is judged by the classic review. true: the engine weighs them again, also in a
+ *  result that was made without them (only what is missing is computed). The one switch, read by src/engine/review.js and src/review-engine.js. */
+export const REVIEW_STARTS = false;
+/** From this strength of every bot in the game (registry level, 4 = Hard) the engine's review is the first side and starts by itself; Infinity: the classic review is first in
+ *  every game and the engine waits for a tap. Why Infinity (31 Dec 2026): the later choices each review puts on top, played out to the end, by a rule fixed beforehand.
+ *  Agreed / clearly opposite / undecided: against Hard the engine 4 / 1 / 5, classic 5 / 0 / 1; against Easy and Medium the engine 8 / 3 / 5, classic 10 / 0 / 1. Small numbers. */
+export const REVIEW_LEVEL = Infinity;
+/** The strength of the bots the engine was measured against: below it the engine's side says so. */
+export const MEASURED_LEVEL = 4;

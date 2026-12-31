@@ -2,10 +2,10 @@
 // w49 R6 the start sentence, every combination (src/post-tabs.js startSentence): built from the same parts in both languages
 const SEN = [];
 { const S = { strong: [["Strong seat and good picks", "Sterke zitplaats en goede keuzes"], ["Strong seat, but ", "Sterke zitplaats, maar "]], fair: [["Ordinary seat and good picks", "Gewone zitplaats en goede keuzes"], ["Ordinary seat; ", "Gewone zitplaats; "]], weak: [["Weak seat, but good picks", "Zwakke zitplaats, maar goede keuzes"], ["Weak seat, and ", "Zwakke zitplaats, en "]] };
-  const RG = [["", ""], ["; the rest of the set-up cost {r} pp", "; de rest van de opstelling kostte {r} pp"], ["; the rest of the set-up gave {r} pp back", "; de rest van de opstelling gaf {r} pp terug"]];
-  const RC = [["", ""], [", the rest of the set-up another {r}", ", de rest van de opstelling nog eens {r}"], [", the rest of the set-up gave {r} back", ", de rest van de opstelling gaf {r} terug"]];
+  const RG = [["", ""], ["; the rest of the set-up cost {r}%", "; de rest van de opstelling kostte {r}%"], ["; the rest of the set-up gave {r}% back", "; de rest van de opstelling gaf {r}% terug"]];
+  const RC = [["", ""], [", the rest of the set-up another {r}%", ", de rest van de opstelling nog eens {r}%"], [", the rest of the set-up gave {r}% back", ", de rest van de opstelling gaf {r}% terug"]];
   const W = [["your picks", "je keuzes"], ["the picks", "de keuzes"]];
-  Object.values(S).forEach(([g, c]) => { RG.forEach(([e, n]) => SEN.push([`${g[0]}${e}.`, `${g[1]}${n}.`])); W.forEach(([we, wn]) => RC.forEach(([e, n]) => SEN.push([`${c[0]}${we} cost {n} pp${e}.`, `${c[1]}${wn} kostten {n} pp${n}.`]))); }); }
+  Object.values(S).forEach(([g, c]) => { RG.forEach(([e, n]) => SEN.push([`${g[0]}${e}.`, `${g[1]}${n}.`])); W.forEach(([we, wn]) => RC.forEach(([e, n]) => SEN.push([`${c[0]}${we} cost {n}%${e}.`, `${c[1]}${wn} kostten {n}%${n}.`]))); }); }
 export const NL_W49 = [
   ["The board after the set-up with the 15 best spots of the empty board, A to O", "Het bord na de opstelling met de 15 beste plekken van het lege bord, A tot O"],
   ["The top 15 of the empty board: not checked for this game.", "De top 15 van het lege bord: niet gemeten voor dit spel."],
@@ -36,8 +36,8 @@ export const NL_W49 = [
   ["Start position", "Startpositie"], ["on your turn", "op jouw beurt"], ["on their turn", "op hun beurt"],
   ["Start position: your win chance on your turn, just before your first pick.", "Startpositie: je winkans op jouw beurt, vlak voor je eerste keuze."],
   ["Start position: the win chance on their turn, just before the first pick.", "Startpositie: de winkans op hun beurt, vlak voor de eerste keuze."],
-  ["Picks: points of win chance (pp) lost on your turn, against the best free spot.", "Keuzes: procentpunten winkans (pp) verloren op jouw beurt, vergeleken met de beste vrije plek."],
-  ["Picks: points of win chance (pp) lost on their turn, against the best free spot.", "Keuzes: procentpunten winkans (pp) verloren op hun beurt, vergeleken met de beste vrije plek."],
+  ["Picks: win chance lost on your turn, against the best free spot.", "Keuzes: winkans verloren op jouw beurt, vergeleken met de beste vrije plek."],
+  ["Picks: win chance lost on their turn, against the best free spot.", "Keuzes: winkans verloren op hun beurt, vergeleken met de beste vrije plek."],
   ["Strong seat, but your picks cost {n} points of win chance.", "Sterke zitplaats, maar je keuzes kostten {n} procentpunten winkans."], ["Strong seat, but the picks cost {n} points of win chance.", "Sterke zitplaats, maar de keuzes kostten {n} procentpunten winkans."],
   ["Ordinary seat; your picks cost {n} points of win chance.", "Gewone zitplaats; je keuzes kostten {n} procentpunten winkans."], ["Ordinary seat; the picks cost {n} points of win chance.", "Gewone zitplaats; de keuzes kostten {n} procentpunten winkans."],
   ["Weak seat, and your picks cost {n} points of win chance.", "Zwakke zitplaats, en je keuzes kostten {n} procentpunten winkans."], ["Weak seat, and the picks cost {n} points of win chance.", "Zwakke zitplaats, en de keuzes kostten {n} procentpunten winkans."],
@@ -69,7 +69,7 @@ export const NL_W49 = [
   ["Best 5 free spots on your turn", "Beste 5 vrije plekken op jouw beurt"], ["Best 5 free spots on that turn", "Beste 5 vrije plekken op die beurt"],
   ["Already taken or next to a settlement: {x}.", "Al bezet of naast een dorp: {x}."],
   ["Still free, but worth less on your turn:", "Nog vrij, maar minder waard op jouw beurt:"], ["Still free, but worth less on their turn:", "Nog vrij, maar minder waard op hun beurt:"],
-  ["The rest of the set-up cost {r} pp.", "De rest van de opstelling kostte {r} pp."], ["The rest of the set-up cost another {r} pp.", "De rest van de opstelling kostte nog eens {r} pp."],
-  ["The rest of the set-up gave {r} pp back.", "De rest van de opstelling gaf {r} pp terug."],
+  ["The rest of the set-up cost {r}%.", "De rest van de opstelling kostte {r}%."], ["The rest of the set-up cost another {r}%.", "De rest van de opstelling kostte nog eens {r}%."],
+  ["The rest of the set-up gave {r}% back.", "De rest van de opstelling gaf {r}% terug."],
   ...SEN,
 ];

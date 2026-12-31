@@ -7,9 +7,10 @@
 import { substituteHtml } from "./substitute.js";
 import { esc, IC } from "./review-ui.js";
 import { isNL, dateLocale } from "./i18n.js";
-import { ready, vdSentence, qualityCard, progressCard, cards, verdictSpans, seatRunning, luckSettled, timelineCard } from "./post-ui.js";
+import { ready, vdSentence, qualityCard, progressCard, cards, verdictSpans, seatRunning, luckSettled, timelineCard, timelineNote } from "./post-ui.js";
 import { homeAvail, homeBlock, bindHome, homeState } from "./post-home.js";
 import { bindPost } from "./post-ui.js";
+import { reviewPanel, bindPanel, classicMark, engineHere, installEngineReview } from "./review-engine.js"; // the new engine's review of your own choices, first; the classic one a tap away
 
 const tryv = (fn, d = null) => { try { return fn(); } catch (_) { return d; } };
 
@@ -56,8 +57,11 @@ export function gameTab(g) {
   const vd1 = m && m.you ? tryv(() => vdSentence(m), "") || "" : ""; // the header's verdict sentence (the key points merge an AI theme that repeats it)
   const K = own ? tryv(() => homeBlock(g, m, vd1), null) : null;
   const parts = [["head", () => headCard(g, m, vd1)], ["subst", () => { const h = substituteHtml(g); return h ? `<section class="rv-card px-card">${h}</section>` : ""; }]];
+  const eng = tryv(() => engineHere(g), false), panel = ["review", () => tryv(() => reviewPanel(g, m ? timelineNote(m) : ""), "")];
+  if (eng) parts.push(panel, ["mark", () => classicMark(g)]); // your own moves by the new engine come first; what follows is the classic review's
   if (m) parts.push(["quality", () => qualityCard(g, m) || progressCard(g, pid)]); else parts.push(["progress", () => progressCard(g, pid)]); // (no seat scored yet: the check's own card in the table's place)
   if (m) parts.push(["timeline", () => timelineCard(g, m)]); // the win chance of every player with the key moments marked (each pin opens the board at that turn)
+  if (m && !eng) parts.push(panel); // (no engine here: the classic depth alone, by the chart it is about)
   if (K) parts.push(["kern", () => K.html]);
   if (own && tryv(() => g._aiAvail?.(), false)) parts.push(["ailink", () => `<button type="button" class="rv-card gm-ailink" data-gmai data-i18n-skip><i class="px-aim">AI</i><span>${esc(W().aiLink)}</span>${IC.chev}</button>`]); // the AI tab: the model's own page and the chat
   parts.push(["more", () => tryv(() => g._stGameMoreHtml(), "")]);
@@ -74,6 +78,7 @@ function bindGame(g, el) {
   on("[data-gmreplay]", () => g._gmPlay("replay"));
   on("[data-gmsee]", () => g._gmSeeBoard());
   on("[data-gmstats]", () => g._gmStatsOpen());
+  tryv(() => bindPanel(g, el));
   on("[data-gmrematch]", () => { g.removeGameOverOverlay(); g.stopAutoplay?.(); g.startNewGame({ ...g.settings }); });
   on("[data-gmchange]", () => { g.removeGameOverOverlay(); g.stopAutoplay?.(); g._showDifficultyModal?.(); });
 }
@@ -137,4 +142,5 @@ export function installGame(Cls) {
   P._gmStatsClose = function () { this._stMapStop?.(); this._gmStatsEl?.remove(); this._gmStatsEl = null; };
   const close = P._rvCloseReview;
   P._rvCloseReview = function (...a) { this._gmStatsClose?.(); document.querySelector(".gm-seeback")?.remove(); return close.apply(this, a); };
+  installEngineReview(Cls);
 }

@@ -190,7 +190,6 @@ html .sh-sheet-wrap, html[data-theme] .newgame-modal.sh-sheet-wrap, html[data-th
 .sh-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 3px; border-radius: 13px; background: var(--seg-bg); border: var(--seg-border); }
 .sh-seg button { min-height: 44px; padding: 0 4px; display: flex; align-items: center; justify-content: center; text-align: center; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 700 14px/1.15 var(--font-body); cursor: pointer; overflow: hidden; text-overflow: ellipsis; -webkit-tap-highlight-color: transparent; }
 .sh-seg button.on { background: var(--sheet); color: var(--heading); font-weight: 800; box-shadow: 0 1px 3px rgba(0,0,0,.15), inset 0 0 0 2px var(--accent); }
-.sh-seg:has([data-rvlevel]) button.on { background: color-mix(in srgb, var(--primary) 14%, var(--sheet)); } /* w72 the review depth: the picked level tinted, as in the Review again sheet */
 .sh-seg button:disabled { opacity: .45; cursor: not-allowed; }
 .sh-seg button:active:not(:disabled) { transform: scale(.97); }
 /* w83 the global button:hover lift (styles.css) sticks after a tap on a touch screen: not on the picks and buttons of the start screen and the sheets */
@@ -658,3 +657,10 @@ html .sty-sheet .sty-card::after { content: ""; width: auto; height: auto; trans
 @media (max-width: 349px) and (max-height: 800px) { html:not([data-textsize="large"]) .sh-home:has(.hm-fognote:not([hidden])) { --row: 10px; } html:not([data-textsize="large"]) .sh-home:has(.hm-fognote:not([hidden])) .sh-dcard[data-pz-card] > .dl-top { display: none; } } /* the narrowest phones with Fog's line: Start stays in view, the date above the puzzle goes */
 :is([data-palette="night"], [data-palette="dusk"])[data-theme="A"] .sty-ok::after { border-color: #14232B; } /* dark on the light amber accent, as on the map cards */
 @media (max-width: 400px) and (max-height: 800px) { html[data-theme="classic"]:not([data-textsize="large"]) .sh-home { --row: 9px; } html[data-theme="classic"]:not([data-textsize="large"]) .sh-home .sh-dcard[data-pz-card] > .dl-top { display: none; } } /* Classic's letters are wide: the puzzle's button may stand on a row of its own, so the date makes room and Start stays in view */
+
+/* 2.2.40 Settings: one look for the chosen option (the outline of .sh-seg) and for a switch that is off, also in the older rows (Confirm builds, Undo, Analysis mode); the keys only where there is a mouse */
+html .tm-settings.sh-settings .st-game .seg button.on { background: var(--sheet); color: var(--heading); font-weight: 800; box-shadow: 0 1px 3px rgba(0,0,0,.15), inset 0 0 0 2px var(--accent); }
+html .tm-settings.sh-settings .st-game input[type="checkbox"]:not(:checked) { background: #D9CFBB; }
+html:is([data-palette="night"], [data-palette="dusk"]) .tm-settings.sh-settings .st-game input[type="checkbox"]:not(:checked) { background: #22333D; box-shadow: inset 0 0 0 2px var(--ink-faint, #93A6AB); }
+html:is([data-palette="night"], [data-palette="dusk"]) .tm-settings.sh-settings .st-game input[type="checkbox"]:not(:checked)::after { background: var(--ink-soft, #A9BABE); }
+.sh-kbd { } @media not all and (any-pointer: fine) { .sh-kbd { display: none; } }

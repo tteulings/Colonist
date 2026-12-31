@@ -686,8 +686,6 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .ln-ti .ci { width: 20px; height: 20px; }
 /* v2.0.35 Move quality: a rough Accuracy (few moves scored) reads "~37" in a softer colour; Moves scored shows "4" over "of 19" */
 .qt tfoot td.few b.prov { color: var(--ink-soft); font-weight: 700; } .qt tr.mv td small { display: block; margin-top: 1px; font: 600 11.5px/1.1 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
-/* w73 the reason under a rough Accuracy ("6 moves · few real choices"): small, wraps inside its column */
-.qt tfoot td small.qt-why { display: block; margin: 2px 2px 0; font: 600 11.5px/1.15 var(--font-body); color: var(--ink-soft); white-space: normal; overflow-wrap: anywhere; }
 .qt tr.mv td, .qt tr.mv th { height: 38px; }
 /* v2.0.39 the set-up band of the win chance line: the fair share is a dashed reference, your set-up picks are dots */
 .px-tl .fair { stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; } .px-tl text.su { font-size: 11.5px; font-weight: 700; }
@@ -1053,7 +1051,6 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .sb-key { margin: 4px 0 2px; } .sb-key > .px-fn { display: inline; margin: 0; }
 /* w49 R3 (critic 6.5 / 7): every number names its moment, pp for points of win chance, both frames under each pick, seat rows top-aligned */
 .svd-fr { font: 600 11.5px/1.2 var(--font-body); color: var(--ink-soft); margin-right: -2px; }
-.svd-pp, .sb-pp { margin-left: .2em; font-size: 12px; font-weight: 650; }
 .sb-rl > .sb-bst { grid-row: 2; } .sb-rl > .px-ok { grid-row: auto; }
 .sb-ws { margin: 2px 0 0 28px; } .sb-ws .sb-why { margin: 0; } .sb-ws .sb-why + .sb-why { margin-top: 1px; }
 .sc-sr { align-items: flex-start; } .sc-sr .sc-sd { margin-top: 16px; } .sc-sr .sc-sn { padding-top: 14px; line-height: 16px; }
@@ -1062,7 +1059,6 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .svd .su-inf > summary { display: inline-grid; place-items: center; vertical-align: middle; width: 44px; height: 44px; margin: -14px -12px -14px -6px; }
 .svd .svd-fs { display: block; margin-top: 4px; } .svd .svd-fs .svd-f { margin: 2px 0 0; }
 .svd-c[data-svk="after"] { background: none; border: 1.5px solid color-mix(in srgb, var(--qc, var(--ink)) 75%, transparent); }
-.svd-pp, .sb-pp { margin-left: 0; }
 .sb-r .sc-cd + .sb-w::before, .sb-bst .sc-cd + .sb-bw::before { content: "· "; font-weight: 600; color: var(--ink-soft); }
 .sc-cd.out { padding: 0; letter-spacing: -.6px; font: 800 11.5px/1 var(--font-body); color: var(--ink); background: #fff; border: 1.5px dashed #3a2a08; }
 [data-palette="night"] .sc-cd.out { background: #fff; color: #3a2a08; }
@@ -1086,7 +1082,7 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .sb-ebr { margin: 6px 0 0; }
 [data-palette="night"] .px-sb .px-ok { color: #CFF2C0; background: #24452A; }
 [data-palette="night"] .px-sb .px-no { color: #FFD6CC; background: #5A2A20; }
-[data-palette="night"] .svd-c .px-n, [data-palette="night"] .svd-c .svd-pp { color: color-mix(in srgb, var(--qc, #fff) 30%, #fff); }
+[data-palette="night"] .svd-c .px-n { color: color-mix(in srgb, var(--qc, #fff) 30%, #fff); }
 .sc-sp .sc-cd.out { box-shadow: 0 0 0 2px var(--c, transparent); }
 .sb-r .sc-cd.out { box-shadow: 0 0 0 2px var(--c, transparent); }
 /* w49 R6 (critic 7 / 7): the verdict chips as a ledger (label left, number right, a rule, the total); the pill on the pick line; "on your turn" on every row number */
@@ -1096,7 +1092,6 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .svd .svd-c .px-n { font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
 .svd .svd-c[data-svk="rest"] { border-bottom: 2px solid color-mix(in srgb, var(--ink) 55%, transparent); }
 .svd .svd-c[data-svk="after"] { border-bottom: 0; font-weight: 800; } .svd .svd-c[data-svk="after"] .svd-l { font-weight: 800; }
-.svd-pp { margin-left: 0; }
 .sb-ot { margin: 0 2px 0 4px; font: 600 11.5px/1.2 var(--font-body); color: var(--ink-soft); white-space: nowrap; }
 .sb-r .sb-vp { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; } .sb-r .sb-vp .qi { flex: none; }
 .sb-rl .sb-bst, .sb-rl .sb-bst:hover { border: 0; background: none; padding: 0 0 0 2px; box-shadow: none; }
@@ -1109,25 +1104,19 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 .svd .svd-c .px-n { min-width: 0; }
 .sb-rl { grid-template-columns: minmax(0, 1fr); } .sb-rl > .sb-bst { grid-column: 1; grid-row: 2; flex-wrap: wrap; } .sb-bst > span:first-child { white-space: nowrap; }
 .sb-tg { display: flex; justify-content: flex-end; margin-top: 2px; } .sb-tg .sb-tog { margin-left: auto; }
-.svd .svd-c > .svd-pp { margin-left: -8px; } /* (the row's flex gap: "−7 pp" keeps only its thin space) */
 .sb-ot { margin-right: 5px; }
 /* w67 the review depth (src/review-depth.js): Standard / Deep / Super deep under the win chance line, its status line, who plays the futures; and the step view's block */
 .dp-ctl, .dp-step { --dp-soft: color-mix(in srgb, var(--ink) 8%, transparent); margin: 8px 0 4px; font: 650 12.5px/1.35 var(--font-body); color: var(--ink-soft); }
-.dp-row { display: flex; align-items: center; gap: 6px; }
 .dp-seg { display: flex; flex: 1 1 auto; min-width: 0; padding: 3px; gap: 2px; border-radius: 12px; background: var(--dp-soft); }
-.dp-seg button { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 4px 4px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); font: 750 12.5px/1.1 var(--font-body); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.dp-seg button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 4px 4px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); font: 750 12.5px/1.1 var(--font-body); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .dp-seg button b { font-weight: 800; white-space: nowrap; } .dp-seg button small { font: 650 11.5px/1.15 var(--font-body); text-align: center; opacity: .9; }
-.dp-seg button.on { background: var(--chip, #fff); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
-.dp-more { flex: none; width: 46px; min-height: 46px; border: 0; border-radius: 12px; background: var(--dp-soft); color: var(--heading); font: 800 18px/1 var(--font-body); cursor: pointer; } .dp-more.on { background: var(--chip, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+.dp-seg button.on { background: var(--chip, #fff); color: var(--heading); box-shadow: 0 1px 3px rgba(0,0,0,.14), inset 0 0 0 2px var(--accent, #F0B45C); }
 .dp-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; min-height: 20px; }
 .dp-st:empty { display: none; }
 .dp-pm { font-weight: 800; color: var(--heading); white-space: nowrap; }
 .dp-gpm { font: 700 12.5px/1 var(--font-body); color: var(--ink); white-space: nowrap; }
 .dp-st .rv-btn { min-height: 44px; padding: 0 14px; font-size: 13px; }
 .dp-go-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1 1 100%; }
-.dp-i { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -12px -10px; padding: 0; border: 0; background: none; color: var(--heading); cursor: pointer; }
-.dp-i span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.6px solid currentColor; font: italic 800 12px/1 Georgia, serif; } .dp-i.on span { background: var(--dp-soft); }
-.dp-info { margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: var(--dp-soft); color: var(--ink); } .dp-info p { margin: 0 0 4px; font: 600 12.5px/1.35 var(--font-body); } .dp-info .px-fn { margin: 4px 0 0; }
 .dp-hint { flex: 1 1 100%; color: var(--ink); }
 .dp-note { margin: 2px 0 6px; font: 650 12.5px/1.35 var(--font-body); color: var(--ink); } .dp-note small { font-size: 12px; color: var(--ink-soft); }
 .pin.dp-pend { opacity: .5; } .px-km.dp-pend .t { opacity: .75; } .dp-tag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 10%, transparent); font: 700 11.5px/1.3 var(--font-body); color: var(--ink-soft); }
@@ -1146,7 +1135,6 @@ html[data-palette="night"] .pxf-lvls, html[data-palette="dusk"] .pxf-lvls { back
 /* w67 the Deep run outside the review: a small pill (tap: that game's review) */
 .dp-badge { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 70; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--chip, #fff); color: var(--heading, #222); box-shadow: 0 2px 10px rgba(0,0,0,.22); font: 800 13px/1 var(--font-body, system-ui); cursor: pointer; } /* (its bottom: set by the page, above whatever is fixed at the bottom) */
 .dp-badge.done { background: var(--accent, #2E6F8E); color: #fff; }
-.dp-more.set { position: relative; } .dp-more .dp-dot { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent, #2E6F8E); box-shadow: 0 0 0 2px var(--chip, #fff); pointer-events: none; } /* (a real element: every button's ::after is the ripple) */
 /* w67 a close call: a neutral sign and colour; the cost on its own line under the title, never wrapped */
 .dp-cci { display: inline-grid; place-items: center; width: var(--s, 26px); height: var(--s, 26px); flex: none; border-radius: 50%; background: var(--chip-2, rgba(127,127,127,.18)); color: var(--ink, #333); font: 900 17px/1 var(--font-body, system-ui); font-style: normal; }
 .rs-h.dp-cch { flex-wrap: wrap; row-gap: 4px; } .rs-h.dp-cch em, .rs .rs-h.dp-cch em.neu { flex-basis: 100%; margin-left: 33px; white-space: nowrap; color: var(--ink, #333); } .rs-h.dp-cch em .dp-gpm { color: inherit; }
@@ -1201,3 +1189,45 @@ html[data-land="world"] .px-mapw { --px-sea: #6FB4C6; --px-sea2: #5AA3B8; }
 html[data-land="table"] { --land-wood: #3E6340; --land-sheep: #93B257; --land-wheat: #CF9F3F; --land-ore: #80858A; --land-brick: #AD5F45; --land-desert: #E0C89C; --land-gold: #B3903F; --land-line: #E9DCC0; }
 html[data-land="table"] .px-mapw { --px-sea: #58B4C4; --px-sea2: #3F9DB2; }
 html[data-land][data-palette="night"] .px-mapw { --px-sea: #14303D; --px-sea2: #1B3F50; }
+
+/* the new engine's view of your own choices (src/review-engine.js), a page over the review */
+/* the review panel on the Game tab: New engine | Classic review */
+.ep { --dp-soft: color-mix(in srgb, var(--ink) 8%, transparent); } .ep-seg button { font-size: 13.5px; font-weight: 800; }
+.ep-st { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0 4px; } .ep-st p { flex: 1; margin: 0; font: 700 14px/1.35 var(--font-body); color: var(--ink); } .ep-st .px-btn { flex: none; }
+.ep-run { flex: 1; min-width: 0; display: grid; gap: 5px; } .ep-run progress { width: 100%; height: 8px; accent-color: var(--primary); } .ep-run span { font: 650 12.5px/1.2 var(--font-body); color: var(--ink-soft); }
+.ep-rows { margin: 0; padding: 0; list-style: none; } .ep-rows li { border-top: 1px solid var(--sep, rgba(0,0,0,.1)); } .ep-rows:not(:empty) + .ep-foot { border-top: 1px solid var(--sep, rgba(0,0,0,.1)); }
+.ep-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.ep-m { flex: 1; min-width: 0; display: grid; gap: 2px; font: 500 14px/1.3 var(--font-body); } .ep-m small { font: 700 12px/1.2 var(--font-body); color: var(--ink-soft); } .ep-m > span { display: grid; grid-template-columns: 50px minmax(0, 1fr); overflow-wrap: anywhere; } .ep-m i { font-style: normal; color: var(--ink-soft); } .ep-m .ep-b { font-weight: 750; } .ep-m .ep-b i { font-weight: 500; }
+.ep-d { flex: none; min-width: 48px; text-align: right; font: 800 17px/1.15 var(--font-body); color: var(--heading); font-variant-numeric: tabular-nums; } .ep-wc { flex: none; font: 650 12px/1.2 var(--font-body); color: var(--ink-soft); } .ep-wc:not([hidden]) { display: block; text-align: right; }
+.ep-line { display: flex; align-items: center; gap: 4px; }
+.ep-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: -6px; } .ep-foot .px-link { flex: 1; width: auto; margin: 0; padding: 0; justify-content: flex-start; } .ep-foot .px-link svg { width: 13px; height: 13px; }
+.ep-ob { position: relative; min-height: 44px; padding: 0 2px 0 10px; border: 0; background: none; color: var(--ink-soft); font: 700 13.5px/1 var(--font-body); cursor: pointer; } .ep-ob[aria-expanded="true"] { color: var(--heading); text-decoration: underline; text-underline-offset: 4px; }
+.ep-ob .dp-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--accent, #2E6F8E); }
+.ep-opts { margin: 2px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--dp-soft); color: var(--ink); } .ep-opts dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 0; font: 600 13px/1.35 var(--font-body); } .ep-opts dt { color: var(--ink-soft); } .ep-opts dd { margin: 0; text-align: right; } .ep-opts p { margin: 8px 0 0; font: 550 12.5px/1.4 var(--font-body); color: var(--ink-soft); } .ep-opts > .px-btn { width: 100%; margin-top: 10px; }
+.ep-foot + .ep-opts, .ep-foot + div > .ep-opts { margin: 8px 0 4px; } .dp-pol.ep-opts { display: block; margin-top: 8px; } .dp-pol.ep-opts .px-fn { margin: 6px 0 0; max-width: none; } .dp-pol.ep-opts label { margin-top: 6px; }
+.ep .dp-pol select { min-height: 44px; padding: 0 32px 0 12px; appearance: none; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-size: 5px 5px; background-position: right 17px center, right 12px center; background-repeat: no-repeat; } .dp-pol.ep-opts .dp-auto { justify-content: flex-start; } .dp-auto small { display: block; color: var(--ink-soft); }
+.ep .dp-ctl { margin: 6px 0 0; } .ep-eb { margin-top: 4px; }
+.re-row dt.re-o, .re-row dd.re-o { color: var(--ink-soft); font-size: 12.5px; }
+.re-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; text-align: center; } .re-sum b { display: block; font: 800 20px/1.2 var(--font-body); color: var(--ink); } .re-sum span { font: 600 11.5px/1.25 var(--font-body); color: var(--ink-soft); }
+.re-rows { margin: 0; padding: 0; list-style: none; } .re-row { padding: 12px 0; border-top: 1px solid var(--sep, rgba(0,0,0,.1)); } .re-row:first-child { border-top: 0; padding-top: 2px; }
+.re-h { display: flex; justify-content: space-between; gap: 10px; font: 750 13px/1.3 var(--font-body); color: var(--ink-soft); } .re-l { font-style: normal; color: var(--ink); }
+.re-d { margin: 3px 0 0; font: 700 14px/1.35 var(--font-body); color: var(--ink); }
+.re-row dl { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 3px 10px; margin: 6px 0 0; font: 500 13.5px/1.35 var(--font-body); } .re-row dt { color: var(--ink-soft); } .re-row dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.re-lim summary { min-height: 44px; display: flex; align-items: center; font: 750 14px/1.3 var(--font-body); cursor: pointer; } .re-lim ul { margin: 0 0 8px; padding-left: 18px; font: 500 13px/1.45 var(--font-body); color: var(--ink-soft); } .re-lim li + li { margin-top: 6px; }
+.re-tgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; } .re-tg { min-height: 44px; padding: 0 14px; border: 1px solid var(--sep, rgba(0,0,0,.2)); border-radius: 22px; background: none; color: var(--ink); font: 700 13px/1.2 var(--font-body); cursor: pointer; } .re-tg[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--on-primary, #fff); }
+/* the short line under the title ("11 nov · 17/23") stays one line; beside the progress ring there is room for the day only */
+@media (max-width: 430px) { .rv.px .rv-bar small:has(> .rv-ss) { white-space: nowrap; } .rv.px .rv-bar:has(.rv-chip) .rv-sn { display: none; } }
+/* 2.2.40 glitches: the "You" column of the Move quality table is one unbroken band; one line under the table, the rest behind its (i) */
+.qt tfoot tr:not(:last-child) .you { border-radius: 0; }
+.qt-ft { margin-top: 4px; } .qt-ft > .px-fn { display: inline; margin: 0; }
+.qt-inf { display: inline; } .qt-inf > summary { display: inline-grid; place-items: center; vertical-align: middle; width: 44px; height: 44px; margin: -12px -10px -12px -6px; border-radius: 50%; background: radial-gradient(circle, transparent 7.5px, var(--ink-soft) 7.5px 9px, transparent 9.5px); color: var(--ink-soft); font: italic 800 12px/1 Georgia, serif; cursor: pointer; list-style: none; } .qt-inf > summary::-webkit-details-marker { display: none; }
+.qt-inf[open] > div { margin: 8px 0 2px; padding: 2px 10px 8px; border-radius: 10px; background: var(--px-soft); } .qt-inf[open] .px-fn { color: var(--ink); }
+/* the Moves tab: a gap after the class icon, three tiles, forced rows readable */
+.px-mv .t .qi { margin-right: 6px; }
+.px-fams { grid-template-columns: repeat(3, minmax(0, 1fr)); } .px-fam { padding: 8px 6px; } .px-fam b span { font: inherit; color: inherit; }
+.px-mv.thin { opacity: 1; }
+/* the chevron beside the text, never on it */
+.px-card.px-tz { padding-right: 38px; }
+/* the key moments: one set of columns for all rows */
+@supports (grid-template-columns: subgrid) { .px-kms, .px-allk > .px-fb:not([hidden]) { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; column-gap: 8px; } .px-kms > .px-km, .px-allk > .px-fb > .px-km { grid-column: 1 / -1; grid-template-columns: subgrid; } }
+.px-km > :last-child:not(:first-child) { justify-self: end; }

@@ -46,6 +46,7 @@ const LAYERS = [
   ["playbyplay", (g) => g._rvEl && g._rvPbp && q("[data-rvpbpx]"), () => tap("[data-rvpbpx]")],
   ["rpinfo", (g) => g._rpUi && q(".gs-rp-note:not([hidden])"), () => tap("[data-rpinfo]")],
   ["replay", (g) => g._rpUi, (g) => g._rpExit()],
+  ["engrev", (g) => g._engRevEl?.isConnected, (g) => g._engRevClose()], // the new engine's view, a page over the review
   ["gamestats", (g) => g._gmStatsEl?.isConnected, (g) => g._gmStatsClose()], // v2.0.43 Game stats over the review's Spel tab
   ["rvboard", (g) => g._rvEl?.hidden && q(".gm-seeback"), () => tap(".gm-seeback")], // v2.0.43 the Final board from Spel: Back returns to the review
   ["step", (g) => g._rvEl && g._rvStep != null, () => tap("[data-rvclose-step]")],

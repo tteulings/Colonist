@@ -5,7 +5,7 @@ export const NL_W67 = [
   ["moves {a} of {b}", "zetten {a} van {b}"], ["Deep: moves {a} of {b}", "Diep: zetten {a} van {b}"], ["{n} futures", "{n} toekomsten"],
   ["Busy: one analysis at a time", "Bezig: één analyse tegelijk"], ["1024 futures, about 30 s on a phone", "1024 toekomsten, ongeveer 30 s op een telefoon"],
   ["Who plays the futures", "Wie speelt de toekomsten"], ["Your seat plays as", "Jouw plek speelt als"], ["The others play", "De anderen spelen"],
-  ["as themselves", "als zichzelf"], ["all Expert", "allemaal Expert"],
+  ["as themselves", "als zichzelf"], ["all Hard", "allemaal Moeilijk"],
   ["The bots that play every future to the end. Expert is the yardstick.", "De bots die elke toekomst uitspelen tot het einde. Expert is de maatstaf."],
   // round 2: one sign, the margin said in words, the depths with their time, one counter
   ["B costs {n}%", "B kost {n}%"], ["Close call", "Twijfelgeval"], ["Standard said {x}", "Standaard zei: {x}"],
@@ -27,6 +27,9 @@ export const NL_W67 = [
   ["measuring time…", "meet tijd…"], ["< 1 min", "< 1 min"], ["~{n} min", "~{n} min"], ["~1 h", "~1 uur"], ["> 1 h", "> 1 uur"],
   ["Costs {t} per game, and battery.", "Kost {t} per potje, en accu."], ["Costs time and battery (the first run measures how much).", "Kost tijd en accu (de eerste run meet hoeveel)."],
   ["avg {n} futures per move", "gem. {n} toekomsten per zet"], ["you as {x}", "jij als {x}"], ["others as Expert", "anderen als Expert"], ["changed", "aangepast"],
+  // the classic side of the review panel
+  ["Futures", "Toekomsten"], ["about {n} per move", "ongeveer {n} per zet"], ["Opponents play", "Tegenstanders spelen"], ["Deep after every game", "Diep na elk potje"], ["Deep: all moves checked", "Diep: alle zetten gecontroleerd"],
+  ["The margin covers only the noise of the sampled futures.", "De marge dekt alleen het toeval van de getrokken toekomsten."],
   ["Analysis", "Analyse"], ["done", "klaar"],
   ["Deep: move {a} of {b}", "Diep: zet {a} van {b}"], ["Deep: win chance line {n}%", "Diep: winkanslijn {n}%"],
 ];
