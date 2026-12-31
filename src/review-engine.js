@@ -81,7 +81,7 @@ function stop(g) { if (!g._engRevW) return; end(g); keep(g); draw(g); }
 function start(g) {
   const R = g._rv, pid = g._rvPid, U = g._engRevU; if (g._engRevW || !R) return; if (!isNow(store(g, pid))) R.engv[pid] = now(); U.fail = false;
   const s = store(g, pid); let w; const fail = () => { if (g._engRevW !== w) return; end(g); U.fail = true; keep(g); draw(g); };
-  try { w = g._engRevW = new Worker(new URL("./engine/review-worker.js?v=2238", import.meta.url), { type: "module" }); } catch (_) { U.fail = true; draw(g); return; }
+  try { w = g._engRevW = new Worker(new URL("./engine/review-worker.js?v=2239", import.meta.url), { type: "module" }); } catch (_) { U.fail = true; draw(g); return; }
   draw(g); w.onerror = fail;
   w.onmessage = ({ data: m }) => {
     if (g._engRevW !== w) return;
