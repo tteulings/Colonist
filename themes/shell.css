@@ -663,4 +663,4 @@ html .tm-settings.sh-settings .st-game .seg button.on { background: var(--sheet)
 html .tm-settings.sh-settings .st-game input[type="checkbox"]:not(:checked) { background: #D9CFBB; }
 html:is([data-palette="night"], [data-palette="dusk"]) .tm-settings.sh-settings .st-game input[type="checkbox"]:not(:checked) { background: #22333D; box-shadow: inset 0 0 0 2px var(--ink-faint, #93A6AB); }
 html:is([data-palette="night"], [data-palette="dusk"]) .tm-settings.sh-settings .st-game input[type="checkbox"]:not(:checked)::after { background: var(--ink-soft, #A9BABE); }
-.sh-kbd { margin-top: 6px; } @media not all and (any-pointer: fine) { .sh-kbd { display: none; } }
+.sh-kbd { } @media not all and (any-pointer: fine) { .sh-kbd { display: none; } }
