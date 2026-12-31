@@ -284,6 +284,7 @@ export class SettingsUI {
   renderAbout(body) {
     body.innerHTML = this.group("", "", `<div data-mount="version"></div>` +
         link("export", "Save my data", "Games, results and settings as a file") +
+        link("import", "Put games back from a file", "A file made with Save my data or Export file") +
         `<a class="sh-set-row sh-set-link" href="./lab.html"><span class="sh-set-t"><b>AI Lab</b><small>For curious players</small></span>${CHEV}</a>` +
         `<details class="sh-dev"><summary><b>Developer</b><small>Let a bot play for you, screen details</small></summary><div data-mount="dev"></div></details>`) +
       `<p class="sh-set-note">Katan, a settle-and-trade island game against friendly bots. Keyboard: R roll dice · E end turn · 1–3 build · B buy card · T trade · V fit board · Esc cancel.</p>`;
@@ -326,6 +327,7 @@ export class SettingsUI {
       else if (k === "profiles") g.botsOpen?.();
       else if (k === "character") g.openCharacterSheet?.({ onClose: again });
       else if (k === "export") this.exportData(e.currentTarget);
+      else if (k === "import") g.histPickFile?.();
     });
   }
 
