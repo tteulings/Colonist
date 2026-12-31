@@ -39,7 +39,7 @@ function poolWorker(pool) {
   const flush = () => { const l = [...pool.waiting.values()]; pool.waiting.clear(); l.forEach((w) => w({ type: "error" })); };
   const start = (resolve) => {
     let w; const mine = () => pool.tok === tok && pool.worker === w, down = () => { pool.broken = true; pool.up = false; pool.at = Date.now(); clearTimeout(t); resolve(null); flush(); };
-    try { w = pool.worker = new Worker(new URL("./master/worker.js?v=2237", import.meta.url), { type: "module" }); } catch (_) { pool.worker = null; down(); return; }
+    try { w = pool.worker = new Worker(new URL("./master/worker.js?v=2238", import.meta.url), { type: "module" }); } catch (_) { pool.worker = null; down(); return; }
     w.addEventListener("message", (e) => {
       if (!mine()) return;
       const m = e.data;
